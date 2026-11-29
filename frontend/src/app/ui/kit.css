@@ -778,7 +778,7 @@ button.list-row:focus-visible {
 .period-picker .segmented {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  gap: var(--tap-gap);
   margin: 0 0 var(--space-2);
 }
 
@@ -801,7 +801,7 @@ button.list-row:focus-visible {
 .period-sheet-days {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--tap-gap);
 }
 
 .period-sheet-days > div {
