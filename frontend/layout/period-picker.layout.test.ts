@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, devices, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
@@ -9,11 +9,21 @@ import { openLayout, settle } from './open';
 // summary and Expenses report screens, in the Sales analysis wrapper, and as an item of a nowrap flex row and an auto grid track,
 // with no period's words cut off; the nowrap row has a 160px select beside the picker and nothing may pass the screen. From
 // 720px the periods share one row and the sheet is a dialog, From still above To inside it. The page is layout/period-picker.html.
+// LAYOUT_WEBKIT=1 runs every check in Playwright's WebKit instead, the phone cases with its iPhone 13 descriptor at each width
+// (#971 review), where WebKit runs (it hangs on some Macs). That WebKit is a desktop build: it draws no iOS date control and may
+// not match the iOS only `@supports (-webkit-touch-callout: none)` block, so the first case writes down whether it does. Only an
+// iPhone, or the iOS Simulator, shows the native control.
 
+const WEBKIT = process.env.LAYOUT_WEBKIT === '1';
 let browser: Browser;
 
+/** A phone of `width`: an iPhone 13 at that width under WebKit, a touch screen in Chromium. */
+function phone(width: number): BrowserContextOptions {
+  return WEBKIT ? { ...devices['iPhone 13'], viewport: { width, height: 800 } } : { viewport: { width, height: 800 }, hasTouch: true, isMobile: true };
+}
+
 beforeAll(async () => {
-  browser = await chromium.launch();
+  browser = await (WEBKIT ? webkit : chromium).launch();
 });
 
 afterAll(async () => {
@@ -79,9 +89,11 @@ async function openSheet(page: Page) {
 
 describe.each([360, 390, 412])('the period picker at %ipx (#971)', (width) => {
   it('keeps the periods 48px and 8px apart, and stacks From and To inside the sheet', async () => {
-    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+    const page = await browser.newPage(phone(width));
     await openLayout(page, 'layout/period-picker.html', page.locator('.period-picker'));
     await settle(page.locator('main'));
+    const ios = await page.evaluate(() => CSS.supports('-webkit-touch-callout', 'none'));
+    console.info(`${WEBKIT ? 'webkit' : 'chromium'} at ${width}px: @supports (-webkit-touch-callout: none) is ${ios}`);
     await checkPeriods(page, width, 'alone');
 
     const { from, to, room } = await openSheet(page);
@@ -102,7 +114,7 @@ describe.each([360, 390, 412])('the period picker at %ipx (#971)', (width) => {
   });
 
   it.each(['cash', 'expenses', 'analytics', 'nowrap', 'grid'])('keeps the periods 48px and 8px apart in the %s host', async (host) => {
-    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+    const page = await browser.newPage(phone(width));
     await openLayout(page, `layout/period-picker.html?host=${host}`, page.locator('.period-picker'));
     await settle(page.locator('main'));
     await checkPeriods(page, width, host);
@@ -139,7 +151,7 @@ describe.each([720, 1024])('the period picker at %ipx, from where the periods sh
 
 describe('the period picker just under 720px (#971)', () => {
   it('keeps the periods two by two at 719px', async () => {
-    const page = await browser.newPage({ viewport: { width: 719, height: 800 }, hasTouch: true, isMobile: true });
+    const page = await browser.newPage(phone(719));
     await openLayout(page, 'layout/period-picker.html', page.locator('.period-picker'));
     await settle(page.locator('main'));
     await checkPeriods(page, 719, '719px');

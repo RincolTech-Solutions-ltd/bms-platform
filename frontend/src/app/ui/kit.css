@@ -808,12 +808,15 @@ button.list-row:focus-visible {
   min-width: 0;
 }
 
+/* Sized the same in every browser, not only through the iOS branch below, at 16px so iOS does not zoom in on focus. */
 .period-sheet-days input[type='date'] {
+  display: block;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   min-height: var(--tap);
   margin-top: 6px;
+  font-size: var(--text-base);
 }
 
 /* iOS Safari draws a date field at its own width unless its native look is dropped; the field keeps our border and fill, the
