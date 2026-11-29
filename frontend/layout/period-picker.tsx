@@ -20,7 +20,7 @@ import { layoutRouter } from './router';
 //   alone      on Custom with an open start, as All sales has it (the default);
 //   cash       the real Cash summary screen, and expenses the real Expenses report screen, on the mock retail adapter;
 //   analytics  the Sales analysis and Stock health wrapper (DateRange);
-//   nowrap     an auto-width item of a flex row that never wraps, beside a 120px filter;
+//   nowrap     an auto-width item of a flex row that never wraps, beside a 160px select;
 //   grid       an item of an auto grid track beside a 1fr column.
 // Where the screens put it today (#971 review), every parent a plain block: All sales, Daily profit, Orders report and the savings
 // statement in the screen's main.rt; Cash summary, Expenses report, Banking report, Stock health, Business evaluation, Past
@@ -41,7 +41,11 @@ function Analytics() {
 }
 
 const picker = <PeriodPicker from={today} to={today} onChange={() => undefined} />;
-const filter = <button type="button" style={{ flex: '0 0 120px' }}>Test filter</button>;
+const filter = (
+  <select aria-label="Test branch" style={{ flex: '0 0 160px', width: 160 }}>
+    <option>Test branch 01</option>
+  </select>
+);
 const screens: Record<string, ReactNode> = {
   alone: <main className="rt"><PeriodPicker from={daysBefore(today, 40)} to={today} openStart onChange={() => undefined} /></main>,
   cash: <CashSummary />,

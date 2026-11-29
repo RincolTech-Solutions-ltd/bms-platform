@@ -7,8 +7,8 @@ import { openLayout, settle } from './open';
 // other, each the full width of the sheet, 8px or more apart, with nothing past the sheet's edge or the screen's. Every screen
 // with a date range draws this one component, so this holds for all of them; the periods are measured alone, on the real Cash
 // summary and Expenses report screens, in the Sales analysis wrapper, and as an item of a nowrap flex row and an auto grid track,
-// with no period's words cut off. From 720px the sheet is a dialog with From and To side by side, each
-// inside it. The page is layout/period-picker.html.
+// with no period's words cut off; the nowrap row has a 160px select beside the picker and nothing may pass the screen. From
+// 720px the periods share one row and the sheet is a dialog, From still above To inside it. The page is layout/period-picker.html.
 
 let browser: Browser;
 
@@ -106,29 +106,45 @@ describe.each([360, 390, 412])('the period picker at %ipx (#971)', (width) => {
     await openLayout(page, `layout/period-picker.html?host=${host}`, page.locator('.period-picker'));
     await settle(page.locator('main'));
     await checkPeriods(page, width, host);
-    // In a block host the picker takes the full line inside main's padding; in a shared row or track it keeps its 12rem.
+    // In a block host the picker takes the full line inside main's padding; in the nowrap row it and the select both fit.
     const [picker] = await boxes(page, '.period-picker');
     const room = await page.locator('main').evaluate((el) => {
       const s = getComputedStyle(el);
       return el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
     });
-    if (host === 'nowrap' || host === 'grid') expect(picker!.width, `${host}: picker width`).toBeGreaterThanOrEqual(192);
-    else expect(Math.abs(picker!.width - room), `${host}: picker width`).toBeLessThanOrEqual(1);
+    if (host === 'nowrap') {
+      const [select] = await boxes(page, 'main select');
+      expect(select!.x + select!.width, 'the select inside the screen').toBeLessThanOrEqual(width);
+      expect(apart(picker!, select!), 'picker to select').toBeGreaterThanOrEqual(GAP);
+    } else if (host !== 'grid') expect(Math.abs(picker!.width - room), `${host}: picker width`).toBeLessThanOrEqual(1);
     await page.close();
   });
 });
 
-describe('the period picker on a laptop 1024 wide (#971)', () => {
-  it('puts the periods on one row and From and To side by side inside the dialog', async () => {
-    const width = 1024;
+describe.each([720, 1024])('the period picker at %ipx, from where the periods share a row (#971)', (width) => {
+  it('puts the periods on one row and From above To, 8px apart, inside the dialog', async () => {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     await openLayout(page, 'layout/period-picker.html', page.locator('.period-picker'));
     await settle(page.locator('main'));
-    await checkPeriods(page, width, 'laptop');
+    await checkPeriods(page, width, `${width}px`);
     const tops = new Set((await boxes(page, '.period-picker .segmented > button')).map((b) => Math.round(b.y)));
     expect(tops.size, 'one row of periods').toBe(1);
-    const { from, to } = await openSheet(page);
-    expect(Math.abs(from.y - to.y), 'From and To on one line').toBeLessThanOrEqual(1);
+    // openSheet checks From and To are 8px or more apart, 48px tall and inside the dialog.
+    const { from, to, room } = await openSheet(page);
+    expect(to.y, 'To stands under From').toBeGreaterThanOrEqual(from.y + from.height);
+    for (const [name, f] of [['From', from], ['To', to]] as const) expect(Math.abs(f.width - room), `${name} full width`).toBeLessThanOrEqual(1);
+    await page.close();
+  });
+});
+
+describe('the period picker just under 720px (#971)', () => {
+  it('keeps the periods two by two at 719px', async () => {
+    const page = await browser.newPage({ viewport: { width: 719, height: 800 }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/period-picker.html', page.locator('.period-picker'));
+    await settle(page.locator('main'));
+    await checkPeriods(page, 719, '719px');
+    const tops = new Set((await boxes(page, '.period-picker .segmented > button')).map((b) => Math.round(b.y)));
+    expect(tops.size, 'two rows of periods').toBe(2);
     await page.close();
   });
 });

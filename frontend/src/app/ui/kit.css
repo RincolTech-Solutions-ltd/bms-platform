@@ -767,46 +767,42 @@ button.list-row:focus-visible {
 
 /* PeriodPicker (issue #526): the Segmented of Today, This week, This month and Custom, and the days in force under it in words.
    On Custom the days are a quiet button that opens the sheet again. */
-/* As a size container its own content gives it no width, so it takes its host's full line, also as a flex item, and never
-   less than 12rem, where the two by two periods still hold This month at 48px or more, in a nowrap row or an auto grid track.
-   Every host today is a plain block (the list is in layout/period-picker.tsx). */
+/* Plain CSS, no size containment (#971 review, the Dev Lead's call): the picker sizes from its content like any block, so it
+   can never collapse in a nowrap flex row or an auto grid track. min-width: 0 lets it share a tight row, where This month
+   wraps onto two lines inside its 48px button rather than pushing the row past the screen. */
 .period-picker {
-  flex: 1 1 100%;
-  width: 100%;
-  min-width: 12rem;
+  min-width: 0;
   margin: 0 0 var(--space-4);
-  container: period-picker / inline-size;
 }
 
-/* The four choices are 48px targets 8px apart (--tap-gap, rule 12; issue #971). Where four in a row would squeeze This month
-   (a phone up to 412px and more) they stand two by two in equal halves; from 28rem of room they share one row. */
+/* The four choices are 48px targets 8px apart (rule 12; issue #971): two by two in equal halves on a phone, one row from 720px. */
 .period-picker .segmented {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--tap-gap);
+  gap: var(--space-2);
   margin: 0 0 var(--space-2);
 }
 
-@container period-picker (min-width: 28rem) {
+@media (min-width: 720px) {
   .period-picker .segmented {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-/* Never under the 48px target (#825), the small text size, no wrap inside a choice. */
+/* Never under the 48px target (#825), the small text size. */
 .period-picker .segmented > button {
   min-width: var(--tap);
+  min-height: var(--tap);
   padding: 8px var(--space-2);
   font-size: var(--text-sm);
-  white-space: nowrap;
 }
 
-/* The two days of the Choose the days sheet (issue #971): on a phone From above To, each the full width of the sheet, 12px
-   apart; in the wider dialog side by side with the same gap. A date field never grows past its column, so To stays inside. */
+/* The two days of the Choose the days sheet (issue #971): From above To, each the full width of the sheet, 8px apart. A date
+   field never grows past its column, so To stays inside. */
 .period-sheet-days {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .period-sheet-days > div {
@@ -814,13 +810,16 @@ button.list-row:focus-visible {
 }
 
 .period-sheet-days input[type='date'] {
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  min-height: var(--tap);
   margin-top: 6px;
 }
 
 /* iOS Safari draws a date field at its own width unless its native look is dropped; the field keeps our border and fill, the
-   full width and the 48px height (an empty field without its native look would otherwise shrink), its date at the start. */
+   full width and the 48px height (an empty field without its native look would otherwise shrink), its date at the start. The
+   test also matches iPadOS, whose wider dialog gets the same plain field on purpose: one look on every Apple touch screen. */
 @supports (-webkit-touch-callout: none) {
   .period-sheet-days input[type='date'] {
     -webkit-appearance: none;
@@ -831,12 +830,6 @@ button.list-row:focus-visible {
 
   .period-sheet-days input[type='date']::-webkit-date-and-time-value {
     text-align: start;
-  }
-}
-
-@media (min-width: 720px) {
-  .period-sheet-days {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

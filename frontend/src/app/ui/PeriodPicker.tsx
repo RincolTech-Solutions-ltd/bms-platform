@@ -7,7 +7,7 @@ import { Sheet } from './Sheet';
 // and Custom, and under it the days in force in words ("17 Oct to 24 Oct 2026"). Custom opens the kit's Sheet with the two
 // dates; the days apply once Show these days is pressed. A screen keeps its own default window (the last 30 days, say): it shows
 // as Custom, and a tap on its days opens the sheet to change them. Dates are always shown by showDate, the one date formatter.
-// On a phone the sheet stacks From and To, each the full width, and the periods stand 8px apart (issue #971, kit.css).
+// The sheet stacks From and To, each the full width, and the periods stand 8px apart, two by two on a phone (issue #971, kit.css).
 
 export type Period = 'today' | 'week' | 'month' | 'custom';
 
