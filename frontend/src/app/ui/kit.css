@@ -768,10 +768,9 @@ button.list-row:focus-visible {
 /* PeriodPicker (issue #526): the Segmented of Today, This week, This month and Custom, and the days in force under it in words.
    On Custom the days are a quiet button that opens the sheet again. */
 /* Plain CSS, no size containment (#971 review, the Dev Lead's call): the picker sizes from its content like any block, so it
-   can never collapse in a nowrap flex row or an auto grid track. min-width: 0 lets it share a tight row, where This month
-   wraps onto two lines inside its 48px button rather than pushing the row past the screen. */
+   can never collapse in a nowrap flex row or an auto grid track. In a tight row This month wraps onto two lines inside its
+   48px button rather than pushing the row past the screen. */
 .period-picker {
-  min-width: 0;
   margin: 0 0 var(--space-4);
 }
 
