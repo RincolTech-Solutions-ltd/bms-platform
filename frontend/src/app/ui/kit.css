@@ -819,15 +819,13 @@ button.list-row:focus-visible {
   font-size: var(--text-base);
 }
 
-/* iOS Safari draws a date field at its own width unless its native look is dropped; the field keeps our border and fill, the
-   full width and the 48px height (an empty field without its native look would otherwise shrink), its date at the start. The
-   test also matches iPadOS, whose wider dialog gets the same plain field on purpose: one look on every Apple touch screen. */
+/* iOS draws a date field at its own width unless its native look is dropped. Only that, and the date at the start, wait on this
+   test, which matches every iOS browser (all are WebKit) and iPadOS, whose wider dialog gets the same plain field on purpose.
+   The size is the rule above, for every browser. An empty field is the bordered 48px box under its visible From or To label. */
 @supports (-webkit-touch-callout: none) {
   .period-sheet-days input[type='date'] {
     -webkit-appearance: none;
     appearance: none;
-    width: 100%;
-    min-height: var(--tap);
   }
 
   .period-sheet-days input[type='date']::-webkit-date-and-time-value {
