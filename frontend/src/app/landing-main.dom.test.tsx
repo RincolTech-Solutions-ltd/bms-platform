@@ -95,6 +95,14 @@ describe('the main address on a business host (#969)', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
+  it('opens the staff area for a phone that kept the last person when the refresh throws instead of answering', async () => {
+    session.refresh = () => Promise.reject(new TypeError('Failed to fetch'));
+    offline.profile = mockMe('sales');
+    show();
+    await screen.findByRole('heading', { name: 'Staff area' });
+    expect(mainEntryPending()).toBe(true);
+  });
+
   it('opens the staff area offline for a phone that kept the last person', async () => {
     session.offline = true;
     offline.profile = mockMe('sales');
@@ -137,7 +145,32 @@ describe('the end of a password reset (#969)', () => {
       </RouterContextProvider>,
     );
     fireEvent.click(await screen.findByLabelText('I have saved these codes'));
-    fireEvent.click(screen.getByRole('button', { name: /Continue|Go to the app|Done/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(mainEntryPending()).toBe(true));
+  });
+});
+
+// The token links of a password reset and an invitation (issue #969 review): on a device that already holds a staff session they
+// open their own page with the token kept, and are never taken for the main address.
+describe('token links on a signed-in device (#969)', () => {
+  const TOKEN = 'fabricated-link-token-000000001';
+
+  it.each([
+    ['/reset-password', 'New password'],
+    ['/accept-invitation', 'New password'],
+  ])('opens %s with its token and is not the main address', async (path, field) => {
+    session.token = 'fabricated-access-token';
+    window.history.replaceState(null, '', `${path}#token=${TOKEN}`);
+    const { router: appRouter } = await import('./router');
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText(field, {}, { timeout: 5000 })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(path);
+    expect(mainEntryPending()).toBe(false);
+    window.history.replaceState(null, '', '/');
   });
 });

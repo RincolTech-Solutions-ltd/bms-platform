@@ -134,9 +134,16 @@ export function TenantLandingLoader() {
     let live = true;
     // The token and the refresh cookie of this module are a staff session on a business host (members and operators keep their
     // own). With no network only a phone that kept the last person's profile (ADR-067) goes in; it is read only then.
+    // A refresh that throws instead of answering is treated as no network, so a phone that kept a profile still goes in.
     const signedIn = async (): Promise<boolean> => {
-      if (getAccessToken() !== null || (await refreshSession())) return true;
-      if (!refreshFailedOffline()) return false;
+      if (getAccessToken() !== null) return true;
+      let threw = false;
+      try {
+        if (await refreshSession()) return true;
+      } catch {
+        threw = true;
+      }
+      if (!threw && !refreshFailedOffline()) return false;
       const { lastProfile } = await import('../offline/offline-context');
       return (await lastProfile()) !== null;
     };

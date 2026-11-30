@@ -70,4 +70,7 @@ not move the person to the other layout; the switch does. A device signed in as 
 main address: to show it to a customer, sign out first.
 
 **Watch for:** a new role for shop work must join the list of decision 3.3; a new entry into the staff area that stands for the
-main address (a new sign-in path) must call `openMainAddress`, and one that names a page must not.
+main address (a new sign-in path) must call `openMainAddress`, and one that names a page must not. An app installed before this decision
+that reloads on its first page, bare `/staff` (an automatic update reload of ADR-088, or a pull to refresh), takes that page as
+the main address again and opens the layout of the rule rather than Home; that is the same start the person had, so it is
+accepted. A choice is kept only for a signed-in person (`bms.layout.<user id>`), never under a key without one.

@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, type Me } from '../../api/client';
+import { mockMe } from '../../api/retail-mock';
+import { router as appRouter } from '../../app/router';
+import { endMainEntry, openMainAddress, setAccessToken } from '../../auth/session';
+
+// One address per shop on the real staff shell (issue #969, ADR-132 decision 7): StaffLayout in route.tsx sends an
+// administrator who has not dismissed Business set-up to the checklist from the phone layout's start only when the main address
+// has just opened it. A link to /staff/retail, and any later arrival there, opens the shop's pages. Fabricated people only.
+//
+// The shell takes the checklist once per page load (a module-level flag in route.tsx), so the cases that must not be redirected
+// run first and the one that is redirected runs last.
+
+const admin = {
+  ...mockMe('owner'),
+  permissions: [...mockMe('owner').permissions!, 'core.settings.manage'],
+  tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+} as Me;
+
+let settingsAnswer: () => Promise<unknown> = () => Promise.resolve({ data: { version: 1, setup_dismissed: false }, response: new Response() });
+
+function phoneWidth() {
+  vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+}
+
+function start(entry: string) {
+  setAccessToken('fabricated-access-token');
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+    if (path === '/api/v1/me') return Promise.resolve({ data: admin, response: new Response() });
+    if (path === '/api/v1/settings') return settingsAnswer();
+    return new Promise(() => undefined);
+  }) as never);
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [entry] }) });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const settingsRead = () => waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/settings'), { timeout: 5000 });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+beforeEach(() => {
+  window.scrollTo = vi.fn();
+  window.localStorage.clear();
+  settingsAnswer = () => Promise.resolve({ data: { version: 1, setup_dismissed: false }, response: new Response() });
+  phoneWidth();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  setAccessToken(null);
+  endMainEntry();
+});
+
+describe('the Business set-up checklist and the phone layout (#969)', () => {
+  it('leaves a link to /staff/retail on the shop pages for an administrator who has not dismissed set-up', async () => {
+    const router = start('/staff/retail');
+    await settingsRead();
+    await settle();
+    expect(router.state.location.pathname).toBe('/staff/retail');
+  }, 20_000);
+
+  it('leaves a later arrival at /staff/retail on the shop pages when the settings come after the main address opened it', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    settingsAnswer = () => new Promise((resolve) => (answer = resolve));
+    await openMainAddress(async () => undefined);
+    const router = start('/staff');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/staff/retail'), { timeout: 5000 });
+    // The person moves on and comes back by the menu before the settings arrive.
+    await router.navigate({ to: '/staff' });
+    await router.navigate({ to: '/staff/retail' });
+    await settingsRead();
+    answer({ data: { version: 1, setup_dismissed: false }, response: new Response() });
+    await settle();
+    expect(router.state.location.pathname).toBe('/staff/retail');
+  }, 20_000);
+
+  it('takes the administrator to the checklist when the main address opens the phone layout on a phone', async () => {
+    await openMainAddress(async () => undefined);
+    const router = start('/staff');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/staff/setup'), { timeout: 5000 });
+  }, 20_000);
+});

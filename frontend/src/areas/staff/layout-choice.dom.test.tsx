@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { endMainEntry, mainEntryPending, openMainAddress } from '../../auth/session';
-import { LAYOUT_KEY, chooseLayout, isShopStaff, layoutOfPath, useMainEntry } from './layout-choice';
+import { LAYOUT_KEY, chooseLayout, isShopStaff, layoutOfPath, saveLayout, savedLayout, useMainEntry } from './layout-choice';
 import { LayoutSwitch } from './route';
 
 // One address per shop (issue #969, ADR-132): the main address opens the phone layout (/staff/retail) on a phone-width screen
@@ -61,6 +61,15 @@ describe('the rule (ADR-132)', () => {
     expect(isShopStaff(role(seller, 'retail_supervisor'))).toBe(false);
     expect(isShopStaff(role(seller, 'retail_till'))).toBe(false);
     expect(chooseLayout(role(seller, 'retail_sales', 'accountant'), { phone: false, saved: null })).toBe('office');
+  });
+
+  it('keeps no choice without a person, so nobody shares a key on the device', () => {
+    saveLayout(undefined, 'office');
+    expect(localStorage.length).toBe(0);
+    expect(savedLayout(undefined)).toBeNull();
+    saveLayout(owner.user_id, 'office');
+    expect(savedLayout(owner.user_id)).toBe('office');
+    expect(savedLayout('00000000-0000-4000-8000-0000000000f2')).toBeNull();
   });
 
   it('lets the device choice win, and opens the office layout for a business without the shop', () => {

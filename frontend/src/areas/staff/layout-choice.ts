@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../api/client';
 import { endMainEntry, mainEntryPending } from '../../auth/session';
@@ -19,7 +19,8 @@ export const LAYOUT_HOME: Record<Layout, '/staff/retail' | '/staff'> = { phone: 
 /** The device's own choice of layout, from the menu's switch link, kept per person: `bms.layout.<user id>`. */
 export const LAYOUT_KEY = 'bms.layout';
 
-const keyOf = (userId: string | undefined) => `${LAYOUT_KEY}.${userId ?? ''}`;
+// No person, no key: a choice is never kept under a key every person on the device would share.
+const keyOf = (userId: string | undefined): string | null => (userId ? `${LAYOUT_KEY}.${userId}` : null);
 
 /** The installed app's start (the manifest's start_url): the main address inside the app's scope. */
 export const APP_START = 'start=main';
@@ -55,8 +56,10 @@ export function chooseLayout(me: Me, { phone, saved }: { phone: boolean; saved: 
  * switches a shared shop laptop to the office view does not move the sellers who sign in on it.
  */
 export function savedLayout(userId: string | undefined): Layout | null {
+  const key = keyOf(userId);
+  if (!key) return null;
   try {
-    const value = window.localStorage.getItem(keyOf(userId));
+    const value = window.localStorage.getItem(key);
     return value === 'phone' || value === 'office' ? value : null;
   } catch {
     return null;
@@ -65,8 +68,10 @@ export function savedLayout(userId: string | undefined): Layout | null {
 
 /** Keeps the device's choice; with storage blocked the switch still opens the layout, only for this visit. */
 export function saveLayout(userId: string | undefined, layout: Layout): void {
+  const key = keyOf(userId);
+  if (!key) return;
   try {
-    window.localStorage.setItem(keyOf(userId), layout);
+    window.localStorage.setItem(key, layout);
   } catch {
     // Blocked storage: nothing kept, the rule decides next time.
   }
@@ -100,7 +105,10 @@ export function startedFromApp(): boolean {
 export interface MainEntry {
   /** True until the layout is open: the shell draws its loader rather than a page it is about to leave. */
   opening: boolean;
-  /** True once the main address opened the layout in this shell, so the shell may treat its start as home. */
+  /**
+   * True while the page on screen is the one the main address just opened, so the shell may treat it as home. Any later page,
+   * even a menu tap back to the same start, is a link again.
+   */
   routed: boolean;
 }
 
@@ -113,7 +121,16 @@ export function useMainEntry(me: Me | undefined, failed = false): MainEntry {
   const navigate = useNavigate();
   const [opening, setOpening] = useState(() => mainEntryPending() || startedFromApp());
   const [routed, setRouted] = useState(false);
+  const location = useRouterState({ select: (state) => state.location });
+  // The location the main address opened; a new location (a new key, also for the same path) ends `routed`.
+  const [openedKey, setOpenedKey] = useState<string | null>(null);
   useEffect(() => endMainEntry, []);
+  useEffect(() => {
+    if (!routed) return;
+    const key = location.state.__TSR_key ?? location.state.key ?? location.href;
+    if (openedKey === null) setOpenedKey(key);
+    else if (key !== openedKey) setRouted(false);
+  }, [routed, openedKey, location]);
   useEffect(() => {
     if (opening && failed) {
       endMainEntry();
