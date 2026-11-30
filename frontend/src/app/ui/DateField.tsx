@@ -43,13 +43,14 @@ export function DateField({ id, label, value, onChange, min, max, required = fal
 }
 
 /** A From and a To, From above To, each the full width, 8px apart, at every width: the days of a range typed on a screen. */
-export function DateRangeFields({ id, from, to, onFrom, onTo, max, fromLabel = 'From', toLabel = 'To', required = false, tour }: {
+export function DateRangeFields({ id, from, to, onFrom, onTo, min, max, fromLabel = 'From', toLabel = 'To', required = false, tour }: {
   id?: string;
   from: string;
   to: string;
   onFrom: (value: string) => void;
   onTo: (value: string) => void;
-  /** The last day either may be, usually today. */
+  /** The first day either may be, and the last, usually today. */
+  min?: string;
   max?: string;
   fromLabel?: ReactNode;
   toLabel?: ReactNode;
@@ -60,8 +61,8 @@ export function DateRangeFields({ id, from, to, onFrom, onTo, max, fromLabel = '
   const base = id ?? own;
   return (
     <div className="date-range-fields" data-tour={tour}>
-      <DateField id={`${base}-from`} label={fromLabel} value={from} max={to || max} required={required} onChange={onFrom} />
-      <DateField id={`${base}-to`} label={toLabel} value={to} min={from} max={max} required={required} onChange={onTo} />
+      <DateField id={`${base}-from`} label={fromLabel} value={from} min={min} max={to || max} required={required} onChange={onFrom} />
+      <DateField id={`${base}-to`} label={toLabel} value={to} min={from || min} max={max} required={required} onChange={onTo} />
     </div>
   );
 }

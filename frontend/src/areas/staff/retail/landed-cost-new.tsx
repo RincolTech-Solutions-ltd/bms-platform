@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateField } from '../../../app/ui/DateField';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { businessToday, retail, type GoodsReceipt, type LandedCostPreview } from '../../../api/retail';
@@ -128,10 +129,8 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
         <Hint full>They must be in your list of suppliers. Add them in the Catalogue first if they are not.</Hint>
         <label htmlFor="landed-ref">Their invoice number</label>
         <input id="landed-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
-        <label htmlFor="landed-date">Date of the charges</label>
-        <input id="landed-date" type="date" value={form.costDate} onChange={(e) => onChange({ ...form, costDate: e.target.value })} />
-        <label htmlFor="landed-due">Due on</label>
-        <input id="landed-due" type="date" value={form.dueDate} onChange={(e) => onChange({ ...form, dueDate: e.target.value })} />
+        <DateField id="landed-date" label="Date of the charges" value={form.costDate} onChange={(v) => onChange({ ...form, costDate: v })} />
+        <DateField id="landed-due" label="Due on" value={form.dueDate} onChange={(v) => onChange({ ...form, dueDate: v })} />
       </div>
 
       <h2>The charges</h2>

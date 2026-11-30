@@ -97,6 +97,34 @@ const ALLOWED_HEX: Record<string, RegExp> = {
   'areas/staff/setup.tsx': /colour : '#0d5c75'|placeholder="#0D5C75"/,
 };
 
+// The single date fields not yet on DateField (issue #988), each with what it is; #989 converts them and empties this list.
+const RAW_DATE_LEFT: Record<string, string> = {
+  'areas/platform/business.tsx': 'payment day and paid-up day of a business, single dates (#989)',
+  'areas/platform/plans.tsx': 'a plan price start day with aria-invalid, a single date (#989)',
+  'areas/staff/imports/page.tsx': "the import's today's date, a single date (#989)",
+  'areas/staff/lending/actions.tsx': 'repayment, disbursement and payoff days, single dates (#989)',
+  'areas/staff/lending/application-form.tsx': 'TextField date with form errors, needs a Field date mode (#989)',
+  'areas/staff/lending/collateral-page.tsx': 'TextField date with form errors, needs a Field date mode (#989)',
+  'areas/staff/lending/existing-loans.tsx': 'payment and given-out days, single dates (#989)',
+  'areas/staff/lending/investment-actions.tsx': 'the day money was received, a single date (#989)',
+  'areas/staff/lending/member-form.tsx': 'TextField date of birth with form errors, needs a Field date mode (#989)',
+  'areas/staff/lending/renew.tsx': 'the renewal date, a single date (#989)',
+  'areas/staff/reports/page.tsx': 'the report date, a single date (#989)',
+  'areas/staff/retail/account.tsx': 'the day a payment on account came in, a single date (#989)',
+  'areas/staff/retail/cash-ui.tsx': 'the cash book day, a single date (#989)',
+  'areas/staff/retail/goods-receive.tsx': 'the day goods came in, a single date (#989)',
+  'areas/staff/retail/order.tsx': 'the delivery day, a single date (#989)',
+  'areas/staff/retail/orders.tsx': 'pay-by and delivery days, single dates (#989)',
+  'areas/staff/retail/purchase-order-form.tsx': 'the expected day, a single date (#989)',
+  'areas/staff/retail/quotations.tsx': 'pay-by and valid-until days, single dates (#989)',
+  'areas/staff/retail/sale-actions.tsx': 'the day a payment came in, a single date (#989)',
+  'areas/staff/retail/sale.tsx': 'the pay-by day of a credit sale, a single date (#989)',
+  'areas/staff/retail/supplier-credit-new.tsx': 'the credit note date, a single date (#989)',
+  'areas/staff/retail/supplier-payment-new.tsx': 'the day a supplier was paid, a single date (#989)',
+  'areas/staff/setup-helper/setup-helper.tsx': 'Field dates with errors in the setup helper, needs a Field date mode (#989)',
+  'areas/staff/setup.tsx': 'the go-live day, a single date (#989)',
+};
+
 describe('design guard', () => {
   it('finds the components and stylesheets it guards', () => {
     expect(components.length).toBeGreaterThan(10);
@@ -515,6 +543,22 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
       expect(code(file).match(/>From<\/label>[^\n]{0,40}\n?[^\n]{0,200}type="date"|>From<\/label><input [^>]*type="date"/)?.[0] ?? null, file).toBeNull();
     }
     expect(code('areas/staff/retail/maths.ts')).toMatch(/export \{ showDate \} from '\.\.\/\.\.\/\.\.\/app\/ui\/PeriodPicker'/);
+  });
+
+  // Issue #988: a second range picker drew two raw date inputs side by side, which iOS collapsed and overlapped. Every date
+  // field is DateField (app/ui/DateField.tsx), every From and To pair DateRangeFields or the DaysSheet, so a raw date input, or
+  // type="date" on Field or TextField, fails here. The allow-list holds only the single date fields left for #989.
+  it('draws every date field with DateField, and no screen its own date input (#988)', () => {
+    const raw = /type=(?:"date"|'date'|\{\s*['"]date['"]\s*\})/;
+    const found = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/DateField.tsx' && raw.test(code(f)));
+    expect(found.filter((f) => !(f in RAW_DATE_LEFT))).toEqual([]);
+    // Every exemption still in use, so the list only shrinks.
+    expect(Object.keys(RAW_DATE_LEFT).filter((f) => !found.includes(f))).toEqual([]);
+    for (const [file, why] of Object.entries(RAW_DATE_LEFT)) expect(why, file).toMatch(/\(#989\)$/);
+    // The second picker's own form and styles are gone.
+    for (const f of [...components, ...allStylesheets]) expect(readFileSync(f, 'utf8').includes('rc-custom'), relative(SRC, f)).toBe(false);
+    expect(code('app/ui/PeriodPicker.tsx')).toMatch(/<DaysSheet/);
+    expect(code('areas/staff/retail/range-ui.tsx')).toMatch(/<DaysSheet/);
   });
 
   // Item 10: a related screen is a row with a chevron, an action a button; never an underlined word.

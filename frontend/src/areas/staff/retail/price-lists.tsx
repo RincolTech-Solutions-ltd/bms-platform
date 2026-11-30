@@ -11,6 +11,7 @@ import { STATUS_LABEL, belowCostHint, buildItemRequest, emptyItemForm, fromQty, 
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateRangeFields } from '../../../app/ui/DateField';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
@@ -115,10 +116,16 @@ export function AddPriceForm({ today, busy, error, onSubmit, onCancel }: {
           <input id="price-min" inputMode="decimal" value={form.minQty} onChange={(e) => setForm({ ...form, minQty: e.target.value })} />
           <label htmlFor="price-amount">Price per unit</label>
           <input id="price-amount" inputMode="numeric" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} aria-invalid={form.price !== '' && problem !== null} />
-          <label htmlFor="price-from">First day</label>
-          <input id="price-from" type="date" value={form.validFrom} min={today} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
-          <label htmlFor="price-to">Last day (leave empty for no end)</label>
-          <input id="price-to" type="date" value={form.validTo} onChange={(e) => setForm({ ...form, validTo: e.target.value })} />
+          <DateRangeFields
+            id="price"
+            from={form.validFrom}
+            to={form.validTo}
+            min={today}
+            fromLabel="First day"
+            toLabel="Last day (leave empty for no end)"
+            onFrom={(v) => setForm({ ...form, validFrom: v })}
+            onTo={(v) => setForm({ ...form, validTo: v })}
+          />
           {warn && <p role="alert" className="rt-flag">This price is not above the item's buying price. It can be saved, but a seller needs permission to sell below the buying price.</p>}
           {problem && form.price !== '' && <Note>{problem}</Note>}
           <Problem error={error} />

@@ -13,6 +13,7 @@ import {
 import { SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { Gate, Problem, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateField } from '../../../app/ui/DateField';
 import { Hint } from '../../../app/ui/Hint';
 
 // The supplier invoice form (the purchasing capability, ADR-033, issue #198). Choose the supplier and the goods received from them
@@ -125,10 +126,8 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
       <div className="stack" data-tour="bill-details">
         <label htmlFor="bill-ref">Supplier&apos;s invoice number</label>
         <input id="bill-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
-        <label htmlFor="bill-date">Invoice date</label>
-        <input id="bill-date" type="date" value={form.billDate} onChange={(e) => onChange({ ...form, billDate: e.target.value })} />
-        <label htmlFor="bill-due">Due on</label>
-        <input id="bill-due" type="date" value={form.dueDate} onChange={(e) => onChange({ ...form, dueDate: e.target.value })} />
+        <DateField id="bill-date" label="Invoice date" value={form.billDate} onChange={(v) => onChange({ ...form, billDate: v })} />
+        <DateField id="bill-due" label="Due on" value={form.dueDate} onChange={(v) => onChange({ ...form, dueDate: v })} />
         <label htmlFor="bill-total">Invoice total, as printed</label>
         <input id="bill-total" inputMode="numeric" value={form.total} onChange={(e) => onChange({ ...form, total: e.target.value })} />
       </div>

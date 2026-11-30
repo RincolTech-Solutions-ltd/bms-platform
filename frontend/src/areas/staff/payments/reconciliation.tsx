@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FormError, type PaymentStatementDetail, type ReconciliationFinding, reconciliation, statements } from '../../../api/payments';
 import { businessZone } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateRangeFields } from '../../../app/ui/DateField';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { money } from '../lending/loan-state';
@@ -63,10 +64,7 @@ export function UploadStatement({ onUploaded }: { onUploaded: (s: PaymentStateme
         <Hint>
           If you know the export is complete for some days, give the first and last of them: a payment recorded here on those days but missing from the export is then reported. Leave both empty and only the days strictly between the first and the last line count.
         </Hint>
-        <label htmlFor="stmt-from">Complete from (optional)</label>
-        <input id="stmt-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        <label htmlFor="stmt-to">Complete to (optional)</label>
-        <input id="stmt-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <DateRangeFields id="stmt" from={from} to={to} onFrom={setFrom} onTo={setTo} fromLabel="Complete from (optional)" toLabel="Complete to (optional)" />
         {coveredProblem && <p role="alert" className="field-error">{coveredProblem}</p>}
         {upload.error && (
           <div role="alert" className="alert alert-danger">
