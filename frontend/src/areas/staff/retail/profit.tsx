@@ -11,7 +11,7 @@ import { needsOf } from './permissions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
-import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
 // Stock value (FR-RET-09) is a stock read; its cost columns arrive only with retail.profit.read.
 // Daily profit (FR-RET-10) needs retail.profit.read (the Gate), and the server refuses it otherwise.
@@ -317,7 +317,7 @@ export function ProfitPage() {
           {nothingSaved(profit, offline, from <= to) ? <NothingSaved /> : (
             <>
               {profit.isPending && from <= to && <SkeletonList label="Loading profit" />}
-              <Problem error={profit.error} />
+              <Problem error={shownError(profit)} />
             </>
           )}
           {profit.data && <ProfitTable report={profit.data} nameOf={all ? nameOf : undefined} />}

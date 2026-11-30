@@ -234,6 +234,8 @@ describe('the reports with no internet (#976)', () => {
       expect(screen.queryByRole('button', { name }), name).toBeNull();
     }
     expect(screen.queryByText('Return goods')).toBeNull();
+    // Nor is a receipt shared from a saved copy (third review of #977).
+    expect(screen.queryByText('Share receipt')).toBeNull();
   });
 
   it('says a sale never saved is not on this phone, instead of loading for ever', async () => {
@@ -300,5 +302,88 @@ describe('the reports with no internet (#976)', () => {
     show(newClient(), <CashSummary />, false);
     expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers no Record payment on a saved list online when its refresh fails (third review of #977)', async () => {
+    const { CreditSales } = await import('../areas/staff/retail/sales');
+    const sale = { id: 's-4', sale_no: 'S-000104', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 80_000, paid_minor: 30_000, balance_minor: 50_000, lines: [] };
+    routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <CreditSales />, true);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    // Back online, the copy is put back and its refresh fails with a server error.
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => path === '/api/v1/retail/sales'
+      ? Promise.reject(new Error('Server error'))
+      : Promise.resolve({ data: { items: [] }, response: new Response(null, { status: 200 }) })) as never);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, <CreditSales />, true);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect((await screen.findAllByText('still owes UGX 50,000', { exact: false })).length).toBeGreaterThan(0);
+    await screen.findByText('Server error');
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+    forgetInMemory(second);
+  });
+
+  it('opens a day older than 30 days in saved All sales and says it is never saved, through the chain (third review of #977)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
+    const old = daysBefore(TODAY, 40);
+    writeChain(chainUser(me), 'all', ['day']);
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: old, from: old, to: old, sales_count: 2, total_minor: 90_000 }], has_more: false };
+    routes['/api/v1/retail/sales'] = { items: [{ id: 's-5', sale_date: old, status: 'completed', payment_method: 'cash', total_minor: 90_000, paid_minor: 90_000, balance_minor: 0, branch_id: branch, lines: [] }], next_cursor: null };
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <AllSales />, true);
+    // Online: the day's group, opened, lists its sale.
+    fireEvent.click(await screen.findByRole('button', { name: /2 sales/ }));
+    expect((await screen.findAllByRole('button', { name: /^Open the sale of/ })).length).toBe(1);
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[2] === 'summary') ?? false).toBe(true));
+    keeper.stop();
+    // The day's sales were not kept: the period starts more than 30 days ago.
+    expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object')).toBe(false);
+    cleanup();
+
+    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved.
+    online = false;
+    onlineManager.setOnline(false);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, <AllSales />, false);
+    fireEvent.click(await screen.findByRole('button', { name: /2 sales/ }));
+    expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
+    expect(screen.queryByText('Open it once with internet', { exact: false })).toBeNull();
+    writeChain(chainUser(me), 'all', []);
+    localStorage.clear();
+  });
+
+  it('shows saved figures with no raw network error when the server cannot be reached (third review of #977)', async () => {
+    const { ProfitPage } = await import('../areas/staff/retail/profit');
+    const { markDropped } = await import('../api/client');
+    routes['/api/v1/retail/reports/profit/daily'] = profitReport;
+    const store = memoryStore();
+    await openOffline(<ProfitPage />, 'Profit for the period', store);
+    cleanup();
+
+    // Wi-Fi with no internet: React Query still takes the phone as online and reads again; the network drops the read.
+    onlineManager.setOnline(true);
+    vi.spyOn(api, 'GET').mockImplementation((() => Promise.reject(markDropped(new TypeError('Failed to fetch')))) as never);
+    const client = newClient();
+    restore(client, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(client, <ProfitPage />, false);
+    expect((await screen.findByTestId('saved-report')).textContent).toMatch(SAVED);
+    await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['retail', 'profit'] }).some((q) => q.state.status === 'error')).toBe(true));
+    expect(screen.getAllByText('Profit for the period').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('alert')).toBeNull();
+    forgetInMemory(client);
   });
 });

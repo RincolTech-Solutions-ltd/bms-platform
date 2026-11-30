@@ -7,7 +7,7 @@ import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, d
 import { showQty } from './maths';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
-import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 import { useStaff } from '../context';
 import { ALL_SELLERS } from './permissions';
@@ -209,7 +209,7 @@ export function SalesAnalysisPage() {
       {nothingSaved(shown, offline, !problem && (all || branchId !== null)) ? <NothingSaved /> : (
         <>
           {shown.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
-          <Problem error={shown.error} />
+          <Problem error={shownError(shown)} />
         </>
       )}
       {shown.data && <SalesAnalysisView data={shown.data} view={view} />}

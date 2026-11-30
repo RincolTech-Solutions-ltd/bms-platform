@@ -26,7 +26,7 @@ import { GroupBy } from './sales-group-by';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
-import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 
@@ -59,7 +59,7 @@ export function saleState(sale: Sale, today: string): SaleState {
 }
 
 /** One sale as a card: buyer, date, amount, and for credit the due date and what is still owed, with an Open button. */
-export function SaleList({ items, today, onOpen, credit, branchOf, term = '', action }: {
+export function SaleList({ items, today, onOpen, credit, branchOf, term = '', action, saved = false }: {
   items: Sale[];
   today: string;
   onOpen: (id: string) => void;
@@ -72,6 +72,8 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
    * sale-actions.dom.test.tsx): a list that renders SaleList, or rows of its own, without it has no way to take a payment.
    */
   action?: (sale: Sale) => ReactNode;
+  /** The list is the copy put back from the phone, not yet answered by the server: nothing under it can be changed. */
+  saved?: boolean;
 }) {
   const opens = useBuyerOpens();
   // Offline the list is a saved copy and read only (issue #976, ADR-133): no payment buttons under any sale, on every path.
@@ -100,7 +102,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
             <button type="button" className="btn-sm" aria-label={`Open the sale of ${showDate(s.sale_date)}${s.buyer_name ? ` to ${s.buyer_name}` : ''}`} onClick={() => onOpen(s.id ?? '')}>
               Open
             </button>
-            {!offline && action?.(s)}
+            {!offline && !saved && action?.(s)}
           </li>
         );
       })}
@@ -204,11 +206,11 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
       {sale.error instanceof RetailError && (sale.error.status === 404 || sale.error.status === 403) ? (
         <EmptyState text="This sale was not found. The link may be old, or the sale is at a branch you do not work at." />
       ) : (
-        !noCopy && <Problem error={sale.error} />
+        !noCopy && <Problem error={shownError(sale)} />
       )}
       {sale.data && <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} />}
       {live && <PaySaleAction sale={sale.data!} today={businessToday()} />}
-      {sale.data && <ShareReceipt sale={sale.data} />}
+      {live && <ShareReceipt sale={sale.data!} />}
       {live && sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
       {live && mayReturn && sale.data?.status === 'completed' && (
         <p><Link className="btn-sm" to="/staff/retail/returns/new/$saleId" params={{ saleId: id }}>Return goods</Link></p>
@@ -242,7 +244,9 @@ function useSales(filter: Omit<SalesQuery, 'cursor' | 'signal'>, enabled: boolea
     placeholderData: keepPreviousData,
   });
   const fetching = query.isPlaceholderData || (query.isFetching && !query.isFetchingNextPage && query.fetchStatus !== 'idle');
-  return { query, fetching, items: (query.data?.pages ?? []).flatMap((p) => p.items ?? []) };
+  // Still the copy put back from the phone (issue #976, ADR-133): read through the query's own dataUpdatedAt, as OpenSale does.
+  const saved = isSavedCopy({ queryHash: hashKey(['retail', 'sales', filter]), state: { data: query.data, dataUpdatedAt: query.dataUpdatedAt } });
+  return { query, fetching, saved, items: (query.data?.pages ?? []).flatMap((p) => p.items ?? []) };
 }
 
 function More({ query }: { query: ReturnType<typeof useSales>['query'] }) {
@@ -270,15 +274,15 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   /** The buttons under each sale (Record payment), as SaleList takes them: a day's list with none cannot take a payment. */
   action?: (sale: Sale) => ReactNode;
 }) {
-  const { query, items } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
+  const { query, items, saved } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
   const offline = useReportOffline();
   if (nothingSaved(query, offline)) return <NothingSaved from={range ? range.from : day} />;
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
-      <Problem error={query.error} />
-      {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
-      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />}
+      <Problem error={shownError(query)} />
+      {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
+      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />}
       <More query={query} />
     </>
   );

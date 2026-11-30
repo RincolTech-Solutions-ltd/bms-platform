@@ -7,7 +7,7 @@ import { ImportedBadge, WindowFields, useReadScope, useWindow } from './cash-ui'
 import { canUse, type RetailScreen } from './permissions';
 import { Gate, Problem, money, useBranchName } from './ui';
 import { showDate } from './transfers';
-import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
 // The daily cash summary (FR-RET-27): one card per shop per day, newest first. A line is drawn only when the
 // server sent it. Without retail.profit.read the server leaves out the cash restock total and every figure
@@ -113,7 +113,7 @@ export function CashSummary() {
       <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
-          {report.isError && <Problem error={report.error} />}
+          {report.isError && <Problem error={shownError(report)} />}
           {report.isPending && <p className="loading">Loading</p>}
         </>
       )}

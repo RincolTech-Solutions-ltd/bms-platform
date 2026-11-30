@@ -97,6 +97,15 @@ export function nothingSavedWords(what: 'report' | 'sale', keeps: boolean, old =
 }
 
 /**
+ * The error a report shows under its figures: none for a read the network dropped while it still has figures (a saved copy,
+ * or figures loaded before), since the Saved at line already says the phone is offline or the figures may be old; any
+ * answer the server sent stays (third review of #977).
+ */
+export function shownError(query: { data?: unknown; error?: unknown }): unknown {
+  return query.data !== undefined && droppedConnection(query.error) ? null : query.error;
+}
+
+/**
  * Whether the screen should say {@link NothingSaved} for this read instead of loading or an error: offline, wanted, and no
  * figures at all. A read that failed because the network dropped counts too (the phone is online but the server cannot be
  * reached, so React Query still ran it); an answer the server sent never does.

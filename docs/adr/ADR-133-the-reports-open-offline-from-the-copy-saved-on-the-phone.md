@@ -48,13 +48,15 @@ Three ways were weighed:
    read fails it says "Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old." instead. The memory is
    cleared with the kept reads at sign-out and when the rights change.
 5. **Read only.** Offline, no sale listed anywhere (`SaleList`, on every path) carries Record payment or Mark as paid, and a
-   sale opened offline offers no payment, Delete, Write off, Return goods or document. Online, a sale still showing the copy
-   put back from the phone (the server has not answered, or reading it again failed) offers none of them either, so a
+   sale opened offline offers no payment, Delete, Write off, Return goods, document or receipt to share (a receipt from a
+   saved copy would reach the customer with a balance that may be old). Online, a sale or a list of sales still showing the
+   copy put back from the phone (the server has not answered, or reading it again failed) offers none of them either, so a
    balance that may be old is never acted on. Every change already fails at once offline and is never sent later (ADR-116
    decision 6, NFR-OFF-04).
 6. **Nothing saved.** Offline with no copy for that period and shop, the report says so in the same line, instead of loading
    for ever or showing a network error (a read the network dropped while the phone still says online counts as offline;
-   an answer the server sent stays the screen's own error). Every wording is true for the person and the read, so nobody is
+   an answer the server sent stays the screen's own error). Under figures already on screen, a read the network dropped
+   shows no error of its own (`shownError`): the Saved at line already says the phone is offline or the figures may be old. Every wording is true for the person and the read, so nobody is
    promised a copy that will never be kept (`nothingSavedWords` in `saved-report.tsx`):
    - a report: "You are offline and this report is not saved on this phone yet. Open it once with internet and it will be
      here next time.";
