@@ -145,6 +145,44 @@ class RetailSalesAnalysisIT extends IntegrationTest {
     }
 
     @Test
+    void byBranchListsEveryShopThatSoldWhateverTheRowLimit() {
+        // Issue #975: the shop list shows every shop's total, so with fewer rows asked for than shops that sold (two
+        // here,
+        // one asked for) every shop is still listed and they add up to the total. The By branch table cuts it to top.
+        JsonNode a = analysis("?top=1", ADMIN);
+        assertThat(a.get("by_branch")).hasSize(2);
+        long shops = 0;
+        for (JsonNode r : a.get("by_branch")) {
+            shops += r.get("sales_minor").asLong();
+        }
+        assertThat(shops).isEqualTo(5_400);
+    }
+
+    @Test
+    void allBranchesForASupervisorOfOneShopIsThatShopNotARefusal() {
+        // Review of #979: Sales analysis with All branches asks with no branch_id. A person who sees every seller's
+        // sales
+        // at head office only gets the report over head office (the shop list then lists only head office), not a 403.
+        Map<String, String> scopes = Map.of("X-Dev-Scopes", "retail.sale.all_sellers=" + t.headOffice());
+        ResponseEntity<JsonNode> r = api.call(
+                HttpMethod.GET, "/reports/sales-analysis", null, SALES + ",retail.sale.all_sellers", "*", scopes);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().get("by_branch")).hasSize(1);
+        assertThat(r.getBody().get("by_branch").get(0).get("id").asString())
+                .isEqualTo(t.headOffice().toString());
+        assertThat(r.getBody().get("totals").get("sales_minor").asLong()).isEqualTo(3_900);
+        // Asking for the other shop by name is refused: the shop list never offers it.
+        ResponseEntity<JsonNode> two = api.call(
+                HttpMethod.GET,
+                "/reports/sales-analysis?branch_id=" + t.secondBranch(),
+                null,
+                SALES + ",retail.sale.all_sellers",
+                "*",
+                scopes);
+        assertThat(two.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void aCallerWithoutProfitReadNeverSeesCostOrProfitAndWritesNoAudit() {
         long audit = AnalyticsData.auditRows();
         JsonNode a = analysis("", SALES + ",retail.sale.all_sellers");

@@ -47,6 +47,8 @@ interface Shared {
   view: ChainView;
   /** The sales of a group, listed with the screen's own cards and actions (Record payment). */
   renderSales: (sel: Selection) => ReactNode;
+  /** Issue #975: the profit view of All sales, where a group's profit is its main figure and its sales come after it. */
+  profitView?: boolean;
 }
 
 /** The groups of one level under a selection. Callers with the same arguments share one request. */
@@ -149,22 +151,25 @@ function LevelList({ index, sel, parent, root, empty, ...shared }: Shared & { in
  * `levelTotal`: a Paid by group (issue #970), which shows its share of it, what Credit still owes, and the credit payments a way of
  * paying took in, instead of the ways of paying under it.
  */
-function Figures({ group, credit, lines: overLines, levelTotal }: { group: SalesSummaryGroup; credit: boolean; lines: boolean; levelTotal?: number }) {
+function Figures({ group, credit, lines: overLines, levelTotal, profitView = false }: { group: SalesSummaryGroup; credit: boolean; lines: boolean; levelTotal?: number; profitView?: boolean }) {
   const paidBy = levelTotal !== undefined;
   const lines = credit || paidBy ? [] : methodLines(group.by_method);
   const received = group.credit_payments_received;
   // With credit sales counted when the buyer pays (ADR-043) this profit is the profit of what was sold, not of the money received.
   const staff = useContext(StaffContext);
   const profitWord = staff && capabilityOn(staff.me, 'retail', 'credit_on_payment') ? 'profit of sales made' : 'profit';
+  // The profit view (issue #975) swaps which figure leads; both are the ones the server sent, and only when it sent the profit.
+  const profitFirst = profitView && group.profit_minor !== undefined;
   return (
     <>
-      <span className="rt-group-total">{money(group.total_minor ?? 0)}</span>{' '}
+      <span className="rt-group-total">{money(profitFirst ? (group.profit_minor ?? 0) : (group.total_minor ?? 0))}</span>{' '}
       <span className="rt-group-meta">
+        {profitFirst && <>{profitWord}, sales {money(group.total_minor ?? 0)}, </>}
         {group.quantity !== undefined && <>{group.quantity} sold, </>}
         {overLines ? 'in ' : ''}{salesWord(group.sales_count ?? 0)}
         {paidBy && <>, {shareOf(group.total_minor ?? 0, levelTotal)} of the total</>}
         {group.unpaid_minor !== undefined && <>, {money(group.unpaid_minor)} still unpaid</>}
-        {group.profit_minor !== undefined && <>, {profitWord} {money(group.profit_minor)}</>}
+        {!profitFirst && group.profit_minor !== undefined && <>, {profitWord} {money(group.profit_minor)}</>}
         {!credit && (group.voided_count ?? 0) > 0 && <>, {group.voided_count} voided (not counted)</>}
       </span>{' '}
       {lines.length > 0 && <span className="rt-group-methods">{lines.map((m) => `${m.label} ${m.count}, ${money(m.totalMinor)}`).join('. ')}</span>}
@@ -177,7 +182,7 @@ const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
   level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, group.key ?? '') : (group.label ?? group.key ?? '');
 
 function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: Shared & { index: number; level: ChainLevel; group: SalesSummaryGroup; sel: Selection; parent: string; levelTotal?: number }) {
-  const { credit, chain, view, renderSales } = shared;
+  const { credit, chain, view, renderSales, profitView } = shared;
   const key = group.key ?? '';
   const path = pathKey(parent, level, key);
   const title = titleOf(level, group);
@@ -190,7 +195,7 @@ function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: S
       {/* No aria-label: the visible words are the name, so the profit, the voided note and the methods are read too. */}
       <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => view.toggle(path, title)}>
         <span className="rt-group-title">{title}</span>{' '}
-        <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} />
+        <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} profitView={profitView} />
       </button>
       {isOpen && (
         <div className="rt-group-body" id={bodyId}>

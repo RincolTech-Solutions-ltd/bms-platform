@@ -20052,6 +20052,7 @@ export interface components {
             written_off_on?: string;
         };
         RetailSalesAnalysis: {
+            /** @description Every branch that sold in the range, by sales; not cut by top (issue #975) */
             by_branch?: components["schemas"]["RetailSalesAnalysisRow"][];
             by_category?: components["schemas"]["RetailSalesAnalysisRow"][];
             /** @description The top items by sales; an item with sizes counts once, all its sizes together */

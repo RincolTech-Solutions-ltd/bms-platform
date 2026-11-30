@@ -993,6 +993,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   leaves out holds none, as the server lists every readable branch whose balance is not zero; a profit reader at every branch on the form also sees the Amount for it (`branchAmount`), and the total's box
   gives the expected profit on cost (`profitPercent`, `DeliveryWorth percent`). Each branch quantity is the kit's `Stepper`.
   Tests: `RetailProductInactiveIT`, `delivery-worth.dom.test.tsx`, `layout/delivery-worth.layout.test.ts`.
+- **Built (sales reports as in AppSheet, issue #975, FR-RET-96, for HATS):** no migration and no permission. All sales and Sales
+  analysis, with All branches at the top, show a shop list (`ShopRail` in `shop-rail.tsx`): All and every shop the person reads with
+  its total, a tap narrowing the report to that shop; and, for a profit reader, a Cash or Profit switch (`ReportViewSwitch`) that
+  makes the shop totals, the group figures of All sales (`profitView` in `sales-chain.tsx`) and the Profit and Margin columns of
+  Sales analysis lead with the profit. All sales reads the shop level of `GET /retail/sales/summary` (`useShopFigures`); Sales
+  analysis its `by_branch`, which now lists every shop that sold, not cut by `top` (`EVERY_SHOP`). A row of 48px chips on a phone,
+  a left rail from 1024px. Tests: `RetailSalesAnalysisIT`, `shop-rail.dom.test.tsx`, `layout/shop-rail.layout.test.ts`.
 - **Built (Past usage and damage, issue #145, AppSheet "Damaged or used stock not sold"):** no migration and no permission.
   `GET /retail/stock/movements` takes a repeatable `kind` filter (422 for an unknown or blank kind) and each row carries the
   item's `code`, `description` and `unit`, and for a profit reader `line_cost_minor`, the value the screen shows as is. The page `/staff/retail/usage-history` (`usage-history.tsx`, `retail.stock.read`), linked
