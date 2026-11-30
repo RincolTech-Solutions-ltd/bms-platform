@@ -79,6 +79,9 @@ describe.each([360, 390, 412])('Group by amount on a phone %ipx wide (#983)', (w
     const [a, b] = buttons;
     const apart = a && b && Math.round(b.top) === Math.round(a.top) ? b.left - a.right : (b?.top ?? 0) - (a?.bottom ?? 0);
     expect(Math.round(apart), '8px between Expand all and Collapse all').toBeGreaterThanOrEqual(8);
+    const choice = await page.getByText('Group by amount', { exact: true }).boundingBox();
+    expect(choice?.height ?? 0, 'the Group by amount choice is a 48px target').toBeGreaterThanOrEqual(48);
+    expect((choice?.x ?? 0) + (choice?.width ?? 0), 'the choice inside the phone').toBeLessThanOrEqual(width);
     const text = await page.locator('.rt-amounts').innerText();
     expect(text, 'no dashes in the words').not.toMatch(/[\u2013\u2014]| - /);
     await page.close();

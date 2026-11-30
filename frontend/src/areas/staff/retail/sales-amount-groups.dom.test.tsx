@@ -137,6 +137,18 @@ describe('AmountGroups with many distinct amounts', () => {
     expect(screen.getByText('Test Buyer 0')).toBeTruthy();
   });
 
+  it('decides from the sales of its own answer, not from a placeholder kept from the one before', () => {
+    const list = (sales: Sale[]) => <ul>{sales.map((s) => <li key={s.id}>{s.buyer_name}</li>)}</ul>;
+    const { rerender } = render(<AmountGroups items={many.slice(0, 3)} view="cash" pending renderSales={list} />);
+    rerender(<AmountGroups items={many} view="cash" renderSales={list} />);
+    expect(amountHeads().every((h) => h.getAttribute('aria-expanded') === 'false')).toBe(true);
+  });
+
+  it('says a loss in words, with its total', () => {
+    render(<AmountGroups items={[sale('l1', 'Test Buyer Loss', 1_000, -500), sale('l2', 'Test Buyer Loss Two', 1_000, -500)]} view="profit" renderSales={() => null} />);
+    expect(amountHeads().map((h) => h.textContent)).toEqual(['Loss UGX 500 Total loss UGX 1,000 2 sales']);
+  });
+
   it('starts open up to the limit', () => {
     render(<AmountGroups items={many.slice(0, AMOUNTS_OPEN_UP_TO)} view="cash" renderSales={(list) => <ul>{list.map((s) => <li key={s.id}>{s.buyer_name}</li>)}</ul>} />);
     expect(amountHeads().every((h) => h.getAttribute('aria-expanded') === 'true')).toBe(true);

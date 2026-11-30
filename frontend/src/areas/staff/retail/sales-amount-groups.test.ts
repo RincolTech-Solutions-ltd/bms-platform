@@ -49,7 +49,8 @@ describe('amountGroups', () => {
     const many = Array.from({ length: 5_000 }, (_, i) => sale(String(i), (i % 2_000) * 1_000));
     const started = performance.now();
     const groups = amountGroups(many, 'cash');
-    expect(performance.now() - started).toBeLessThan(200);
+    // A loose bound against a slow runner (review of #985): it catches a pass gone quadratic, not a busy machine.
+    expect(performance.now() - started).toBeLessThan(2_000);
     expect(groups).toHaveLength(2_000);
     expect(groups[0]?.minor).toBe(0);
     expect(groups.at(-1)?.minor).toBe(1_999_000);
@@ -60,6 +61,7 @@ describe('the words and the default', () => {
   it('titles a group as money in the UGX 125,000 style, with no dash for no figure', () => {
     expect(amountTitle({ minor: 125_000 })).toBe('UGX 125,000');
     expect(amountTitle({ minor: undefined })).toBe('No profit figure');
+    expect(amountTitle({ minor: -500 }), 'a loss in words, never a minus sign').toBe('Loss UGX 500');
     expect(amountMeta({ count: 3, deleted: 0 })).toBe('3 sales');
   });
 

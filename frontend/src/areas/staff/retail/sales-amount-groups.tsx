@@ -49,8 +49,11 @@ export function amountGroups(sales: Sale[], view: ReportView): AmountGroup[] {
   return [...found.values()].sort((a, b) => (a.minor === undefined ? 1 : b.minor === undefined ? -1 : a.minor - b.minor));
 }
 
-/** A group's title: the amount as "UGX 10,000", or the words for the sales with no profit figure. */
-export const amountTitle = (g: Pick<AmountGroup, 'minor'>) => (g.minor === undefined ? 'No profit figure' : money(g.minor));
+/** A group's title: the amount as "UGX 10,000", a loss in words ("Loss UGX 500", never a minus sign), or no profit figure. */
+export const amountTitle = (g: Pick<AmountGroup, 'minor'>) => (g.minor === undefined ? 'No profit figure' : g.minor < 0 ? `Loss ${money(-g.minor)}` : money(g.minor));
+
+/** The words before a group's total: a loss is said, not signed (review of #985). */
+const totalWords = (minor: number) => (minor < 0 ? 'Total loss' : 'Total');
 
 /** What a group's header says under its title: how many sales count, and the deleted ones that do not. */
 export const amountMeta = (g: Pick<AmountGroup, 'count' | 'deleted'>) => `${salesWord(g.count)}${g.deleted > 0 ? `, ${g.deleted} deleted, not counted` : ''}`;
@@ -63,9 +66,11 @@ export const amountsStartOpen = (groups: number) => groups <= AMOUNTS_OPEN_UP_TO
  * Show more adds sales, so no group opens or closes under the person's thumb; Expand all and Collapse all change every group.
  * A closed group draws no rows, so many distinct amounts cost one header each.
  */
-export function AmountGroups({ items, view, more = false, renderSales }: {
+export function AmountGroups({ items, view, more = false, pending = false, renderSales }: {
   items: Sale[];
   view: ReportView;
+  /** The sales shown are still the previous answer (a kept placeholder): whether groups start open is not decided from them. */
+  pending?: boolean;
   /** More sales can be loaded: the groups hold only the sales loaded so far. */
   more?: boolean;
   renderSales: (sales: Sale[]) => ReactNode;
@@ -73,10 +78,10 @@ export function AmountGroups({ items, view, more = false, renderSales }: {
   const base = useId();
   const groups = useMemo(() => amountGroups(items, view), [items, view]);
   const start = useRef<boolean | null>(null);
-  if (start.current === null && groups.length > 0) start.current = amountsStartOpen(groups.length);
+  if (start.current === null && groups.length > 0 && !pending) start.current = amountsStartOpen(groups.length);
   const [all, setAll] = useState<boolean | null>(null);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
-  const isOpen = (key: string) => opened[key] ?? all ?? start.current ?? true;
+  const isOpen = (key: string) => opened[key] ?? all ?? start.current ?? amountsStartOpen(groups.length);
   const openCount = groups.filter((g) => isOpen(g.key)).length;
   const choose = (open: boolean) => {
     setAll(open);
@@ -92,16 +97,17 @@ export function AmountGroups({ items, view, more = false, renderSales }: {
       )}
       {more && <Hint>Grouped within the sales loaded so far. Show more loads the rest.</Hint>}
       <ul className="rt-group-list">
-        {groups.map((g, i) => {
+        {groups.map((g) => {
           const open = isOpen(g.key);
-          const id = `${base}-${i}`;
+          // From the amount, not the place: a smaller amount loaded by Show more does not move the others' ids.
+          const id = `${base}-${g.key}`;
           return (
             <li key={g.key} className="rt-group rt-amount-group">
               {/* No aria-label: the visible words are the name, so the total and the count are read too. */}
               <button type="button" className="rt-group-head" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpened({ ...opened, [g.key]: !open })}>
                 <span className="rt-group-title">{amountTitle(g)}</span>{' '}
                 {/* The sales with no profit figure have no total to show, never UGX 0 read as a figure. */}
-                {g.minor !== undefined && <><span className="rt-group-total">Total <Money minor={g.totalMinor} /></span>{' '}</>}
+                {g.minor !== undefined && <><span className="rt-group-total">{totalWords(g.totalMinor)} <Money minor={Math.abs(g.totalMinor)} /></span>{' '}</>}
                 <span className="rt-group-meta">{amountMeta(g)}</span>
               </button>
               {open && <div className="rt-group-body" id={id}>{renderSales(g.sales)}</div>}
@@ -110,5 +116,18 @@ export function AmountGroups({ items, view, more = false, renderSales }: {
         })}
       </ul>
     </div>
+  );
+}
+
+/** The Group by amount choice on All sales: a 48px choice row (forms.css), one hint line when it is on. */
+export function AmountSwitch({ on, view, onChange }: { on: boolean; view: ReportView; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <label className="rt-amount-switch">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+        Group by amount
+      </label>
+      {on && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+    </>
   );
 }

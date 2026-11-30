@@ -1125,11 +1125,11 @@ offers the same.
   groups hold only the sales loaded so far.
 - **The headers.** Each distinct value is a header in the look of the chain's groups: the amount as "UGX 10,000", "Total UGX 20,000"
   at the right and the count under it ("2 sales"). In the profit view the sales with no profit figure come last as "No profit
-  figure", with no total (never UGX 0 read as a figure, and never a dash). A deleted sale is listed but not counted ("1 sale, 1
+  figure", with no total (never UGX 0 read as a figure, and never a dash). A loss is said in words, "Loss UGX 500" with "Total loss UGX 1,000", never with a minus sign. A deleted sale is listed but not counted ("1 sale, 1
   deleted, not counted"). Under each header are the list's own sale cards with their Open and Record payment buttons.
 - **Many values.** Up to 12 distinct values every group starts open; above that every group starts closed, and a closed group draws
-  no rows, so a long list costs one header per value. Whether they start open is decided when the sales first come and held while
-  Show more adds sales. Expand all and Collapse all change every group.
+  no rows, so a long list costs one header per value. Whether they start open is decided when the sales of a search first come (never from the answer kept on screen
+  while the next one loads) and held while Show more adds sales. Expand all and Collapse all change every group.
 - **Where the figures come from.** Each sale's `total_minor` and `profit_minor` as the sales list sends them; a group's total is
   their sum. No figure is calculated differently.
 - **Look.** 48px headers 8px apart, Expand all and Collapse all 48px and 8px apart, tabular figures, one border all round.

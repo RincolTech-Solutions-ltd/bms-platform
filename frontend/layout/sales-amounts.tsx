@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider } from '@tanstack/react-router';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import type { Sale } from '../src/api/retail';
@@ -7,7 +8,7 @@ import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
 import { StaffContext } from '../src/areas/staff/context';
 import { SaleList } from '../src/areas/staff/retail/sales';
-import { AmountGroups } from '../src/areas/staff/retail/sales-amount-groups';
+import { AmountGroups, AmountSwitch } from '../src/areas/staff/retail/sales-amount-groups';
 import { Gate } from '../src/areas/staff/retail/ui';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
@@ -15,7 +16,7 @@ import { layoutRouter } from './router';
 
 // The page sales-amounts.layout.test.ts lays out in a real browser (issue #983): the sales of an opened group of All sales grouped
 // by amount, with Expand all and Collapse all, a large amount, a long buyer name and, in the profit view (?view=profit), the
-// sales with no profit figure. ?many=1 draws 40 distinct amounts, which start closed. Every name and amount is invented.
+// sales with no profit figure. The Group by amount choice of the screen stands above them. ?many=1 draws 40 distinct amounts, which start closed. Every name and amount is invented.
 
 const query = new URLSearchParams(window.location.search);
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
@@ -33,11 +34,14 @@ const few = [
 const many = Array.from({ length: 40 }, (_, i) => sale(`m${i}`, `Test Buyer ${i}`, (i + 1) * 5_000, (i + 1) * 1_000));
 
 function Page() {
+  const [on, setOn] = useState(true);
+  const view = query.get('view') === 'profit' ? 'profit' : 'cash';
   return (
     <Gate screen="salesHistory" title="All sales">
+      <AmountSwitch on={on} view={view} onChange={setOn} />
       <AmountGroups
         items={query.get('many') ? many : few}
-        view={query.get('view') === 'profit' ? 'profit' : 'cash'}
+        view={view}
         renderSales={(list) => <SaleList items={list} today="2026-11-30" onOpen={() => {}} />}
       />
     </Gate>

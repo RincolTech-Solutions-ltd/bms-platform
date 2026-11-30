@@ -6,7 +6,6 @@ import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
-import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
 import { enteredPriceMinor, enteredQty } from './units-state';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
@@ -23,7 +22,7 @@ import { useRootFigures } from './sales-grouped';
 import { SalesChain, useChainView } from './sales-chain';
 import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type OpenGroups, type Selection } from './sales-chain-state';
 import { GroupBy } from './sales-group-by';
-import { AmountGroups } from './sales-amount-groups';
+import { AmountGroups, AmountSwitch } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
@@ -262,14 +261,16 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   /** Issue #983: the sales grouped by their amount in this view (All sales only). */
   byAmount?: ReportView;
 }) {
-  const { query, items } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
+  const asked = { ...filter, from: range ? range.from : day, to: range ? range.to : day };
+  const { query, items } = useSales(asked, true);
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
       <Problem error={query.error} />
       {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
       {query.data && (byAmount && items.length > 0 ? (
-        <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />} />
+        // A new view or search starts the groups again, so whether they start open is decided from its own sales (review of #985).
+        <AmountGroups key={`${byAmount} ${JSON.stringify(asked)}`} items={items} view={byAmount} more={query.hasNextPage} pending={query.isPlaceholderData} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />} />
       ) : (
         <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />
       ))}
@@ -503,11 +504,7 @@ export function AllSales() {
             </>
           )}
           <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
-          <label className="rt-amount-switch">
-            <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
-            Group by amount
-          </label>
-          {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+          <AmountSwitch on={byAmount} view={view} onChange={setByAmount} />
           {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
           {all ? (
             <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
