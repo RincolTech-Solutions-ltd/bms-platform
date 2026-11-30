@@ -27,9 +27,11 @@ import tools.jackson.databind.JsonNode;
  * fabricated loans through the servicing port with balanced books, a snapshot for every past day,
  * and an insights page with twelve months of trend.
  *
- * <p>The clock is pinned per case (issue #978): a 365 day window ending on a month end covers twelve calendar
- * months, one ending mid month covers thirteen, so the expected series length is stated for each date. It borrows
- * the movable clock of {@link InsightsFiguresIT} so both share one application context.
+ * <p>The clock is pinned per case (issue #978): the 365 day window from {@code today - 364} has thirteen monthly
+ * periods when it starts in the same month of the year as today, else twelve (always twelve on a month end), so the
+ * expected series length is stated for each date; {@code PeriodsTest} covers the rule over many dates, leap years
+ * included. It borrows the movable clock of {@link InsightsFiguresIT}, so the two must not run in parallel; the
+ * suite runs classes one at a time.
  */
 @Import(InsightsFiguresIT.FixedClock.class)
 class InsightsDemoSeedIT extends IntegrationTest {
