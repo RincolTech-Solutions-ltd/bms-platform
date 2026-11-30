@@ -26,7 +26,7 @@ import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { ContactLinks } from './contact-links';
-import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type ReportView } from './shop-rail';
+import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -455,7 +455,7 @@ export function AllSales() {
   const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
   const figures = useRootFigures(filter, { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
-  const { shops, profitSent } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
+  const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
   // The switch shows only where profit can show: with All branches, once the server sent a shop's profit (it says nothing of a
   // profit it did not send).
   const offerProfit = canProfit && (!all || profitSent);
@@ -495,7 +495,7 @@ export function AllSales() {
           <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
           {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
           {all ? (
-            <ShopRail shops={shops} view={view} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
+            <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
           ) : report}
         </>
       )}
@@ -519,18 +519,21 @@ function useShopFigures(filter: Omit<SalesSummaryQuery, 'level' | 'from' | 'to' 
   });
   // Every page (review of #979): the shop level is paged like the others, and a shop on a later page must not read as nothing sold
   // nor leave All short of it.
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  // A page that fails stops the reading (no loop of requests), and the totals then say Not shown, never a part read as the whole.
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  const state: FiguresState = query.isError ? 'failed' : !query.data || query.isPlaceholderData || hasNextPage ? 'loading' : 'ready';
   const items = (query.data?.pages ?? []).flatMap((p) => p.items ?? []);
-  const found = new Map(items.map((g) => [g.key ?? '', { salesMinor: g.total_minor ?? 0, profitMinor: g.profit_minor }]));
+  const found: FoundFigures = new Map(items.map((g) => [g.key ?? '', { name: g.label, salesMinor: g.total_minor ?? 0, profitMinor: g.profit_minor }]));
   // No sale at all is no profit at all; otherwise the server sent profit only to someone who may see it in every shop.
   const profit = items.length === 0 || items.some((g) => g.profit_minor !== undefined);
   return {
     // The shops the sales list reads (retail.sale.read), never every branch of the session.
     shops: shopsWithFigures(reportShops(me, ['retail.sale.read'], found), found, profit),
     profitSent: items.some((g) => g.profit_minor !== undefined),
+    state,
   };
 }
 

@@ -7,7 +7,7 @@ import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, d
 import { showQty } from './maths';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
-import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type ReportView } from './shop-rail';
+import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 import { useStaff } from '../context';
 import { ALL_SELLERS } from './permissions';
 
@@ -148,7 +148,8 @@ export function SalesAnalysisView({ data, view = 'profit' }: { data: SalesAnalys
       </Section>
       <Section title="By item"><RowsTable title="Item" rows={data.by_product ?? []} profit={profit} /></Section>
       <Section title="Best sellers by quantity"><RowsTable title="Item" rows={data.top_by_quantity ?? []} profit={profit} /></Section>
-      <Section title="By branch"><RowsTable title="Branch" rows={data.by_branch ?? []} profit={profit} /></Section>
+      {/* by_branch lists every shop for the shop list (issue #975); the table keeps the Rows to show number, as before. */}
+      <Section title="By branch"><RowsTable title="Branch" rows={(data.by_branch ?? []).slice(0, data.top ?? 10)} profit={profit} /></Section>
       <Section title="By category"><RowsTable title="Category" rows={data.by_category ?? []} profit={profit} /></Section>
       <Section title="By seller"><RowsTable title="Seller" rows={data.by_seller ?? []} profit={profit} /></Section>
 
@@ -173,7 +174,8 @@ export function SalesAnalysisPage() {
   const key = all ? 'all' : (branchId ?? '');
   const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: null });
   const shop = chosenUnder(shopPick, key);
-  const [view, setView] = useState<ReportView>('cash');
+  // Profit first, as the report showed its Profit and Margin columns before the switch (review of #979); Cash is one tap away.
+  const [view, setView] = useState<ReportView>('profit');
   const initial = defaultRange();
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -195,7 +197,9 @@ export function SalesAnalysisPage() {
   const shown = all && shop !== null ? oneShop : analysis;
   // The switch shows where profit can show: for the whole business, or for the one shop shown when only it carries profit.
   const profitVisible = analysis.data?.profit_visible === true || (shop !== null && oneShop.data?.profit_visible === true);
-  const found = new Map((analysis.data?.by_branch ?? []).map((r) => [r.id ?? '', { salesMinor: r.sales_minor ?? 0, profitMinor: r.gross_profit_minor }]));
+  const found: FoundFigures = new Map((analysis.data?.by_branch ?? []).map((r) => [r.id ?? '', { name: r.label, salesMinor: r.sales_minor ?? 0, profitMinor: r.gross_profit_minor }]));
+  // Amounts only once the whole report is in (review of #979): never UGX 0 while it loads, nor after it failed.
+  const shopsState: FiguresState = analysis.isError ? 'failed' : analysis.data ? 'ready' : 'loading';
   // The shops the analysis reads (retail.sale.read and every seller's sales), never every branch of the session.
   const shops = shopsWithFigures(reportShops(me, ['retail.sale.read', ALL_SELLERS], found), found, analysis.data?.profit_visible === true);
   const results = (
@@ -214,7 +218,7 @@ export function SalesAnalysisPage() {
         <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
       </div>
       {profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
-      {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{results}</ShopRail> : results}
+      {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} state={shopsState} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{results}</ShopRail> : results}
     </Gate>
   );
 }

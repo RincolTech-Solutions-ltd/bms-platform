@@ -124,6 +124,13 @@ describe('the shop list figures (issue #975)', () => {
     expect(reportShops(withStore, ['retail.sale.read'], new Map([[B, {}]])).map((b) => b.id)).toEqual([A, B]);
   });
 
+  it('adds a shop the server has sales for that the session does not list (a closed shop), under its own name', () => {
+    const found = new Map([['a', { salesMinor: 1_000 }], ['gone', { name: 'Test Closed Shop', salesMinor: 500 }]]);
+    const shops = shopsWithFigures([{ id: 'a', name: 'Test Shop One' }], found, false);
+    expect(shops.map((x) => [x.name, x.salesMinor])).toEqual([['Test Shop One', 1_000], ['Test Closed Shop', 500]]);
+    expect(railEntries(shops, 'cash')[0]?.minor).toBe(1_500);
+  });
+
   it('starts on All again after a change of branch at the top', () => {
     expect(chosenUnder({ key: 'all', id: 'a' }, 'all')).toBe('a');
     expect(chosenUnder({ key: 'all', id: 'a' }, 'b')).toBeNull();
@@ -200,13 +207,53 @@ describe('All sales shop list, scope and pages (review of #979)', () => {
   });
 });
 
+describe('All sales shop totals while loading or failed (review of #979)', () => {
+  it('says Loading, never UGX 0, until the shop totals arrive', async () => {
+    writeChain(chainUser(admin), 'all', ['year']);
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    summary.mockImplementation(async (q) => { if (q.level === 'branch') await held; return answer(q); });
+    show(<AllSales />);
+    const shops = await rail();
+    expect(within(shops).getByRole('button', { name: 'All, sales loading' })).toBeTruthy();
+    expect(within(shops).queryByText('UGX 0')).toBeNull();
+    release();
+    expect(await within(shops).findByRole('button', { name: 'All, sales UGX 200,000' })).toBeTruthy();
+  });
+
+  it('stops at a page that fails and shows no partial total', async () => {
+    writeChain(chainUser(admin), 'all', ['year']);
+    summary.mockImplementation(async (q) => {
+      if (q.level !== 'branch') return answer(q);
+      if (q.offset) throw new Error('Test failure on the second page');
+      return { group_by: 'branch', levels: ['branch'], currency: 'UGX', has_more: true, next_offset: 1, items: shopGroups.slice(0, 1) };
+    });
+    show(<AllSales />);
+    const shops = await rail();
+    expect(await within(shops).findByRole('button', { name: 'All, sales not shown' })).toBeTruthy();
+    expect(await screen.findByText('The shop totals could not be loaded. Refresh to try again.')).toBeTruthy();
+    const pages = summary.mock.calls.filter(([q]) => q.level === 'branch' && q.offset === 1).length;
+    await new Promise((r) => setTimeout(r, 200));
+    expect(summary.mock.calls.filter(([q]) => q.level === 'branch' && q.offset === 1).length, 'no loop of requests').toBe(pages);
+  });
+});
+
 describe('Sales analysis with the shop list (issue #975)', () => {
+  it('keeps the Rows to show number on the By branch table while the shop list has every shop', async () => {
+    analysis.mockImplementation(async (q) => ({ ...analysed(q), top: 1 }));
+    show(<SalesAnalysisPage />);
+    const shops = await rail();
+    await within(shops).findByRole('button', { name: 'Test Branch B (BR2), profit UGX 15,000' });
+    const table = (await screen.findByRole('columnheader', { name: 'Branch' })).closest('table') as HTMLElement;
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+  });
+
   it('lists only the shops a scoped person reads, and never asks for another (review of #979)', async () => {
     const scoped = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.all_sellers': { all_branches: false, branch_ids: [A] } } };
     analysis.mockImplementation(async (q) => analysed({ ...q, branchId: q.branchId ?? A }));
     show(<SalesAnalysisPage />, scoped);
     const shops = await rail();
-    expect(await within(shops).findByRole('button', { name: 'Test Branch A (BR1), sales UGX 125,000' })).toBeTruthy();
+    expect(await within(shops).findByRole('button', { name: 'Test Branch A (BR1), profit UGX 40,000' })).toBeTruthy();
     expect(within(shops).queryByRole('button', { name: /^Test Branch B/ })).toBeNull();
     expect(analysis).not.toHaveBeenCalledWith(expect.objectContaining({ branchId: B }));
   });
@@ -214,6 +261,9 @@ describe('Sales analysis with the shop list (issue #975)', () => {
   it('lists each shop from the whole report, asks for one shop on a tap, and keeps profit to the profit view', async () => {
     show(<SalesAnalysisPage />);
     const shops = await rail();
+    // Profit first, as before the switch; Cash hides the profit columns.
+    expect(await within(shops).findByRole('button', { name: 'All, profit UGX 55,000' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Cash' }));
     expect(await within(shops).findByRole('button', { name: 'All, sales UGX 200,000' })).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: 'Profit' })).toBeNull();
 

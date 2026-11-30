@@ -142,8 +142,14 @@ class RetailSalesAnalysisIT extends IntegrationTest {
         assertThat(a.get("by_product")).hasSize(1);
         assertThat(a.get("top_by_quantity")).hasSize(1);
         assertThat(a.get("totals").get("sales_minor").asLong()).isEqualTo(5_400);
-        // Issue #975: every shop that sold is listed for the shop list, whatever the row limit, and they add up to the
-        // total.
+    }
+
+    @Test
+    void byBranchListsEveryShopThatSoldWhateverTheRowLimit() {
+        // Issue #975: the shop list shows every shop's total, so with fewer rows asked for than shops that sold (two
+        // here,
+        // one asked for) every shop is still listed and they add up to the total. The By branch table cuts it to top.
+        JsonNode a = analysis("?top=1", ADMIN);
         assertThat(a.get("by_branch")).hasSize(2);
         long shops = 0;
         for (JsonNode r : a.get("by_branch")) {

@@ -21,6 +21,12 @@ export interface ShopFigures {
   profitMinor?: number;
 }
 
+/** One shop's figures as the server sent them, by shop id; `name` is the server's label, for a shop the session no longer lists. */
+export type FoundFigures = Map<string, { name?: string; salesMinor: number; profitMinor?: number }>;
+
+/** Whether the figures are whole and current, still coming, or did not come: only `ready` shows amounts (review of #979). */
+export type FiguresState = 'ready' | 'loading' | 'failed';
+
 /** One entry of the rail: `id` null is All. `minor` undefined means the figure is not there (no profit to show). */
 export interface RailEntry {
   id: string | null;
@@ -61,13 +67,20 @@ export function reportShops(
 
 /**
  * Every shop of `branches` with the figures `found` holds for it (by shop id) and nothing sold where it holds none, so a shop with
- * no sale in the range still shows, at UGX 0, as it did in the old app.
+ * no sale in the range still shows, at UGX 0, as it did in the old app. A shop the server sent figures for that the session does not
+ * list (a closed shop: the session lists active branches only) follows under the server's name, so its sales are never dropped
+ * from All; a closed shop with no sale in the range does not show (review of #979).
  */
-export function shopsWithFigures(branches: { id: string; name: string }[], found: Map<string, { salesMinor: number; profitMinor?: number }>, profit: boolean): ShopFigures[] {
-  return branches.map((b) => {
+export function shopsWithFigures(branches: { id: string; name: string }[], found: FoundFigures, profit: boolean): ShopFigures[] {
+  const listed = branches.map((b) => {
     const f = found.get(b.id);
     return { id: b.id, name: b.name, salesMinor: f?.salesMinor ?? 0, profitMinor: f ? f.profitMinor : profit ? 0 : undefined };
   });
+  const ids = new Set(branches.map((b) => b.id));
+  const others = [...found.entries()]
+    .filter(([id]) => id !== '' && !ids.has(id))
+    .map(([id, f]) => ({ id, name: f.name ?? 'Closed shop', salesMinor: f.salesMinor, profitMinor: f.profitMinor }));
+  return [...listed, ...others];
 }
 
 /**
@@ -91,14 +104,17 @@ export function ReportViewSwitch({ view, onChange }: { view: ReportView; onChang
 }
 
 /** The shop list beside (laptop) or above (phone) the report. `chosen` null is All. */
-export function ShopRail({ shops, view, chosen, onChoose, children }: {
+export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', children }: {
   shops: ShopFigures[];
   view: ReportView;
+  /** Until the figures are whole and current, no amount shows: never UGX 0 nor an older range's totals read as now. */
+  state?: FiguresState;
   chosen: string | null;
   onChoose: (id: string | null) => void;
   children: ReactNode;
 }) {
   const word = view === 'cash' ? 'sales' : 'profit';
+  const shown = (minor: number | undefined) => (state === 'loading' ? 'Loading' : state === 'failed' || minor === undefined ? 'Not shown' : money(minor));
   return (
     <div className="shop-split">
       <div role="group" aria-label="Shops" className="shop-rail" data-tour="shop-rail">
@@ -109,15 +125,16 @@ export function ShopRail({ shops, view, chosen, onChoose, children }: {
             className="shop-chip"
             aria-pressed={chosen === e.id}
             title={e.name}
-            aria-label={`${e.name}, ${word} ${e.minor === undefined ? 'not shown' : money(e.minor)}`}
+            aria-label={`${e.name}, ${word} ${state === 'ready' && e.minor !== undefined ? money(e.minor) : shown(e.minor).toLowerCase()}`}
             onClick={() => onChoose(e.id)}
           >
             <span className="shop-chip-name">{e.name}</span>
-            <span className="shop-chip-total num">{e.minor === undefined ? 'Not shown' : money(e.minor)}</span>
+            <span className="shop-chip-total num">{shown(e.minor)}</span>
           </button>
         ))}
       </div>
-      <div className="shop-split-main">{children}</div>
+      <div className="shop-split-main">
+        {state === 'failed' && <p className="hint" role="status">The shop totals could not be loaded. Refresh to try again.</p>}{children}</div>
     </div>
   );
 }
