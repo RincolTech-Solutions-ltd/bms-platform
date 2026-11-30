@@ -36,6 +36,8 @@ const TODAY = businessToday();
 const SAVED = /^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./;
 
 let online = true;
+// A person with no offline support (who neither sells nor records a daily form): no copy is ever kept for them.
+let noSupport = false;
 let routes: Record<string, unknown> = {};
 
 function serve() {
@@ -47,7 +49,7 @@ function serve() {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => answer(path)) as never);
 }
 
-const support = (reachable: boolean) =>
+const support = (reachable: boolean): Offline | null => noSupport ? null :
   ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } }) as unknown as Offline;
 
 function show(client: QueryClient, ui: ReactElement, reachable: boolean) {
@@ -109,6 +111,7 @@ const cashRow = {
 
 beforeEach(() => {
   online = true;
+  noSupport = false;
   routes = {};
   serve();
 });
@@ -201,5 +204,54 @@ describe('the reports with no internet (#976)', () => {
     expect((await screen.findAllByText('still owes UGX 40,000', { exact: false })).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+  });
+
+  it('marks a sale opened from saved All sales as saved and offers nothing to change on it (review of #977)', async () => {
+    const { OpenSale } = await import('../areas/staff/retail/sales');
+    const sale = { id: 's-2', sale_no: 'S-000102', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 70_000, paid_minor: 20_000, balance_minor: 50_000, lines: [] };
+    routes['/api/v1/retail/sales/{sale_id}'] = sale;
+    const ui = <OpenSale id="s-2" onClose={() => undefined} />;
+    // Online, the live sale: no saved line, and the changes are offered.
+    online = true;
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, ui, true);
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    expect(screen.queryByTestId('saved-report')).toBeNull();
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sale') ?? false).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    online = false;
+    onlineManager.setOnline(false);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, ui, false);
+    expect((await screen.findByTestId('saved-report')).textContent).toMatch(SAVED);
+    expect(screen.getAllByText('UGX 70,000', { exact: false }).length).toBeGreaterThan(0);
+    for (const name of ['Record payment', 'Mark as paid', 'Delete this sale', 'Write off', 'Return goods']) {
+      expect(screen.queryByRole('button', { name }), name).toBeNull();
+    }
+    expect(screen.queryByText('Return goods')).toBeNull();
+  });
+
+  it('says a sale never saved is not on this phone, instead of loading for ever', async () => {
+    const { OpenSale } = await import('../areas/staff/retail/sales');
+    online = false;
+    onlineManager.setOnline(false);
+    show(newClient(), <OpenSale id="s-404" onClose={() => undefined} />, false);
+    expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline and this sale is not saved on this phone yet. Open it once with internet and it will be here next time.');
+    expect(screen.queryByText('Loading')).toBeNull();
+  });
+
+  it('never promises a saved copy to a person whose phone keeps none (review of #977)', async () => {
+    const { ProfitPage } = await import('../areas/staff/retail/profit');
+    noSupport = true;
+    online = false;
+    onlineManager.setOnline(false);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    show(newClient(), <ProfitPage />, false);
+    expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. This report opens when you are back online.');
   });
 });

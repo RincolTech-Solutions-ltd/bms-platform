@@ -60,6 +60,17 @@ describe.each([360, 390, 412])('the saved report line at %ipx (#976)', (width) =
     await page.close();
   });
 
+  it('back online, says the copy is being brought up to date until the server answers', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
+    const line = page.getByTestId('saved-report');
+    await openLayout(page, 'layout/saved-report.html?mode=online', line);
+    await settle(line);
+    expect(await line.textContent()).toMatch(/^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}\. Getting the latest figures\.$/);
+    await checkLine(line, width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
   it('says plainly that nothing is saved, in the same line', async () => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
     const line = page.getByTestId('nothing-saved');

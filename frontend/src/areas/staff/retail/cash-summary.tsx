@@ -109,7 +109,7 @@ export function CashSummary() {
   };
   return (
     <Gate screen="cashSummary" title="Cash summary">
-      <SavedReportNotice />
+      <SavedReportNotice report="cash" />
       <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>
       {report.isError && <Problem error={report.error} />}
       {nothingSaved(report, offline) ? <NothingSaved /> : report.isPending && <p className="loading">Loading</p>}

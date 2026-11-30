@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setBusinessZone } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
 import { READ_CACHE_MAX_BYTES, accessOf, forgetInMemory, isSavedCopy, keepReads, keptForReading, merged, restore, trimmed, type ReadEntry } from './read-cache';
-import { nothingSaved, savedTime, savedWords } from './saved-report';
+import { nothingSaved, nothingSavedWords, savedTime, savedWords } from './saved-report';
 import { memoryStore, scopeOf } from './store';
 
 // The reports kept for reading offline (issue #976, ADR-132): which reads are kept, per period and shop, how a saved copy is
@@ -82,14 +82,22 @@ describe('the words of a saved report', () => {
   it('says the date and time it was saved in the business time zone, and that the phone is offline', () => {
     expect(savedTime(Date.parse('2026-11-28T11:05:00Z'), 'Africa/Kampala')).toBe('28 Nov 2026 14:05');
     expect(savedTime(Date.parse('2026-11-01T21:30:00Z'), 'Africa/Kampala')).toBe('2 Nov 2026 00:30');
-    expect(savedWords(Date.parse('2026-11-28T11:05:00Z'), true, 'Africa/Kampala')).toBe('Saved at 28 Nov 2026 14:05, you are offline. You can read this report but not change anything.');
+    expect(savedWords(Date.parse('2026-11-28T11:05:00Z'), true, 'Africa/Kampala')).toBe('Saved at 28 Nov 2026 14:05, you are offline. You can read this but not change anything.');
     expect(savedWords(Date.parse('2026-11-28T11:05:00Z'), false, 'Africa/Kampala')).toBe('Saved at 28 Nov 2026 14:05. Getting the latest figures.');
+    // Online, a read again that failed never leaves the copy looking as if it were being brought up to date (review of #977).
+    expect(savedWords(Date.parse('2026-11-28T11:05:00Z'), false, 'Africa/Kampala', true)).toBe('Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old.');
   });
 
   it('uses no dashes in what a shop owner reads', () => {
-    for (const words of [savedWords(NOW, true, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala')]) {
+    for (const words of [savedWords(NOW, true, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala', true), nothingSavedWords('report', true), nothingSavedWords('sale', false)]) {
       expect(words).not.toMatch(/[‒-―-]/);
     }
+  });
+
+  it('promises a copy only to a person whose phone keeps one (review of #977)', () => {
+    expect(nothingSavedWords('report', true)).toBe('You are offline and this report is not saved on this phone yet. Open it once with internet and it will be here next time.');
+    expect(nothingSavedWords('report', false)).toBe('You are offline. This report opens when you are back online.');
+    expect(nothingSavedWords('sale', false)).toBe('You are offline. This sale opens when you are back online.');
   });
 
   it('says nothing is saved only offline, for a report wanted and with no figures at all', () => {

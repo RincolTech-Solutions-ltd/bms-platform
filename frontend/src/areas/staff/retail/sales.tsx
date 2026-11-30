@@ -72,6 +72,8 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
   action?: (sale: Sale) => ReactNode;
 }) {
   const opens = useBuyerOpens();
+  // Offline the list is a saved copy and read only (issue #976, ADR-132): no payment buttons under any sale, on every path.
+  const offline = useReportOffline();
   if (items.length === 0) return <p className="empty-state">{credit ? 'No credit sales found.' : 'No sales found.'}</p>;
   return (
     <ul style={{ listStyle: 'none', padding: 0 }}>
@@ -96,7 +98,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
             <button type="button" className="btn-sm" aria-label={`Open the sale of ${showDate(s.sale_date)}${s.buyer_name ? ` to ${s.buyer_name}` : ''}`} onClick={() => onOpen(s.id ?? '')}>
               Open
             </button>
-            {action?.(s)}
+            {!offline && action?.(s)}
           </li>
         );
       })}
@@ -184,10 +186,14 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
   const crumb = sale.data?.sale_no ? `Sale ${sale.data.sale_no}` : undefined;
   useCrumbTail(page ? undefined : crumb, onClose);
   useCrumbLabel(page ? crumb : undefined);
+  // Offline a sale is the copy saved on this phone (issue #976, ADR-132): marked as saved, and nothing on it can be changed.
+  const offline = useReportOffline();
+  const live = sale.data !== undefined && !offline;
   return (
     <>
       <button type="button" onClick={onClose} data-tour={page ? 'sale-page-back' : undefined}>{page ? 'See all sales' : 'Back to the list'}</button>
-      {sale.isPending && <p className="loading">Loading</p>}
+      <SavedReportNotice report="sales" />
+      {nothingSaved(sale, offline) ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
       {/* The server answers 404 for an unknown sale and for one at a branch this person may not read (SalesService.get). */}
       {sale.error instanceof RetailError && (sale.error.status === 404 || sale.error.status === 403) ? (
         <EmptyState text="This sale was not found. The link may be old, or the sale is at a branch you do not work at." />
@@ -195,14 +201,14 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
         <Problem error={sale.error} />
       )}
       {sale.data && <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} />}
-      {sale.data && <PaySaleAction sale={sale.data} today={businessToday()} />}
+      {live && <PaySaleAction sale={sale.data!} today={businessToday()} />}
       {sale.data && <ShareReceipt sale={sale.data} />}
-      {sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
-      {sale.data && mayReturn && sale.data.status === 'completed' && (
+      {live && sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
+      {live && mayReturn && sale.data?.status === 'completed' && (
         <p><Link className="btn-sm" to="/staff/retail/returns/new/$saleId" params={{ saleId: id }}>Return goods</Link></p>
       )}
-      {sale.data && <VoidSaleAction sale={sale.data} branchName={nameOf(sale.data.branch_id)} />}
-      {sale.data && <WriteOffSaleAction sale={sale.data} />}
+      {live && <VoidSaleAction sale={sale.data!} branchName={nameOf(sale.data!.branch_id)} />}
+      {live && <WriteOffSaleAction sale={sale.data!} />}
       {mayReturn && (returns.data ?? []).length > 0 && (
         <section aria-label="Returns of this sale" data-testid="sale-returns">
           <h3>Returns of this sale</h3>
@@ -259,7 +265,6 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   action?: (sale: Sale) => ReactNode;
 }) {
   const { query, items } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
-  // A saved copy is read only (issue #976): offline, no Record payment under its sales.
   const offline = useReportOffline();
   if (nothingSaved(query, offline)) return <NothingSaved />;
   return (
@@ -267,7 +272,7 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
       {query.isPending && <p className="loading">Loading</p>}
       <Problem error={query.error} />
       {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
-      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={offline ? undefined : action} />}
+      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />}
       <More query={query} />
     </>
   );
@@ -451,11 +456,11 @@ export function AllSales() {
   const figures = useRootFigures(filter, { from, to }, (all || branchId !== null) && from <= to);
   return (
     <Gate screen="salesHistory" title="All sales">
-      <SavedReportNotice />
       {open && !router ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (
         <>
+          <SavedReportNotice report="sales" />
           <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
           <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
           <label htmlFor="sales-method">Paid by</label>

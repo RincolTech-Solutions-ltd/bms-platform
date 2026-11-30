@@ -156,7 +156,7 @@ export function SalesAnalysisPage() {
   const offline = useReportOffline();
   return (
     <Gate screen="salesAnalysis" title="Sales analysis" wide>
-      <SavedReportNotice />
+      <SavedReportNotice report="analysis" />
       <div data-tour="analysis-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
       <div className="rt-row" data-tour="analysis-options">
         <Choice id="an-group" label="Group the days" value={group} options={[...GROUPS]} onChange={setGroup} />

@@ -308,7 +308,7 @@ export function ProfitPage() {
   const offline = useReportOffline();
   return (
     <Gate screen="profit" title="Daily profit" wide>
-      <SavedReportNotice />
+      <SavedReportNotice report="profit" />
       {!all && branchId === null ? <BranchRequired permissions={needsOf('profit')} /> : (
         <>
           <PeriodPicker from={from} to={to} tour="profit-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />

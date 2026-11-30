@@ -1793,10 +1793,12 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   at sign-out.
 - **Reports offline** (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary show the copy last loaded
   on this phone for the same period and shop, under one tinted line with the info icon at the top of the report: "Saved at
-  28 Nov 2026 14:05, you are offline. You can read this report but not change anything." Online, while the copy is still on
-  screen, it reads "Saved at 28 Nov 2026 14:05. Getting the latest figures." until the new figures arrive. No Record payment or
-  Mark as paid under a saved sale. With nothing saved: "You are offline and this report is not saved on this phone yet. Open it
-  once with internet and it will be here next time."
+  28 Nov 2026 14:05, you are offline. You can read this but not change anything." Online, while the copy is still on
+  screen, it reads "Saved at 28 Nov 2026 14:05. Getting the latest figures." until the new figures arrive, or "... The latest
+  figures could not be loaded, so these may be old." if they fail. A sale opened from it carries the same line. Offline no
+  Record payment, Mark as paid, Delete, Write off, Return goods or document on any sale. With nothing saved: "You are offline
+  and this report is not saved on this phone yet. Open it once with internet and it will be here next time."; for a person
+  whose phone keeps no copy: "You are offline. This report opens when you are back online."
 - **Home** says on the Shop card, to whoever may sell: "Sell works offline too: your sales send when you are back online."
 - The tour `retail-sales` (version 13) and `page-sale` (version 2) gain the step **Online or offline** on the dot.
 

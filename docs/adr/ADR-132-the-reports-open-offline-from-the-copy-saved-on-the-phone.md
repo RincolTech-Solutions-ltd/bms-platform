@@ -32,23 +32,28 @@ Three ways were weighed:
    report shows the copy of the same period and shop it was loaded with, and another period or shop is another read.
 2. **A chosen period is kept whole or not at all.** The sales list of a chosen period (All sales opened on a day or a group,
    whose key carries a start date) is kept whole while that start is inside the 30 days of ADR-116 decision 4, and not kept
-   when it starts earlier, so a saved day is never part of the day shown as all of it. The undated lists keep the cut of
-   decision 4. The reports carry no sale rows and are kept as loaded, under the same size cap and 30 day age.
+   when it starts earlier, so a saved day is never part of the day shown as all of it, credit sales still owing included:
+   a day older than 30 days is not saved, and offline it says so (decision 6). The undated lists, Credit sales still owing
+   among them, keep the cut of decision 4, so the debts still owed stay readable offline. The reports carry no sale rows and are kept as loaded, under the same size cap and 30 day age.
 3. **The report says it is saved.** At the top of each of the four reports, a tinted inline line with the info icon (the
    neutral tint of the offline banner, `.saved-report`, no coloured edge) says "Saved at 28 Nov 2026 14:05, you are offline.
-   You can read this report but not change anything." The time is the oldest load among the kept figures on screen, in the
-   business's time zone, through the one date formatter. This amends ADR-116 decision 7: on these four reports the banner under
+   You can read this but not change anything." The time is the oldest load among the kept figures on screen, in the
+   business's time zone, through the one date formatter, counted over that report's own reads only (`REPORT_READS` in
+   `saved-report.tsx`). A sale opened from saved All sales carries the same line, so a saved balance is never shown unmarked. This amends ADR-116 decision 7: on these four reports the banner under
    the bar is joined by this line, which belongs to the report, so a screenshot or a glance at the figures alone still shows
    they are not live.
 4. **Never shown as live.** A read put back from the phone is remembered with the time it was loaded (`isSavedCopy` in
    `read-cache.ts`) until the server answers it again. Online, while a report still shows such a copy, the line reads "Saved at
-   28 Nov 2026 14:05. Getting the latest figures." and goes only once the server's answer has replaced the copy. The memory is
+   28 Nov 2026 14:05. Getting the latest figures." and goes only once the server's answer has replaced the copy; when that
+   read fails it says "Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old." instead. The memory is
    cleared with the kept reads at sign-out and when the rights change.
-5. **Read only.** Offline, the sales listed under a saved report carry no Record payment or Mark as paid; every change already
-   fails at once offline and is never sent later (ADR-116 decision 6, NFR-OFF-04).
+5. **Read only.** Offline, no sale listed anywhere (`SaleList`, on every path) carries Record payment or Mark as paid, and a
+   sale opened offline offers no payment, Delete, Write off, Return goods or document; every change already fails at once
+   offline and is never sent later (ADR-116 decision 6, NFR-OFF-04).
 6. **Nothing saved.** Offline with no copy for that period and shop, the report says "You are offline and this report is not
    saved on this phone yet. Open it once with internet and it will be here next time." in the same line, instead of loading
-   for ever.
+   for ever (a sale says "this sale"). A person whose phone keeps no copy (decision 7) is never promised one: they read "You
+   are offline. This report opens when you are back online."
 7. **Who.** As ADR-116 decision 3: the copy is made only for a person with offline support (who may sell, or record a daily
    form kept on the phone), per business and person, thrown away when their rights change, and cleared at sign-out.
 
@@ -59,7 +64,8 @@ always sees on the report itself that the figures are saved ones and from when.
 
 **Worse:** reports add to the copy on the phone and share its cap, so on a busy phone an old report may be dropped first; a
 report opened offline for a period never opened online has nothing to show; an owner without offline support (who neither
-sells nor records a daily form) gets no copy.
+sells nor records a daily form) gets no copy, and is told plainly that the report opens back online; a credit sale still
+owing on a day more than 30 days ago is not readable offline from that day's group (it still is from Credit sales, still owing).
 
 **Watch for:** a report whose query key stops carrying its shop or period (the copy would then answer another period); the
 allowlist kept in step when a report changes its key; the size of a long Sales analysis on a large shop.
