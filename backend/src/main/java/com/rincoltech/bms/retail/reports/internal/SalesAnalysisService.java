@@ -37,6 +37,9 @@ class SalesAnalysisService {
     static final String STOCK_READ = "retail.stock.read";
     static final int MIN_SLOW_DAYS = 7;
     static final int MAX_SLOW_DAYS = 180;
+    /** The by-shop list is not cut by the row limit (issue #975); this only bounds it. */
+    static final int EVERY_SHOP = 1_000;
+
     private static final Set<String> GROUPS = Set.of("day", "week", "month");
 
     private final SalesAnalysisRepository repo;
@@ -94,10 +97,16 @@ class SalesAnalysisService {
                         profit ? AnalyticsSupport.marginBp(e.getValue()[0] - e.getValue()[1], e.getValue()[0]) : null))
                 .toList();
 
-        // Per branch, profit shows for the branches the caller may read it in.
-        List<Row> byBranch = repo.grouped(Dimension.BRANCH, filter, w.from(), w.to(), Order.SALES, null, top).stream()
-                .map(a -> row(a, principal.may(PROFIT_READ, a.id())))
-                .toList();
+        // Per branch, profit shows for the branches the caller may read it in. Every shop that sold is listed, whatever
+        // the row
+        // limit (issue #975): the screen's shop list shows each shop's total, and a shop past the limit would read as
+        // nothing
+        // sold. A business has a handful of shops, and the query is still bounded by the branch scope and the date
+        // range.
+        List<Row> byBranch =
+                repo.grouped(Dimension.BRANCH, filter, w.from(), w.to(), Order.SALES, null, EVERY_SHOP).stream()
+                        .map(a -> row(a, principal.may(PROFIT_READ, a.id())))
+                        .toList();
         List<Row> byCategory = rows(Dimension.CATEGORY, filter, w, Order.SALES, top, profit);
         List<Row> byProduct = rows(Dimension.ITEM, filter, w, Order.SALES, top, profit);
         List<Row> topByQuantity = rows(Dimension.ITEM, filter, w, Order.QTY, top, profit);

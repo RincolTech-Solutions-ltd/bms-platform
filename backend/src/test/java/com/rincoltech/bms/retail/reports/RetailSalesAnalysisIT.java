@@ -142,6 +142,14 @@ class RetailSalesAnalysisIT extends IntegrationTest {
         assertThat(a.get("by_product")).hasSize(1);
         assertThat(a.get("top_by_quantity")).hasSize(1);
         assertThat(a.get("totals").get("sales_minor").asLong()).isEqualTo(5_400);
+        // Issue #975: every shop that sold is listed for the shop list, whatever the row limit, and they add up to the
+        // total.
+        assertThat(a.get("by_branch")).hasSize(2);
+        long shops = 0;
+        for (JsonNode r : a.get("by_branch")) {
+            shops += r.get("sales_minor").asLong();
+        }
+        assertThat(shops).isEqualTo(5_400);
     }
 
     @Test

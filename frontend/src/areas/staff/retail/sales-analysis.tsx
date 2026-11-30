@@ -7,19 +7,47 @@ import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, d
 import { showQty } from './maths';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ReportViewSwitch, ShopRail, shopsWithFigures, type ReportView } from './shop-rail';
+import { useStaff } from '../context';
+import { branchLabel } from '../../../auth/branch';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
 // date range, the top ten as bars, and the stock that does not move. Profit columns exist only when the
-// server sent them (retail.profit.read in every branch reported).
+// server sent them (retail.profit.read in every branch reported). Issue #975: a Cash or Profit switch picks which of the two the
+// tables lead with, and with All branches at the top a shop list narrows the whole report to one shop.
 
 const GROUPS = [{ value: 'day', label: 'By day' }, { value: 'week', label: 'By week' }, { value: 'month', label: 'By month' }] as const;
 const TOPS = [5, 10, 20, 50].map((n) => ({ value: n, label: `Top ${n}` }));
 const SLOW = [7, 14, 30, 60, 90, 180].map((n) => ({ value: n, label: `${n} days` }));
 
-/** Rows of one dimension as a compact table; qty and code go under the name on a phone. */
+/**
+ * Rows of one dimension as a compact table; qty and code go under the name on a phone. `profit`: the profit view (issue #975),
+ * where Profit and Margin are columns and, on a phone, Profit is the one figure column with the sales under it.
+ */
 function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]; profit: boolean }) {
   const phone = useIsPhone();
   if (rows.length === 0) return <Empty />;
+  if (profit && phone) {
+    return (
+      <div className="table-wrap" tabIndex={0}><table>
+        <thead><tr><th>{title}</th><th className="num">Profit</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id ?? r.label}>
+              <td>
+                {title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown')}
+                <br /><span className="hint">{showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''} sold, margin {percentOrNone(r.margin_bp)}</span>
+              </td>
+              <td className="num">
+                {moneyOrNone(r.gross_profit_minor)}
+                <br /><span className="hint">sales {money(r.sales_minor ?? 0)}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    );
+  }
   return (
     <div className="table-wrap" tabIndex={0}><table>
       <thead>
@@ -74,9 +102,9 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
   );
 }
 
-export function SalesAnalysisView({ data }: { data: SalesAnalysis }) {
+export function SalesAnalysisView({ data, view = 'profit' }: { data: SalesAnalysis; /** Issue #975: which figures lead; profit shows only when the server sent it. */ view?: ReportView }) {
   const phone = useIsPhone();
-  const profit = data.profit_visible === true;
+  const profit = data.profit_visible === true && view === 'profit';
   const totals = data.totals ?? { sales_minor: 0, sale_count: 0 };
   const series = data.series ?? [];
   const periodName = data.group === 'month' ? 'Month from' : data.group === 'week' ? 'Week from' : 'Day';
@@ -140,6 +168,9 @@ export function SalesAnalysisView({ data }: { data: SalesAnalysis }) {
 
 export function SalesAnalysisPage() {
   const { all, branchId } = useBranchView();
+  const { me } = useStaff();
+  const [shop, setShop] = useState<string | null>(null);
+  const [view, setView] = useState<ReportView>('cash');
   const initial = defaultRange();
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -152,6 +183,23 @@ export function SalesAnalysisPage() {
     queryFn: () => retailAnalytics.salesAnalysis({ branchId: all ? undefined : (branchId ?? ''), from, to, group, top, slowDays }),
     enabled: !problem && (all || branchId !== null),
   });
+  // Issue #975: one shop of the list is the same report asked for that shop; the list itself keeps the whole business's figures.
+  const oneShop = useQuery({
+    queryKey: ['retail', 'sales-analysis', shop, from, to, group, top, slowDays],
+    queryFn: () => retailAnalytics.salesAnalysis({ branchId: shop ?? '', from, to, group, top, slowDays }),
+    enabled: !problem && all && shop !== null,
+  });
+  const shown = all && shop !== null ? oneShop : analysis;
+  const profitVisible = analysis.data?.profit_visible === true;
+  const found = new Map((analysis.data?.by_branch ?? []).map((r) => [r.id ?? '', { salesMinor: r.sales_minor ?? 0, profitMinor: r.gross_profit_minor }]));
+  const shops = shopsWithFigures((me.branches ?? []).map((b) => ({ id: b.id, name: branchLabel(b) })), found, profitVisible);
+  const results = (
+    <div data-tour="analysis-results">
+      {shown.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
+      <Problem error={shown.error} />
+      {shown.data && <SalesAnalysisView data={shown.data} view={view} />}
+    </div>
+  );
   return (
     <Gate screen="salesAnalysis" title="Sales analysis" wide>
       <div data-tour="analysis-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
@@ -160,11 +208,8 @@ export function SalesAnalysisPage() {
         <Choice id="an-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
         <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
       </div>
-      <div data-tour="analysis-results">
-      {analysis.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
-      <Problem error={analysis.error} />
-      {analysis.data && <SalesAnalysisView data={analysis.data} />}
-      </div>
+      {profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
+      {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} chosen={shop} onChoose={setShop}>{results}</ShopRail> : results}
     </Gate>
   );
 }

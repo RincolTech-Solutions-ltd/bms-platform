@@ -4,7 +4,7 @@ import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './sc
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery } from '../../../api/retail';
+import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { receiptNote } from './price-state';
 import { enteredPriceMinor, enteredQty } from './units-state';
@@ -26,6 +26,8 @@ import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { ContactLinks } from './contact-links';
+import { ReportViewSwitch, ShopRail, shopsWithFigures, type ReportView } from './shop-rail';
+import { branchLabel } from '../../../auth/branch';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -369,7 +371,7 @@ export function CreditSales() {
  * the sale page's See all sales (`adopt`). Never past the business day it was left on. In memory only: this tab, this person,
  * this branch choice and this chain of levels; the history entry carries no part of it.
  */
-interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups }
+interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView }
 let allSalesKept: AllSalesKept | null = null;
 
 /**
@@ -412,6 +414,11 @@ export function AllSales() {
   const itemBox = useLiveSearch({ initialText: kept?.item });
   const itemSearch = itemBox.term;
   const [productId, setProductId] = useState(kept?.productId ?? '');
+  // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
+  // by the money taken or by profit.
+  const [shop, setShop] = useState<string | null>(kept?.shop ?? null);
+  const canProfit = useProfitAccess();
+  const [chosenView, setView] = useState<ReportView>(kept?.view ?? 'cash');
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
   const searchedItem = useRef(itemSearch);
   useEffect(() => {
@@ -421,7 +428,7 @@ export function AllSales() {
   }, [itemSearch]);
   const [open, setOpen] = useOpenSale(key, '/staff/retail/sales');
   const products = useQuery({ queryKey: ['retail', 'products', 'all', itemSearch], queryFn: ({ signal }) => retail.listProducts({ query: itemSearch, signal }), enabled: itemSearch !== '', placeholderData: keepPreviousData });
-  const view = useChainView(user, 'all', kept?.open);
+  const groups = useChainView(user, 'all', kept?.open);
   // A sale opened here goes to its own address, so the address is the record (issue #933, rule 2); an old `?sale=` link is
   // taken there too. Outside a router (a test drawing the list alone) it opens in place, as before.
   useEffect(() => {
@@ -430,7 +437,7 @@ export function AllSales() {
   const openSale = (id: string) => {
     if (!router) return setOpen(id);
     const { __TSR_key: here, __TSR_index: index } = router.state.location.state;
-    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(view.chain), from, to, buyer: search.text, method, item: itemBox.text, productId, open: view.open };
+    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView };
     allSalesKept = kept;
     // The sale page's own entry, once it is there: only from that entry does its way back go Back to this list.
     void router.navigate({ to: '/staff/retail/sales/$saleId', params: { saleId: id } }).then(() => {
@@ -440,13 +447,28 @@ export function AllSales() {
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.
   const variants = useSalesVariantLevel();
   // Issue #970: Paid by is a level of All sales; Credit sales are all paid one way.
-  const levels = usableLevels(canRankSellers(me, all ? null : branchId), variants, true);
-  const shown = usableChain(view.chain, canRankSellers(me, all ? null : branchId), variants, true);
-  const chain = effectiveChain(shown, !all);
-  const filter = { branchId: all ? undefined : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
+  const scope = all ? shop : branchId;
+  const levels = usableLevels(canRankSellers(me, scope), variants, true);
+  const shown = usableChain(groups.chain, canRankSellers(me, scope), variants, true);
+  const chain = effectiveChain(shown, !all || shop !== null);
+  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId };
   const figures = useRootFigures(filter, { from, to }, (all || branchId !== null) && from <= to);
+  // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
+  const { shops, profitSent } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
+  // The switch shows only where profit can show: with All branches, once the server sent a shop's profit (it says nothing of a
+  // profit it did not send).
+  const offerProfit = canProfit && (!all || profitSent);
+  const view: ReportView = offerProfit ? chosenView : 'cash';
+  const report = (
+    <SalesChain
+      rootLabel="All sales" filter={filter} range={{ from: from || undefined, to }} credit={false} chain={chain} view={groups} enabled={(all || branchId !== null) && from <= to}
+      profitView={view === 'profit'}
+      empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
+      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+    />
+  );
   return (
-    <Gate screen="salesHistory" title="All sales">
+    <Gate screen="salesHistory" title="All sales" wide={all}>
       {open && !router ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (
@@ -469,16 +491,37 @@ export function AllSales() {
               </select>
             </>
           )}
-          <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={view.setChain} />
-          <SalesChain
-            rootLabel="All sales" filter={filter} range={{ from: from || undefined, to }} credit={false} chain={chain} view={view} enabled={(all || branchId !== null) && from <= to}
-            empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
-            renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
-          />
+          <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
+          {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
+          {all ? (
+            <ShopRail shops={shops} view={view} chosen={shop} onChoose={(id) => { setShop(id); groups.shutAll(); }}>{report}</ShopRail>
+          ) : report}
         </>
       )}
     </Gate>
   );
+}
+
+/**
+ * Every shop the session reads with its sales and profit under the list's filters (issue #975), from the sales summary's shop
+ * level: the same figures a Shop group of the list shows, so the shop list and the groups always agree.
+ */
+function useShopFigures(filter: Omit<SalesSummaryQuery, 'level' | 'from' | 'to' | 'signal'>, range: { from: string; to: string }, enabled: boolean) {
+  const { me } = useStaff();
+  const query = useQuery({
+    queryKey: ['retail', 'sales', 'summary', 'shops', filter, range],
+    queryFn: ({ signal }) => retail.salesSummary({ ...filter, level: 'branch', from: range.from, to: range.to, signal }),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+  const items = query.data?.items ?? [];
+  const found = new Map(items.map((g) => [g.key ?? '', { salesMinor: g.total_minor ?? 0, profitMinor: g.profit_minor }]));
+  // No sale at all is no profit at all; otherwise the server sent profit only to someone who may see it in every shop.
+  const profit = items.length === 0 || items.some((g) => g.profit_minor !== undefined);
+  return {
+    shops: shopsWithFigures((me.branches ?? []).map((b) => ({ id: b.id, name: branchLabel(b) })), found, profit),
+    profitSent: items.some((g) => g.profit_minor !== undefined),
+  };
 }
 
 export const CreditRoute = createLazyRoute('/staff/retail/credit-sales')({ component: CreditSales });

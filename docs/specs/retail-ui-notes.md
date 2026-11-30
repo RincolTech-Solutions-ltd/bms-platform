@@ -1087,7 +1087,29 @@ again. Credit sales do not offer it (every sale there is Credit), and a stored c
   `sales-group-by.tsx` (`usual`), tests `sales-paid-by.dom.test.tsx`, `sales-chain-state.test.ts`, `sales-grouped-state.test.ts`.
 - **Tours.** `page-sales` version 4 names how it was paid in its Group by step.
 
-## Stock and past restocks grouped by a chain (issue #350)
+## The shop list and the Cash or Profit switch of the sales reports (issue #975)
+
+The owner's AppSheet reports ("View sales Data by cash" and "View sales Data by profit margins") show the sales beside a list of
+shops, All first, each with its total, and a tap on a shop shows only that shop. All sales and Sales analysis now read the same way.
+
+- **The shop list** shows only with All branches chosen at the top (one shop chosen there is already that shop). It lists All and every
+  shop the person reads, with the total of the report's own period and filters; a shop with no sale shows UGX 0. A tap narrows the
+  report to that shop (All sales: the groups and the sales; Sales analysis: the whole report, asked again for that shop); the list
+  keeps every shop's figures while one is shown. On All sales a tap also closes the open groups.
+- **Cash or Profit** is a `Segmented` above the list, only for someone who may see profit; it starts on Cash. In the profit view the
+  shop totals are the profit, a group of All sales leads with its profit and its sales follow ("UGX 55,000 profit, sales UGX 200,000"),
+  and Sales analysis shows its Profit and Margin columns (on a phone, Profit is the figure column with the sales under it). In the cash
+  view Sales analysis shows no profit column. All in the profit view is a sum only when every shop has a profit figure.
+- **Where the figures come from.** Nothing new is computed: All sales reads the shop level of the sales summary under the list's
+  filters (the same figures as a Shop group), Sales analysis its own `by_branch`, which no longer stops at the Rows to show number.
+- **Look.** On a phone and a tablet a row of chips, each 48px with the name and the total under it, 8px apart, scrolling inside the row;
+  on a laptop (from 1024px) a rail at the left of the report, one 48px row per shop with the total at the right. The chosen shop is
+  raised as a chosen Segmented option, with no coloured edge. All sales takes the wide page when the list shows.
+- **Files.** `shop-rail.tsx` (`ShopRail`, `ReportViewSwitch`, `railEntries`, `shopsWithFigures`), `sales.tsx` (`useShopFigures`),
+  `sales-analysis.tsx`, `sales-chain.tsx` (`profitView`), `.shop-rail` in `retail.css`; tests `shop-rail.dom.test.tsx`,
+  `layout/shop-rail.layout.test.ts`.
+
+
 
 The Group by chain of the sales lists (issue #341) is offered on the Stock page and on Past restocks. Both stay as they were until
 the person chooses **Grouped** (a switch of two buttons, Flat list and Grouped, remembered per person and list in `localStorage`
