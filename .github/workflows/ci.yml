@@ -154,7 +154,7 @@ jobs:
       - name: Period picker in WebKit with the iOS rules forced on (issue #971)
         if: steps.scope.outputs.run == 'true'
         run: |
-          npx playwright install webkit
+          npx playwright install --with-deps webkit
           LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
