@@ -151,6 +151,11 @@ jobs:
         run: |
           npx playwright install chromium
           npm run test:layout
+      - name: Period picker in WebKit with the iOS rules forced on (issue #971)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          npx playwright install webkit
+          LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)
