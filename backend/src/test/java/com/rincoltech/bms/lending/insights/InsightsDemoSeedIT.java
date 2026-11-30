@@ -4,14 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
-import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.lending.seed.internal.LendingSeeder;
 import java.sql.Date;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -23,7 +26,12 @@ import tools.jackson.databind.JsonNode;
  * The insights demo history (#153): {@code seed-lending --insights-demo} writes a year of
  * fabricated loans through the servicing port with balanced books, a snapshot for every past day,
  * and an insights page with twelve months of trend.
+ *
+ * <p>The clock is pinned per case (issue #978): a 365 day window ending on a month end covers twelve calendar
+ * months, one ending mid month covers thirteen, so the expected series length is stated for each date. It borrows
+ * the movable clock of {@link InsightsFiguresIT} so both share one application context.
  */
+@Import(InsightsFiguresIT.FixedClock.class)
 class InsightsDemoSeedIT extends IntegrationTest {
 
     @Autowired
@@ -33,18 +41,34 @@ class InsightsDemoSeedIT extends IntegrationTest {
     TestRestTemplate http;
 
     @Autowired
-    BusinessClock clock;
+    InsightsFiguresIT.MovableClock clock;
+
+    @AfterEach
+    void unpinClock() {
+        clock.now = InsightsFiguresIT.NOW;
+    }
 
     static long count(UUID tenant, String sql) {
         return TestDatabase.owner().sql(sql).param(tenant).query(Long.class).single();
     }
 
-    @Test
-    void writesAYearOfHistoryWithBalancedBooksAndSnapshots() {
+    @ParameterizedTest(name = "on {0}")
+    @CsvSource({
+        "2026-10-08, 13", // mid month: the window starts 2025-10-09, a part of October at each end
+        "2026-11-30, 12" // month end: the window is exactly December 2025 to November 2026
+    })
+    void writesAYearOfHistoryWithBalancedBooksAndSnapshots(LocalDate today, int seriesPoints) {
+        // 10:00 UTC is 13:00 in Kampala, the same business date.
+        clock.now = Instant.parse(today + "T10:00:00Z");
         TestDatabase.Fixture t = TestDatabase.tenant("demo-insights", true);
-        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
 
         LendingSeeder.Report report = seeder.seed(t.slug(), new LendingSeeder.Options(true, 1));
+        // Each case seeds another year into the shared database; fresh statistics keep the planner off a plan that
+        // runs past the statement timeout on the second one (as InsightsPerformanceIT does).
+        TestDatabase.owner()
+                .sql(
+                        "ANALYZE lending_repayment_allocations, lending_loan_transactions, lending_schedule_items, lending_loans")
+                .update();
 
         assertThat(report.demo()).isNotNull();
         assertThat(report.demo().disbursed()).isGreaterThan(100);
@@ -89,7 +113,7 @@ class InsightsDemoSeedIT extends IntegrationTest {
             assertThat(trend.get(i).get("source").asString()).isEqualTo("snapshot");
         }
         assertThat(trend.get(11).get("source").asString()).isEqualTo("live");
-        assertThat(portfolio.getBody().get("series").size()).isEqualTo(13);
+        assertThat(portfolio.getBody().get("series").size()).isEqualTo(seriesPoints);
     }
 
     static HttpHeaders headers(TestDatabase.Fixture t) {

@@ -53,7 +53,7 @@ class InsightsFiguresIT extends IntegrationTest {
 
     /** A clock the tests can move: pinned at 2026-10-08 (Kampala) unless a test moves it. */
     static final class MovableClock extends Clock {
-        private volatile Instant now = NOW;
+        volatile Instant now = NOW;
 
         @Override
         public ZoneOffset getZone() {
