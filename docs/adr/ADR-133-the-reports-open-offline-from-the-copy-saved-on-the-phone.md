@@ -50,7 +50,8 @@ Three ways were weighed:
 5. **Read only.** Offline, no sale listed anywhere (`SaleList`, on every path) carries Record payment or Mark as paid, and a
    sale opened offline offers no payment, Delete, Write off, Return goods, document or receipt to share (a receipt from a
    saved copy would reach the customer with a balance that may be old). Online, a sale or a list of sales still showing the
-   copy put back from the phone (the server has not answered, or reading it again failed) offers none of them either, so a
+   copy put back from the phone (the server has not answered, or reading it again failed), or the rows of the last filter shown
+   while the next one loads, offers none of them either, so a
    balance that may be old is never acted on. Every change already fails at once offline and is never sent later (ADR-116
    decision 6, NFR-OFF-04).
 6. **Nothing saved.** Offline with no copy for that period and shop, the report says so in the same line, instead of loading

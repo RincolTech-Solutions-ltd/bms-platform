@@ -1,4 +1,4 @@
-import { hashKey, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { hashKey, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
@@ -185,7 +185,9 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
 export function OpenSale({ id, onClose, page = false }: { id: string; onClose: () => void; /** The sale's own page (issue #336): it names its crumb, not adds one. */ page?: boolean }) {
   const nameOf = useBranchName();
   const { me } = useStaff();
-  const sale = useQuery({ queryKey: ['retail', 'sale', id], queryFn: () => retail.getSale(id) });
+  const saleKey = ['retail', 'sale', id];
+  const sale = useQuery({ queryKey: saleKey, queryFn: () => retail.getSale(id) });
+  const saleHash = useQueryClient().getQueryCache().find({ queryKey: saleKey, exact: true })?.queryHash ?? hashKey(saleKey);
   // Customer returns (returns capability, issue #201): offered only while it is on, to whoever may take goods back at the branch.
   const mayReturn = sale.data !== undefined && canUse(me, 'returns') && holdsAt(me, SALE_RETURN, sale.data.branch_id);
   const returns = useQuery({ queryKey: ['retail', 'sale-returns', id], queryFn: () => retail.listSaleReturns(id), enabled: mayReturn });
@@ -196,7 +198,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
   const offline = useReportOffline();
   // Nor while it still shows the saved copy online (a refresh that failed): a balance that may be old is never acted on.
   // Read through the query's own dataUpdatedAt, so a server answer equal to the copy still renders the sale live again.
-  const saved = isSavedCopy({ queryHash: hashKey(['retail', 'sale', id]), state: { data: sale.data, dataUpdatedAt: sale.dataUpdatedAt } });
+  const saved = isSavedCopy({ queryHash: saleHash, state: { data: sale.data, dataUpdatedAt: sale.dataUpdatedAt } });
   const live = sale.data !== undefined && !offline && !saved;
   const noCopy = nothingSaved(sale, offline);
   return (
@@ -237,8 +239,9 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
 
 /** Pages of sales for a filter, newest first, with a Show more button. */
 function useSales(filter: Omit<SalesQuery, 'cursor' | 'signal'>, enabled: boolean) {
+  const queryKey = ['retail', 'sales', filter];
   const query = useInfiniteQuery({
-    queryKey: ['retail', 'sales', filter],
+    queryKey,
     queryFn: ({ pageParam, signal }) => retail.listSales({ ...filter, cursor: pageParam, signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor,
@@ -246,8 +249,11 @@ function useSales(filter: Omit<SalesQuery, 'cursor' | 'signal'>, enabled: boolea
     placeholderData: keepPreviousData,
   });
   const fetching = query.isPlaceholderData || (query.isFetching && !query.isFetchingNextPage && query.fetchStatus !== 'idle');
-  // Still the copy put back from the phone (issue #976, ADR-133): read through the query's own dataUpdatedAt, as OpenSale does.
-  const saved = isSavedCopy({ queryHash: hashKey(['retail', 'sales', filter]), state: { data: query.data, dataUpdatedAt: query.dataUpdatedAt } });
+  // Still the copy put back from the phone (issue #976, ADR-133), or the rows of the last filter shown while this one loads
+  // (which may be such a copy): never live. The hash is the query's own; dataUpdatedAt is read through the result, so a server
+  // answer equal to the copy still renders the list live again.
+  const queryHash = useQueryClient().getQueryCache().find({ queryKey, exact: true })?.queryHash ?? hashKey(queryKey);
+  const saved = query.isPlaceholderData || isSavedCopy({ queryHash, state: { data: query.data, dataUpdatedAt: query.dataUpdatedAt } });
   return { query, fetching, saved, items: (query.data?.pages ?? []).flatMap((p) => p.items ?? []) };
 }
 

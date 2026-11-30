@@ -386,4 +386,24 @@ describe('the reports with no internet (#976)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     forgetInMemory(client);
   });
+
+  it('offers no Record payment on the rows of the last filter shown while the next one loads (fourth review of #977)', async () => {
+    const { CreditSales } = await import('../areas/staff/retail/sales');
+    const sale = { id: 's-6', sale_no: 'S-000106', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 40_000, paid_minor: 10_000, balance_minor: 30_000, lines: [] };
+    let calls = 0;
+    // The first list answers; the next filter's list waits for the server.
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
+      if (path !== '/api/v1/retail/sales') return Promise.resolve({ data: { items: [] }, response: new Response(null, { status: 200 }) });
+      calls += 1;
+      return calls === 1 ? Promise.resolve({ data: { items: [sale], next_cursor: null }, response: new Response(null, { status: 200 }) }) : new Promise(() => undefined);
+    }) as never);
+    show(newClient(), <CreditSales />, true);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });
+    await waitFor(() => expect(calls).toBe(2));
+    // The owing rows stay on screen while the overdue list loads, with nothing to change on them.
+    expect(screen.getAllByText('still owes UGX 30,000', { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+  });
 });
