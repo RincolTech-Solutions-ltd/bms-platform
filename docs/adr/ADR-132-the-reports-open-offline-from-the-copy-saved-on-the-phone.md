@@ -1,0 +1,65 @@
+# ADR-132: The reports open offline from the copy saved on the phone
+
+## Status
+
+Accepted (issue #976, asked by a pilot shop on 28 Nov 2026: "You can't see the reports when you are offline", which AppSheet
+did). Amends ADR-116 (decisions 1, 4 and 7) and NFR-OFF-09. No migration, no endpoint, no permission.
+
+## Context
+
+ADR-116 keeps the figures last loaded on the screens a shop reads every day in the phone's `bms-offline` store, per business
+and person, capped and cleared at sign-out, and shows them offline under one banner. Four reports the owner reads most were
+not all covered: Daily profit, Sales analysis and Cash summary were not on its allowlist, so offline they showed a skeleton
+for ever, and All sales was kept but never said, on the report itself, that its figures were saved ones. A report is read as
+the truth about the shop's money, so a saved copy must never pass for live figures.
+
+Three ways were weighed:
+
+- **The service worker caching the report answers** (vite-plugin-pwa, Workbox runtime caching). It knows nothing of the
+  person or the business on a shared phone, cannot be cleared reliably at sign-out from the page, has no size cap per person,
+  and would keep tokenless copies of authorised answers in Cache Storage. Refused.
+- **The saved drafts** (`sessionStorage` per form). They last only for the tab and hold what the person typed, not what the
+  server answered. Refused.
+- **The read cache of ADR-116.** Already per business host and person, only answers fetched from the server, checked against
+  the person's rights, capped at 2,000,000 JSON characters newest first, dropped after 30 days and cleared at sign-out with
+  memory first. Chosen.
+
+## Decision
+
+1. **Kept.** The allowlist of ADR-116 decision 1 gains the reads of Daily profit (`retail/profit`), Sales analysis
+   (`retail/sales-analysis`) and Cash summary (`retail/cash-daily`). All sales (`retail/sales` and its summary groups) was
+   already on it. Each read is kept under its own query key, which carries the shop (or all shops) and the period, so offline a
+   report shows the copy of the same period and shop it was loaded with, and another period or shop is another read.
+2. **A chosen period is kept whole or not at all.** The sales list of a chosen period (All sales opened on a day or a group,
+   whose key carries a start date) is kept whole while that start is inside the 30 days of ADR-116 decision 4, and not kept
+   when it starts earlier, so a saved day is never part of the day shown as all of it. The undated lists keep the cut of
+   decision 4. The reports carry no sale rows and are kept as loaded, under the same size cap and 30 day age.
+3. **The report says it is saved.** At the top of each of the four reports, a tinted inline line with the info icon (the
+   neutral tint of the offline banner, `.saved-report`, no coloured edge) says "Saved at 28 Nov 2026 14:05, you are offline.
+   You can read this report but not change anything." The time is the oldest load among the kept figures on screen, in the
+   business's time zone, through the one date formatter. This amends ADR-116 decision 7: on these four reports the banner under
+   the bar is joined by this line, which belongs to the report, so a screenshot or a glance at the figures alone still shows
+   they are not live.
+4. **Never shown as live.** A read put back from the phone is remembered with the time it was loaded (`isSavedCopy` in
+   `read-cache.ts`) until the server answers it again. Online, while a report still shows such a copy, the line reads "Saved at
+   28 Nov 2026 14:05. Getting the latest figures." and goes only once the server's answer has replaced the copy. The memory is
+   cleared with the kept reads at sign-out and when the rights change.
+5. **Read only.** Offline, the sales listed under a saved report carry no Record payment or Mark as paid; every change already
+   fails at once offline and is never sent later (ADR-116 decision 6, NFR-OFF-04).
+6. **Nothing saved.** Offline with no copy for that period and shop, the report says "You are offline and this report is not
+   saved on this phone yet. Open it once with internet and it will be here next time." in the same line, instead of loading
+   for ever.
+7. **Who.** As ADR-116 decision 3: the copy is made only for a person with offline support (who may sell, or record a daily
+   form kept on the phone), per business and person, thrown away when their rights change, and cleared at sign-out.
+
+## Consequences
+
+**Better:** the owner reads Daily profit, Sales analysis, Cash summary and All sales with no internet, as with AppSheet, and
+always sees on the report itself that the figures are saved ones and from when.
+
+**Worse:** reports add to the copy on the phone and share its cap, so on a busy phone an old report may be dropped first; a
+report opened offline for a period never opened online has nothing to show; an owner without offline support (who neither
+sells nor records a daily form) gets no copy.
+
+**Watch for:** a report whose query key stops carrying its shop or period (the copy would then answer another period); the
+allowlist kept in step when a report changes its key; the size of a long Sales analysis on a large shop.

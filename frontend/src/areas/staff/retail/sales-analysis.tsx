@@ -7,6 +7,7 @@ import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, d
 import { showQty } from './maths';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
 // date range, the top ten as bars, and the stock that does not move. Profit columns exist only when the
@@ -152,8 +153,10 @@ export function SalesAnalysisPage() {
     queryFn: () => retailAnalytics.salesAnalysis({ branchId: all ? undefined : (branchId ?? ''), from, to, group, top, slowDays }),
     enabled: !problem && (all || branchId !== null),
   });
+  const offline = useReportOffline();
   return (
     <Gate screen="salesAnalysis" title="Sales analysis" wide>
+      <SavedReportNotice />
       <div data-tour="analysis-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
       <div className="rt-row" data-tour="analysis-options">
         <Choice id="an-group" label="Group the days" value={group} options={[...GROUPS]} onChange={setGroup} />
@@ -161,7 +164,7 @@ export function SalesAnalysisPage() {
         <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
       </div>
       <div data-tour="analysis-results">
-      {analysis.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
+      {nothingSaved(analysis, offline, !problem) ? <NothingSaved /> : analysis.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
       <Problem error={analysis.error} />
       {analysis.data && <SalesAnalysisView data={analysis.data} />}
       </div>

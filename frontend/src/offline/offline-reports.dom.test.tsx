@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../api/client';
+import { businessToday, daysBefore } from '../api/retail';
+import { mockMe } from '../api/retail-mock';
+import { StaffContext } from '../areas/staff/context';
+import { OfflineProvider, type Offline } from './offline-context';
+import { accessOf, forgetInMemory, keepReads, restore } from './read-cache';
+import { memoryStore, scopeOf, type OfflineStore } from './store';
+
+// The reports opened offline (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary are opened once
+// online and kept on the phone, then opened again with no network and a new query cache. Each shows the saved figures under
+// "Saved at <date and time>, you are offline", read only, and says plainly when nothing is saved. Every name and amount is
+// invented.
+
+vi.setConfig({ testTimeout: 20000 });
+
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return {
+    ...real,
+    Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
+    useNavigate: () => () => Promise.resolve(),
+    useRouter: () => undefined,
+    useRouterState: () => ({ location: { pathname: '/staff/retail' } }),
+  };
+});
+
+const me = mockMe('admin');
+const branch = me.branches?.[0]?.id ?? '';
+const SCOPE = scopeOf('shop-one.example.test', me.user_id ?? '');
+const TODAY = businessToday();
+const SAVED = /^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./;
+
+let online = true;
+let routes: Record<string, unknown> = {};
+
+function serve() {
+  const answer = (path: string) => {
+    if (!online) return Promise.reject(new TypeError('Failed to fetch'));
+    const data = path in routes ? routes[path] : { items: [] };
+    return Promise.resolve({ data, response: new Response(null, { status: 200 }) });
+  };
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => answer(path)) as never);
+}
+
+const support = (reachable: boolean) =>
+  ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } }) as unknown as Offline;
+
+function show(client: QueryClient, ui: ReactElement, reachable: boolean) {
+  return render(
+    <QueryClientProvider client={client}>
+      <OfflineProvider value={support(reachable)}>
+        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined, signOut: () => undefined, signingOut: false } as never}>{ui}</StaffContext.Provider>
+      </OfflineProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+/** Opens the report online until `seen` shows (with no saved line), keeps it, then opens it offline from the kept copy alone. */
+async function openOffline(ui: ReactElement, seen: string, store: OfflineStore = memoryStore()) {
+  online = true;
+  onlineManager.setOnline(true);
+  const first = newClient();
+  const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+  show(first, ui, true);
+  await screen.findAllByText(seen, { exact: false });
+  // Live figures carry no saved line.
+  expect(screen.queryByTestId('saved-report')).toBeNull();
+  await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.length ?? 0).toBeGreaterThan(0));
+  keeper.stop();
+  cleanup();
+
+  online = false;
+  onlineManager.setOnline(false);
+  const second = newClient();
+  restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+  show(second, ui, false);
+  expect((await screen.findAllByText(seen, { exact: false })).length).toBeGreaterThan(0);
+  expect((await screen.findByTestId('saved-report')).textContent).toMatch(SAVED);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByTestId('nothing-saved')).toBeNull();
+  return second;
+}
+
+/** Opens the report offline on a phone that never saved it. */
+async function openNeverSaved(ui: ReactElement) {
+  online = false;
+  onlineManager.setOnline(false);
+  show(newClient(), ui, false);
+  expect((await screen.findAllByTestId('nothing-saved'))[0]?.textContent).toBe('You are offline and this report is not saved on this phone yet. Open it once with internet and it will be here next time.');
+  expect(screen.queryByTestId('saved-report')).toBeNull();
+  expect(screen.queryByText('Loading')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+}
+
+const profitReport = { from: daysBefore(TODAY, 6), to: TODAY, profit_minor: 345_000, rows: [{ date: TODAY, branch_id: branch, sales_minor: 900_000, cost_minor: 555_000, profit_minor: 345_000 }] };
+const analysis = { from: daysBefore(TODAY, 29), to: TODAY, group: 'day', totals: { sales_minor: 1_234_000, sale_count: 41 }, series: [], top_items: [], top_categories: [] };
+const cashRow = {
+  branch_id: branch, business_date: TODAY, cash_takings_minor: 200_000, cash_sale_voids_minor: 0, expense_voids_minor: 0, advance_voids_minor: 0, repayment_voids_minor: 0,
+  banking_voids_minor: 0, withdrawal_voids_minor: 0, expenses_minor: 30_000, advances_out_minor: 0, repayments_in_minor: 0, withdrawals_in_minor: 0, banked_minor: 100_000,
+  cash_expected_minor: 70_000, ledger_basis: true, historical: false,
+};
+
+beforeEach(() => {
+  online = true;
+  routes = {};
+  serve();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  onlineManager.setOnline(true);
+});
+
+describe('the reports with no internet (#976)', () => {
+  it('All sales shows the saved groups with the time they were saved', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: '2026', label: '2026', sales_count: 3, total_minor: 150_000 }], has_more: false };
+    await openOffline(<AllSales />, '3 sales');
+  });
+
+  it('Daily profit shows the saved report with the time it was saved', async () => {
+    const { ProfitPage } = await import('../areas/staff/retail/profit');
+    routes['/api/v1/retail/reports/profit/daily'] = profitReport;
+    await openOffline(<ProfitPage />, 'Profit for the period');
+  });
+
+  it('Sales analysis shows the saved report with the time it was saved', async () => {
+    const { SalesAnalysisPage } = await import('../areas/staff/retail/sales-analysis');
+    routes['/api/v1/retail/reports/sales-analysis'] = analysis;
+    await openOffline(<SalesAnalysisPage />, 'Number of sales');
+    expect(screen.getAllByText('41').length).toBeGreaterThan(0);
+  });
+
+  it('Cash summary shows the saved days with the time they were saved', async () => {
+    const { CashSummary } = await import('../areas/staff/retail/cash-summary');
+    routes['/api/v1/retail/reports/cash/daily'] = { items: [cashRow] };
+    await openOffline(<CashSummary />, 'Cash expected');
+  });
+
+  it('says plainly when a report was never saved on this phone, instead of loading for ever', async () => {
+    const { ProfitPage } = await import('../areas/staff/retail/profit');
+    const { SalesAnalysisPage } = await import('../areas/staff/retail/sales-analysis');
+    const { CashSummary } = await import('../areas/staff/retail/cash-summary');
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    for (const ui of [<ProfitPage key="p" />, <SalesAnalysisPage key="a" />, <CashSummary key="c" />, <AllSales key="s" />]) {
+      await openNeverSaved(ui);
+      cleanup();
+    }
+  });
+
+  it('never shows the saved copy as live: online, it says it is getting the latest until the server answers', async () => {
+    const { ProfitPage } = await import('../areas/staff/retail/profit');
+    routes['/api/v1/retail/reports/profit/daily'] = profitReport;
+    const store = memoryStore();
+    await openOffline(<ProfitPage />, 'Profit for the period', store);
+    cleanup();
+
+    // Back online with the copy put back: the line stays, in its online words, until the server's answer replaces it.
+    let answer: (v: unknown) => void = () => undefined;
+    vi.spyOn(api, 'GET').mockImplementation((() => new Promise((resolve) => { answer = resolve; })) as never);
+    onlineManager.setOnline(true);
+    const client = newClient();
+    restore(client, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(client, <ProfitPage />, true);
+    expect((await screen.findByTestId('saved-report')).textContent).toMatch(/^Saved at .+\. Getting the latest figures\.$/);
+    answer({ data: profitReport, response: new Response(null, { status: 200 }) });
+    await waitFor(() => expect(screen.queryByTestId('saved-report')).toBeNull());
+    forgetInMemory(client);
+  });
+
+  it('keeps a saved list read only: no Record payment under a sale offline', async () => {
+    const { CreditSales } = await import('../areas/staff/retail/sales');
+    const sale = { id: 's-1', sale_no: 'S-000101', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 50_000, paid_minor: 10_000, balance_minor: 40_000, lines: [] };
+    routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
+    const ui = <CreditSales />;
+    online = true;
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, ui, true);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    online = false;
+    onlineManager.setOnline(false);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, ui, false);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect((await screen.findAllByText('still owes UGX 40,000', { exact: false })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+  });
+});

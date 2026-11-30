@@ -1791,6 +1791,12 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   error under it for a read the network dropped, and the Refresh button says only **Offline**. The copy is per business and
   person, only as the server answered, capped, never lending, thrown away when the person's rights or branches change, and goes
   at sign-out.
+- **Reports offline** (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary show the copy last loaded
+  on this phone for the same period and shop, under one tinted line with the info icon at the top of the report: "Saved at
+  28 Nov 2026 14:05, you are offline. You can read this report but not change anything." Online, while the copy is still on
+  screen, it reads "Saved at 28 Nov 2026 14:05. Getting the latest figures." until the new figures arrive. No Record payment or
+  Mark as paid under a saved sale. With nothing saved: "You are offline and this report is not saved on this phone yet. Open it
+  once with internet and it will be here next time."
 - **Home** says on the Shop card, to whoever may sell: "Sell works offline too: your sales send when you are back online."
 - The tour `retail-sales` (version 13) and `page-sale` (version 2) gain the step **Online or offline** on the dot.
 

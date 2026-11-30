@@ -25,6 +25,7 @@ import { GroupBy } from './sales-group-by';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
@@ -258,12 +259,15 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   action?: (sale: Sale) => ReactNode;
 }) {
   const { query, items } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
+  // A saved copy is read only (issue #976): offline, no Record payment under its sales.
+  const offline = useReportOffline();
+  if (nothingSaved(query, offline)) return <NothingSaved />;
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
       <Problem error={query.error} />
       {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
-      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />}
+      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={offline ? undefined : action} />}
       <More query={query} />
     </>
   );
@@ -447,6 +451,7 @@ export function AllSales() {
   const figures = useRootFigures(filter, { from, to }, (all || branchId !== null) && from <= to);
   return (
     <Gate screen="salesHistory" title="All sales">
+      <SavedReportNotice />
       {open && !router ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (

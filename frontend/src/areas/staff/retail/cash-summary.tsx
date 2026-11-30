@@ -7,6 +7,7 @@ import { ImportedBadge, WindowFields, useReadScope, useWindow } from './cash-ui'
 import { canUse, type RetailScreen } from './permissions';
 import { Gate, Problem, money, useBranchName } from './ui';
 import { showDate } from './transfers';
+import { NothingSaved, SavedReportNotice, nothingSaved, useReportOffline } from '../../../offline/saved-report';
 
 // The daily cash summary (FR-RET-27): one card per shop per day, newest first. A line is drawn only when the
 // server sent it. Without retail.profit.read the server leaves out the cash restock total and every figure
@@ -96,6 +97,7 @@ export function CashSummary() {
     queryKey: ['retail', 'cash-daily', scope, window.from, window.to],
     queryFn: () => retail.cashDaily({ branchIds: scope, ...window.query }),
   });
+  const offline = useReportOffline();
   const reach = (screen: RetailScreen, to: string) => (canUse(me, screen) ? to : undefined);
   const links: DayLinks = {
     sales: reach('salesHistory', '/staff/retail/sales'),
@@ -107,9 +109,10 @@ export function CashSummary() {
   };
   return (
     <Gate screen="cashSummary" title="Cash summary">
+      <SavedReportNotice />
       <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>
       {report.isError && <Problem error={report.error} />}
-      {report.isPending && <p className="loading">Loading</p>}
+      {nothingSaved(report, offline) ? <NothingSaved /> : report.isPending && <p className="loading">Loading</p>}
       <div data-tour="cash-days">
         {report.data && <DaysList rows={report.data.items ?? []} links={links} />}
       </div>
