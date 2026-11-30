@@ -9,6 +9,7 @@ import { StaffContext } from '../context';
 import { capabilityOn } from './permissions';
 import { methodLines, periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
+import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
 // The All sales and Credit sales lists grouped by a chain of levels the user chose (issue #341): shop, year, month,
 // salesperson, day, paid by (issue #970), product category, item, with a summary at every level. Every header is a figure the server summed
@@ -112,11 +113,15 @@ function LevelList({ index, sel, parent, root, empty, ...shared }: Shared & { in
   const { filter, chain, credit, enabled } = shared;
   const level = chain[index] ?? 'year';
   const { query, items } = useLevel(level, chain, filter, sel, enabled);
+  const offline = useReportOffline();
+  // Offline with no copy of this level on the phone (issue #976): say so instead of loading for ever.
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
   if (query.isPending && query.fetchStatus !== 'idle') return <p className="loading">Loading</p>;
-  if (query.error) {
+  const error = shownError(query);
+  if (error) {
     return (
       <>
-        <Problem error={query.error} />
+        <Problem error={error} />
         <button type="button" onClick={() => void query.refetch()}>Try again</button>
       </>
     );

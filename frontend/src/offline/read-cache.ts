@@ -59,7 +59,16 @@ const RETAIL_READS = new Set([
   'restocks', // Past purchases, with what each delivery should sell for for an owner (issue #821, ADR-126)
   'savings-suggestion', // the savings form's suggestion and its token
   'banking-expected', // the banking form's cash expected
+  // The reports a shop owner reads offline, each for the period and shop it was loaded with (issue #976, ADR-133).
+  'profit', // Daily profit
+  'sales-analysis', // Sales analysis
+  'cash-daily', // Cash summary
 ]);
+
+/** The first business day whose sales are kept: a chosen period starting before it is not kept at all (issue #976, ADR-133). */
+export function keptFrom(now: number): string {
+  return daysBefore(businessToday(new Date(now)), KEEP_DAYS);
+}
 
 /** Whether a read is kept for offline reading. Lending, the profile and every other read never are. */
 export function keptForReading(key: QueryKey): boolean {
@@ -119,6 +128,10 @@ export function trimmed(key: QueryKey, data: unknown, now: number): unknown {
   if (area === 'reports') return lendingReport(data) ? undefined : rowsKept(data, (r) => !lendingReport(r));
   if (area !== 'retail' || (part !== 'sales' && part !== 'sale')) return data;
   const from = daysBefore(businessToday(new Date(now)), KEEP_DAYS);
+  // The sales of a chosen period (All sales opened on a day or a group, issue #976): kept whole while the period starts inside
+  // the 30 days, otherwise not at all, so a saved copy never shows part of a period as if it were all of it (ADR-133).
+  const chosen = key[2] !== null && typeof key[2] === 'object' ? (key[2] as { from?: unknown }).from : undefined;
+  if (part === 'sales' && typeof chosen === 'string' && chosen !== '') return chosen >= from ? data : undefined;
   // Only sales carry a sale date; the groups of the sales chain (their totals) are kept whole.
   const recent = (s: SaleLike) => s.sale_date === undefined || s.sale_date >= from || (s.balance_minor ?? 0) > 0;
   if (part === 'sale') return data !== null && typeof data === 'object' && !recent(data as SaleLike) ? undefined : data;
@@ -221,6 +234,7 @@ function savingsSwitchOn(access: string): boolean {
 export function restore(client: QueryClient, cache: ReadCache | null, now: number, access: string): ReadEntry[] {
   if (!usable(cache, access)) return [];
   const entries = entriesUnder(cache, access).filter((e) => keptForReading(e.queryKey) && now - e.state.dataUpdatedAt <= KEEP_DAYS * DAY_MS);
+  entries.forEach((e) => restoredAt.set(e.queryHash, e.state.dataUpdatedAt));
   if (entries.length > 0) hydrate(client, { mutations: [], queries: entries }, { defaultOptions: { queries: { gcTime: Infinity } } });
   return entries;
 }
@@ -336,8 +350,20 @@ export function keepReads(
   };
 }
 
+/** When each read put back from the phone's copy was loaded, by query hash, until the server answers it again (issue #976). */
+const restoredAt = new Map<string, number>();
+
+/**
+ * Whether a query on screen still holds the copy put back from the phone, not an answer of the server this session: a saved
+ * copy is never shown as live figures, even online while the screen is being read again (ADR-133).
+ */
+export function isSavedCopy(query: { queryHash: string; state: { data: unknown; dataUpdatedAt: number } }): boolean {
+  return query.state.data !== undefined && restoredAt.get(query.queryHash) === query.state.dataUpdatedAt;
+}
+
 /** Removes every kept read from the query cache: at sign-out, and when the person's rights change (ADR-116 decisions 3 and 5). */
 export function forgetInMemory(client: QueryClient): void {
+  restoredAt.clear();
   client.removeQueries({ predicate: (q) => keptForReading(q.queryKey) });
 }
 

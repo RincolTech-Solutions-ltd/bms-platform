@@ -11,6 +11,7 @@ import { needsOf } from './permissions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
 // Stock value (FR-RET-09) is a stock read; its cost columns arrive only with retail.profit.read.
 // Daily profit (FR-RET-10) needs retail.profit.read (the Gate), and the server refuses it otherwise.
@@ -304,15 +305,21 @@ export function ProfitPage() {
     queryFn: () => retail.dailyProfit({ branchId: all ? undefined : (branchId ?? ''), from, to }),
     enabled: (all || branchId !== null) && from <= to,
   });
+  const offline = useReportOffline();
   return (
     <Gate screen="profit" title="Daily profit" wide>
+      <SavedReportNotice report="profit" />
       {!all && branchId === null ? <BranchRequired permissions={needsOf('profit')} /> : (
         <>
           <PeriodPicker from={from} to={to} tour="profit-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
           {from > to && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
           <div data-tour="profit-figures">
-          {profit.isPending && from <= to && <SkeletonList label="Loading profit" />}
-          <Problem error={profit.error} />
+          {nothingSaved(profit, offline, from <= to) ? <NothingSaved /> : (
+            <>
+              {profit.isPending && from <= to && <SkeletonList label="Loading profit" />}
+              <Problem error={shownError(profit)} />
+            </>
+          )}
           {profit.data && <ProfitTable report={profit.data} nameOf={all ? nameOf : undefined} />}
           </div>
         </>

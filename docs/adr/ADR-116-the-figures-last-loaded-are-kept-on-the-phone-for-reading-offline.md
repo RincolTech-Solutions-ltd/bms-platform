@@ -5,7 +5,8 @@
 Accepted (issue #763, the Dev Lead's request of 2 Nov 2026 after a pilot shop's report). Builds on ADR-067 (retail sales
 offline: the catalogue copy and the outbox per business and person in IndexedDB) and amends ADR-009 and NFR-OFF-05 again,
 for retail reads only: staff data is now also cached for reading offline, as decided below. No migration, no endpoint, no
-permission.
+permission. Amended by ADR-133 (issue #976): Daily profit, Sales analysis and Cash summary are kept too, a chosen period of
+sales is kept whole or not at all, and the four reports carry their own Saved at line.
 
 ## Context
 

@@ -288,8 +288,10 @@
   font-size: var(--text-sm);
 }
 
-/* The offline banner under the bar (issue #526): neutral, with the info icon, never a status colour of its own. */
-.offline-banner {
+/* The offline banner under the bar (issue #526): neutral, with the info icon, never a status colour of its own. A report showing
+   the copy saved on the phone carries the same tinted line at its top (issue #976, ADR-133). */
+.offline-banner,
+.saved-report {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -300,7 +302,8 @@
   font-size: var(--text-sm);
 }
 
-.offline-banner svg {
+.offline-banner svg,
+.saved-report svg {
   width: 20px;
   height: 20px;
   flex: none;

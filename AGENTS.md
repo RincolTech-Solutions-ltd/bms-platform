@@ -1552,6 +1552,12 @@ Accepted (this list is the ADR index):
   from 720px; a `/staff/...` link opens the page it names; Switch to office view or phone view in the menu's foot keeps the
   choice on the device per person (`bms.layout.<user id>`), which wins; an app installed earlier starting at bare `/staff`
   standalone is the main address too (frontend `areas/staff/layout-choice.ts`, no migration)
+- ADR-133 The reports open offline from the copy saved on the phone (Accepted, #976, amends ADR-116): All sales, Sales
+  analysis, Daily profit and Cash summary are kept in the ADR-116 read cache per business and person, each for its period and
+  shop (a chosen period of sales starting more than 30 days ago is not kept at all), shown offline under "Saved at <date and
+  time>, you are offline", never as live (online, until the server answers), read only (no payment, delete, write off,
+  return or document on any sale), with a plain line when nothing is saved that never promises a copy that will not be kept;
+  a person who only reads reports gets no copy yet (frontend `offline/saved-report.tsx`, no migration)
 
 Pending (cite only as "pending ADR-NNN"):
 

@@ -1,4 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { hashKey, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -27,6 +28,7 @@ import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 
@@ -59,7 +61,7 @@ export function saleState(sale: Sale, today: string): SaleState {
 }
 
 /** One sale as a card: buyer, date, amount, and for credit the due date and what is still owed, with an Open button. */
-export function SaleList({ items, today, onOpen, credit, branchOf, term = '', action }: {
+export function SaleList({ items, today, onOpen, credit, branchOf, term = '', action, saved = false }: {
   items: Sale[];
   today: string;
   onOpen: (id: string) => void;
@@ -72,8 +74,12 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
    * sale-actions.dom.test.tsx): a list that renders SaleList, or rows of its own, without it has no way to take a payment.
    */
   action?: (sale: Sale) => ReactNode;
+  /** The list is the copy put back from the phone, not yet answered by the server: nothing under it can be changed. */
+  saved?: boolean;
 }) {
   const opens = useBuyerOpens();
+  // Offline the list is a saved copy and read only (issue #976, ADR-133): no payment buttons under any sale, on every path.
+  const offline = useReportOffline();
   if (items.length === 0) return <p className="empty-state">{credit ? 'No credit sales found.' : 'No sales found.'}</p>;
   return (
     <ul style={{ listStyle: 'none', padding: 0 }}>
@@ -98,7 +104,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
             <button type="button" className="btn-sm" aria-label={`Open the sale of ${showDate(s.sale_date)}${s.buyer_name ? ` to ${s.buyer_name}` : ''}`} onClick={() => onOpen(s.id ?? '')}>
               Open
             </button>
-            {action?.(s)}
+            {!offline && !saved && action?.(s)}
           </li>
         );
       })}
@@ -179,32 +185,42 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
 export function OpenSale({ id, onClose, page = false }: { id: string; onClose: () => void; /** The sale's own page (issue #336): it names its crumb, not adds one. */ page?: boolean }) {
   const nameOf = useBranchName();
   const { me } = useStaff();
-  const sale = useQuery({ queryKey: ['retail', 'sale', id], queryFn: () => retail.getSale(id) });
+  const saleKey = ['retail', 'sale', id];
+  const sale = useQuery({ queryKey: saleKey, queryFn: () => retail.getSale(id) });
+  const saleHash = useQueryClient().getQueryCache().find({ queryKey: saleKey, exact: true })?.queryHash ?? hashKey(saleKey);
   // Customer returns (returns capability, issue #201): offered only while it is on, to whoever may take goods back at the branch.
   const mayReturn = sale.data !== undefined && canUse(me, 'returns') && holdsAt(me, SALE_RETURN, sale.data.branch_id);
   const returns = useQuery({ queryKey: ['retail', 'sale-returns', id], queryFn: () => retail.listSaleReturns(id), enabled: mayReturn });
   const crumb = sale.data?.sale_no ? `Sale ${sale.data.sale_no}` : undefined;
   useCrumbTail(page ? undefined : crumb, onClose);
   useCrumbLabel(page ? crumb : undefined);
+  // Offline a sale is the copy saved on this phone (issue #976, ADR-133): marked as saved, and nothing on it can be changed.
+  const offline = useReportOffline();
+  // Nor while it still shows the saved copy online (a refresh that failed): a balance that may be old is never acted on.
+  // Read through the query's own dataUpdatedAt, so a server answer equal to the copy still renders the sale live again.
+  const saved = isSavedCopy({ queryHash: saleHash, state: { data: sale.data, dataUpdatedAt: sale.dataUpdatedAt } });
+  const live = sale.data !== undefined && !offline && !saved;
+  const noCopy = nothingSaved(sale, offline);
   return (
     <>
       <button type="button" onClick={onClose} data-tour={page ? 'sale-page-back' : undefined}>{page ? 'See all sales' : 'Back to the list'}</button>
-      {sale.isPending && <p className="loading">Loading</p>}
+      <SavedReportNotice report="sales" />
+      {noCopy ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
       {/* The server answers 404 for an unknown sale and for one at a branch this person may not read (SalesService.get). */}
       {sale.error instanceof RetailError && (sale.error.status === 404 || sale.error.status === 403) ? (
         <EmptyState text="This sale was not found. The link may be old, or the sale is at a branch you do not work at." />
       ) : (
-        <Problem error={sale.error} />
+        !noCopy && <Problem error={shownError(sale)} />
       )}
       {sale.data && <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} />}
-      {sale.data && <PaySaleAction sale={sale.data} today={businessToday()} />}
-      {sale.data && <ShareReceipt sale={sale.data} />}
-      {sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
-      {sale.data && mayReturn && sale.data.status === 'completed' && (
+      {live && <PaySaleAction sale={sale.data!} today={businessToday()} />}
+      {live && <ShareReceipt sale={sale.data!} />}
+      {live && sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
+      {live && mayReturn && sale.data?.status === 'completed' && (
         <p><Link className="btn-sm" to="/staff/retail/returns/new/$saleId" params={{ saleId: id }}>Return goods</Link></p>
       )}
-      {sale.data && <VoidSaleAction sale={sale.data} branchName={nameOf(sale.data.branch_id)} />}
-      {sale.data && <WriteOffSaleAction sale={sale.data} />}
+      {live && <VoidSaleAction sale={sale.data!} branchName={nameOf(sale.data!.branch_id)} />}
+      {live && <WriteOffSaleAction sale={sale.data!} />}
       {mayReturn && (returns.data ?? []).length > 0 && (
         <section aria-label="Returns of this sale" data-testid="sale-returns">
           <h3>Returns of this sale</h3>
@@ -223,8 +239,9 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
 
 /** Pages of sales for a filter, newest first, with a Show more button. */
 function useSales(filter: Omit<SalesQuery, 'cursor' | 'signal'>, enabled: boolean) {
+  const queryKey = ['retail', 'sales', filter];
   const query = useInfiniteQuery({
-    queryKey: ['retail', 'sales', filter],
+    queryKey,
     queryFn: ({ pageParam, signal }) => retail.listSales({ ...filter, cursor: pageParam, signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor,
@@ -232,7 +249,12 @@ function useSales(filter: Omit<SalesQuery, 'cursor' | 'signal'>, enabled: boolea
     placeholderData: keepPreviousData,
   });
   const fetching = query.isPlaceholderData || (query.isFetching && !query.isFetchingNextPage && query.fetchStatus !== 'idle');
-  return { query, fetching, items: (query.data?.pages ?? []).flatMap((p) => p.items ?? []) };
+  // Still the copy put back from the phone (issue #976, ADR-133), or the rows of the last filter shown while this one loads
+  // (which may be such a copy): never live. The hash is the query's own; dataUpdatedAt is read through the result, so a server
+  // answer equal to the copy still renders the list live again.
+  const queryHash = useQueryClient().getQueryCache().find({ queryKey, exact: true })?.queryHash ?? hashKey(queryKey);
+  const saved = query.isPlaceholderData || isSavedCopy({ queryHash, state: { data: query.data, dataUpdatedAt: query.dataUpdatedAt } });
+  return { query, fetching, saved, items: (query.data?.pages ?? []).flatMap((p) => p.items ?? []) };
 }
 
 function More({ query }: { query: ReturnType<typeof useSales>['query'] }) {
@@ -262,18 +284,21 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   /** Issue #983: the sales grouped by their amount in this view (All sales only). */
   byAmount?: ReportView;
 }) {
-  const { query, items } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
+  const { query, items, saved } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
+  const offline = useReportOffline();
+  // Another filter's rows shown while this one loads are not this filter's copy (fourth review of #977): offline they never stand in.
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={range ? range.from : day} />;
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
-      <Problem error={query.error} />
-      {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
+      <Problem error={shownError(query)} />
+      {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
       {query.data && (byAmount && items.length > 0 ? (
-        <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />} />
+        <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />} />
       ) : (
-        <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} />
+        <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />
       ))}
-      <More query={query} />
+      {!offline && !saved && <More query={query} />}
     </>
   );
 }
@@ -484,6 +509,7 @@ export function AllSales() {
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (
         <>
+          <SavedReportNotice report="sales" />
           <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
           <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
           <label htmlFor="sales-method">Paid by</label>
@@ -539,7 +565,9 @@ function useShopFigures(filter: Omit<SalesSummaryQuery, 'level' | 'from' | 'to' 
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-  const state: FiguresState = query.isError ? 'failed' : !query.data || query.isPlaceholderData || hasNextPage ? 'loading' : 'ready';
+  // Offline with no copy of these totals (issue #976, ADR-133): they say Not saved, never Loading for ever.
+  const offline = useReportOffline();
+  const state: FiguresState = offline && (!query.data || query.isPlaceholderData) ? 'unsaved' : query.isError ? 'failed' : !query.data || query.isPlaceholderData || hasNextPage ? 'loading' : 'ready';
   const items = (query.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const found: FoundFigures = new Map(items.map((g) => [g.key ?? '', { name: g.label, salesMinor: g.total_minor ?? 0, profitMinor: g.profit_minor }]));
   // No sale at all is no profit at all; otherwise the server sent profit only to someone who may see it in every shop.

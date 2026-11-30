@@ -7,6 +7,7 @@ import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, d
 import { showQty } from './maths';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 import { useStaff } from '../context';
 import { ALL_SELLERS } from './permissions';
@@ -188,6 +189,7 @@ export function SalesAnalysisPage() {
     queryFn: () => retailAnalytics.salesAnalysis({ branchId: all ? undefined : (branchId ?? ''), from, to, group, top, slowDays }),
     enabled: !problem && (all || branchId !== null),
   });
+  const offline = useReportOffline();
   // Issue #975: one shop of the list is the same report asked for that shop; the list itself keeps the whole business's figures.
   const oneShop = useQuery({
     queryKey: ['retail', 'sales-analysis', shop, from, to, group, top, slowDays],
@@ -199,18 +201,23 @@ export function SalesAnalysisPage() {
   const profitVisible = analysis.data?.profit_visible === true || (shop !== null && oneShop.data?.profit_visible === true);
   const found: FoundFigures = new Map((analysis.data?.by_branch ?? []).map((r) => [r.id ?? '', { name: r.label, salesMinor: r.sales_minor ?? 0, profitMinor: r.gross_profit_minor }]));
   // Amounts only once the whole report is in (review of #979): never UGX 0 while it loads, nor after it failed.
-  const shopsState: FiguresState = analysis.isError ? 'failed' : analysis.data ? 'ready' : 'loading';
+  const shopsState: FiguresState = offline && !analysis.data ? 'unsaved' : analysis.isError ? 'failed' : analysis.data ? 'ready' : 'loading';
   // The shops the analysis reads (retail.sale.read and every seller's sales), never every branch of the session.
   const shops = shopsWithFigures(reportShops(me, ['retail.sale.read', ALL_SELLERS], found), found, analysis.data?.profit_visible === true);
   const results = (
     <div data-tour="analysis-results">
-      {shown.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
-      <Problem error={shown.error} />
+      {nothingSaved(shown, offline, !problem && (all || branchId !== null)) ? <NothingSaved /> : (
+        <>
+          {shown.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
+          <Problem error={shownError(shown)} />
+        </>
+      )}
       {shown.data && <SalesAnalysisView data={shown.data} view={view} />}
     </div>
   );
   return (
     <Gate screen="salesAnalysis" title="Sales analysis" wide>
+      <SavedReportNotice report="analysis" />
       <div data-tour="analysis-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
       <div className="rt-row" data-tour="analysis-options">
         <Choice id="an-group" label="Group the days" value={group} options={[...GROUPS]} onChange={setGroup} />
