@@ -201,6 +201,16 @@ describe('All sales shop list, scope and pages (review of #979)', () => {
 });
 
 describe('Sales analysis with the shop list (issue #975)', () => {
+  it('lists only the shops a scoped person reads, and never asks for another (review of #979)', async () => {
+    const scoped = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.all_sellers': { all_branches: false, branch_ids: [A] } } };
+    analysis.mockImplementation(async (q) => analysed({ ...q, branchId: q.branchId ?? A }));
+    show(<SalesAnalysisPage />, scoped);
+    const shops = await rail();
+    expect(await within(shops).findByRole('button', { name: 'Test Branch A (BR1), sales UGX 125,000' })).toBeTruthy();
+    expect(within(shops).queryByRole('button', { name: /^Test Branch B/ })).toBeNull();
+    expect(analysis).not.toHaveBeenCalledWith(expect.objectContaining({ branchId: B }));
+  });
+
   it('lists each shop from the whole report, asks for one shop on a tap, and keeps profit to the profit view', async () => {
     show(<SalesAnalysisPage />);
     const shops = await rail();
