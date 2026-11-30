@@ -1533,6 +1533,19 @@ Accepted (this list is the ADR index):
   made only when missing; the token (Zone DNS Edit, Account Cloudflare Tunnel Edit) goes only to `api.cloudflare.com` and is
   never logged; a Cloudflare failure never undoes the activation, the screen says so and offers Set up the address again,
   then the hostname check; each attempt audited (no migration)
+- ADR-132 One address per shop, the main address opens the layout that fits the screen and the job (proposed, #969, Dev
+  Lead decision of 27 Nov 2026): the landing page of a signed-in device, the end of a sign-in and the installed app's start
+  (`start_url` `/staff?start=main`, `id` still `/staff`) open the phone layout (`/staff/retail`) below 720px or for shop staff
+  (only `retail_sales`, `retail_storekeeper`, `retail_purchasing`, with `retail_till`) and the office layout (`/staff`)
+  from 720px; a `/staff/...` link opens the page it names; Switch to office view or phone view in the menu's foot keeps the
+  choice on the device per person (`bms.layout.<user id>`), which wins; an app installed earlier starting at bare `/staff`
+  standalone is the main address too (frontend `areas/staff/layout-choice.ts`, no migration)
+- ADR-133 The reports open offline from the copy saved on the phone (Accepted, #976, amends ADR-116): All sales, Sales
+  analysis, Daily profit and Cash summary are kept in the ADR-116 read cache per business and person, each for its period and
+  shop (a chosen period of sales starting more than 30 days ago is not kept at all), shown offline under "Saved at <date and
+  time>, you are offline", never as live (online, until the server answers), read only (no payment, delete, write off,
+  return or document on any sale), with a plain line when nothing is saved that never promises a copy that will not be kept;
+  a person who only reads reports gets no copy yet (frontend `offline/saved-report.tsx`, no migration)
 
 Pending (cite only as "pending ADR-NNN"):
 

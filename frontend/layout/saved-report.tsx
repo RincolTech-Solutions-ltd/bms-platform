@@ -14,7 +14,7 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
-// The page saved-report.layout.test.ts opens in a real browser (issue #976, ADR-132): Daily profit opened with the phone
+// The page saved-report.layout.test.ts opens in a real browser (issue #976, ADR-133): Daily profit opened with the phone
 // offline. `?mode=saved` holds the report saved on the phone two hours ago, so the page shows the "Saved at ..., you are
 // offline" line above it; `?mode=online` is the same copy back online before the server answers ("Getting the latest
 // figures."); `?mode=none` holds nothing, so the page says nothing is saved. The copy is put back from the phone through

@@ -1791,7 +1791,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   error under it for a read the network dropped, and the Refresh button says only **Offline**. The copy is per business and
   person, only as the server answered, capped, never lending, thrown away when the person's rights or branches change, and goes
   at sign-out.
-- **Reports offline** (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary show the copy last loaded
+- **Reports offline** (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash summary show the copy last loaded
   on this phone for the same period and shop, under one tinted line with the info icon at the top of the report: "Saved at
   28 Nov 2026 14:05, you are offline. You can read this but not change anything." Online, while the copy is still on
   screen, it reads "Saved at 28 Nov 2026 14:05. Getting the latest figures." until the new figures arrive, or "... The latest

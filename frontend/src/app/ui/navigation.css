@@ -289,7 +289,7 @@
 }
 
 /* The offline banner under the bar (issue #526): neutral, with the info icon, never a status colour of its own. A report showing
-   the copy saved on the phone carries the same tinted line at its top (issue #976, ADR-132). */
+   the copy saved on the phone carries the same tinted line at its top (issue #976, ADR-133). */
 .offline-banner,
 .saved-report {
   display: flex;

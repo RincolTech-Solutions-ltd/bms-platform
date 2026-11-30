@@ -2,7 +2,7 @@ import { chromium, type Browser, type Locator } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
-// The saved report line (issue #976, ADR-132) in Chromium on phones 360, 390 and 412 wide: Daily profit opened offline shows
+// The saved report line (issue #976, ADR-133) in Chromium on phones 360, 390 and 412 wide: Daily profit opened offline shows
 // "Saved at <date and time>, you are offline" as one tinted line with the info icon, inside the phone, with no coloured edge
 // stripe, at least 8px clear of the period buttons, which stay 48px tall; with nothing saved the page says so in the same line.
 // The page is layout/saved-report.html.

@@ -7,7 +7,7 @@ import { READ_CACHE_MAX_BYTES, accessOf, forgetInMemory, isSavedCopy, keepReads,
 import { nothingSaved, nothingSavedWords, savedTime, savedWords } from './saved-report';
 import { memoryStore, scopeOf } from './store';
 
-// The reports kept for reading offline (issue #976, ADR-132): which reads are kept, per period and shop, how a saved copy is
+// The reports kept for reading offline (issue #976, ADR-133): which reads are kept, per period and shop, how a saved copy is
 // told from live figures, and the words of the line. Every id and amount is invented.
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');

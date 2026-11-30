@@ -8,7 +8,7 @@ import { useOffline, useOnline } from './offline-context';
 import { KEEP_DAYS, isSavedCopy, keptForReading, keptFrom } from './read-cache';
 import { droppedConnection } from '../api/client';
 
-// The reports opened offline (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary show the copy last
+// The reports opened offline (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash summary show the copy last
 // loaded on this phone for the same period and shop, under one plain line that says when it was saved and that the phone is
 // offline. Saved figures are never shown as live ones: the line stays while the screen holds a copy put back from the phone,
 // online too, until the server has answered again. With no copy, the screen says so instead of loading for ever. A sale opened
@@ -75,7 +75,7 @@ export function SavedReportNotice({ report }: { report: SavedReport }) {
 /**
  * What a report says offline when this phone has no saved copy of it for this period and shop. Every wording is true: copies
  * are kept only for a person with offline support (who sells or records a daily form, ADR-116 decision 3), only for sales of
- * the last 30 days (a chosen period that starts earlier is never kept, ADR-132 decision 2), and a sale only while recent or
+ * the last 30 days (a chosen period that starts earlier is never kept, ADR-133 decision 2), and a sale only while recent or
  * owing; nobody is promised a copy that will never be kept (reviews of #977).
  */
 export function NothingSaved({ what = 'report', from }: { what?: 'report' | 'sale'; /** The first day of a chosen period of sales. */ from?: string }) {

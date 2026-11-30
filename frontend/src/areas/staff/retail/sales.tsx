@@ -73,7 +73,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
   action?: (sale: Sale) => ReactNode;
 }) {
   const opens = useBuyerOpens();
-  // Offline the list is a saved copy and read only (issue #976, ADR-132): no payment buttons under any sale, on every path.
+  // Offline the list is a saved copy and read only (issue #976, ADR-133): no payment buttons under any sale, on every path.
   const offline = useReportOffline();
   if (items.length === 0) return <p className="empty-state">{credit ? 'No credit sales found.' : 'No sales found.'}</p>;
   return (
@@ -187,7 +187,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
   const crumb = sale.data?.sale_no ? `Sale ${sale.data.sale_no}` : undefined;
   useCrumbTail(page ? undefined : crumb, onClose);
   useCrumbLabel(page ? crumb : undefined);
-  // Offline a sale is the copy saved on this phone (issue #976, ADR-132): marked as saved, and nothing on it can be changed.
+  // Offline a sale is the copy saved on this phone (issue #976, ADR-133): marked as saved, and nothing on it can be changed.
   const offline = useReportOffline();
   // Nor while it still shows the saved copy online (a refresh that failed): a balance that may be old is never acted on.
   // Read through the query's own dataUpdatedAt, so a server answer equal to the copy still renders the sale live again.

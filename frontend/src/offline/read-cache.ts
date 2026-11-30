@@ -59,13 +59,13 @@ const RETAIL_READS = new Set([
   'restocks', // Past purchases, with what each delivery should sell for for an owner (issue #821, ADR-126)
   'savings-suggestion', // the savings form's suggestion and its token
   'banking-expected', // the banking form's cash expected
-  // The reports a shop owner reads offline, each for the period and shop it was loaded with (issue #976, ADR-132).
+  // The reports a shop owner reads offline, each for the period and shop it was loaded with (issue #976, ADR-133).
   'profit', // Daily profit
   'sales-analysis', // Sales analysis
   'cash-daily', // Cash summary
 ]);
 
-/** The first business day whose sales are kept: a chosen period starting before it is not kept at all (issue #976, ADR-132). */
+/** The first business day whose sales are kept: a chosen period starting before it is not kept at all (issue #976, ADR-133). */
 export function keptFrom(now: number): string {
   return daysBefore(businessToday(new Date(now)), KEEP_DAYS);
 }
@@ -129,7 +129,7 @@ export function trimmed(key: QueryKey, data: unknown, now: number): unknown {
   if (area !== 'retail' || (part !== 'sales' && part !== 'sale')) return data;
   const from = daysBefore(businessToday(new Date(now)), KEEP_DAYS);
   // The sales of a chosen period (All sales opened on a day or a group, issue #976): kept whole while the period starts inside
-  // the 30 days, otherwise not at all, so a saved copy never shows part of a period as if it were all of it (ADR-132).
+  // the 30 days, otherwise not at all, so a saved copy never shows part of a period as if it were all of it (ADR-133).
   const chosen = key[2] !== null && typeof key[2] === 'object' ? (key[2] as { from?: unknown }).from : undefined;
   if (part === 'sales' && typeof chosen === 'string' && chosen !== '') return chosen >= from ? data : undefined;
   // Only sales carry a sale date; the groups of the sales chain (their totals) are kept whole.
@@ -355,7 +355,7 @@ const restoredAt = new Map<string, number>();
 
 /**
  * Whether a query on screen still holds the copy put back from the phone, not an answer of the server this session: a saved
- * copy is never shown as live figures, even online while the screen is being read again (ADR-132).
+ * copy is never shown as live figures, even online while the screen is being read again (ADR-133).
  */
 export function isSavedCopy(query: { queryHash: string; state: { data: unknown; dataUpdatedAt: number } }): boolean {
   return query.state.data !== undefined && restoredAt.get(query.queryHash) === query.state.dataUpdatedAt;

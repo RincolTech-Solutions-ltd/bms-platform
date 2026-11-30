@@ -11,7 +11,7 @@ import { OfflineProvider, type Offline } from './offline-context';
 import { accessOf, forgetInMemory, keepReads, restore } from './read-cache';
 import { memoryStore, scopeOf, type OfflineStore } from './store';
 
-// The reports opened offline (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary are opened once
+// The reports opened offline (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash summary are opened once
 // online and kept on the phone, then opened again with no network and a new query cache. Each shows the saved figures under
 // "Saved at <date and time>, you are offline", read only, and says plainly when nothing is saved. Every name and amount is
 // invented.
