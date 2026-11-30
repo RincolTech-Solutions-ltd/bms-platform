@@ -1000,6 +1000,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Sales analysis lead with the profit. All sales reads the shop level of `GET /retail/sales/summary` (`useShopFigures`); Sales
   analysis its `by_branch`, which now lists every shop that sold, not cut by `top` (`EVERY_SHOP`). A row of 48px chips on a phone,
   a left rail from 1024px. Tests: `RetailSalesAnalysisIT`, `shop-rail.dom.test.tsx`, `layout/shop-rail.layout.test.ts`.
+- **Built (Group by amount on All sales, issue #983, FR-RET-97, for HATS):** frontend only, no migration, no permission, no API
+  change. A Group by amount checkbox on All sales groups the sales under an opened group by their `total_minor` (cash view) or their
+  `profit_minor` (profit view, #975), each distinct value a header with count and total, smallest first, no profit figure last
+  (`AmountGroups` and `amountGroups` in `sales-amount-groups.tsx`, used by `DaySales` in `sales.tsx`). Past 12 values every group
+  starts closed. Tests: `sales-amount-groups.test.ts`, `sales-amount-groups.dom.test.tsx`, `layout/sales-amounts.layout.test.ts`.
 - **Built (Past usage and damage, issue #145, AppSheet "Damaged or used stock not sold"):** no migration and no permission.
   `GET /retail/stock/movements` takes a repeatable `kind` filter (422 for an unknown or blank kind) and each row carries the
   item's `code`, `description` and `unit`, and for a profit reader `line_cost_minor`, the value the screen shows as is. The page `/staff/retail/usage-history` (`usage-history.tsx`, `retail.stock.read`), linked
