@@ -767,24 +767,70 @@ button.list-row:focus-visible {
 
 /* PeriodPicker (issue #526): the Segmented of Today, This week, This month and Custom, and the days in force under it in words.
    On Custom the days are a quiet button that opens the sheet again. */
+/* Plain CSS, no size containment (#971 review, the Dev Lead's call): the picker sizes from its content like any block, so it
+   can never collapse in a nowrap flex row or an auto grid track. In a tight row This month wraps onto two lines inside its
+   48px button rather than pushing the row past the screen. */
 .period-picker {
   margin: 0 0 var(--space-4);
 }
 
+/* The four choices are 48px targets 8px apart (rule 12; issue #971): two by two in equal halves on a phone, one row from 720px. */
 .period-picker .segmented {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tap-gap);
   margin: 0 0 var(--space-2);
 }
 
-/* The four choices stay on one row at 360px: equal widths, never under the 48px target (#825), the small text size, no wrap
-   inside a choice. */
+@media (min-width: 720px) {
+  .period-picker .segmented {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Never under the 48px target (#825), the small text size. */
 .period-picker .segmented > button {
-  flex: 1 1 0;
   min-width: var(--tap);
-  padding: 8px var(--space-1);
+  min-height: var(--tap);
+  padding: 8px var(--space-2);
   font-size: var(--text-sm);
-  white-space: nowrap;
+}
+
+/* The two days of the Choose the days sheet (issue #971): From above To, each the full width of the sheet, 8px apart. A date
+   field never grows past its column, so To stays inside. */
+.period-sheet-days {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tap-gap);
+}
+
+.period-sheet-days > div {
+  min-width: 0;
+}
+
+/* Sized the same in every browser, not only through the iOS branch below, at 16px so iOS does not zoom in on focus. */
+.period-sheet-days input[type='date'] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--tap);
+  margin-top: 6px;
+  font-size: var(--text-base);
+}
+
+/* iOS draws a date field at its own width unless its native look is dropped. Only that, and the date at the start, wait on this
+   test, which matches every iOS browser (all are WebKit) and iPadOS, whose wider dialog gets the same plain field on purpose.
+   The size is the rule above, for every browser. An empty field is the bordered 48px box under its visible From or To label. */
+@supports (-webkit-touch-callout: none) {
+  .period-sheet-days input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .period-sheet-days input[type='date']::-webkit-date-and-time-value {
+    text-align: start;
+  }
 }
 
 .period-days {

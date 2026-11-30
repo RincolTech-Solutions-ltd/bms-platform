@@ -1111,6 +1111,31 @@ shops, All first, each with its total, and a tap on a shop shows only that shop.
   `sales-analysis.tsx`, `sales-chain.tsx` (`profitView`), `.shop-rail` in `retail.css`; tests `shop-rail.dom.test.tsx`,
   `layout/shop-rail.layout.test.ts`.
 
+## Group by amount on All sales (issue #983)
+
+The owner's AppSheet reports group the sales by the value of one figure per sale: in "View sales Data by profit margins" each
+header is a sale's profit (10, 20, 40 and so on) and in "View sales Data by cash" the sale amount, smallest first. All sales now
+offers the same.
+
+- **The choice** is a Group by amount checkbox under Group by, off to start with and kept with the rest of the list when a sale is
+  opened and Back is pressed (issue #933). It works with the Cash or Profit switch of #975: in the cash view the sales are grouped
+  by their sale amount, in the profit view by their profit. A one line hint says which.
+- **Where.** It groups the sales under an opened group of the chain (#341, #970), the rows the list already loaded; the groups of
+  the chain above are unchanged. With Show more the new sales join their groups. While more sales can be loaded a hint says the
+  groups hold only the sales loaded so far.
+- **The headers.** Each distinct value is a header in the look of the chain's groups: the amount as "UGX 10,000", "Total UGX 20,000"
+  at the right and the count under it ("2 sales"). In the profit view the sales with no profit figure come last as "No profit
+  figure", with no total (never UGX 0 read as a figure, and never a dash). A deleted sale is listed but not counted ("1 sale, 1
+  deleted, not counted"). Under each header are the list's own sale cards with their Open and Record payment buttons.
+- **Many values.** Up to 12 distinct values every group starts open; above that every group starts closed, and a closed group draws
+  no rows, so a long list costs one header per value. Whether they start open is decided when the sales first come and held while
+  Show more adds sales. Expand all and Collapse all change every group.
+- **Where the figures come from.** Each sale's `total_minor` and `profit_minor` as the sales list sends them; a group's total is
+  their sum. No figure is calculated differently.
+- **Look.** 48px headers 8px apart, Expand all and Collapse all 48px and 8px apart, tabular figures, one border all round.
+- **Files.** `sales-amount-groups.tsx` (`amountGroups`, `AmountGroups`), `sales.tsx` (`DaySales`, `AllSales`), `.rt-amounts-controls`
+  in `retail.css`; tests `sales-amount-groups.test.ts`, `sales-amount-groups.dom.test.tsx`, `layout/sales-amounts.layout.test.ts`.
+
 ## Stock and past restocks grouped by a chain (issue #350)
 
 The Group by chain of the sales lists (issue #341) is offered on the Stock page and on Past restocks. Both stay as they were until

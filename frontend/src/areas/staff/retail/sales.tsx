@@ -7,6 +7,7 @@ import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
+import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
 import { enteredPriceMinor, enteredQty } from './units-state';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
@@ -23,6 +24,7 @@ import { useRootFigures } from './sales-grouped';
 import { SalesChain, useChainView } from './sales-chain';
 import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type OpenGroups, type Selection } from './sales-chain-state';
 import { GroupBy } from './sales-group-by';
+import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
@@ -260,7 +262,7 @@ function More({ query }: { query: ReturnType<typeof useSales>['query'] }) {
 
 // JUSTIFICATION-A3: DaySales is the one small component that loads a day's sales with the screen's own useSales, SaleList and More (issue #328).
 /** The sales of one opened day (issue #328): loaded only now, with the list's own filters and cards. */
-function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, action }: {
+function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, action, byAmount }: {
   /** Absent: no day range, the whole filtered list (Credit sales still owing, where grouping would hide the debts). */
   day?: string;
   /** The days of a group of the chain (issue #341), instead of one day. */
@@ -273,6 +275,8 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   term: string;
   /** The buttons under each sale (Record payment), as SaleList takes them: a day's list with none cannot take a payment. */
   action?: (sale: Sale) => ReactNode;
+  /** Issue #983: the sales grouped by their amount in this view (All sales only). */
+  byAmount?: ReportView;
 }) {
   const { query, items, saved } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
   const offline = useReportOffline();
@@ -282,7 +286,11 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
       {query.isPending && <p className="loading">Loading</p>}
       <Problem error={shownError(query)} />
       {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
-      {query.data && <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />}
+      {query.data && (byAmount && items.length > 0 ? (
+        <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />} />
+      ) : (
+        <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />
+      ))}
       <More query={query} />
     </>
   );
@@ -388,7 +396,7 @@ export function CreditSales() {
  * the sale page's See all sales (`adopt`). Never past the business day it was left on. In memory only: this tab, this person,
  * this branch choice and this chain of levels; the history entry carries no part of it.
  */
-interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView }
+interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView; byAmount: boolean }
 let allSalesKept: AllSalesKept | null = null;
 
 /**
@@ -438,6 +446,8 @@ export function AllSales() {
   const shop = chosenUnder(shopPick, key);
   const canProfit = useProfitAccess();
   const [chosenView, setView] = useState<ReportView>(kept?.view ?? 'cash');
+  // Issue #983: the sales under a group, grouped by their amount (cash view) or their profit (profit view).
+  const [byAmount, setByAmount] = useState(kept?.byAmount ?? false);
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
   const searchedItem = useRef(itemSearch);
   useEffect(() => {
@@ -456,7 +466,7 @@ export function AllSales() {
   const openSale = (id: string) => {
     if (!router) return setOpen(id);
     const { __TSR_key: here, __TSR_index: index } = router.state.location.state;
-    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView };
+    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount };
     allSalesKept = kept;
     // The sale page's own entry, once it is there: only from that entry does its way back go Back to this list.
     void router.navigate({ to: '/staff/retail/sales/$saleId', params: { saleId: id } }).then(() => {
@@ -483,7 +493,7 @@ export function AllSales() {
       rootLabel="All sales" filter={filter} range={{ from: from || undefined, to }} credit={false} chain={chain} view={groups} enabled={(all || branchId !== null) && from <= to}
       profitView={view === 'profit'}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
-      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+      renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
     />
   );
   return (
@@ -512,6 +522,11 @@ export function AllSales() {
             </>
           )}
           <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
+          <label className="rt-amount-switch">
+            <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
+            Group by amount
+          </label>
+          {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
           {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
           {all ? (
             <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
