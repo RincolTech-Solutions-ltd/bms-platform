@@ -55,7 +55,12 @@ Three ways were weighed:
    for ever (a sale says "this sale"). A person whose phone keeps no copy (decision 7) is never promised one: they read "You
    are offline. This report opens when you are back online."
 7. **Who.** As ADR-116 decision 3: the copy is made only for a person with offline support (who may sell, or record a daily
-   form kept on the phone), per business and person, thrown away when their rights change, and cleared at sign-out.
+   form kept on the phone), per business and person, thrown away when their rights change, and cleared at sign-out. The Owner and
+   every administrator hold `retail.sale.create`, so they have it. A person who only reads reports (no selling, no daily
+   form) gets no copy in this change: keeping one would start the phone's offline store, its sign-out clearing and its rights
+   check for people who never had them, a change to the boundary of ADR-116 decision 3 that needs its own decision. Until
+   then they are told plainly that the report opens back online (decision 6), never promised a copy (the Dev Lead's fallback
+   on the review of #977).
 
 ## Consequences
 
