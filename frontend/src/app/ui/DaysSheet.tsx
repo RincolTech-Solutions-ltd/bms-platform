@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DateRangeFields } from './DateField';
 import { Sheet } from './Sheet';
 
@@ -22,12 +22,16 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
 }) {
   const [draft, setDraft] = useState({ from, to });
   const [said, setSaid] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    setDraft({ from, to });
-    setSaid(null);
-    // Only on opening: the days in force are read then, and a draft is never reset under the person.
-  }, [open]);
+  // The days in force are put in the fields as the sheet opens, in the same render, so a draft or a reason from the last time
+  // never shows for a frame (issue #988 review); a draft is never reset under the person while it is open.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDraft({ from, to });
+      setSaid(null);
+    }
+  }
   const show = () => {
     const p = problem(draft.from, draft.to);
     setSaid(p);
@@ -50,7 +54,9 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
       <DateRangeFields
         from={draft.from}
         to={draft.to}
-        max={today}
+        fromMax={today}
+        toMax={today}
+        linked
         onFrom={(v) => setDraft((d) => ({ ...d, from: v }))}
         onTo={(v) => setDraft((d) => ({ ...d, to: v }))}
       />

@@ -120,7 +120,7 @@ export function AddPriceForm({ today, busy, error, onSubmit, onCancel }: {
             id="price"
             from={form.validFrom}
             to={form.validTo}
-            min={today}
+            fromMin={today}
             fromLabel="First day"
             toLabel="Last day (leave empty for no end)"
             onFrom={(v) => setForm({ ...form, validFrom: v })}

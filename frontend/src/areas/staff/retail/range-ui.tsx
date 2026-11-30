@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { businessToday } from '../../../api/retail';
 import { DaysSheet } from '../../../app/ui/DaysSheet';
-import { customProblem } from '../../../app/ui/PeriodPicker';
-import { MAX_CUSTOM_DAYS, RANGE_CHOICES, changeOf, stepWords, type RangeChoice } from './range-state';
+import { RANGE_CHOICES, changeOf, customProblem, stepWords, type RangeChoice } from './range-state';
 import { money } from './ui';
 
 // The range picker and the range chart of the Retail home (issue #428). The chart is inline SVG with no style attribute (the
@@ -35,7 +34,7 @@ export function RangePicker({ value, onChange, today }: { value: RangeChoice; on
         from={value.from ?? ''}
         to={value.to ?? ''}
         today={last}
-        problem={(from, to) => customProblem(from, to, last, MAX_CUSTOM_DAYS)}
+        problem={(from, to) => customProblem(from, to, last)}
         onShow={({ from, to }) => {
           setOpen(false);
           onChange({ period: 'custom', from, to });

@@ -212,6 +212,11 @@ describe('the statement upload', () => {
     expect(screen.getByText('Give both days, or neither.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Complete to (optional)'), { target: { value: '2026-10-16' } });
+    // On the shared DateRangeFields since #988, with no limit added: a start after the end still reaches this screen's own words.
+    for (const label of ['Complete from (optional)', 'Complete to (optional)']) {
+      const field = screen.getByLabelText(label) as HTMLInputElement;
+      expect([field.type, field.getAttribute('min'), field.getAttribute('max')], label).toEqual(['date', null, null]);
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
     await waitFor(() => expect(statements.upload).toHaveBeenCalledTimes(1));
     expect(statements.upload.mock.calls[0]?.[2]).toEqual({ from: '2026-10-14', to: '2026-10-16' });

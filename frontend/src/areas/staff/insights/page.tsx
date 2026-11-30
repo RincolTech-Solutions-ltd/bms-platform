@@ -177,7 +177,8 @@ function InsightsPage() {
           id="iv-days"
           from={from}
           to={to}
-          max={businessToday()}
+          toMax={businessToday()}
+          linked
           onFrom={(v) => { setPreset('custom'); setFrom(v); }}
           onTo={(v) => { setPreset('custom'); setTo(v); }}
         />

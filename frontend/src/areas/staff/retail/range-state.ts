@@ -1,4 +1,5 @@
 import { daysBefore } from '../../../api/retail';
+import { customProblem as daysProblem } from '../../../app/ui/PeriodPicker';
 
 // The range of the Retail home (issue #428): Today, 7 days, 30 days, This year, 1 year, All, or two days the person picks. The
 // owner's dashboard asks the server for the range by name; a seller's own figures are read from the sales summary, so the days
@@ -38,13 +39,14 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
-/** Why two typed days are not a range, or null when they are. */
+/**
+ * Why two typed days are not a range, or null when they are: the one check of the days sheet (customProblem of the
+ * PeriodPicker, issue #988 review), with the 366 days and, when it is known, no day after today. A stored choice is read back
+ * through it too, so the Home and the sheet never disagree on what may be chosen.
+ */
 export function customProblem(from: string, to: string, today?: string): string | null {
-  if (!validDate(from) || !validDate(to)) return 'Pick both days.';
-  if (from > to) return 'The first day is after the last day.';
-  if (today && to > today) return 'The last day cannot be after today.';
-  if (daysBetween(from, to) > MAX_CUSTOM_DAYS) return 'Pick at most 366 days.';
-  return null;
+  if (!validDate(from) || !validDate(to)) return 'Choose both days.';
+  return daysProblem(from, to, today ?? to, MAX_CUSTOM_DAYS);
 }
 
 /** A stored choice read back, or null when it is not one (an old or changed value). */

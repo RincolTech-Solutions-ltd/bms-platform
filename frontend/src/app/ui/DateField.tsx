@@ -42,16 +42,23 @@ export function DateField({ id, label, value, onChange, min, max, required = fal
   );
 }
 
-/** A From and a To, From above To, each the full width, 8px apart, at every width: the days of a range typed on a screen. */
-export function DateRangeFields({ id, from, to, onFrom, onTo, min, max, fromLabel = 'From', toLabel = 'To', required = false, tour }: {
+/**
+ * A From and a To, From above To, each the full width, 8px apart, at every width: the days of a range typed on a screen. Each
+ * field keeps the limits its screen gives it (`fromMin`, `fromMax`, `toMin`, `toMax`) and nothing more; `linked` also keeps
+ * From at or before To and To at or after From, as the days sheet and insights have always done (issue #988 review).
+ */
+export function DateRangeFields({ id, from, to, onFrom, onTo, fromMin, fromMax, toMin, toMax, linked = false, fromLabel = 'From', toLabel = 'To', required = false, tour }: {
   id?: string;
   from: string;
   to: string;
   onFrom: (value: string) => void;
   onTo: (value: string) => void;
-  /** The first day either may be, and the last, usually today. */
-  min?: string;
-  max?: string;
+  fromMin?: string;
+  fromMax?: string;
+  toMin?: string;
+  toMax?: string;
+  /** From may not pass To, nor To come before From. */
+  linked?: boolean;
   fromLabel?: ReactNode;
   toLabel?: ReactNode;
   required?: boolean;
@@ -61,8 +68,8 @@ export function DateRangeFields({ id, from, to, onFrom, onTo, min, max, fromLabe
   const base = id ?? own;
   return (
     <div className="date-range-fields" data-tour={tour}>
-      <DateField id={`${base}-from`} label={fromLabel} value={from} min={min} max={to || max} required={required} onChange={onFrom} />
-      <DateField id={`${base}-to`} label={toLabel} value={to} min={from || min} max={max} required={required} onChange={onTo} />
+      <DateField id={`${base}-from`} label={fromLabel} value={from} min={fromMin} max={(linked && to) || fromMax} required={required} onChange={onFrom} />
+      <DateField id={`${base}-to`} label={toLabel} value={to} min={(linked && from) || toMin} max={toMax} required={required} onChange={onTo} />
     </div>
   );
 }

@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter, type AnyRouter } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../../api/client';
+import { businessToday, retail } from '../../api/retail';
+import { createMockRetail, mockMe } from '../../api/retail-mock';
+import { router as appRouter } from '../router';
+import { StaffContext } from '../../areas/staff/context';
+import { blankLanded, buildLandedRequest, type LandedForm } from '../../areas/staff/retail/landed-state';
+import { blankBill, buildBillRequest, type BillForm } from '../../areas/staff/retail/payables-state';
+
+// The screens issue #988 moved onto the shared DateField and DateRangeFields (review of #990): each keeps its labels, the limits
+// it had before and nothing more, its required marks, and sends the same days. Every name, number and day is invented.
+
+const insights = { brief: vi.fn(), portfolio: vi.fn(), revenue: vi.fn(), members: vi.fn(), panels: vi.fn() };
+vi.mock('../../api/insights', async (original) => {
+  const real = await original<typeof import('../../api/insights')>();
+  const never = () => new Promise(() => undefined);
+  return { ...real, insights: new Proxy({}, { get: (_, key) => (insights as Record<string | symbol, unknown>)[key] ?? never }) };
+});
+
+const addAiAddonPrice = vi.fn();
+vi.mock('../../api/operator', async (original) => {
+  const real = await original<typeof import('../../api/operator')>();
+  return { ...real, aiAddon: async () => ({ prices: [], tenants_on: 0 }), addAiAddonPrice: (...a: unknown[]) => addAiAddonPrice(...a) };
+});
+
+const { Insights } = await import('../../areas/staff/insights/page');
+const { AddonPriceSection } = await import('../../areas/platform/addon');
+const { SupplierStatementPage } = await import('../../areas/staff/retail/supplier-statement');
+const { BillFormView } = await import('../../areas/staff/retail/supplier-bill-new');
+const { LandedFormView } = await import('../../areas/staff/retail/landed-cost-new');
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const SUPPLIER = '00000000-0000-4000-8000-0000000000c1';
+const ADMIN: Me = { ...mockMe('admin'), modules: ['retail', 'lending'] } as Me;
+
+function input(label: string, root: HTMLElement = document.body): HTMLInputElement {
+  return within(root).getByLabelText(label) as HTMLInputElement;
+}
+
+/** The limits and marks of a date field, as the browser reads them. */
+const limits = (el: HTMLInputElement) => ({ type: el.type, min: el.getAttribute('min'), max: el.getAttribute('max'), required: el.getAttribute('aria-required') });
+
+async function shell(ui: ReactElement, url = '/staff', me: Me = ADMIN) {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [url] }) });
+  await router.load();
+  render(
+    <RouterContextProvider router={router as AnyRouter}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me, branch: 'all' }}>{ui}</StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+}
+
+describe('the screens on the shared date fields (#988)', () => {
+  it('insights: From and To stacked, To up to today, From up to To and To from From, as before', async () => {
+    await shell(<Insights />, '/staff/insights', { ...ADMIN, permissions: [...(ADMIN.permissions ?? []), 'lending.insights.read'] } as Me);
+    const filters = await screen.findByRole('form', { name: 'Filters' });
+    const pair = filters.querySelector('.date-range-fields') as HTMLElement;
+    const [from, to] = [input('From', pair), input('To', pair)];
+    expect(limits(to)).toMatchObject({ type: 'date', max: businessToday() });
+    fireEvent.change(from, { target: { value: '2026-10-01' } });
+    fireEvent.change(to, { target: { value: '2026-10-20' } });
+    expect(limits(from).max).toBe('2026-10-20');
+    expect(limits(to).min).toBe('2026-10-01');
+    await waitFor(() => expect(insights.brief).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-20' })));
+  });
+
+  it('supplier statement: From and To both needed, no limit added, and the days asked for', async () => {
+    const statement = vi.fn(async () => ({ supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', from: '', to: '', opening_minor: 0, closing_minor: 0, lines: [] }));
+    Object.assign(retail, createMockRetail(), { supplierStatement: statement });
+    await shell(<SupplierStatementPage />, `/staff/retail/suppliers/${SUPPLIER}/statement`, { ...ADMIN, module_capabilities: { retail: ['purchasing'] } } as Me);
+    const pair = (await screen.findAllByLabelText(/^From/))[0]!.closest('.date-range-fields') as HTMLElement;
+    expect(pair.getAttribute('data-tour')).toBe('supplier-statement-dates');
+    const [from, to] = [pair.querySelector('#sst-from') as HTMLInputElement, pair.querySelector('#sst-to') as HTMLInputElement];
+    expect(limits(from)).toEqual({ type: 'date', min: null, max: null, required: 'true' });
+    expect(limits(to)).toEqual({ type: 'date', min: null, max: null, required: 'true' });
+    fireEvent.change(from, { target: { value: '2026-09-01' } });
+    fireEvent.change(to, { target: { value: '2026-09-30' } });
+    await waitFor(() => expect(statement).toHaveBeenLastCalledWith(SUPPLIER, { from: '2026-09-01', to: '2026-09-30' }));
+    // A start after the end still reaches the screen's own words, as no browser limit stops it first.
+    fireEvent.change(from, { target: { value: '2026-10-05' } });
+    expect(screen.getByText('The start date must not be after the end date.')).toBeTruthy();
+  });
+
+  it('platform add-on: Starts on keeps no limit and is sent as effective_from', async () => {
+    addAiAddonPrice.mockResolvedValue({ prices: [], tenants_on: 0 });
+    await shell(<AddonPriceSection />);
+    const form = await screen.findByRole('form', { name: 'Set the add-on price' });
+    const from = input('Starts on (empty is today)', form);
+    expect(limits(from)).toEqual({ type: 'date', min: null, max: null, required: null });
+    fireEvent.change(input('Monthly price (UGX)', form), { target: { value: '50000' } });
+    fireEvent.change(from, { target: { value: '2026-12-01' } });
+    fireEvent.change(input('Why (kept with the price)', form), { target: { value: 'Test reason for the new price' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save the price' }));
+    await waitFor(() => expect(addAiAddonPrice).toHaveBeenCalledWith(expect.objectContaining({ monthly_minor: 50000, effective_from: '2026-12-01' })));
+  });
+
+  it('supplier bill: Invoice date and Due on keep no limit and reach the request', () => {
+    let last: BillForm = { ...blankBill('2026-10-12'), supplierId: SUPPLIER };
+    function Harness() {
+      const [form, setForm] = useState(last);
+      return <BillFormView form={form} suppliers={[{ id: SUPPLIER, name: 'Test Supplier 01' }] as never} onChange={(f) => { last = f; setForm(f); }} onSubmit={() => undefined} />;
+    }
+    render(<Harness />);
+    for (const label of ['Invoice date', 'Due on']) expect(limits(input(label))).toEqual({ type: 'date', min: null, max: null, required: null });
+    fireEvent.change(input('Invoice date'), { target: { value: '2026-10-10' } });
+    fireEvent.change(input('Due on'), { target: { value: '2026-11-09' } });
+    expect(buildBillRequest(last)).toMatchObject({ bill_date: '2026-10-10', due_date: '2026-11-09' });
+  });
+
+  it('landed cost: Date of the charges and Due on keep no limit and reach the request', () => {
+    let last: LandedForm = { ...blankLanded('2026-10-12'), supplierId: SUPPLIER };
+    function Harness() {
+      const [form, setForm] = useState(last);
+      return <LandedFormView form={form} suppliers={[{ id: SUPPLIER, name: 'Test Forwarder 01' }] as never} picker={null} onChange={(f) => { last = f; setForm(f); }} onReview={() => undefined} />;
+    }
+    render(<Harness />);
+    for (const label of ['Date of the charges', 'Due on']) expect(limits(input(label))).toEqual({ type: 'date', min: null, max: null, required: null });
+    fireEvent.change(input('Date of the charges'), { target: { value: '2026-10-11' } });
+    fireEvent.change(input('Due on'), { target: { value: '2026-12-01' } });
+    expect(buildLandedRequest(last)).toMatchObject({ cost_date: '2026-10-11', due_date: '2026-12-01' });
+  });
+});
+
+describe('price lists on the shared date fields (#988)', () => {
+  it('keeps the First day from today and the Last day open, and sends both', async () => {
+    const product = { id: '00000000-0000-4000-8000-0000000000c2', code: 'T001', description: 'Test Lamp 15W', unit: 'piece', unit_id: '00000000-0000-4000-8000-0000000000c3', sell_minor: 6000, cost_minor: 3000 };
+    Object.assign(retail, createMockRetail(), { listProducts: async () => [product] });
+    const { AddPriceForm } = await import('../../areas/staff/retail/price-lists');
+    const onSubmit = vi.fn();
+    await shell(<AddPriceForm today="2026-10-12" onSubmit={onSubmit} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'test' } });
+    fireEvent.click((await screen.findAllByRole('option'))[0]!);
+    const first = input('First day');
+    const last = input('Last day (leave empty for no end)');
+    expect(limits(first)).toEqual({ type: 'date', min: '2026-10-12', max: null, required: null });
+    expect(limits(last)).toEqual({ type: 'date', min: null, max: null, required: null });
+    fireEvent.change(first, { target: { value: '2026-10-20' } });
+    fireEvent.change(last, { target: { value: '2026-12-31' } });
+    expect(limits(last).min).toBeNull();
+    expect(limits(first).max).toBeNull();
+    fireEvent.change(input('Price per unit'), { target: { value: '5000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save price' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ validFrom: '2026-10-20', validTo: '2026-12-31' }));
+  });
+});
