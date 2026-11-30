@@ -91,9 +91,8 @@ class InsightsDemoSeedIT extends IntegrationTest {
             assertThat(trend.get(i).get("source").asString()).isEqualTo("snapshot");
         }
         assertThat(trend.get(11).get("source").asString()).isEqualTo("live");
-        // One period per calendar month the 365 days touch: 13 on most days, 12 when the range starts on the 1st (30
-        // Nov
-        // in a year after a common year), so the count comes from the dates, not a fixed number.
+        // One period per calendar month the 365 days touch: 13 on most days, 12 when the range
+        // starts on the 1st of a month (as on 30 Nov 2026), so the count comes from the dates.
         long months = ChronoUnit.MONTHS.between(YearMonth.from(today.minusDays(364)), YearMonth.from(today)) + 1;
         assertThat(portfolio.getBody().get("series").size()).isEqualTo((int) months);
     }
