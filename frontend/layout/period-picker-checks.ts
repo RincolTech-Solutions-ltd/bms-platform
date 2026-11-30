@@ -90,8 +90,9 @@ export const HOSTS = ['cash', 'expenses', 'analytics', 'nowrap', 'grid'];
 /** At a phone `width`, in `host`: the periods; in a block host the picker takes the full line inside main's padding, and on the
     real screens the sheet keeps From above To, full width and 48px; in the nowrap row and the grid track what stands beside it
     stays inside the screen. */
-export async function checkHost(page: Page, width: number, host: string) {
+export async function checkHost(page: Page, width: number, host: string, drawn?: (page: Page) => Promise<void>) {
   await openLayout(page, `layout/period-picker.html?host=${host}`, page.locator('.period-picker'));
+  await drawn?.(page);
   await settle(page.locator('main'));
   await checkPeriods(page, width, host);
   const [picker] = await boxes(page, '.period-picker');
