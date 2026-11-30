@@ -413,7 +413,8 @@ Each screen is a date range (the last 30 days, at most 366, checked on the scree
   seller the tiles come first (Record a sale is one tap away) and the sales and stock parts follow. Two dashed slots,
   "Banked against expected" and "Savings", were placeholders for the cash book until the range of #428 filled them.
 - **The home follows one range (#428, ADR-060).** A row of buttons under the heading: Today, 7 days, 30 days, This year,
-  1 year, All and Choose days (two dates and Show these days; at most 366 days, checked before asking). The choice is kept per
+  1 year, All and Choose days (the one days sheet of the PeriodPicker, From above To and Show these days, issue #988; at most
+  366 days and none after today, checked before asking). The choice is kept per
   person in this browser (`bms.homeRange.<host>.<user>`), 7 days at first. Under it: one quiet line that says what every change
   is set against ("Compared with the 7 days before", "Compared with yesterday", "Compared with the 30 days before"; #732); the
   total of the range in large type with its change in words, "Up UGX 300 (12%)", "Down 20 (95%)" or "No change" (green up, red

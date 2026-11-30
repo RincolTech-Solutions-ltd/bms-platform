@@ -1,0 +1,50 @@
+# ADR-134: One days chooser and one date field
+
+## Status
+
+Accepted (issue #988, found by the owner on a real iPhone on staging on 30 Nov 2026: on Home, Sold, Last 30 days, Choose days
+put From and To side by side and the empty To over From, "date picker still bogus.. i thought you have the same reusable
+component"). Amends docs/ui-rules.md rule 22. No migration, no endpoint, no permission.
+
+## Context
+
+Issue #971 made the PeriodPicker's Choose the days sheet stack From above To, full width, and said every screen with a date
+range draws that one component. It did not: the shop Home and a seller's own figures use a second picker, `RangePicker`
+(issue #428), with its own form of two raw date inputs in a wrapping flex row, and insights, the payments reconciliation, the
+supplier statement and price lists drew their own From and To pairs. iOS Safari draws a date input at an intrinsic width and
+an empty one collapses, so in a row it slides under its neighbour. The iOS-only rules of #971 sat behind
+`@supports (-webkit-touch-callout: none)` and only on the PeriodPicker's sheet.
+
+Three ways were weighed:
+
+- **Fix the Home form's CSS only.** Closes this report and leaves the next screen to draw a third picker. Refused.
+- **Make every date input in the app block and full width from `forms.css`.** One rule, but it changes the layout of about
+  thirty single date fields in rows and grids nobody measured. Refused for now; #989 moves them onto the component instead.
+- **One component, guarded.** Chosen.
+
+## Decision
+
+1. **One days chooser.** `DaysSheet` (`app/ui/DaysSheet.tsx`) is the kit Sheet "Choose the days": From above To, Show these
+   days last, the days a draft until it is pressed, the reason in plain words when they cannot be used. The PeriodPicker's
+   Custom and the Home `RangePicker`'s Choose days both open it. The RangePicker keeps its own chips and `RangeChoice` values;
+   its days are checked by the PeriodPicker's `customProblem` with the 366-day limit and today as the last day.
+2. **One date field.** `DateField` (`app/ui/DateField.tsx`) draws the only raw `<input type="date">`; `DateRangeFields` is From
+   above To at every width. In every browser, not behind an iOS test, the field is `display: block`, `width: 100%`,
+   `min-width: 0`, `max-width: 100%`, at least 48px tall, `box-sizing: border-box`, with `appearance: none`; an empty field says
+   "No day chosen" beside its label, since iOS shows nothing in an empty plain date input.
+3. **Guarded.** The design guard fails on a raw date input, or `type="date"` on `Field` or `TextField`, outside `DateField.tsx`,
+   and on any `rc-custom` left. Its allow-list names only the single date fields #989 converts, each with its reason.
+4. **Measured.** `layout/home-range.layout.test.ts` (Chromium) and `home-range.webkit.layout.test.ts` (WebKit as an iPhone 13,
+   in CI) open the real Home at 360, 390 and 412px: From and To each the full width of the sheet, stacked, 48px, 8px apart,
+   nothing past the screen, and an empty To clear of From.
+
+## Consequences
+
+**Better:** a fix to choosing days reaches every screen at once, and the guard stops a third picker. The iOS-safe rules
+apply in every engine, so the WebKit and Chromium checks measure what an iPhone gets instead of injecting it.
+
+**Worse:** the date fields lose the native look on desktop browsers too (still the bordered 48px box, still the native
+calendar on tap); insights shows From and To stacked on a laptop as well. The single date fields keep the native field until
+#989.
+
+**Watch for:** neither engine in CI draws the native iOS control; the check on a real iPhone (#984) stays with the owner.
