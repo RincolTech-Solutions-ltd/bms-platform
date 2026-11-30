@@ -41,6 +41,12 @@ export async function checkPeriods(page: Page, width: number, what: string) {
 /** Opens Choose the days from Custom and gives From, To, the sheet and the width inside the sheet body's padding. */
 export async function openSheet(page: Page) {
   await page.locator('.period-picker .segmented > button', { hasText: 'Custom' }).click();
+  return measureDays(page);
+}
+
+/** The open Choose the days sheet, the one DaysSheet (issue #988) whichever picker opened it: From, To, the panel and the room
+    inside the sheet body's padding, with From and To 8px or more apart, 48px tall and inside the panel. */
+export async function measureDays(page: Page) {
   await page.locator('.sheet-actions button').last().waitFor();
   await settle(page.locator('.sheet-panel'));
   const [panel] = await boxes(page, '.sheet-panel');
