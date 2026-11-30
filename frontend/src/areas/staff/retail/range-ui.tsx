@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { businessToday } from '../../../api/retail';
+import { DaysSheet } from '../../../app/ui/DaysSheet';
 import { RANGE_CHOICES, changeOf, customProblem, stepWords, type RangeChoice } from './range-state';
 import { money } from './ui';
 
@@ -6,51 +8,38 @@ import { money } from './ui';
 // CSP refuses inline styles): a line of the range and, dashed, the same steps of the period before. Hover, tap or the arrow keys
 // pick a step, and its value is read out under the chart.
 
+// Choose days opens the one days chooser, DaysSheet (issue #988), the same sheet as the PeriodPicker of lists and reports: this
+// picker keeps its own chips and RangeChoice values, and only the days are chosen there.
 export function RangePicker({ value, onChange, today }: { value: RangeChoice; onChange: (choice: RangeChoice) => void; /** The business's day: no range may end after it. */ today?: string }) {
-  const [custom, setCustom] = useState(value.period === 'custom');
-  const [from, setFrom] = useState(value.from ?? '');
-  const [to, setTo] = useState(value.to ?? '');
-  const [problem, setProblem] = useState<string | null>(null);
-  const show = (e: FormEvent) => {
-    e.preventDefault();
-    const p = customProblem(from, to, today);
-    setProblem(p);
-    if (!p) onChange({ period: 'custom', from, to });
-  };
+  const [open, setOpen] = useState(false);
+  const last = today ?? businessToday();
   return (
     <div className="rc-picker" data-tour="home-range">
       <div className="rc-chips" role="group" aria-label="Which days to show">
-        {RANGE_CHOICES.map((c) => {
-          const on = c.period === 'custom' ? custom : !custom && value.period === c.period;
-          return (
-            <button
-              key={c.period}
-              type="button"
-              className="rc-chip"
-              aria-pressed={on}
-              onClick={() => {
-                if (c.period === 'custom') {
-                  setCustom(true);
-                  return;
-                }
-                setCustom(false);
-                setProblem(null);
-                onChange({ period: c.period });
-              }}
-            >
-              {c.label}
-            </button>
-          );
-        })}
+        {RANGE_CHOICES.map((c) => (
+          <button
+            key={c.period}
+            type="button"
+            className="rc-chip"
+            aria-pressed={value.period === c.period}
+            onClick={() => (c.period === 'custom' ? setOpen(true) : onChange({ period: c.period }))}
+          >
+            {c.label}
+          </button>
+        ))}
       </div>
-      {custom && (
-        <form className="rc-custom" onSubmit={show} noValidate>
-          <label>From <input type="date" value={from} max={to || today || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label>To <input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} /></label>
-          <button type="submit" className="btn-sm">Show these days</button>
-          {problem && <p role="alert" className="rt-flag">{problem}</p>}
-        </form>
-      )}
+      <DaysSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        from={value.from ?? ''}
+        to={value.to ?? ''}
+        today={last}
+        problem={(from, to) => customProblem(from, to, last)}
+        onShow={({ from, to }) => {
+          setOpen(false);
+          onChange({ period: 'custom', from, to });
+        }}
+      />
     </div>
   );
 }

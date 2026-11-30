@@ -13,6 +13,7 @@ import {
 import { businessToday } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateRangeFields } from '../../../app/ui/DateField';
 import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
@@ -172,14 +173,15 @@ function InsightsPage() {
             ))}
           </select>
         </label>
-        <label>
-          From
-          <input type="date" value={from} max={to} onChange={(e) => { setPreset('custom'); setFrom(e.target.value); }} />
-        </label>
-        <label>
-          To
-          <input type="date" value={to} min={from} max={businessToday()} onChange={(e) => { setPreset('custom'); setTo(e.target.value); }} />
-        </label>
+        <DateRangeFields
+          id="iv-days"
+          from={from}
+          to={to}
+          toMax={businessToday()}
+          linked
+          onFrom={(v) => { setPreset('custom'); setFrom(v); }}
+          onTo={(v) => { setPreset('custom'); setTo(v); }}
+        />
         <label>
           Group by
           <select value={grain} onChange={(e) => setGrain(e.target.value)}>

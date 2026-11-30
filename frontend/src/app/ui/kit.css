@@ -796,41 +796,52 @@ button.list-row:focus-visible {
   font-size: var(--text-sm);
 }
 
-/* The two days of the Choose the days sheet (issue #971): From above To, each the full width of the sheet, 8px apart. A date
-   field never grows past its column, so To stays inside. */
-.period-sheet-days {
+/* The one date field and the one From and To pair (issues #971 and #988, DateField.tsx). From above To, each the full width of
+   its column, 8px apart, at every width: never side by side, so neither can slide under the other. */
+.date-range-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--tap-gap);
-}
-
-.period-sheet-days > div {
   min-width: 0;
 }
 
-/* Sized the same in every browser, not only through the iOS branch below, at 16px so iOS does not zoom in on focus. */
-.period-sheet-days input[type='date'] {
+.date-field {
+  display: block;
+  min-width: 0;
+}
+
+.date-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.date-field-empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* iOS Safari draws a date input at its own intrinsic width, and an empty one collapses and slides under the field beside it
+   (issue #988, seen on an iPhone). So in every browser, not only behind an iOS test, the field is a block the full width of
+   its column, never narrower or wider, 48px tall, with the native look dropped, at 16px so iOS does not zoom in on focus.
+   The day reads from the start of the box. An empty field is the bordered 48px box, and its head says No day chosen. */
+.date-field input[type='date'] {
   display: block;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   min-height: var(--tap);
+  box-sizing: border-box;
   margin-top: 6px;
   font-size: var(--text-base);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-/* iOS draws a date field at its own width unless its native look is dropped. Only that, and the date at the start, wait on this
-   test, which matches every iOS browser (all are WebKit) and iPadOS, whose wider dialog gets the same plain field on purpose.
-   The size is the rule above, for every browser. An empty field is the bordered 48px box under its visible From or To label. */
-@supports (-webkit-touch-callout: none) {
-  .period-sheet-days input[type='date'] {
-    -webkit-appearance: none;
-    appearance: none;
-  }
-
-  .period-sheet-days input[type='date']::-webkit-date-and-time-value {
-    text-align: start;
-  }
+.date-field input[type='date']::-webkit-date-and-time-value {
+  text-align: start;
 }
 
 .period-days {

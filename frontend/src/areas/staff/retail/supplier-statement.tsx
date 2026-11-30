@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { retail, type SupplierStatement } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
 import { FieldsNeededNote } from '../../../app/ui/Field';
+import { DateRangeFields } from '../../../app/ui/DateField';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
@@ -82,10 +83,7 @@ export function SupplierStatementPage() {
         <Link className="btn btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
       </p>
       <FieldsNeededNote />
-      <div className="rt-row" data-tour="supplier-statement-dates">
-        <div><label htmlFor="sst-from">From<Star /></label><input id="sst-from" type="date" aria-required value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-        <div><label htmlFor="sst-to">To<Star /></label><input id="sst-to" type="date" aria-required value={to} onChange={(e) => setTo(e.target.value)} /></div>
-      </div>
+      <DateRangeFields id="sst" tour="supplier-statement-dates" from={from} to={to} onFrom={setFrom} onTo={setTo} fromLabel={<>From<Star /></>} toLabel={<>To<Star /></>} required />
       {!ranged && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
       {statement.isPending && ranged && <SkeletonList label="Loading the statement" />}
       <Problem error={statement.error} />

@@ -63,7 +63,8 @@ back to what opened it.
     The one `PeriodPicker` of every date range keeps its four periods 8px apart and 48px, two by two on a phone and in one row
     from 720px, in plain CSS with no size containment so it never collapses beside other filters, and its Choose the days
     sheet stacks From above To, each the full width of the sheet (issue #971); `layout/period-picker.layout.test.ts` measures it
-    at 360, 390 and 412px.
+    at 360, 390 and 412px. That sheet is the one days chooser, `DaysSheet`, which the shop Home's `RangePicker` opens too
+    (issue #988, ADR-134); `layout/home-range.layout.test.ts` measures it there, an empty To included, in Chromium and WebKit.
     `layout/buttons.layout.test.ts` measures the daily screens at 412 by 900 and 1366 by 800, and the design guard lists every
     class named as a tap target (`.btn-*`, `.chip`, `.pill`, `*-btn`, `*-button`, `*-chip`, `*-pill`, `*-clear`, `*-close`,
     `*-toggle`). A name that opens its record (`.figure-link`, issue #336) is 48px tall where it stands alone: the first thing in
@@ -151,7 +152,13 @@ back to what opened it.
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).
 21. An empty list, a "nothing in this range" and a no-access state are one plain line with at most one action, with no
     border or box. The no-access line (`NoAccess`) says who can give access and links Home.
-22. A date range is the one `PeriodPicker`: Today, This week, This month and Custom, Custom in the kit's Sheet.
+22. A date range is the one `PeriodPicker`: Today, This week, This month and Custom, Custom in the kit's Sheet. There is one
+    days chooser (issue #988, ADR-134): Custom, and Choose days of the shop Home's `RangePicker`, open the same `DaysSheet`
+    (From above To, each the full width, 48px tall, 8px apart, Show these days). A From and To typed on a screen is
+    `DateRangeFields`, stacked at every width, and every other day is `DateField` (`app/ui/DateField.tsx`), whose field is a
+    block the full width of its column, 48px, with the native look dropped in every browser, since iOS draws an empty date
+    input at its own width and slides it under its neighbour. A raw `<input type="date">`, or `type="date"` on `Field` or
+    `TextField`, is refused by the design guard outside `DateField.tsx`; its allow-list holds only the single dates left for #989.
 23. A related screen is a row with a chevron (`link-row`, `ScreenLink`) or a tile; an action is a button; a figure that opens
     the rows behind it is link coloured with a chevron. No navigation is an underlined word.
 24. A help text is one line (`Hint`); the rest is behind its info button or in Help. A warning or a consequence that changes
