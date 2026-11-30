@@ -67,6 +67,10 @@ Three ways were weighed:
      A sale opens offline after you have seen it with internet, if it is from the last 30 days or still owes money.";
    - a person whose phone keeps no copy (decision 7): "You are offline. This report opens when you are back online." (or
      "This sale").
+   Offline, the rows of another filter kept on screen while a new one loads never stand in for it: a filter, shop or way of
+   paying never saved says nothing is saved, and Show more is not offered on a saved list. The shop totals beside All sales
+   and Sales analysis (issue #975) say Not saved, with "The shop totals are not saved on this phone. They show when you are
+   back online.", instead of loading for ever.
    A report that waits for a shop to be chosen is not "nothing saved": Sales analysis and Daily profit ask for the shop as
    they do online.
 7. **Who.** As ADR-116 decision 3: the copy is made only for a person with offline support (who may sell, or record a daily

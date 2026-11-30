@@ -115,7 +115,7 @@ function LevelList({ index, sel, parent, root, empty, ...shared }: Shared & { in
   const { query, items } = useLevel(level, chain, filter, sel, enabled);
   const offline = useReportOffline();
   // Offline with no copy of this level on the phone (issue #976): say so instead of loading for ever.
-  if (nothingSaved(query, offline, enabled)) return <NothingSaved />;
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
   if (query.isPending && query.fetchStatus !== 'idle') return <p className="loading">Loading</p>;
   const error = shownError(query);
   if (error) {

@@ -286,7 +286,8 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
 }) {
   const { query, items, saved } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
   const offline = useReportOffline();
-  if (nothingSaved(query, offline)) return <NothingSaved from={range ? range.from : day} />;
+  // Another filter's rows shown while this one loads are not this filter's copy (fourth review of #977): offline they never stand in.
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={range ? range.from : day} />;
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
@@ -297,7 +298,7 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
       ) : (
         <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={action} saved={saved} />
       ))}
-      <More query={query} />
+      {!offline && !saved && <More query={query} />}
     </>
   );
 }
@@ -564,7 +565,9 @@ function useShopFigures(filter: Omit<SalesSummaryQuery, 'level' | 'from' | 'to' 
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-  const state: FiguresState = query.isError ? 'failed' : !query.data || query.isPlaceholderData || hasNextPage ? 'loading' : 'ready';
+  // Offline with no copy of these totals (issue #976, ADR-133): they say Not saved, never Loading for ever.
+  const offline = useReportOffline();
+  const state: FiguresState = offline && (!query.data || query.isPlaceholderData) ? 'unsaved' : query.isError ? 'failed' : !query.data || query.isPlaceholderData || hasNextPage ? 'loading' : 'ready';
   const items = (query.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const found: FoundFigures = new Map(items.map((g) => [g.key ?? '', { name: g.label, salesMinor: g.total_minor ?? 0, profitMinor: g.profit_minor }]));
   // No sale at all is no profit at all; otherwise the server sent profit only to someone who may see it in every shop.

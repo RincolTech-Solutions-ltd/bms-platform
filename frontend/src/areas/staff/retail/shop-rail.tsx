@@ -25,7 +25,8 @@ export interface ShopFigures {
 export type FoundFigures = Map<string, { name?: string; salesMinor: number; profitMinor?: number }>;
 
 /** Whether the figures are whole and current, still coming, or did not come: only `ready` shows amounts (review of #979). */
-export type FiguresState = 'ready' | 'loading' | 'failed';
+/** `unsaved`: offline with no copy of the totals on this phone (issue #976, ADR-133). */
+export type FiguresState = 'ready' | 'loading' | 'failed' | 'unsaved';
 
 /** One entry of the rail: `id` null is All. `minor` undefined means the figure is not there (no profit to show). */
 export interface RailEntry {
@@ -114,7 +115,7 @@ export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', child
   children: ReactNode;
 }) {
   const word = view === 'cash' ? 'sales' : 'profit';
-  const shown = (minor: number | undefined) => (state === 'loading' ? 'Loading' : state === 'failed' || minor === undefined ? 'Not shown' : money(minor));
+  const shown = (minor: number | undefined) => (state === 'loading' ? 'Loading' : state === 'unsaved' ? 'Not saved' : state === 'failed' || minor === undefined ? 'Not shown' : money(minor));
   return (
     <div className="shop-split">
       <div role="group" aria-label="Shops" className="shop-rail" data-tour="shop-rail">
@@ -134,7 +135,8 @@ export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', child
         ))}
       </div>
       <div className="shop-split-main">
-        {state === 'failed' && <p className="hint" role="status">The shop totals could not be loaded. Refresh to try again.</p>}{children}</div>
+        {state === 'failed' && <p className="hint" role="status">The shop totals could not be loaded. Refresh to try again.</p>}
+        {state === 'unsaved' && <p className="hint" role="status">The shop totals are not saved on this phone. They show when you are back online.</p>}{children}</div>
     </div>
   );
 }

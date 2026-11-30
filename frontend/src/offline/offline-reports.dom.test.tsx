@@ -52,11 +52,11 @@ function serve() {
 const support = (reachable: boolean): Offline | null => noSupport ? null :
   ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } }) as unknown as Offline;
 
-function show(client: QueryClient, ui: ReactElement, reachable: boolean) {
+function show(client: QueryClient, ui: ReactElement, reachable: boolean, shop: string = branch) {
   return render(
     <QueryClientProvider client={client}>
       <OfflineProvider value={support(reachable)}>
-        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined, signOut: () => undefined, signingOut: false } as never}>{ui}</StaffContext.Provider>
+        <StaffContext.Provider value={{ me, branch: shop, chooseBranch: () => undefined, signOut: () => undefined, signingOut: false } as never}>{ui}</StaffContext.Provider>
       </OfflineProvider>
     </QueryClientProvider>,
   );
@@ -405,5 +405,48 @@ describe('the reports with no internet (#976)', () => {
     // The owing rows stay on screen while the overdue list loads, with nothing to change on them.
     expect(screen.getAllByText('still owes UGX 30,000', { exact: false }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+  });
+
+  it('offline, a filter never saved says so instead of keeping the last filter\'s rows (fifth review of #977)', async () => {
+    const { CreditSales } = await import('../areas/staff/retail/sales');
+    const sale = { id: 's-7', sale_no: 'S-000107', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 45_000, paid_minor: 5_000, balance_minor: 40_000, lines: [] };
+    routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <CreditSales />, true);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    online = false;
+    onlineManager.setOnline(false);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, <CreditSales />, false);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
+    expect((await screen.findAllByText('still owes UGX 40,000', { exact: false })).length).toBeGreaterThan(0);
+    // Overdue was never opened online: the owing rows go, and the list says nothing is saved.
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });
+    expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
+    expect(screen.queryByText('still owes UGX 40,000', { exact: false })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+
+  it('offline with every shop, the shop totals say Not saved, never Loading for ever (fifth review of #977)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const { SalesAnalysisPage } = await import('../areas/staff/retail/sales-analysis');
+    online = false;
+    onlineManager.setOnline(false);
+    for (const ui of [<AllSales key="s" />, <SalesAnalysisPage key="a" />]) {
+      show(newClient(), ui, false, 'all');
+      expect(await screen.findByText('The shop totals are not saved on this phone. They show when you are back online.')).toBeTruthy();
+      expect(screen.getAllByText('Not saved').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Loading')).toBeNull();
+      expect(screen.getAllByTestId('nothing-saved').length).toBeGreaterThan(0);
+      cleanup();
+    }
   });
 });

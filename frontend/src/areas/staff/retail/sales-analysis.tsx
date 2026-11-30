@@ -201,7 +201,7 @@ export function SalesAnalysisPage() {
   const profitVisible = analysis.data?.profit_visible === true || (shop !== null && oneShop.data?.profit_visible === true);
   const found: FoundFigures = new Map((analysis.data?.by_branch ?? []).map((r) => [r.id ?? '', { name: r.label, salesMinor: r.sales_minor ?? 0, profitMinor: r.gross_profit_minor }]));
   // Amounts only once the whole report is in (review of #979): never UGX 0 while it loads, nor after it failed.
-  const shopsState: FiguresState = analysis.isError ? 'failed' : analysis.data ? 'ready' : 'loading';
+  const shopsState: FiguresState = offline && !analysis.data ? 'unsaved' : analysis.isError ? 'failed' : analysis.data ? 'ready' : 'loading';
   // The shops the analysis reads (retail.sale.read and every seller's sales), never every branch of the session.
   const shops = shopsWithFigures(reportShops(me, ['retail.sale.read', ALL_SELLERS], found), found, analysis.data?.profit_visible === true);
   const results = (
