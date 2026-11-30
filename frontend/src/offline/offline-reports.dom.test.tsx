@@ -241,7 +241,7 @@ describe('the reports with no internet (#976)', () => {
     online = false;
     onlineManager.setOnline(false);
     show(newClient(), <OpenSale id="s-404" onClose={() => undefined} />, false);
-    expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline and this sale is not saved on this phone yet. Open it once with internet and it will be here next time.');
+    expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline and this sale is not saved on this phone. A sale opens offline after you have seen it with internet, if it is from the last 30 days or still owes money.');
     expect(screen.queryByText('Loading')).toBeNull();
   });
 
@@ -253,5 +253,52 @@ describe('the reports with no internet (#976)', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     show(newClient(), <ProfitPage />, false);
     expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. This report opens when you are back online.');
+  });
+
+  it('never promises a copy of a day older than 30 days, which is never kept (second review of #977)', async () => {
+    const { NothingSaved } = await import('./saved-report');
+    const { trimmed } = await import('./read-cache');
+    const old = daysBefore(TODAY, 40);
+    // Opened online, that day's sales are not kept at all...
+    expect(trimmed(['retail', 'sales', { from: old, to: old }], { pages: [{ items: [{ id: 's-9', sale_date: old, balance_minor: 0 }] }], pageParams: [null] }, Date.now())).toBeUndefined();
+    // ...so offline the day says why, and never asks to open it again with internet.
+    show(newClient(), <NothingSaved from={old} />, false);
+    expect(screen.getByTestId('nothing-saved').textContent).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
+    cleanup();
+    show(newClient(), <NothingSaved from={daysBefore(TODAY, 3)} />, false);
+    expect(screen.getByTestId('nothing-saved').textContent).toContain('Open it once with internet');
+  });
+
+  it('offers nothing to change on a saved sale online until the server has answered (second review of #977)', async () => {
+    const { OpenSale } = await import('../areas/staff/retail/sales');
+    const key = ['retail', 'sale', 's-3'];
+    const sale = { id: 's-3', sale_no: 'S-000103', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 60_000, paid_minor: 10_000, balance_minor: 50_000, lines: [] };
+    let answer: (v: unknown) => void = () => undefined;
+    // The sale itself waits for the server; every other read answers at once.
+    vi.spyOn(api, 'GET').mockImplementation(((path: string) => path === '/api/v1/retail/sales/{sale_id}'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve({ data: { items: [] }, response: new Response(null, { status: 200 }) })) as never);
+    const client = newClient();
+    const entry = { queryKey: key, queryHash: JSON.stringify(key), state: { data: sale, dataUpdatedAt: Date.now() - 3_600_000, status: 'success', fetchStatus: 'idle', error: null, dataUpdateCount: 1, errorUpdateCount: 0, errorUpdatedAt: 0, fetchFailureCount: 0, fetchFailureReason: null, fetchMeta: null, isInvalidated: false } };
+    restore(client, { savedAt: Date.now(), access: accessOf(me), entries: [entry as never] }, Date.now(), accessOf(me));
+    show(client, <OpenSale id="s-3" onClose={() => undefined} />, true);
+    expect((await screen.findByTestId('saved-report')).textContent).toContain('Getting the latest figures.');
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    // The server answers: the live sale, with its changes.
+    answer({ data: sale, response: new Response(null, { status: 200 }) });
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    expect(screen.queryByTestId('saved-report')).toBeNull();
+    forgetInMemory(client);
+  });
+
+  it('says nothing is saved, not a network error, when the phone is online but the server cannot be reached', async () => {
+    const { CashSummary } = await import('../areas/staff/retail/cash-summary');
+    const { markDropped } = await import('../api/client');
+    vi.spyOn(api, 'GET').mockImplementation((() => Promise.reject(markDropped(new TypeError('Failed to fetch')))) as never);
+    onlineManager.setOnline(true);
+    // The ping says the server cannot be reached, while React Query still takes the phone as online.
+    show(newClient(), <CashSummary />, false);
+    expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

@@ -48,12 +48,24 @@ Three ways were weighed:
    read fails it says "Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old." instead. The memory is
    cleared with the kept reads at sign-out and when the rights change.
 5. **Read only.** Offline, no sale listed anywhere (`SaleList`, on every path) carries Record payment or Mark as paid, and a
-   sale opened offline offers no payment, Delete, Write off, Return goods or document; every change already fails at once
-   offline and is never sent later (ADR-116 decision 6, NFR-OFF-04).
-6. **Nothing saved.** Offline with no copy for that period and shop, the report says "You are offline and this report is not
-   saved on this phone yet. Open it once with internet and it will be here next time." in the same line, instead of loading
-   for ever (a sale says "this sale"). A person whose phone keeps no copy (decision 7) is never promised one: they read "You
-   are offline. This report opens when you are back online."
+   sale opened offline offers no payment, Delete, Write off, Return goods or document. Online, a sale still showing the copy
+   put back from the phone (the server has not answered, or reading it again failed) offers none of them either, so a
+   balance that may be old is never acted on. Every change already fails at once offline and is never sent later (ADR-116
+   decision 6, NFR-OFF-04).
+6. **Nothing saved.** Offline with no copy for that period and shop, the report says so in the same line, instead of loading
+   for ever or showing a network error (a read the network dropped while the phone still says online counts as offline;
+   an answer the server sent stays the screen's own error). Every wording is true for the person and the read, so nobody is
+   promised a copy that will never be kept (`nothingSavedWords` in `saved-report.tsx`):
+   - a report: "You are offline and this report is not saved on this phone yet. Open it once with internet and it will be
+     here next time.";
+   - the sales of a chosen period that starts more than 30 days ago, never kept (decision 2): "You are offline. Sales older
+     than 30 days are not saved on this phone, so these open when you are back online.";
+   - a sale, kept only while recent or owing (ADR-116 decision 4): "You are offline and this sale is not saved on this phone.
+     A sale opens offline after you have seen it with internet, if it is from the last 30 days or still owes money.";
+   - a person whose phone keeps no copy (decision 7): "You are offline. This report opens when you are back online." (or
+     "This sale").
+   A report that waits for a shop to be chosen is not "nothing saved": Sales analysis and Daily profit ask for the shop as
+   they do online.
 7. **Who.** As ADR-116 decision 3: the copy is made only for a person with offline support (who may sell, or record a daily
    form kept on the phone), per business and person, thrown away when their rights change, and cleared at sign-out. The Owner and
    every administrator hold `retail.sale.create`, so they have it. A person who only reads reports (no selling, no daily
@@ -73,4 +85,8 @@ sells nor records a daily form) gets no copy, and is told plainly that the repor
 owing on a day more than 30 days ago is not readable offline from that day's group (it still is from Credit sales, still owing).
 
 **Watch for:** a report whose query key stops carrying its shop or period (the copy would then answer another period); the
-allowlist kept in step when a report changes its key; the size of a long Sales analysis on a large shop.
+allowlist kept in step when a report changes its key; the size of a long Sales analysis on a large shop. The line of All
+sales counts every mounted `retail/sales` and `retail/sale` read, so a sale opened from Credit sales shows the same line, and
+its time can be pulled down by another sales list mounted at once (acceptable: the time is then older, never fresher). The
+memory of the copies put back (`restoredAt` in `read-cache.ts`) is one map for the tab, not per query cache, cleared at
+sign-out and when the rights change; a change of business reloads the page.

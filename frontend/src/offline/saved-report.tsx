@@ -5,7 +5,8 @@ import { useDeviceOnline } from '../app/refresh-button';
 import { showDate } from '../app/ui/PeriodPicker';
 import { icons } from '../components/icons';
 import { useOffline, useOnline } from './offline-context';
-import { isSavedCopy, keptForReading } from './read-cache';
+import { KEEP_DAYS, isSavedCopy, keptForReading, keptFrom } from './read-cache';
+import { droppedConnection } from '../api/client';
 
 // The reports opened offline (issue #976, ADR-132): All sales, Sales analysis, Daily profit and Cash summary show the copy last
 // loaded on this phone for the same period and shop, under one plain line that says when it was saved and that the phone is
@@ -72,26 +73,34 @@ export function SavedReportNotice({ report }: { report: SavedReport }) {
 }
 
 /**
- * What a report says offline when this phone has no saved copy of it for this period and shop. Copies are kept only for a
- * person with offline support (who sells or records a daily form, ADR-116 decision 3); anyone else is never promised one.
+ * What a report says offline when this phone has no saved copy of it for this period and shop. Every wording is true: copies
+ * are kept only for a person with offline support (who sells or records a daily form, ADR-116 decision 3), only for sales of
+ * the last 30 days (a chosen period that starts earlier is never kept, ADR-132 decision 2), and a sale only while recent or
+ * owing; nobody is promised a copy that will never be kept (reviews of #977).
  */
-export function NothingSaved({ what = 'report' }: { what?: 'report' | 'sale' }) {
+export function NothingSaved({ what = 'report', from }: { what?: 'report' | 'sale'; /** The first day of a chosen period of sales. */ from?: string }) {
   const keeps = useOffline() !== null;
+  const old = from !== undefined && from !== '' && from < keptFrom(Date.now());
   return (
     <p role="status" className="saved-report" data-testid="nothing-saved">
       {icons.info}
-      <span>{nothingSavedWords(what, keeps)}</span>
+      <span>{nothingSavedWords(what, keeps, old)}</span>
     </p>
   );
 }
 
-export function nothingSavedWords(what: 'report' | 'sale', keeps: boolean): string {
-  return keeps
-    ? `You are offline and this ${what} is not saved on this phone yet. Open it once with internet and it will be here next time.`
-    : `You are offline. This ${what} opens when you are back online.`;
+export function nothingSavedWords(what: 'report' | 'sale', keeps: boolean, old = false): string {
+  if (!keeps) return `You are offline. This ${what} opens when you are back online.`;
+  if (old) return `You are offline. Sales older than ${KEEP_DAYS} days are not saved on this phone, so these open when you are back online.`;
+  if (what === 'sale') return `You are offline and this sale is not saved on this phone. A sale opens offline after you have seen it with internet, if it is from the last ${KEEP_DAYS} days or still owes money.`;
+  return 'You are offline and this report is not saved on this phone yet. Open it once with internet and it will be here next time.';
 }
 
-/** Whether the screen should say {@link NothingSaved} for this read: offline, wanted, and no figures at all. */
-export function nothingSaved(query: { data?: unknown; isPending: boolean }, offline: boolean, wanted = true): boolean {
-  return offline && wanted && query.isPending && query.data === undefined;
+/**
+ * Whether the screen should say {@link NothingSaved} for this read instead of loading or an error: offline, wanted, and no
+ * figures at all. A read that failed because the network dropped counts too (the phone is online but the server cannot be
+ * reached, so React Query still ran it); an answer the server sent never does.
+ */
+export function nothingSaved(query: { data?: unknown; isError?: boolean; error?: unknown }, offline: boolean, wanted = true): boolean {
+  return offline && wanted && query.data === undefined && (!query.isError || droppedConnection(query.error));
 }

@@ -111,8 +111,12 @@ export function CashSummary() {
     <Gate screen="cashSummary" title="Cash summary">
       <SavedReportNotice report="cash" />
       <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>
-      {report.isError && <Problem error={report.error} />}
-      {nothingSaved(report, offline) ? <NothingSaved /> : report.isPending && <p className="loading">Loading</p>}
+      {nothingSaved(report, offline) ? <NothingSaved /> : (
+        <>
+          {report.isError && <Problem error={report.error} />}
+          {report.isPending && <p className="loading">Loading</p>}
+        </>
+      )}
       <div data-tour="cash-days">
         {report.data && <DaysList rows={report.data.items ?? []} links={links} />}
       </div>

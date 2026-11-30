@@ -164,8 +164,12 @@ export function SalesAnalysisPage() {
         <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
       </div>
       <div data-tour="analysis-results">
-      {nothingSaved(analysis, offline, !problem) ? <NothingSaved /> : analysis.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
-      <Problem error={analysis.error} />
+      {nothingSaved(analysis, offline, !problem && (all || branchId !== null)) ? <NothingSaved /> : (
+        <>
+          {analysis.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
+          <Problem error={analysis.error} />
+        </>
+      )}
       {analysis.data && <SalesAnalysisView data={analysis.data} />}
       </div>
     </Gate>

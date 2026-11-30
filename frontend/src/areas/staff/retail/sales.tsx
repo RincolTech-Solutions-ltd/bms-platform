@@ -1,4 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { hashKey, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -188,17 +189,21 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
   useCrumbLabel(page ? crumb : undefined);
   // Offline a sale is the copy saved on this phone (issue #976, ADR-132): marked as saved, and nothing on it can be changed.
   const offline = useReportOffline();
-  const live = sale.data !== undefined && !offline;
+  // Nor while it still shows the saved copy online (a refresh that failed): a balance that may be old is never acted on.
+  // Read through the query's own dataUpdatedAt, so a server answer equal to the copy still renders the sale live again.
+  const saved = isSavedCopy({ queryHash: hashKey(['retail', 'sale', id]), state: { data: sale.data, dataUpdatedAt: sale.dataUpdatedAt } });
+  const live = sale.data !== undefined && !offline && !saved;
+  const noCopy = nothingSaved(sale, offline);
   return (
     <>
       <button type="button" onClick={onClose} data-tour={page ? 'sale-page-back' : undefined}>{page ? 'See all sales' : 'Back to the list'}</button>
       <SavedReportNotice report="sales" />
-      {nothingSaved(sale, offline) ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
+      {noCopy ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
       {/* The server answers 404 for an unknown sale and for one at a branch this person may not read (SalesService.get). */}
       {sale.error instanceof RetailError && (sale.error.status === 404 || sale.error.status === 403) ? (
         <EmptyState text="This sale was not found. The link may be old, or the sale is at a branch you do not work at." />
       ) : (
-        <Problem error={sale.error} />
+        !noCopy && <Problem error={sale.error} />
       )}
       {sale.data && <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} />}
       {live && <PaySaleAction sale={sale.data!} today={businessToday()} />}
@@ -266,7 +271,7 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
 }) {
   const { query, items } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
   const offline = useReportOffline();
-  if (nothingSaved(query, offline)) return <NothingSaved />;
+  if (nothingSaved(query, offline)) return <NothingSaved from={range ? range.from : day} />;
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}

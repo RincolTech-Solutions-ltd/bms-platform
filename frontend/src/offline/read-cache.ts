@@ -65,6 +65,11 @@ const RETAIL_READS = new Set([
   'cash-daily', // Cash summary
 ]);
 
+/** The first business day whose sales are kept: a chosen period starting before it is not kept at all (issue #976, ADR-132). */
+export function keptFrom(now: number): string {
+  return daysBefore(businessToday(new Date(now)), KEEP_DAYS);
+}
+
 /** Whether a read is kept for offline reading. Lending, the profile and every other read never are. */
 export function keptForReading(key: QueryKey): boolean {
   const [area, part, third] = key;
@@ -352,7 +357,7 @@ const restoredAt = new Map<string, number>();
  * Whether a query on screen still holds the copy put back from the phone, not an answer of the server this session: a saved
  * copy is never shown as live figures, even online while the screen is being read again (ADR-132).
  */
-export function isSavedCopy(query: Pick<Query, 'queryHash' | 'state'>): boolean {
+export function isSavedCopy(query: { queryHash: string; state: { data: unknown; dataUpdatedAt: number } }): boolean {
   return query.state.data !== undefined && restoredAt.get(query.queryHash) === query.state.dataUpdatedAt;
 }
 

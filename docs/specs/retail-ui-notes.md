@@ -1797,8 +1797,12 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   screen, it reads "Saved at 28 Nov 2026 14:05. Getting the latest figures." until the new figures arrive, or "... The latest
   figures could not be loaded, so these may be old." if they fail. A sale opened from it carries the same line. Offline no
   Record payment, Mark as paid, Delete, Write off, Return goods or document on any sale. With nothing saved: "You are offline
-  and this report is not saved on this phone yet. Open it once with internet and it will be here next time."; for a person
-  whose phone keeps no copy: "You are offline. This report opens when you are back online."
+  and this report is not saved on this phone yet. Open it once with internet and it will be here next time."; for the sales of
+  a day more than 30 days ago, never kept: "You are offline. Sales older than 30 days are not saved on this phone, so these open
+  when you are back online."; for a sale: "You are offline and this sale is not saved on this phone. A sale opens offline after
+  you have seen it with internet, if it is from the last 30 days or still owes money."; for a person whose phone keeps no
+  copy: "You are offline. This report opens when you are back online." Online, a sale still showing its saved copy offers no
+  change until the server answers.
 - **Home** says on the Shop card, to whoever may sell: "Sell works offline too: your sales send when you are back online."
 - The tour `retail-sales` (version 13) and `page-sale` (version 2) gain the step **Online or offline** on the dot.
 

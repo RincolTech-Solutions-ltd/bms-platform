@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { setBusinessZone } from '../api/retail';
 import { mockMe } from '../api/retail-mock';
+import { markDropped } from '../api/client';
 import { READ_CACHE_MAX_BYTES, accessOf, forgetInMemory, isSavedCopy, keepReads, keptForReading, merged, restore, trimmed, type ReadEntry } from './read-cache';
 import { nothingSaved, nothingSavedWords, savedTime, savedWords } from './saved-report';
 import { memoryStore, scopeOf } from './store';
@@ -89,7 +90,7 @@ describe('the words of a saved report', () => {
   });
 
   it('uses no dashes in what a shop owner reads', () => {
-    for (const words of [savedWords(NOW, true, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala', true), nothingSavedWords('report', true), nothingSavedWords('sale', false)]) {
+    for (const words of [savedWords(NOW, true, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala'), savedWords(NOW, false, 'Africa/Kampala', true), nothingSavedWords('report', true), nothingSavedWords('sale', false), nothingSavedWords('sale', true), nothingSavedWords('report', true, true)]) {
       expect(words).not.toMatch(/[‒-―-]/);
     }
   });
@@ -98,12 +99,20 @@ describe('the words of a saved report', () => {
     expect(nothingSavedWords('report', true)).toBe('You are offline and this report is not saved on this phone yet. Open it once with internet and it will be here next time.');
     expect(nothingSavedWords('report', false)).toBe('You are offline. This report opens when you are back online.');
     expect(nothingSavedWords('sale', false)).toBe('You are offline. This sale opens when you are back online.');
+    // A chosen period older than 30 days is never kept, so it is never promised (second review of #977).
+    expect(nothingSavedWords('report', true, true)).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
+    // A sale is kept only while recent or owing: the words say when it opens offline, never that it will.
+    expect(nothingSavedWords('sale', true)).toBe('You are offline and this sale is not saved on this phone. A sale opens offline after you have seen it with internet, if it is from the last 30 days or still owes money.');
   });
 
   it('says nothing is saved only offline, for a report wanted and with no figures at all', () => {
-    expect(nothingSaved({ isPending: true }, true)).toBe(true);
-    expect(nothingSaved({ isPending: true }, false)).toBe(false);
-    expect(nothingSaved({ isPending: true }, true, false)).toBe(false);
-    expect(nothingSaved({ isPending: false, data: {} }, true)).toBe(false);
+    expect(nothingSaved({}, true)).toBe(true);
+    expect(nothingSaved({}, false)).toBe(false);
+    expect(nothingSaved({}, true, false)).toBe(false);
+    expect(nothingSaved({ data: {} }, true)).toBe(false);
+    // Online but the server cannot be reached: the read ran and the network dropped it, so nothing is saved, not an error.
+    expect(nothingSaved({ isError: true, error: markDropped(new TypeError('Failed to fetch')) }, true)).toBe(true);
+    // An answer the server sent stays the screen's own error.
+    expect(nothingSaved({ isError: true, error: new Error('Server error') }, true)).toBe(false);
   });
 });
