@@ -27,12 +27,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The sales analysis of issue #149: totals and rankings over a date range, stock that does not move. */
 @Service
 class SalesAnalysisService {
+
+    private static final Logger log = LoggerFactory.getLogger(SalesAnalysisService.class);
 
     static final String STOCK_READ = "retail.stock.read";
     static final int MIN_SLOW_DAYS = 7;
@@ -98,15 +102,17 @@ class SalesAnalysisService {
                 .toList();
 
         // Per branch, profit shows for the branches the caller may read it in. Every shop that sold is listed, whatever
-        // the row
-        // limit (issue #975): the screen's shop list shows each shop's total, and a shop past the limit would read as
-        // nothing
-        // sold. A business has a handful of shops, and the query is still bounded by the branch scope and the date
-        // range.
+        // the row limit (issue #975): the screen's shop list shows each shop's total, and a shop past the limit would
+        // read as nothing sold. The query is still bounded by the branch scope, the date range and EVERY_SHOP.
         List<Row> byBranch =
                 repo.grouped(Dimension.BRANCH, filter, w.from(), w.to(), Order.SALES, null, EVERY_SHOP).stream()
                         .map(a -> row(a, principal.may(PROFIT_READ, a.id())))
                         .toList();
+        if (byBranch.size() >= EVERY_SHOP) {
+            log.warn(
+                    "sales analysis: by_branch reached its bound of {} shops; the shop list may leave some out",
+                    EVERY_SHOP);
+        }
         List<Row> byCategory = rows(Dimension.CATEGORY, filter, w, Order.SALES, top, profit);
         List<Row> byProduct = rows(Dimension.ITEM, filter, w, Order.SALES, top, profit);
         List<Row> topByQuantity = rows(Dimension.ITEM, filter, w, Order.QTY, top, profit);

@@ -26,8 +26,7 @@ import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { ContactLinks } from './contact-links';
-import { ReportViewSwitch, ShopRail, shopsWithFigures, type ReportView } from './shop-rail';
-import { branchLabel } from '../../../auth/branch';
+import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type ReportView } from './shop-rail';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -416,7 +415,9 @@ export function AllSales() {
   const [productId, setProductId] = useState(kept?.productId ?? '');
   // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
   // by the money taken or by profit.
-  const [shop, setShop] = useState<string | null>(kept?.shop ?? null);
+  // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
+  const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
+  const shop = chosenUnder(shopPick, key);
   const canProfit = useProfitAccess();
   const [chosenView, setView] = useState<ReportView>(kept?.view ?? 'cash');
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
@@ -494,7 +495,7 @@ export function AllSales() {
           <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
           {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
           {all ? (
-            <ShopRail shops={shops} view={view} chosen={shop} onChoose={(id) => { setShop(id); groups.shutAll(); }}>{report}</ShopRail>
+            <ShopRail shops={shops} view={view} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
           ) : report}
         </>
       )}
@@ -508,18 +509,27 @@ export function AllSales() {
  */
 function useShopFigures(filter: Omit<SalesSummaryQuery, 'level' | 'from' | 'to' | 'signal'>, range: { from: string; to: string }, enabled: boolean) {
   const { me } = useStaff();
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['retail', 'sales', 'summary', 'shops', filter, range],
-    queryFn: ({ signal }) => retail.salesSummary({ ...filter, level: 'branch', from: range.from, to: range.to, signal }),
+    queryFn: ({ pageParam, signal }) => retail.salesSummary({ ...filter, level: 'branch', from: range.from, to: range.to, offset: pageParam, signal }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.has_more ? last.next_offset : undefined),
     enabled,
     placeholderData: keepPreviousData,
   });
-  const items = query.data?.items ?? [];
+  // Every page (review of #979): the shop level is paged like the others, and a shop on a later page must not read as nothing sold
+  // nor leave All short of it.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const items = (query.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const found = new Map(items.map((g) => [g.key ?? '', { salesMinor: g.total_minor ?? 0, profitMinor: g.profit_minor }]));
   // No sale at all is no profit at all; otherwise the server sent profit only to someone who may see it in every shop.
   const profit = items.length === 0 || items.some((g) => g.profit_minor !== undefined);
   return {
-    shops: shopsWithFigures((me.branches ?? []).map((b) => ({ id: b.id, name: branchLabel(b) })), found, profit),
+    // The shops the sales list reads (retail.sale.read), never every branch of the session.
+    shops: shopsWithFigures(reportShops(me, ['retail.sale.read'], found), found, profit),
     profitSent: items.some((g) => g.profit_minor !== undefined),
   };
 }

@@ -8,7 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { chainUser, writeChain } from './sales-chain-state';
-import { railEntries, shopsWithFigures, type ShopFigures } from './shop-rail';
+import { chosenUnder, railEntries, reportShops, shopsWithFigures, type ShopFigures } from './shop-rail';
 
 // The shop list and the Cash or Profit switch of All sales and Sales analysis (issue #975), as the owner's old app had them: "All"
 // and one entry per shop with that shop's total, a tap on a shop narrows the report to it, and the switch changes which figure
@@ -105,12 +105,28 @@ describe('the shop list figures (issue #975)', () => {
 
   it('lists every shop the person reads, a shop with no sale at nothing', () => {
     const found = new Map([['a', { salesMinor: 125_000, profitMinor: 40_000 }]]);
-    const branches = [{ id: 'a', name: 'Test Shop One' }, { id: 'b', name: 'Test Shop Two' }, { name: 'No id' }];
+    const branches = [{ id: 'a', name: 'Test Shop One' }, { id: 'b', name: 'Test Shop Two' }];
     expect(shopsWithFigures(branches, found, true)).toEqual([
       { id: 'a', name: 'Test Shop One', salesMinor: 125_000, profitMinor: 40_000 },
       { id: 'b', name: 'Test Shop Two', salesMinor: 0, profitMinor: 0 },
     ]);
     expect(shopsWithFigures(branches, new Map(), false)[1]?.profitMinor).toBeUndefined();
+  });
+
+  it('lists only the shops the report reads, and a store only when it sold (review of #979)', () => {
+    const scoped = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.read': { all_branches: false, branch_ids: [A] } } };
+    expect(reportShops(scoped, ['retail.sale.read'], new Map()).map((b) => b.id)).toEqual([A]);
+    // A branch where one of the report's permissions is missing is left out too.
+    const noAllSellers = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.all_sellers': { all_branches: false, branch_ids: [B] } } };
+    expect(reportShops(noAllSellers, ['retail.sale.read', 'retail.sale.all_sellers'], new Map()).map((b) => b.id)).toEqual([B]);
+    const withStore = { ...admin, branches: (admin.branches ?? []).map((b) => (b.id === B ? { ...b, sells_goods: false } : b)) };
+    expect(reportShops(withStore, ['retail.sale.read'], new Map()).map((b) => b.id)).toEqual([A]);
+    expect(reportShops(withStore, ['retail.sale.read'], new Map([[B, {}]])).map((b) => b.id)).toEqual([A, B]);
+  });
+
+  it('starts on All again after a change of branch at the top', () => {
+    expect(chosenUnder({ key: 'all', id: 'a' }, 'all')).toBe('a');
+    expect(chosenUnder({ key: 'all', id: 'a' }, 'b')).toBeNull();
   });
 });
 
@@ -154,6 +170,33 @@ describe('All sales with the shop list (issue #975)', () => {
     show(<AllSales />, { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
     await rail();
     expect(screen.queryByRole('radio', { name: 'Profit' })).toBeNull();
+  });
+});
+
+describe('All sales shop list, scope and pages (review of #979)', () => {
+  it('lists only the shops a scoped person reads, never another at UGX 0', async () => {
+    writeChain(chainUser(admin), 'all', ['year']);
+    const scoped = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.read': { all_branches: false, branch_ids: [A] } } };
+    summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.level === 'branch' ? shopGroups.slice(0, 1) : (await answer(q)).items }));
+    show(<AllSales />, scoped);
+    const shops = await rail();
+    await within(shops).findByRole('button', { name: 'Test Branch A (BR1), sales UGX 125,000' });
+    expect(within(shops).queryByRole('button', { name: /^Test Branch B/ })).toBeNull();
+    expect(within(shops).getByRole('button', { name: 'All, sales UGX 125,000' })).toBeTruthy();
+  });
+
+  it('reads every page of the shop level, so a shop on a later page is counted', async () => {
+    writeChain(chainUser(admin), 'all', ['year']);
+    summary.mockImplementation(async (q) => {
+      if (q.level !== 'branch') return answer(q);
+      const page = q.offset ? shopGroups.slice(1) : shopGroups.slice(0, 1);
+      return { group_by: 'branch', levels: ['branch'], currency: 'UGX', has_more: !q.offset, ...(q.offset ? {} : { next_offset: 1 }), items: page };
+    });
+    show(<AllSales />);
+    const shops = await rail();
+    expect(await within(shops).findByRole('button', { name: 'Test Branch B (BR2), sales UGX 75,000' })).toBeTruthy();
+    expect(within(shops).getByRole('button', { name: 'All, sales UGX 200,000' })).toBeTruthy();
+    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'branch', offset: 1 }));
   });
 });
 

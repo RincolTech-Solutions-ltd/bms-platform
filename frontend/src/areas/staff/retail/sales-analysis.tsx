@@ -7,9 +7,9 @@ import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, d
 import { showQty } from './maths';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
-import { ReportViewSwitch, ShopRail, shopsWithFigures, type ReportView } from './shop-rail';
+import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type ReportView } from './shop-rail';
 import { useStaff } from '../context';
-import { branchLabel } from '../../../auth/branch';
+import { ALL_SELLERS } from './permissions';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
 // date range, the top ten as bars, and the stock that does not move. Profit columns exist only when the
@@ -36,7 +36,7 @@ function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]
             <tr key={r.id ?? r.label}>
               <td>
                 {title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown')}
-                <br /><span className="hint">{showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''} sold, margin {percentOrNone(r.margin_bp)}</span>
+                <br /><span className="hint">{showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''} sold{r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span>
               </td>
               <td className="num">
                 {moneyOrNone(r.gross_profit_minor)}
@@ -169,7 +169,10 @@ export function SalesAnalysisView({ data, view = 'profit' }: { data: SalesAnalys
 export function SalesAnalysisPage() {
   const { all, branchId } = useBranchView();
   const { me } = useStaff();
-  const [shop, setShop] = useState<string | null>(null);
+  // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
+  const key = all ? 'all' : (branchId ?? '');
+  const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: null });
+  const shop = chosenUnder(shopPick, key);
   const [view, setView] = useState<ReportView>('cash');
   const initial = defaultRange();
   const [from, setFrom] = useState(initial.from);
@@ -190,9 +193,11 @@ export function SalesAnalysisPage() {
     enabled: !problem && all && shop !== null,
   });
   const shown = all && shop !== null ? oneShop : analysis;
-  const profitVisible = analysis.data?.profit_visible === true;
+  // The switch shows where profit can show: for the whole business, or for the one shop shown when only it carries profit.
+  const profitVisible = analysis.data?.profit_visible === true || (shop !== null && oneShop.data?.profit_visible === true);
   const found = new Map((analysis.data?.by_branch ?? []).map((r) => [r.id ?? '', { salesMinor: r.sales_minor ?? 0, profitMinor: r.gross_profit_minor }]));
-  const shops = shopsWithFigures((me.branches ?? []).map((b) => ({ id: b.id, name: branchLabel(b) })), found, profitVisible);
+  // The shops the analysis reads (retail.sale.read and every seller's sales), never every branch of the session.
+  const shops = shopsWithFigures(reportShops(me, ['retail.sale.read', ALL_SELLERS], found), found, analysis.data?.profit_visible === true);
   const results = (
     <div data-tour="analysis-results">
       {shown.isPending && !problem && <SkeletonList label="Loading sales analysis" />}
@@ -209,7 +214,7 @@ export function SalesAnalysisPage() {
         <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
       </div>
       {profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
-      {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} chosen={shop} onChoose={setShop}>{results}</ShopRail> : results}
+      {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{results}</ShopRail> : results}
     </Gate>
   );
 }

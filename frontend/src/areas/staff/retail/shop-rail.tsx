@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
 import { Segmented } from '../../../app/ui/Segmented';
+import type { Me } from '../../../api/client';
+import { branchLabel } from '../../../auth/branch';
+import { branchesWhere } from './permissions';
 import { money } from './ui';
 
 // The shop list and the cash or profit switch of the sales reports (issue #975), in the shape of the owner's old app: "All" and
@@ -37,16 +40,42 @@ export function railEntries(shops: ShopFigures[], view: ReportView): RailEntry[]
 }
 
 /**
- * Every shop the person reads, with the figures `found` holds for it (by shop id) and nothing sold where it holds none, so a
- * shop with no sale in the range still shows, at UGX 0, as it did in the old app.
+ * The shops a report lists (review of #979): the branches where every one of `permissions` holds, which are the branches the
+ * report's own endpoint reads, so a shop out of the person's reach is never shown at UGX 0 nor asked for. A store (a branch that
+ * does not sell) is left out unless the figures hold sales for it.
  */
-export function shopsWithFigures(branches: { id?: string; name: string }[], found: Map<string, { salesMinor: number; profitMinor?: number }>, profit: boolean): ShopFigures[] {
-  return branches
-    .filter((b): b is { id: string; name: string } => Boolean(b.id))
-    .map((b) => {
-      const f = found.get(b.id);
-      return { id: b.id, name: b.name, salesMinor: f?.salesMinor ?? 0, profitMinor: f ? f.profitMinor : profit ? 0 : undefined };
-    });
+export function reportShops(
+  me: Pick<Me, 'permission_scopes' | 'branches'>,
+  permissions: string[],
+  found: Map<string, unknown>,
+): { id: string; name: string }[] {
+  const inScope = permissions.reduce((list, p) => {
+    const ids = new Set(branchesWhere(me, p).map((b) => b.id));
+    return list.filter((b) => ids.has(b.id));
+  }, me.branches ?? []);
+  return inScope
+    .filter((b): b is typeof b & { id: string } => Boolean(b.id))
+    .filter((b) => b.sells_goods !== false || found.has(b.id))
+    .map((b) => ({ id: b.id, name: branchLabel(b) }));
+}
+
+/**
+ * Every shop of `branches` with the figures `found` holds for it (by shop id) and nothing sold where it holds none, so a shop with
+ * no sale in the range still shows, at UGX 0, as it did in the old app.
+ */
+export function shopsWithFigures(branches: { id: string; name: string }[], found: Map<string, { salesMinor: number; profitMinor?: number }>, profit: boolean): ShopFigures[] {
+  return branches.map((b) => {
+    const f = found.get(b.id);
+    return { id: b.id, name: b.name, salesMinor: f?.salesMinor ?? 0, profitMinor: f ? f.profitMinor : profit ? 0 : undefined };
+  });
+}
+
+/**
+ * The shop chosen in the list, kept with the top bar's choice it was made under (`key`): a change of branch at the top starts
+ * the report on All again (review of #979).
+ */
+export function chosenUnder(pick: { key: string; id: string | null }, key: string): string | null {
+  return pick.key === key ? pick.id : null;
 }
 
 /** Cash or Profit, offered only to someone who may see profit. */
