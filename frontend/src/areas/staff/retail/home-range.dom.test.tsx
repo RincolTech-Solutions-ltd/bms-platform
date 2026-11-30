@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -111,7 +111,7 @@ describe('the owner dashboard range', () => {
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-10-10' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-10-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Show these days' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('The first day is after the last day.');
+    expect((await within(screen.getByRole('dialog')).findByText('The first day must not be after the last.')).getAttribute('role')).toBe('alert');
     expect(dashboard).not.toHaveBeenCalledWith(expect.objectContaining({ period: 'custom' }));
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-10-12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Show these days' }));

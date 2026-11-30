@@ -1,13 +1,14 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { businessToday, daysBefore } from '../../api/retail';
 import { Segmented } from './Segmented';
-import { Sheet } from './Sheet';
+import { DaysSheet } from './DaysSheet';
 
 // The one period picker of a list or report (issue #526, docs/ui-rules.md rule 11): a Segmented of Today, This week, This month
 // and Custom, and under it the days in force in words ("17 Oct to 24 Oct 2026"). Custom opens the kit's Sheet with the two
 // dates; the days apply once Show these days is pressed. A screen keeps its own default window (the last 30 days, say): it shows
 // as Custom, and a tap on its days opens the sheet to change them. Dates are always shown by showDate, the one date formatter.
-// The sheet stacks From and To, each the full width, and the periods stand 8px apart, two by two on a phone (issue #971, kit.css).
+// The sheet is the one days chooser, DaysSheet (issue #988), which the shop Home's RangePicker opens too: From above To, each the
+// full width; the periods stand 8px apart, two by two on a phone (issue #971, kit.css).
 
 export type Period = 'today' | 'week' | 'month' | 'custom';
 
@@ -79,28 +80,13 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
   openStart?: boolean;
   tour?: string;
 }) {
-  const id = useId();
   const today = businessToday();
   // The preset last tapped wins while it still covers the days, so This week stays lit on a Monday, when it equals Today.
   const [picked, setPicked] = useState<Exclude<Period, 'custom'> | null>(null);
   const pickedRange = picked ? presetRange(picked, today) : null;
   const period = picked && pickedRange?.from === from && pickedRange.to === to ? picked : periodOf(from, to, today);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ from, to });
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const openSheet = () => {
-    setDraft({ from, to });
-    setProblem(null);
-    setOpen(true);
-  };
-  const show = () => {
-    const p = customProblem(draft.from, draft.to, today, maxDays, openStart);
-    setProblem(p);
-    if (p) return;
-    setOpen(false);
-    onChange(draft);
-  };
+  const openSheet = () => setOpen(true);
 
   return (
     <div className="period-picker" data-tour={tour}>
@@ -127,41 +113,31 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
       ) : (
         <p className="period-days">{showRange(from, to)}</p>
       )}
-      <Sheet
+      <DaysSheet
         open={open}
         onClose={() => setOpen(false)}
-        title="Choose the days"
-        actions={
-          <>
-            {openStart && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onChange({ from: '', to: today });
-                }}
-              >
-                Show every day
-              </button>
-            )}
-            <button type="button" className="btn-primary" onClick={show}>
-              Show these days
+        from={from}
+        to={to}
+        today={today}
+        problem={(f, t) => customProblem(f, t, today, maxDays, openStart)}
+        onShow={(range) => {
+          setOpen(false);
+          onChange(range);
+        }}
+        extraActions={
+          openStart && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onChange({ from: '', to: today });
+              }}
+            >
+              Show every day
             </button>
-          </>
+          )
         }
-      >
-        <div className="period-sheet-days">
-          <div>
-            <label htmlFor={`${id}-from`}>From</label>
-            <input id={`${id}-from`} type="date" value={draft.from} max={draft.to || today} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} />
-          </div>
-          <div>
-            <label htmlFor={`${id}-to`}>To</label>
-            <input id={`${id}-to`} type="date" value={draft.to} min={draft.from || undefined} max={today} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} />
-          </div>
-        </div>
-        {problem && <p role="alert" className="rt-flag">{problem}</p>}
-      </Sheet>
+      />
     </div>
   );
 }
