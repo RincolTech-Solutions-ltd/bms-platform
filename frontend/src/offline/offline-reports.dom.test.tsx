@@ -449,4 +449,71 @@ describe('the reports with no internet (#976)', () => {
       cleanup();
     }
   });
+
+  it('offline, All sales grouped by amount offers no Record payment inside the groups (fifth review of #977)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
+    writeChain(chainUser(me), 'all', ['day']);
+    const sale = { id: 's-8', sale_no: 'S-000108', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 70_000, paid_minor: 20_000, balance_minor: 50_000, lines: [] };
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, from: TODAY, to: TODAY, sales_count: 1, total_minor: 70_000 }], has_more: false };
+    routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
+    const openGrouped = async () => {
+      fireEvent.click(screen.getByLabelText('Group by amount'));
+      fireEvent.click(await screen.findByRole('button', { name: /1 sale/ }));
+      const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
+      if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);
+    };
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <AllSales />, true);
+    await openGrouped();
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object') ?? false).toBe(true));
+    keeper.stop();
+    cleanup();
+
+    online = false;
+    onlineManager.setOnline(false);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, <AllSales />, false);
+    await openGrouped();
+    expect((await screen.findAllByText('still owes UGX 50,000', { exact: false })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+    writeChain(chainUser(me), 'all', []);
+    localStorage.clear();
+  });
+
+  it('offline, choosing a shop never saved says so instead of keeping every shop\'s groups (fifth review of #977)', async () => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
+    writeChain(chainUser(me), 'all', ['day']);
+    routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, label: 'Test Shop Group', from: TODAY, to: TODAY, sales_count: 4, total_minor: 120_000 }], has_more: false };
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <AllSales />, true, 'all');
+    expect((await screen.findAllByRole('button', { name: /4 sales/ })).length).toBeGreaterThan(0);
+    await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.length ?? 0).toBeGreaterThan(0));
+    keeper.stop();
+    cleanup();
+
+    online = false;
+    onlineManager.setOnline(false);
+    const second = newClient();
+    restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
+    show(second, <AllSales />, false, 'all');
+    expect((await screen.findAllByRole('button', { name: /4 sales/ })).length).toBeGreaterThan(0);
+    // One shop of the list, never opened online on its own.
+    const chips = screen.getByRole('group', { name: 'Shops' }).querySelectorAll('button');
+    const one = [...chips].find((b) => b.getAttribute('aria-pressed') === 'false');
+    expect(one).toBeTruthy();
+    fireEvent.click(one!);
+    expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /4 sales/ })).toBeNull();
+    writeChain(chainUser(me), 'all', []);
+    localStorage.clear();
+  });
 });
