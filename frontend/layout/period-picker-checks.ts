@@ -63,9 +63,10 @@ export async function openSheet(page: Page) {
 }
 
 /** At a phone `width`, alone on the page: the periods, then the sheet with From above To, each the full width, its buttons 48px
-    and 8px apart, and no sideways scroll with it open. */
-export async function checkPhone(page: Page, width: number) {
+    and 8px apart, and no sideways scroll with it open. `drawn` runs once the page has drawn, before anything is measured. */
+export async function checkPhone(page: Page, width: number, drawn?: (page: Page) => Promise<void>) {
   await openLayout(page, 'layout/period-picker.html', page.locator('.period-picker'));
+  await drawn?.(page);
   await settle(page.locator('main'));
   await checkPeriods(page, width, 'alone');
   const { from, to, room } = await openSheet(page);
@@ -86,8 +87,9 @@ export async function checkPhone(page: Page, width: number) {
 
 export const HOSTS = ['cash', 'expenses', 'analytics', 'nowrap', 'grid'];
 
-/** At a phone `width`, in `host`: the periods; in a block host the picker takes the full line inside main's padding, and in the
-    nowrap row and the grid track what stands beside it stays inside the screen. */
+/** At a phone `width`, in `host`: the periods; in a block host the picker takes the full line inside main's padding, and on the
+    real screens the sheet keeps From above To, full width and 48px; in the nowrap row and the grid track what stands beside it
+    stays inside the screen. */
 export async function checkHost(page: Page, width: number, host: string) {
   await openLayout(page, `layout/period-picker.html?host=${host}`, page.locator('.period-picker'));
   await settle(page.locator('main'));
@@ -102,5 +104,11 @@ export async function checkHost(page: Page, width: number, host: string) {
     expect(beside!.x + beside!.width, `${host}: beside the picker inside the screen`).toBeLessThanOrEqual(width);
     expect(beside!.width, `${host}: beside the picker keeps a width`).toBeGreaterThan(0);
     expect(apart(picker!, beside!), `${host}: picker to its neighbour`).toBeGreaterThanOrEqual(GAP);
-  } else expect(Math.abs(picker!.width - room), `${host}: picker width`).toBeLessThanOrEqual(1);
+  } else {
+    expect(Math.abs(picker!.width - room), `${host}: picker width`).toBeLessThanOrEqual(1);
+    // A screen's own styles must not change the sheet: openSheet checks From and To inside it, 8px apart and 48px tall.
+    const sheet = await openSheet(page);
+    expect(sheet.to.y, `${host}: To stands under From`).toBeGreaterThanOrEqual(sheet.from.y + sheet.from.height);
+    for (const f of [sheet.from, sheet.to]) expect(Math.abs(f.width - sheet.room), `${host}: field full width`).toBeLessThanOrEqual(1);
+  }
 }

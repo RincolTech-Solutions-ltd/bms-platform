@@ -12,11 +12,11 @@ import { HOSTS, checkHost, checkPhone } from './period-picker-checks';
 const ON = process.env.LAYOUT_WEBKIT === '1';
 let browser: Browser;
 
-/** The rules inside kit.css's iOS only block, read from the stylesheet so this check follows it. */
+/** The rules inside kit.css's iOS only block of the sheet's date fields, read from the stylesheet so this check follows it. */
 function iosRules(): string {
   const css = readFileSync(new URL('../src/app/ui/kit.css', import.meta.url), 'utf8');
-  const block = /@supports \(-webkit-touch-callout: none\) \{([\s\S]*?)\n\}/.exec(css);
-  if (!block) throw new Error('kit.css has no @supports (-webkit-touch-callout: none) block');
+  const block = [...css.matchAll(/@supports \(-webkit-touch-callout: none\) \{([\s\S]*?)\n\}/g)].find((m) => m[1]!.includes('.period-sheet-days'));
+  if (!block) throw new Error('kit.css has no @supports (-webkit-touch-callout: none) block for .period-sheet-days');
   return block[1]!;
 }
 
@@ -41,14 +41,10 @@ describe.skipIf(!ON)('the period picker in WebKit as an iPhone 13 (#971)', () =>
 
     it('holds with the iOS only rules forced on', async () => {
       const page = await browser.newPage(phone(width));
-      await page.addInitScript((rules) => {
-        document.addEventListener('DOMContentLoaded', () => {
-          const style = document.createElement('style');
-          style.textContent = rules;
-          document.head.append(style);
-        });
-      }, iosRules());
-      await checkPhone(page, width);
+      // Put on once the page has drawn, so they come after every stylesheet of the app and win at equal weight.
+      await checkPhone(page, width, async (p) => {
+        await p.addStyleTag({ content: iosRules() });
+      });
       expect(await page.locator('.sheet-body input[type="date"]').first().evaluate((el) => getComputedStyle(el).appearance), 'the iOS rules applied').toBe('none');
       await page.close();
     });
