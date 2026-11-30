@@ -21782,6 +21782,7 @@
       "RetailSalesAnalysis" : {
         "properties" : {
           "by_branch" : {
+            "description" : "Every branch that sold in the range, by sales; not cut by top (issue #975)",
             "items" : {
               "$ref" : "#/components/schemas/RetailSalesAnalysisRow"
             },

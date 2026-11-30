@@ -85,7 +85,10 @@ final class SalesAnalysisApi {
 
             Totals totals,
             List<Period> series,
+
+            @Schema(description = "Every branch that sold in the range, by sales; not cut by top (issue #975)")
             List<Row> byBranch,
+
             List<Row> byCategory,
 
             @Schema(description = "The top items by sales; an item with sizes counts once, all its sizes together")
