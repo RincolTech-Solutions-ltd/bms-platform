@@ -11,11 +11,14 @@ import { router as appRouter } from '../router';
 import { StaffContext } from '../../areas/staff/context';
 import { blankLanded, buildLandedRequest, type LandedForm } from '../../areas/staff/retail/landed-state';
 import { blankBill, buildBillRequest, type BillForm } from '../../areas/staff/retail/payables-state';
+import { DateRangeFields } from './DateField';
 
 // The screens issue #988 moved onto the shared DateField and DateRangeFields (review of #990): each keeps its labels, the limits
 // it had before and nothing more, its required marks, and sends the same days. Every name, number and day is invented.
 
-const insights = { brief: vi.fn(), portfolio: vi.fn(), revenue: vi.fn(), members: vi.fn(), panels: vi.fn() };
+// Never answered: the filters are what is checked, and a query that never settles warns nothing.
+const pending = () => vi.fn(() => new Promise(() => undefined));
+const insights = { brief: pending(), portfolio: pending(), revenue: pending(), members: pending(), panels: pending() };
 vi.mock('../../api/insights', async (original) => {
   const real = await original<typeof import('../../api/insights')>();
   const never = () => new Promise(() => undefined);
@@ -152,5 +155,33 @@ describe('price lists on the shared date fields (#988)', () => {
     fireEvent.change(input('Price per unit'), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save price' }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ validFrom: '2026-10-20', validTo: '2026-12-31' }));
+  });
+});
+
+describe('the shared From and To (#988 review)', () => {
+  function Pair(props: { linked?: boolean; toMin?: string; fromMax?: string; toEmptyNote?: string | null }) {
+    const [days, setDays] = useState({ from: '', to: '' });
+    return <DateRangeFields {...props} from={days.from} to={days.to} onFrom={(from) => setDays((d) => ({ ...d, from }))} onTo={(to) => setDays((d) => ({ ...d, to }))} />;
+  }
+
+  it('linked, keeps the later first day and the earlier last day, never dropping the screen\'s own', () => {
+    render(<Pair linked toMin="2026-10-10" fromMax="2026-10-20" />);
+    fireEvent.change(input('From'), { target: { value: '2026-10-01' } });
+    expect(limits(input('To')).min).toBe('2026-10-10');
+    fireEvent.change(input('From'), { target: { value: '2026-10-15' } });
+    expect(limits(input('To')).min).toBe('2026-10-15');
+    fireEvent.change(input('To'), { target: { value: '2026-10-25' } });
+    expect(limits(input('From')).max).toBe('2026-10-20');
+    fireEvent.change(input('To'), { target: { value: '2026-10-18' } });
+    expect(limits(input('From')).max).toBe('2026-10-18');
+  });
+
+  it('says what an empty field means where empty is allowed, or nothing', () => {
+    render(<Pair toEmptyNote="No end" />);
+    expect(screen.getByText('No day chosen')).toBeTruthy();
+    expect(screen.getByText('No end')).toBeTruthy();
+    cleanup();
+    render(<Pair toEmptyNote={null} />);
+    expect(screen.getAllByText(/^No /)).toHaveLength(1);
   });
 });

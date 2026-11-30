@@ -552,7 +552,8 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
   it('draws every date field with DateField, and no screen its own date input (#988)', () => {
     // A type of date as a JSX prop, a braced string or an object key (spread props, createElement).
     const raw = /type=(?:"date"|'date'|\{\s*['"]date['"]\s*\})|\btype\s*:\s*['"]date['"]/g;
-    const counts = new Map(components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/DateField.tsx').map((f) => [f, code(f).match(raw)?.length ?? 0] as const).filter(([, n]) => n > 0));
+    // .tsx and .ts alike, so a field list kept in a -state.ts file is read too (not the generated .d.ts types).
+    const counts = new Map(files(SRC, /(?<!\.d)\.tsx?$/).map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/DateField.tsx').map((f) => [f, code(f).match(raw)?.length ?? 0] as const).filter(([, n]) => n > 0));
     // Every file over its allowance, a file not on the list counting as 0.
     expect([...counts].filter(([f, n]) => n > (RAW_DATE_LEFT[f]?.[0] ?? 0)).map(([f, n]) => `${f}: ${n}`)).toEqual([]);
     // Every exemption still in use at its count, so the list only shrinks.

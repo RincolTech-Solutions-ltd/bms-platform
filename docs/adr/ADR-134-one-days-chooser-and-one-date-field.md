@@ -34,7 +34,8 @@ Three ways were weighed:
    `linked` adds From at or before To, as the days sheet and insights always had, so a converted screen gains no browser limit
    that would stop its own words from showing. In every browser, not behind an iOS test, the field is `display: block`, `width: 100%`,
    `min-width: 0`, `max-width: 100%`, at least 48px tall, `box-sizing: border-box`, with `appearance: none`; an empty field says
-   "No day chosen" beside its label, since iOS shows nothing in an empty plain date input.
+   "No day chosen" beside its label, since iOS shows nothing in an empty plain date input, or what empty means where it is
+   allowed ("No end", "Today"), or nothing.
 3. **Guarded.** The design guard fails on a raw date input, or `type="date"` on `Field` or `TextField`, outside `DateField.tsx`,
    and on any `rc-custom` left; it also reads `type: 'date'` as an object key. Its allow-list names only the single date
    fields #989 converts, each with how many it may still draw and why, so a new raw field in one of those files fails too.

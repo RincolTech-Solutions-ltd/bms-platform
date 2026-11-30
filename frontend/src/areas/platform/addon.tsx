@@ -145,7 +145,7 @@ export function AddonPriceSection() {
       <form className="form-stack" aria-label="Set the add-on price" onSubmit={(e) => void save(e)}>
         <label htmlFor="addon-price">Monthly price (UGX)</label>
         <input id="addon-price" inputMode="numeric" className="num" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <DateField id="addon-from" label="Starts on (empty is today)" value={from} onChange={setFrom} />
+        <DateField id="addon-from" label="Starts on (empty is today)" value={from} emptyNote="Today" onChange={setFrom} />
         <label htmlFor="addon-reason">Why (kept with the price)</label>
         <textarea id="addon-reason" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         {unusual && (

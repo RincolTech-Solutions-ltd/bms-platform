@@ -123,6 +123,7 @@ export function AddPriceForm({ today, busy, error, onSubmit, onCancel }: {
             fromMin={today}
             fromLabel="First day"
             toLabel="Last day (leave empty for no end)"
+            toEmptyNote="No end"
             onFrom={(v) => setForm({ ...form, validFrom: v })}
             onTo={(v) => setForm({ ...form, validTo: v })}
           />

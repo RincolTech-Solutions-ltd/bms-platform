@@ -64,7 +64,7 @@ export function UploadStatement({ onUploaded }: { onUploaded: (s: PaymentStateme
         <Hint>
           If you know the export is complete for some days, give the first and last of them: a payment recorded here on those days but missing from the export is then reported. Leave both empty and only the days strictly between the first and the last line count.
         </Hint>
-        <DateRangeFields id="stmt" from={from} to={to} onFrom={setFrom} onTo={setTo} fromLabel="Complete from (optional)" toLabel="Complete to (optional)" />
+        <DateRangeFields id="stmt" from={from} to={to} onFrom={setFrom} onTo={setTo} fromLabel="Complete from (optional)" toLabel="Complete to (optional)" fromEmptyNote={null} toEmptyNote={null} />
         {coveredProblem && <p role="alert" className="field-error">{coveredProblem}</p>}
         {upload.error && (
           <div role="alert" className="alert alert-danger">

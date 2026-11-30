@@ -840,6 +840,18 @@ button.list-row:focus-visible {
   appearance: none;
 }
 
+/* In a .stack or .form-stack form the label and its field are the stack's own items, so a date field keeps the same rhythm as
+   the text fields beside it (issue #988 review). */
+.stack > .date-field,
+.form-stack > .date-field {
+  display: contents;
+}
+
+.stack > .date-field input[type='date'],
+.form-stack > .date-field input[type='date'] {
+  margin-top: 0;
+}
+
 .date-field input[type='date']::-webkit-date-and-time-value {
   text-align: start;
 }
