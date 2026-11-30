@@ -1,7 +1,7 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
-import { HOSTS, boxes, checkHost, checkPeriods, checkPhone, openSheet } from './period-picker-checks';
+import { GAP, HOSTS, TAP, apart, boxes, checkHost, checkPeriods, checkPhone, openSheet } from './period-picker-checks';
 
 // The one PeriodPicker on a phone (issue #971), in Chromium at 360, 390 and 412 wide: the four periods (Today, This week, This
 // month, Custom) are 48 by 48px targets 8px apart inside the page, and the Choose the days sheet stacks From and To one under the
@@ -50,6 +50,13 @@ describe.each([720, 1024])('the period picker at %ipx, from where the periods sh
     const { from, to, room } = await openSheet(page);
     expect(to.y, 'To stands under From').toBeGreaterThanOrEqual(from.y + from.height);
     for (const [name, f] of [['From', from], ['To', to]] as const) expect(Math.abs(f.width - room), `${name} full width`).toBeLessThanOrEqual(1);
+    // The dialog's buttons: 48px tall and 8px apart, as on a phone.
+    const actions = await boxes(page, '.sheet-actions button');
+    expect(actions.length, 'sheet buttons').toBeGreaterThan(0);
+    for (const [i, b] of actions.entries()) {
+      expect(b.height, `sheet button ${i}`).toBeGreaterThanOrEqual(TAP);
+      for (const other of actions.slice(i + 1)) expect(apart(b, other), `sheet button ${i} gap`).toBeGreaterThanOrEqual(GAP);
+    }
     await page.close();
   });
 });
