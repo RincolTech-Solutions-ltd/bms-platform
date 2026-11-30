@@ -8,6 +8,8 @@ import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.lending.seed.internal.LendingSeeder;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,7 +91,11 @@ class InsightsDemoSeedIT extends IntegrationTest {
             assertThat(trend.get(i).get("source").asString()).isEqualTo("snapshot");
         }
         assertThat(trend.get(11).get("source").asString()).isEqualTo("live");
-        assertThat(portfolio.getBody().get("series").size()).isEqualTo(13);
+        // One period per calendar month the 365 days touch: 13 on most days, 12 when the range starts on the 1st (30
+        // Nov
+        // in a year after a common year), so the count comes from the dates, not a fixed number.
+        long months = ChronoUnit.MONTHS.between(YearMonth.from(today.minusDays(364)), YearMonth.from(today)) + 1;
+        assertThat(portfolio.getBody().get("series").size()).isEqualTo((int) months);
     }
 
     static HttpHeaders headers(TestDatabase.Fixture t) {
