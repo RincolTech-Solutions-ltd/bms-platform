@@ -1784,7 +1784,7 @@ changes, so after a payment on the same screen the next share sends the new rece
   cannot reach it). Open WhatsApp chat normalises the number (`receipt-share-state.ts`, rules in ADR-061) and opens
   `wa.me/<number>?text=<caption>` in a new window, the caption carrying the receipt link; that opens a chat with any number, saved or
   not. Save PDF downloads the receipt PDF (one fetch shared with Share receipt and Download the PDF) so the seller attaches it in
-  that chat with the paperclip. Save PDF comes first, since the PDF must exist before the paperclip is used, and says "The receipt PDF is in your downloads."
+  that chat with the paperclip. Save PDF comes first, since the PDF must exist before the paperclip is used, and says "Saved. Look in your Downloads or Files, then attach it with the paperclip."
   One quiet line (announced to screen readers when the buttons appear) says the order: "Tap Save PDF, then Open WhatsApp chat, then
   attach the PDF with the paperclip." A number that could mean two things is refused under the box in plain words and nothing opens. Share receipt stays
   for a number saved in the phone. No bridge, no personal number and no Business API.

@@ -72,6 +72,11 @@ describe.each([
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     await page.getByLabel("Customer's WhatsApp number").fill('0700 000 074');
     for (const name of ['Open WhatsApp chat', 'Save PDF']) expect(await page.getByRole('button', { name }).count(), name).toBe(1);
+    const save = await page.getByRole('button', { name: 'Save PDF' }).boundingBox();
+    const chat = await page.getByRole('button', { name: 'Open WhatsApp chat' }).boundingBox();
+    // Save PDF comes first: left of the chat button on one row, or above it when the row wraps.
+    expect((save?.y ?? 0) < (chat?.y ?? 0) || (save?.x ?? 0) < (chat?.x ?? 0)).toBe(true);
+    await page.getByText('Tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.').waitFor();
     for (const t of await targets(page)) {
       expect(t.height, t.name).toBeGreaterThanOrEqual(48);
       expect(t.left, t.name).toBeGreaterThanOrEqual(0);

@@ -23,7 +23,7 @@ export const LINK_WAIT_MS = 8000;
 export const NO_LINK ='The link to the receipt could not be made, so the message has the receipt details only.';
 export const WHATSAPP_FAILED = 'WhatsApp could not be opened with these details. Check the number and try again.';
 
-export const SAVED = 'The receipt PDF is in your downloads.';
+export const SAVED = 'Saved. Look in your Downloads or Files, then attach it with the paperclip.';
 export const NOT_DRAWN = 'The receipt could not be shown on the screen. Download the PDF to see it.';
 
 const CUSTOMER_MANAGE = 'retail.customer.manage';
@@ -258,7 +258,7 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
   async function savePdf() {
     setNote(null);
     setError(null);
-    // toast-exempt: saves nothing: fetching the receipt PDF saves nothing; the line "The receipt PDF is in your downloads" says what happened
+    // toast-exempt: saves nothing: a download saves nothing on the server; the line under the buttons says what happened
     setSaving(true);
     try {
       download((await pdf()).pdf);
@@ -384,7 +384,7 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
             </p>
           )}
           {/* Always drawn, so a screen reader hears the hint when the two buttons appear. */}
-          <p className="field-hint" aria-live="polite">{phone.trim() !== '' ? WHATSAPP_HINT : ''}</p>
+          <p className="field-hint" aria-live="polite" hidden={phone.trim() === ''}>{phone.trim() !== '' ? WHATSAPP_HINT : ''}</p>
           <Problem error={save.error} />
         </>
       )}
