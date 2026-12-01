@@ -17,12 +17,13 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 export const DOWNLOADED = 'This browser cannot share files, so the receipt PDF was downloaded. Send it from your downloads.';
 export const SHARE_AGAIN = 'The receipt is ready. Tap Share receipt again to send it.';
 export const SHARE_REFUSED = 'Your phone would not open its share options, so the receipt PDF was downloaded. Send it from your downloads.';
-export const WHATSAPP_HINT = 'Tap Open WhatsApp chat, then attach the saved PDF with the paperclip.';
+export const WHATSAPP_HINT = 'Tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.';
 /** How long the tap waits for the receipt link before the message goes without it. */
 export const LINK_WAIT_MS = 8000;
 export const NO_LINK ='The link to the receipt could not be made, so the message has the receipt details only.';
 export const WHATSAPP_FAILED = 'WhatsApp could not be opened with these details. Check the number and try again.';
 
+export const SAVED = 'The receipt PDF is in your downloads.';
 export const NOT_DRAWN = 'The receipt could not be shown on the screen. Download the PDF to see it.';
 
 const CUSTOMER_MANAGE = 'retail.customer.manage';
@@ -181,6 +182,7 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
   // cannot be trusted to show a PDF inline. Open for the state of the sale it was opened at only, so a payment closes it.
   const [shownFor, setShownFor] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [saving, setSaving] = useState(false);
   // The printed receipt is its own request, made only once View receipt is tapped, so the facts above stay a cheap read.
   const printed = useQuery({
     queryKey: ['retail', 'sale-receipt-printed', key],
@@ -249,6 +251,21 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
       setError(e);
     } finally {
       setDownloading(false);
+    }
+  }
+
+  /** Save PDF: the same download, with a line saying where the file went, so the seller knows to look under the paperclip. */
+  async function savePdf() {
+    setNote(null);
+    setError(null);
+    setSaving(true);
+    try {
+      download((await pdf()).pdf);
+      setNote(SAVED);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -360,14 +377,13 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
             </label>
           )}
           {phone.trim() !== '' && (
-            <>
-              <p className="cluster">
-                <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>Open WhatsApp chat</BusyButton>
-                <BusyButton type="button" className="btn" busy={downloading} onClick={() => void downloadPdf()}>Save PDF</BusyButton>
-              </p>
-              <p className="field-hint">{WHATSAPP_HINT}</p>
-            </>
+            <p className="cluster">
+              <BusyButton type="button" className="btn" busy={saving} onClick={() => void savePdf()}>Save PDF</BusyButton>
+              <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>Open WhatsApp chat</BusyButton>
+            </p>
           )}
+          {/* Always drawn, so a screen reader hears the hint when the two buttons appear. */}
+          <p className="field-hint" aria-live="polite">{phone.trim() !== '' ? WHATSAPP_HINT : ''}</p>
           <Problem error={save.error} />
         </>
       )}

@@ -529,7 +529,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'Save the sale',
-      body: 'Check the total, then tap Record sale. You get a receipt to show the customer. Tap Share receipt to send the PDF from your phone. For a new number, type their WhatsApp number, tap Open WhatsApp chat, then attach the saved PDF with the paperclip.',
+      body: 'Check the total, then tap Record sale. You get a receipt to show the customer. Tap Share receipt to send the PDF from your phone. For a new number, type their WhatsApp number, tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.',
     },
     {
       id: 'sync-status',

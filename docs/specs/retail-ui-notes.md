@@ -1784,8 +1784,9 @@ changes, so after a payment on the same screen the next share sends the new rece
   cannot reach it). Open WhatsApp chat normalises the number (`receipt-share-state.ts`, rules in ADR-061) and opens
   `wa.me/<number>?text=<caption>` in a new window, the caption carrying the receipt link; that opens a chat with any number, saved or
   not. Save PDF downloads the receipt PDF (one fetch shared with Share receipt and Download the PDF) so the seller attaches it in
-  that chat with the paperclip. One quiet line says the order: "Tap Open WhatsApp chat, then attach the saved PDF with the
-  paperclip." A number that could mean two things is refused under the box in plain words and nothing opens. Share receipt stays
+  that chat with the paperclip. Save PDF comes first, since the PDF must exist before the paperclip is used, and says "The receipt PDF is in your downloads."
+  One quiet line (announced to screen readers when the buttons appear) says the order: "Tap Save PDF, then Open WhatsApp chat, then
+  attach the PDF with the paperclip." A number that could mean two things is refused under the box in plain words and nothing opens. Share receipt stays
   for a number saved in the phone. No bridge, no personal number and no Business API.
 - **Save this number for <buyer>**, unticked, appears only when the buyer has a record with no number, the person may edit buyers
   (`retail.customer.manage` at the sale's branch) and a number was typed; ticked, the number is saved on the buyer through the existing edit when
@@ -1796,7 +1797,7 @@ changes, so after a payment on the same screen the next share sends the new rece
   business name is the shop's own letterhead name, never the platform's; without one the first line is `Receipt <sale no>`.
   `*`, `_`, `~` and the backtick are taken out of the names so they cannot break WhatsApp's bold, and half an emoji is dropped.
 - Nothing is written to the server except the optional number; the typed number is never logged. The tour `retail-sales` is
-  version 10: its Save step names Share receipt, Open WhatsApp chat and Save PDF (version 27, issue #993).
+  version 27: its Save step names Share receipt, Open WhatsApp chat and Save PDF (issue #993).
 - **On the sale-complete screen (issue #534)** Share receipt is the first of the receipt actions and the screen's one main
   action, right under the receipt; View receipt, the WhatsApp number, Open WhatsApp chat and Save PDF follow, then **New sale** as a full
   width secondary button 48px tall, and the sale's documents last, so the next sale needs no scroll past them. Until Share receipt is drawn (its facts loading or

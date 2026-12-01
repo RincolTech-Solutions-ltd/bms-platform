@@ -34,7 +34,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { ShareReceipt, NOT_DRAWN, DOWNLOADED, SHARE_AGAIN, SHARE_REFUSED, WHATSAPP_HINT, NO_LINK, LINK_WAIT_MS } = await import('./receipt-share');
+const { ShareReceipt, SAVED, NOT_DRAWN, DOWNLOADED, SHARE_AGAIN, SHARE_REFUSED, WHATSAPP_HINT, NO_LINK, LINK_WAIT_MS } = await import('./receipt-share');
 
 const seller = mockMe('sales');
 const admin = mockMe('admin');
@@ -303,8 +303,10 @@ describe('Open WhatsApp chat', () => {
     expect(screen.queryByText(WHATSAPP_HINT)).toBeNull();
     fireEvent.change(box, { target: { value: '0700000035' } });
     expect(screen.getByRole('button', { name: 'Open WhatsApp chat' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save PDF' })).toBeTruthy();
-    expect(screen.getByText(WHATSAPP_HINT).textContent).toBe('Tap Open WhatsApp chat, then attach the saved PDF with the paperclip.');
+    const [first, second] = [...document.querySelectorAll('.cluster .btn')].filter((b) => /Save PDF|Open WhatsApp chat/.test(b.textContent ?? ''));
+    expect([first?.textContent, second?.textContent]).toEqual(['Save PDF', 'Open WhatsApp chat']);
+    expect(screen.getByText(WHATSAPP_HINT).getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByText(WHATSAPP_HINT).textContent).toBe('Tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.');
     // Share receipt stays for a number saved in the phone, and the chat buttons never turn into the main action.
     expect(screen.getByRole('button', { name: 'Share receipt' })).toBeTruthy();
     expect(document.querySelectorAll('.rt-primary')).toHaveLength(1);
@@ -321,6 +323,18 @@ describe('Open WhatsApp chat', () => {
     expect(share).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole('status')).textContent).toBe(SAVED);
+  });
+
+  it('Save PDF fetches again on a retry after a failed fetch', async () => {
+    saleReceiptPdf.mockRejectedValueOnce(new Error('offline'));
+    screenOf(seller, sale);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PDF' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Save PDF' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(saleReceiptPdf).toHaveBeenCalledTimes(2);
+    expect((await screen.findByRole('status')).textContent).toBe(SAVED);
   });
 
   it('Save PDF and Share receipt fetch the PDF once between them', async () => {
