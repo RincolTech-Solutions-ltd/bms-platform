@@ -8,7 +8,7 @@ phone) and ADR-108 (every shop has a short link on the company domain). Migratio
 ## Context
 
 A seller shares a receipt two ways (ADR-061): Share receipt hands the PDF to the phone's share sheet, which works only to
-a contact saved in the phone, and WhatsApp customer opens a `wa.me` chat with a typed number and the receipt's facts as
+a contact saved in the phone, and Open WhatsApp chat (called WhatsApp customer until issue #993) opens a `wa.me` chat with a typed number and the receipt's facts as
 text. A `wa.me` link cannot carry a file, so a customer reached by a typed number got the amount paid and not the receipt.
 The shop asked that the message carry the full receipt. In the same voice note it asked that a cash customer's name can be
 typed so the receipt shows it instead of Cash customer.

@@ -9,7 +9,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 
 // Share a sale's receipt from the seller's own phone (issue #439, ADR-061). The receipt goes out from the phone in the
 // seller's hand, never from a server: Share receipt hands the PDF to the phone's share sheet (WhatsApp, Gmail, SMS and the
-// rest), and WhatsApp customer opens a chat with the buyer's number and the receipt's facts typed in. The caption and the
+// rest), and Open WhatsApp chat opens a chat with the buyer's number and the receipt's facts typed in. The caption and the
 // PDF read the same facts from the server (the balance after payments and returns, the credit notes, the net), and both are
 // fetched again when the sale changes. Nothing here writes to the server except the optional save of a typed number on the
 // buyer's record. The typed number is never logged.
@@ -17,7 +17,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 export const DOWNLOADED = 'This browser cannot share files, so the receipt PDF was downloaded. Send it from your downloads.';
 export const SHARE_AGAIN = 'The receipt is ready. Tap Share receipt again to send it.';
 export const SHARE_REFUSED = 'Your phone would not open its share options, so the receipt PDF was downloaded. Send it from your downloads.';
-export const WHATSAPP_HINT = 'WhatsApp opens with the receipt details and a link to the receipt PDF. The link works for 90 days.';
+export const WHATSAPP_HINT = 'Tap Open WhatsApp chat, then attach the saved PDF with the paperclip.';
 /** How long the tap waits for the receipt link before the message goes without it. */
 export const LINK_WAIT_MS = 8000;
 export const NO_LINK ='The link to the receipt could not be made, so the message has the receipt details only.';
@@ -359,11 +359,15 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
               <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save this number for {f.buyer_name ?? 'the buyer'}
             </label>
           )}
-          <p className="cluster">
-            <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>WhatsApp customer</BusyButton>
-
-          </p>
-          <p className="field-hint">{WHATSAPP_HINT}</p>
+          {phone.trim() !== '' && (
+            <>
+              <p className="cluster">
+                <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>Open WhatsApp chat</BusyButton>
+                <BusyButton type="button" className="btn" busy={downloading} onClick={() => void downloadPdf()}>Save PDF</BusyButton>
+              </p>
+              <p className="field-hint">{WHATSAPP_HINT}</p>
+            </>
+          )}
           <Problem error={save.error} />
         </>
       )}

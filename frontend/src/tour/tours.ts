@@ -465,7 +465,8 @@ export const retailSales: Tour = {
   // Version 24 words the Help and feedback step for How do I...? (issue #598).
   // Version 25 adds the Refresh step: the button beside Search in the top bar again, taken out of the menu (issue #631).
   // Version 26 says Mark as paid, the old app's words (issue #830).
-  version: 26,
+  // Version 27 words the Save step for Open WhatsApp chat and Save PDF (issue #993).
+  version: 27,
   title: 'Selling tour',
   audience: isSeller,
   autoStart: true,
@@ -528,7 +529,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'Save the sale',
-      body: 'Check the total, then tap Record sale. You get a receipt to show the customer. Tap Share receipt to send the PDF from your phone, on WhatsApp or any other app. WhatsApp customer sends the details to their number.',
+      body: 'Check the total, then tap Record sale. You get a receipt to show the customer. Tap Share receipt to send the PDF from your phone. For a new number, type their WhatsApp number, tap Open WhatsApp chat, then attach the saved PDF with the paperclip.',
     },
     {
       id: 'sync-status',
