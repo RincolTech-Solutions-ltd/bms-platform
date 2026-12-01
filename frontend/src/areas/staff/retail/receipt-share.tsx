@@ -258,6 +258,7 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
   async function savePdf() {
     setNote(null);
     setError(null);
+    // toast-exempt: saves nothing: fetching the receipt PDF saves nothing; the line "The receipt PDF is in your downloads" says what happened
     setSaving(true);
     try {
       download((await pdf()).pdf);
