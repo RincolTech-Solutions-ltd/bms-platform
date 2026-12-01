@@ -4,7 +4,7 @@ import { openLayout } from './open';
 
 // The customer's name on a cash receipt and the receipt link (issue #760) on a phone 412 wide, at the default and a large font
 // size, light and dark: Add customer name is one full 48px target, the name and phone fields and their buttons are 48px and
-// inside the screen, no card has a coloured stripe or a gradient, nothing scrolls sideways, and WhatsApp customer opens a
+// inside the screen, no card has a coloured stripe or a gradient, nothing scrolls sideways, and Open WhatsApp chat opens a
 // message that carries the link to the receipt PDF.
 
 let browser: Browser;
@@ -21,7 +21,7 @@ const WIDTH = 412;
 
 async function open(font: number, theme: string, extra = ''): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-  return openLayout(page, `layout/receipt-name.html?font=${font}&theme=${theme}${extra}`, page.getByRole('button', { name: 'WhatsApp customer' }));
+  return openLayout(page, `layout/receipt-name.html?font=${font}&theme=${theme}${extra}`, page.getByRole('button', { name: 'Share receipt' }));
 }
 
 /** Every visible button and text field: its height, and whether it stays inside the screen. */
@@ -70,6 +70,13 @@ describe.each([
     const page = await open(font, theme, '&open=1');
     expect(await page.getByLabel('Customer name (optional)').inputValue()).toBe('Test Customer 71');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
+    await page.getByLabel("Customer's WhatsApp number").fill('0700 000 074');
+    for (const name of ['Open WhatsApp chat', 'Save PDF']) expect(await page.getByRole('button', { name }).count(), name).toBe(1);
+    const save = await page.getByRole('button', { name: 'Save PDF' }).boundingBox();
+    const chat = await page.getByRole('button', { name: 'Open WhatsApp chat' }).boundingBox();
+    // Save PDF comes first: left of the chat button on one row, or above it when the row wraps.
+    expect((save?.y ?? 0) < (chat?.y ?? 0) || (save?.x ?? 0) < (chat?.x ?? 0)).toBe(true);
+    await page.getByText('Tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.').waitFor();
     for (const t of await targets(page)) {
       expect(t.height, t.name).toBeGreaterThanOrEqual(48);
       expect(t.left, t.name).toBeGreaterThanOrEqual(0);
@@ -93,7 +100,7 @@ describe.each([
       };
     });
     await page.getByLabel("Customer's WhatsApp number").fill('0700 000 072');
-    await page.getByRole('button', { name: 'WhatsApp customer' }).click();
+    await page.getByRole('button', { name: 'Open WhatsApp chat' }).click();
     const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
     expect(opened).toHaveLength(1);
     expect(opened[0]?.startsWith('https://wa.me/256700000072?text=')).toBe(true);
@@ -117,7 +124,7 @@ describe.each([
     await page.getByLabel("Customer's WhatsApp number").fill('0700 000 073');
     // The window is asked for in the same task as the tap, before any request is answered.
     const inTap = await page.evaluate(() => {
-      [...document.querySelectorAll('button')].find((b) => b.textContent === 'WhatsApp customer')?.click();
+      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open WhatsApp chat')?.click();
       return [...(window as unknown as { opened: string[] }).opened];
     });
     expect(inTap).toEqual(['']);

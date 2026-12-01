@@ -34,7 +34,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { ShareReceipt, NOT_DRAWN, DOWNLOADED, SHARE_AGAIN, SHARE_REFUSED, WHATSAPP_HINT, NO_LINK, LINK_WAIT_MS } = await import('./receipt-share');
+const { ShareReceipt, SAVED, NOT_DRAWN, DOWNLOADED, SHARE_AGAIN, SHARE_REFUSED, WHATSAPP_HINT, NO_LINK, LINK_WAIT_MS } = await import('./receipt-share');
 
 const seller = mockMe('sales');
 const admin = mockMe('admin');
@@ -119,7 +119,7 @@ function sharing(canShare: boolean, share: (data: ShareData) => Promise<void> = 
 }
 
 const shareButton = () => screen.findByRole('button', { name: 'Share receipt' });
-const whatsAppButton = () => screen.findByRole('button', { name: 'WhatsApp customer' });
+const whatsAppButton = () => screen.findByRole('button', { name: 'Open WhatsApp chat' });
 const phoneBox = async () => (await screen.findByLabelText("Customer's WhatsApp number")) as HTMLInputElement;
 
 describe('Share receipt', () => {
@@ -277,7 +277,7 @@ describe('Share receipt', () => {
   });
 });
 
-describe('WhatsApp customer', () => {
+describe('Open WhatsApp chat', () => {
   it('opens the chat inside the tap, then sends it to wa.me with the number, the caption and the link to the receipt PDF', async () => {
     screenOf(seller, sale);
     expect((await phoneBox()).value).toBe('0700 000 031');
@@ -292,6 +292,66 @@ describe('WhatsApp customer', () => {
     expect(text).toContain('Customer: Test Buyer 01');
     expect(text).toContain(`See your receipt: ${LINK.url}`);
     expect(saleReceiptLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Open WhatsApp chat and Save PDF together with the quiet line, only once a number is there', async () => {
+    saleReceipt.mockResolvedValue({ ...facts, buyer_name: undefined, buyer_contact: undefined });
+    screenOf(seller, { ...sale, buyer_name: undefined, buyer_contact: undefined });
+    const box = await phoneBox();
+    expect(screen.queryByRole('button', { name: 'Open WhatsApp chat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save PDF' })).toBeNull();
+    expect(screen.queryByText(WHATSAPP_HINT)).toBeNull();
+    fireEvent.change(box, { target: { value: '0700000035' } });
+    expect(screen.getByRole('button', { name: 'Open WhatsApp chat' })).toBeTruthy();
+    const [first, second] = [...document.querySelectorAll('.cluster .btn')].filter((b) => /Save PDF|Open WhatsApp chat/.test(b.textContent ?? ''));
+    expect([first?.textContent, second?.textContent]).toEqual(['Save PDF', 'Open WhatsApp chat']);
+    expect(screen.getByText(WHATSAPP_HINT).getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByText(WHATSAPP_HINT).textContent).toBe('Tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.');
+    // Share receipt stays for a number saved in the phone, and the chat buttons never turn into the main action.
+    expect(screen.getByRole('button', { name: 'Share receipt' })).toBeTruthy();
+    expect(document.querySelectorAll('.rt-primary')).toHaveLength(1);
+    // No coloured stripe and no dash in the words the seller reads.
+    expect(WHATSAPP_HINT).not.toMatch(/[\u2013\u2014-]/);
+  });
+
+  it('Save PDF downloads the receipt PDF and never opens the share sheet or WhatsApp', async () => {
+    const share = sharing(true);
+    screenOf(seller, sale);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PDF' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(saleReceiptPdf).toHaveBeenCalledTimes(1);
+    expect(share).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole('status')).textContent).toBe(SAVED);
+  });
+
+  it('Save PDF fetches again on a retry after a failed fetch', async () => {
+    saleReceiptPdf.mockRejectedValueOnce(new Error('offline'));
+    screenOf(seller, sale);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PDF' }));
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Save PDF' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(saleReceiptPdf).toHaveBeenCalledTimes(2);
+    expect((await screen.findByRole('status')).textContent).toBe(SAVED);
+  });
+
+  it('Save PDF and Share receipt fetch the PDF once between them', async () => {
+    sharing(false);
+    screenOf(seller, sale);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share receipt' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+    expect(saleReceiptPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the server problem when the PDF cannot be saved', async () => {
+    saleReceiptPdf.mockRejectedValue(new Error('offline'));
+    screenOf(seller, sale);
+    fireEvent.click(await screen.findByRole('button', { name: 'Save PDF' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(click).not.toHaveBeenCalled();
   });
 
   it('makes no link by viewing the screen, even for a buyer with a saved number (review of #762)', async () => {
@@ -311,7 +371,7 @@ describe('WhatsApp customer', () => {
     expect(text).not.toContain('Customer:');
     expect(text).toContain(`See your receipt: ${LINK.url}`);
     // The second tap has the link already: wa.me is opened straight away, and no second link is made.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'WhatsApp customer' }).getAttribute('aria-busy')).not.toBe('true'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open WhatsApp chat' }).getAttribute('aria-busy')).not.toBe('true'));
     fireEvent.click(await whatsAppButton());
     expect(open).toHaveBeenCalledTimes(2);
     expect(String(open.mock.calls[1]?.[0])).toContain(encodeURIComponent(LINK.url));

@@ -9,7 +9,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 
 // Share a sale's receipt from the seller's own phone (issue #439, ADR-061). The receipt goes out from the phone in the
 // seller's hand, never from a server: Share receipt hands the PDF to the phone's share sheet (WhatsApp, Gmail, SMS and the
-// rest), and WhatsApp customer opens a chat with the buyer's number and the receipt's facts typed in. The caption and the
+// rest), and Open WhatsApp chat opens a chat with the buyer's number and the receipt's facts typed in. The caption and the
 // PDF read the same facts from the server (the balance after payments and returns, the credit notes, the net), and both are
 // fetched again when the sale changes. Nothing here writes to the server except the optional save of a typed number on the
 // buyer's record. The typed number is never logged.
@@ -17,12 +17,13 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 export const DOWNLOADED = 'This browser cannot share files, so the receipt PDF was downloaded. Send it from your downloads.';
 export const SHARE_AGAIN = 'The receipt is ready. Tap Share receipt again to send it.';
 export const SHARE_REFUSED = 'Your phone would not open its share options, so the receipt PDF was downloaded. Send it from your downloads.';
-export const WHATSAPP_HINT = 'WhatsApp opens with the receipt details and a link to the receipt PDF. The link works for 90 days.';
+export const WHATSAPP_HINT = 'Tap Save PDF, then Open WhatsApp chat, then attach the PDF with the paperclip.';
 /** How long the tap waits for the receipt link before the message goes without it. */
 export const LINK_WAIT_MS = 8000;
 export const NO_LINK ='The link to the receipt could not be made, so the message has the receipt details only.';
 export const WHATSAPP_FAILED = 'WhatsApp could not be opened with these details. Check the number and try again.';
 
+export const SAVED = 'Saved. Look in your Downloads or Files, then attach it with the paperclip.';
 export const NOT_DRAWN = 'The receipt could not be shown on the screen. Download the PDF to see it.';
 
 const CUSTOMER_MANAGE = 'retail.customer.manage';
@@ -181,6 +182,7 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
   // cannot be trusted to show a PDF inline. Open for the state of the sale it was opened at only, so a payment closes it.
   const [shownFor, setShownFor] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [saving, setSaving] = useState(false);
   // The printed receipt is its own request, made only once View receipt is tapped, so the facts above stay a cheap read.
   const printed = useQuery({
     queryKey: ['retail', 'sale-receipt-printed', key],
@@ -249,6 +251,22 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
       setError(e);
     } finally {
       setDownloading(false);
+    }
+  }
+
+  /** Save PDF: the same download, with a line saying where the file went, so the seller knows to look under the paperclip. */
+  async function savePdf() {
+    setNote(null);
+    setError(null);
+    // toast-exempt: saves nothing: a download saves nothing on the server; the line under the buttons says what happened
+    setSaving(true);
+    try {
+      download((await pdf()).pdf);
+      setNote(SAVED);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -359,11 +377,14 @@ export function ShareReceipt({ sale, madeHere = false }: { sale: Sale; madeHere?
               <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save this number for {f.buyer_name ?? 'the buyer'}
             </label>
           )}
-          <p className="cluster">
-            <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>WhatsApp customer</BusyButton>
-
-          </p>
-          <p className="field-hint">{WHATSAPP_HINT}</p>
+          {phone.trim() !== '' && (
+            <p className="cluster">
+              <BusyButton type="button" className="btn" busy={saving} onClick={() => void savePdf()}>Save PDF</BusyButton>
+              <BusyButton type="button" className="btn" busy={save.isPending || linking} onClick={whatsApp}>Open WhatsApp chat</BusyButton>
+            </p>
+          )}
+          {/* Always drawn, so a screen reader hears the hint when the two buttons appear. */}
+          <p className="field-hint" aria-live="polite" hidden={phone.trim() === ''}>{phone.trim() !== '' ? WHATSAPP_HINT : ''}</p>
           <Problem error={save.error} />
         </>
       )}

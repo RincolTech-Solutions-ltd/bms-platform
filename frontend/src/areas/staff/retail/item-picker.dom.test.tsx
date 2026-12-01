@@ -141,7 +141,8 @@ describe('the sale-complete screen', () => {
     await finish(sold());
     const share = await screen.findByRole('button', { name: 'Share receipt' });
     const next = screen.getByRole('button', { name: 'New sale' });
-    const whatsApp = screen.getByRole('button', { name: 'WhatsApp customer' });
+    fireEvent.change(screen.getByLabelText(/WhatsApp number/), { target: { value: '0700000035' } });
+    const whatsApp = screen.getByRole('button', { name: 'Open WhatsApp chat' });
     expect(share.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(whatsApp.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(share.compareDocumentPosition(screen.getByRole('button', { name: 'View receipt' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
