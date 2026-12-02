@@ -28,7 +28,7 @@ field opens a list that uses the whole screen.
    moved it on (a new line's quantity, a dialog). A key typed on that button (a keyboard or a wedge scanner) opens the screen with
    that key in the box, so the next item is typed straight away. A barcode is read by the Scan box, which is unchanged.
 5. **The keyboard.** Chrome Android 108 and later, and iOS Safari, resize only the visual viewport for the keyboard, so `100dvh`
-   does not shrink. The viewport meta carries `interactive-widget=resizes-content` for Chrome, and the screen sets its own height
+   does not shrink. The viewport meta stays as it was (the tab bar relies on no `interactive-widget`), and the screen sets its own height
    and offset from `window.visualViewport` (resize and scroll), so the list ends above the keyboard in both. While the screen is
    open the page behind does not scroll, and the phone's Back gesture closes the screen (a history step is pushed and taken off
    again), not the page.
