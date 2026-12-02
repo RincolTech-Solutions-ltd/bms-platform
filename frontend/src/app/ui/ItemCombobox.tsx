@@ -100,6 +100,27 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
       if ((window.history.state as { itemScreen?: string } | null)?.itemScreen === id) window.history.back();
     };
   }, [open, id]);
+  // The keyboard of a phone may cover the page without resizing it (Chrome on Android from 108, iOS Safari): the screen is
+  // sized to the visible part, the visual viewport, so the list ends above the keyboard. The page's own viewport meta is not
+  // changed, since the bottom tabs rely on it (tabs.dom.test.tsx). Set through the element's style property, as the Sheet does.
+  const screenEl = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = typeof window === 'undefined' ? undefined : window.visualViewport;
+    if (!open || !vv) return;
+    const fit = () => {
+      const el = screenEl.current;
+      if (!el) return;
+      el.style.height = `${vv.height}px`;
+      el.style.transform = `translateY(${vv.offsetTop}px)`;
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+    };
+  }, [open]);
   const close = () => {
     search.clear();
     setOpen(false);
@@ -112,7 +133,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
         Name or code
       </button>
       {open && createPortal(
-        <div className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
+        <div ref={screenEl} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
         </div>,

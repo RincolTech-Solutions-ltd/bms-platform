@@ -27,6 +27,11 @@ field opens a list that uses the whole screen.
    without adding. The search is emptied on close and the cursor goes back to the button that opened the picker.
 5. **Layout guard:** `layout/item-screen.layout.test.ts` opens it at 360 and 412px with a 400px visible height (keyboard open) and
    asserts five rows in view, the box at the top, 48px targets and no sideways scroll.
+6. **Keyboard, Back and scroll.** The screen is sized to the visual viewport (`visualViewport` height and offset), so the list ends
+   above the keyboard where the browser does not resize the page; the viewport meta is not changed, because the bottom tabs rely
+   on it. The phone's Back gesture closes the picker (one history step while open), and the page behind does not scroll. After a
+   pick the cursor returns to the opening button only if the add did not move it elsewhere. The sizes join keeps its inline
+   multi-select picker, since it ticks several items in a row.
 
 ## Consequences
 
