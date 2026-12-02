@@ -66,28 +66,29 @@ export function serverIso(date: string | null | undefined): string | undefined {
 }
 
 /** The items of a branch matching the words, as the server's search does: code, name or category, any case. */
-export function searchCatalogue(catalogue: Catalogue | null, branchId: string, term: string): Product[] {
+export function searchCatalogue(catalogue: Catalogue | null, branchId: string, term: string, limit = 50): Product[] {
   const rows = catalogue?.products[branchId] ?? [];
   const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return rows.slice(0, 50);
+  if (words.length === 0) return rows.slice(0, limit);
   return rows
     .filter((p) => {
       const text = `${p.code ?? ''} ${p.description ?? ''} ${p.category ?? ''}`.toLowerCase();
       return words.every((w) => text.includes(w));
     })
-    .slice(0, 50);
+    .slice(0, limit);
 }
 
 /**
  * The items saved on the phone for a form kept offline (issue #812): the branch's list when the phone has one, otherwise
  * every saved branch's items once each (Buy stock names no branch; a store sells nothing, so has no list of its own).
  */
-export function searchSaved(catalogue: Catalogue | null, branchId: string | undefined, term: string): Product[] {
+export function searchSaved(catalogue: Catalogue | null, branchId: string | undefined, term: string, limit = 50): Product[] {
   if (!catalogue) return [];
-  if (branchId && catalogue.products[branchId]) return searchCatalogue(catalogue, branchId, term);
+  if (branchId && catalogue.products[branchId]) return searchCatalogue(catalogue, branchId, term, limit);
   const once = new Map<string, Product>();
-  for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, p);
-  return searchCatalogue({ ...catalogue, products: { all: [...once.values()] } }, 'all', term);
+  // Another branch's stock figure is not this branch's, so the merged list carries none.
+  for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, { ...p, qty: undefined });
+  return searchCatalogue({ ...catalogue, products: { all: [...once.values()] } }, 'all', term, limit);
 }
 
 /** "Prices as of 22 Oct, 09:14", in the device's own words for the time. */

@@ -1,4 +1,7 @@
+import { useMemo } from 'react';
 import type { Product } from '../api/retail';
+import { useIsPhone } from '../components/side-menu';
+import { filterItems } from '../app/ui/itemFilter';
 import { ItemCombobox } from '../app/ui/ItemCombobox';
 import { Highlight } from '../app/ui/SearchBox';
 import { useLiveSearch } from '../app/ui/useLiveSearch';
@@ -36,11 +39,18 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
   const offline = useOffline();
   const search = useLiveSearch();
   const catalogue = offline?.catalogue ?? null;
-  const found = search.term === '' ? undefined : searchCatalogue(catalogue, branchId, search.term);
+  // Issue #999: on a phone the whole saved list shows before anything is typed and is filtered on each key.
+  const phone = useIsPhone();
+  const everything = useMemo(() => (phone ? [...(catalogue?.products[branchId] ?? [])].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')) : []), [phone, catalogue, branchId]);
+  const found = useMemo(
+    () => (phone ? filterItems(everything, search.text, (p) => [p.description ?? '', p.code ?? '', p.category ?? '']) : search.term === '' ? undefined : searchCatalogue(catalogue, branchId, search.term)),
+    [phone, everything, search.text, search.term, catalogue, branchId],
+  );
   return (
     <ItemCombobox
       id="sale-search"
       fullScreen
+      local={phone}
       label="Find an item by name, code or category"
       search={search}
       results={found}

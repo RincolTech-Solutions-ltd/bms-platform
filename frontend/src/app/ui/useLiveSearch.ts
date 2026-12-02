@@ -248,14 +248,23 @@ export function searchStatus(s: {
 export function highlightParts(text: string, term: string): { text: string; hit: boolean }[] {
   const words = foldText(normaliseSearch(term)).split(' ').filter(Boolean);
   if (words.length === 0 || text === '') return [{ text, hit: false }];
-  let folded = '';
+  const nfc = text.normalize('NFC');
+  const chars = Array.from(nfc);
+  let folded = foldText(nfc);
+  // The usual text folds letter for letter (no ligature, no surrogate pair), so a place in the folded text is the same place in the
+  // text. Only otherwise is each letter folded alone to find where its folded letters came from (a row of the item picker does this
+  // for every item in view on every key, so the usual way must be the cheap one).
   const origin: number[] = [];
-  Array.from(text.normalize('NFC')).forEach((c, i) => {
-    const f = foldText(c);
-    for (let k = 0; k < f.length; k++) origin.push(i);
-    folded += f;
-  });
-  const chars = Array.from(text.normalize('NFC'));
+  if (folded.length === chars.length && nfc.length === chars.length) {
+    for (let i = 0; i < chars.length; i++) origin.push(i);
+  } else {
+    folded = '';
+    chars.forEach((c, i) => {
+      const f = foldText(c);
+      for (let k = 0; k < f.length; k++) origin.push(i);
+      folded += f;
+    });
+  }
   const marked = new Array<boolean>(chars.length).fill(false);
   for (const word of words) {
     for (let at = folded.indexOf(word); at !== -1; at = folded.indexOf(word, at + 1)) {

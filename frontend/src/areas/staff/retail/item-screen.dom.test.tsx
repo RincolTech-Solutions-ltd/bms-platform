@@ -16,13 +16,14 @@ import { PICKER_LABEL } from '../../../test-utils/item-picker';
 vi.setConfig({ testTimeout: 20000 });
 
 const listProducts = vi.fn();
+const listAllProducts = vi.fn();
 const bulb: Product = { id: 'p1', code: 'TST-0001', description: 'Test Bulb 9W', unit: 'piece', sell_minor: 6000, active: true, qty: '12.000' };
 const lamp: Product = { id: 'p2', code: 'TST-0002', description: 'Test Lamp 15W', unit: 'piece', sell_minor: 39000, active: true, qty: '0.000' };
 const plug: Product = { id: 'p3', code: 'TST-0003', description: 'Test Plug', unit: 'piece', sell_minor: 2500, active: true, qty: '3.000', low_stock_level: '5.000' };
 
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
-  return { ...real, retail: { listProducts: (...a: unknown[]) => listProducts(...a) } };
+  return { ...real, retail: { listProducts: (...a: unknown[]) => listProducts(...a), listAllProducts: (...a: unknown[]) => listAllProducts(...a) } };
 });
 
 const { ProductPicker } = await import('./ui');
@@ -65,6 +66,7 @@ const typeIn = (text: string) => fireEvent.change(screenBox(), { target: { value
 const matches = () => screen.queryAllByRole('option').filter((o) => o.tagName !== 'OPTION');
 
 beforeEach(() => {
+  listAllProducts.mockImplementation(() => Promise.resolve([bulb, lamp, plug]));
   listProducts.mockImplementation(({ query }: { query: string }) =>
     Promise.resolve([bulb, lamp, plug].filter((p) => (p.description ?? '').toLowerCase().includes(query.toLowerCase()))));
 });
@@ -74,6 +76,7 @@ afterEach(async () => {
   // The history steps the closed pickers took off land a moment later; let them land before the next test.
   await new Promise((r) => setTimeout(r, 30));
   listProducts.mockReset();
+  listAllProducts.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -97,11 +100,14 @@ describe('the full screen item picker on a phone', () => {
     phone(true);
     open();
     fireEvent.click(trigger());
-    typeIn('test');
+    // Issue #999: the whole list is there before anything is typed.
     await waitFor(() => expect(matches()).toHaveLength(3));
+    typeIn('test');
+    expect(matches()).toHaveLength(3);
     expect(matches().map((o) => o.textContent)).toEqual(['Test Bulb 9W (TST-0001)UGX 6,00012 piece', 'Test Lamp 15W (TST-0002)UGX 39,0000 pieceOut', 'Test Plug (TST-0003)UGX 2,5003 pieceLow']);
     typeIn('lamp');
-    await waitFor(() => expect(matches()).toHaveLength(1));
+    // Instant: no waiting for a search to come back.
+    expect(matches()).toHaveLength(1);
     expect(matches()[0]?.textContent).toContain('Test Lamp 15W');
     // No Add word on the row: the whole row is the control.
     expect(within(matches()[0] as HTMLElement).queryByText('Add')).toBeNull();
@@ -133,10 +139,10 @@ describe('the full screen item picker on a phone', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onAdd).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(trigger());
-    // Opened again, it starts empty.
+    // Opened again, the box starts empty and the whole list shows.
     fireEvent.click(trigger());
     expect(screenBox().value).toBe('');
-    expect(matches()).toEqual([]);
+    await waitFor(() => expect(matches()).toHaveLength(3));
   });
 
   it('leaves the focus where the add put it, and does not steal it back', async () => {

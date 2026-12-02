@@ -1,0 +1,234 @@
+import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout } from './open';
+
+// The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
+// 400px of the screen visible) the 5,000 items are listed before anything is typed, at least 5 rows are in view, a tap still adds,
+// and every row and the Back button are 48px targets.
+//
+// What the timing tests assert, exactly (the numbers are the work the PAGE does for one key, on a 5,000 item list, both paths):
+//  - a key's work is the script, the style recalculation and the layout of the new rows, summed from Chromium's own counters
+//    (CDP Performance.getMetrics) from just before the key to two animation frames after it, so the rows that the key made are
+//    styled and laid out inside the number. Paint and compositing are NOT in it: headless CI paints in software, several times
+//    slower than a phone's GPU, so a paint time there says nothing about a phone.
+//  - the word is typed PASSES times from an empty box, and the MEDIAN pass (by its worst key) is the one gated: the worst key of
+//    that pass must be under UNSLOWED_MS with the CPU at full speed, and under SLOWED_MS with the CPU slowed 4 times
+//    (Emulation.setCPUThrottlingRate 4, a stand-in for a cheap Android phone, not a real one). One slow shared CI machine can spoil
+//    a pass with a pause of its own, so a single bad pass does not fail the run; a change that makes every key dearer, or two of three passes dearer, fails.
+//  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
+//    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
+//  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, under MOUNT_MS slowed 4 times.
+//  The frame time to the second animation frame, paint included, is printed with the numbers but not asserted.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+const HEIGHT = 400;
+/** The worst key's work (script, style, layout) with the CPU at full speed, and slowed 4 times: measured on this suite, with headroom. */
+const UNSLOWED_MS = 100;
+const SLOWED_MS = 100;
+/** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. */
+const MOUNT_MS = 1000;
+const SLOWDOWN = 4;
+const PASSES = 3;
+type Box = { x: number; y: number; width: number; height: number };
+const opener = (page: Page) => page.getByRole('button', { name: /by name, code or category/ });
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+/** Chromium's own counters of the page's main thread, in seconds. */
+async function counters(cdp: CDPSession): Promise<Record<string, number>> {
+  const { metrics } = (await cdp.send('Performance.getMetrics')) as { metrics: { name: string; value: number }[] };
+  return Object.fromEntries(metrics.map((m) => [m.name, m.value]));
+}
+
+/**
+ * Types `word` one key at a time, the box starting empty. For each key: the work the page did from just before it to two animation
+ * frames after it (script, style recalculation and layout, so the new rows are styled and laid out), and the frame time to the
+ * second animation frame, paint included, which is only reported.
+ */
+async function keyWork(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[] }> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
+  const work: number[] = [];
+  const frame: number[] = [];
+  try {
+    for (let n = 1; n <= word.length; n++) {
+      const before = await counters(cdp);
+      frame.push(
+        await page.evaluate((text) => new Promise<number>((done) => {
+          const input = document.querySelector('.ip-box input') as HTMLInputElement;
+          const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set as (v: string) => void;
+          const start = performance.now();
+          set.call(input, text);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now() - start)));
+        }), word.slice(0, n)),
+      );
+      const after = await counters(cdp);
+      work.push((['ScriptDuration', 'RecalcStyleDuration', 'LayoutDuration'] as const).reduce((sum, k) => sum + ((after[k] ?? 0) - (before[k] ?? 0)), 0) * 1000);
+    }
+  } finally {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  }
+  return { work, frame };
+}
+
+/** `keyWork` of the whole word PASSES times from an empty box: the median pass by its worst key, and the worst key of every pass. */
+async function medianPass(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[]; worsts: number[] }> {
+  const passes: { work: number[]; frame: number[] }[] = [];
+  for (let i = 0; i < PASSES; i++) {
+    await page.getByRole('combobox').fill('');
+    await frames(page);
+    passes.push(await keyWork(page, word, slowdown));
+  }
+  const worst = (t: { work: number[] }) => Math.max(...t.work);
+  const median = [...passes].sort((a, b) => worst(a) - worst(b))[Math.floor(passes.length / 2)] as { work: number[]; frame: number[] };
+  return { ...median, worsts: passes.map(worst) };
+}
+
+const report = (what: string, t: { work: number[]; frame: number[]; worsts: number[] }, slowdown: number) =>
+  console.log(`${what}, CPU ${slowdown}x: worst key of each of ${PASSES} passes ${t.worsts.map((x) => x.toFixed(1)).join(' ')}ms; median pass: worst key work ${Math.max(...t.work).toFixed(1)}ms (script+style+layout), worst frame to 2nd rAF ${Math.max(...t.frame).toFixed(1)}ms (paint in, not gated); work per key ${t.work.map((x) => x.toFixed(0)).join(' ')}`);
+
+async function opened(width: number, keyboardOverTallViewport = false, copy = false, slowBeforeLoad = 1, offline = false): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width, height: keyboardOverTallViewport ? 800 : HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  if (keyboardOverTallViewport) {
+    // Chrome Android: the keyboard shrinks only the visual viewport; a stand-in of 400 high on an 800 high layout viewport.
+    await page.addInitScript((h) => {
+      const target = new EventTarget();
+      const vv = Object.assign(target, { height: h, offsetTop: 0, offsetLeft: 0, width: window.innerWidth, scale: 1, pageTop: 0, pageLeft: 0 });
+      Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    }, HEIGHT);
+  }
+  if (slowBeforeLoad !== 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slowBeforeLoad });
+  await openLayout(page, copy ? `layout/item-screen.html?copy=1${offline ? '&offline=1' : ''}` : 'layout/item-screen.html', opener(page));
+  await opener(page).click();
+  await page.getByRole('option').first().waitFor();
+  await frames(page);
+  return page;
+}
+
+describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboard open', (width) => {
+  it('lists the items before anything is typed: at least 5 whole rows, each a 48px target, in a list of 5,000', async () => {
+    const page = await opened(width);
+    expect(await page.getByRole('combobox').inputValue()).toBe('');
+    const list = (await page.locator('.ip-box .cb-pop').boundingBox()) as Box;
+    const rows = await page.getByRole('option').all();
+    expect(await rows[0]?.getAttribute('aria-setsize')).toBe('5000');
+    let whole = 0;
+    for (const row of rows) {
+      const b = (await row.boundingBox()) as Box;
+      expect(b.height).toBeGreaterThanOrEqual(48);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(width);
+      if (b.y >= list.y - 0.5 && b.y + b.height <= list.y + list.height + 0.5) whole++;
+    }
+    expect(whole).toBeGreaterThanOrEqual(5);
+    // Only the rows near the view are drawn, so 5,000 items are a short page for a cheap phone.
+    expect(rows.length).toBeLessThan(40);
+    const back = (await page.getByRole('button', { name: 'Back' }).boundingBox()) as Box;
+    expect(back.height).toBeGreaterThanOrEqual(48);
+    expect(back.width).toBeGreaterThanOrEqual(48);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+
+  it('shows the rows of the whole list after scrolling a long way, and the box stays at the top', async () => {
+    const page = await opened(width);
+    await page.locator('.ip-box .cb-pop').evaluate((el) => { el.scrollTop = 56 * 3000; });
+    await frames(page);
+    const first = await page.getByRole('option').first().getAttribute('aria-posinset');
+    expect(Number(first)).toBeGreaterThan(2900);
+    expect(await page.getByRole('option').count()).toBeLessThan(40);
+    expect(((await page.locator('.ip-box .sb-field').boundingBox()) as Box).y).toBeLessThanOrEqual(0.5);
+    await page.close();
+  });
+
+  it('filters on each key in under 100ms of script, style and layout with 5,000 items, and under the same with the CPU slowed 4 times, in any word order, and Add still works', async () => {
+    const page = await opened(width);
+    const full = await medianPass(page, 'bulb filler 4999', 1);
+    report(`query cache ${width}px`, full, 1);
+    expect(Math.max(...full.work), full.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(UNSLOWED_MS);
+    const slow = await medianPass(page, 'bulb filler 4999', SLOWDOWN);
+    report(`query cache ${width}px`, slow, SLOWDOWN);
+    expect(Math.max(...slow.work), slow.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(SLOWED_MS);
+    expect(await page.getByRole('option').count()).toBe(1);
+    expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('1');
+    expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
+    // A tap adds it, closes the screen.
+    await page.getByRole('option').first().click();
+    await page.locator('.ip-screen').waitFor({ state: 'detached' });
+    expect(await page.evaluate(() => (window as unknown as { added: string[] }).added)).toEqual(['FLR-4999']);
+    await page.close();
+  });
+
+  it('on the sale screen\'s offline copy of 5,000 items: mounts in time, lists them, and filters on each key under the same two gates', async () => {
+    const slowPage = await opened(width, false, true, SLOWDOWN);
+    const mountSlow = await slowPage.evaluate(() => (window as unknown as { mountMs: number }).mountMs);
+    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x: ${mountSlow.toFixed(0)}ms`);
+    expect(mountSlow).toBeLessThan(MOUNT_MS);
+    await slowPage.close();
+    const page = await opened(width, false, true);
+    console.log(`offline copy ${width}px: mount of the page, full speed: ${(await page.evaluate(() => (window as unknown as { mountMs: number }).mountMs)).toFixed(0)}ms`);
+    expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
+    const full = await medianPass(page, 'bulb filler 4999', 1);
+    report(`offline copy ${width}px`, full, 1);
+    expect(Math.max(...full.work), full.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(UNSLOWED_MS);
+    const slow = await medianPass(page, 'bulb filler 4999', SLOWDOWN);
+    report(`offline copy ${width}px`, slow, SLOWDOWN);
+    expect(Math.max(...slow.work), slow.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(SLOWED_MS);
+    expect(await page.getByRole('option').count()).toBe(1);
+    expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
+    await page.close();
+  });
+
+  it('offline, on the sale screen\'s copy of 5,000 items: opens from the copy, lists them, filters, and a tap adds', async () => {
+    const page = await opened(width, false, true, 1, true);
+    expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
+    await page.getByRole('combobox').fill('bulb filler 4999');
+    await page.waitForFunction(() => document.querySelectorAll('[role=option]').length === 1);
+    expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
+    await page.getByRole('option').first().click();
+    await page.locator('.ip-screen').waitFor({ state: 'detached' });
+    expect(await page.evaluate(() => (window as unknown as { added: string[] }).added)).toEqual(['FLR-4999']);
+    await page.close();
+  });
+
+  it('keeps the page whole when typing a word that matches nothing, and brings the list back when the box is cleared', async () => {
+    const page = await opened(width);
+    // A miss in the held list is confirmed with the server; this one has no such item either.
+    await page.route('**/api/v1/retail/products**', (route) => route.fulfill({ json: { items: [] } }));
+    await page.getByRole('combobox').fill('zzzz');
+    await page.locator('.ip-box .cb-empty', { hasText: 'No item matches "zzzz"' }).waitFor();
+    expect(await page.getByRole('option').count()).toBe(0);
+    await page.getByRole('combobox').fill('');
+    await frames(page);
+    expect(await page.getByRole('option').count()).toBeGreaterThanOrEqual(5);
+    await page.close();
+  });
+});
+
+describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboard over a tall layout viewport', (width) => {
+  it('shows at least 5 whole rows above the keyboard before anything is typed', async () => {
+    const page = await opened(width, true);
+    const screen = (await page.locator('.ip-screen').boundingBox()) as Box;
+    expect(screen.height).toBe(HEIGHT);
+    const list = (await page.locator('.ip-box .cb-pop').boundingBox()) as Box;
+    expect(list.y + list.height).toBeLessThanOrEqual(HEIGHT + 0.5);
+    let whole = 0;
+    for (const row of await page.getByRole('option').all()) {
+      const b = (await row.boundingBox()) as Box;
+      if (b.y >= list.y - 0.5 && b.y + b.height <= list.y + list.height + 0.5) whole++;
+    }
+    expect(whole).toBeGreaterThanOrEqual(5);
+    await page.close();
+  });
+});

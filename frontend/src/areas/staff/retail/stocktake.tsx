@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useIsPhone } from '../../../components/side-menu';
+import { filterItems } from '../../../app/ui/itemFilter';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -204,6 +206,13 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     if (focusOn) (document.getElementById(`count-${focusOn.id}-packs`) ?? document.getElementById(`count-${focusOn.id}`))?.focus();
   }, [focusOn]);
   const stock = useQuery({ queryKey: ['retail', 'stock', branchId, '', false], queryFn: () => countableStock(branchId) });
+  // The whole sheet is loaded, so the matches are found in the browser, on the settled term, ignoring case and accents.
+  // Issue #999: on a phone the picker shows the whole sheet before anything is typed and filters it on each key.
+  const phone = useIsPhone();
+  const found = useMemo(
+    () => (!stock.data ? undefined : phone ? filterItems(stock.data, search.text, (r) => [r.description ?? '', r.code ?? '', r.category ?? '']) : search.term === '' ? undefined : stock.data.filter((r) => matchesSearch(`${r.description ?? ''} ${r.code ?? ''} ${r.category ?? ''}`, search.term))),
+    [stock.data, phone, search.text, search.term],
+  );
   // Issue #700: Count it now brings the item just added; once the sheet is read it heads the list, its box focused to type.
   const brought = useRef(false);
   useEffect(() => {
@@ -455,8 +464,6 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       </div>
     );
   }
-  // The whole sheet is loaded, so the matches are found in the browser, on the settled term, ignoring case and accents.
-  const found = search.term === '' || !stock.data ? undefined : stock.data.filter((r) => matchesSearch(`${r.description ?? ''} ${r.code ?? ''} ${r.category ?? ''}`, search.term));
   const byId = new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r]));
   const rows = listed.flatMap((id) => byId.get(id) ?? []);
   // Owner decision on #535: the whole sheet stays below the search, as "Not counted yet", so a full count walks the shelf list.
@@ -560,6 +567,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         <ItemCombobox
           id="count-search"
           fullScreen
+          local={phone}
           label="Find an item by name, code or category"
           search={search}
           results={found}

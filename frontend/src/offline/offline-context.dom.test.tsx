@@ -6,6 +6,7 @@ import type { Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { setAccessToken } from '../auth/session';
 import { ENTRY_PERMISSIONS, forgetReads, othersOnPhone, summaries, useOfflineSupport, type OfflineServices } from './offline-context';
+import { sellingBranchesOf } from './catalogue';
 import { accessOf } from './read-cache';
 import { provisionalNumber, type OutboxItem } from './outbox';
 import { memoryStore, scopeOf, type OfflineStore } from './store';
@@ -331,5 +332,36 @@ describe('a shared phone', () => {
     const all = [item('a', 'me'), item('b', 'them'), item('c', 'them', { state: 'discarded' }), item('d', 'them', { scope: 'x.example|them' })];
     expect(othersOnPhone(all, HOST, mine).map((i) => i.id)).toEqual(['b']);
     expect(summaries([item('b', 'them')])[0]?.made_by).toBe('them');
+  });
+
+  // JUSTIFICATION-A3: new cases for the item picker of issue #999, which asks for the copy again on each opening past 2 minutes.
+  it('reads the catalogue once for refreshes asked while one is on its way, and never invalidates a query (issue #999)', async () => {
+    const store = memoryStore();
+    const seller: Me = { ...mockMe('sales'), user_id: 'u1' };
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => { release = done; });
+    const products = vi.fn(async () => { await gate; return { items: [] }; });
+    const base = services(store, async () => {})();
+    const svc: OfflineServices = { ...base, source: { products, customers: async () => [] } };
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useOfflineSupport(seller, false, () => svc, client));
+    await waitFor(() => expect(result.current).not.toBeNull());
+    const branches = sellingBranchesOf(seller).length;
+    expect(branches).toBeGreaterThan(0);
+    const first = result.current!.refresh();
+    const second = result.current!.refresh();
+    const third = result.current!.refresh();
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    release();
+    await act(async () => { await Promise.all([first, second, third]); });
+    expect(products).toHaveBeenCalledTimes(branches);
+    expect(invalidate).not.toHaveBeenCalled();
+    // Once it is done, the next one reads again.
+    const before = products.mock.calls.length;
+    await act(async () => { await result.current!.refresh(); });
+    expect(products.mock.calls.length).toBeGreaterThan(before);
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

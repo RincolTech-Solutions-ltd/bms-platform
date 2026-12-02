@@ -244,17 +244,28 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     [svc, scope],
   );
 
+  // Issue #999: the item picker asks for a refresh each time it opens past 2 minutes, so a copy being read is not read again
+  // while that read is on its way: a second call gets the same answer. A refresh never invalidates a query, so no read of the
+  // items it serves can call it again.
+  const reading = useRef<Promise<void> | null>(null);
   const refresh = useMemo(
-    () => async () => {
+    () => () => {
       const current = profile.current;
-      if (!svc || !scope || !current || !svc.connectivity.online()) return;
-      try {
-        setCatalogue(await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()));
-        await svc.store.setLastPerson(svc.host, current.user_id ?? null);
-      } catch {
-        // The last full copy stays; the next refresh tries again.
-      }
-      await lookAtOthers(true);
+      if (!svc || !scope || !current || !svc.connectivity.online()) return Promise.resolve();
+      if (reading.current) return reading.current;
+      const run = (async () => {
+        try {
+          setCatalogue(await refreshCatalogue(svc.source, current, scope, svc.store, svc.now()));
+          await svc.store.setLastPerson(svc.host, current.user_id ?? null);
+        } catch {
+          // The last full copy stays; the next refresh tries again.
+        }
+        await lookAtOthers(true);
+      })().finally(() => {
+        reading.current = null;
+      });
+      reading.current = run;
+      return run;
     },
     [svc, scope, lookAtOthers],
   );

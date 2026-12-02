@@ -30,6 +30,12 @@ vi.mock('../../../api/retail', async (original) => {
       listUnits: () => Promise.resolve([{ id: 'u1', name: 'piece', active: true, product_count: 0, version: 1 }]),
       createFamily: (...a: unknown[]) => createFamily(...a),
       joinFamily: (...a: unknown[]) => joinFamily(...a),
+      listAllProducts: () => Promise.resolve([
+        { id: 'p1', code: 'CAB-15', description: 'Test Cable thin', unit: 'piece', unit_id: 'u1', sell_minor: 2000 },
+        { id: 'p2', code: 'TWC-15', description: 'Test twin cable 1.5mm', unit: 'piece', unit_id: 'u1', sell_minor: 2500 },
+        { id: 'p3', code: 'TWC-25', description: 'Test twin cable 2.5mm', unit: 'piece', unit_id: 'u1', sell_minor: 3500 },
+        { id: 's1', code: 'ROMP-S', description: 'Test Romper (S)', unit: 'piece', unit_id: 'u1', sell_minor: 9000, variant: { family_id: 'f9', family_name: 'Test Romper', size: 'S', position: 0 } },
+      ]),
       listProducts: () => Promise.resolve([
         { id: 'p1', code: 'CAB-15', description: 'Test Cable thin', unit: 'piece', unit_id: 'u1', sell_minor: 2000 },
         { id: 'p2', code: 'TWC-15', description: 'Test twin cable 1.5mm', unit: 'piece', unit_id: 'u1', sell_minor: 2500 },

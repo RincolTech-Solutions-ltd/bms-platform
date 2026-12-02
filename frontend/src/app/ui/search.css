@@ -477,3 +477,12 @@
   max-height: none;
   box-shadow: none;
 }
+
+/* Issue #999: the windowed list of the full screen picker. Every row is the same height (ROW_PX in ItemCombobox.tsx) so the rows
+   that are not drawn can be stood for by padding; a row is one name line and one line of figures, cut rather than wrapped. */
+.ip-local .cb-option {
+  box-sizing: border-box;
+  height: 56px;
+  min-height: 56px;
+  overflow: hidden;
+}
