@@ -365,7 +365,6 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
       onPick={(p) => onAdd(p, products.dataUpdatedAt || undefined)}
       fullScreen
-      hint="Type a name or code"
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.
         if (compact) return <PickerRow product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} />;

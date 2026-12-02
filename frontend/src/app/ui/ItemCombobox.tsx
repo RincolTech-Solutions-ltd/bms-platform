@@ -77,11 +77,29 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
-  // Focus goes back to the button that opened the picker, to the form the item was added to.
+  // Focus goes back to the button that opened the picker, unless the add moved it on (a new line's quantity, a dialog).
   useEffect(() => {
-    if (wasOpen.current && !open) opener.current?.focus();
+    if (wasOpen.current && !open) {
+      const now = document.activeElement;
+      if (!now || now === document.body) opener.current?.focus();
+    }
     wasOpen.current = open;
   }, [open]);
+  // While the screen is open the page behind does not scroll, and the phone's Back gesture closes the screen, not the page.
+  useEffect(() => {
+    if (!open) return;
+    const was = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.history.pushState({ itemScreen: id }, '');
+    const onPop = () => setOpen(false);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      document.body.style.overflow = was;
+      window.removeEventListener('popstate', onPop);
+      // Closed by Back, a pick or Escape: take our own history step off again.
+      if ((window.history.state as { itemScreen?: string } | null)?.itemScreen === id) window.history.back();
+    };
+  }, [open, id]);
   const close = () => {
     search.clear();
     setOpen(false);
@@ -89,15 +107,14 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   return (
     <div className="sb cb">
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => setOpen(true)}>
         <span aria-hidden="true">{icons.search}</span>
-        Find an item
+        Name or code
       </button>
-      {props.hint && <p className="hint">{props.hint}</p>}
       {open && createPortal(
         <div className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
-          <Box {...props} id={`${id}-screen`} screen onPick={(item) => { onPick(item); close(); }} onBack={close} />
+          <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
         </div>,
         document.body,
       )}
@@ -224,7 +241,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
           </div>
         )}
       </div>
-      {!expanded && !typed && hint && <p className={screen ? 'hint ip-hint' : 'hint'}>{hint ?? ''}</p>}
+      {!expanded && !typed && hint && <p className={screen ? 'hint ip-hint' : 'hint'}>{hint}</p>}
       <p id={`${id}-status`} className="sb-status" role="status" aria-live="polite">
         {status}
       </p>

@@ -21,7 +21,7 @@ const WIDTH = 412;
 
 async function open(font: number, theme: string): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-  return openLayout(page, `layout/stock-warning.html?font=${font}&theme=${theme}`, page.getByRole('button', { name: /Find an item/ }));
+  return openLayout(page, `layout/stock-warning.html?font=${font}&theme=${theme}`, page.getByRole('button', { name: /by name, code or category/ }));
 }
 
 /** Every warning badge: its words, whether it has an icon, its box, and its edges and background. */
@@ -54,7 +54,7 @@ describe.each([
   it('shows the words with an icon on a tinted badge in the picker and on the line, inside the screen', async () => {
     const page = await open(font, theme);
     // On a phone the picker is the full screen one (issue #996): its rows carry the short badges Out and Low.
-    await page.getByRole('button', { name: /Find an item/ }).click();
+    await page.getByRole('button', { name: /by name, code or category/ }).click();
     await page.getByRole('combobox').fill('test');
     await page.getByRole('option', { name: /^Test Bulb Plenty/ }).waitFor();
     for (const where of ['[role="listbox"]', '.line-card']) {

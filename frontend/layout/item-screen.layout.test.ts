@@ -22,8 +22,8 @@ type Box = { x: number; y: number; width: number; height: number };
 
 async function open(width: number): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
-  await openLayout(page, 'layout/item-screen.html', page.getByRole('button', { name: /Find an item/ }));
-  await page.getByRole('button', { name: /Find an item/ }).click();
+  await openLayout(page, 'layout/item-screen.html', page.getByRole('button', { name: /by name, code or category/ }));
+  await page.getByRole('button', { name: /by name, code or category/ }).click();
   await page.getByRole('combobox').fill('test');
   await page.getByRole('option').first().waitFor();
   return page;

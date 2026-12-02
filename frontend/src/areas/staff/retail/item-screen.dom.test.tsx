@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../../../api/retail';
@@ -58,7 +58,7 @@ function open(onAdd: (p: Product) => void = () => undefined) {
   );
 }
 
-const trigger = () => screen.getByRole('button', { name: new RegExp(`Find an item`) });
+const trigger = () => screen.getByRole('button', { name: /by name, code or category/ });
 const screenBox = () => screen.getByRole('combobox', { name: PICKER_LABEL }) as HTMLInputElement;
 const typeIn = (text: string) => fireEvent.change(screenBox(), { target: { value: text } });
 const matches = () => screen.queryAllByRole('option').filter((o) => o.tagName !== 'OPTION');
@@ -134,6 +134,38 @@ describe('the full screen item picker on a phone', () => {
     fireEvent.click(trigger());
     expect(screenBox().value).toBe('');
     expect(matches()).toEqual([]);
+  });
+
+  it('leaves the focus where the add put it, and does not steal it back', async () => {
+    phone(true);
+    function Moves() {
+      return (
+        <div>
+          <input aria-label="Quantity of the new line" id="qty" />
+          <ProductPicker id="t-search" branchId={branch} onAdd={() => setTimeout(() => document.getElementById('qty')?.focus(), 0)} />
+        </div>
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}><Moves /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(trigger());
+    typeIn('bulb');
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+    await waitFor(() => expect(document.activeElement?.id).toBe('qty'));
+  });
+
+  it('closes on the phone Back gesture, which stays on the page, and locks the page scroll while open', () => {
+    phone(true);
+    open();
+    fireEvent.click(trigger());
+    expect(document.body.style.overflow).toBe('hidden');
+    expect((window.history.state as { itemScreen?: string } | null)?.itemScreen).toBe('t-search');
+    act(() => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
   });
 
   it('closes on Escape without adding', () => {
