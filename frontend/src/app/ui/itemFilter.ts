@@ -5,13 +5,15 @@ import { normaliseSearch } from './useLiveSearch';
 // order, on the name and the code, ignoring case and accents. The folded text of an item is made once and kept with the item
 // object, so a key costs one pass of `includes` over the list (5,000 items take a few milliseconds).
 
-const folded = new WeakMap<object, string>();
+interface Folded { all: string; name: string; code: string }
+const folded = new WeakMap<object, Folded>();
 
 /** The text of an item that the words are matched in, folded once. */
-function haystack<T extends object>(item: T, texts: (item: T) => string[]): string {
+function haystack<T extends object>(item: T, texts: (item: T) => string[]): Folded {
   let h = folded.get(item);
   if (h === undefined) {
-    h = foldText(texts(item).join(' '));
+    const [name = '', code = ''] = texts(item).map(foldText);
+    h = { all: texts(item).map(foldText).join(' '), name, code };
     folded.set(item, h);
   }
   return h;
@@ -31,10 +33,9 @@ export function filterItems<T extends object>(items: readonly T[], text: string,
   for (const item of items) {
     const h = haystack(item, texts);
     let all = true;
-    for (const w of words) if (!h.includes(w)) { all = false; break; }
+    for (const w of words) if (!h.all.includes(w)) { all = false; break; }
     if (!all) continue;
-    const [name = '', code = ''] = texts(item).map(foldText);
-    (name.startsWith(words[0] as string) || code === typed ? first : rest).push(item);
+    (h.name.startsWith(words[0] as string) || h.code === typed ? first : rest).push(item);
   }
   return first.length === 0 ? rest : [...first, ...rest];
 }
