@@ -406,8 +406,12 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     queryKey: ['retail', 'products', branchId, 'confirm', search.term],
     queryFn: ({ signal }) => retail.listProducts({ query: search.term, branchId, signal }),
     enabled: missed && online && search.term !== '' && !search.pending,
+    // Never an old answer: a term asked before is asked again, and until that answer lands nothing is claimed (another phone may
+    // have added the item since).
+    gcTime: 0,
+    staleTime: 0,
   });
-  const confirmed = missed && online && !search.pending && confirm.data !== undefined && search.term !== '' ? confirm.data : undefined;
+  const confirmed = missed && online && !search.pending && !confirm.isFetching && confirm.data !== undefined && search.term !== '' ? confirm.data : undefined;
   const nothing = notFound && (local ? missed && (!online || (confirmed !== undefined && confirmed.length === 0)) : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
   const [held, setHeld] = useState(false);
   const saved = offline && !online && search.term !== '' && !local ? searchSaved(offline.catalogue, branchId, search.term) : undefined;
@@ -437,7 +441,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       // Waiting only for a term with no answer yet: a background refresh of a cached answer keeps its options in view.
       fetching={local ? false : saved ? false : products.isPending}
       // Offline, an empty search says why (review of #839): the items are only on the phones of people who sell.
-      emptyText={saved ? (term) => (offline?.catalogue ? `No item saved on this phone matches "${term}".` : 'Items are not saved on this phone. Search for items when you are back online.') : undefined}
+      emptyText={missed && online && confirm.isError ? () => 'Could not check the server for this item. Try again when the connection is better.' : saved ? (term) => (offline?.catalogue ? `No item saved on this phone matches "${term}".` : 'Items are not saved on this phone. Search for items when you are back online.') : undefined}
       error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).

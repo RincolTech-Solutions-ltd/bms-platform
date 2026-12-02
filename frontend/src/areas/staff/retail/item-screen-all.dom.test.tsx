@@ -190,6 +190,34 @@ describe('the phone item picker on the offline copy (issue #999, ADR-067)', () =
     await waitFor(() => expect(screen.getByTestId('create-offer')).toBeTruthy());
   });
 
+  it('never offers to create from an old answer: a term asked before is asked again, and the offer waits for the new answer', async () => {
+    listProducts.mockImplementation(() => Promise.resolve([]));
+    open(undefined, copyOf(many(6), 60_000), true);
+    fireEvent.click(trigger());
+    typeIn('bulb 12w');
+    await waitFor(() => expect(screen.getByTestId('create-offer')).toBeTruthy());
+    typeIn('');
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+    // Another phone added the item meanwhile; the second answer is slow.
+    let answer: (items: Product[]) => void = () => undefined;
+    listProducts.mockImplementation(() => new Promise<Product[]>((done) => { answer = done; }));
+    typeIn('bulb 12w');
+    await waitFor(() => expect(listProducts).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+    answer([{ ...item(77), description: 'Test Bulb 12W', code: 'TST-0077' }]);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+  });
+
+  it('says it could not check the server when the check fails, and makes no offer', async () => {
+    listProducts.mockImplementation(() => Promise.reject(new Error('weak link')));
+    open(undefined, copyOf(many(6), 60_000), true);
+    fireEvent.click(trigger());
+    typeIn('bulb 12w');
+    await waitFor(() => expect(screen.getAllByText(/Could not check the server/).length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+  });
+
   it('offline, offers to create from the copy at once and asks nothing', async () => {
     open(undefined, copyOf(many(6), 60_000, false), true);
     fireEvent.click(trigger());
