@@ -24,14 +24,23 @@ field opens a list that uses the whole screen.
    Out or Low, as words with a tint, never colour alone. No photo, no Add word: the whole row is the 48px target.
 4. **Picking closes the screen and adds the item once**, through the same `onAdd` as before, so quantities, stock checks, the
    barcode scan and the busy flows are the screens' own and unchanged. Back and Escape close
-   without adding. The search is emptied on close and the cursor goes back to the button that opened the picker.
-5. **Layout guard:** `layout/item-screen.layout.test.ts` opens it at 360 and 412px with a 400px visible height (keyboard open) and
-   asserts five rows in view, the box at the top, 48px targets and no sideways scroll.
-6. **Keyboard, Back and scroll.** The screen is sized to the visual viewport (`visualViewport` height and offset), so the list ends
-   above the keyboard where the browser does not resize the page; the viewport meta is not changed, because the bottom tabs rely
-   on it. The phone's Back gesture closes the picker (one history step while open), and the page behind does not scroll. After a
-   pick the cursor returns to the opening button only if the add did not move it elsewhere. The sizes join keeps its inline
-   multi-select picker, since it ticks several items in a row.
+   without adding. The search is emptied on close and the cursor goes back to the button that opened the picker, unless the add
+   moved it on (a new line's quantity, a dialog). A key typed on that button (a keyboard or a wedge scanner) opens the screen with
+   that key in the box, so the next item is typed straight away. A barcode is read by the Scan box, which is unchanged.
+5. **The keyboard.** Chrome Android 108 and later, and iOS Safari, resize only the visual viewport for the keyboard, so `100dvh`
+   does not shrink. The viewport meta carries `interactive-widget=resizes-content` for Chrome, and the screen sets its own height
+   and offset from `window.visualViewport` (resize and scroll), so the list ends above the keyboard in both. While the screen is
+   open the page behind does not scroll, and the phone's Back gesture closes the screen (a history step is pushed and taken off
+   again), not the page.
+6. **Inside a Sheet.** The screen is drawn in the nearest `[role=dialog]` the button stands in, else in the page, so a Radix modal
+   does not treat a tap or focus on it as outside. The Sheet leaves an Escape typed in the screen to the screen, which closes
+   only the picker. No item picker sits in a Sheet today; the rule keeps one from breaking when it does.
+7. **The sizes join keeps its box in the page.** Joining sizes ticks several items, so its tick picker is not full screen; the
+   picker that names the item to add sizes to is.
+8. **Layout guard:** `layout/item-screen.layout.test.ts` opens it at 360 and 412px with a 400px visible height (page resized by the
+   keyboard) and, over an 800px tall layout viewport, with a 400px visual viewport (the keyboard model of Chrome Android and iOS),
+   and asserts five whole rows above the keyboard, the box at the top, 48px targets and no sideways scroll. Screenshots at 412 by 900
+   and 360 by 800 with an emulated keyboard are in `docs/ui/item-screen-996/` (`keyboard-*.png`); a real device was not available.
 
 ## Consequences
 

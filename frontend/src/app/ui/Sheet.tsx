@@ -82,6 +82,9 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
             ref={panel}
             className={tall ? 'sheet-panel sheet-tall' : 'sheet-panel'}
             aria-describedby={undefined}
+            // An Escape typed in a full screen item picker drawn inside this sheet closes the picker only (issue #996); Radix hears
+            // it at the document first, so the sheet is told to leave it.
+            onEscapeKeyDown={(e) => { if ((e.target as Element | null)?.closest?.('.ip-screen')) e.preventDefault(); }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               opener.current?.focus?.();

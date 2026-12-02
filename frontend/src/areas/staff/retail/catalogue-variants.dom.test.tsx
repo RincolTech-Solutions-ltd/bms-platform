@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -238,5 +238,37 @@ describe('the suggested name and sizes', () => {
     expect(joinSuggestion(['Soap', 'Soap bar'])).toEqual({ name: '', sizes: ['Soap', 'Soap bar'] });
     expect(joinSuggestion(['Twin cable 1.5mm'])).toEqual({ name: '', sizes: [''] });
     expect(joinSuggestion(['Romper (L)'], 'Romper')).toEqual({ name: 'Romper', sizes: ['L'] });
+  });
+});
+
+// Issue #996, review of #997: on a phone, joining sizes. Ticking several items keeps the picker in the page (a tick does not close
+// a full screen), and the picker that names the item to add to opens full screen and still chooses it.
+describe('putting items together as sizes on a phone', () => {
+  const asPhone = () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+  };
+
+  it('ticks several items one after another from the box in the page', async () => {
+    asPhone();
+    screenOf(<JoinPage />);
+    await screen.findByRole('heading', { name: '1. Pick the items' });
+    expect(screen.queryByRole('button', { name: /by name, code or category/ })).toBeNull();
+    await pickItem('Test twin cable 1.5mm', { typed: 'twin' });
+    await pickItem('Test twin cable 2.5mm', { typed: 'twin' });
+    expect(screen.getByRole('list', { name: 'Ticked items' }).querySelectorAll('li')).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens the full screen to find the item that already has sizes, and a pick names it', async () => {
+    asPhone();
+    screenOf(<JoinPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add more sizes to an item that already has sizes' }));
+    fireEvent.click(screen.getByRole('button', { name: /by name, code or category/ }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'romper' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Romper/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText(/They become sizes of/)).toBeTruthy();
   });
 });

@@ -2152,5 +2152,5 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   Record damaged or used items, Move stock, Count stock, orders, quotations and the other places an item is picked) opens a full
   screen: Back and the search box at the very top, the matches loading as you type in short rows (name and code, price, stock,
   Out or Low), the list over the header, title and form until an item is picked or Back is pressed. A pick adds the item with the
-  screen's own Add behaviour and closes the screen; Back adds nothing. On a laptop the box and its list stay in the page. Tests:
+  screen's own Add behaviour and closes the screen; Back, Escape and the phone's Back gesture add nothing. The screen is as tall as the visual viewport, so the list ends above the keyboard. A key typed on the button after a pick opens the screen with that key. The sizes join's tick box stays in the page. On a laptop the box and its list stay in the page. Tests:
   `item-screen.dom.test.tsx`, `layout/item-screen.layout.test.ts`.

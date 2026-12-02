@@ -77,6 +77,14 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  // Where the screen is drawn: inside the Radix sheet or dialog the button stands in, else the page. A Radix modal turns off taps
+  // and focus outside its own content and treats a tap there as outside, so a screen in the body would not take a tap (review of #997).
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const openScreen = (seed = '') => {
+    setHost((opener.current?.closest('[role="dialog"]') as HTMLElement | null) ?? document.body);
+    if (seed !== '') search.setText(seed);
+    setOpen(true);
+  };
   // Focus goes back to the button that opened the picker, unless the add moved it on (a new line's quantity, a dialog).
   useEffect(() => {
     if (wasOpen.current && !open) {
@@ -100,18 +108,18 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
       if ((window.history.state as { itemScreen?: string } | null)?.itemScreen === id) window.history.back();
     };
   }, [open, id]);
-  // The keyboard of a phone may cover the page without resizing it (Chrome on Android from 108, iOS Safari): the screen is
-  // sized to the visible part, the visual viewport, so the list ends above the keyboard. The page's own viewport meta is not
-  // changed, since the bottom tabs rely on it (tabs.dom.test.tsx). Set through the element's style property, as the Sheet does.
-  const screenEl = useRef<HTMLDivElement>(null);
+  // The phone's keyboard: the screen is as tall as what the person can see. Chrome Android resizes only the visual viewport
+  // (the viewport meta asks it to resize the page too), and iOS Safari never resizes the page, so the screen follows the visual
+  // viewport itself, and the list ends above the keyboard.
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const vv = typeof window === 'undefined' ? undefined : window.visualViewport;
+    const vv = window.visualViewport;
     if (!open || !vv) return;
     const fit = () => {
-      const el = screenEl.current;
+      const el = panel.current;
       if (!el) return;
       el.style.height = `${vv.height}px`;
-      el.style.transform = `translateY(${vv.offsetTop}px)`;
+      el.style.transform = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
     };
     fit();
     vv.addEventListener('resize', fit);
@@ -120,7 +128,8 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
     };
-  }, [open]);
+  }, [open, host]);
+  // Past 720px wide (a turned tablet) the screen gives way to the inline box, which carries on with the same words and matches.
   const close = () => {
     search.clear();
     setOpen(false);
@@ -128,16 +137,19 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   return (
     <div className="sb cb">
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => setOpen(true)}>
+      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => openScreen()}
+        // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
+        // that key in the box, so the next item is typed or scanned straight away.
+        onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
         <span aria-hidden="true">{icons.search}</span>
         Name or code
       </button>
-      {open && createPortal(
-        <div ref={screenEl} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
+      {open && host && createPortal(
+        <div ref={panel} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
         </div>,
-        document.body,
+        host,
       )}
     </div>
   );
@@ -167,6 +179,11 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const empty = emptyText?.(search.term);
   const status = pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > limit, empty, noun });
 
+  // A screen opened with a typed key has that key in the box: the cursor goes after it.
+  useEffect(() => {
+    const el = input.current;
+    if (screen && el) el.setSelectionRange(el.value.length, el.value.length);
+  }, [screen]);
   useEffect(() => {
     if (active >= 0) document.getElementById(`${optionId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, optionId]);

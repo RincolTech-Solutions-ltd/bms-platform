@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { StockRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -617,5 +617,23 @@ describe('a pack that changes while counting', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'S-1', counted_qty: '127.000' }] });
+  });
+});
+
+// Issue #996, review of #997: on a phone Count stock opens the full screen picker and a pick still puts the item on the count.
+describe('Count stock on a phone', () => {
+  it('opens the full screen picker, and a pick puts the item on the count with the cursor in its count box', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    listStock.mockResolvedValue([...active, inactiveHeld]);
+    open();
+    await screen.findByText(EMPTY);
+    fireEvent.click(screen.getByRole('button', { name: 'Find an item by name, code or category' }));
+    expect(screen.getByRole('dialog', { name: 'Find an item by name, code or category' })).toBeTruthy();
+    fireEvent.change(box(), { target: { value: 'held' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Lamp Inactive Held/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement?.id).toBe('count-I-1');
+    expect([...document.querySelectorAll('.rt-card input[id^="count-"]')].map((i) => i.id)).toEqual(['count-I-1', 'count-A-1']);
   });
 });

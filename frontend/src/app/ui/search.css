@@ -156,7 +156,9 @@
 /*
  * The full screen item picker (issue #996, ItemCombobox with fullScreen, on a phone): a button that looks like the search box
  * opens a screen over the header, the title and the form. The Back button and the box stand fixed at the very top, the list takes
- * every pixel under them and scrolls inside itself. 100dvh follows the keyboard where the browser resizes the page for it.
+ * every pixel under them and scrolls inside itself. The viewport meta asks Chrome Android to resize the page for the keyboard, and
+ * ItemCombobox sets the screen's height from the visual viewport, so the list ends above the keyboard on iOS too; 100dvh is
+ * the fallback where there is no visual viewport.
  * Rows are at least 48px, the Back button and Clear are 48px, and no coloured stripe.
  */
 .ip-open {

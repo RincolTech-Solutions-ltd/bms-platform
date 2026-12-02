@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Sheet } from '../../../app/ui/Sheet';
 import type { Product } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -176,6 +177,75 @@ describe('the full screen item picker on a phone', () => {
     fireEvent.keyDown(screenBox(), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onAdd).not.toHaveBeenCalled();
+  });
+});
+
+describe('the full screen item picker, review of #997', () => {
+  it('inside a sheet, is drawn in the sheet so a row takes a tap and Escape closes only the picker', async () => {
+    phone(true);
+    const onAdd = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
+          <Sheet open onClose={onClose} title="Test sheet">
+            <ProductPicker id="s-search" branchId={branch} onAdd={onAdd} />
+          </Sheet>
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    const sheet = await screen.findByRole('dialog', { name: 'Test sheet' });
+    fireEvent.click(trigger());
+    const picker = screen.getByRole('dialog', { name: PICKER_LABEL });
+    // Inside the sheet's own content: Radix does not see a tap or a focus there as outside.
+    expect(sheet.contains(picker)).toBe(true);
+    fireEvent.keyDown(screenBox(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: PICKER_LABEL })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(trigger());
+    typeIn('bulb');
+    const row = await screen.findByRole('option', { name: /^Test Bulb 9W/ });
+    fireEvent.pointerDown(row);
+    fireEvent.click(row);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Test sheet' })).toBeTruthy();
+  });
+
+  it('after a pick the next key typed on the form opens the picker with that key in the box, for typing or a scanner', async () => {
+    phone(true);
+    open();
+    fireEvent.click(trigger());
+    typeIn('bulb');
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+    expect(document.activeElement).toBe(trigger());
+    fireEvent.keyDown(trigger(), { key: 'l' });
+    expect(screenBox().value).toBe('l');
+    expect(document.activeElement).toBe(screenBox());
+    expect(screenBox().selectionStart).toBe(1);
+    typeIn('lamp');
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Lamp 15W/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Enter or Tab on the button is not a typed key: it opens nothing by itself.
+    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('is as tall as the visual viewport, so the list ends above the keyboard, and follows it as it changes', () => {
+    phone(true);
+    const listeners = new Map<string, () => void>();
+    const vv = { height: 420, offsetTop: 0, addEventListener: (t: string, f: () => void) => listeners.set(t, f), removeEventListener: (t: string) => listeners.delete(t) };
+    vi.stubGlobal('visualViewport', vv);
+    window.visualViewport = vv as unknown as VisualViewport;
+    open();
+    fireEvent.click(trigger());
+    const panel = screen.getByRole('dialog', { name: PICKER_LABEL });
+    expect(panel.style.height).toBe('420px');
+    vv.height = 300;
+    vv.offsetTop = 40;
+    act(() => listeners.get('resize')?.());
+    expect(panel.style.height).toBe('300px');
+    expect(panel.style.transform).toBe('translateY(40px)');
   });
 });
 

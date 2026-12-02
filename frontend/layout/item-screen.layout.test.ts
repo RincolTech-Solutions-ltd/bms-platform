@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { openLayout } from './open';
 
 // The full screen item picker on a phone (issue #996) at 360 and 412 wide with the keyboard open, about 400px of the screen
@@ -79,5 +80,49 @@ describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard open',
     const words = await page.locator('.ip-screen [data-testid="stock-warning"]').allInnerTexts();
     expect(words.map((w) => w.trim())).toEqual(['Out', 'Low']);
     await page.close();
+  });
+});
+
+// The keyboard models. Chrome Android 108+ resizes only the visual viewport for the keyboard (the layout viewport, and so 100dvh,
+// stays tall), iOS Safari does the same; the viewport meta asks Chrome to resize the page too, and the screen sets its own height from
+// the visual viewport. Here the layout viewport stays 800 high while a visual viewport of 400 stands in for the keyboard being open.
+describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard over a tall layout viewport', (width) => {
+  it('ends above the keyboard: the screen is the visual viewport high and at least 5 rows are above its foot', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    await page.addInitScript((h) => {
+      const target = new EventTarget();
+      const vv = Object.assign(target, { height: 800, offsetTop: 0, offsetLeft: 0, width: window.innerWidth, scale: 1, pageTop: 0, pageLeft: 0 });
+      Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+      (window as unknown as { keyboard: (open: boolean) => void }).keyboard = (open) => {
+        vv.height = open ? h : 800;
+        target.dispatchEvent(new Event('resize'));
+      };
+    }, HEIGHT);
+    await openLayout(page, 'layout/item-screen.html', page.getByRole('button', { name: /by name, code or category/ }));
+    await page.getByRole('button', { name: /by name, code or category/ }).click();
+    await page.getByRole('combobox').fill('test');
+    await page.getByRole('option').first().waitFor();
+    await page.evaluate(() => (window as unknown as { keyboard: (o: boolean) => void }).keyboard(true));
+    const screen = (await page.locator('.ip-screen').boundingBox()) as Box;
+    expect(screen).toMatchObject({ y: 0, height: HEIGHT });
+    // The list is clipped by the screen: the last row seen whole ends above the keyboard, and 5 rows are whole.
+    const list = (await page.locator('.ip-box .cb-pop').boundingBox()) as Box;
+    expect(list.y + list.height).toBeLessThanOrEqual(HEIGHT + 0.5);
+    let whole = 0;
+    for (const row of await page.getByRole('option').all()) {
+      const b = (await row.boundingBox()) as Box;
+      if (b.y + b.height <= list.y + list.height + 0.5) whole++;
+    }
+    expect(whole).toBeGreaterThanOrEqual(5);
+    // The keyboard goes away: the screen is the whole height again.
+    await page.evaluate(() => (window as unknown as { keyboard: (o: boolean) => void }).keyboard(false));
+    expect(((await page.locator('.ip-screen').boundingBox()) as Box).height).toBe(800);
+    await page.close();
+  });
+});
+
+describe('The viewport meta', () => {
+  it('asks Chrome Android to resize the page for the keyboard', () => {
+    expect(readFileSync('index.html', 'utf8')).toMatch(/name="viewport"[^>]*interactive-widget=resizes-content/);
   });
 });
