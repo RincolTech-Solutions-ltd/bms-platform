@@ -40,6 +40,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
   return (
     <ItemCombobox
       id="sale-search"
+      fullScreen
       label="Find an item by name, code or category"
       search={search}
       results={found}

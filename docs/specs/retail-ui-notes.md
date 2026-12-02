@@ -2147,3 +2147,10 @@ route: My details is a sheet, and the Users page gains one action. The server ke
 - **The notes.** A changed email is told at the new address and, except for the Owner, whose old address keeps its own note, at
   the old one, which names neither address (`identity.email_changed_new`, `identity.email_changed_old`).
 - **Tests.** `users/contact-editor.dom.test.tsx`, against the real typed client with a stand-in server.
+
+- **Item picker full screen on a phone (issue #996, ADR-135).** Under 720px a tap on the item search (Record a sale, Buy stock,
+  Record damaged or used items, Move stock, Count stock, orders, quotations and the other places an item is picked) opens a full
+  screen: Back and the search box at the very top, the matches loading as you type in short rows (name and code, price, stock,
+  Out or Low), the list over the header, title and form until an item is picked or Back is pressed. A pick adds the item with the
+  screen's own Add behaviour and closes the screen; Back adds nothing. On a laptop the box and its list stay in the page. Tests:
+  `item-screen.dom.test.tsx`, `layout/item-screen.layout.test.ts`.

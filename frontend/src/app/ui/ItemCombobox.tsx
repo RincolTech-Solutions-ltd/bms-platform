@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { icons } from '../../components/icons';
+import { useIsPhone } from '../../components/side-menu';
 import type { LiveSearch } from './useLiveSearch';
 
 // The one item picker (issue #534): a search box whose matches show as a short list under it only while something is typed,
@@ -9,6 +12,9 @@ import type { LiveSearch } from './useLiveSearch';
 
 /** The most matches the list shows; typing more narrows it. */
 export const PICKER_LIMIT = 10;
+
+/** The most matches the full screen list shows (issue #996): it has the whole screen, so it shows more. */
+export const SCREEN_LIMIT = 50;
 
 /** The words for no match, unless the screen gives its own (the offline picker says what the phone holds). */
 export const noMatch = (term: string) => `No item matches "${term}".`;
@@ -33,7 +39,7 @@ export function pickerStatus(s: { text: string; term: string; settled: boolean; 
   return s.more ? `First ${n} shown. Type more to narrow.` : `${n} found`;
 }
 
-export function ItemCombobox<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun }: {
+export interface ItemComboboxProps<T> {
   id: string;
   label: string;
   search: LiveSearch;
@@ -44,31 +50,84 @@ export function ItemCombobox<T>({ id, label, search, results, fetching = false, 
   /** Drawn in the list when the search failed. */
   error?: ReactNode;
   optionKey: (item: T) => string;
-  renderOption: (item: T) => ReactNode;
+  /** `compact` is true in the full screen picker, where a row is short and plain (issue #996). */
+  renderOption: (item: T, compact: boolean) => ReactNode;
   onPick: (item: T) => void;
   hint?: string;
   /** What no match says, in place of noMatch(term). */
   emptyText?: (term: string) => string;
   /** What the status line calls the matches; items unless the screen says otherwise. */
   noun?: Noun;
+  /** On a phone, a tap on the box opens the full screen picker (issue #996). Every place an item is picked sets it. */
+  fullScreen?: boolean;
+}
+
+/**
+ * The one item picker. With `fullScreen`, on a phone the box is a button and a tap opens the whole screen to the search
+ * (AppSheet's way, issue #996); otherwise, and on a wider screen, it is the box with a list under it.
+ */
+export function ItemCombobox<T>(props: ItemComboboxProps<T>) {
+  const phone = useIsPhone();
+  return props.fullScreen && phone ? <ItemScreen {...props} /> : <Box {...props} />;
+}
+
+/** The phone's item picker: a button that looks like the search box, and the full screen it opens. */
+function ItemScreen<T>(props: ItemComboboxProps<T>) {
+  const { id, label, search, onPick } = props;
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // Focus goes back to the button that opened the picker, to the form the item was added to.
+  useEffect(() => {
+    if (wasOpen.current && !open) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  const close = () => {
+    search.clear();
+    setOpen(false);
+  };
+  return (
+    <div className="sb cb">
+      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
+      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <span aria-hidden="true">{icons.search}</span>
+        Find an item
+      </button>
+      {props.hint && <p className="hint">{props.hint}</p>}
+      {open && createPortal(
+        <div className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+          <Box {...props} id={`${id}-screen`} screen onPick={(item) => { onPick(item); close(); }} onBack={close} />
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, screen = false, onBack }: ItemComboboxProps<T> & {
+  /** Inside the full screen picker: the list fills the screen and a Back button stands before the box. */
+  screen?: boolean;
+  onBack?: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const listId = `${id}-list`;
   const optionId = useId();
   const [open, setOpen] = useState(true);
+  const limit = screen ? SCREEN_LIMIT : PICKER_LIMIT;
   // Matches show only once the answer is for what is in the box: while more is typed, or the answer is on its way, the list
   // says Searching and holds no option, so neither a tap nor Enter can pick a match of an earlier search.
   const settled = !search.pending && !fetching && results !== undefined;
-  const shown = settled ? results.slice(0, PICKER_LIMIT) : [];
+  const shown = settled ? results.slice(0, limit) : [];
   const answer = settled ? `${search.term}\n${results.map(optionKey).join('|')}` : null;
   // The highlight belongs to one answer, so a new answer starts with nothing highlighted in the same render.
   const [highlight, setHighlight] = useState<{ answer: string | null; index: number }>({ answer: null, index: -1 });
   const active = highlight.answer === answer && answer !== null ? highlight.index : -1;
   const setActive = (index: number) => setHighlight({ answer, index });
   const typed = search.text.trim() !== '';
-  const expanded = open && typed;
+  const expanded = screen ? typed : open && typed;
   const empty = emptyText?.(search.term);
-  const status = pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > PICKER_LIMIT, empty, noun });
+  const status = pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > limit, empty, noun });
 
   useEffect(() => {
     if (active >= 0) document.getElementById(`${optionId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
@@ -106,15 +165,17 @@ export function ItemCombobox<T>({ id, label, search, results, fetching = false, 
 
   return (
     <div
-      className="sb cb"
+      className={screen ? 'sb cb ip-box' : 'sb cb'}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
     >
-      <label id={`${id}-label`} htmlFor={id}>{label}</label>
+      <label id={`${id}-label`} htmlFor={id} className={screen ? 'visually-hidden' : undefined}>{label}</label>
       <div className="cb-anchor">
         <div className="sb-field">
+          {screen && <button type="button" className="ip-back" aria-label="Back" onClick={onBack}>{icons.back}</button>}
           <input
+            autoFocus={screen}
             id={id}
             ref={input}
             {...search.inputProps}
@@ -153,7 +214,7 @@ export function ItemCombobox<T>({ id, label, search, results, fetching = false, 
                   onMouseMove={() => { if (i !== active) setActive(i); }}
                   onClick={() => pick(item)}
                 >
-                  {renderOption(item)}
+                  {renderOption(item, screen)}
                 </li>
               ))}
             </ul>
@@ -163,7 +224,7 @@ export function ItemCombobox<T>({ id, label, search, results, fetching = false, 
           </div>
         )}
       </div>
-      {!expanded && !typed && hint && <p className="hint">{hint}</p>}
+      {!expanded && !typed && hint && <p className={screen ? 'hint ip-hint' : 'hint'}>{hint ?? ''}</p>}
       <p id={`${id}-status`} className="sb-status" role="status" aria-live="polite">
         {status}
       </p>

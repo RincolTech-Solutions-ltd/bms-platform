@@ -292,6 +292,25 @@ export function StockWarning({ product }: { product: Product }) {
   );
 }
 
+/** The full screen picker's row (issue #996): name and code, then the price, the stock and Out or Low; no photo and no verb. */
+export function PickerRow({ product: p, term, showPrice, showStock, warnStock }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean }) {
+  const words = showStock || warnStock ? stockWarning(p) : null;
+  return (
+    <span className="cb-text">
+      <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
+      <span className="cb-meta">
+        {showPrice && p.sell_minor !== undefined && <span>{money(p.sell_minor)}</span>}
+        {showStock && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${showQty(p.qty)} (negative)` : `${showQty(p.qty ?? '0')} ${p.unit ?? ''}`.trim()}</span>}
+        {words !== null && (
+          <span className={`badge stock-warning ${words === 'Out of stock' ? 'badge-danger' : 'badge-warning'}`} data-testid="stock-warning">
+            {words === 'Out of stock' ? 'Out' : 'Low'}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
 /**
  * Search the catalogue and add an item, each with what `branchId` holds (negative flagged). The
  * sale screen shows the price too; the stock move screen shows the source branch's stock. The matches
@@ -345,7 +364,11 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
       onPick={(p) => onAdd(p, products.dataUpdatedAt || undefined)}
-      renderOption={(p) => {
+      fullScreen
+      hint="Type a name or code"
+      renderOption={(p, compact) => {
+        // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.
+        if (compact) return <PickerRow product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} />;
         const facts = [p.category, showPrice && p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null].filter(Boolean).join(', ');
         return (
           <>

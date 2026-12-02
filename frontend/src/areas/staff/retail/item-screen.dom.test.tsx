@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Product } from '../../../api/retail';
+import { mockMe } from '../../../api/retail-mock';
+import { StaffContext } from '../context';
+import { PICKER_LABEL } from '../../../test-utils/item-picker';
+
+// Issue #996: on a phone a tap on the item search opens a full screen picker (AppSheet's way). The box is fixed at the top
+// with Back, the matches load as the seller types, a pick closes the screen and adds the item, Back closes without adding and the
+// cursor returns to the form. On a wider screen the box and its list stay in the page. Fabricated items and amounts.
+
+vi.setConfig({ testTimeout: 20000 });
+
+const listProducts = vi.fn();
+const bulb: Product = { id: 'p1', code: 'TST-0001', description: 'Test Bulb 9W', unit: 'piece', sell_minor: 6000, active: true, qty: '12.000' };
+const lamp: Product = { id: 'p2', code: 'TST-0002', description: 'Test Lamp 15W', unit: 'piece', sell_minor: 39000, active: true, qty: '0.000' };
+const plug: Product = { id: 'p3', code: 'TST-0003', description: 'Test Plug', unit: 'piece', sell_minor: 2500, active: true, qty: '3.000', low_stock_level: '5.000' };
+
+vi.mock('../../../api/retail', async (original) => {
+  const real = await original<typeof import('../../../api/retail')>();
+  return { ...real, retail: { listProducts: (...a: unknown[]) => listProducts(...a) } };
+});
+
+const { ProductPicker } = await import('./ui');
+const me = mockMe('sales');
+const branch = me.branches?.[0]?.id ?? '';
+
+function phone(on: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+    matches: on && query.includes('max-width: 719px'),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })));
+}
+
+function Form({ onAdd }: { onAdd: (p: Product) => void }) {
+  const [added, setAdded] = useState<string[]>([]);
+  return (
+    <div>
+      <h1>Record a sale</h1>
+      <ProductPicker id="t-search" branchId={branch} showPrice warnStock onAdd={(p) => { setAdded((a) => [...a, p.description ?? '']); onAdd(p); }} />
+      <ul aria-label="On the sale">{added.map((a, i) => <li key={i}>{a}</li>)}</ul>
+    </div>
+  );
+}
+
+function open(onAdd: (p: Product) => void = () => undefined) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
+        <Form onAdd={onAdd} />
+      </StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+const trigger = () => screen.getByRole('button', { name: new RegExp(`Find an item`) });
+const screenBox = () => screen.getByRole('combobox', { name: PICKER_LABEL }) as HTMLInputElement;
+const typeIn = (text: string) => fireEvent.change(screenBox(), { target: { value: text } });
+const matches = () => screen.queryAllByRole('option').filter((o) => o.tagName !== 'OPTION');
+
+beforeEach(() => {
+  listProducts.mockImplementation(({ query }: { query: string }) =>
+    Promise.resolve([bulb, lamp, plug].filter((p) => (p.description ?? '').toLowerCase().includes(query.toLowerCase()))));
+});
+
+afterEach(() => {
+  cleanup();
+  listProducts.mockReset();
+  vi.unstubAllGlobals();
+});
+
+describe('the full screen item picker on a phone', () => {
+  it('opens a full screen dialog with the box at the top and Back, over the form, when the search is tapped', () => {
+    phone(true);
+    open();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(trigger());
+    const dialog = screen.getByRole('dialog', { name: PICKER_LABEL });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.parentElement).toBe(document.body);
+    // The box is the first thing in the screen, after the Back button, and has the cursor.
+    const controls = within(dialog).getAllByRole('button').concat(within(dialog).getAllByRole('combobox'));
+    expect(controls.map((c) => c.getAttribute('aria-label'))).toContain('Back');
+    expect(document.activeElement).toBe(screenBox());
+    expect(dialog.className).toContain('ip-screen');
+  });
+
+  it('loads the matches as the seller types, in short rows with the price, the stock and Out or Low', async () => {
+    phone(true);
+    open();
+    fireEvent.click(trigger());
+    typeIn('test');
+    await waitFor(() => expect(matches()).toHaveLength(3));
+    expect(matches().map((o) => o.textContent)).toEqual(['Test Bulb 9W (TST-0001)UGX 6,00012 piece', 'Test Lamp 15W (TST-0002)UGX 39,0000 pieceOut', 'Test Plug (TST-0003)UGX 2,5003 pieceLow']);
+    typeIn('lamp');
+    await waitFor(() => expect(matches()).toHaveLength(1));
+    expect(matches()[0]?.textContent).toContain('Test Lamp 15W');
+    // No Add word on the row: the whole row is the control.
+    expect(within(matches()[0] as HTMLElement).queryByText('Add')).toBeNull();
+  });
+
+  it('closes on a pick, adds the item once and puts the cursor back on the form', async () => {
+    phone(true);
+    const onAdd = vi.fn();
+    open(onAdd);
+    fireEvent.click(trigger());
+    typeIn('bulb');
+    const row = await screen.findByRole('option', { name: /^Test Bulb 9W/ });
+    fireEvent.click(row);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ id: 'p1' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'On the sale' })).getByText('Test Bulb 9W')).toBeTruthy();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('closes with Back and adds nothing, and the cursor returns to the form', async () => {
+    phone(true);
+    const onAdd = vi.fn();
+    open(onAdd);
+    fireEvent.click(trigger());
+    typeIn('bulb');
+    await screen.findByRole('option', { name: /^Test Bulb 9W/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger());
+    // Opened again, it starts empty.
+    fireEvent.click(trigger());
+    expect(screenBox().value).toBe('');
+    expect(matches()).toEqual([]);
+  });
+
+  it('closes on Escape without adding', () => {
+    phone(true);
+    const onAdd = vi.fn();
+    open(onAdd);
+    fireEvent.click(trigger());
+    fireEvent.keyDown(screenBox(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+});
+
+describe('the item picker on a wider screen', () => {
+  it('stays the box with its list under it, with no full screen', async () => {
+    phone(false);
+    open();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    typeIn('bulb');
+    await screen.findByRole('option', { name: /^Test Bulb 9W/ });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

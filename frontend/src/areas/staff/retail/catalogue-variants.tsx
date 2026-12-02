@@ -365,6 +365,7 @@ function TickPicker({ picked, onToggle }: { picked: readonly JoinRow[]; onToggle
   return (
     <ItemCombobox
       id="join-search"
+      fullScreen
       label="Find an item by name, code or category"
       search={search}
       // An item that is a size of another item already cannot be joined again, so it is not offered.
