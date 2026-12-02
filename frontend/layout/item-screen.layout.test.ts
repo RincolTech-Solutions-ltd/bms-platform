@@ -20,8 +20,15 @@ const HEIGHT = 400;
 
 type Box = { x: number; y: number; width: number; height: number };
 
-async function open(width: number): Promise<Page> {
+async function open(width: number, backDelayMs = 0): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  // A slow history traversal, as on a busy phone: back() takes this long to start, so the race is not left to chance.
+  if (backDelayMs > 0) {
+    await page.addInitScript((ms) => {
+      const back = window.history.back.bind(window.history);
+      window.history.back = () => { setTimeout(back, ms); };
+    }, backDelayMs);
+  }
   await openLayout(page, 'layout/item-screen.html', page.getByRole('button', { name: /by name, code or category/ }));
   await page.getByRole('button', { name: /by name, code or category/ }).click();
   await page.getByRole('combobox').fill('test');
@@ -133,6 +140,18 @@ describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard over a
     // The cursor is on the opening button: the first key reopens the picker and the rest go into its box, 10ms apart.
     await page.keyboard.type('test', { delay: 10 });
     await page.waitForTimeout(400);
+    expect(await page.locator('.ip-screen').count()).toBe(1);
+    expect(await page.getByRole('combobox').inputValue()).toBe('test');
+    await page.close();
+  });
+
+  it('keeps a reopened picker and the whole typed term when the history step of the close lands 120ms late', async () => {
+    const page = await open(width, 120);
+    await page.getByRole('option').first().click();
+    await page.locator('.ip-screen').waitFor({ state: 'detached' });
+    // Keys right after the pick reopen the picker and fill its box while the step of the close is still on its way.
+    await page.keyboard.type('test', { delay: 10 });
+    await page.waitForTimeout(500);
     expect(await page.locator('.ip-screen').count()).toBe(1);
     expect(await page.getByRole('combobox').inputValue()).toBe('test');
     await page.close();
