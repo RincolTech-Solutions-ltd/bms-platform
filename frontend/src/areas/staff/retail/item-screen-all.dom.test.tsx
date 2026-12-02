@@ -25,7 +25,7 @@ vi.mock('../../../api/retail', async (original) => {
   return { ...real, retail: { listProducts: (...a: unknown[]) => listProducts(...a), listAllProducts: (...a: unknown[]) => listAllProducts(...a) } };
 });
 
-const { ProductPicker } = await import('./ui');
+const { ProductPicker, ALL_ITEMS_KEY } = await import('./ui');
 const me = mockMe('sales');
 const branch = me.branches?.[0]?.id ?? '';
 
@@ -33,13 +33,13 @@ function phone(on: boolean) {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: on && query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
 }
 let client: QueryClient;
-function open(onAdd: (p: Product) => void = () => undefined, offline: Offline | null = null) {
+function open(onAdd: (p: Product) => void = () => undefined, offline: Offline | null = null, withOffer = false) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <OfflineProvider value={offline}>
         <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
-          <ProductPicker id="t-search" branchId={branch} showPrice onAdd={onAdd} />
+          <ProductPicker id="t-search" branchId={branch} showPrice onAdd={onAdd} notFound={withOffer ? (term) => <p data-testid="create-offer">Create {term}</p> : undefined} />
         </StaffContext.Provider>
       </OfflineProvider>
     </QueryClientProvider>,
@@ -152,6 +152,28 @@ describe('the phone item picker on the offline copy (issue #999, ADR-067)', () =
     expect(refresh).not.toHaveBeenCalled();
     await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'products'] }); });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the copy as the list when a branch has no items, and offers to create from it (a whole, empty copy), with no full read', async () => {
+    open(undefined, copyOf([], 0, true), true);
+    fireEvent.click(trigger());
+    typeIn('gadget');
+    expect(rows()).toHaveLength(0);
+    expect(screen.getByTestId('create-offer')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(listAllProducts).not.toHaveBeenCalled();
+    expect(listProducts).not.toHaveBeenCalled();
+  });
+
+  it('does not loop: one invalidation makes one refresh, and the refresh invalidates nothing', async () => {
+    open(undefined, copyOf(many(3), 10_000));
+    await new Promise((r) => setTimeout(r, 50));
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'products'] }); });
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
   it('sorts the saved list once, not on each key', () => {
@@ -274,6 +296,46 @@ describe('the phone item picker with the whole list (issue #999)', () => {
     typeIn('gadget');
     await waitFor(() => expect(listProducts).toHaveBeenCalled());
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0);
+  });
+
+  it('never holds a partial list: a drop on page 4 of 6 caches nothing, asks the server per term, and never offers to create from the pages read', async () => {
+    // The API fails the whole read on a dropped page (retail.test.ts), so the picker gets an error and no pages.
+    listAllProducts.mockImplementation(() => Promise.reject(new Error('page 4 of 6 dropped')));
+    listProducts.mockImplementation(() => Promise.resolve([item(5)]));
+    open(undefined, null, true);
+    fireEvent.click(trigger());
+    await waitFor(() => expect(listAllProducts).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(client.getQueryState([...ALL_ITEMS_KEY, branch])?.status).toBe('error'));
+    expect(client.getQueryData([...ALL_ITEMS_KEY, branch])).toBeUndefined();
+    // An item that would sit on page 5 is found by the server's search, and no "not found" offer is made for it.
+    typeIn('Red Gadget 5');
+    await waitFor(() => expect(listProducts).toHaveBeenCalled());
+    expect(listProducts.mock.calls.at(-1)?.[0]).toMatchObject({ query: 'Red Gadget 5', branchId: branch });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+  });
+
+  it('offers to create only on the server\'s own answer while the list cannot be read', async () => {
+    listAllProducts.mockImplementation(() => Promise.reject(new Error('page 4 of 6 dropped')));
+    listProducts.mockImplementation(() => Promise.resolve([]));
+    open(undefined, null, true);
+    fireEvent.click(trigger());
+    await waitFor(() => expect(client.getQueryState([...ALL_ITEMS_KEY, branch])?.status).toBe('error'));
+    typeIn('Nothing like this');
+    await waitFor(() => expect(screen.getByTestId('create-offer')).toBeTruthy());
+    expect(listProducts).toHaveBeenCalled();
+  });
+
+  it('reads the whole list again after a drop, and then filters it on the phone', async () => {
+    listAllProducts.mockImplementationOnce(() => Promise.reject(new Error('page 4 of 6 dropped'))).mockImplementation(() => Promise.resolve(many(6)));
+    open(undefined, null, true);
+    fireEvent.click(trigger());
+    // The one retry of the whole read succeeds.
+    await waitFor(() => expect(rows()).toHaveLength(6));
+    expect(listAllProducts).toHaveBeenCalledTimes(2);
+    typeIn('Test Red Gadget 3');
+    expect(rows()).toHaveLength(1);
+    expect(listProducts).not.toHaveBeenCalled();
   });
 
   it('on a wider screen still searches the server per term and never reads the whole list', async () => {

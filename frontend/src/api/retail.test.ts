@@ -125,4 +125,29 @@ describe('the cash book lists read every page', () => {
     expect(cashGroups(rows, 'branch', {}, figures, (id) => id ?? '').map((g) => [g.key, g.count, g.totalMinor])).toEqual([['b1', 225, 22500], ['b2', 225, 22500]]);
     expect(cashGroups(rows, 'month', { branchId: 'b1' }, figures, () => '').map((g) => [g.key, g.totalMinor])).toEqual([['2026-10', 15000], ['2026-09', 7500]]);
   });
+
+  it('reads every page of the item list at 200 a page, and fails the whole read when page 4 of 6 drops (issue #999)', async () => {
+    const item = (n: number) => ({ id: `id-${n}`, code: `TST-${n}`, description: `Test item ${n}` });
+    const page = (n: number) => ({ items: Array.from({ length: 200 }, (_, i) => item((n - 1) * 200 + i)), ...(n < 6 ? { next_cursor: `c${n}` } : {}) });
+    const pageOf = (request: Request) => {
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      return cursor ? Number(cursor.slice(1)) + 1 : 1;
+    };
+    network.mockImplementation(async (request) => json(200, page(pageOf(request))));
+    expect(await retail.listAllProducts({ branchId: 'b1' })).toHaveLength(1200);
+    const urls = network.mock.calls.map((c) => new URL((c[0] as Request).url));
+    expect(urls).toHaveLength(6);
+    expect(urls.every((u) => u.searchParams.get('limit') === '200' && u.searchParams.get('active') === 'true' && u.searchParams.get('branch_id') === 'b1')).toBe(true);
+    // A drop on page 4: the read fails, so three pages are never returned as the list.
+    network.mockReset();
+    network.mockImplementation(async (request) => (pageOf(request) === 4 ? json(503, { code: 'unavailable', message: 'Try again.' }) : json(200, page(pageOf(request)))));
+    await expect(retail.listAllProducts({ branchId: 'b1' })).rejects.toBeDefined();
+    expect(network).toHaveBeenCalledTimes(4);
+  });
+
+  it('fails the item list when the server repeats a page cursor, instead of returning the pages read as the whole list (issue #999)', async () => {
+    network.mockImplementation(async () => json(200, { items: [{ id: 'id-1', code: 'TST-1', description: 'Test item 1' }], next_cursor: 'same' }));
+    await expect(retail.listAllProducts({ branchId: 'b1' })).rejects.toThrow(/did not end/);
+    expect(network).toHaveBeenCalledTimes(2);
+  });
 });

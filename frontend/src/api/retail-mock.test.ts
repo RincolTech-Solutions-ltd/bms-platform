@@ -316,4 +316,18 @@ describe('the mock Quick add paid by a package (issue #724)', () => {
     await expect(api.quickAdd({ ...base, description: 'Test Marker Thick', qty: '12', packs, paid_level_unit_id: half }, 'qa-carton-724-d')).rejects.toMatchObject({ code: 'unknown_pack_unit' });
     expect((await api.listProducts({ branchId: branch })).some((p) => p.description === 'Test Marker Thick')).toBe(false);
   });
+
+  it('lists every active item for the whole-list picker, past the 50 of a search (issue #999)', async () => {
+    const api = createMockRetail();
+    const [seed] = await api.listProducts({ branchId: branch });
+    const category = (await api.listCategories())[0];
+    const before = (await api.listAllProducts({ branchId: branch })).length;
+    for (let i = 0; i < 55; i++) {
+      await api.createProduct({ description: `Test filler ${i}`, category_id: category?.id ?? '', unit_id: seed?.unit_id ?? '', sell_minor: 1000, cost_minor: 500 });
+    }
+    const all = await api.listAllProducts({ branchId: branch });
+    expect(all).toHaveLength(before + 55);
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.every((p) => p.qty !== undefined)).toBe(true);
+  }, 60000);
 });

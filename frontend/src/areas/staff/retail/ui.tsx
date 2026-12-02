@@ -361,7 +361,8 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   // no second store and no second fetch. A screen with no copy for the branch (Buy stock, damaged or used items, a store) reads the
   // whole list once, when the picker first opens, and keeps it in memory.
   const copy = offline?.catalogue?.products[branchId ?? ''];
-  const fromCopy = phone && copy !== undefined && copy.length > 0;
+  // A branch whose copy is legitimately empty is still its list (a full read of the server would only find nothing).
+  const fromCopy = phone && copy !== undefined;
   const copyItems = useMemo(() => (fromCopy ? sortedItems(copy) : undefined), [fromCopy, copy]);
   const [opened, setOpened] = useState(false);
   const refreshing = useRef(false);
@@ -369,7 +370,8 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     queryKey: [...ALL_ITEMS_KEY, branchId ?? ''],
     queryFn: ({ signal }) => retail.listAllProducts({ branchId, signal }).then(sortedItems),
     enabled: phone && !fromCopy && opened,
-    // A weak connection: one more try, then the server's search per term carries on until the list can be read.
+    // A weak connection: one more try of the whole read (a list is whole or fails, never partial), then the server's search per term
+    // carries on until the list can be read.
     retry: 1,
     retryDelay: 500,
     staleTime: ITEMS_FRESH_MS,
@@ -410,7 +412,8 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       onOpen={() => {
         if (!phone) return;
         if (fromCopy) {
-          // The copy is refreshed by its own path, and not again while one is on its way.
+          // The copy is refreshed by its own path, and not again while one is on its way (this picker's flag; the offline context also
+          // hands any second call the read already on its way).
           if (online && !(Date.now() - readAt <= ITEMS_FRESH_MS) && !refreshing.current) {
             refreshing.current = true;
             void Promise.resolve(offline?.refresh()).finally(() => { refreshing.current = false; });

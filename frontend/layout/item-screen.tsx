@@ -1,18 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider } from '@tanstack/react-router';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import type { Product } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
 import { ProductPicker, warmProducts } from '../src/areas/staff/retail/ui';
+import { OfflineProvider } from '../src/offline/offline-context';
+import { testOffline } from '../src/offline/test-kit';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page item-screen.layout.test.ts lays out in a real browser (issues #996 and #999): Record a sale with the staff bar, the title, a line
 // of help and the item search, which on a phone opens the full screen item picker. The whole list of 5,000 items is put in the query
-// cache, so nothing is asked of a server. Every item is invented.
+// cache, so nothing is asked of a server. With ?copy=1 the page is the sale screen's real path instead: an OfflineProvider holds the
+// 5,000 items as the branch's offline copy (ADR-067), so the picker sorts and folds them itself when it mounts, and the query cache
+// is empty. window.mountMs is the time the whole synchronous mount took. Every item is invented.
 
 const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
@@ -33,11 +38,15 @@ for (let i = items.length; i < 5000; i++) {
 }
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // As the picker's own read leaves it: the text of every item folded once.
-client.setQueryData(['retail', 'products', 'all-active', branch], warmProducts(items));
+const copy = new URLSearchParams(window.location.search).has('copy');
+if (!copy) client.setQueryData(['retail', 'products', 'all-active', branch], warmProducts(items));
+const offline = copy ? testOffline(me, { online: true, catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: items }, customers: [] } }) : null;
 (window as unknown as { added: string[] }).added = [];
 const router = layoutRouter('/staff/retail/sell');
 
-createRoot(document.getElementById('root') as HTMLElement).render(
+const started = performance.now();
+flushSync(() => createRoot(document.getElementById('root') as HTMLElement).render(
+  <OfflineProvider value={offline}>
   <RouterContextProvider router={router}>
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch }}>
@@ -51,5 +60,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         </div></div></div>
       </StaffContext.Provider>
     </QueryClientProvider>
-  </RouterContextProvider>,
-);
+  </RouterContextProvider>
+  </OfflineProvider>,
+));
+(window as unknown as { mountMs: number }).mountMs = performance.now() - started;

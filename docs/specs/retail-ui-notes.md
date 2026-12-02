@@ -2158,6 +2158,6 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   before anything is typed, and each key filters it on the phone at once (words in any order, name, code and category, any case). Where
   the phone keeps the branch's offline copy (ADR-067) that copy is the list, online or off, refreshed through its own path on opening
   past 2 minutes and after a sale or a stock change; a screen with no copy (Buy stock, damaged or used items, Move stock) reads the whole
-  list once when the picker first opens (200 a page) and keeps it in memory. The rows are windowed so 5,000 items stay smooth. A failed
-  read keeps the list held, else the server search of #996 carries on; Count stock filters its sheet the same way. A laptop is unchanged. Tests: `itemFilter.test.ts`,
+  list once when the picker first opens (200 a page) and keeps it in memory. The rows are windowed so 5,000 items stay smooth. A read is whole
+  or fails (a dropped page, a repeated cursor): no partial list is held or treated as complete, and the server search of #996 carries on; Count stock filters its sheet the same way. A laptop is unchanged. Tests: `itemFilter.test.ts`,
   `item-screen-all.dom.test.tsx`, `item-screen.dom.test.tsx`, `layout/item-list.layout.test.ts`, `layout/item-screen.layout.test.ts`.
