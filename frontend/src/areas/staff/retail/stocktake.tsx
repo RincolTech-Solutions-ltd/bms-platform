@@ -210,7 +210,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // Issue #999: on a phone the picker shows the whole sheet before anything is typed and filters it on each key.
   const phone = useIsPhone();
   const found = useMemo(
-    () => (!stock.data ? undefined : phone ? filterItems(stock.data, search.text, (r) => [r.description ?? '', r.code ?? '']) : search.term === '' ? undefined : stock.data.filter((r) => matchesSearch(`${r.description ?? ''} ${r.code ?? ''} ${r.category ?? ''}`, search.term))),
+    () => (!stock.data ? undefined : phone ? filterItems(stock.data, search.text, (r) => [r.description ?? '', r.code ?? '', r.category ?? '']) : search.term === '' ? undefined : stock.data.filter((r) => matchesSearch(`${r.description ?? ''} ${r.code ?? ''} ${r.category ?? ''}`, search.term))),
     [stock.data, phone, search.text, search.term],
   );
   // Issue #700: Count it now brings the item just added; once the sheet is read it heads the list, its box focused to type.

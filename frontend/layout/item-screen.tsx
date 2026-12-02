@@ -29,7 +29,7 @@ const items: Product[] = Array.from({ length: 14 }, (_, i) => ({
 }));
 // Issue #999: the picker holds the whole list, so the page holds 5,000 items: the 14 above, then filler that the word "test" does not match.
 for (let i = items.length; i < 5000; i++) {
-  items.push({ id: `id-${i}`, code: `FLR-${String(i + 1).padStart(4, '0')}`, description: `Filler bulb ${i + 1}`, unit: 'piece', category: 'Test Lighting', sell_minor: 1000 + i, active: true, qty: '40.000', low_stock_level: '5.000' });
+  items.push({ id: `id-${i}`, code: `FLR-${String(i + 1).padStart(4, '0')}`, description: `Filler bulb ${i + 1}`, unit: 'piece', category: 'Filler stock', sell_minor: 1000 + i, active: true, qty: '40.000', low_stock_level: '5.000' });
 }
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // As the picker's own read leaves it: the text of every item folded once.

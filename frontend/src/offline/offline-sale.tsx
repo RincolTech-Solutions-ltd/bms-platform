@@ -42,7 +42,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
   // Issue #999: on a phone the whole saved list shows before anything is typed and is filtered on each key.
   const phone = useIsPhone();
   const everything = useMemo(() => (phone ? [...(catalogue?.products[branchId] ?? [])].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')) : []), [phone, catalogue, branchId]);
-  const found = phone ? filterItems(everything, search.text, (p) => [p.description ?? '', p.code ?? '']) : search.term === '' ? undefined : searchCatalogue(catalogue, branchId, search.term);
+  const found = phone ? filterItems(everything, search.text, (p) => [p.description ?? '', p.code ?? '', p.category ?? '']) : search.term === '' ? undefined : searchCatalogue(catalogue, branchId, search.term);
   return (
     <ItemCombobox
       id="sale-search"

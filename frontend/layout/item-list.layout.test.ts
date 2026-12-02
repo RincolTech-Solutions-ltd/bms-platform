@@ -4,7 +4,7 @@ import { openLayout } from './open';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
 // 400px of the screen visible) the 5,000 items are listed before anything is typed, at least 5 rows are in view, each key filters
-// in under 100ms, a tap still adds, and every row and the Back button are 48px targets.
+// in under 100ms (the CPU slowed 4 times), a tap still adds, and every row and the Back button are 48px targets.
 
 let browser: Browser;
 
@@ -74,8 +74,11 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     await page.close();
   });
 
-  it('filters on each key in under 100ms with 5,000 items, in any word order, and Add still works', async () => {
+  it('filters on each key in under 100ms with 5,000 items on a CPU slowed 4 times, in any word order, and Add still works', async () => {
     const page = await opened(width);
+    // A cheap Android phone is several times slower than the machine running this: the CPU is slowed 4 times for the keys.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const times = await page.evaluate(() => {
       const input = document.querySelector('.ip-box input') as HTMLInputElement;
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set as (v: string) => void;
@@ -92,6 +95,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
       }
       return took;
     });
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     expect(Math.max(...times), times.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(100);
     await frames(page);
     expect(await page.getByRole('option').count()).toBe(1);

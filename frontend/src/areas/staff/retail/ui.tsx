@@ -1,4 +1,4 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useMemo, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
@@ -319,8 +319,8 @@ export const ALL_ITEMS_KEY = ['retail', 'products', 'all-active'] as const;
 export const ITEMS_FRESH_MS = 2 * 60 * 1000;
 /** How long an unused list is kept in memory. */
 const ITEMS_KEPT_MS = 30 * 60 * 1000;
-/** The texts of an item the phone's search matches the words in: the name, then the code. */
-const productTexts = (p: Product): string[] => [p.description ?? '', p.code ?? ''];
+/** The texts of an item the phone's search matches the words in: the name, the code, then the category (the label says all three). */
+const productTexts = (p: Product): string[] => [p.description ?? '', p.code ?? '', p.category ?? ''];
 /** The list in name order, once, as it is read. */
 const sortedItems = (items: Product[]): Product[] => warmProducts([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')));
 /** Folds the text of every item now, as the list is read, so the first key typed does not pay for it. */
@@ -353,35 +353,50 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
 }) {
   const search = useLiveSearch();
   const phone = useIsPhone();
-  // Issue #999: on a phone the whole list of active items is read once, while the screen is open (so it is there before the picker
-  // is), kept in memory and filtered on the phone as the seller types. A sale, a stock change and every other write already
-  // invalidate ['retail', 'products'], which includes this key; the list is read again when the picker opens if it is over 2
-  // minutes old. A failed read keeps the list already held; with none, the picker asks the server per term as before.
+  const queryClient = useQueryClient();
   const offline = useOffline();
   const online = useOnline();
+  // Issue #999: on a phone the picker lists and filters a whole list held in memory. Where the phone already keeps the branch's
+  // items (the offline copy of ADR-067, `offline/catalogue.ts`, refreshed every 15 minutes) that copy is the list, online or off:
+  // no second store and no second fetch. A screen with no copy for the branch (Buy stock, damaged or used items, a store) reads the
+  // whole list once, when the picker first opens, and keeps it in memory.
+  const copy = offline?.catalogue?.products[branchId ?? ''];
+  const fromCopy = phone && copy !== undefined && copy.length > 0;
+  const copyItems = useMemo(() => (fromCopy ? sortedItems(copy) : undefined), [fromCopy, copy]);
+  const [opened, setOpened] = useState(false);
   const whole = useQuery({
     queryKey: [...ALL_ITEMS_KEY, branchId ?? ''],
     queryFn: ({ signal }) => retail.listAllProducts({ branchId, signal }).then(sortedItems),
-    enabled: phone,
+    enabled: phone && !fromCopy && opened,
     // A weak connection: one more try, then the server's search per term carries on until the list can be read.
     retry: 1,
     retryDelay: 500,
     staleTime: ITEMS_FRESH_MS,
     gcTime: ITEMS_KEPT_MS,
   });
-  const savedAll = offline && !online ? sortedItems(searchSaved(offline.catalogue, branchId, '', Infinity)) : undefined;
-  const heldAll = whole.data ?? (savedAll && savedAll.length > 0 ? savedAll : undefined);
+  // A sale, a stock change or an item change invalidates ['retail', 'products']; this entry, which only a screen with the copy keeps
+  // active, is refetched by that and then refreshes the copy through its own path (`refresh` of the offline context).
+  useQuery({
+    queryKey: ['retail', 'products', 'copy-follows', branchId ?? ''],
+    queryFn: async () => {
+      if (queryClient.getQueryData(['retail', 'products', 'copy-follows', branchId ?? '']) !== undefined) await offline?.refresh();
+      return Date.now();
+    },
+    enabled: fromCopy,
+    staleTime: Infinity,
+  });
+  const heldAll = copyItems ?? whole.data;
   // Local while the list is held or on its way; the server's search is the way when it could not be read and none is held.
-  const local = phone && (heldAll !== undefined || (whole.isPending && online));
+  const local = phone && (heldAll !== undefined || (whole.isPending && opened && online));
   const products = useQuery({
     queryKey: ['retail', 'products', branchId, search.term],
     queryFn: ({ signal }) => retail.listProducts({ query: search.term, branchId, signal }),
     enabled: search.term !== '' && !local,
   });
   const filtered = useMemo(() => (heldAll ? filterItems(heldAll, search.text, productTexts) : undefined), [heldAll, search.text]);
-  const nothing = notFound && search.term !== '' && !search.pending && (local ? filtered?.length === 0 : products.data !== undefined && products.data.length === 0);
+  const readAt = fromCopy ? Date.parse(offline?.catalogue?.pricesAsOf ?? '') : whole.dataUpdatedAt;
+  const nothing = notFound && (local ? search.text.trim() !== '' && filtered?.length === 0 : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
   const [held, setHeld] = useState(false);
-  // Issue #812: offline, the items saved on this phone are searched instead, so a form kept on the phone can still be filled.
   const saved = offline && !online && search.term !== '' && !local ? searchSaved(offline.catalogue, branchId, search.term) : undefined;
   return (
     <>
@@ -392,7 +407,12 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       local={local}
       // The list is a day's work old at worst on a phone that stays open, so it is read again when the picker opens past 2 minutes.
       onOpen={() => {
-        if (phone && online && Date.now() - whole.dataUpdatedAt > ITEMS_FRESH_MS) void whole.refetch();
+        if (!phone) return;
+        if (fromCopy) {
+          // The copy is refreshed by its own path, and not again while one is on its way.
+          if (online && !(Date.now() - readAt <= ITEMS_FRESH_MS)) void offline?.refresh();
+        } else if (!opened) setOpened(true);
+        else if (online && Date.now() - whole.dataUpdatedAt > ITEMS_FRESH_MS) void whole.refetch();
       }}
       // Only the answer to the term in the box: an earlier term's matches are never shown, so never picked.
       results={local ? filtered : search.term === '' ? undefined : saved ?? products.data}
@@ -403,7 +423,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
-      onPick={(p) => onAdd(p, (local ? whole.dataUpdatedAt : products.dataUpdatedAt) || undefined)}
+      onPick={(p) => onAdd(p, (local ? readAt : products.dataUpdatedAt) || undefined)}
       fullScreen
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.

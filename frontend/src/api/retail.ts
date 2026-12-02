@@ -826,6 +826,7 @@ const realRetail: RetailApi = {
   async listAllProducts({ branchId, signal }) {
     const all: Product[] = [];
     let cursor: string | undefined;
+    const seen = new Set<string>();
     do {
       const page = unwrap(
         await api.GET('/api/v1/retail/products', {
@@ -835,6 +836,9 @@ const realRetail: RetailApi = {
       );
       all.push(...(page.items ?? []));
       cursor = page.next_cursor || undefined;
+      // A cursor the server hands back again would loop for ever.
+      if (cursor !== undefined && seen.has(cursor)) break;
+      if (cursor !== undefined) seen.add(cursor);
     } while (cursor);
     return all;
   },

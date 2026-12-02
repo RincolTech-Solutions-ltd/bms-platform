@@ -6,6 +6,8 @@ import type { Product } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { PICKER_LABEL } from '../../../test-utils/item-picker';
+import { OfflineProvider, type Offline } from '../../../offline/offline-context';
+import { testConnectivity } from '../../../offline/test-kit';
 
 // Issue #999: the phone's item picker reads every active item of the branch once, shows them all before anything is typed, filters
 // them on each key (words in any order, name and code, any case), windows the rows, reads the list again when it opens past 2
@@ -31,15 +33,22 @@ function phone(on: boolean) {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: on && query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
 }
 let client: QueryClient;
-function open(onAdd: (p: Product) => void = () => undefined) {
+function open(onAdd: (p: Product) => void = () => undefined, offline: Offline | null = null) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
-        <ProductPicker id="t-search" branchId={branch} showPrice onAdd={onAdd} />
-      </StaffContext.Provider>
+      <OfflineProvider value={offline}>
+        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
+          <ProductPicker id="t-search" branchId={branch} showPrice onAdd={onAdd} />
+        </StaffContext.Provider>
+      </OfflineProvider>
     </QueryClientProvider>,
   );
+}
+const refresh = vi.fn();
+/** The offline copy of the phone (ADR-067) with the items of `branch`, read `ageMs` ago, online or not. */
+function copyOf(items: Product[], ageMs = 0, online = true, products: Record<string, Product[]> = { [branch]: items }): Offline {
+  return { scope: 'test', connectivity: testConnectivity(online), catalogue: { pricesAsOf: new Date(Date.now() - ageMs).toISOString(), products, customers: [] }, refresh: () => { refresh(); return Promise.resolve(); } } as unknown as Offline;
 }
 const trigger = () => screen.getByRole('button', { name: /by name, code or category/ });
 const box = () => screen.getByRole('combobox', { name: PICKER_LABEL }) as HTMLInputElement;
@@ -60,12 +69,87 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('the phone item picker on the offline copy (issue #999, ADR-067)', () => {
+  beforeEach(() => refresh.mockReset());
+
+  it('lists and filters the copy on the phone, online or offline, and fetches nothing', async () => {
+    for (const online of [true, false]) {
+      cleanup();
+      listAllProducts.mockClear();
+      listProducts.mockClear();
+      open(undefined, copyOf(many(6), 0, online));
+      fireEvent.click(trigger());
+      expect(rows()).toHaveLength(6);
+      typeIn('gadget red');
+      expect(rows()).toHaveLength(3);
+      typeIn('tst-0002');
+      expect(rows()).toHaveLength(1);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(listAllProducts).not.toHaveBeenCalled();
+      expect(listProducts).not.toHaveBeenCalled();
+    }
+  });
+
+  it('shows only the items of this branch, never another branch\'s stock', () => {
+    open(undefined, copyOf([], 0, true, { [branch]: many(2), other: many(6) }));
+    fireEvent.click(trigger());
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('adds the tapped item with the time the copy was made', () => {
+    const onAdd = vi.fn();
+    const offline = copyOf(many(3), 60_000);
+    open(onAdd, offline);
+    fireEvent.click(trigger());
+    fireEvent.click(rows()[0] as HTMLElement);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onAdd.mock.calls[0]?.[1]).toBe(Date.parse(offline.catalogue?.pricesAsOf ?? ''));
+  });
+
+  it('refreshes the copy through its own path when the picker opens past 2 minutes, not before', () => {
+    open(undefined, copyOf(many(3), 10_000));
+    fireEvent.click(trigger());
+    expect(refresh).not.toHaveBeenCalled();
+    cleanup();
+    open(undefined, copyOf(many(3), 130_000));
+    fireEvent.click(trigger());
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refresh an old copy while offline', () => {
+    open(undefined, copyOf(many(3), 130_000, false));
+    fireEvent.click(trigger());
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the copy after a sale or a stock change invalidates the items, and not on mount', async () => {
+    open(undefined, copyOf(many(3), 10_000));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'products'] }); });
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not re-sort or refilter the list on every render', () => {
+    const offline = copyOf(many(5000), 0, false);
+    open(undefined, offline);
+    fireEvent.click(trigger());
+    typeIn('gadget 49');
+    const size = rows()[0]?.getAttribute('aria-setsize');
+    // One more key that leaves the matches as they are: the same list, so the same count.
+    typeIn('gadget 49 ');
+    expect(rows()[0]?.getAttribute('aria-setsize')).toBe(size);
+  });
+});
+
 describe('the phone item picker with the whole list (issue #999)', () => {
-  it('reads the list before the picker opens and shows every item before anything is typed', async () => {
+  it('reads the list when the picker opens, not before, and shows every item before anything is typed', async () => {
     open();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(listAllProducts).not.toHaveBeenCalled();
+    fireEvent.click(trigger());
     await waitFor(() => expect(listAllProducts).toHaveBeenCalledTimes(1));
     expect(listAllProducts.mock.calls[0]?.[0]).toMatchObject({ branchId: branch });
-    fireEvent.click(trigger());
     expect(box().value).toBe('');
     await waitFor(() => expect(rows()).toHaveLength(6));
     expect(rows()[0]?.textContent).toContain('Test Blue Widget 2');
@@ -125,10 +209,10 @@ describe('the phone item picker with the whole list (issue #999)', () => {
 
   it('reads the list again when the picker opens past 2 minutes, not before', async () => {
     open();
+    fireEvent.click(trigger());
     await waitFor(() => expect(listAllProducts).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 50));
     vi.useFakeTimers({ toFake: ['Date'] });
-    fireEvent.click(trigger());
     fireEvent.keyDown(box(), { key: 'Escape' });
     expect(listAllProducts).toHaveBeenCalledTimes(1);
     vi.setSystemTime(Date.now() + 121_000);
@@ -138,6 +222,7 @@ describe('the phone item picker with the whole list (issue #999)', () => {
 
   it('reads the list again after a sale or a stock change invalidates the items', async () => {
     open();
+    fireEvent.click(trigger());
     await waitFor(() => expect(listAllProducts).toHaveBeenCalledTimes(1));
     await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'products'] }); });
     await waitFor(() => expect(listAllProducts).toHaveBeenCalledTimes(2));

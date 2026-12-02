@@ -14,28 +14,33 @@ at once.
 
 ## Decision
 
-1. **On a phone the picker reads the whole list once.** `GET /retail/products` with `active=true` and `branch_id`, 200 a page, the
-   pages followed by cursor (`retail.listAllProducts`), name, code, unit, price and the stock at the branch. It is a React Query
-   entry under `['retail', 'products', 'all-active', branch]`, so it is kept in memory, read while the screen with the picker is
-   open (before the picker is tapped), and read again by every write that already invalidates `['retail', 'products']` (a sale, a
-   restock, a count, a transfer, an item change). Fresh for 2 minutes: opening the picker past that refreshes it in the background,
-   and the old list stays on screen until the new one is in. It is held 30 minutes unused.
+1. **The list is the copy the phone already keeps, where there is one.** The offline copy of ADR-067 (`offline/catalogue.ts`: the
+   active items of each selling branch with their stock and prices, refreshed by `refreshCatalogue` every 15 minutes) is the list of
+   the picker online and offline, for the branch in use. There is no second store and no second fetch. Opening the picker past 2
+   minutes after the copy was made refreshes it through its own path (`refresh` of the offline context, only while online), and a
+   sale, a stock change or an item change, which already invalidate `['retail', 'products']`, make the picker refresh the copy the
+   same way (a small query that only a screen with the copy keeps active, refetched by that invalidation; it does nothing on mount).
+   The list is that branch's items only, never another branch's stock.
+   **A screen with no copy for its branch** (Buy stock, damaged or used items, Move stock, orders, a store, a business whose person
+   may not sell) reads the whole list when the picker first opens, not when the screen opens: `GET /retail/products` with
+   `active=true` and the branch, 200 a page, the pages followed by cursor (a repeated cursor ends the read), kept in memory under
+   `['retail', 'products', 'all-active', branch]` for 30 minutes unused, fresh for 2 minutes, refreshed in the background on opening
+   past that and by every write that invalidates `['retail', 'products']`.
 2. **The phone filters.** The words typed match in any order, on the name and the code, ignoring case and accents (the folding of
-   `fold.ts`, equal to the database's). A name that starts with the first word, or a code equal to what was typed, comes first.
+   `fold.ts`, equal to the database's) and on the category too, since the box is labelled name, code or category. A name that starts with the first word, or a code equal to what was typed, comes first.
    Every key filters at once from the text in the box, not from the debounced term; there is no "Searching" and no limit of 50. The
    list shows in full before anything is typed.
 3. **The rows are windowed.** Every row is 56px, so only the rows in view and six either side are drawn between two spacers, and
    5,000 items are about 25 rows in the page. Arrow keys move through the whole list. The rows are the short rows of ADR-135.
-4. **When the list cannot be read.** A read that fails once is tried once more; with a list already held, that list stays in use. With
-   none, the picker asks the server per term as ADR-135 decided, and the offline copy of the phone's catalogue (ADR-067) serves when the
-   phone is offline: the sale's offline picker lists the whole saved list the same way. Count stock filters its sheet the same way.
+4. **When the list cannot be read.** For a screen with no copy, a read that fails is tried once more; with a list already held, that
+   list stays in use, and with none the picker asks the server per term as ADR-135 decided (the saved copy's search serves when
+   the phone is offline). The sale's offline picker and Count stock filter their own lists the same way.
 5. **Not changed.** A laptop (720px and wider) keeps the box with a list of 10 under it and the server's search; so does every other
    use of `ProductPicker` there. The focus, the history step and the keyboard height handling of ADR-135 are untouched, and so is
    Add: a pick goes through the screen's own `onAdd` with the time the list was read.
 
 ## Consequences
 
-The first read of a large catalogue costs one request per 200 items (6 for 1,167, 25 for 5,000) and is held in the phone's memory only,
-not stored on it; a business with tens of thousands of items would want the server search back above a size, which is not built.
+A screen with no copy pays one request per 200 items on its first open (6 for 1,167, 25 for 5,000), held in memory only; a business with tens of thousands of items would want the server search back above a size, which is not built.
 Stock and price on the rows are as old as the list (at most 2 minutes at opening, and refreshed by the writes above); the sale itself
 still checks stock and price on the server.
