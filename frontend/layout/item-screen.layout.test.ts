@@ -85,6 +85,9 @@ describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard open',
 // The keyboard models. Chrome Android 108+ resizes only the visual viewport for the keyboard (the layout viewport, and so 100dvh,
 // stays tall), iOS Safari does the same; the viewport meta is left alone (the tab bar relies on that), so the screen sets its own height from
 // the visual viewport. Here the layout viewport stays 800 high while a visual viewport of 400 stands in for the keyboard being open.
+// A resize of the visual viewport is laid out by the next frame; measure after two.
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard over a tall layout viewport', (width) => {
   it('ends above the keyboard: the screen is the visual viewport high and at least 5 rows are above its foot', async () => {
     const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
@@ -102,8 +105,10 @@ describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard over a
     await page.getByRole('combobox').fill('test');
     await page.getByRole('option').first().waitFor();
     await page.evaluate(() => (window as unknown as { keyboard: (o: boolean) => void }).keyboard(true));
+    await frames(page);
     const screen = (await page.locator('.ip-screen').boundingBox()) as Box;
-    expect(screen).toMatchObject({ y: 0, height: HEIGHT });
+    const state = await page.evaluate(() => `style=${(document.querySelector('.ip-screen') as HTMLElement).style.cssText} vv=${window.visualViewport?.height} inner=${window.innerHeight}`);
+    expect(screen, state).toMatchObject({ y: 0, height: HEIGHT });
     // The list is clipped by the screen: the last row seen whole ends above the keyboard, and 5 rows are whole.
     const list = (await page.locator('.ip-box .cb-pop').boundingBox()) as Box;
     expect(list.y + list.height).toBeLessThanOrEqual(HEIGHT + 0.5);
@@ -115,7 +120,9 @@ describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard over a
     expect(whole).toBeGreaterThanOrEqual(5);
     // The keyboard goes away: the screen is the whole height again.
     await page.evaluate(() => (window as unknown as { keyboard: (o: boolean) => void }).keyboard(false));
-    expect(((await page.locator('.ip-screen').boundingBox()) as Box).height).toBe(800);
+    await frames(page);
+    const after = await page.evaluate(() => `style=${(document.querySelector('.ip-screen') as HTMLElement).style.cssText} vv=${window.visualViewport?.height} inner=${window.innerHeight}`);
+    expect(((await page.locator('.ip-screen').boundingBox()) as Box).height, after).toBe(800);
     await page.close();
   });
 });
