@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
@@ -22,6 +22,8 @@ import { icons } from '../../../components/icons';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { searchSaved } from '../../../offline/catalogue';
 import { useOffline, useOnline } from '../../../offline/offline-context';
+import { useIsPhone } from '../../../components/side-menu';
+import { filterItems, warmItems } from '../../../app/ui/itemFilter';
 
 // Shared pieces of the retail screens. Phone first: one column, 44px tap targets, labels on every
 // input, a visible focus ring, and state shown in words as well as colour.
@@ -311,6 +313,17 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock }:
   );
 }
 
+/** Issue #999: the query key of the whole item list; under ['retail', 'products'], so every write that refreshes items refreshes it. */
+export const ALL_ITEMS_KEY = ['retail', 'products', 'all-active'] as const;
+/** The list is read again when the picker opens if it was read longer ago than this. */
+export const ITEMS_FRESH_MS = 2 * 60 * 1000;
+/** How long an unused list is kept in memory. */
+const ITEMS_KEPT_MS = 30 * 60 * 1000;
+/** The texts of an item the phone's search matches the words in: the name, then the code. */
+const productTexts = (p: Product): string[] => [p.description ?? '', p.code ?? ''];
+/** The list in name order, once, as it is read. */
+const sortedItems = (items: Product[]): Product[] => warmItems([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')), productTexts) as Product[];
+
 /**
  * Search the catalogue and add an item, each with what `branchId` holds (negative flagged). The
  * sale screen shows the price too; the stock move screen shows the source branch's stock. The matches
@@ -337,33 +350,58 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   addLabel?: string;
 }) {
   const search = useLiveSearch();
+  const phone = useIsPhone();
+  // Issue #999: on a phone the whole list of active items is read once, while the screen is open (so it is there before the picker
+  // is), kept in memory and filtered on the phone as the seller types. A sale, a stock change and every other write already
+  // invalidate ['retail', 'products'], which includes this key; the list is read again when the picker opens if it is over 2
+  // minutes old. A failed read keeps the list already held; with none, the picker asks the server per term as before.
+  const offline = useOffline();
+  const online = useOnline();
+  const whole = useQuery({
+    queryKey: [...ALL_ITEMS_KEY, branchId ?? ''],
+    queryFn: ({ signal }) => retail.listAllProducts({ branchId, signal }).then(sortedItems),
+    enabled: phone,
+    // A weak connection: one more try, then the server's search per term carries on until the list can be read.
+    retry: 1,
+    retryDelay: 500,
+    staleTime: ITEMS_FRESH_MS,
+    gcTime: ITEMS_KEPT_MS,
+  });
+  const savedAll = offline && !online ? sortedItems(searchSaved(offline.catalogue, branchId, '', Infinity)) : undefined;
+  const heldAll = whole.data ?? (savedAll && savedAll.length > 0 ? savedAll : undefined);
+  // Local while the list is held or on its way; the server's search is the way when it could not be read and none is held.
+  const local = phone && (heldAll !== undefined || (whole.isPending && online));
   const products = useQuery({
     queryKey: ['retail', 'products', branchId, search.term],
     queryFn: ({ signal }) => retail.listProducts({ query: search.term, branchId, signal }),
-    enabled: search.term !== '',
+    enabled: search.term !== '' && !local,
   });
-  const nothing = notFound && search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0;
+  const filtered = useMemo(() => (heldAll ? filterItems(heldAll, search.text, productTexts) : undefined), [heldAll, search.text]);
+  const nothing = notFound && search.term !== '' && !search.pending && (local ? filtered?.length === 0 : products.data !== undefined && products.data.length === 0);
   const [held, setHeld] = useState(false);
   // Issue #812: offline, the items saved on this phone are searched instead, so a form kept on the phone can still be filled.
-  const offline = useOffline();
-  const online = useOnline();
-  const saved = offline && !online && search.term !== '' ? searchSaved(offline.catalogue, branchId, search.term) : undefined;
+  const saved = offline && !online && search.term !== '' && !local ? searchSaved(offline.catalogue, branchId, search.term) : undefined;
   return (
     <>
     <ItemCombobox
       id={id}
       label={label}
       search={search}
+      local={local}
+      // The list is a day's work old at worst on a phone that stays open, so it is read again when the picker opens past 2 minutes.
+      onOpen={() => {
+        if (phone && online && Date.now() - whole.dataUpdatedAt > ITEMS_FRESH_MS) void whole.refetch();
+      }}
       // Only the answer to the term in the box: an earlier term's matches are never shown, so never picked.
-      results={search.term === '' ? undefined : saved ?? products.data}
+      results={local ? filtered : search.term === '' ? undefined : saved ?? products.data}
       // Waiting only for a term with no answer yet: a background refresh of a cached answer keeps its options in view.
-      fetching={saved ? false : products.isPending}
+      fetching={local ? false : saved ? false : products.isPending}
       // Offline, an empty search says why (review of #839): the items are only on the phones of people who sell.
       emptyText={saved ? (term) => (offline?.catalogue ? `No item saved on this phone matches "${term}".` : 'Items are not saved on this phone. Search for items when you are back online.') : undefined}
-      error={products.isError ? <Problem error={products.error} /> : undefined}
+      error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
-      onPick={(p) => onAdd(p, products.dataUpdatedAt || undefined)}
+      onPick={(p) => onAdd(p, (local ? whole.dataUpdatedAt : products.dataUpdatedAt) || undefined)}
       fullScreen
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.

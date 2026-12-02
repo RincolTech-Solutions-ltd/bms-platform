@@ -10,9 +10,9 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
-// The page item-screen.layout.test.ts lays out in a real browser (issue #996): Record a sale with the staff bar, the title, a line
-// of help and the item search, which on a phone opens the full screen item picker. The matches are put in the query cache under the
-// term the test types, so nothing is asked of a server. Every item is invented.
+// The page item-screen.layout.test.ts lays out in a real browser (issues #996 and #999): Record a sale with the staff bar, the title, a line
+// of help and the item search, which on a phone opens the full screen item picker. The whole list of 5,000 items is put in the query
+// cache, so nothing is asked of a server. Every item is invented.
 
 const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
@@ -27,8 +27,13 @@ const items: Product[] = Array.from({ length: 14 }, (_, i) => ({
   qty: i === 1 ? '0.000' : i === 2 ? '3.000' : '40.000',
   low_stock_level: '5.000',
 }));
+// Issue #999: the picker holds the whole list, so the page holds 5,000 items: the 14 above, then filler that the word "test" does not match.
+for (let i = items.length; i < 5000; i++) {
+  items.push({ id: `id-${i}`, code: `FLR-${String(i + 1).padStart(4, '0')}`, description: `Filler bulb ${i + 1}`, unit: 'piece', category: 'Test Lighting', sell_minor: 1000 + i, active: true, qty: '40.000', low_stock_level: '5.000' });
+}
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(['retail', 'products', branch, 'test'], items);
+client.setQueryData(['retail', 'products', 'all-active', branch], items);
+(window as unknown as { added: string[] }).added = [];
 const router = layoutRouter('/staff/retail/sell');
 
 createRoot(document.getElementById('root') as HTMLElement).render(
@@ -39,7 +44,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           <div className="nav-layout-main rt">
             <header className="staff-bar"><div className="staff-bar-top"><strong>Test Shop Ntinda</strong></div></header>
             <h1>Record a sale</h1>
-            <ProductPicker id="sale-search" branchId={branch} showPrice warnStock onAdd={() => undefined} />
+            <ProductPicker id="sale-search" branchId={branch} showPrice warnStock onAdd={(p) => (window as unknown as { added: string[] }).added.push(p.code ?? '')} />
             <p className="hint">Test line of help under the search.</p>
           </div>
         </div></div></div>

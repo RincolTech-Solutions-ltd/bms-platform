@@ -434,6 +434,8 @@ export type PurchasePayment = 'cash' | 'mobile_money' | 'bank' | 'credit';
 
 export interface RetailApi {
   listProducts(q: { query?: string; branchId?: string; signal?: AbortSignal }): Promise<Product[]>;
+  /** Issue #999: every active item (with `branchId`, each with its stock there), paged 200 at a time, for the phone's item picker to filter itself. */
+  listAllProducts(q: { branchId?: string; signal?: AbortSignal }): Promise<Product[]>;
   listCategories(): Promise<Category[]>;
   /** Catalogue management (#146): one page of products, with the filters of the Products screen. */
   /** With `branchId` each item carries its stock there (`qty`), for a session that may read that branch's stock. */
@@ -819,6 +821,22 @@ const realRetail: RetailApi = {
       }),
     );
     return page.items ?? [];
+  },
+
+  async listAllProducts({ branchId, signal }) {
+    const all: Product[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = unwrap(
+        await api.GET('/api/v1/retail/products', {
+          params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
+          signal,
+        }),
+      );
+      all.push(...(page.items ?? []));
+      cursor = page.next_cursor || undefined;
+    } while (cursor);
+    return all;
   },
 
   async listCategories() {

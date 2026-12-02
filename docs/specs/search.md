@@ -94,7 +94,7 @@ One hook and one box, in `frontend/src/app/ui/` (`useLiveSearch.ts`, `SearchBox.
 | Highlight | `Highlight` marks the matched words (case and accent blind) in the names and numbers of the loan, savings, investment, sale and member picker rows. |
 
 Screens converted: the members list on the staff home, loans, savings accounts, investments, the investment member picker, credit sales,
-all sales (buyer and item), credit buyers, the item pickers (sale and transfer through `ProductPicker`),
+all sales (buyer and item), credit buyers, the item pickers (sale and transfer through `ProductPicker`; on a phone they hold the whole list and filter it on the phone, ADR-136),
 usage, restock, the stock-take sheet, stock (with its All branches view), stock by location and the items
 list. Their category groups open for a search and keep their default while the previous list is still shown.
 The insights page and the platform sign-up form have no search box.

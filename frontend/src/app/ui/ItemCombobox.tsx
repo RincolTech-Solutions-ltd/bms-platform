@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
@@ -72,7 +72,20 @@ export interface ItemComboboxProps<T> {
   noun?: Noun;
   /** On a phone, a tap on the box opens the full screen picker (issue #996). Every place an item is picked sets it. */
   fullScreen?: boolean;
+  /**
+   * Issue #999, the full screen picker only: `results` is the whole list already filtered by the text in the box (`search.text`,
+   * not the debounced term), so the list shows before anything is typed, each key filters it at once, and no "Searching" or limit
+   * applies. `results` undefined means the list is still loading. The rows are windowed, so thousands stay smooth.
+   */
+  local?: boolean;
+  /** The screen has just opened (a place to refresh a list that is getting old). */
+  onOpen?: () => void;
 }
+
+/** The height of a row of the windowed list, in px (CSS `.ip-local .cb-option`); every row is the same. */
+export const ROW_PX = 56;
+/** Rows drawn above and below what is in view. */
+const OVERSCAN = 6;
 
 /**
  * The one item picker. With `fullScreen`, on a phone the box is a button and a tap opens the whole screen to the search
@@ -95,6 +108,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   const openScreen = (seed = '') => {
     setHost((opener.current?.closest('[role="dialog"]') as HTMLElement | null) ?? document.body);
     if (seed !== '') search.setText(seed);
+    props.onOpen?.();
     setOpen(true);
   };
   // Focus goes back to the button that opened the picker, unless the add moved it on (a new line's quantity, a dialog).
@@ -176,7 +190,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   );
 }
 
-function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, screen = false, onBack }: ItemComboboxProps<T> & {
+function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, local = false, screen = false, onBack }: ItemComboboxProps<T> & {
   /** Inside the full screen picker: the list fills the screen and a Back button stands before the box. */
   screen?: boolean;
   onBack?: () => void;
@@ -186,19 +200,52 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const optionId = useId();
   const [open, setOpen] = useState(true);
   const limit = screen ? SCREEN_LIMIT : PICKER_LIMIT;
+  // Issue #999: a list held on the phone is its own answer. It is settled whenever it has loaded, it is not cut to a limit, and
+  // the screen shows it before anything is typed.
+  const whole = screen && local;
   // Matches show only once the answer is for what is in the box: while more is typed, or the answer is on its way, the list
   // says Searching and holds no option, so neither a tap nor Enter can pick a match of an earlier search.
-  const settled = !search.pending && !fetching && results !== undefined;
-  const shown = settled ? results.slice(0, limit) : [];
-  const answer = settled ? `${search.term}\n${results.map(optionKey).join('|')}` : null;
+  const settled = whole ? results !== undefined : !search.pending && !fetching && results !== undefined;
+  const shown = settled ? (whole ? results ?? [] : (results ?? []).slice(0, limit)) : [];
+  const answer = settled ? (whole ? `${search.text}\n${results?.length}` : `${search.term}\n${(results ?? []).map(optionKey).join('|')}`) : null;
   // The highlight belongs to one answer, so a new answer starts with nothing highlighted in the same render.
   const [highlight, setHighlight] = useState<{ answer: string | null; index: number }>({ answer: null, index: -1 });
   const active = highlight.answer === answer && answer !== null ? highlight.index : -1;
   const setActive = (index: number) => setHighlight({ answer, index });
   const typed = search.text.trim() !== '';
-  const expanded = screen ? typed : open && typed;
+  const expanded = whole || (screen ? typed : open && typed);
   const empty = emptyText?.(search.term);
-  const status = pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > limit, empty, noun });
+  const status = whole
+    ? settled ? (shown.length === 0 ? empty ?? noMatch(search.text.trim()) : `${shown.length} ${shown.length === 1 ? (noun ?? ITEMS).one : (noun ?? ITEMS).many}${typed ? ' found' : ''}`) : ''
+    : pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > limit, empty, noun });
+
+  // The windowed list: only the rows in view (and a few either side) are drawn, between two spacers as tall as the rest.
+  const pop = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, height: 0 });
+  const measure = () => {
+    const el = pop.current;
+    if (el) setView((v) => (v.top === el.scrollTop && v.height === el.clientHeight ? v : { top: el.scrollTop, height: el.clientHeight }));
+  };
+  useLayoutEffect(() => {
+    if (!whole) return;
+    const el = pop.current;
+    if (!el) return;
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [whole, settled]);
+  // Typing starts the list again at its top.
+  useLayoutEffect(() => {
+    if (whole && pop.current) {
+      pop.current.scrollTop = 0;
+      measure();
+    }
+  }, [whole, search.text]);
+  const viewHeight = view.height > 0 ? view.height : 800;
+  const first = whole ? Math.max(0, Math.floor(view.top / ROW_PX) - OVERSCAN) : 0;
+  const last = whole ? Math.min(shown.length, Math.ceil((view.top + viewHeight) / ROW_PX) + OVERSCAN) : shown.length;
+  const drawn = whole ? shown.slice(first, last) : shown;
 
   // A screen opened with a typed key has that key in the box: the cursor goes after it.
   useEffect(() => {
@@ -206,8 +253,17 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     if (screen && el) el.setSelectionRange(el.value.length, el.value.length);
   }, [screen]);
   useEffect(() => {
-    if (active >= 0) document.getElementById(`${optionId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [active, optionId]);
+    if (active < 0) return;
+    const el = pop.current;
+    if (whole && el) {
+      // The row may not be drawn, so the list is moved by arithmetic.
+      const top = active * ROW_PX;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top + ROW_PX > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_PX - el.clientHeight;
+      return;
+    }
+    document.getElementById(`${optionId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, optionId, whole]);
 
   const pick = (item: T) => {
     onPick(item);
@@ -230,10 +286,10 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     } else if (e.key === 'Escape') {
       // An Escape that closes the list or empties the box belongs to the picker, so a panel around it does not close as well;
       // with the list closed and the box empty it goes on to the panel.
-      if (!expanded && search.text === '') return;
+      if ((whole || !expanded) && search.text === '') return;
       e.preventDefault();
       e.stopPropagation();
-      if (expanded) setOpen(false);
+      if (expanded && !whole) setOpen(false);
       else search.clear();
       setActive(-1);
     }
@@ -276,14 +332,19 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
           )}
         </div>
         {expanded && (
-          <div className="cb-pop">
-            <ul id={listId} role="listbox" aria-labelledby={`${id}-label`} className="cb-list">
-              {shown.map((item, i) => (
+          <div className={whole ? 'cb-pop ip-local' : 'cb-pop'} ref={pop} onScroll={whole ? measure : undefined}>
+            <ul id={listId} role="listbox" aria-labelledby={`${id}-label`} className="cb-list"
+              style={whole ? { paddingTop: first * ROW_PX, paddingBottom: (shown.length - last) * ROW_PX } : undefined}>
+              {drawn.map((item, k) => {
+                const i = first + k;
+                return (
                 <li
                   key={optionKey(item)}
                   id={`${optionId}-${i}`}
                   role="option"
                   aria-selected={i === active}
+                  aria-setsize={whole ? shown.length : undefined}
+                  aria-posinset={whole ? i + 1 : undefined}
                   className="cb-option"
                   // The press keeps the cursor in the box, so the list does not close before the tap lands.
                   onMouseDown={(e) => e.preventDefault()}
@@ -292,11 +353,12 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
                 >
                   {renderOption(item, screen)}
                 </li>
-              ))}
+                );
+              })}
             </ul>
             {error}
-            {settled && shown.length === 0 && <p className="cb-empty">{empty ?? noMatch(search.term)}</p>}
-            {!settled && !error && <p className="cb-empty">Searching</p>}
+            {settled && shown.length === 0 && <p className="cb-empty">{empty ?? noMatch(whole ? search.text.trim() : search.term)}</p>}
+            {!settled && !error && <p className="cb-empty">{whole ? 'Loading items' : 'Searching'}</p>}
           </div>
         )}
       </div>

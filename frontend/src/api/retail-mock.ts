@@ -618,6 +618,8 @@ export function createMockRetail(): RetailApi {
         return cost(row, { cost_minor: p.costMinor });
       })),
 
+    listAllProducts: ({ branchId }) => mock.listProducts({ branchId }),
+
     listCategories: () => delay(cats.map(categoryRow)),
 
     listCatalogue: ({ query, categoryId: category, unitId, active, branchId, cursor }) => {
