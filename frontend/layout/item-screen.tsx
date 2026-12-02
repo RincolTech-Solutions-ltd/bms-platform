@@ -38,9 +38,10 @@ for (let i = items.length; i < 5000; i++) {
 }
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // As the picker's own read leaves it: the text of every item folded once.
-const copy = new URLSearchParams(window.location.search).has('copy');
+const query = new URLSearchParams(window.location.search);
+const copy = query.has('copy');
 if (!copy) client.setQueryData(['retail', 'products', 'all-active', branch], warmProducts(items));
-const offline = copy ? testOffline(me, { online: true, catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: items }, customers: [] } }) : null;
+const offline = copy ? testOffline(me, { online: !query.has('offline'), catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: items }, customers: [] } }) : null;
 (window as unknown as { added: string[] }).added = [];
 const router = layoutRouter('/staff/retail/sell');
 

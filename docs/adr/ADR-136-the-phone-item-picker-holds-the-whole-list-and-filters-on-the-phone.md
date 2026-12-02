@@ -53,7 +53,7 @@ nothing in it is confirmed by one server search before the picker says there is 
 server has and the list lacks is shown and can be picked; offline, the miss stands and the offer is made from the copy.
 
 Measured in real Chromium on 5,000 items (`layout/item-list.layout.test.ts`; a key's work is script, style and layout to two animation
-frames after it, paint not in it; the best of 3 passes of a 16 key word is gated): the worst key is 5 to 19 ms at full speed and 17 to
+frames after it, paint not in it; the median of 3 passes of a 16 key word is gated): the worst key is 5 to 19 ms at full speed and 17 to
 44 ms with the CPU slowed 4 times, on both the query cache path and the sale screen's offline copy path, over the whole layout suite
 running in parallel, four runs. Both gates are under 100 ms. Mounting the page with the offline copy (sort and folding of 5,000 items)
 takes 62 to 114 ms and, slowed 4 times, 160 to 470 ms (gate 1,000 ms). These stand in for a cheap phone; they are not a real phone.
