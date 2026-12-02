@@ -237,9 +237,10 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   }, [whole, settled]);
   // Typing starts the list again at its top.
   useLayoutEffect(() => {
+    // No read of the list's size here: that would force a layout inside the key; the scroll event and the observer measure.
     if (whole && pop.current) {
       pop.current.scrollTop = 0;
-      measure();
+      setView((v) => (v.top === 0 ? v : { top: 0, height: v.height }));
     }
   }, [whole, search.text]);
   const viewHeight = view.height > 0 ? view.height : 800;
