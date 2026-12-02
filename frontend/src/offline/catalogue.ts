@@ -86,7 +86,8 @@ export function searchSaved(catalogue: Catalogue | null, branchId: string | unde
   if (!catalogue) return [];
   if (branchId && catalogue.products[branchId]) return searchCatalogue(catalogue, branchId, term, limit);
   const once = new Map<string, Product>();
-  for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, p);
+  // Another branch's stock figure is not this branch's, so the merged list carries none.
+  for (const rows of Object.values(catalogue.products)) for (const p of rows) if (p.id && !once.has(p.id)) once.set(p.id, { ...p, qty: undefined });
   return searchCatalogue({ ...catalogue, products: { all: [...once.values()] } }, 'all', term, limit);
 }
 

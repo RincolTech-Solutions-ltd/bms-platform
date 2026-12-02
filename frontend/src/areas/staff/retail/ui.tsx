@@ -296,13 +296,13 @@ export function StockWarning({ product }: { product: Product }) {
 
 /** The full screen picker's row (issue #996): name and code, then the price, the stock and Out or Low; no photo and no verb. */
 export function PickerRow({ product: p, term, showPrice, showStock, warnStock }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean }) {
-  const words = showStock || warnStock ? stockWarning(p) : null;
+  const words = (showStock || warnStock) && p.qty !== undefined ? stockWarning(p) : null;
   return (
     <span className="cb-text">
       <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
       <span className="cb-meta">
         {showPrice && p.sell_minor !== undefined && <span>{money(p.sell_minor)}</span>}
-        {showStock && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${showQty(p.qty)} (negative)` : `${showQty(p.qty ?? '0')} ${p.unit ?? ''}`.trim()}</span>}
+        {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${showQty(p.qty)} (negative)` : `${showQty(p.qty ?? '0')} ${p.unit ?? ''}`.trim()}</span>}
         {words !== null && (
           <span className={`badge stock-warning ${words === 'Out of stock' ? 'badge-danger' : 'badge-warning'}`} data-testid="stock-warning">
             {words === 'Out of stock' ? 'Out' : 'Low'}

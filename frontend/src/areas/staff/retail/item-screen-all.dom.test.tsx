@@ -130,15 +130,30 @@ describe('the phone item picker on the offline copy (issue #999, ADR-067)', () =
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
 
-  it('does not re-sort or refilter the list on every render', () => {
+  it('sorts the saved list once, not on each key', () => {
     const offline = copyOf(many(5000), 0, false);
     open(undefined, offline);
     fireEvent.click(trigger());
-    typeIn('gadget 49');
-    const size = rows()[0]?.getAttribute('aria-setsize');
-    // One more key that leaves the matches as they are: the same list, so the same count.
-    typeIn('gadget 49 ');
-    expect(rows()[0]?.getAttribute('aria-setsize')).toBe(size);
+    // Only a sort of the whole list counts; React and the rows sort small arrays of their own.
+    const sizes: number[] = [];
+    const real = Array.prototype.sort;
+    const sort = vi.spyOn(Array.prototype, 'sort').mockImplementation(function (this: unknown[], ...args: Parameters<typeof real>) {
+      sizes.push(this.length);
+      return real.apply(this, args);
+    });
+    try {
+      for (const t of ['g', 'ga', 'gad', 'gadg', 'gadge', 'gadget', 'gadget 4']) typeIn(t);
+    } finally {
+      sort.mockRestore();
+    }
+    expect(sizes.filter((n) => n >= 1000)).toEqual([]);
+    expect(rows().length).toBeGreaterThan(0);
+  });
+
+  it('shows no stock for an item of another branch in the saved fallback', () => {
+    open(undefined, copyOf([], 0, false, { other: many(3) }));
+    fireEvent.click(trigger());
+    expect(screen.queryAllByTestId('stock-warning')).toHaveLength(0);
   });
 });
 

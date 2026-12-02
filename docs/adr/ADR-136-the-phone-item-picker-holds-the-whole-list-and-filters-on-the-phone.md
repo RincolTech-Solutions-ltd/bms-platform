@@ -23,7 +23,7 @@ at once.
    The list is that branch's items only, never another branch's stock.
    **A screen with no copy for its branch** (Buy stock, damaged or used items, Move stock, orders, a store, a business whose person
    may not sell) reads the whole list when the picker first opens, not when the screen opens: `GET /retail/products` with
-   `active=true` and the branch, 200 a page, the pages followed by cursor (a repeated cursor ends the read), kept in memory under
+   `active=true` and the branch, 200 a page, the pages followed by cursor (a repeated cursor ends the read, and a page that fails after some were read keeps those pages), kept in memory under
    `['retail', 'products', 'all-active', branch]` for 30 minutes unused, fresh for 2 minutes, refreshed in the background on opening
    past that and by every write that invalidates `['retail', 'products']`.
 2. **The phone filters.** The words typed match in any order, on the name and the code, ignoring case and accents (the folding of
@@ -32,9 +32,9 @@ at once.
    list shows in full before anything is typed.
 3. **The rows are windowed.** Every row is 56px, so only the rows in view and six either side are drawn between two spacers, and
    5,000 items are about 25 rows in the page. Arrow keys move through the whole list. The rows are the short rows of ADR-135.
-4. **When the list cannot be read.** For a screen with no copy, a read that fails is tried once more; with a list already held, that
+4. **When the list cannot be read.** For a screen with no copy, a read that gets no page is tried once more; with a list already held, that
    list stays in use, and with none the picker asks the server per term as ADR-135 decided (the saved copy's search serves when
-   the phone is offline). The sale's offline picker and Count stock filter their own lists the same way.
+   the phone is offline; when it must merge the items of every saved branch, because the branch has no list, the rows show no stock, since another branch's figure is not this one's). The sale's offline picker and Count stock filter their own lists the same way.
 5. **Not changed.** A laptop (720px and wider) keeps the box with a list of 10 under it and the server's search; so does every other
    use of `ProductPicker` there. The focus, the history step and the keyboard height handling of ADR-135 are untouched, and so is
    Add: a pick goes through the screen's own `onAdd` with the time the list was read.

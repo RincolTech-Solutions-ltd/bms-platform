@@ -828,14 +828,20 @@ const realRetail: RetailApi = {
     let cursor: string | undefined;
     const seen = new Set<string>();
     do {
-      const page = unwrap(
-        await api.GET('/api/v1/retail/products', {
-          params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
-          signal,
-        }),
-      );
-      all.push(...(page.items ?? []));
-      cursor = page.next_cursor || undefined;
+      try {
+        const page = unwrap(
+          await api.GET('/api/v1/retail/products', {
+            params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
+            signal,
+          }),
+        );
+        all.push(...(page.items ?? []));
+        cursor = page.next_cursor || undefined;
+      } catch (e) {
+        // A weak link that drops a later page keeps the pages already read; only a read that got nothing fails.
+        if (all.length === 0 || signal?.aborted) throw e;
+        break;
+      }
       // A cursor the server hands back again would loop for ever.
       if (cursor !== undefined && seen.has(cursor)) break;
       if (cursor !== undefined) seen.add(cursor);
