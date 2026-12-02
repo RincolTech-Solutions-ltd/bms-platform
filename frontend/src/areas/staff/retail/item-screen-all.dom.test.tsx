@@ -116,6 +116,30 @@ describe('the phone item picker on the offline copy (issue #999, ADR-067)', () =
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('does not start a second refresh of the copy while one is on its way', async () => {
+    let finish: () => void = () => undefined;
+    const slow = copyOf(many(3), 130_000);
+    (slow as unknown as { refresh: () => Promise<void> }).refresh = () => { refresh(); return new Promise<void>((done) => { finish = done; }); };
+    open(undefined, slow);
+    fireEvent.click(trigger());
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    fireEvent.click(trigger());
+    expect(refresh).toHaveBeenCalledTimes(1);
+    finish();
+    await act(async () => undefined);
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    fireEvent.click(trigger());
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes the copy once after an invalidation and settles (no loop)', async () => {
+    open(undefined, copyOf(many(3), 10_000));
+    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => { await client.invalidateQueries({ queryKey: ['retail', 'products'] }); });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('does not refresh an old copy while offline', () => {
     open(undefined, copyOf(many(3), 130_000, false));
     fireEvent.click(trigger());

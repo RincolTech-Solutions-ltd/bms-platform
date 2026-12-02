@@ -23,7 +23,7 @@ at once.
    The list is that branch's items only, never another branch's stock.
    **A screen with no copy for its branch** (Buy stock, damaged or used items, Move stock, orders, a store, a business whose person
    may not sell) reads the whole list when the picker first opens, not when the screen opens: `GET /retail/products` with
-   `active=true` and the branch, 200 a page, the pages followed by cursor (a repeated cursor ends the read, and a page that fails after some were read keeps those pages), kept in memory under
+   `active=true` and the branch, 200 a page, the pages followed by cursor (a page that fails, or a cursor the server repeats, fails the whole read: a list with pages missing would look complete and offer to add an item that exists), kept in memory under
    `['retail', 'products', 'all-active', branch]` for 30 minutes unused, fresh for 2 minutes, refreshed in the background on opening
    past that and by every write that invalidates `['retail', 'products']`.
 2. **The phone filters.** The words typed match in any order, on the name and the code, ignoring case and accents (the folding of

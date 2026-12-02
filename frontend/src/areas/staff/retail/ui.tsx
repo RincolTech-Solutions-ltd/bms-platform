@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useMemo, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
@@ -364,6 +364,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const fromCopy = phone && copy !== undefined && copy.length > 0;
   const copyItems = useMemo(() => (fromCopy ? sortedItems(copy) : undefined), [fromCopy, copy]);
   const [opened, setOpened] = useState(false);
+  const refreshing = useRef(false);
   const whole = useQuery({
     queryKey: [...ALL_ITEMS_KEY, branchId ?? ''],
     queryFn: ({ signal }) => retail.listAllProducts({ branchId, signal }).then(sortedItems),
@@ -410,7 +411,10 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
         if (!phone) return;
         if (fromCopy) {
           // The copy is refreshed by its own path, and not again while one is on its way.
-          if (online && !(Date.now() - readAt <= ITEMS_FRESH_MS)) void offline?.refresh();
+          if (online && !(Date.now() - readAt <= ITEMS_FRESH_MS) && !refreshing.current) {
+            refreshing.current = true;
+            void Promise.resolve(offline?.refresh()).finally(() => { refreshing.current = false; });
+          }
         } else if (!opened) setOpened(true);
         else if (online && Date.now() - whole.dataUpdatedAt > ITEMS_FRESH_MS) void whole.refetch();
       }}

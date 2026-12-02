@@ -828,22 +828,18 @@ const realRetail: RetailApi = {
     let cursor: string | undefined;
     const seen = new Set<string>();
     do {
-      try {
-        const page = unwrap(
-          await api.GET('/api/v1/retail/products', {
-            params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
-            signal,
-          }),
-        );
-        all.push(...(page.items ?? []));
-        cursor = page.next_cursor || undefined;
-      } catch (e) {
-        // A weak link that drops a later page keeps the pages already read; only a read that got nothing fails.
-        if (all.length === 0 || signal?.aborted) throw e;
-        break;
-      }
-      // A cursor the server hands back again would loop for ever.
-      if (cursor !== undefined && seen.has(cursor)) break;
+      // A page that fails fails the read: a list with pages missing would look complete and say "No item matches" for an item on a
+      // page not read. The picker then keeps the list it holds, or asks the server per term.
+      const page = unwrap(
+        await api.GET('/api/v1/retail/products', {
+          params: { query: { branch_id: branchId, active: true, limit: 200, cursor } },
+          signal,
+        }),
+      );
+      all.push(...(page.items ?? []));
+      cursor = page.next_cursor || undefined;
+      // A cursor the server hands back again would loop for ever; the list is then not whole, so the read fails.
+      if (cursor !== undefined && seen.has(cursor)) throw new Error('The item list did not end.');
       if (cursor !== undefined) seen.add(cursor);
     } while (cursor);
     return all;

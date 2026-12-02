@@ -4,7 +4,7 @@ import { openLayout } from './open';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
 // 400px of the screen visible) the 5,000 items are listed before anything is typed, at least 5 rows are in view, each key filters
-// in under 100ms (the CPU slowed 6 times), a tap still adds, and every row and the Back button are 48px targets.
+// in under 100ms (unslowed; with the CPU slowed 6 times only under 400ms, see the test), a tap still adds, and every row and the Back button are 48px targets.
 
 let browser: Browser;
 
