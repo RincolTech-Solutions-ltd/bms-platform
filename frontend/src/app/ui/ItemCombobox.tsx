@@ -10,6 +10,18 @@ import type { LiveSearch } from './useLiveSearch';
 // highlighted option is announced through aria-activedescendant, Up and Down move it, Enter picks it, Escape closes the list
 // and a second Escape empties the box. The search is debounced by useLiveSearch; the screen owns where the matches come from.
 
+/** `history.back()` calls of our own whose popstate has not arrived yet (it lands a little later in a real browser). */
+let backsPending = 0;
+/** True while the popstate being handled is one of those. The one listener below runs before any picker's, and counts them even with no picker open. */
+let ownBack = false;
+let backsExpire: ReturnType<typeof setTimeout> | undefined;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    ownBack = backsPending > 0;
+    if (ownBack) backsPending--;
+  });
+}
+
 /** The most matches the list shows; typing more narrows it. */
 export const PICKER_LIMIT = 10;
 
@@ -99,17 +111,26 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
     const was = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.history.pushState({ itemScreen: id }, '');
-    const onPop = () => setOpen(false);
+    const onPop = () => {
+      // The step we took off ourselves lands later, and it must not close a picker reopened in between (a scanner typing on).
+      if (!ownBack) setOpen(false);
+    };
     window.addEventListener('popstate', onPop);
     return () => {
       document.body.style.overflow = was;
       window.removeEventListener('popstate', onPop);
       // Closed by Back, a pick or Escape: take our own history step off again.
-      if ((window.history.state as { itemScreen?: string } | null)?.itemScreen === id) window.history.back();
+      if ((window.history.state as { itemScreen?: string } | null)?.itemScreen === id) {
+        backsPending++;
+        // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
+        clearTimeout(backsExpire);
+        backsExpire = setTimeout(() => { backsPending = 0; }, 250);
+        window.history.back();
+      }
     };
   }, [open, id]);
   // The phone's keyboard: the screen is as tall as what the person can see. Chrome Android resizes only the visual viewport
-  // (the viewport meta asks it to resize the page too), and iOS Safari never resizes the page, so the screen follows the visual
+  // (the page's own viewport meta is left alone), and iOS Safari never resizes the page, so the screen follows the visual
   // viewport itself, and the list ends above the keyboard.
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {

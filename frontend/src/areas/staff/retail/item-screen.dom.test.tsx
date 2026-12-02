@@ -69,8 +69,10 @@ beforeEach(() => {
     Promise.resolve([bulb, lamp, plug].filter((p) => (p.description ?? '').toLowerCase().includes(query.toLowerCase()))));
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // The history steps the closed pickers took off land a moment later; let them land before the next test.
+  await new Promise((r) => setTimeout(r, 30));
   listProducts.mockReset();
   vi.unstubAllGlobals();
 });
@@ -158,7 +160,9 @@ describe('the full screen item picker on a phone', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('qty'));
   });
 
-  it('closes on the phone Back gesture, which stays on the page, and locks the page scroll while open', () => {
+  it('closes on the phone Back gesture, which stays on the page, and locks the page scroll while open', async () => {
+    // Let the history steps of the pickers closed by earlier tests land or expire first.
+    await new Promise((r) => setTimeout(r, 300));
     phone(true);
     open();
     fireEvent.click(trigger());
@@ -226,9 +230,22 @@ describe('the full screen item picker, review of #997', () => {
     typeIn('lamp');
     fireEvent.click(await screen.findByRole('option', { name: /^Test Lamp 15W/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    // Enter or Tab on the button is not a typed key: it opens nothing by itself.
+    // Tab on the button is not a typed key: it opens nothing by itself. (Enter is a native click, which opens it.)
     fireEvent.keyDown(trigger(), { key: 'Tab' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps a picker reopened by a typed key open when the earlier close lands its history step late', async () => {
+    phone(true);
+    open();
+    fireEvent.click(trigger());
+    typeIn('bulb');
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+    // A scanner types on at once: the first key reopens the picker before the history step of the close has landed.
+    fireEvent.keyDown(trigger(), { key: 'T' });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('is as tall as the visual viewport, so the list ends above the keyboard, and follows it as it changes', () => {

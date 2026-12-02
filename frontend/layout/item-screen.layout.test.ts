@@ -125,4 +125,16 @@ describe.each([360, 412])('Full screen item picker at %ipx wide, keyboard over a
     expect(((await page.locator('.ip-screen').boundingBox()) as Box).height, after).toBe(800);
     await page.close();
   });
+
+  it('keeps every key of a scanner that types on right after a pick, in real Chromium', async () => {
+    const page = await open(width);
+    await page.getByRole('option').first().click();
+    await page.locator('.ip-screen').waitFor({ state: 'detached' });
+    // The cursor is on the opening button: the first key reopens the picker and the rest go into its box, 10ms apart.
+    await page.keyboard.type('test', { delay: 10 });
+    await page.waitForTimeout(400);
+    expect(await page.locator('.ip-screen').count()).toBe(1);
+    expect(await page.getByRole('combobox').inputValue()).toBe('test');
+    await page.close();
+  });
 });
