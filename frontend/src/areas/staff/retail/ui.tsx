@@ -398,7 +398,17 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   });
   const filtered = useMemo(() => (heldAll ? filterItems(heldAll, search.text, productTexts) : undefined), [heldAll, search.text]);
   const readAt = fromCopy ? Date.parse(offline?.catalogue?.pricesAsOf ?? '') : whole.dataUpdatedAt;
-  const nothing = notFound && (local ? search.text.trim() !== '' && filtered?.length === 0 : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
+  // The held list can be behind the server (another phone added an item a minute ago). Online, a miss in it is confirmed by one server
+  // search before the picker says there is no such item, so a seller is never offered to add an item that already exists.
+  const typed = search.text.trim() !== '';
+  const missed = local && typed && filtered?.length === 0;
+  const confirm = useQuery({
+    queryKey: ['retail', 'products', branchId, 'confirm', search.term],
+    queryFn: ({ signal }) => retail.listProducts({ query: search.term, branchId, signal }),
+    enabled: missed && online && search.term !== '' && !search.pending,
+  });
+  const confirmed = missed && online && !search.pending && confirm.data !== undefined && search.term !== '' ? confirm.data : undefined;
+  const nothing = notFound && (local ? missed && (!online || (confirmed !== undefined && confirmed.length === 0)) : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
   const [held, setHeld] = useState(false);
   const saved = offline && !online && search.term !== '' && !local ? searchSaved(offline.catalogue, branchId, search.term) : undefined;
   return (
@@ -422,7 +432,8 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
         else if (online && Date.now() - whole.dataUpdatedAt > ITEMS_FRESH_MS) void whole.refetch();
       }}
       // Only the answer to the term in the box: an earlier term's matches are never shown, so never picked.
-      results={local ? filtered : search.term === '' ? undefined : saved ?? products.data}
+      // Online, a miss in the held list shows what the server finds for it (none yet: the list says it is loading, never "no match").
+      results={local ? (missed && online && !confirm.isError ? confirmed : filtered) : search.term === '' ? undefined : saved ?? products.data}
       // Waiting only for a term with no answer yet: a background refresh of a cached answer keeps its options in view.
       fetching={local ? false : saved ? false : products.isPending}
       // Offline, an empty search says why (review of #839): the items are only on the phones of people who sell.
@@ -430,7 +441,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
-      onPick={(p) => onAdd(p, (local ? readAt : products.dataUpdatedAt) || undefined)}
+      onPick={(p) => onAdd(p, (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
       fullScreen
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.

@@ -192,10 +192,11 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
 
   it('keeps the page whole when typing a word that matches nothing, and brings the list back when the box is cleared', async () => {
     const page = await opened(width);
+    // A miss in the held list is confirmed with the server; this one has no such item either.
+    await page.route('**/api/v1/retail/products**', (route) => route.fulfill({ json: { items: [] } }));
     await page.getByRole('combobox').fill('zzzz');
-    await frames(page);
+    await page.locator('.ip-box .cb-empty', { hasText: 'No item matches "zzzz"' }).waitFor();
     expect(await page.getByRole('option').count()).toBe(0);
-    expect(await page.locator('.ip-box .cb-empty').innerText()).toContain('zzzz');
     await page.getByRole('combobox').fill('');
     await frames(page);
     expect(await page.getByRole('option').count()).toBeGreaterThanOrEqual(5);

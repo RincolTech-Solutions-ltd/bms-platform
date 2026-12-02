@@ -154,14 +154,48 @@ describe('the phone item picker on the offline copy (issue #999, ADR-067)', () =
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
 
-  it('keeps the copy as the list when a branch has no items, and offers to create from it (a whole, empty copy), with no full read', async () => {
+  it('keeps the copy as the list when a branch has no items, and confirms a miss with the server before offering to create, with no full read', async () => {
+    listProducts.mockImplementation(() => Promise.resolve([]));
     open(undefined, copyOf([], 0, true), true);
     fireEvent.click(trigger());
     typeIn('gadget');
     expect(rows()).toHaveLength(0);
-    expect(screen.getByTestId('create-offer')).toBeTruthy();
-    await new Promise((r) => setTimeout(r, 30));
+    // Not yet: the list may be behind the server, so the offer waits for the server's answer.
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('create-offer')).toBeTruthy());
+    expect(listProducts).toHaveBeenCalledTimes(1);
+    expect(listProducts.mock.calls[0]?.[0]).toMatchObject({ query: 'gadget', branchId: branch });
     expect(listAllProducts).not.toHaveBeenCalled();
+  });
+
+  it('shows an item the server has and the copy lacks, and does not offer to create it', async () => {
+    const fresh: Product = { ...item(77), description: 'Test Bulb 12W', code: 'TST-0077' };
+    listProducts.mockImplementation(() => Promise.resolve([fresh]));
+    const onAdd = vi.fn();
+    open(onAdd, copyOf(many(6), 60_000), true);
+    fireEvent.click(trigger());
+    typeIn('bulb 12w');
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]?.textContent).toContain('Test Bulb 12W');
+    expect(screen.queryByTestId('create-offer')).toBeNull();
+    fireEvent.click(rows()[0] as HTMLElement);
+    expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ id: 'id-77' });
+  });
+
+  it('offers to create when the server also has no such item', async () => {
+    listProducts.mockImplementation(() => Promise.resolve([]));
+    open(undefined, copyOf(many(6), 60_000), true);
+    fireEvent.click(trigger());
+    typeIn('bulb 12w');
+    await waitFor(() => expect(screen.getByTestId('create-offer')).toBeTruthy());
+  });
+
+  it('offline, offers to create from the copy at once and asks nothing', async () => {
+    open(undefined, copyOf(many(6), 60_000, false), true);
+    fireEvent.click(trigger());
+    typeIn('bulb 12w');
+    expect(screen.getByTestId('create-offer')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 400));
     expect(listProducts).not.toHaveBeenCalled();
   });
 
@@ -228,9 +262,11 @@ describe('the phone item picker with the whole list (issue #999)', () => {
     typeIn('tst-0004');
     expect(rows()).toHaveLength(1);
     expect(rows()[0]?.textContent).toContain('Test Blue Widget 4');
+    listProducts.mockImplementation(() => Promise.resolve([]));
     typeIn('red blue');
     expect(rows()).toHaveLength(0);
-    expect(screen.getAllByText('No item matches "red blue".').length).toBeGreaterThan(0);
+    // A miss in the held list is confirmed with the server before it says so.
+    await waitFor(() => expect(screen.getAllByText('No item matches "red blue".').length).toBeGreaterThan(0));
     // Clearing the box brings the whole list back.
     typeIn('');
     expect(rows()).toHaveLength(6);

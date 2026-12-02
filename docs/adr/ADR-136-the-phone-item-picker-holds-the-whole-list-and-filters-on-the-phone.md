@@ -45,8 +45,12 @@ at once.
 ## Consequences
 
 A screen with no copy pays one request per 200 items on its first open (6 for 1,167, 25 for 5,000), held in memory only; a business with tens of thousands of items would want the server search back above a size, which is not built.
-Stock and price on the rows are as old as the list (at most 2 minutes at opening, and refreshed by the writes above); the sale itself
-still checks stock and price on the server.
+Stock and price on the rows are as old as the list, and the list can be old: a refresh starts when the picker opens past 2 minutes, but
+the rows shown until it lands are the held ones, up to the 15 minute cycle of the offline copy, up to 30 minutes for a list held in
+memory, and unbounded offline or after a refresh that failed. The writes above refresh only the phone that made them. The sale itself
+still checks stock and price on the server. For the same reason a miss is never taken from the held list alone: online, a search that finds
+nothing in it is confirmed by one server search before the picker says there is no such item or offers to add one, and an item the
+server has and the list lacks is shown and can be picked; offline, the miss stands and the offer is made from the copy.
 
 Measured in real Chromium on 5,000 items (`layout/item-list.layout.test.ts`; a key's work is script, style and layout to two animation
 frames after it, paint not in it; the best of 3 passes of a 16 key word is gated): the worst key is 5 to 19 ms at full speed and 17 to
