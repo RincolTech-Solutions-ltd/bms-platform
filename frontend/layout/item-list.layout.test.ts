@@ -11,10 +11,10 @@ import { openLayout } from './open';
 //    (CDP Performance.getMetrics) from just before the key to two animation frames after it, so the rows that the key made are
 //    styled and laid out inside the number. Paint and compositing are NOT in it: headless CI paints in software, several times
 //    slower than a phone's GPU, so a paint time there says nothing about a phone.
-//  - the word is typed PASSES times from an empty box, and the pass whose worst key is the lowest is the one gated: the worst key of
+//  - the word is typed PASSES times from an empty box, and the MEDIAN pass (by its worst key) is the one gated: the worst key of
 //    that pass must be under UNSLOWED_MS with the CPU at full speed, and under SLOWED_MS with the CPU slowed 4 times
 //    (Emulation.setCPUThrottlingRate 4, a stand-in for a cheap Android phone, not a real one). One slow shared CI machine can spoil
-//    a pass with a pause of its own, so a single bad key does not fail the run; a change that makes every key dearer fails all three.
+//    a pass with a pause of its own, so a single bad pass does not fail the run; a change that makes every key dearer, or two of three passes dearer, fails.
 //  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
 //    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
 //  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, under MOUNT_MS slowed 4 times.
@@ -82,8 +82,8 @@ async function keyWork(page: Page, word: string, slowdown: number): Promise<{ wo
   return { work, frame };
 }
 
-/** `keyWork` of the whole word PASSES times from an empty box: the pass with the lowest worst key, and the worst key of every pass. */
-async function bestPass(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[]; worsts: number[] }> {
+/** `keyWork` of the whole word PASSES times from an empty box: the median pass by its worst key, and the worst key of every pass. */
+async function medianPass(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[]; worsts: number[] }> {
   const passes: { work: number[]; frame: number[] }[] = [];
   for (let i = 0; i < PASSES; i++) {
     await page.getByRole('combobox').fill('');
@@ -91,14 +91,14 @@ async function bestPass(page: Page, word: string, slowdown: number): Promise<{ w
     passes.push(await keyWork(page, word, slowdown));
   }
   const worst = (t: { work: number[] }) => Math.max(...t.work);
-  const best = passes.reduce((a, b) => (worst(b) < worst(a) ? b : a));
-  return { ...best, worsts: passes.map(worst) };
+  const median = [...passes].sort((a, b) => worst(a) - worst(b))[Math.floor(passes.length / 2)] as { work: number[]; frame: number[] };
+  return { ...median, worsts: passes.map(worst) };
 }
 
 const report = (what: string, t: { work: number[]; frame: number[]; worsts: number[] }, slowdown: number) =>
-  console.log(`${what}, CPU ${slowdown}x: worst key of each of ${PASSES} passes ${t.worsts.map((x) => x.toFixed(1)).join(' ')}ms; best pass: worst key work ${Math.max(...t.work).toFixed(1)}ms (script+style+layout), worst frame to 2nd rAF ${Math.max(...t.frame).toFixed(1)}ms (paint in, not gated); work per key ${t.work.map((x) => x.toFixed(0)).join(' ')}`);
+  console.log(`${what}, CPU ${slowdown}x: worst key of each of ${PASSES} passes ${t.worsts.map((x) => x.toFixed(1)).join(' ')}ms; median pass: worst key work ${Math.max(...t.work).toFixed(1)}ms (script+style+layout), worst frame to 2nd rAF ${Math.max(...t.frame).toFixed(1)}ms (paint in, not gated); work per key ${t.work.map((x) => x.toFixed(0)).join(' ')}`);
 
-async function opened(width: number, keyboardOverTallViewport = false, copy = false, slowBeforeLoad = 1): Promise<Page> {
+async function opened(width: number, keyboardOverTallViewport = false, copy = false, slowBeforeLoad = 1, offline = false): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height: keyboardOverTallViewport ? 800 : HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   if (keyboardOverTallViewport) {
     // Chrome Android: the keyboard shrinks only the visual viewport; a stand-in of 400 high on an 800 high layout viewport.
@@ -109,7 +109,7 @@ async function opened(width: number, keyboardOverTallViewport = false, copy = fa
     }, HEIGHT);
   }
   if (slowBeforeLoad !== 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slowBeforeLoad });
-  await openLayout(page, copy ? 'layout/item-screen.html?copy=1' : 'layout/item-screen.html', opener(page));
+  await openLayout(page, copy ? `layout/item-screen.html?copy=1${offline ? '&offline=1' : ''}` : 'layout/item-screen.html', opener(page));
   await opener(page).click();
   await page.getByRole('option').first().waitFor();
   await frames(page);
@@ -154,10 +154,10 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
 
   it('filters on each key in under 100ms of script, style and layout with 5,000 items, and under the same with the CPU slowed 4 times, in any word order, and Add still works', async () => {
     const page = await opened(width);
-    const full = await bestPass(page, 'bulb filler 4999', 1);
+    const full = await medianPass(page, 'bulb filler 4999', 1);
     report(`query cache ${width}px`, full, 1);
     expect(Math.max(...full.work), full.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(UNSLOWED_MS);
-    const slow = await bestPass(page, 'bulb filler 4999', SLOWDOWN);
+    const slow = await medianPass(page, 'bulb filler 4999', SLOWDOWN);
     report(`query cache ${width}px`, slow, SLOWDOWN);
     expect(Math.max(...slow.work), slow.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(SLOWED_MS);
     expect(await page.getByRole('option').count()).toBe(1);
@@ -179,14 +179,26 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     const page = await opened(width, false, true);
     console.log(`offline copy ${width}px: mount of the page, full speed: ${(await page.evaluate(() => (window as unknown as { mountMs: number }).mountMs)).toFixed(0)}ms`);
     expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
-    const full = await bestPass(page, 'bulb filler 4999', 1);
+    const full = await medianPass(page, 'bulb filler 4999', 1);
     report(`offline copy ${width}px`, full, 1);
     expect(Math.max(...full.work), full.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(UNSLOWED_MS);
-    const slow = await bestPass(page, 'bulb filler 4999', SLOWDOWN);
+    const slow = await medianPass(page, 'bulb filler 4999', SLOWDOWN);
     report(`offline copy ${width}px`, slow, SLOWDOWN);
     expect(Math.max(...slow.work), slow.work.map((t) => t.toFixed(1)).join(' ')).toBeLessThan(SLOWED_MS);
     expect(await page.getByRole('option').count()).toBe(1);
     expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
+    await page.close();
+  });
+
+  it('offline, on the sale screen\'s copy of 5,000 items: opens from the copy, lists them, filters, and a tap adds', async () => {
+    const page = await opened(width, false, true, 1, true);
+    expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
+    await page.getByRole('combobox').fill('bulb filler 4999');
+    await page.waitForFunction(() => document.querySelectorAll('[role=option]').length === 1);
+    expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
+    await page.getByRole('option').first().click();
+    await page.locator('.ip-screen').waitFor({ state: 'detached' });
+    expect(await page.evaluate(() => (window as unknown as { added: string[] }).added)).toEqual(['FLR-4999']);
     await page.close();
   });
 
