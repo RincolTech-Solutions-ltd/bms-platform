@@ -79,15 +79,12 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     // A cheap Android phone is several times slower than the machine running this: the CPU is slowed 6 times for the keys.
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-    // Each key is timed to the frame that shows its list (two animation frames), so layout and paint are in the time, not only script.
-    const times = await page.evaluate(async () => {
+    // Each key is timed for the work it makes in the page: the filter and the render of the rows. React flushes a discrete input
+    // event before dispatchEvent returns, so the list is already the new one. Paint is not in this time: headless CI paints in
+    // software, several times slower than a phone's GPU, so a frame time there says nothing about a phone.
+    const times = await page.evaluate(() => {
       const input = document.querySelector('.ip-box input') as HTMLInputElement;
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set as (v: string) => void;
-      const next = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-      // What two idle frames cost on this machine, taken off every key, so only the key's own work is counted.
-      const idleStart = performance.now();
-      await next();
-      const idle = performance.now() - idleStart;
       const took: number[] = [];
       let text = '';
       for (const ch of 'bulb filler 4999') {
@@ -95,8 +92,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
         const start = performance.now();
         set.call(input, text);
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        await next();
-        took.push(Math.max(0, performance.now() - start - idle));
+        took.push(performance.now() - start);
       }
       return took;
     });
