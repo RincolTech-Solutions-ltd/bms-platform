@@ -5,7 +5,7 @@ import type { Me } from '../src/api/client';
 import type { Product } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
-import { ProductPicker } from '../src/areas/staff/retail/ui';
+import { ProductPicker, warmProducts } from '../src/areas/staff/retail/ui';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
@@ -32,7 +32,8 @@ for (let i = items.length; i < 5000; i++) {
   items.push({ id: `id-${i}`, code: `FLR-${String(i + 1).padStart(4, '0')}`, description: `Filler bulb ${i + 1}`, unit: 'piece', category: 'Test Lighting', sell_minor: 1000 + i, active: true, qty: '40.000', low_stock_level: '5.000' });
 }
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(['retail', 'products', 'all-active', branch], items);
+// As the picker's own read leaves it: the text of every item folded once.
+client.setQueryData(['retail', 'products', 'all-active', branch], warmProducts(items));
 (window as unknown as { added: string[] }).added = [];
 const router = layoutRouter('/staff/retail/sell');
 

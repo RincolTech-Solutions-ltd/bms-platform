@@ -322,7 +322,9 @@ const ITEMS_KEPT_MS = 30 * 60 * 1000;
 /** The texts of an item the phone's search matches the words in: the name, then the code. */
 const productTexts = (p: Product): string[] => [p.description ?? '', p.code ?? ''];
 /** The list in name order, once, as it is read. */
-const sortedItems = (items: Product[]): Product[] => warmItems([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')), productTexts) as Product[];
+const sortedItems = (items: Product[]): Product[] => warmProducts([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')));
+/** Folds the text of every item now, as the list is read, so the first key typed does not pay for it. */
+export const warmProducts = (items: Product[]): Product[] => warmItems(items, productTexts) as Product[];
 
 /**
  * Search the catalogue and add an item, each with what `branchId` holds (negative flagged). The
