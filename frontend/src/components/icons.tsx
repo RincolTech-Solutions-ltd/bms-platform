@@ -517,6 +517,12 @@ export const icons = {
       <path d="M5 12h14M13 6l6 6-6 6" />
     </Svg>
   ),
+  // Back, out of the full screen item picker (issue #996).
+  back: (
+    <Svg>
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </Svg>
+  ),
   // The theme button in the header (issue #452): a sun for Light, a moon for Dark, a phone for Same as my phone, and the tick of the
   // current choice. JUSTIFICATION-A3: four new icons in the one icon table, the same shape as every entry above.
   sun: (

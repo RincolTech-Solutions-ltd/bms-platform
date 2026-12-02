@@ -559,6 +559,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       <div data-tour="count-search">
         <ItemCombobox
           id="count-search"
+          fullScreen
           label="Find an item by name, code or category"
           search={search}
           results={found}

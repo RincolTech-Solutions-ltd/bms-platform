@@ -153,6 +153,131 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * The full screen item picker (issue #996, ItemCombobox with fullScreen, on a phone): a button that looks like the search box
+ * opens a screen over the header, the title and the form. The Back button and the box stand fixed at the very top, the list takes
+ * every pixel under them and scrolls inside itself. ItemCombobox sets the screen's height from the visual viewport, so the list ends above the keyboard on iOS too; 100dvh is
+ * the fallback where there is no visual viewport.
+ * Rows are at least 48px, the Back button and Clear are 48px, and no coloured stripe.
+ */
+.ip-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ip-screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.ip-box {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.ip-box .cb-anchor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ip-box .sb-field {
+  flex: none;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ip-box .sb-field input {
+  min-height: var(--tap);
+}
+
+.ip-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.ip-box .cb-pop {
+  position: static;
+  flex: 1 1 auto;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  overscroll-behavior: contain;
+}
+
+.ip-box .cb-option {
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+}
+
+/* One line for the name and code, cut with an ellipsis, so every row is short and the same height. */
+.ip-box .pr-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ip-box .cb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ip-box .cb-verb {
+  display: none;
+}
+
+.ip-box .ip-hint {
+  margin: 0;
+  padding: var(--space-3);
+}
+
+/* Heard by a screen reader, not drawn: the list is the answer on the screen. */
+.ip-box .sb-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 @keyframes cb-in {
   from {
     opacity: 0;
