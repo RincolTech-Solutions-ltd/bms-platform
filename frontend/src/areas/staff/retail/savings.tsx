@@ -166,7 +166,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
                   <p>{explained.words}</p>
                   {explained.kind === 'nothing' && (
                     <>
-                      <p><ScreenLink screen="expenses" to="/staff/retail/expenses" search={{ day }}>{day === businessToday() ? "See today's expenses" : `See the expenses of ${showDate(day)}`}</ScreenLink></p>
+                      <p><ScreenLink screen="expenses" to="/staff/retail/expenses" search={{ day, branch: branchId }}>{day === businessToday() ? "See today's expenses" : `See the expenses of ${showDate(day)}`}</ScreenLink></p>
                       {canOverwrite && <p className="hint">{explained.hint}</p>}
                     </>
                   )}

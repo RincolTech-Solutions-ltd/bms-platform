@@ -36,6 +36,7 @@ export function capWords(s: SavingsSuggestion, date: string, today: string): str
 export type SuggestionExplanation =
   | { kind: 'none_sold'; words: string }
   | { kind: 'some'; words: string }
+  | { kind: 'small'; words: string }
   | { kind: 'nothing'; words: string; hint: string };
 
 /**
@@ -52,6 +53,11 @@ export function explainSuggestion(s: SavingsSuggestion, date: string, today: str
   if ((s.suggested_minor ?? 0) > 0) {
     const pct = `${Number((rate / 100).toFixed(2))}%`;
     return { kind: 'some', words: `Profit ${money(profit)}, minus expenses ${money(expenses)} = ${money(available)}. ${pct} is ${money(s.suggested_minor ?? 0)}.` };
+  }
+  if (available > 0) {
+    // Something is left after expenses but the rate takes none of it (a rate of 0, or a half of one shilling rounded down).
+    const pct = `${Number((rate / 100).toFixed(2))}%`;
+    return { kind: 'small', words: `Profit ${money(profit)}, minus expenses ${money(expenses)} = ${money(available)}. ${pct} of that is ${money(0)}.` };
   }
   const compare = profit < expenses ? `is less than expenses ${money(expenses)}` : `is not more than expenses ${money(expenses)}`;
   return { kind: 'nothing', words: `Nothing to suggest ${when}. Profit ${money(profit)} ${compare}.`, hint: 'You can still type an amount to save below.' };

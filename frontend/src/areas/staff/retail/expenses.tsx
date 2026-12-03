@@ -251,9 +251,11 @@ const EXPENSE_FIGURES: CashFigures<Expense> = { amount: (r) => r.amount_minor, c
 
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const { me } = useStaff();
-  const scope = useReadScope();
-  // Issue #1001: Savings links here with ?day=YYYY-MM-DD to show that day's expenses.
-  const day = (useRouter({ warn: false })?.state.location.search as { day?: string } | undefined)?.day;
+  const pickerScope = useReadScope();
+  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day.
+  const address = useRouter({ warn: false })?.state.location.search as { day?: string; branch?: string } | undefined;
+  const day = address?.day;
+  const scope = address?.branch && day ? [address.branch] : pickerScope;
   const window = useWindow(30, day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
   const rows = useQuery({
     queryKey: ['retail', 'expenses', scope, window.from, window.to],
