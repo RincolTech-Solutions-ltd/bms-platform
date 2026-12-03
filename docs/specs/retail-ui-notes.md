@@ -2165,6 +2165,6 @@ route: My details is a sheet, and the Users page gains one action. The server ke
 ### Savings: the line under Suggested savings (issue #1001)
 
 Under Suggested savings the screen explains the figure in one plain line from the real figures of the shown day and shop: what is
-left after expenses and the rate, or why nothing is suggested (with a link, See today's expenses, to `/staff/retail/expenses?day=`
+left after expenses and the rate, or why nothing is suggested (with a link, See today's expenses, to `/staff/retail/expenses?day=&branch=`
 that day), or that no sales are recorded yet. Only for a caller with profit access, from the suggestion response (`savings_rate_bp`),
 never recomputed on the phone. The Amount to save box is unchanged. Tests: `savings-explain.dom.test.tsx`, `layout/savings-why.layout.test.ts`.

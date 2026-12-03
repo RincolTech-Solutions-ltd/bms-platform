@@ -52,7 +52,7 @@ they are left for the business owner to decide one by one.
    suggestion fields `day_expenses_minor*` and `available_minor*` (absent without it, as `daily_profit_minor` is).
    Issue #1001 adds one plain line under Suggested savings, built from those figures and the new `savings_rate_bp*` (the rate the
    suggestion used, same gate): "Profit UGX P, minus expenses UGX E = UGX A. 50% is UGX S." when there is something to save;
-   "Nothing to suggest today. Profit UGX P is less than expenses UGX E." with a link to that day's expenses (`/staff/retail/expenses?day=`)
+   "Nothing to suggest today. Profit UGX P is less than expenses UGX E." with a link to that day's expenses (`/staff/retail/expenses?day=&branch=`)
    and, for a caller who may change the amount, a hint that one can still be typed; "No sales recorded today yet." when nothing was
    sold. The rule above is unchanged.
 5. **The overwrite reason is optional.** The form offers "Add a reason (optional)", which opens a short pick list (Paying a debt,
