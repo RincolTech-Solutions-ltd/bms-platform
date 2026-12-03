@@ -213,7 +213,7 @@ const retailLabelsRoute = retailScreen('/catalogue/labels', 'Barcode labels').la
 const retailBuyersRoute = retailScreen('/catalogue/buyers', WORDS.customersWhoOwe).lazy(() => import('../areas/staff/retail/catalogue-people').then((m) => m.BuyersRoute));
 const retailBankingRoute = retailScreen('/banking', 'Banking').lazy(() => import('../areas/staff/retail/banking').then((m) => m.Route));
 const retailBankingReportRoute = retailScreen('/banking-report', 'Banking report').lazy(() => import('../areas/staff/retail/banking').then((m) => m.ReportRoute));
-const retailExpensesRoute = retailScreen('/expenses', 'Expenses').lazy(() => import('../areas/staff/retail/expenses').then((m) => m.Route));
+const retailExpensesRoute = retailScreen('/expenses', 'Expenses', textParams('day')).lazy(() => import('../areas/staff/retail/expenses').then((m) => m.Route));
 const retailExpensesReportRoute = retailScreen('/expenses-report', 'Expenses report').lazy(() => import('../areas/staff/retail/expenses').then((m) => m.ReportRoute));
 const retailExpenseListsRoute = retailScreen('/expense-lists', 'Expense lists').lazy(() => import('../areas/staff/retail/expense-lists').then((m) => m.Route));
 const retailWithdrawalsRoute = retailScreen('/withdrawals', 'Cash withdrawals').lazy(() => import('../areas/staff/retail/withdrawals').then((m) => m.Route));

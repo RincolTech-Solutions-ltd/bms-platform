@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SavingsSuggestion } from '../../../api/retail';
+import { mockMe } from '../../../api/retail-mock';
+import { StaffContext } from '../context';
+
+// The line under Suggested savings (issue #1001): the real figures of the shown day, for something to save, nothing because the
+// expenses are at least the profit (with a link to that day's expenses and the hint that an amount can still be typed), and no
+// sales yet. The suggestion rule is the server's and untouched. Fabricated amounts.
+
+vi.setConfig({ testTimeout: 20000 });
+
+const savingsSuggestion = vi.fn();
+const createSavings = vi.fn();
+const listSavings = vi.fn();
+const savingsGroups = vi.fn();
+
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, useNavigate: () => vi.fn(), Link: ({ children, to, search }: { children: unknown; to: string; search?: { day?: string } }) => <a href={search?.day ? `${to}?day=${search.day}` : to}>{children as never}</a> };
+});
+
+vi.mock('../../../api/retail', async (original) => {
+  const real = await original<typeof import('../../../api/retail')>();
+  return {
+    ...real,
+    retail: {
+      ...real.retail,
+      savingsSuggestion: (...a: unknown[]) => savingsSuggestion(...a),
+      createSavings: (...a: unknown[]) => createSavings(...a),
+      listSavings: (...a: unknown[]) => listSavings(...a),
+      savingsGroups: (...a: unknown[]) => savingsGroups(...a),
+    },
+  };
+});
+
+const { businessToday } = await import('../../../api/retail');
+const { SavingsScreen } = await import('./savings');
+
+afterEach(() => {
+  cleanup();
+  savingsSuggestion.mockReset();
+  createSavings.mockReset();
+  listSavings.mockReset();
+  savingsGroups.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+const admin = mockMe('admin');
+const branch = admin.branches?.[0]?.id ?? '';
+const today = businessToday();
+const base = { branch_id: branch, business_date: today, suggestion_token: 'tok-1', may_change_amount: true, savings_rate_bp: 5000 };
+
+const amount = () => screen.getByLabelText(/Amount to save/) as HTMLInputElement;
+
+function open(me = admin) {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <StaffContext.Provider value={{ me, branch }}>
+        <SavingsScreen />
+      </StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+const why = () => screen.findByTestId('suggestion-why');
+const answer = (extra: Partial<SavingsSuggestion>) => savingsSuggestion.mockResolvedValue({ ...base, ...extra });
+
+describe('the explanation under Suggested savings (#1001)', () => {
+  it('something to save: profit, minus expenses, the rate and the suggestion, in the real figures', async () => {
+    answer({ total_sold_minor: 487500, daily_profit_minor: 146100, day_expenses_minor: 20000, available_minor: 126100, suggested_minor: 63050 });
+    listSavings.mockResolvedValue([]);
+    open();
+    const line = await why();
+    expect(line.textContent).toBe('Profit UGX 146,100, minus expenses UGX 20,000 = UGX 126,100. 50% is UGX 63,050.');
+    expect(screen.queryByRole('link', { name: /expenses/ })).toBeNull();
+    // directly under Suggested savings, before the amount box
+    const figure = screen.getByText('Suggested savings');
+    expect(figure.closest('.key-figure')?.parentElement?.nextElementSibling).toBe(line);
+    expect(line.textContent).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('shows the rate the business uses, not a fixed half', async () => {
+    answer({ savings_rate_bp: 2500, total_sold_minor: 100000, daily_profit_minor: 40000, day_expenses_minor: 0, available_minor: 40000, suggested_minor: 10000 });
+    listSavings.mockResolvedValue([]);
+    open();
+    expect((await why()).textContent).toBe('Profit UGX 40,000, minus expenses UGX 0 = UGX 40,000. 25% is UGX 10,000.');
+  });
+
+  it('zero because the expenses are more than the profit: says why, links to that day\'s expenses and says an amount can be typed', async () => {
+    answer({ total_sold_minor: 487500, daily_profit_minor: 146100, day_expenses_minor: 435000, available_minor: 0, suggested_minor: 0 });
+    listSavings.mockResolvedValue([]);
+    open();
+    const line = await why();
+    expect(line.textContent).toContain('Nothing to suggest today. Profit UGX 146,100 is less than expenses UGX 435,000.');
+    expect(line.textContent).toContain('You can still type an amount to save below.');
+    const link = within(line).getByRole('link', { name: "See today's expenses" });
+    expect(link.getAttribute('href')).toBe(`/staff/retail/expenses?day=${today}`);
+    expect(screen.getByText('UGX 0', { selector: '.key-figure-value' })).toBeTruthy();
+    expect(amount()).toBeTruthy();
+  });
+
+  it('zero with profit equal to the expenses reads as not more, never as less', async () => {
+    answer({ total_sold_minor: 90000, daily_profit_minor: 30000, day_expenses_minor: 30000, available_minor: 0, suggested_minor: 0 });
+    listSavings.mockResolvedValue([]);
+    open();
+    expect((await why()).textContent).toContain('Profit UGX 30,000 is not more than expenses UGX 30,000.');
+  });
+
+  it('no sales yet: one plain line and no link', async () => {
+    answer({ total_sold_minor: 0, daily_profit_minor: 0, day_expenses_minor: 0, available_minor: 0, suggested_minor: 0 });
+    listSavings.mockResolvedValue([]);
+    open();
+    const line = await why();
+    expect(line.textContent).toBe('No sales recorded today yet.');
+    expect(within(line).queryByRole('link')).toBeNull();
+  });
+
+  it('a person who may not change the amount is not told to type one', async () => {
+    answer({ may_change_amount: false, total_sold_minor: 487500, daily_profit_minor: 146100, day_expenses_minor: 435000, available_minor: 0, suggested_minor: 0 });
+    listSavings.mockResolvedValue([]);
+    open();
+    const line = await why();
+    expect(line.textContent).not.toContain('type an amount');
+    expect(within(line).getByRole('link')).toBeTruthy();
+  });
+
+  it('says nothing without the figures (no profit access): the line is absent', async () => {
+    answer({ suggested_minor: 4000, total_sold_minor: 50000, savings_rate_bp: undefined });
+    listSavings.mockResolvedValue([]);
+    open();
+    await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
+    expect(screen.queryByTestId('suggestion-why')).toBeNull();
+  });
+});
+
+describe('the expenses list opened from the link (#1001)', () => {
+  it('starts on the named day alone, and on the last 30 days without one', async () => {
+    const { renderHook } = await import('@testing-library/react');
+    const { useWindow } = await import('./cash-ui');
+    const named = renderHook(() => useWindow(30, '2026-12-03')).result.current;
+    expect([named.from, named.to]).toEqual(['2026-12-03', '2026-12-03']);
+    const plain = renderHook(() => useWindow()).result.current;
+    expect(plain.to).toBe(today);
+    expect(plain.from < plain.to).toBe(true);
+  });
+});

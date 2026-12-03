@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createLazyRoute } from '@tanstack/react-router';
+import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -252,7 +252,9 @@ const EXPENSE_FIGURES: CashFigures<Expense> = { amount: (r) => r.amount_minor, c
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const { me } = useStaff();
   const scope = useReadScope();
-  const window = useWindow();
+  // Issue #1001: Savings links here with ?day=YYYY-MM-DD to show that day's expenses.
+  const day = (useRouter({ warn: false })?.state.location.search as { day?: string } | undefined)?.day;
+  const window = useWindow(30, day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
   const rows = useQuery({
     queryKey: ['retail', 'expenses', scope, window.from, window.to],
     queryFn: () => retail.listExpenses({ branchIds: scope, ...window.query, includeVoided: true }),

@@ -7,7 +7,7 @@ import { monthLabel } from './cash-state';
 import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, holds, savesAsSalesStaff } from './permissions';
-import { SAVINGS_REASONS, afterSavingsConflict, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
+import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { BranchRequired, Gate, Note, Problem, money, useBranchName, useSingleBranch } from './ui';
@@ -81,6 +81,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // overwrite permission); an older server without the flag leaves it to the permission.
   const canOverwrite = s?.may_change_amount ?? holds(me, SAVINGS_OVERWRITE);
   const reason = reasonText(draft.reason, draft.other ?? '');
+  const explained = s ? explainSuggestion(s, day, businessToday()) : null;
   const plan = s ? planSavings({ branchId, date: day, sent: entry.sent, suggestion: s, amount: draft.amount, reason, canOverwrite, today: businessToday() }) : null;
 
   // success-screen: the Saved panel replaces the form
@@ -160,6 +161,17 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
                 <p>Profit for the day: <strong>{money(s.daily_profit_minor)}</strong></p>
               )}
               <div aria-live="polite"><KeyFigure label="Suggested savings" value={money(s.suggested_minor ?? 0)} /></div>
+              {explained && (
+                <div className="rt-suggestion-why" data-testid="suggestion-why">
+                  <p>{explained.words}</p>
+                  {explained.kind === 'nothing' && (
+                    <>
+                      <p><ScreenLink screen="expenses" to="/staff/retail/expenses" search={{ day }}>{day === businessToday() ? "See today's expenses" : `See the expenses of ${showDate(day)}`}</ScreenLink></p>
+                      {canOverwrite && <p className="hint">{explained.hint}</p>}
+                    </>
+                  )}
+                </div>
+              )}
               <label htmlFor="savings-amount">Amount to save (optional, leave blank to save the suggestion)</label>
               <input
                 id="savings-amount"

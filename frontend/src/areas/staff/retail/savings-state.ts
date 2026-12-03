@@ -33,6 +33,30 @@ export function capWords(s: SavingsSuggestion, date: string, today: string): str
   return `You can save at most ${money(s.available_minor ?? 0)} ${when} (profit ${money(s.daily_profit_minor ?? 0)} minus expenses ${money(s.day_expenses_minor ?? 0)}).`;
 }
 
+export type SuggestionExplanation =
+  | { kind: 'none_sold'; words: string }
+  | { kind: 'some'; words: string }
+  | { kind: 'nothing'; words: string; hint: string };
+
+/**
+ * Issue #1001: one plain line under Suggested savings, from the figures the server built the suggestion from (profit, expenses
+ * and the rate it used; the rule itself stays on the server, ADR-080). Null without profit read, or when the server sent no rate.
+ */
+export function explainSuggestion(s: SavingsSuggestion, date: string, today: string): SuggestionExplanation | null {
+  const { daily_profit_minor: profit, day_expenses_minor: expenses, available_minor: available, savings_rate_bp: rate } = s;
+  if (profit === undefined || expenses === undefined || available === undefined || rate === undefined) return null;
+  if ((s.total_sold_minor ?? 0) === 0) {
+    return { kind: 'none_sold', words: date === today ? 'No sales recorded today yet.' : `No sales recorded on ${showDate(date)}.` };
+  }
+  const when = date === today ? 'today' : `on ${showDate(date)}`;
+  if ((s.suggested_minor ?? 0) > 0) {
+    const pct = `${Number((rate / 100).toFixed(2))}%`;
+    return { kind: 'some', words: `Profit ${money(profit)}, minus expenses ${money(expenses)} = ${money(available)}. ${pct} is ${money(s.suggested_minor ?? 0)}.` };
+  }
+  const compare = profit < expenses ? `is less than expenses ${money(expenses)}` : `is not more than expenses ${money(expenses)}`;
+  return { kind: 'nothing', words: `Nothing to suggest ${when}. Profit ${money(profit)} ${compare}.`, hint: 'You can still type an amount to save below.' };
+}
+
 /**
  * "Saved UGX X; profit less expenses is now UGX Y." for a day whose savings are above what it has now, after an expense
  * or a void entered later (ADR-080 decision 3); null otherwise, and always without profit read.
