@@ -1,0 +1,104 @@
+name: claude-build
+
+# A Claude Code builder that lives in the repository, so it does not depend on any Claude
+# account or session (issue #1002). A collaborator with write access starts it:
+#   label `build` on an issue         -> builds the issue on a branch and opens a pull request
+#   label `fix` on a pull request     -> applies the latest REVIEW VERDICT must-fix list to that branch
+# It never merges, never pushes to main and never tags. Review and merge stay with the normal
+# review (PROCESS.md) and the review script on the API key. Runbook: docs/runbooks/builder-action.md.
+# Nothing runs until the secrets ANTHROPIC_API_KEY and BUILDER_TOKEN exist.
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: claude-build-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'build') ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'fix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Only a collaborator with write access may start a run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          perm=$(gh api "repos/${{ github.repository }}/collaborators/${SENDER}/permission" --jq .permission)
+          case "$perm" in admin|write|maintain) ;; *) echo "::error::${SENDER} has ${perm} access; a run needs write access."; exit 1 ;; esac
+
+      - name: Check the secrets exist
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TOKEN: ${{ secrets.BUILDER_TOKEN }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Secret ANTHROPIC_API_KEY is not set (docs/runbooks/builder-action.md)."; exit 1; }
+          [ -n "$TOKEN" ] || { echo "::error::Secret BUILDER_TOKEN is not set (docs/runbooks/builder-action.md)."; exit 1; }
+
+      - name: Work out the target
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.BUILDER_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            n=${{ github.event.pull_request.number }}
+            echo "kind=fix" >> "$GITHUB_OUTPUT"
+            echo "number=$n" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.event.pull_request.head.ref }}" >> "$GITHUB_OUTPUT"
+          else
+            n=${{ github.event.issue.number }}
+            echo "kind=build" >> "$GITHUB_OUTPUT"
+            echo "number=$n" >> "$GITHUB_OUTPUT"
+            echo "ref=${{ github.event.repository.default_branch }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+          fetch-depth: 0
+          token: ${{ secrets.BUILDER_TOKEN }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Run the builder
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.BUILDER_TOKEN }}
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 300
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
+          prompt: |
+            You are the BMS builder. Repository: ${{ github.repository }}. Target: ${{ steps.target.outputs.kind }} ${{ steps.target.outputs.number }}.
+            Read CLAUDE.md, AGENTS.md and PROCESS.md first and follow them: branch naming, tests, docs in the same change,
+            product-ui-craft rules for any screen, no em dashes or en dashes anywhere, the pull request template.
+            If kind is build: read the issue in full including every comment (gh issue view ${{ steps.target.outputs.number }} --comments),
+            the LAST comment wins over earlier ones. Create the branch feat/${{ steps.target.outputs.number }}-<slug>, build it with tests,
+            run the whole checks the repository requires (unit, DOM, layout, lint, guards, mvn verify where you touched the backend),
+            push the branch and open a pull request whose body says Closes #${{ steps.target.outputs.number }}, lists the tests you ran with counts,
+            the rules touched and the limits, honestly. If kind is fix: you are on the pull request branch. Read the whole pull request
+            (gh pr view ${{ steps.target.outputs.number }} --comments) and the latest REVIEW VERDICT comment, fix every must-fix item,
+            re-run the whole checks, push to the same branch and update the pull request body so it is true.
+            Never merge, never push to main, never tag, never print or store a secret. When done, comment the pull request number
+            (or the new head sha) on the issue or pull request.
