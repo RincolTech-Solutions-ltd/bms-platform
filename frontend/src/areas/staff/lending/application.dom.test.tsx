@@ -578,12 +578,31 @@ describe('keeping the new loan application form', () => {
     expect(screen.getByText('Test Borrower 01')).toBeTruthy();
   });
 
-  it('shows the member chosen from the kept draft when the form is opened with no member given', () => {
-    writeKept(localStorage, KEY, { draft: { ...blankApplication(borrower.id), amount: '900,000' }, chosen: { id: borrower.id, name: 'Test Borrower 01', no: 'M000201' } });
+  it('keeps the member the form opened with beside what was typed, so the offer names them when the form is opened with no member given', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    type(/^Amount asked for/, '900,000');
+    cleanup();
+    expect(JSON.parse(kept() ?? '{}').draft.chosen).toEqual({ id: borrower.id, name: 'Test Borrower 01', no: 'M000201' });
     mount(<ApplicationForm />);
+    expect(offer()?.textContent).toContain('It is for member M000201, Test Borrower 01.');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByText('Test Borrower 01')).toBeTruthy();
     expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('900,000');
+  });
+
+  it('names the member a draft was started for when the form is opened from another member, and Start again keeps the one opened from (review of #1016)', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    type(/^Amount asked for/, '650,000');
+    cleanup();
+    mount(<ApplicationForm memberId={guarantor.id} />);
+    expect(offer()?.textContent).toContain('It is for member M000201, Test Borrower 01.');
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(kept()).toBeNull();
+    await screen.findByText('Test Guarantor 01');
+    expect(screen.queryByText('Test Borrower 01')).toBeNull();
+    expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('');
   });
 
   it('keeps nothing, and holds no update back, for a form opened from a member page and not typed in', async () => {

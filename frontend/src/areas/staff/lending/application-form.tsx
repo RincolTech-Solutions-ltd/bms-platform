@@ -58,15 +58,6 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const editing = base !== undefined;
   // A new application's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); it goes once the draft loan exists.
   const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: blankApplication(memberId), chosen: null }));
-  // The member the form opened with is not typed work: only a member picked other than that one counts (review of #1016).
-  const typed = useMemo(() => ({ draft, chosen: draft.memberId === blank.draft.memberId ? null : chosen }), [draft, chosen, blank]);
-  const kept = useKeptForm('loan', me.user_id, typed, blank, mendApplication, !editing);
-  // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
-  const foundSaved = guard.state.phase === 'found';
-  const { saved: keptSaved } = kept;
-  useEffect(() => {
-    if (foundSaved) keptSaved();
-  }, [foundSaved, keptSaved]);
 
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
   // A draft keeps the product version it was made on, and the server checks a change against that version (LoanService.update,
@@ -81,6 +72,17 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const form = useFormErrors(applicationProblems(draft, product, today, currency), 'af');
   const given = useQuery({ queryKey: ['members', 'one', memberId], queryFn: () => members.get(memberId ?? ''), enabled: !!memberId && !editing });
   const shown = chosen ?? (given.data && draft.memberId === given.data.id ? { id: given.data.id ?? '', name: given.data.full_name ?? '', no: given.data.member_no ?? '' } : null);
+  // The member the draft was started for is always kept with it, so Continue never switches the borrower unseen; a form left
+  // untouched keeps nothing, so the member it opened with is not typed work (review of #1016).
+  const untouched = JSON.stringify(draft) === JSON.stringify(blank.draft);
+  const typed = useMemo(() => ({ draft, chosen: untouched ? null : shown }), [draft, untouched, shown]);
+  const kept = useKeptForm('loan', me.user_id, typed, blank, mendApplication, !editing);
+  // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
+  const foundSaved = guard.state.phase === 'found';
+  const { saved: keptSaved } = kept;
+  useEffect(() => {
+    if (foundSaved) keptSaved();
+  }, [foundSaved, keptSaved]);
   const items = useQuery({
     queryKey: ['collateral', 'member', draft.memberId],
     queryFn: () => collateralApi.list({ memberId: draft.memberId }),
@@ -181,6 +183,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   if (kept.offer) {
     return (
       <KeptFormOffer what="new loan application" at={kept.offer.at}
+        note={kept.offer.draft.chosen ? `It is for member ${kept.offer.draft.chosen.no}, ${kept.offer.draft.chosen.name}. Start again keeps ${shown ? `${shown.no}, ${shown.name}` : 'the member you opened this from'}.` : undefined}
         onContinue={() => { const back = kept.continueIt(); if (back) { setDraft(back.draft); setChosen(back.chosen); } }} onStartAgain={kept.startAgain} />
     );
   }

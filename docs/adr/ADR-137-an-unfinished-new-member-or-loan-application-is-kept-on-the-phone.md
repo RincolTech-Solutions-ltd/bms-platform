@@ -23,7 +23,8 @@ screen or chose a photo), and a reload at a move between screens, or a page the 
 
 1. **What is kept.** The fields of the form as typed: for a new member the branch, name, phone numbers, kind and number of ID,
    date of birth, gender, marital status, work, income and address; for a new loan application the member (id, name and number, so
-   the form can show who was chosen), the product, amount, term, purpose, date, guarantors (id, name, number, amount, how they
+   the form can show who was chosen; always stored once anything is typed, even the member the form opened with, and named in the
+   offer so Continue never switches the borrower unseen), the product, amount, term, purpose, date, guarantors (id, name, number, amount, how they
    know the member) and pledged collateral (id, label, value, amount). This is personal data. Nothing else is stored: never a
    password, a one-time code, a token or a recovery code (neither form has one), and never the ticked "this is a different person
    who shares the phone number", which is asked again.
