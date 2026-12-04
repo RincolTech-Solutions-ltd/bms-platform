@@ -19806,7 +19806,6 @@ export interface components {
             occurred_at?: string;
             recorded_offline?: boolean;
         };
-        // JUSTIFICATION-A3: the generated types of the new Edit route; make openapi rewrites this file.
         /** @description Issue #1010: how an edited sale links to its original. A replacement names the sale it replaces; the original, kept and voided, names its replacement */
         RetailSaleEdit: {
             /**
@@ -37603,7 +37602,6 @@ export interface operations {
             };
         };
     };
-    // JUSTIFICATION-A3: the generated operation of the new Edit route; make openapi rewrites this file.
     editRetailSale: {
         parameters: {
             query?: never;

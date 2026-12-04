@@ -45,7 +45,7 @@ class IdempotencyCallersTest {
             caller("retail/cashbook/internal/BankingService", 4, "retail/cashbook/RetailCashbookKeyPerPersonIT"),
             caller("retail/cashbook/internal/ExpenseService", 3, "retail/cashbook/RetailCashbookKeyPerPersonIT"),
             caller("retail/cashbook/internal/SavingsService", 2, "retail/cashbook/RetailCashbookKeyPerPersonIT"),
-            caller("retail/sales/internal/SalesService", 2, "retail/sales/RetailSalesKeyPerPersonIT"),
+            caller("retail/sales/internal/SalesService", 3, "retail/sales/RetailSalesKeyPerPersonIT"),
             caller("retail/sales/internal/CustomerOrdersService", 4, "retail/sales/RetailSalesKeyPerPersonIT"),
             caller("retail/sales/internal/QuotationsService", 2, "retail/sales/RetailSalesKeyPerPersonIT"),
             caller("retail/sales/internal/DocumentsService", 2, "retail/sales/RetailSalesKeyPerPersonIT"),
