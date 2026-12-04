@@ -11,7 +11,7 @@ import { openLayout } from './open';
 //    (CDP Performance.getMetrics) from just before the key to two animation frames after it, so the rows that the key made are
 //    styled and laid out inside the number. Paint and compositing are NOT in it: headless CI paints in software, several times
 //    slower than a phone's GPU, so a paint time there says nothing about a phone.
-//  - the word is typed PASSES times from an empty box (16 keys), and the MEDIAN pass (chosen by its worst key) is the one gated, by
+//  - the word is typed PASSES times from an empty box (16 keys), and the MEDIAN pass (chosen by its second-worst key, the same number gateKeys gates) is the one gated, by
 //    gateKeys: the second-worst key of the 16 must be under the limit (so one outlier key is allowed) and the worst key under 2.5 times
 //    the limit (a freeze guard). The limit is UNSLOWED_MS with the CPU at full speed and SLOWED_MS with the CPU slowed 4 times
 //    (Emulation.setCPUThrottlingRate 4, a stand-in for a cheap Android phone, not a real one). On 3 Dec 2026 one key of 103.5ms among
@@ -84,7 +84,7 @@ async function keyWork(page: Page, word: string, slowdown: number): Promise<{ wo
   return { work, frame };
 }
 
-/** `keyWork` of the whole word PASSES times from an empty box: the median pass by its worst key, and the worst key of every pass. */
+/** `keyWork` of the whole word PASSES times from an empty box: the median pass by its second-worst key (the number gateKeys gates), and the worst key of every pass. */
 async function medianPass(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[]; worsts: number[] }> {
   const passes: { work: number[]; frame: number[] }[] = [];
   for (let i = 0; i < PASSES; i++) {
@@ -93,7 +93,8 @@ async function medianPass(page: Page, word: string, slowdown: number): Promise<{
     passes.push(await keyWork(page, word, slowdown));
   }
   const worst = (t: { work: number[] }) => Math.max(...t.work);
-  const median = [...passes].sort((a, b) => worst(a) - worst(b))[Math.floor(passes.length / 2)] as { work: number[]; frame: number[] };
+  const second = (t: { work: number[] }) => [...t.work].sort((a, b) => a - b)[t.work.length - 2] as number;
+  const median = [...passes].sort((a, b) => second(a) - second(b))[Math.floor(passes.length / 2)] as { work: number[]; frame: number[] };
   return { ...median, worsts: passes.map(worst) };
 }
 
