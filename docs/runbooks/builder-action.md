@@ -10,22 +10,27 @@ Claude Code, inside this repository. It does not depend on a Claude account or o
 - Add the label `fix` to a pull request: it reads the latest REVIEW VERDICT comment, fixes the must-fix list and pushes to the same branch.
 - Only a collaborator with write access can start a run; anyone else makes the run fail at the first step.
 - Only a pull request from a branch of this repository works. A pull request from a fork stops at the third step with a plain error.
-- One run per issue or pull request at a time; a second `build` or `fix` label waits for the first. Other labels (`bug`, and so on) never touch a waiting run, because the queue is kept by the job and not by the workflow.
+- One run per issue or pull request at a time. GitHub keeps only one waiting run per group, so a second `build` or `fix` label waits for the first, and a third cancels the waiting second. Other labels (`bug`, and so on) never touch a waiting run, because the queue is kept by the job and not by the workflow.
+- To run again, remove the label and add it again; adding a label that is already on does nothing.
 
 ## What the builder may read
 
 The repository is public, so anyone can comment on an issue. Before the builder starts, a step copies
-the issue or pull request text and its comments into a file outside the workspace, keeping only
-what the owner, members and collaborators wrote (`author_association`). The builder is told to read
-only that file. A comment from anyone else never reaches it.
+the issue or pull request text, its comments and, for a `fix`, its reviews into a file outside the
+workspace. It keeps only what a person with write access (admin, maintain or write, asked of the
+collaborators API for each author) wrote, so an organisation member with no role on the repository, or a
+read-only collaborator, is left out. The REVIEW VERDICT is found whether it is posted as a comment or as a
+review, by a person. If the review script posts as a bot or an App, its login has no collaborator
+permission and its verdict is left out: give that account write access, or the fix finds no verdict.
+The builder is told to read only that file, and `gh` is limited (see below) so it cannot fetch other text.
 
 ## Turn it on (once)
 
 1. Repository secret `ANTHROPIC_API_KEY`: an API key for the project that pays for builds.
-2. Repository secret `BUILDER_TOKEN`: a fine-grained personal access token for this repository with Contents, Pull requests and Issues set to read and write. The default `GITHUB_TOKEN` is not used for the pull request because a pull request it opens does not start CI. The token is not kept in `.git/config` (`persist-credentials: false`); only the builder action holds it for its own pushes.
+2. Repository secret `BUILDER_TOKEN`: a fine-grained personal access token for this repository with Contents, Pull requests and Issues set to read and write. Make it from a dedicated machine user (for example `bms-builder`) with write access, not from a person: the pull request's author cannot approve it, so a token owned by the one who must approve pull requests would block every builder pull request. The default `GITHUB_TOKEN` is not used for the pull request because a pull request it opens does not start CI. The token is not kept in `.git/config` (`persist-credentials: false`); only the builder action holds it for its own pushes.
 3. Create the labels `build` and `fix`.
 4. **Protect `main` and the tags before the first run.** The token can write contents, so a prompt is not a safeguard:
-   - A branch ruleset on `main` that requires a pull request and blocks direct pushes, with no bypass for the token's user.
+   - A branch ruleset on `main` that requires a pull request with at least one approving review from someone other than the author and the passing status checks, and blocks direct pushes, with no bypass for the token's user. Requiring only a pull request is not enough: the builder could open one and merge it.
    - A tag ruleset on `v*` that blocks creation, update and deletion, with no bypass for the token's user.
    As a second line, the last step of the workflow fails the run, with the new sha, if `main` moved or any tag changed during it. That step reports; the rulesets prevent.
 
@@ -45,6 +50,7 @@ failed run with that error means renew the token first.
 - Cost is the API usage of the run: input tokens, cached input tokens and output tokens, each at the price on the Anthropic pricing page for the model. Read the real figure on the API console under the key's project, per day.
 - Planning estimate, to replace with measured figures after the first five runs: a small fix (a few review items) takes 20 to 60 turns and about 2 to 6 million input tokens, most of them cached, and under 100 thousand output tokens. A whole issue takes 100 to 200 turns and about 10 to 30 million input tokens. Cost is those token counts times the price per million tokens of the model.
 - Worst case: 300 turns, each re-reading a context of up to 200 thousand tokens, is 60 million input tokens plus the output. Work that out at the current price before raising `--max-turns`.
+- In money, as of 2026-12-04, **assuming** 3 dollars per million uncached input tokens, 0.30 per million cached input tokens and 15 per million output tokens (check the pricing page; the figures here are an assumption, not a quote): a small fix is about 1 to 5 dollars, a whole issue about 5 to 20 dollars, and the 300 turn worst case about 30 to 50 dollars. Replace these with the console's figures after the first five runs.
 
 ## Stop a run
 
@@ -52,4 +58,6 @@ The only way is **Cancel workflow** on the run in the Actions tab. Removing the 
 
 ## What it never does
 
-It never merges, never pushes to `main`, never tags and never prints a secret. The rulesets above stop a push to `main` and a tag; the shell it works in is limited to `git`, `gh`, `mvn`, `make`, `npm`, `npx`, `node` and `python3`, with `curl`, `wget`, `env` and `printenv` refused. The pull request it opens goes through CI and the review like any other.
+It never merges, never pushes to `main`, never tags and never prints a secret. The rulesets above stop a push to `main` and a tag. The real boundaries are the rulesets and that the builder reads only the words of people with write access. The shell list is not a boundary: `gh` is limited to `pr create`, `pr edit`, `pr comment`, `issue comment`, `pr checks` and `run view` (no `gh api`, no merge, no release, no reading comments), but `git`, `mvn`, `make`, `npm`, `npx`, `node` and `python3` run arbitrary code, and the builder action configures git credentials for its own pushes, so a run is trusted with `BUILDER_TOKEN` and the API key. The refused `curl`, `wget`, `env` and `printenv` only stop honest mistakes. The post run check records `main` and the tags as step outputs, so the builder cannot edit what it is compared with. The pull request it opens goes through CI and the review like any other.
+
+Still open: `anthropics/claude-code-action@v1` is a moving tag and the action holds both secrets. Pin it to a full commit SHA (look it up with `gh api repos/anthropics/claude-code-action/git/ref/tags/v1`, and keep `# v1` beside it) when the workflow is next touched with network access; the SHA was not looked up in this change. The versions `actions/checkout@v7`, `actions/setup-java@v6` and `actions/setup-node@v7` are the ones `ci.yml` uses.
