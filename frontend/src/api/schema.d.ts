@@ -19826,7 +19826,7 @@ export interface components {
             line_no: number;
             /**
              * @description The right quantity in the unit the line was sold in; absent leaves it
-             * @example 2.500
+             * @example 2.5
              */
             qty?: string;
             /**
@@ -37336,6 +37336,43 @@ export interface operations {
             };
         };
     };
+    editRetailSale: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                sale_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailSaleEditRequest"];
+            };
+        };
+        responses: {
+            /** @description The corrected sale, dated like the original, which stays voided and names it. Its stock, journal entries and cash book money are dated today */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSale"];
+                };
+            };
+            /** @description sale_has_payments, sale_has_returns, sale_written_off, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSale"];
+                };
+            };
+        };
+    };
     listRetailSalePayments: {
         parameters: {
             query?: never;
@@ -37599,41 +37636,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RetailReturnOutcome"];
                 };
-            };
-        };
-    };
-    editRetailSale: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                sale_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RetailSaleEditRequest"];
-            };
-        };
-        responses: {
-            /** @description The corrected sale, dated like the original, which stays voided and names it. Its stock, journal entries and cash book money are dated today */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetailSale"];
-                };
-            };
-            /** @description sale_has_payments, sale_has_returns, sale_written_off, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

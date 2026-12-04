@@ -21374,12 +21374,12 @@
         "properties" : {
           "line_no" : {
             "format" : "int32",
-            "minimum" : 1,
+            "minimum" : 0,
             "type" : "integer"
           },
           "qty" : {
             "description" : "The right quantity in the unit the line was sold in; absent leaves it",
-            "example" : "2.500",
+            "example" : "2.5",
             "type" : "string"
           },
           "unit_price_minor" : {
@@ -21400,7 +21400,7 @@
               "$ref" : "#/components/schemas/RetailSaleEditLine"
             },
             "maxItems" : 200,
-            "minItems" : 1,
+            "minItems" : 0,
             "type" : "array"
           },
           "payment_method" : {
@@ -49844,6 +49844,13 @@
             "description" : "The corrected sale, dated like the original, which stays voided and names it. Its stock, journal entries and cash book money are dated today"
           },
           "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSale"
+                }
+              }
+            },
             "description" : "sale_has_payments, sale_has_returns, sale_written_off, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale"
           }
         },
