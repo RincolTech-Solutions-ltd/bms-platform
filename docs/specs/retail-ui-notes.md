@@ -2172,3 +2172,10 @@ that one day. A refusal is said in the server's words under the form. The Catego
 open the full screen picker on a phone (a box at the top, the names below, the first letters narrow the list at once), and a box
 with a list under it on a wider screen; the button then shows the name chosen. Checked at 360 and 412px wide in Chromium:
 `layout/expense-item.layout.test.ts`, `layout/savings-date.layout.test.ts`.
+
+### Savings: the line under Suggested savings (issue #1001)
+
+Under Suggested savings the screen explains the figure in one plain line from the real figures of the shown day and shop: what is
+left after expenses and the rate, or why nothing is suggested (with a link, See today's expenses, to `/staff/retail/expenses?day=&branch=`
+that day), or that no sales are recorded yet. Only for a caller with profit access, from the suggestion response (`savings_rate_bp`),
+never recomputed on the phone. The Amount to save box is unchanged. Tests: `savings-explain.dom.test.tsx`, `layout/savings-why.layout.test.ts`.
