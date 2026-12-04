@@ -431,11 +431,11 @@ class RetailSaleEditIT extends IntegrationTest {
                         .sql("UPDATE retail_sales SET money_day = money_day - 1 WHERE id = ?")
                         .param(second)
                         .update())
-                .hasMessageContaining("do not change");
+                .hasStackTraceContaining("do not change");
         assertThatThrownBy(() -> TestDatabase.owner()
                         .sql("UPDATE retail_sales SET replaces_sale_id = NULL, money_day = NULL WHERE id = ?")
                         .param(second)
                         .update())
-                .hasMessageContaining("do not change");
+                .hasStackTraceContaining("do not change");
     }
 }

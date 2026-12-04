@@ -82,7 +82,7 @@ class RetailSalesKeyPerPersonIT extends IntegrationTest {
         ResponseEntity<JsonNode> edited = seller.postKeyed(path, edit, ADMIN, "*", key);
         assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
 
-        KeyOwnership.refused(someoneElse.postKeyed(path, edit, ADMIN, "*", key), edited, edit);
+        KeyOwnership.refused(someoneElse.postKeyed(path, edit, ADMIN, "*", key), edited, path, edit);
         assertThat(sales()).isEqualTo(2);
         assertThat(KeyOwnership.holders(t.tenantId(), key)).containsExactly(seller.userId());
 
