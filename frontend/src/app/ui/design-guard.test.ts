@@ -1093,9 +1093,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/users/transfer-owner.tsx select targets': 'admin',
   'areas/platform/business.tsx select activePlans': 'admin',
   'areas/staff/sms/settings.tsx select saved.approved_sender_ids': 'admin',
-  // Issue #1007 owns the Expenses and Savings pickers; they move there, not here.
-  'areas/staff/retail/expenses.tsx select activeCategories(list)': '#1007',
-  'areas/staff/retail/expenses.tsx select items': '#1007',
 };
 
 /** Why a run-time list is not data a person searches (a short list the screen or the server fixes). */
@@ -1110,65 +1107,124 @@ export const FIXED_RUN_TIME: Record<string, string> = {
 
 /** The expression of the first `options={...}` of `tag`, braces balanced; '' when there is none. */
 function optionsExpr(tag: string): string {
-  const at = tag.indexOf('options={');
+  const at = tag.search(/\boptions=\{/);
   if (at < 0) return '';
+  const open = tag.indexOf('{', at);
   let depth = 0;
-  for (let i = at + 8; i < tag.length; i++) {
+  for (let i = open; i < tag.length; i++) {
     if (tag[i] === '{') depth++;
-    else if (tag[i] === '}' && --depth === 0) return tag.slice(at + 9, i).trim();
+    else if (tag[i] === '}' && --depth === 0) return tag.slice(open + 1, i).trim();
   }
   return '';
 }
 
-/** Every drop-down of `source` that chooses from data, as a key: `select <list>`, `datalist`, `SelectField <options>` or `combobox`. */
+/** The tags of `source` that start `<name` (SelectField, Choice), each to its own closing `/>`, braces balanced so a `/>` inside a prop does not end it. */
+function tagsOf(source: string, name: string): string[] {
+  return [...source.matchAll(new RegExp(`<${name}\\b`, 'g'))].map((m) => {
+    let depth = 0;
+    for (let i = m.index; i < source.length; i++) {
+      const c = source[i];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (depth === 0 && c === '/' && source[i + 1] === '>') return source.slice(m.index, i + 2);
+      else if (depth === 0 && c === '>' && source[i - 1] !== '=') return source.slice(m.index, i + 1);
+    }
+    return source.slice(m.index);
+  });
+}
+
+/** Every select of `source` as its text up to its closing tag (to the end of the file when it has none, which no real file does). */
+const selectBodies = (source: string) => [...source.matchAll(/<select\b/g)].map((m) => {
+  const end = source.indexOf('</select>', m.index);
+  return source.slice(m.index, end < 0 ? source.length : end);
+});
+
+/** An options expression that reads data: a lowercase name or call, or an array literal that spreads or maps one. */
+const readsData = (expr: string) => (/^\[/.test(expr) ? /\.\.\.[a-z]|\b[a-z]\w*(?:\.\w+)*\??\.map\(/.test(expr) : expr !== '' && !CONSTANT_OPTIONS.test(expr) && /^\(?[a-z(]/.test(expr));
+
+/** Every drop-down of `source` that chooses from data, as a key: `select <list>`, `datalist`, `SelectField <options>`, `Choice <options>` or `combobox`. */
 export function dataPickers(source: string): string[] {
   const selects = runtimeSelects(source).map(({ list }) => `select ${list}`);
   // The branch choices are options a component draws (BranchOptions), so the list is not in the select itself.
-  const branches = [...source.matchAll(/<select\b/g)].filter((m) => /<BranchOptions\b/.test(source.slice(m.index, source.indexOf('</select>', m.index)))).map(() => 'select BranchOptions');
+  const branches = selectBodies(source).filter((body) => /<BranchOptions\b/.test(body)).map(() => 'select BranchOptions');
   const datalists = [...source.matchAll(/<datalist\b/g)].map(() => 'datalist');
-  const fields = [...source.matchAll(/<SelectField\b[\s\S]*?\/>/g)]
-    .map(([tag]) => optionsExpr(tag as string))
-    .filter((expr) => expr !== '' && !CONSTANT_OPTIONS.test(expr) && /^\(?[a-z(]/.test(expr))
-    .map((expr) => `SelectField ${expr.replace(/\s+/g, ' ').slice(0, 60)}`);
-  const boxes = [...source.matchAll(/role="combobox"/g)].map(() => 'combobox');
-  return [...selects, ...branches, ...datalists, ...fields, ...boxes];
+  // The two wrappers that draw a select from `options`: each caller is read, so the wrapper itself is not exempt unread.
+  const wrapped = (name: string) => tagsOf(source, name)
+    .map((tag) => optionsExpr(tag))
+    .filter(readsData)
+    .map((expr) => `${name} ${expr.replace(/\s+/g, ' ').slice(0, 60)}`);
+  // A hand-built combobox or listbox: the role in any of its spellings, or a button that says it opens a listbox.
+  const boxes = [...source.matchAll(/role=(?:"combobox"|'combobox'|\{\s*['"`]combobox['"`]\s*\})|aria-haspopup=(?:"listbox"|'listbox'|\{\s*['"`]listbox['"`]\s*\})/g)].map(() => 'combobox');
+  return [...selects, ...branches, ...datalists, ...wrapped('SelectField'), ...wrapped('Choice'), ...boxes];
 }
 
+/** The offenders in `found` that no list names: each is a new drop-down over data. */
+export const unlisted = (found: string[], ...lists: Record<string, string>[]) => found.filter((key) => !lists.some((list) => key in list));
+
+/** The listed keys `found` no longer holds: each is a converted screen whose line must go. */
+export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
+
+/** The most lines the allowlist may hold: each conversion pull request lowers it, so a builder cannot add a line to pass. */
+export const PICKER_ALLOWLIST_CEILING = 51;
+
+/** Issue #1007 (editable dates, the Expenses and Savings pickers) is in another pull request and owns these two screens, so this
+ * guard leaves their files alone until it lands; the line goes then, with the file's entries in the audit. */
+const OWNED_BY_1007 = ['areas/staff/retail/expenses.tsx', 'areas/staff/retail/savings.tsx'];
+
 describe('design guard, one picker for data lists (issue #1008)', () => {
-  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/ItemCombobox.tsx');
+  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/ItemCombobox.tsx' && !OWNED_BY_1007.includes(f));
   // A second offender of the same kind in a file is its own key ("... #2"), so a new one beside a listed one is still caught.
-  const found = (file: string) => {
+  const keysOf = (file: string, source: string) => {
     const seen = new Map<string, number>();
-    return dataPickers(readFileSync(join(SRC, file), 'utf8')).map((key) => {
+    return dataPickers(source).map((key) => {
       const n = (seen.get(key) ?? 0) + 1;
       seen.set(key, n);
       return `${file} ${key}${n > 1 ? ` #${n}` : ''}`;
     });
   };
+  const found = (file: string) => keysOf(file, readFileSync(join(SRC, file), 'utf8'));
 
-  it('finds a select of data, a datalist, a SelectField of data and a hand-built combobox, and passes fixed lists', () => {
+  it('finds a select of data, a datalist, a SelectField or Choice of data and a hand-built combobox, and passes fixed lists', () => {
     expect(dataPickers('<select>{products.map((p) => <option />)}</select>')).toEqual(['select products']);
     expect(dataPickers('<select>{STATUSES.map((p) => <option />)}</select>')).toEqual([]);
     expect(dataPickers('<datalist id="x" />')).toEqual(['datalist']);
     expect(dataPickers('<SelectField name="a" options={(products.data ?? []).map((p) => ({ value: p.id }))} />')).toEqual(['SelectField (products.data ?? []).map((p) => ({ value: p.id }))']);
     expect(dataPickers('<SelectField name="a" options={GENDERS} />')).toEqual([]);
+    expect(dataPickers('<SelectField name="a" options={[{ value: "", label: "All" }, ...products.map((p) => ({ value: p.id }))]} />').length).toBe(1);
+    expect(dataPickers('<SelectField name="a" options={[{ value: "a", label: "A" }]} />')).toEqual([]);
+    expect(dataPickers('<SelectField name="a" hint={<Hint />} options={suppliers.map((p) => p)} />')).toEqual(['SelectField suppliers.map((p) => p)']);
+    expect(dataPickers('<Choice id="x" options={customers.map((c) => c)} />')).toEqual(['Choice customers.map((c) => c)']);
+    expect(dataPickers('<Choice id="x" options={ROWS} />')).toEqual([]);
     expect(dataPickers('<input role="combobox" />')).toEqual(['combobox']);
+    expect(dataPickers("<input role={'combobox'} />")).toEqual(['combobox']);
+    expect(dataPickers("<button aria-haspopup='listbox' />")).toEqual(['combobox']);
     expect(dataPickers('<select className="x" value={b}>\n  <BranchOptions me={me} />\n</select>')).toEqual(['select BranchOptions']);
+    // A select never closed does not make the rest of the file one select.
+    expect(dataPickers('<select value={b}>\n<option />\n<BranchOptions me={me} />')).toEqual(['select BranchOptions']);
+  });
+
+  it('names a new offender and a stale line, on synthetic input', () => {
+    const offenders = keysOf('a.tsx', '<select>{suppliers.map((s) => <option />)}</select><select>{suppliers.map((s) => <option />)}</select>');
+    expect(offenders).toEqual(['a.tsx select suppliers', 'a.tsx select suppliers #2']);
+    // One listed, one new beside it: the second is caught.
+    expect(unlisted(offenders, { 'a.tsx select suppliers': 'records' })).toEqual(['a.tsx select suppliers #2']);
+    // A listed line whose offender is gone is stale, in either list.
+    expect(stale(offenders, { 'a.tsx select suppliers': 'records', 'b.tsx select units': 'packs' }, { 'c.tsx select roles': 'fixed' })).toEqual(['b.tsx select units', 'c.tsx select roles']);
+    expect(stale(offenders, { 'a.tsx select suppliers': 'records' })).toEqual([]);
   });
 
   it.each(sources)('%s adds no drop-down over data outside the shared picker', (file) => {
-    expect(found(file).filter((key) => !(key in PICKER_ALLOWLIST) && !(key in FIXED_RUN_TIME))).toEqual([]);
+    expect(unlisted(found(file), PICKER_ALLOWLIST, FIXED_RUN_TIME)).toEqual([]);
   });
 
   it('keeps every listed offender in use (a converted one leaves the list) and gives each a reason', () => {
-    const all = new Set(sources.flatMap(found));
-    for (const [key, area] of Object.entries(PICKER_ALLOWLIST)) {
-      expect(all.has(key) ? key : null, `${key} is listed but no longer found: remove it`).toBe(key);
-      expect(area.trim().length, `${key} names no area`).toBeGreaterThan(2);
-    }
-    for (const [key, why] of Object.entries(FIXED_RUN_TIME)) {
-      expect(all.has(key) ? key : null, `${key} is listed but no longer found: remove it`).toBe(key);
-      expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(20);
-    }
+    const all = sources.flatMap(found);
+    expect(stale(all, PICKER_ALLOWLIST, FIXED_RUN_TIME), 'listed but no longer found: remove these lines').toEqual([]);
+    for (const [key, area] of Object.entries(PICKER_ALLOWLIST)) expect(area.trim().length, `${key} names no area`).toBeGreaterThan(2);
+    for (const [key, why] of Object.entries(FIXED_RUN_TIME)) expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(20);
+  });
+
+  it('never grows: a conversion lowers the ceiling with the lines it removes', () => {
+    expect(Object.keys(PICKER_ALLOWLIST).length).toBeLessThanOrEqual(PICKER_ALLOWLIST_CEILING);
   });
 });
