@@ -71,8 +71,10 @@ describe('the data picker on a laptop', () => {
     expect(b?.width ?? 0).toBeLessThanOrEqual(512);
     expect(b?.height ?? 0).toBeLessThan(800);
     expect(Math.abs((b?.x ?? 0) + (b?.width ?? 0) / 2 - 512), 'centred').toBeLessThan(2);
-    // A click on the dimmed page closes the picker and never reaches the page behind it.
-    await page.mouse.click(5, 5);
+    // A click on the button that lies under the backdrop closes the picker and never reaches the button.
+    const behind = await page.locator('#behind').boundingBox();
+    expect(behind, 'the button behind is where the click goes').not.toBeNull();
+    await page.mouse.click((behind?.x ?? 0) + (behind?.width ?? 0) / 2, (behind?.y ?? 0) + (behind?.height ?? 0) / 2);
     await expect.poll(() => page.getByRole('dialog').count()).toBe(0);
     expect(await page.locator('#behind').textContent()).toBe('Behind 0');
     await page.close();

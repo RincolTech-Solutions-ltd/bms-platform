@@ -10,8 +10,9 @@ control or a plain select.
 
 The audit was read off `frontend/src` on 4 Dec 2026: 113 `<select>` elements in 71 files, 2 `<datalist>` elements, 2 hand-built
 `role="combobox"` boxes (the category picker) and the `SelectField` wrapper of the lending forms. Of the 113 selects, 66 stay
-(section 1) and 47 choose from data: 45 are converted by this work (section 2) and 2 (the Expenses category and item) and the
-Savings reason were converted by issue #1007, which landed after the audit (section 3). With the 2 datalists, the 2 comboboxes,
+(section 1, the Savings reason among them) and 47 choose from data: 45 are converted by this work (section 2) and 2 (the Expenses
+category and item) were converted by issue #1007, which landed after the audit and also moved the Savings reason, a fixed list,
+onto its picker (section 3). So 113 = 66 + 47. With the 2 datalists, the 2 comboboxes,
 1 listbox and 2 `SelectField` callers over data, 52 entries were in `PICKER_ALLOWLIST` (the 45 selects, 2 datalists, 2 comboboxes,
 1 listbox and 2 `SelectField` callers); each conversion removes its lines. Counts for a list read
 from the server are what a shop or business can hold, not a fixed number.

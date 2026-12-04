@@ -97,13 +97,13 @@ export function DataPicker({ id, label, noun, options, value, onChange, placehol
         onOpen={onOpen}
         optionKey={(r) => `${r.kind}:${r.value}`}
         renderOption={(r) => (
-          <span className={r.kind === 'add' ? 'cb-text cb-add' : 'cb-text'} aria-disabled={r.disabled || undefined}>
+          <span className={r.kind === 'add' ? 'cb-text cb-add' : 'cb-text'}>
             <strong>{r.label}</strong>
             {r.hint && <span className="cb-meta">{r.hint}</span>}
           </span>
         )}
+        optionDisabled={(r) => r.disabled === true}
         onPick={(r) => {
-          if (r.disabled) return;
           if (r.kind === 'add') add?.onAdd();
           else onChange(r.value);
         }}

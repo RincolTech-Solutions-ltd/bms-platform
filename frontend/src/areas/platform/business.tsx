@@ -640,7 +640,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                     id="plan-pick"
                     label="New plan"
                     noun={{ one: 'plan', many: 'plans' }}
-                    options={activePlans.map((p) => ({ value: p.code ?? '', label: p.name ?? '', hint: `${limitsLine(p)}; ${priceLine(p.current_price)}` }))}
+                    options={activePlans.filter((p) => p.code).map((p) => ({ value: p.code ?? '', label: p.name ?? '', hint: `${limitsLine(p)}; ${priceLine(p.current_price)}` }))}
                     value={planPick}
                     onChange={setPlanPick}
                   />

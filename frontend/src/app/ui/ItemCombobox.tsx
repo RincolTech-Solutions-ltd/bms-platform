@@ -94,6 +94,8 @@ export interface ItemComboboxProps<T> {
    * middle of the page over a backdrop, and the button can be disabled, invalid, required and described by the field's hint or error.
    */
   modal?: boolean;
+  /** A row that is listed but cannot be chosen: it is marked aria-disabled, and a tap or Enter on it leaves the picker open. */
+  optionDisabled?: (item: T) => boolean;
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
@@ -165,10 +167,19 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   // (the page's own viewport meta is left alone), and iOS Safari never resizes the page, so the screen follows the visual
   // viewport itself, and the list ends above the keyboard.
   const panel = useRef<HTMLDivElement>(null);
+  // A laptop's card (issue #1008) is as wide as the screen is: a phone turned past 720px while the picker is open becomes the card.
+  const [wide, setWide] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 720px)').matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 720px)');
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
   useEffect(() => {
     const vv = window.visualViewport;
     // A laptop's card (issue #1008) has the height the stylesheet gives it, not the visible page's.
-    if (!open || !vv || (props.modal && window.innerWidth >= 720)) return;
+    if (!open || !vv || (props.modal && wide)) return;
     const fit = () => {
       const el = panel.current;
       if (!el) return;
@@ -182,7 +193,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
     };
-  }, [open, host, props.modal]);
+  }, [open, host, props.modal, wide]);
   // Past 720px wide (a turned tablet) the screen gives way to the inline box, which carries on with the same words and matches.
   const close = () => {
     search.clear();
@@ -213,7 +224,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   );
 }
 
-function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
+function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, optionDisabled, hint, emptyText, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
   /** Inside the full screen picker: the list fills the screen and a Back button stands before the box. */
   screen?: boolean;
   onBack?: () => void;
@@ -290,6 +301,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   }, [active, optionId, whole]);
 
   const pick = (item: T) => {
+    if (optionDisabled?.(item)) return;
     onPick(item);
     search.clear();
     setActive(-1);
@@ -370,6 +382,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
                   id={`${optionId}-${i}`}
                   role="option"
                   aria-selected={i === active}
+                  aria-disabled={optionDisabled?.(item) || undefined}
                   aria-setsize={whole ? shown.length : undefined}
                   aria-posinset={whole ? i + 1 : undefined}
                   className="cb-option"

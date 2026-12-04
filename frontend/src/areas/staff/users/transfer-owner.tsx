@@ -62,7 +62,7 @@ export function TransferOwner({ targets, mfaEnabled, onSend, onCancel }: {
         id="transfer-to"
         label="Who becomes the owner"
         noun={{ one: 'administrator', many: 'administrators' }}
-        options={targets.map((t) => ({ value: t.id ?? '', label: t.full_name ?? '' }))}
+        options={targets.filter((t) => t.id).map((t) => ({ value: t.id ?? '', label: t.full_name ?? '' }))}
         value={toId}
         placeholder="Choose an administrator"
         disabled={busy}
