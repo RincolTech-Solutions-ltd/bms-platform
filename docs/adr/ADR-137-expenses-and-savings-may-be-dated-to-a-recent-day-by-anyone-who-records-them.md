@@ -34,7 +34,7 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    savings record for a shop and day is 409 `savings_exists`; a closed accounting period stays `period_closed`; for sales staff the
    savings day also stays within this month (422 `outside_this_month`). The expense approval of
    ADR-091 keeps the date it was asked for.
-3. **The owner is unchanged.** A holder of `retail.entry.backdate` keeps ADR-120 for every earlier day: any day, a reason of 3 to
+3. **The owner is unchanged, and still asked a reason for a recent day.** A holder of `retail.entry.backdate` keeps ADR-120 for every earlier day: any day, a reason of 3 to
    300 characters asked, audited, and a closed day is theirs. The other forms (banking, withdrawals, advances, repayments, Buy stock,
    Move stock) are unchanged: today, or the owner's earlier day.
 4. **Audited without a reason.** Every earlier day writes the audit row `retail.entry.backdated` (the entry, the date, the day it
@@ -58,6 +58,8 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    letters and tapping a matching name, through the one `ItemCombobox` (ADR-135, ADR-136) given a list held on the screen
    (`ChoicePicker`): every name A to Z (capitals and accents ignored) when opened, the full screen on a phone with the whole list
    filtered as the person types, the box with the whole list under it on a wider screen.
+
+The beneficiary picker of the expense form stays a plain list: the issue names the category and the item.
 
 ## Consequences
 

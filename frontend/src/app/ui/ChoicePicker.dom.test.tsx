@@ -48,6 +48,12 @@ describe('a short list picked by typing the first letters', () => {
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Transport insurance']);
   });
 
+  it('finds an accented name from plain letters', async () => {
+    render(<ChoicePicker id="t-acc" label="Item" choices={[{ id: 'x', name: 'Caf\u00e9 supplies' }, { id: 'y', name: 'Rent' }]} value="" onChange={() => undefined} prompt="Choose" noun={{ one: 'item', many: 'items' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Item' }), { target: { value: 'cafe' } });
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Caf\u00e9 supplies']);
+  });
+
   it('says in words when no name matches', async () => {
     render(<Host />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'zzz' } });

@@ -238,6 +238,15 @@ class CashbookSupport implements ClosedTills {
                     older,
                     List.of(new FieldProblem(field, "date_not_today", older)));
         }
+        String typed = reason == null ? "" : reason.trim();
+        if (typed.length() > EntryDates.MAX_REASON) {
+            throw ApiException.validation(List.of(new FieldProblem(
+                    EntryDates.REASON_FIELD, "reason_too_long", "A reason is at most 300 characters.")));
+        }
+        // The day's lock first (the one banking, expenses and savings share), so every read below sees a banking saved
+        // at the
+        // same moment and a banking waits for this entry's transaction.
+        lockDay.run();
         LocalDate live = firstLive.get();
         if (live != null && date.isBefore(live)) {
             throw ApiException.validation(List.of(new FieldProblem(
@@ -246,11 +255,6 @@ class CashbookSupport implements ClosedTills {
         if (closed(branch, date)) {
             throw ApiException.validation(List.of(
                     new FieldProblem(field, "day_closed", "That day's till is closed. Ask the owner to enter it.")));
-        }
-        String typed = reason == null ? "" : reason.trim();
-        if (typed.length() > EntryDates.MAX_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    EntryDates.REASON_FIELD, "reason_too_long", "A reason is at most 300 characters.")));
         }
         return new Dated(date, new EntryDates.Backdate(date, today, typed.isEmpty() ? RECENT_DAY_REASON : typed));
     }

@@ -181,7 +181,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   return (
     <div className="sb cb">
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => openScreen()}
+      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`} onClick={() => openScreen()}
         // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
         // that key in the box, so the next item is typed or scanned straight away.
         onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>

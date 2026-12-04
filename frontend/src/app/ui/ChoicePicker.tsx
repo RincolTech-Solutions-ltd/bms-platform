@@ -31,7 +31,7 @@ export function ChoicePicker({ id, label, choices, value, onChange, prompt, noun
   const phone = useIsPhone();
   const search = useLiveSearch();
   // A to Z, capitals and accents ignored, and the whole list on open: on a phone as the full screen list, on a wider screen as the
-  // box's list when it is opened (the matches of what is typed otherwise). The sort keeps the order of the matches' best first.
+  // box's list when it is opened (the matches of what is typed otherwise). Typing keeps filterItems' own order: names that start with the first typed word, then the rest, each A to Z.
   const sorted = useMemo(() => [...choices].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })), [choices]);
   const results = useMemo(() => filterItems(sorted, phone ? search.text : search.term, (c) => [c.name]), [sorted, phone, search.text, search.term]);
   const chosen = choices.find((c) => c.id === value);
