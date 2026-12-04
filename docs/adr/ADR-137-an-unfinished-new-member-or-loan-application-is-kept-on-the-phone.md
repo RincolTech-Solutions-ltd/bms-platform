@@ -45,7 +45,7 @@ screen or chose a photo), and a reload at a move between screens, or a page the 
    it. A form that changes an existing member or loan keeps nothing and never offers.
 6. **When it goes.** When the record is saved (the member is created; the loan application's draft loan exists on the server, from
    which the existing draft offer of issue #704 takes over), when the person chooses Start again, on sign-out (every kept form of
-   that person on that address), and 24 hours after it was last written (removed when next read). A draft that cannot be read, or
+   that person on that address), and 24 hours after it was first written. Typing and Continue never move that time, so it is a hard limit. The staff layout sweeps every kept form of anyone on the phone when it opens and every hour, so an old draft goes though its form is never opened again. A form still open as the person signs out does not write itself back as it closes. A draft that cannot be read, or
    is not shaped as a draft, is removed. Pressing Cancel does not remove it: closing is how a person leaves to look something up.
 7. **The app's update waits.** A form with typed entries registers unsaved work, so the app does not reload by itself while it is
    open, until it is saved or closed. A reload at a move between screens (issue #576 lets a draft through there) or a forced update
@@ -58,6 +58,6 @@ screen or chose a photo), and a reload at a move between screens, or a page the 
 A name, a phone number and an ID number sit in `localStorage` for up to 24 hours on the phone of the officer who typed them, in
 clear, readable by any script of the app's address (the app has no third party scripts). A phone that is shared between officers
 shows each their own draft only, and sign-out removes it; a session that simply expires, or a phone that is lost or whose browser
-data is read, leaves it until the 24 hours end. That is the accepted trade for not losing a long form; the member's ID photos, the
+data is read, leaves it until the next sweep after the 24 hours end (the next time the staff layout opens on that phone, or within the hour while it stays open). That is the accepted trade for not losing a long form; the member's ID photos, the
 one item whose loss is cheap to repair and whose exposure is not, are left out. A different browser or phone does not see the draft.
 Two tabs of the same person on one address share one draft per form; the one written last wins.

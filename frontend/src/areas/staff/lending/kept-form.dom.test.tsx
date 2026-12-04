@@ -145,6 +145,35 @@ describe('keeping the new member form', () => {
     expect(offer()).toBeNull();
   });
 
+  // JUSTIFICATION-A3: the two tests review must-fix 1 and 4 of #1016 ask for; the old sign-out test only dropped after cleanup().
+  it('keeps a form that is still open from writing itself back when the person signs out', async () => {
+    mount();
+    fill();
+    await keptText();
+    dropKeptFor('u1');
+    expect(kept()).toBeNull();
+    // The layout tears down and the form closes, and the page is hidden on the redirect: neither writes the draft back.
+    window.dispatchEvent(new Event('pagehide'));
+    cleanup();
+    expect(kept()).toBeNull();
+    // The next person to open the form on this key finds it usable again.
+    mount();
+    fill();
+    await keptText();
+  });
+
+  it('keeps the time the draft was first written through later keys and Continue, so 24 hours is a hard limit', async () => {
+    const first = Date.now() - 3 * 60 * 60_000;
+    writeKept(localStorage, KEY, { ...blankMember(BRANCH), fullName: 'Test Borrower 99' }, first);
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    type(/^Phone number/, '0700000099');
+    await waitFor(() => expect(kept()).toContain('0700000099'), { timeout: 2000 });
+    expect(JSON.parse(kept() ?? '{}').at).toBe(first);
+    cleanup();
+    expect(JSON.parse(kept() ?? '{}').at).toBe(first);
+  });
+
   it('forgets a draft after 24 hours and offers one kept just under', () => {
     writeKept(localStorage, KEY, { ...blankMember(BRANCH), fullName: 'Test Borrower 99' }, Date.now() - KEPT_FOR_MS - 1000);
     mount();

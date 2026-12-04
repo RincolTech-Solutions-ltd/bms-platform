@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftStore } from '../retail/idempotency';
 import { mendApplication, blankApplication } from './application-state';
-import { KEPT_FOR_MS, dropKept, dropKeptFor, keptKey, keptWhen, readKept, writeKept } from './kept-form';
+import { KEPT_FOR_MS, dropKept, dropKeptFor, keptKey, keptWhen, readKept, sweepKept, writeKept } from './kept-form';
 import { blankMember, mendMember } from './member-state';
 
 // What an unfinished form keeps on the phone (issue #1013, ADR-137): where it is, how long, who it belongs to, and what a draft
@@ -82,6 +82,31 @@ describe('sign-out', () => {
     writeKept(store, keptKey(HOST, 'u1', 'member'), 'mine', NOON);
     dropKeptFor(undefined, store, HOST);
     expect(store.all.size).toBe(1);
+  });
+});
+
+// JUSTIFICATION-A3: tests for the new sweep of review must-fix 2 of #1016; no sweep test exists yet.
+describe('the sweep of old drafts', () => {
+  const listable = () => {
+    const store = memoryStore();
+    return Object.assign(store, { get length() { return store.all.size; }, key: (i: number) => [...store.all.keys()][i] ?? null });
+  };
+
+  it('removes every kept form older than 24 hours, of anyone, and keeps the rest and what is not a kept form', () => {
+    const store = listable();
+    writeKept(store, keptKey(HOST, 'u1', 'member'), { fullName: 'Test Borrower 01' }, NOON - KEPT_FOR_MS - 1000);
+    writeKept(store, keptKey(HOST, 'u2', 'loan'), { amount: '1' }, NOON - KEPT_FOR_MS - 1000);
+    writeKept(store, keptKey(HOST, 'u2', 'member'), { fullName: 'Test Borrower 02' }, NOON - 60_000);
+    store.setItem(keptKey(HOST, 'u3', 'member'), '{not json');
+    store.setItem('bms-other-key', 'stays');
+    expect(sweepKept(store, NOON)).toBe(3);
+    expect([...store.all.keys()].sort()).toEqual([keptKey(HOST, 'u2', 'member'), 'bms-other-key'].sort());
+  });
+
+  it('is no failure with no store or one that refuses', () => {
+    expect(sweepKept(null, NOON)).toBe(0);
+    const refusing = { length: 1, key: () => { throw new Error('blocked'); }, getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+    expect(() => sweepKept(refusing, NOON)).not.toThrow();
   });
 });
 

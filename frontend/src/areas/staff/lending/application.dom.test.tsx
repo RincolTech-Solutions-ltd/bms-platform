@@ -586,6 +586,16 @@ describe('keeping the new loan application form', () => {
     expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('900,000');
   });
 
+  it('keeps nothing, and holds no update back, for a form opened from a member page and not typed in', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(kept()).toBeNull();
+    expect(hasUnsavedWork()).toBe(false);
+    cleanup();
+    expect(kept()).toBeNull();
+  });
+
   it('keeps the draft when the form closes, and Start again removes it', () => {
     mount(<ApplicationForm memberId={borrower.id} />);
     type(/^Amount asked for/, '700,000');

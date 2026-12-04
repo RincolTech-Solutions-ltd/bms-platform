@@ -72,7 +72,51 @@ export function dropKept(store: DraftStore | null, key: string): void {
 /** Every kept form of this person on this business address goes: sign-out, so the next person on the phone finds nothing. */
 export function dropKeptFor(userId: string | undefined, store: DraftStore | null = phoneStore(), host: string = hostNow()): void {
   if (!userId) return;
-  for (const form of KEPT_FORMS) dropKept(store, keptKey(host, userId, form));
+  for (const form of KEPT_FORMS) {
+    const key = keptKey(host, userId, form);
+    // A form still open as the person signs out must not write itself back as it closes: the key stays shut until a form opens on it again.
+    shut.add(key);
+    dropKept(store, key);
+  }
+}
+
+// JUSTIFICATION-A3: review must-fix 1 and 2 of #1016 need the shut keys and the sweep together; neither exists in this file yet.
+/** Keys that sign-out dropped and no form has opened on since; a mounted form never writes to one. */
+const shut = new Set<string>();
+
+const KEPT_PREFIX = 'bms-kept-form:';
+
+/** A store whose keys can be listed, as `localStorage` is. */
+export type ListableStore = DraftStore & { readonly length: number; key(index: number): string | null };
+
+/** Removes every kept form older than 24 hours (or unreadable, or from the future), whoever's it is and whatever form. Returns how many went. */
+export function sweepKept(store: ListableStore | null = phoneStore() as ListableStore | null, now: number = Date.now()): number {
+  let gone = 0;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; store && i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(KEPT_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) {
+      if (readKept(store, key, (raw) => raw ?? {}, now) === null) gone++;
+    }
+  } catch {
+    // A store that refuses is no failure; the next sweep tries again.
+  }
+  return gone;
+}
+
+/** How often a staff screen that stays open sweeps. */
+export const SWEEP_EVERY_MS = 60 * 60_000;
+
+/** Sweeps when the staff layout opens and then every hour, so an old draft goes though its form is never opened again. */
+export function useKeptSweep(): void {
+  useEffect(() => {
+    sweepKept();
+    const t = setInterval(() => sweepKept(), SWEEP_EVERY_MS);
+    return () => clearInterval(t);
+  }, []);
 }
 
 /** "14:32", or "yesterday at 14:32" when the draft was kept on an earlier business day. */
@@ -103,6 +147,14 @@ export function useKeptForm<T>(form: KeptForm, userId: string | undefined, draft
   const [offer, setOffer] = useState<{ at: number; draft: T } | null>(() => (active && key ? readKept(store, key, mend) : null));
   // A ref as well as state: a save that navigates away unmounts the form before it renders again, and its last flush must see it.
   const closedNow = useRef(false);
+  // A form opening on a key makes it usable again after an earlier sign-out: once, not on every render.
+  const opened = useRef(false);
+  if (!opened.current) {
+    opened.current = true;
+    if (key) shut.delete(key);
+  }
+  // When the draft was first written: a later write keeps it, so typing or Continue never stretches the 24 hours.
+  const startedAt = useRef<number | null>(offer?.at ?? null);
   const [closed, setClosed] = useState(false);
   const latest = useRef(draft);
   latest.current = draft;
@@ -113,9 +165,14 @@ export function useKeptForm<T>(form: KeptForm, userId: string | undefined, draft
   useUnsavedWork(writing && dirty && !closed);
 
   const flush = useCallback(() => {
-    if (!writing || closedNow.current || !key) return;
-    if (JSON.stringify(latest.current) === blankText) dropKept(store, key);
-    else writeKept(store, key, latest.current);
+    if (!writing || closedNow.current || !key || shut.has(key)) return;
+    if (JSON.stringify(latest.current) === blankText) {
+      startedAt.current = null;
+      dropKept(store, key);
+    } else {
+      startedAt.current ??= Date.now();
+      writeKept(store, key, latest.current, startedAt.current);
+    }
   }, [writing, key, store, blankText]);
 
   useEffect(() => {
@@ -147,6 +204,7 @@ export function useKeptForm<T>(form: KeptForm, userId: string | undefined, draft
   }, [offer]);
   const startAgain = useCallback(() => {
     if (key) dropKept(store, key);
+    startedAt.current = null;
     setOffer(null);
   }, [key, store]);
   const saved = useCallback(() => {

@@ -5,7 +5,7 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
-import { dropKeptFor } from './lending/kept-form';
+import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
 import { OthersWaitingNote, SyncStatus } from '../../offline/sync-status';
 import { InstallPrompt } from '../../install/InstallPrompt';
@@ -127,6 +127,8 @@ function StaffLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Feedback sends the page the person came from (issue #447).
   useEffect(() => rememberPage(pathname), [pathname]);
+  // An unfinished form older than 24 hours goes though nobody opens it again (issue #1013, ADR-137).
+  useKeptSweep();
   const managesSettings = (me.data?.permissions ?? []).includes('core.settings.manage');
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: managesSettings && !mock });
 
@@ -175,13 +177,13 @@ function StaffLayout() {
         setSignOutError('Connect to the internet to sign out.');
         return;
       }
+      // An unfinished member or loan application on this phone goes with the session, before anything that can fail (issue #1013, ADR-137).
+      dropKeptFor(profile.user_id);
       // Keeps the outbox: sales still waiting are sent when this person signs in here again (offline-context.dom.test.tsx).
       // The figures kept for reading offline go too, also for a person who no longer sells (issue #763).
       if (offline) await offline.forget();
       else if (!mock) await forgetReads(profile.user_id, queryClient);
       offline?.engine.stop();
-      // An unfinished member or loan application on this phone goes with the session (issue #1013, ADR-137).
-      dropKeptFor(profile.user_id);
       setAskEverywhere(false);
       setOfflineMe(null);
       setBusinessZone(undefined);
