@@ -85,13 +85,19 @@ jobs:
           KIND: ${{ steps.target.outputs.kind }}
           NUMBER: ${{ steps.target.outputs.number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERDICT_AUTHORS: ${{ vars.VERDICT_AUTHORS }}
         run: |
           # Anyone can comment on a public repository, so the builder reads only what people with
           # write access wrote, taken here and kept outside the workspace. Each author is checked
           # against the collaborators API (an org member or a read-only collaborator is left out).
+          # The logins in the repository variable VERDICT_AUTHORS (comma separated, for the account
+          # that posts REVIEW VERDICT comments and any review App) are accepted as well.
           writers=" "
+          listed=" $(printf '%s' "$VERDICT_AUTHORS" | tr 'A-Z,' 'a-z ' | tr -s '[:space:]' ' ') "
           allowed() {
             case "$writers" in *" $1 "*) return 0 ;; esac
+            lower=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+            case "$listed" in *" $lower "*) writers="${writers}$1 "; return 0 ;; esac
             perm=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/$1/permission" --jq .permission 2>/dev/null || echo none)
             case "$perm" in admin|write|maintain) writers="${writers}$1 "; return 0 ;; *) return 1 ;; esac
           }

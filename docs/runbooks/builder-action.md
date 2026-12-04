@@ -20,8 +20,14 @@ the issue or pull request text, its comments and, for a `fix`, its reviews into 
 workspace. It keeps only what a person with write access (admin, maintain or write, asked of the
 collaborators API for each author) wrote, so an organisation member with no role on the repository, or a
 read-only collaborator, is left out. The REVIEW VERDICT is found whether it is posted as a comment or as a
-review, by a person. If the review script posts as a bot or an App, its login has no collaborator
-permission and its verdict is left out: give that account write access, or the fix finds no verdict.
+review. The review script (`api_review_post.sh`) posts the verdict through `gh` as the repository
+owner's own GitHub user, who has admin permission, so it passes the check above. To accept an author that
+has no collaborator permission, such as `github-actions[bot]` or a review App (`<app>[bot]`), list the login
+in the repository variable `VERDICT_AUTHORS` (Settings, Secrets and variables, Actions, Variables), comma
+separated and not case sensitive, for example `owner-login,review-app[bot]`. Set it to the login that posts
+verdicts and to any review App. A listed login is read as fully as a writer, so list only accounts you
+control. A verdict from any other author is ignored, silently: the fix then finds no verdict, so check
+that the variable matches the login on the comment when a `fix` run finds nothing to do.
 The builder is told to read only that file, and `gh` is limited (see below) so it cannot fetch other text.
 
 ## Turn it on (once)
