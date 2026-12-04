@@ -302,7 +302,12 @@ class SalesService {
      * source (null without price lists), {@code overriddenBy} who changed the price then (the person who took the order), when
      * the source is override.
      */
-    record Agreement(String source, UUID overriddenBy) {}
+    record Agreement(String source, UUID overriddenBy, LinePricing kept) {
+
+        Agreement(String source, UUID overriddenBy) {
+            this(source, overriddenBy, null);
+        }
+    }
 
     /**
      * As {@link #record(SaleRequest)}, for the delivery of a customer order (issue #385, ADR-052): {@code creditDelta}, when not
@@ -319,9 +324,11 @@ class SalesService {
 
     /**
      * As above; {@code replaces}, when not null, is the voided sale this one corrects (issue #1010): it keeps the date the
-     * request names, and its stock movements, journal entries and cash book money are dated today, the day of the edit.
+     * request names and the original's seller, so the seller's own figures and reports do not move, and its stock
+     * movements, journal entries and cash book money are dated today, the day of the edit. An edit is a correction, not
+     * the entry of an earlier day, so it asks for no backdate permission (ADR-120): recording a sale never checks one.
      */
-    private Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements, UUID replaces) {
+    private Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements, Sale replaces) {
         // ADR-067 decision 8: the refused offline sale's row is locked to the commit, so a manager's discard running
         // now
         // either finishes first and refuses this sale, or waits and finds it recorded. A discarded one is never
@@ -443,7 +450,7 @@ class SalesService {
                 List.of(),
                 false,
                 null,
-                by,
+                replaces == null ? by : replaces.createdBy(),
                 null,
                 null,
                 null,
@@ -453,7 +460,7 @@ class SalesService {
                 null,
                 r.clientSaleId() == null ? null : new Device(r.clientSaleId(), occurredAt, offline, List.of()),
                 false,
-                replaces == null ? null : new Edit(replaces, null, null, null, today));
+                replaces == null ? null : new Edit(replaces.id(), null, null, null, today));
         try {
             repo.insert(header, r.clientSaleId() == null ? null : requestHash(r));
         } catch (DuplicateKeyException e) {
@@ -815,8 +822,9 @@ class SalesService {
                     price = l.unitPriceMinor();
                     source = "override";
                 }
-                linePricing =
-                        new LinePricing(source, d.listId(), d.breakMinQty(), d.priceMinor(), reason, overriddenBy);
+                linePricing = agreement != null && agreement.kept() != null
+                        ? agreement.kept()
+                        : new LinePricing(source, d.listId(), d.breakMinQty(), d.priceMinor(), reason, overriddenBy);
             }
             // ADR-079: the line keeps the branch's average cost per base unit at the moment of sale.
             long cost = stock.averageCost(branch, p.id());
@@ -1417,6 +1425,7 @@ class SalesService {
         List<Map<String, Object>> before = new ArrayList<>();
         List<Map<String, Object>> after = new ArrayList<>();
         boolean changed = !method.equals(s.paymentMethod());
+        Map<Integer, LinePricing> kept = repo.linePricing(id);
         for (SaleLine l : s.lines()) {
             EditLine c = asked.get(l.lineNo());
             boolean packed = l.saleUnitId() != null;
@@ -1430,7 +1439,12 @@ class SalesService {
             // its
             // stock is. A line whose price changes meets every rule of a sale, with the edit's reason as its reason.
             requests.add(new SaleLineRequest(l.productId(), qty, price, l.saleUnitId(), priceChanged ? reason : null));
-            agreements.add(priceChanged ? null : new Agreement(null, null));
+            // A line whose price stays keeps how it was priced: the override, its reason and who made it (issue #1010).
+            LinePricing how = kept.get(l.lineNo());
+            agreements.add(priceChanged
+                    ? null
+                    : new Agreement(
+                            how == null ? null : how.source(), how == null ? null : how.overriddenBy(), how));
             before.add(editLineAudit(l.lineNo(), l.productId(), oldQty, oldPrice));
             after.add(editLineAudit(l.lineNo(), l.productId(), qty, price));
         }
@@ -1459,7 +1473,7 @@ class SalesService {
                         requests),
                 null,
                 agreements,
-                id);
+                s);
         Map<String, Object> was = new LinkedHashMap<>();
         was.put("sale_no", s.saleNo());
         was.put("payment_method", s.paymentMethod());

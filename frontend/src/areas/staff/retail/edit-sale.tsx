@@ -73,7 +73,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, onChange, onS
       <p className="num" data-testid="edit-sale-review">
         {total === null
           ? 'Fill in every quantity and price to see the new total.'
-          : `Total was ${money(was)}, will be ${money(total)}${difference === 0 ? '' : ` (${difference! > 0 ? 'up' : 'down'} ${money(Math.abs(difference!))})`}. Dated ${showDate(sale.sale_date)}; the money change is recorded today, ${showDate(today)}.`}
+          : `Total was ${money(was)}, will be ${money(total)}${difference === 0 ? '' : ` (${difference! > 0 ? 'up' : 'down'} ${money(Math.abs(difference!))})`}. Dated ${showDate(sale.sale_date)}; the money is recorded today, ${showDate(today)}, in today's takings and deleted sales; that day's totals stay as they were.`}
       </p>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />

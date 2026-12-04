@@ -55,10 +55,9 @@ class JdbcCashSales implements CashSales {
                 .list();
         // JUSTIFICATION-A3: the replacement's cash is read by its own day; the query above can group by one day only.
         // A sale that replaces another (issue #1010) is dated the day of the sale it corrects, so the sales of that day
-        // show
-        // the right figures, but its money comes in on the day the edit was made: a day whose till was counted and
-        // banked is
-        // never rewritten. The original's void takes its money out on the same day, so the day shows the difference.
+        // show the right figures, but its money comes in on the day the edit was made: a day whose till was counted
+        // and banked is never rewritten. The original's void takes its money out on the same day, so that day shows
+        // the difference.
         jdbc.sql("""
                         SELECT money_day AS day, sum(total_minor) AS cash
                           FROM retail_sales

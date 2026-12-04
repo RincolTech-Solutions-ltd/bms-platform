@@ -58,6 +58,14 @@ describe('what stops an edit', () => {
     expect(editProblem({ ...base, lines: [{ lineNo: 1, qty: '1', price: '25 000x' }] }, gg2)).toBe('Enter the price of Test Item gg2 as a whole amount.');
   });
 
+  it('does not count 1.0 or 1.000 for 1 as a change, and sends no quantity for it', () => {
+    for (const qty of ['1.0', '1.000', ' 1 ']) {
+      const form = withReason({ ...blankEdit(gg2), lines: [{ lineNo: 1, qty, price: '25000' }] });
+      expect(editChanged({ ...form, lines: [{ lineNo: 1, qty, price: '20000' }] }, gg2), qty).toBe(false);
+      expect(buildEditRequest(form, gg2).lines, qty).toEqual([{ line_no: 1, unit_price_minor: 25000 }]);
+    }
+  });
+
   it('counts a changed way of paying as a change', () => {
     const form = withReason({ ...blankEdit(gg2), method: 'mobile_money' as const });
     expect(editProblem(form, gg2)).toBeNull();

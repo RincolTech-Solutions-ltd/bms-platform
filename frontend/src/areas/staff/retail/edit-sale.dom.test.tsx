@@ -114,7 +114,8 @@ describe('the form', () => {
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
     const words = document.querySelector('form')!.textContent ?? '';
     expect(words).toMatch(/keeps its date/);
-    expect(words).toMatch(/recorded today, as a correction/);
+    expect(words).toMatch(/The money is recorded today, in today's takings and deleted sales, and the totals of the day it was sold stay as they were/);
+    expect(words).not.toMatch(/as a correction/);
     expect(words).toMatch(/credit sale that has had a payment, a sale with returns/);
   });
 
@@ -131,7 +132,7 @@ describe('the form', () => {
     expect(screen.getByTestId('edit-line-total-1').textContent).toBe('Line total UGX 25,000');
     const review = screen.getByTestId('edit-sale-review').textContent ?? '';
     expect(review).toMatch(/Total was UGX 20,000, will be UGX 25,000 \(up UGX 5,000\)/);
-    expect(review).toMatch(/Dated 3 Dec 2026; the money change is recorded today, 4 Dec 2026/);
+    expect(review).toMatch(/Dated 3 Dec 2026; the money is recorded today, 4 Dec 2026, in today's takings and deleted sales; that day's totals stay as they were\./);
   });
 
   it('keeps the button asking for a change and a reason, and sends nothing until both are there', () => {

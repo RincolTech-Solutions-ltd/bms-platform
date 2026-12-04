@@ -274,11 +274,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `retail_sales_edit_guard`. `POST /retail/sales/{sale_id}/edit` (`Idempotency-Key`; `retail.sale.void` and `retail.sale.create` at the branch, no permission
   added) voids the sale as the void does and records a corrected sale by `SalesService.record` in one transaction: it keeps the original's `sale_date`
   (so the sale reports and the profit of that day show the corrected price) and its stock movements, journal entries and cash book money are dated
-  today, so a counted day is never rewritten (`JdbcCashSales` and the shop Home takings count a replacement on `money_day`). Refused as the void is
+  today, so a counted day is never rewritten (`JdbcCashSales` and the shop Home takings count a replacement on `money_day`; there is no separate
+  corrections line, the money shows in today's takings and voids). The replacement keeps the original's seller (`created_by`) and, on a line the edit
+  leaves alone, how it was priced (source, override reason, who changed it); the void names the editor. It needs no `retail.entry.backdate`. Refused as the void is
   (`sale_voided`, `sale_has_payments`, `sale_has_returns`, `sale_written_off`, `order_fee_paid`) and for a sale made from an order, an imported sale, a sale
   whose void asks for approval (ADR-091) and a credit sale's way of paying; `nothing_changed` too. Audit `retail.sale.edited`. The PWA: Edit this sale on an
   opened sale (`edit-sale.tsx`, `edit-sale-state.ts`), "Replaced by" and "Replaces" on the sale, the welcome tour's fix a sale step (version 32).
-  Tests: `RetailSaleEditIT`, `RetailSalesKeyPerPersonIT`, `IdempotencyCallersTest`, `edit-sale-state.test.ts`, `edit-sale.dom.test.tsx`, `layout/edit-sale.layout.test.ts`.
+  Tests: `RetailSaleEditIT` (a banked day is not rewritten, no backdate permission needed, the seller kept, the price override kept, the credit limit,
+  the imported and written-off refusals, the three constraints validated), `RetailSalesKeyPerPersonIT`, `IdempotencyCallersTest`, `edit-sale-state.test.ts`, `edit-sale.dom.test.tsx`, `layout/edit-sale.layout.test.ts`.
 - **Built (fee and interest waivers, issue #265, the second half of FR-ARR-04; the owner's decision D50 of 26 Oct 2026, https://github.com/RincolTech-Solutions-ltd/bms-platform/issues/265#issuecomment-6410874637):** migration `V107` (directly after `V106`, #596; it adds the unique key `(tenant_id, loan_id, id)` on `lending_schedule_items` for the waiver's composite foreign key):
   `lending_item_waivers` (tenant-owned, forced RLS, append-only: one dated row per waiver of all or part of a schedule item's
   `fee` or `interest`, with the reason, the approval request, the maker and the checker as composite foreign keys) and the

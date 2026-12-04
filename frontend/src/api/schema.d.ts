@@ -37362,7 +37362,7 @@ export interface operations {
                     "application/json": components["schemas"]["RetailSale"];
                 };
             };
-            /** @description sale_has_payments, sale_has_returns, sale_written_off, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale */
+            /** @description sale_has_payments, sale_has_returns, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale. A sale already voided, replaced or written off is 409 (sale_voided, sale_written_off) */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -29,7 +29,7 @@ export interface EditForm {
 }
 
 /** What an edit may change, and what it refuses, said in plain words on the screen (the full text sits behind the Hint's button). */
-export const EDIT_ALLOWED = 'You can change the price and the quantity of any line, and how the sale was paid. The sale keeps its date, so that day shows the right sales and profit. The money difference is recorded today, as a correction, because a day already counted is never changed. The old sale stays on record, marked Deleted and replaced.';
+export const EDIT_ALLOWED = 'You can change the price and the quantity of any line, and how the sale was paid. The sale keeps its date, so that day shows the right sales and profit. The money is recorded today, in today\'s takings and deleted sales, and the totals of the day it was sold stay as they were. The old sale stays on record, marked Deleted and replaced.';
 export const EDIT_REFUSED = 'A credit sale that has had a payment, a sale with returns, a written-off sale, a sale made from a customer order and a sale brought in from the old records cannot be edited. Delete the returns first, or ask your accountant.';
 
 /** The text shown while the form is not yet a change. */
@@ -96,7 +96,7 @@ export function newTotal(form: Pick<EditForm, 'lines'>): number | null {
   return sum;
 }
 
-const same = (a: EditLineForm, b: EditLineForm): boolean => a.qty.trim() === b.qty.trim() && parseMinor(a.price, RETAIL_CURRENCY) === parseMinor(b.price, RETAIL_CURRENCY);
+const same = (a: EditLineForm, b: EditLineForm): boolean => milli(a.qty) === milli(b.qty) && parseMinor(a.price, RETAIL_CURRENCY) === parseMinor(b.price, RETAIL_CURRENCY);
 
 /** True when something differs from the sale as it was sold. */
 export function editChanged(form: EditForm, sale: Pick<Sale, 'lines' | 'payment_method'>): boolean {
@@ -124,7 +124,7 @@ export function buildEditRequest(form: EditForm, sale: Pick<Sale, 'lines' | 'pay
     const price = parseMinor(l.price, RETAIL_CURRENCY);
     return {
       line_no: l.lineNo,
-      ...(was !== undefined && l.qty.trim() !== was.qty.trim() ? { qty: l.qty.trim() } : {}),
+      ...(was !== undefined && milli(l.qty) !== milli(was.qty) ? { qty: l.qty.trim() } : {}),
       ...(price !== null && price !== parseMinor(was?.price ?? '', RETAIL_CURRENCY) ? { unit_price_minor: price } : {}),
     };
   });

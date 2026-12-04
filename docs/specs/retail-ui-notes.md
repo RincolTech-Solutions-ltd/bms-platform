@@ -994,8 +994,8 @@ screen: dup"), so a void always has a full reason.
   owner and the administrators). It shows a note instead of the button for an imported sale, a written-off sale and a credit sale that has had a
   payment. The form lists each line with its Quantity and Selling price (the pack the line was sold in, when it has one), Paid by (not for a credit
   sale), and Why is it being changed? (at least five characters, required). A review line reads "Total was X, will be Y (up Z). Dated 3 Dec 2026; the
-  money change is recorded today, 4 Dec 2026." Two Hints say, in plain words, what an edit may change (price, quantity, how it was paid), that the
-  sale keeps its date so that day shows the right sales and profit, that the money difference is recorded today as a correction, and what is refused (a
+  money is recorded today, 4 Dec 2026, in today's takings and deleted sales; that day's totals stay as they were." Two Hints say, in plain words, what an edit may change (price, quantity, how it was paid), that the
+  sale keeps its date so that day shows the right sales and profit, that the money is recorded today, in today's takings and deleted sales, while the totals of the day it was sold stay as they were (there is no separate corrections line), and what is refused (a
   credit sale with a payment, a sale with returns, a written-off sale, a sale made from a customer order, an imported sale). Save the corrected
   sale (the busy button, one request however often it is pressed, the form's Idempotency-Key repeated on a retry) sends `POST
   /retail/sales/{id}/edit` with only the lines and fields that changed; the toast says "Sale RS... was replaced by sale RS..., with the same date.".

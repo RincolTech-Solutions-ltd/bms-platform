@@ -456,6 +456,264 @@ class RetailSaleEditIT extends IntegrationTest {
         assertThat(stock()).isEqualTo("9.000");
     }
 
+    // JUSTIFICATION-A3: the tests the review of #1012 asked for (banked day, no backdate, seller, provenance, limit, refusals).
+
+    /** Everything an administrator holds except the owner's permission to date an entry earlier than today (ADR-120). */
+    static final String NOT_OWNER = java.util.Arrays.stream(ADMIN.split(","))
+            .filter(p -> !p.equals("retail.entry.backdate"))
+            .collect(java.util.stream.Collectors.joining(","));
+
+    static final String TILL = ADMIN + ",retail.cashbook.read,retail.banking.record,retail.till.close";
+
+    static final String SETTINGS = "core.settings.manage";
+
+    void capability(String key) {
+        String etag = api.get("/settings/capabilities", SETTINGS).getHeaders().getETag();
+        ResponseEntity<JsonNode> on = api.call(
+                org.springframework.http.HttpMethod.PUT,
+                "/settings/capabilities",
+                Map.of(key, true),
+                SETTINGS,
+                "*",
+                etag == null ? Map.of() : Map.of("If-Match", etag));
+        assertThat(on.getStatusCode()).as("%s", on.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
+    UUID customer(String name) {
+        return RetailTestSupport.id(api.post("/customers", Map.of("name", name), ADMIN));
+    }
+
+    /** A credit sale of the cable to a customer record, made yesterday. */
+    UUID creditSale(UUID buyer, String qty, long price) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("sale_date", yesterday.toString());
+        body.put("payment_method", "credit");
+        body.put("customer_id", buyer);
+        body.put("lines", List.of(Map.of("product_id", product, "qty", qty, "unit_price_minor", price)));
+        ResponseEntity<JsonNode> r = api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return RetailTestSupport.id(r);
+    }
+
+    /** What the bank screen expects to be banked for a day. */
+    JsonNode expectedOn(LocalDate day) {
+        return api.get("/bankings/expected?branch_id=" + t.headOffice() + "&date=" + day, TILL)
+                .getBody();
+    }
+
+    /** The cash book's row of a day. */
+    JsonNode dailyRow(LocalDate day) {
+        for (JsonNode d : api.get(
+                        "/reports/cash/daily?branch_id=" + t.headOffice() + "&from=" + day + "&to=" + day, TILL)
+                .getBody()
+                .get("items")) {
+            if (d.get("business_date").asString().equals(day.toString())) {
+                return d;
+            }
+        }
+        throw new AssertionError("no cash book row for " + day);
+    }
+
+    /**
+     * The promise of the edit: a day whose till was counted and banked is never rewritten. Yesterday is banked, then its sale is
+     * edited today: the edit succeeds, yesterday's cash takings, voids and expected cash and the banking are as they were, and
+     * the difference is in today's takings and voids.
+     */
+    @Test
+    void aDayAlreadyBankedIsNotRewrittenByAnEditMadeAfterwards() {
+        UUID oldId = RetailTestSupport.id(sellOn(yesterday, "cash", "1", 2_000));
+        Map<String, Object> bank = new LinkedHashMap<>();
+        bank.put("branch_id", t.headOffice());
+        bank.put("business_date", yesterday.toString());
+        bank.put("amount_minor", 2_000);
+        ResponseEntity<JsonNode> banked = api.postKeyed("/bankings", bank, TILL, "*", UUID.randomUUID().toString());
+        assertThat(banked.getStatusCode()).as("%s", banked.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode expectedBefore = expectedOn(yesterday);
+        JsonNode dailyBefore = dailyRow(yesterday);
+        JsonNode bankingsBefore = api.get("/bankings", TILL).getBody().get("items");
+
+        ResponseEntity<JsonNode> edited =
+                edit(oldId, price(1, 2_500, "Wrong price typed"), TILL, UUID.randomUUID().toString());
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode expectedAfter = expectedOn(yesterday);
+        for (String field : List.of("cash_takings_minor", "cash_expected_minor", "banked_so_far_minor")) {
+            assertThat(expectedAfter.get(field)).as("expected " + field).isEqualTo(expectedBefore.get(field));
+        }
+        JsonNode dailyAfter = dailyRow(yesterday);
+        for (String field : List.of("cash_takings_minor", "cash_sale_voids_minor")) {
+            assertThat(dailyAfter.get(field)).as("daily " + field).isEqualTo(dailyBefore.get(field));
+        }
+        assertThat(api.get("/bankings", TILL).getBody().get("items")).isEqualTo(bankingsBefore);
+        assertThat(expectedOn(today).get("cash_expected_minor").asLong())
+                .as("today holds the difference: 2,500 taken less the 2,000 taken out")
+                .isEqualTo(500);
+    }
+
+    /** An administrator who may not date an entry earlier than today can still edit a sale of an earlier day: it is a correction. */
+    @Test
+    void anAdministratorWithoutTheBackdatePermissionCanStillEditAnEarlierSale() {
+        UUID oldId = RetailTestSupport.id(sellOn(yesterday, "cash", "1", 2_000));
+        ResponseEntity<JsonNode> edited =
+                edit(oldId, price(1, 2_500, "Wrong price typed"), NOT_OWNER, UUID.randomUUID().toString());
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(edited.getBody().get("sale_date").asString()).isEqualTo(yesterday.toString());
+        assertThat(count(
+                        "SELECT count(*) FROM audit_log WHERE action = 'retail.entry.backdated' AND tenant_id = ?",
+                        t.tenantId()))
+                .isZero();
+    }
+
+    /** The corrected sale keeps the original's seller, so the seller's own figures do not move to whoever edited. */
+    @Test
+    void theReplacementKeepsTheOriginalSellerAndTheVoidNamesTheEditor() {
+        RetailTestSupport editor = new RetailTestSupport(http, t);
+        UUID oldId = RetailTestSupport.id(sellOn(yesterday, "cash", "1", 2_000));
+        ResponseEntity<JsonNode> edited = editor.postKeyed(
+                "/sales/" + oldId + "/edit",
+                price(1, 2_500, "Wrong price typed"),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID newId = RetailTestSupport.id(edited);
+        String by = "SELECT %s FROM retail_sales WHERE id = ?";
+        UUID seller = TestDatabase.owner()
+                .sql(by.formatted("created_by"))
+                .param(oldId)
+                .query(UUID.class)
+                .single();
+        assertThat(seller).isNotEqualTo(editor.userId());
+        assertThat(TestDatabase.owner()
+                        .sql(by.formatted("created_by"))
+                        .param(newId)
+                        .query(UUID.class)
+                        .single())
+                .isEqualTo(seller);
+        assertThat(TestDatabase.owner()
+                        .sql(by.formatted("voided_by"))
+                        .param(oldId)
+                        .query(UUID.class)
+                        .single())
+                .isEqualTo(editor.userId());
+    }
+
+    /** A line the edit does not touch keeps how it was priced: an override and its reason stay, not an agreed price. */
+    @Test
+    void aLineLeftAloneKeepsItsPriceOverrideAndItsReason() {
+        capability("price_lists");
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("product_id", product);
+        line.put("qty", "1");
+        line.put("unit_price_minor", 2_200);
+        line.put("price_override_reason", "Regular buyer asked");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("sale_date", yesterday.toString());
+        body.put("payment_method", "cash");
+        body.put("lines", List.of(line));
+        ResponseEntity<JsonNode> made =
+                api.postKeyed("/sales", body, ADMIN + ",retail.price.override", "*", UUID.randomUUID().toString());
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> method = Map.of(
+                "reason", "Paid by mobile money",
+                "payment_method", "mobile_money",
+                "lines", List.of(Map.of("line_no", 1)));
+        ResponseEntity<JsonNode> edited = edit(RetailTestSupport.id(made), method);
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode kept = edited.getBody().get("lines").get(0);
+        assertThat(kept.get("unit_price_minor").asLong()).isEqualTo(2_200);
+        assertThat(kept.get("price").get("source").asString()).isEqualTo("override");
+        assertThat(kept.get("price").get("override_reason").asString()).isEqualTo("Regular buyer asked");
+        assertThat(kept.get("price").get("resolved_unit_price_minor").asLong()).isEqualTo(2_000);
+    }
+
+    /**
+     * A credit sale is edited against the buyer's limit as the new sale alone: the original is voided first, so a raise that the
+     * limit allows once the old sale is gone is not refused, and one over the limit is, leaving the sale as it was.
+     */
+    @Test
+    void aCreditEditIsHeldToTheBuyersLimitAsTheNewSaleAlone() {
+        capability("customer_accounts");
+        UUID buyer = customer("Test Buyer 03");
+        int version = api.get("/customers/" + buyer + "/account", ADMIN)
+                .getBody()
+                .get("version")
+                .asInt();
+        ResponseEntity<JsonNode> limit = api.call(
+                org.springframework.http.HttpMethod.PUT,
+                "/customers/" + buyer + "/account",
+                Map.of("credit_limit_minor", 3_000, "clear_terms_days", true),
+                ADMIN + ",retail.credit.manage",
+                "*",
+                Map.of("If-Match", String.valueOf(version)));
+        assertThat(limit.getStatusCode()).as("%s", limit.getBody()).isEqualTo(HttpStatus.OK);
+        UUID sale = creditSale(buyer, "1", 2_000);
+
+        ResponseEntity<JsonNode> within = edit(sale, price(1, 2_900, "Raised, still inside the limit"));
+        assertThat(within.getStatusCode()).as("%s", within.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(within.getBody().get("balance_minor").asLong()).isEqualTo(2_900);
+
+        UUID second = RetailTestSupport.id(within);
+        ResponseEntity<JsonNode> over = edit(second, price(1, 3_500, "Raised above the limit"));
+        assertThat(over.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(over)).isEqualTo("credit_limit_exceeded");
+        assertThat(saleOf(second).get("status").asString()).isEqualTo("completed");
+    }
+
+    /** A sale brought in from the old records is refused. */
+    @Test
+    void anImportedSaleIsRefused() {
+        UUID buyer = customer("Test Buyer 04");
+        UUID id = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
+                            currency, total_minor, cost_total_minor, paid_minor, status, historical, created_by)
+                        VALUES (?, ?, ?, ?, CAST(? AS date), 'credit', ?, 'UGX', 700, 0, 0, 'completed', true, gen_random_uuid())
+                        """)
+                .params(
+                        id,
+                        t.tenantId(),
+                        t.headOffice(),
+                        "RS9" + id.toString().substring(0, 7),
+                        yesterday.toString(),
+                        buyer)
+                .update();
+        ResponseEntity<JsonNode> refused = edit(id, price(1, 2_500, "Wrong price typed"));
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(refused)).isEqualTo("sale_imported");
+    }
+
+    /** A credit sale whose unpaid part was written off is refused with the 409 the void gives. */
+    @Test
+    void aWrittenOffSaleIsRefused() {
+        UUID sale = creditSale(customer("Test Buyer 05"), "1", 2_000);
+        ResponseEntity<JsonNode> written = api.postKeyed(
+                "/sales/" + sale + "/write-off",
+                Map.of("reason", "Test buyer left town"),
+                ADMIN + ",retail.credit.write_off,retail.credit.manage",
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(written.getStatusCode()).as("%s", written.getBody()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> refused = edit(sale, price(1, 2_500, "Wrong price typed"));
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(code(refused)).isEqualTo("sale_written_off");
+    }
+
+    /** Every constraint V157 adds ends validated (none is NOT VALID). */
+    @Test
+    void theThreeConstraintsOfTheMigrationAreValidated() {
+        assertThat(count("""
+                        SELECT count(*) FROM pg_constraint
+                         WHERE conrelid = 'retail_sales'::regclass AND convalidated
+                           AND conname IN ('retail_sales_replaces_fkey', 'retail_sales_replacement_whole',
+                                           'retail_sales_not_own_replacement')
+                        """))
+                .isEqualTo(3);
+    }
+
     /** The database keeps a sale's link and money day as they were written. */
     @Test
     void theLinkAndTheMoneyDayCannotBeChanged() {

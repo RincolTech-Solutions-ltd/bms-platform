@@ -704,6 +704,28 @@ class SalesRepository {
     record OrderFee(
             UUID orderId, String orderNo, UUID feeEntryId, long feeMinor, String feeMethod, boolean feePaidLater) {}
 
+    // JUSTIFICATION-A3: no existing read carries price_overridden_by, which an edit keeps on lines it leaves alone.
+    /** How each line was priced, by line number, with who changed the price; none for a sale made without price lists. */
+    Map<Integer, LinePricing> linePricing(UUID saleId) {
+        Map<Integer, LinePricing> out = new HashMap<>();
+        jdbc.sql("""
+                        SELECT line_no, price_source, price_list_id, price_break_min_qty, resolved_unit_price_minor,
+                               price_override_reason, price_overridden_by
+                          FROM retail_sale_lines WHERE sale_id = ? AND price_source IS NOT NULL
+                        """).param(saleId).query(rs -> {
+            out.put(
+                    rs.getInt("line_no"),
+                    new LinePricing(
+                            rs.getString("price_source"),
+                            rs.getObject("price_list_id", UUID.class),
+                            rs.getBigDecimal("price_break_min_qty"),
+                            rs.getLong("resolved_unit_price_minor"),
+                            rs.getString("price_override_reason"),
+                            rs.getObject("price_overridden_by", UUID.class)));
+        });
+        return out;
+    }
+
     Optional<OrderFee> orderFee(UUID saleId) {
         return jdbc.sql("""
                         SELECT id, order_no, fee_entry_id, delivery_fee_minor, fee_method, fee_paid_at IS NOT NULL AS paid
