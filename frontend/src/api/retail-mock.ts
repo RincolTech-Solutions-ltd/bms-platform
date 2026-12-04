@@ -1184,6 +1184,46 @@ export function createMockRetail(): RetailApi {
         return visibleSale(sale);
       }),
 
+    // Issue #1010: the sale is voided and a corrected one kept in its day, with the server's refusals, all checked before anything moves.
+    // JUSTIFICATION-A3: RetailApi.editSale has no demo implementation yet and CI's type check fails on it; the refusals mirror SalesService.edit.
+    editSale: async (saleId, body, key) => {
+      const sale = sales.find((x) => x.id === saleId) ?? refuse(404, 'not_found', 'That could not be found.');
+      if (sale.status === 'voided') refuse(409, 'sale_voided', 'This sale has been voided already.');
+      const credit = sale.payment_method === 'credit';
+      if (credit && (sale.paid_minor ?? 0) > 0) refuse(422, 'sale_has_payments', 'A credit sale with payments against it cannot be voided.');
+      if (sale.write_off) refuse(409, 'sale_written_off', 'The unpaid part of this sale has been written off.');
+      if (caps.value['returns'] === true && (await mock.listSaleReturns(saleId)).some((r) => r.status !== 'voided')) refuse(422, 'sale_has_returns', 'A sale with returns against it cannot be voided. Void its returns first.');
+      const reason = body.reason.trim();
+      if (reason.length < 5) refuse(400, 'validation_failed', 'Give a reason of at least 5 characters.');
+      if (sale.historical === true) refuse(422, 'sale_imported', 'A sale brought in from the old records cannot be edited.');
+      if (mockWaiting('retail_sale_void', sale.total_minor ?? 0, nextId('apr'))) refuse(422, 'edit_needs_approval', 'Voiding a sale this size needs an administrator\'s approval, so it cannot be edited in one step. Void it and enter it again.');
+      if (credit && body.payment_method !== undefined) refuse(422, 'credit_method_fixed', 'A credit sale stays a credit sale when it is edited.');
+      const asked = new Map(body.lines.map((c) => [c.line_no, c]));
+      if (asked.size < body.lines.length || body.lines.some((c) => !(sale.lines ?? []).some((l) => l.line_no === c.line_no))) refuse(400, 'validation_failed', 'Each line named must be one of the sale\'s lines, once.');
+      const branchId = sale.branch_id ?? BRANCH_A;
+      let changed = body.payment_method !== undefined && body.payment_method !== sale.payment_method;
+      const lines = (sale.lines ?? []).map((l) => {
+        const c = asked.get(l.line_no ?? 0);
+        const qty = c?.qty ?? l.qty ?? '0';
+        const price = c?.unit_price_minor ?? l.unit_price_minor ?? 0;
+        changed ||= price !== l.unit_price_minor || toMilli(qty) !== toMilli(l.qty ?? '0');
+        // The sale's own stock goes back first, so only the growth is judged against the shelf.
+        if (toMilli(qty) > toMilli(l.qty ?? '0')) guard(branchId, l.product_id ?? '', toMilli(qty) - toMilli(l.qty ?? '0'));
+        return { product_id: l.product_id ?? '', qty, unit_price_minor: price };
+      });
+      if (!changed) refuse(422, 'nothing_changed', 'Nothing is different from the sale as it is. Change a price, a quantity or the way it was paid.');
+      await mock.voidSale(saleId, `Edited: ${reason}`);
+      const made = await mock.createSale({
+        branch_id: branchId, sale_date: sale.sale_date, payment_method: body.payment_method ?? sale.payment_method ?? 'cash',
+        ...(sale.customer_id ? { customer_id: sale.customer_id } : {}), ...(sale.buyer_name ? { buyer_name: sale.buyer_name } : {}), ...(sale.due_date ? { due_date: sale.due_date } : {}),
+        lines,
+      }, key);
+      const stored = sales.find((x) => x.id === made.id);
+      if (stored) stored.edit = { replaces_sale_id: saleId, replaces_sale_no: sale.sale_no, money_day: today() };
+      sale.edit = { replaced_by_sale_id: made.id, replaced_by_sale_no: made.sale_no };
+      return visibleSale(stored ?? { ...made, costTotal: 0 });
+    },
+
     writeOffSale: (saleId, reason, key) =>
       run(() => once(`write-off|${key}`, { saleId, reason }, () => {
         const sale = sales.find((x) => x.id === saleId) ?? refuse(404, 'not_found', 'That could not be found.');
