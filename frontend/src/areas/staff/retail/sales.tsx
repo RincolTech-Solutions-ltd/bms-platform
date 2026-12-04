@@ -27,6 +27,7 @@ import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
+import { EditSaleAction } from './edit-sale';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
@@ -128,6 +129,10 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
     ...(sale.buyer_contact ? [['Contact', sale.buyer_contact] as [string, string]] : []),
     ...(sale.due_date ? [['Due', showDate(sale.due_date)] as [string, string]] : []),
     ...(sale.status === 'voided' && sale.void_reason ? [['Deleted because', sale.void_reason] as [string, string]] : []),
+    // Issue #1010: an edited sale names the one that replaced it, and a replacement the one it replaces and the day its money counts on.
+    ...(sale.edit?.replaced_by_sale_no ? [['Replaced by', sale.edit.replaced_by_sale_no] as [string, string]] : []),
+    ...(sale.edit?.replaces_sale_no ? [['Replaces', sale.edit.replaces_sale_no] as [string, string]] : []),
+    ...(sale.edit?.money_day ? [['Money counted on', showDate(sale.edit.money_day)] as [string, string]] : []),
     ...(sale.delivery_fee_owed_minor ? [['Delivery fee owed', `${money(sale.delivery_fee_owed_minor)} on the account, paid on its order`] as [string, string]] : []),
     ...(sale.write_off ? [['Written off', `${showDate(sale.write_off.written_off_on)}, ${money(sale.write_off.unpaid_minor ?? 0)} owed was cleared${sale.write_off.delivery_fee_minor ? `, of which ${money(sale.write_off.delivery_fee_minor)} was the delivery fee` : ''}: ${sale.write_off.reason ?? ''}`] as [string, string]] : []),
   ];
@@ -219,6 +224,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
       {live && mayReturn && sale.data?.status === 'completed' && (
         <p><Link className="btn-sm" to="/staff/retail/returns/new/$saleId" params={{ saleId: id }}>Return goods</Link></p>
       )}
+      {live && <EditSaleAction sale={sale.data!} today={businessToday()} />}
       {live && <VoidSaleAction sale={sale.data!} branchName={nameOf(sale.data!.branch_id)} />}
       {live && <WriteOffSaleAction sale={sale.data!} />}
       {mayReturn && (returns.data ?? []).length > 0 && (

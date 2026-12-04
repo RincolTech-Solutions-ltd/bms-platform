@@ -283,7 +283,11 @@ final class SalesApi {
             Device device,
 
             @Schema(description = "Issue #819, ADR-124: a photo of the paper receipt is on the sale")
-            boolean hasReceiptPhoto) {
+            boolean hasReceiptPhoto,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1010: present when the sale is an edit of another or was replaced by an edit")
+            Edit edit) {
 
         // JUSTIFICATION-A3: the lead's decision on #846 reads the photo through a port; the sale is marked after.
         /** Issue #819: the same sale, marked as having a receipt photo or not. */
@@ -319,7 +323,8 @@ final class SalesApi {
                     countedWhenPaid,
                     deliveryFeeOwedMinor,
                     device,
-                    has);
+                    has,
+                    edit);
         }
 
         Sale withDevice(Device d) {
@@ -354,9 +359,90 @@ final class SalesApi {
                     countedWhenPaid,
                     deliveryFeeOwedMinor,
                     d,
-                    hasReceiptPhoto);
+                    hasReceiptPhoto,
+                    edit);
+        }
+
+        // JUSTIFICATION-A3: the same positional copy the two methods above make; the edit link is set after the read.
+        /** Issue #1010: the same sale, linked to the sale it replaced or was replaced by. */
+        Sale withEdit(Edit e) {
+            return new Sale(
+                    id,
+                    saleNo,
+                    branchId,
+                    saleDate,
+                    paymentMethod,
+                    customerId,
+                    buyerName,
+                    buyerContact,
+                    dueDate,
+                    status,
+                    currency,
+                    totalMinor,
+                    paidMinor,
+                    balanceMinor,
+                    costTotalMinor,
+                    profitMinor,
+                    priceListId,
+                    priceList,
+                    lines,
+                    historical,
+                    createdAt,
+                    createdBy,
+                    voidedAt,
+                    voidedBy,
+                    voidReason,
+                    version,
+                    writeOff,
+                    countedWhenPaid,
+                    deliveryFeeOwedMinor,
+                    device,
+                    hasReceiptPhoto,
+                    e);
         }
     }
+
+    @Schema(
+            name = "RetailSaleEdit",
+            description = "Issue #1010: how an edited sale links to its original. A replacement names the sale it replaces;"
+                    + " the original, kept and voided, names its replacement")
+    record Edit(
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID replacesSaleId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String replacesSaleNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID replacedBySaleId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String replacedBySaleNo,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "On a replacement: the day its money counts on in the cash book, the day it was made")
+            LocalDate moneyDay) {}
+
+    // JUSTIFICATION-A3: the request of the new Edit route (issue #1010); no existing body names a line by number.
+    @Schema(name = "RetailSaleEditLine", description = "One line of the sale as it should have been; the others stay")
+    record EditLine(
+            @NotNull @Positive Integer lineNo,
+
+            @Positive @Digits(integer = 11, fraction = 3)
+            @Schema(
+                    type = "string",
+                    example = "2.500",
+                    description = "The right quantity in the unit the line was sold in; absent leaves it")
+            BigDecimal qty,
+
+            @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @Schema(description = "The right price per unit the line was sold in; absent leaves it")
+            Long unitPriceMinor) {}
+
+    @Schema(
+            name = "RetailSaleEditRequest",
+            description = "Issue #1010: the changes to make to a sale, which is replaced by a corrected one dated like it")
+    record EditRequest(
+            @NotNull @Size(min = 5, max = 300) String reason,
+
+            @NotEmpty @Size(max = 200) List<@Valid @NotNull EditLine> lines,
+
+            @Pattern(regexp = "cash|mobile_money|bank")
+            @Schema(description = "The right way of paying, for a sale paid now; absent leaves it")
+            String paymentMethod) {}
 
     @Schema(name = "RetailSaleDevice", description = "How a sale came from a device (ADR-067)")
     record Device(

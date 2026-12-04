@@ -7930,6 +7930,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/sales/{sale_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit a sale: replace it with a corrected one that keeps its date (issue #1010, ADR-044) */
+        post: operations["editRetailSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/sales/{sale_id}/payments": {
         parameters: {
             query?: never;
@@ -19707,6 +19724,7 @@ export interface components {
             device?: components["schemas"]["RetailSaleDevice"];
             /** Format: date */
             due_date?: string;
+            edit?: components["schemas"]["RetailSaleEdit"];
             /** @description Issue #819, ADR-124: a photo of the paper receipt is on the sale */
             has_receipt_photo?: boolean;
             historical?: boolean;
@@ -19787,6 +19805,43 @@ export interface components {
              */
             occurred_at?: string;
             recorded_offline?: boolean;
+        };
+        // JUSTIFICATION-A3: the generated types of the new Edit route; make openapi rewrites this file.
+        /** @description Issue #1010: how an edited sale links to its original. A replacement names the sale it replaces; the original, kept and voided, names its replacement */
+        RetailSaleEdit: {
+            /**
+             * Format: date
+             * @description On a replacement: the day its money counts on in the cash book, the day it was made
+             */
+            money_day?: string;
+            /** Format: uuid */
+            replaced_by_sale_id?: string;
+            replaced_by_sale_no?: string;
+            /** Format: uuid */
+            replaces_sale_id?: string;
+            replaces_sale_no?: string;
+        };
+        /** @description One line of the sale as it should have been; the others stay */
+        RetailSaleEditLine: {
+            /** Format: int32 */
+            line_no: number;
+            /**
+             * @description The right quantity in the unit the line was sold in; absent leaves it
+             * @example 2.500
+             */
+            qty?: string;
+            /**
+             * Format: int64
+             * @description The right price per unit the line was sold in; absent leaves it
+             */
+            unit_price_minor?: number;
+        };
+        /** @description Issue #1010: the changes to make to a sale, which is replaced by a corrected one dated like it */
+        RetailSaleEditRequest: {
+            lines: components["schemas"]["RetailSaleEditLine"][];
+            /** @description The right way of paying, for a sale paid now; absent leaves it */
+            payment_method?: string;
+            reason: string;
         };
         RetailSaleLine: {
             code?: string;
@@ -37545,6 +37600,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RetailReturnOutcome"];
                 };
+            };
+        };
+    };
+    // JUSTIFICATION-A3: the generated operation of the new Edit route; make openapi rewrites this file.
+    editRetailSale: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                sale_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailSaleEditRequest"];
+            };
+        };
+        responses: {
+            /** @description The corrected sale, dated like the original, which stays voided and names it. Its stock, journal entries and cash book money are dated today */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSale"];
+                };
+            };
+            /** @description sale_has_payments, sale_has_returns, sale_written_off, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

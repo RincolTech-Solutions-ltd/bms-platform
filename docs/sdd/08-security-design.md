@@ -827,6 +827,7 @@ Notes:
   may take back a sale at a branch may take back a wrong "used in the shop" or damage entry there, with a reason, once, and
   nobody else; a storekeeper who reports usage cannot undo it. The undo is audited (`retail.usage.undone`) and shown on
   Controls; no approval is asked, since no money changes hands.
+- Editing a sale (issue #1010, ADR-044 decision 7, migration V157) adds no permission, so the matrix is unchanged: `POST /retail/sales/{sale_id}/edit` needs `retail.sale.void` (the owner's and the administrators', as the void) and `retail.sale.create` at the sale's branch, since it voids a sale and records another. A branch outside the caller's scope reads as not found, a void-only holder is 403 `permission_denied`, and a sale whose void waits for approval (ADR-091) cannot be edited in one step. The replacement's link and money day are written once and a trigger keeps them; the audit entry `retail.sale.edited` records who changed which price and why.
 - `retail.controls.read` (issue #357, ADR-047, migration V66) opens the read-only Controls page: voids, returns, credit write-offs (ADR-087, valued at the amount owed, never the loss), changed prices,
   discounts, sales below cost and sales cancelled at once, by shop, by named person, by day and by reason. It names staff and compares
   them by a rate (a cancelled sale is credited to the person whose sale it was, the approver is shown apart and never ranked), so it is the tenant administrator's alone by default and a business gives it to an owner's or an auditor's custom

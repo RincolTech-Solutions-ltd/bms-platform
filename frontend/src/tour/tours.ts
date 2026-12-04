@@ -191,7 +191,8 @@ export const adminWelcome: Tour = {
   // Version 29 adds the Refresh step: the button beside Search in the top bar again, taken out of the menu (issue #631).
   // Version 30 says the old app's words: Mark as paid and Delete this sale (issue #830).
   // Version 31 says on the members step that a member is checked only once the ID photo is added too (issue #155).
-  version: 31,
+  // Version 32 adds Edit this sale to the fix a sale step (issue #1010): a wrong price or quantity is corrected on the same date.
+  version: 32,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -370,7 +371,7 @@ export const adminWelcome: Tour = {
       needs: ['retail.sale.read', 'retail.sale.void'],
       optional: true,
       title: 'Fix a sale made by mistake',
-      body: 'Open All sales, open the sale and tap Delete this sale. Say yes. The items go back into stock, and the sale stays in the list marked Deleted.',
+      body: 'Open All sales and open the sale. A wrong price or quantity: tap Edit this sale, fix it and say why; the sale keeps its date. A sale made by mistake: tap Delete this sale and say yes.',
     },
     {
       id: 'correct-stock',

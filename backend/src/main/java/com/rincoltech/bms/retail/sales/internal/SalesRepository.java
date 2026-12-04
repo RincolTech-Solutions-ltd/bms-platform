@@ -4,6 +4,7 @@ import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Clash;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Device;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.Edit;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.LinePrice;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.OpenSale;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Payment;
@@ -36,7 +37,10 @@ class SalesRepository {
             SELECT id, sale_no, branch_id, sale_date, payment_method, customer_id, buyer_name, buyer_contact,
                    due_date, status, currency, total_minor, paid_minor, cost_total_minor, historical, created_at,
                    created_by, voided_at, voided_by, void_reason, version, sale_entry_id, cost_entry_id, price_list_id,
-                   client_sale_id, occurred_at, recorded_offline,
+                   client_sale_id, occurred_at, recorded_offline, replaces_sale_id, money_day,
+                   (SELECT r.sale_no FROM retail_sales r WHERE r.id = retail_sales.replaces_sale_id) AS replaces_sale_no,
+                   (SELECT r.id FROM retail_sales r WHERE r.replaces_sale_id = retail_sales.id) AS replaced_by_sale_id,
+                   (SELECT r.sale_no FROM retail_sales r WHERE r.replaces_sale_id = retail_sales.id) AS replaced_by_sale_no,
                    (SELECT l.name FROM retail_price_lists l WHERE l.id = retail_sales.price_list_id) AS price_list,
                    (SELECT w.written_off_on FROM retail_sale_writeoffs w WHERE w.sale_id = retail_sales.id) AS written_off_on,
                    (SELECT w.unpaid_minor FROM retail_sale_writeoffs w WHERE w.sale_id = retail_sales.id) AS written_off_unpaid_minor,
@@ -254,11 +258,14 @@ class SalesRepository {
         jdbc.sql("""
                         INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
                             buyer_name, buyer_contact, due_date, currency, total_minor, cost_total_minor, paid_minor, status,
-                            created_by, price_list_id, client_sale_id, occurred_at, recorded_offline, request_hash)
+                            created_by, price_list_id, client_sale_id, occurred_at, recorded_offline, request_hash,
+                            replaces_sale_id, money_day)
                         VALUES (:id, current_setting('app.tenant_id')::uuid, :branch, :no, :date, :method, :customer,
                             :buyerName, :buyerContact, :due, :currency, :total, :cost, :paid, 'completed', :by, :priceList,
-                            :clientSaleId, :occurredAt, :offline, :requestHash)
+                            :clientSaleId, :occurredAt, :offline, :requestHash, :replaces, :moneyDay)
                         """)
+                .param("replaces", s.edit() == null ? null : s.edit().replacesSaleId())
+                .param("moneyDay", s.edit() == null || s.edit().moneyDay() == null ? null : Date.valueOf(s.edit().moneyDay()))
                 .param("id", s.id())
                 .param("branch", s.branchId())
                 .param("no", s.saleNo())
@@ -523,7 +530,8 @@ class SalesRepository {
                 s.countedWhenPaid(),
                 s.deliveryFeeOwedMinor(),
                 s.device(),
-                s.hasReceiptPhoto());
+                s.hasReceiptPhoto(),
+                s.edit());
     }
 
     private static Sale header(ResultSet rs) throws SQLException {
@@ -576,7 +584,17 @@ class SalesRepository {
                                 rs.getBoolean("recorded_offline"),
                                 List.of()),
                 // Issue #819: marked by SalesService through the receipt photo port, not read here.
-                false);
+                false,
+                rs.getObject("replaces_sale_id", UUID.class) == null && rs.getObject("replaced_by_sale_id", UUID.class) == null
+                        ? null
+                        : new Edit(
+                                rs.getObject("replaces_sale_id", UUID.class),
+                                rs.getString("replaces_sale_no"),
+                                rs.getObject("replaced_by_sale_id", UUID.class),
+                                rs.getString("replaced_by_sale_no"),
+                                rs.getDate("money_day") == null
+                                        ? null
+                                        : rs.getDate("money_day").toLocalDate()));
     }
 
     // ---- Payments --------------------------------------------------------------------------

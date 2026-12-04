@@ -1565,6 +1565,13 @@ job with V154's columns (`job_by` the signer, the outcome a refusal's code such 
 row already holds NULL, `check` or `dry_run`. No column, index, function, trigger or grant changes; the typed name is never
 written to `import_runs`, only to `import_signoffs.signed_name` (V144) once signed.
 
+Changed by `V157__retail_sale_edits.sql` (issue #1010, ADR-044 decision 7), expand only: two nullable columns on `retail_sales`. `replaces_sale_id`
+(uuid, composite foreign key `(tenant_id, replaces_sale_id)` to `retail_sales`, never the row itself, a unique index where not null so a sale is replaced once)
+names the voided sale a corrected sale replaces, and `money_day` (date) is the day of the edit, the day the replacement's money counts on in the cash book
+and the shop Home takings (every other sale counts on `sale_date`); the CHECK `retail_sales_replacement_whole` holds both or neither. The trigger
+`retail_sales_edit_guard` (the pattern of V86's offline guard) refuses a change to either after the insert. The replacement's `sale_date` is the original's,
+its stock movements and journal entries are dated `money_day`. No backfill: both are null on every earlier sale.
+
 Changed by `V156__import_commit_loop_stopped.sql` (issue #896, chapter 13 section 13.14.1), expand only: four nullable
 columns on `import_runs`. `loop_token` (uuid) and `loop_started_at` are the portal commit or resume loop alive, the token's
 advisory lock (`hashtextextended('core.imports.job:' || loop_token, 0)`, V154's key family) held by the loop's claim

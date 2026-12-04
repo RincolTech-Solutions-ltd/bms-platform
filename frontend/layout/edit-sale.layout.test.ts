@@ -1,0 +1,50 @@
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// Edit this sale (issue #1010) in Chromium on a phone 360 and 412 wide, at the default and a large font size: every field, the
+// review line and both buttons fit inside the phone, nothing scrolls sideways, and every control is big enough to tap (docs/ui-rules.md
+// rule 12). The page is layout/edit-sale.html.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function inside(page: Page, selector: string, width: number) {
+  const box = await page.locator(selector).first().boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= width, selector).toBe(true);
+}
+
+describe.each([360, 412])('Edit this sale at %ipx (#1010)', (width) => {
+  it.each([1, 1.5])('fits the form inside the phone with every control at least 48px high, font scale %s', async (font) => {
+    const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/edit-sale.html', page.locator('form[aria-label="Edit this sale"]'));
+    await page.evaluate((scale) => { document.documentElement.style.fontSize = `${16 * scale}px`; }, font);
+    await settle(page.locator('form[aria-label="Edit this sale"]'));
+
+    for (const selector of ['form[aria-label="Edit this sale"]', '[data-testid="edit-line-1"]', '[data-testid="edit-line-2"]', '[data-testid="edit-sale-review"]']) {
+      await inside(page, selector, width);
+    }
+    for (const label of ['Quantity', 'Selling price', 'Why is it being changed?', 'Paid by']) {
+      const fields = page.getByLabel(label, { exact: true });
+      for (let i = 0; i < (await fields.count()); i++) {
+        const box = await fields.nth(i).boundingBox();
+        expect(box && box.x >= 0 && box.x + box.width <= width, label).toBe(true);
+        expect(box!.height, label).toBeGreaterThanOrEqual(48);
+      }
+    }
+    for (const name of ['Save the corrected sale', 'Keep the sale as it is']) {
+      const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width, name).toBe(true);
+      expect(box!.height, name).toBeGreaterThanOrEqual(48);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    await page.close();
+  });
+});
