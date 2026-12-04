@@ -91,6 +91,15 @@ describe('the data picker', () => {
     expect(screen.getByText('Choose a shop.')).toBeTruthy();
   });
 
+  it('lists a disabled entry that a tap does not choose, and shows a value the list no longer holds as it is', () => {
+    const onChange = vi.fn();
+    render(<ChoicePicker id="t-d" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={[{ value: 'a', label: 'Test Shop Alpha' }, { value: 'old', label: 'Test Old (closed)', disabled: true }]} value="gone-key" onChange={onChange} />);
+    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('gone-key');
+    open();
+    fireEvent.click(screen.getByRole('option', { name: 'Test Old (closed)' }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('calls onOpen each time it opens, and a disabled picker does not open', () => {
     const onOpen = vi.fn();
     const { rerender } = render(<ChoicePicker id="t-y" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="" onChange={() => undefined} onOpen={onOpen} />);

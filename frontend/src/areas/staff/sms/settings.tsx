@@ -185,7 +185,7 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
             options={[
               ...saved.approved_sender_ids.map((id) => ({ value: id, label: id })),
               // A name the platform withdrew stays chosen until another is, so it is shown and named as no longer approved.
-              ...(sender && !saved.approved_sender_ids.some((id) => id.toLowerCase() === sender.toLowerCase()) ? [{ value: sender, label: `${sender} (no longer approved)` }] : []),
+              ...(sender && !saved.approved_sender_ids.some((id) => id.toLowerCase() === sender.toLowerCase()) ? [{ value: sender, label: `${sender} (no longer approved)`, disabled: true }] : []),
             ]}
             value={draft.senderId}
             blank="The shared sender (default)"

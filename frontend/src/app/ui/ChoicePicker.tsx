@@ -14,6 +14,8 @@ export interface Choice {
   value: string;
   label: string;
   hint?: string;
+  /** Listed but not pickable (a sender name the platform withdrew): a tap on it changes nothing. */
+  disabled?: boolean;
 }
 
 /** The value of the entry that stands for "nothing chosen" (the blank row). */
@@ -68,7 +70,8 @@ export function ChoicePicker({ id, label, noun, options, value, onChange, placeh
     ];
   }, [rows, search.text, typed, blank, add]);
   const chosen = options?.find((o) => o.value === value);
-  const shown = chosen?.label ?? (value === BLANK && blank !== undefined ? blank : undefined);
+  // A value the list does not hold (a role no longer offered) is shown as it is, never as nothing chosen.
+  const shown = chosen?.label ?? (value === BLANK ? (blank !== undefined ? blank : undefined) : options ? value : undefined);
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   const described = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
@@ -94,12 +97,13 @@ export function ChoicePicker({ id, label, noun, options, value, onChange, placeh
         onOpen={onOpen}
         optionKey={(r) => `${r.kind}:${r.value}`}
         renderOption={(r) => (
-          <span className={r.kind === 'add' ? 'cb-text cb-add' : 'cb-text'}>
+          <span className={r.kind === 'add' ? 'cb-text cb-add' : 'cb-text'} aria-disabled={r.disabled || undefined}>
             <strong>{r.label}</strong>
             {r.hint && <span className="cb-meta">{r.hint}</span>}
           </span>
         )}
         onPick={(r) => {
+          if (r.disabled) return;
           if (r.kind === 'add') add?.onAdd();
           else onChange(r.value);
         }}

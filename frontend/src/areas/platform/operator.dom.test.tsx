@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BusinessDetail, Plan } from '../../api/operator';
@@ -23,6 +23,7 @@ const api = {
   addPlanPrice: vi.fn(),
   savePlan: vi.fn(),
   setBusinessPilot: vi.fn(),
+  setBusinessPlan: vi.fn(),
   resetOwnerSignIn: vi.fn(),
 };
 
@@ -45,6 +46,7 @@ vi.mock('../../api/operator', async (original) => {
     addPlanPrice: forward('addPlanPrice'),
     savePlan: forward('savePlan'),
     setBusinessPilot: forward('setBusinessPilot'),
+    setBusinessPlan: forward('setBusinessPlan'),
     resetOwnerSignIn: forward('resetOwnerSignIn'),
   };
 });
@@ -252,6 +254,41 @@ describe('the Business page', () => {
     expect(screen.getByRole('button', { name: 'Reset lost two-step sign-in' })).toBeTruthy();
     expect(screen.getByText('Activation link to the owner')).toBeTruthy();
     expect(screen.getByText('Business created')).toBeTruthy();
+  });
+});
+
+describe('changing the plan with the shared picker (issue #1008)', () => {
+  it('lists the plans A to Z in the picker over the confirm panel, keeps the panel when the picker is closed, and confirms the chosen plan', async () => {
+    api.setBusinessPlan.mockResolvedValue({ ...DETAIL.tenant, plan_code: 'test-big', plan_name: 'Test Big' });
+    // The plan the business is on is not offered; the other two are, A to Z.
+    api.listPricePlans.mockResolvedValue([PLAN, { ...PLAN, code: 'test-mid', name: 'Test Medium', max_staff_users: 10 }, { ...PLAN, code: 'test-big', name: 'Test Big', max_staff_users: 20 }]);
+    shell(<BusinessScreen tenantId="t-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change plan' }));
+    expect(screen.getByText('Choose the new plan.')).toBeTruthy();
+    const open = () => fireEvent.click(screen.getByRole('button', { name: /^New plan/ }));
+    open();
+    const names = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent ?? '');
+    expect(names).toHaveLength(2);
+    expect(names[0]).toMatch(/^Test Big/);
+    expect(names[1]).toMatch(/^Test Medium/);
+    // Escape closes the picker only: the confirm panel and its words are still there.
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'New plan' }), { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByText('Choose the new plan.')).toBeTruthy();
+    // Confirming with no plan chosen is refused in words.
+    await settle();
+    fireEvent.change(screen.getByLabelText('Why (kept with the change)'), { target: { value: 'Test: moves up a plan' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, change the plan' }));
+    expect(await screen.findByText('Choose the new plan first.')).toBeTruthy();
+    expect(api.setBusinessPlan).not.toHaveBeenCalled();
+    open();
+    fireEvent.click(screen.getByRole('option', { name: /^Test Big/ }));
+    expect(screen.getByRole('button', { name: /^New plan/ }).textContent).toContain('Test Big');
+    await settle();
+    fireEvent.change(screen.getByLabelText('Why (kept with the change)'), { target: { value: 'Test: moves up a plan' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, change the plan' }));
+    await waitFor(() => expect(api.setBusinessPlan).toHaveBeenCalledTimes(1));
+    expect(api.setBusinessPlan).toHaveBeenCalledWith('t-1', 'test-big', 'Test: moves up a plan');
   });
 });
 

@@ -180,7 +180,11 @@ describe('the invite form', () => {
     api.invite.mockResolvedValue({ user: { id: 'u-new', full_name: 'Test Cashier 05', phone_e164: '+256700000005' }, invitation: { url: LINK, expires_at: '2026-10-22T10:00:00Z' } });
     shell(<InviteScreen />);
     await fillInvite({ role: 'retail_sales', branches: true });
-    expect(screen.queryByRole('listbox')).toBeNull();
+    // Purchasing is ticked as an extra under the role, never offered as a role of its own.
+    fireEvent.click(screen.getByRole('button', { name: /^What will this person do\?/ }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).not.toContain('Purchasing');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toContain('Cashier');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Test Branch Two (KLA)' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Test Store (ST), a store' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Can also buy stock and record purchases/ }));

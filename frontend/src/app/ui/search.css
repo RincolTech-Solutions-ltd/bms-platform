@@ -500,8 +500,21 @@
   overflow: hidden;
 }
 
-/* Issue #1008: a value picker opened on a laptop is the same screen as a card in the middle of the page, a dimmed page behind it. */
+/* Issue #1008: a value picker opened on a laptop is the same screen as a card in the middle of the page, over a backdrop that dims
+   the page, takes the clicks meant for it and closes the picker. On a phone the screen covers the page, so there is none. */
+.ip-backdrop {
+  display: none;
+}
+
 @media (min-width: 720px) {
+  .ip-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    background: var(--color-scrim);
+  }
+
   .ip-screen.ip-modal {
     inset: 0;
     margin: auto;
@@ -509,6 +522,5 @@
     height: min(36rem, 100dvh - var(--space-6));
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius);
-    box-shadow: 0 0 0 100vmax var(--color-scrim);
   }
 }

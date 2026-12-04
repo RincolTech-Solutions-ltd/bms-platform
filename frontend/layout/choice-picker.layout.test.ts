@@ -71,6 +71,10 @@ describe('the data picker on a laptop', () => {
     expect(b?.width ?? 0).toBeLessThanOrEqual(512);
     expect(b?.height ?? 0).toBeLessThan(800);
     expect(Math.abs((b?.x ?? 0) + (b?.width ?? 0) / 2 - 512), 'centred').toBeLessThan(2);
+    // A click on the dimmed page closes the picker and never reaches the page behind it.
+    await page.mouse.click(5, 5);
+    await expect.poll(() => page.getByRole('dialog').count()).toBe(0);
+    expect(await page.locator('#behind').textContent()).toBe('Behind 0');
     await page.close();
   });
 });

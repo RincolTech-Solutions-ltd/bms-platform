@@ -19,8 +19,10 @@ const OPTIONS: Choice[] = Array.from({ length: 300 }, (_, i) => ({
 
 function Page() {
   const [value, setValue] = useState('');
+  const [behind, setBehind] = useState(0);
   return (
     <main className="stack" style={{ padding: 16 }}>
+      <button type="button" id="behind" onClick={() => setBehind(behind + 1)}>Behind {behind}</button>
       <ChoicePicker id="lay-pick" label="Supplier" noun={{ one: 'supplier', many: 'suppliers' }} options={OPTIONS} value={value} onChange={setValue} blank="Every supplier" required error={value === '' ? 'Choose a supplier.' : undefined} />
     </main>
   );

@@ -193,10 +193,13 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
         {props.openText ?? 'Name or code'}
       </button>
       {open && host && createPortal(
+        <>
+        {props.modal && <div className="ip-backdrop" data-testid={`${id}-backdrop`} onClick={close} />}
         <div ref={panel} className={props.modal ? 'ip-screen ip-modal' : 'ip-screen'} role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
-        </div>,
+        </div>
+        </>,
         host,
       )}
     </div>

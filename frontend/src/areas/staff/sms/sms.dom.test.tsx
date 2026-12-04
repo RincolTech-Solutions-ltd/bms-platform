@@ -188,6 +188,12 @@ describe('the settings form', () => {
     expect(await screen.findByText(/withdrew the sender name BrandOld1/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Sender name/ }));
     expect(screen.getByRole('option', { name: 'BrandOld1 (no longer approved)' })).toBeTruthy();
+    // It is listed but cannot be chosen again: after another name is picked, a tap on it changes nothing.
+    fireEvent.click(screen.getByRole('option', { name: 'BrandTest1' }));
+    expect(screen.getByRole('button', { name: /^Sender name/ }).textContent).toContain('BrandTest1');
+    fireEvent.click(screen.getByRole('button', { name: /^Sender name/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'BrandOld1 (no longer approved)' }));
+    expect(screen.getByRole('button', { name: /^Sender name/ }).textContent).toContain('BrandTest1');
   });
 
   it('refuses a window the server would refuse, and sends a good one', async () => {
