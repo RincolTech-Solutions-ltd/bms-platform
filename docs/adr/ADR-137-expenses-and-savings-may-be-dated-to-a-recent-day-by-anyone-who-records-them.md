@@ -63,6 +63,9 @@ The beneficiary picker of the expense form stays a plain list: the issue names t
 
 ## Consequences
 
+- A day counts as banked only when a banking record is dated that day. A banking made this morning is dated today (ADR-120), so a seller who banks yesterday's cash this morning can still add an expense or savings for yesterday. The owner is asked to confirm this when confirming the ADR.
+- A form kept open across midnight keeps the day it was opened for, and the line "Entry for ... (yesterday)" says so.
+
 - A shop can enter yesterday's expenses and savings the next morning without the owner, and the owner can read who did in the audit log.
 - A person with the till can still add a day the owner did not want entered: the guard is the banked day (close the day by banking
   it) and the first live day, not a permission. An owner who wants the old rule back can ask for a tenant setting; none is built here.
