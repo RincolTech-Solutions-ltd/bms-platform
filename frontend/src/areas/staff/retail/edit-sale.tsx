@@ -94,7 +94,6 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
   const saleId = sale.id ?? '';
   const { key, draft, setDraft, discard } = usePersistedDraft<EditForm>(`sale-edit:${me.user_id ?? ''}:${saleId}`, blankEdit(sale));
   const sending = useRef(false);
@@ -103,7 +102,6 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
     onSuccess: (made) => {
       discard();
       setOpen(false);
-      setDone(editedWords(sale.sale_no, made.sale_no));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onError: (error) => {
@@ -112,7 +110,6 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
     onSettled: () => { sending.current = false; },
     meta: { success: (made: Sale) => editedWords(sale.sale_no, made.sale_no) },
   });
-  if (done) return <Success>{done}</Success>;
   if (sale.status !== 'completed' || !holdsAt(me, SALE_VOID, sale.branch_id) || !holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
   const blocked = editBlocked(sale);
   if (blocked) return <p className="hint" data-testid="edit-blocked">{blocked}</p>;
