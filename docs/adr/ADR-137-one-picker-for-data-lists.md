@@ -42,7 +42,12 @@ to use; the audit is a page that is kept true by a test.
 **Worse:** a plain select is the fastest control for a list of 3 or 4 entries, so the line between fixed and data must be kept by
 reviewers; a list read in full on open costs one request per 200 entries on a screen with no offline copy.
 
-**Watch for:** a fixed list that grows into data (a status list that is read from the server); the guard reads the name of the list
+**Watch for:** the guard keys a line by the file and the text of the list (cut at 60 characters for a `SelectField`), so a reformat
+of that text makes a listed line stale and its offender new: fix it by renaming the line, never by adding one (the ceiling is exact
+and a reviewer sees the constant move); a second offender of one kind in a file is `#2`, by position, so converting the first leaves
+`#2` stale and the line to delete is `#2`; a fixed list held in a lowercase name reads as data (list it as fixed with its reason) and
+a list of data held in an upper case name does not read as data (review catches it); a report's enum values come from the server and
+are 7 or fewer by the report's definition, not by the guard; a fixed list that grows into data (a status list that is read from the server); the guard reads the name of the list
 a select maps and the keys of the allowlist, so a select that hides its list in a helper is for review to catch; lists over 7
 fixed options (loan statuses 10, investment statuses 8, order views 9, months 12, the hour of the day 24) stay by the rule above and
 the owner is asked to confirm. The work began while issue #1007 (Expenses and Savings) is still open, by the owner's instruction;
