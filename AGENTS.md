@@ -1209,7 +1209,7 @@ and delete it later: a commit is permanent.
   or a hand-built combobox; `design-guard.test.ts` (rule 27) fails the pull request. A short list the code fixes
   (Cash, Mobile money, Credit, a status, a month) stays a segmented control or a plain select. The screens that
   still have one are in `PICKER_ALLOWLIST` with their area (`docs/specs/picker-audit.md`); a pull request that
-  converts one removes its line and lowers `PICKER_ALLOWLIST_CEILING`, and the test fails if a listed offender is
+  converts one removes its line and lowers `PICKER_ALLOWLIST_CEILING` (exact, not a maximum), and the test fails if a listed offender is
   gone and its line is still there.
 - ADR format: `# ADR-NNN: Title`, then `## Status`, `## Context`, `## Decision`,
   `## Consequences` with the bolded groups **Better:**, **Worse:**, **Watch for:**.

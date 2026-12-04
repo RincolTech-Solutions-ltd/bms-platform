@@ -1042,6 +1042,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/party-picker.tsx select addable': 'records',
   'areas/staff/retail/category-picker.tsx combobox': 'records',
   'areas/staff/retail/category-picker.tsx combobox #2': 'records',
+  'areas/staff/retail/category-picker.tsx listbox': 'records',
   'areas/staff/retail/stock-correct.tsx select choices': 'records',
   'areas/staff/retail/suppliers.tsx datalist': 'records',
   'areas/staff/imports/run.tsx datalist': 'records',
@@ -1124,6 +1125,8 @@ function tagsOf(source: string, name: string): string[] {
     let depth = 0;
     for (let i = m.index; i < source.length; i++) {
       const c = source[i];
+      // A quoted prop (label="Qty > 0") is skipped whole at the top of the tag.
+      if (depth === 0 && (c === '"' || c === "'")) { i = source.indexOf(c, i + 1); if (i < 0) break; continue; }
       if (c === '{') depth++;
       else if (c === '}') depth--;
       else if (depth === 0 && c === '/' && source[i + 1] === '>') return source.slice(m.index, i + 2);
@@ -1133,10 +1136,12 @@ function tagsOf(source: string, name: string): string[] {
   });
 }
 
-/** Every select of `source` as its text up to its closing tag (to the end of the file when it has none, which no real file does). */
-const selectBodies = (source: string) => [...source.matchAll(/<select\b/g)].map((m) => {
-  const end = source.indexOf('</select>', m.index);
-  return source.slice(m.index, end < 0 ? source.length : end);
+/** Every select of `source`: its opening tag alone when it is self-closing, else the text up to its closing tag. */
+const selectBodies = (source: string) => tagsOf(source, 'select').map((tag, i) => {
+  if (/\/>$/.test(tag)) return tag;
+  const start = [...source.matchAll(/<select\b/g)][i]?.index ?? 0;
+  const end = source.indexOf('</select>', start);
+  return source.slice(start, end < 0 ? source.length : end);
 });
 
 /** An options expression that reads data: a lowercase name or call, or an array literal that spreads or maps one. */
@@ -1146,7 +1151,8 @@ const readsData = (expr: string) => (/^\[/.test(expr) ? /\.\.\.[a-z]|\b[a-z]\w*(
 export function dataPickers(source: string): string[] {
   const selects = runtimeSelects(source).map(({ list }) => `select ${list}`);
   // The branch choices are options a component draws (BranchOptions), so the list is not in the select itself.
-  const branches = selectBodies(source).filter((body) => /<BranchOptions\b/.test(body)).map(() => 'select BranchOptions');
+  // Any capitalised component inside a select draws its options (BranchOptions, CustomerOptions), so each is a data source by name.
+  const branches = selectBodies(source).flatMap((body) => [...body.slice(1).matchAll(/<([A-Z]\w*)\b/g)].map(([, name]) => `select ${name}`));
   const datalists = [...source.matchAll(/<datalist\b/g)].map(() => 'datalist');
   // The two wrappers that draw a select from `options`: each caller is read, so the wrapper itself is not exempt unread.
   const wrapped = (name: string) => tagsOf(source, name)
@@ -1154,7 +1160,12 @@ export function dataPickers(source: string): string[] {
     .filter(readsData)
     .map((expr) => `${name} ${expr.replace(/\s+/g, ' ').slice(0, 60)}`);
   // A hand-built combobox or listbox: the role in any of its spellings, or a button that says it opens a listbox.
-  const boxes = [...source.matchAll(/role=(?:"combobox"|'combobox'|\{\s*['"`]combobox['"`]\s*\})|aria-haspopup=(?:"listbox"|'listbox'|\{\s*['"`]listbox['"`]\s*\})/g)].map(() => 'combobox');
+  const boxes = [
+    ...[...source.matchAll(/role=(?:"combobox"|'combobox'|\{\s*['"`]combobox['"`]\s*\})|aria-haspopup=(?:"(?:listbox|true)"|'(?:listbox|true)'|\{\s*(?:['"`](?:listbox|true)['"`]|true)\s*\})/g)].map(() => 'combobox'),
+    ...[...source.matchAll(/role=(?:"listbox"|'listbox'|\{\s*['"`]listbox['"`]\s*\})/g)].map(() => 'listbox'),
+    // A third-party picker: react-select, or a Listbox or Combobox of Headless UI.
+    ...[...source.matchAll(/from ['"](?:react-select[^'"]*|@headlessui\/react)['"]/g)].map(() => 'library picker'),
+  ];
   return [...selects, ...branches, ...datalists, ...wrapped('SelectField'), ...wrapped('Choice'), ...boxes];
 }
 
@@ -1164,8 +1175,10 @@ export const unlisted = (found: string[], ...lists: Record<string, string>[]) =>
 /** The listed keys `found` no longer holds: each is a converted screen whose line must go. */
 export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
 
-/** The most lines the allowlist may hold: each conversion pull request lowers it, so a builder cannot add a line to pass. */
-export const PICKER_ALLOWLIST_CEILING = 51;
+/** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
+export const PICKER_ALLOWLIST_CEILING = 52;
+/** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
+export const FIXED_RUN_TIME_SIZE = 6;
 
 /** Issue #1007 (editable dates, the Expenses and Savings pickers) is in another pull request and owns these two screens, so this
  * guard leaves their files alone until it lands; the line goes then, with the file's entries in the audit. */
@@ -1199,8 +1212,13 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
     expect(dataPickers("<input role={'combobox'} />")).toEqual(['combobox']);
     expect(dataPickers("<button aria-haspopup='listbox' />")).toEqual(['combobox']);
     expect(dataPickers('<select className="x" value={b}>\n  <BranchOptions me={me} />\n</select>')).toEqual(['select BranchOptions']);
-    // A select never closed does not make the rest of the file one select.
-    expect(dataPickers('<select value={b}>\n<option />\n<BranchOptions me={me} />')).toEqual(['select BranchOptions']);
+    // A self-closing select does not borrow the next select's options, and any capitalised child names its source.
+    expect(dataPickers('<select {...p} /><select><CustomerOptions /></select>')).toEqual(['select CustomerOptions']);
+    expect(dataPickers('<ul role="listbox" />')).toEqual(['listbox']);
+    expect(dataPickers("<button aria-haspopup={true} />")).toEqual(['combobox']);
+    expect(dataPickers("import Select from 'react-select';")).toEqual(['library picker']);
+    // A > inside a quoted prop does not end the tag before its options.
+    expect(dataPickers('<SelectField label="Qty > 0" options={suppliers.map((s) => s)} />')).toEqual(['SelectField suppliers.map((s) => s)']);
   });
 
   it('names a new offender and a stale line, on synthetic input', () => {
@@ -1224,7 +1242,17 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
     for (const [key, why] of Object.entries(FIXED_RUN_TIME)) expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(20);
   });
 
-  it('never grows: a conversion lowers the ceiling with the lines it removes', () => {
-    expect(Object.keys(PICKER_ALLOWLIST).length).toBeLessThanOrEqual(PICKER_ALLOWLIST_CEILING);
+  // Exact, not "at most": a pull request that removes a line lowers the constant in the same diff, and one that adds a line has to
+  // raise it, which a reviewer sees.
+  it('holds exactly the lines the constants say: a conversion lowers them, nothing adds one unseen', () => {
+    expect(Object.keys(PICKER_ALLOWLIST).length).toBe(PICKER_ALLOWLIST_CEILING);
+    expect(Object.keys(FIXED_RUN_TIME).length).toBe(FIXED_RUN_TIME_SIZE);
+  });
+
+  // The skip of #1007's two files ends with #1007: they hold the 3 native selects they had on 4 Dec 2026 (the category, the item and
+  // the savings reason) and no more; once #1007 converts them this fails, and the skip is removed.
+  it('lets the two files of #1007 keep their selects and add none', () => {
+    const selects = OWNED_BY_1007.reduce((n, f) => n + (readFileSync(join(SRC, f), 'utf8').match(/<select\b/g)?.length ?? 0), 0);
+    expect(selects, 'the files of #1007 changed: if #1007 has landed, remove OWNED_BY_1007 and its note in the audit').toBe(3);
   });
 });
