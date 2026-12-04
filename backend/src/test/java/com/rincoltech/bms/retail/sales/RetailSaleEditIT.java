@@ -63,7 +63,8 @@ class RetailSaleEditIT extends IntegrationTest {
             body.put("buyer_name", "Test Buyer 01");
         }
         body.put("lines", List.of(Map.of("product_id", product, "qty", qty, "unit_price_minor", price)));
-        ResponseEntity<JsonNode> r = api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> r =
+                api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
         return r;
     }
@@ -133,7 +134,9 @@ class RetailSaleEditIT extends IntegrationTest {
         assertThat(old.get("edit").get("replaced_by_sale_id").asString()).isEqualTo(newId.toString());
         assertThat(old.get("edit").get("replaced_by_sale_no").asString())
                 .isEqualTo(made.get("sale_no").asString());
-        assertThat(old.get("total_minor").asLong()).as("the original is kept as it was").isEqualTo(2_000);
+        assertThat(old.get("total_minor").asLong())
+                .as("the original is kept as it was")
+                .isEqualTo(2_000);
 
         // A price only change leaves the stock where it was.
         assertThat(stock()).isEqualTo("9.000");
@@ -191,7 +194,8 @@ class RetailSaleEditIT extends IntegrationTest {
                 .isEqualTo(2);
         RetailSalesIT.assertEntriesBalance(oldId);
         RetailSalesIT.assertEntriesBalance(newId);
-        assertThat(RetailSalesIT.netBySystemKey(oldId)).allSatisfy((key, net) -> assertThat(net).as(key).isZero());
+        assertThat(RetailSalesIT.netBySystemKey(oldId))
+                .allSatisfy((key, net) -> assertThat(net).as(key).isZero());
         assertThat(RetailSalesIT.netBySystemKey(newId).get("sales_revenue")).isEqualTo(-2_500L);
         assertThat(RetailSalesIT.netBySystemKey(newId).get("cash_on_hand")).isEqualTo(2_500L);
 

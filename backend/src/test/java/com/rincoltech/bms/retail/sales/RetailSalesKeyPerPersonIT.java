@@ -74,10 +74,12 @@ class RetailSalesKeyPerPersonIT extends IntegrationTest {
 
     @Test
     void anotherPersonsEditKeyIsRefusedAndTheSellerStillReplays() {
-        ResponseEntity<JsonNode> made = seller.postKeyed("/sales", sale("2"), ADMIN, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> made = seller.postKeyed(
+                "/sales", sale("2"), ADMIN, "*", UUID.randomUUID().toString());
         assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
         String path = "/sales/" + made.getBody().get("id").asString() + "/edit";
-        Map<String, Object> edit = Map.of("reason", "Wrong quantity", "lines", List.of(Map.of("line_no", 1, "qty", "3")));
+        Map<String, Object> edit =
+                Map.of("reason", "Wrong quantity", "lines", List.of(Map.of("line_no", 1, "qty", "3")));
         String key = UUID.randomUUID().toString();
         ResponseEntity<JsonNode> edited = seller.postKeyed(path, edit, ADMIN, "*", key);
         assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
