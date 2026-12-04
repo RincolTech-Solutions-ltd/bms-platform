@@ -1202,6 +1202,15 @@ and delete it later: a commit is permanent.
 
 - **No em dashes or en dashes anywhere** (code, comments, docs, commit messages). Use
   commas, colons, full stops or plain hyphens. `dash-guard` fails the pull request.
+- **One picker for data lists (issue #1008, ADR-137).** A drop-down that chooses from data (items, categories,
+  suppliers, customers, branches, units, products, people) is the shared `ItemCombobox`
+  (`frontend/src/app/ui/ItemCombobox.tsx`): every entry A to Z on open, typing filters, full screen on a phone.
+  Do not add a `<select>` over a run-time list, a `<datalist>`, a `SelectField` or `Choice` over a run-time list
+  or a hand-built combobox; `design-guard.test.ts` (rule 27) fails the pull request. A short list the code fixes
+  (Cash, Mobile money, Credit, a status, a month) stays a segmented control or a plain select. The screens that
+  still have one are in `PICKER_ALLOWLIST` with their area (`docs/specs/picker-audit.md`); a pull request that
+  converts one removes its line (a second offender of a kind in a file is `... #2`, by position, so delete the highest number) and lowers `PICKER_ALLOWLIST_CEILING` (exact, not a maximum), and the test fails if a listed offender is
+  gone and its line is still there.
 - ADR format: `# ADR-NNN: Title`, then `## Status`, `## Context`, `## Decision`,
   `## Consequences` with the bolded groups **Better:**, **Worse:**, **Watch for:**.
 - An unwritten ADR may be cited only as "pending ADR-NNN". `adr-citation-guard` fails the

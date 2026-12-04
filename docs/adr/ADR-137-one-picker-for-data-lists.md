@@ -1,0 +1,52 @@
+# ADR-137: One picker for data lists
+
+## Status
+
+Accepted (issue #1008, owner request of 4 Dec 2026). Extends ADR-135 and ADR-136 from the item search to every drop-down that
+chooses from data. No migration, no endpoint, no permission.
+
+## Context
+
+The sale item search (`ItemCombobox`, ADR-135, ADR-136) opens on every item A to Z and filters as the seller types. The rest of
+the app chooses from data in other ways: 113 native `<select>` elements, two `<datalist>` elements and a hand-built category
+combobox (`docs/specs/picker-audit.md`). A native select shows no search, so a shop with 300 categories or 1,000 customers scrolls
+a long list, and each screen behaves differently. The owner asked for consistency: one behaviour for every list of data.
+
+## Decision
+
+1. **Every drop-down that chooses from data is the shared picker.** `ItemCombobox` is the one component: on open it lists every
+   entry in alphabetical order (name, case blind, the folding of `fold.ts`), typing filters at once, and on a phone it opens full
+   screen. A screen keeps what it has: required fields, add on the spot (the add sheet of `useAddInPlace`, ADR-101, which moves onto
+   the picker as its last row, so rule 26 of `docs/ui-rules.md` stands and `PickerWithAdd` is retired as its selects are converted), the offline copy where it has
+   one. A screen with no copy reads the whole list once when the picker opens, as ADR-136 decided, and holds it in memory.
+2. **A short list that the code fixes stays.** A payment method, a status, a reason, a calendar month, the file type of a report
+   is not data a person searches. It stays a segmented control or a plain select. A list read at run time is data unless the guard
+   names it as fixed with a reason.
+3. **The guard fails a new offender.** Rule 27 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a new `<select>` over a
+   run-time list, a `<datalist>`, a `SelectField` over a run-time list, or a hand-built `role="combobox"`. The offenders that
+   existed on 4 Dec 2026 are an allowlist, `PICKER_ALLOWLIST`, each entry naming the area that converts it. The allowlist may only
+   shrink: CI also fails when a listed file no longer has its offender, so a converted screen cannot come back and the list is
+   emptied as the work lands.
+4. **The work is by area, one pull request each:** records (customer, unit, supplier, category, party), branches, packs, sales,
+   lending, admin. The Expenses and Savings pickers belong to issue #1007 and are listed under `#1007`.
+5. **Not changed.** The picker for items (`ProductPicker`), its history step and its keyboard handling, and the segmented controls
+   of short lists.
+
+## Consequences
+
+**Better:** one behaviour for every list; a builder who adds a select over data is told at once, with the rule and the component
+to use; the audit is a page that is kept true by a test.
+
+**Worse:** a plain select is the fastest control for a list of 3 or 4 entries, so the line between fixed and data must be kept by
+reviewers; a list read in full on open costs one request per 200 entries on a screen with no offline copy.
+
+**Watch for:** the guard keys a line by the file and the text of the list (cut at 60 characters for a `SelectField`), so a reformat
+of that text makes a listed line stale and its offender new: fix it by renaming the line, never by adding one (the ceiling is exact
+and a reviewer sees the constant move); a second offender of one kind in a file is `#2`, by position, so converting the first leaves
+`#2` stale and the line to delete is `#2`; a fixed list held in a lowercase name reads as data (list it as fixed with its reason) and
+a list of data held in an upper case name does not read as data (review catches it); a report's enum values come from the server and
+are 7 or fewer by the report's definition, not by the guard; a fixed list that grows into data (a status list that is read from the server); the guard reads the name of the list
+a select maps and the keys of the allowlist, so a select that hides its list in a helper is for review to catch; lists over 7
+fixed options (loan statuses 10, investment statuses 8, order views 9, months 12, the hour of the day 24) stay by the rule above and
+the owner is asked to confirm. The work began while issue #1007 (Expenses and Savings) is still open, by the owner's instruction;
+the guard leaves those two files alone until it lands.
