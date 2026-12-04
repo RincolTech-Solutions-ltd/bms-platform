@@ -1249,10 +1249,11 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
     expect(Object.keys(FIXED_RUN_TIME).length).toBe(FIXED_RUN_TIME_SIZE);
   });
 
-  // The skip of #1007's two files ends with #1007: they hold the 3 native selects they had on 4 Dec 2026 (the category, the item and
-  // the savings reason) and no more; once #1007 converts them this fails, and the skip is removed.
-  it('lets the two files of #1007 keep their selects and add none', () => {
-    const selects = OWNED_BY_1007.reduce((n, f) => n + (readFileSync(join(SRC, f), 'utf8').match(/<select\b/g)?.length ?? 0), 0);
-    expect(selects, 'the files of #1007 changed: if #1007 has landed, remove OWNED_BY_1007 and its note in the audit').toBe(3);
+  // The skip of #1007's two files is safe in both orders: they hold at most the 3 native drop-downs they had on 4 Dec 2026 (the
+  // category, the item and the savings reason). #1007 converting some leaves fewer, which passes; a new select, datalist, SelectField
+  // or combobox added there while it is open fails. When #1007 has landed, remove OWNED_BY_1007 and this test.
+  it('lets the two files of #1007 keep their drop-downs and add none', () => {
+    const count = OWNED_BY_1007.reduce((n, f) => n + (readFileSync(join(SRC, f), 'utf8').match(/<select\b|<datalist\b|<SelectField\b|role=["'{]\s*['"]?combobox/g)?.length ?? 0), 0);
+    expect(count, 'the files of #1007 gained a drop-down: use the shared picker').toBeLessThanOrEqual(3);
   });
 });
