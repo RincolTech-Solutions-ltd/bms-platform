@@ -214,7 +214,7 @@ published under the platform host.
 |---|---|
 | 400 | `malformed_request`: bad JSON, bad UUID, unknown body field, unknown query parameter |
 | 401 | `unauthenticated`, `token_expired`, `tenant_mismatch`, `session_revoked`, `session_expired`, `invalid_credentials` (sign-in), `invalid_mfa_code` (sign-in), `mfa_token_invalid` |
-| 403 | Authenticated but lacks the permission (`permission_denied`); `date_not_today`: an entry dated before today without `retail.entry.backdate` (the entry date rule in section 7.11.21, under the cash book tables, ADR-120) |
+| 403 | Authenticated but lacks the permission (`permission_denied`); `date_not_today`: an entry dated before today without `retail.entry.backdate` (an expense or savings: older than 7 days) (the entry date rule in section 7.11.21, under the cash book tables, ADR-120, ADR-137) |
 | 404 | Not found or outside branch scope; `unknown_tenant`; `module_not_enabled`; `link_invalid` (an applicant link that is malformed, unknown, replaced or expired, one answer for all, ADR-024) |
 | 413 | `file_too_large`: an upload over 5 MB, or a logo over 1 MB (chapter 8 section 8.8) |
 | 415 | `unsupported_file_type`: an upload that is not JPEG, PNG or PDF by content (a logo: not PNG, JPEG or WebP, or an image that cannot be decoded) |
@@ -1554,6 +1554,15 @@ branches; a transfer's source, and its destination when the move completes now),
 but whose `banked_at` or `withdrawn_at` is on an earlier day writes it for that day. A future date stays 422 as before. An expense waiting
 for approval (ADR-091) keeps the date and reason fixed when it was asked for. Offline sales keep the time they were made
 (ADR-067) and the receipt date of a goods receipt is unchanged.
+
+**Recent days for an expense and for savings (issue #1007, ADR-137).** On `POST /retail/expenses`, `POST /retail/expenses/{expense_id}/replace`,
+`POST /retail/savings` and `POST /retail/savings/sales-staff`, a `business_date` of today or any of the last 7 days is taken from
+anyone who may record the entry, with no `date_reason` (optional, 300 characters at most, else 422 on `date_reason`); the audit row
+`retail.entry.backdated` is written with the reason, or "Recent day, no reason asked". Refused, with nothing written: a day older
+than 7 days without `retail.entry.backdate` (403 `date_not_today`), a day before the branch's first live day (422
+`before_first_live_day` on `business_date`), a day with an active banking record (422 `day_closed`, the owner's to enter), a future
+day (422 `future_date`), a second savings record for the day (409 `savings_exists`). A holder of `retail.entry.backdate` keeps
+the rule above for any earlier day. `GET /retail/savings/suggestion?date=` already answers for the chosen day.
 
 Reports (FR-RET-23, FR-RET-27, FR-RET-29), all `branch_id` (repeatable, scoped), `from`, `to` (default
 the last 30 days, at most 366), also `format=csv` through the report runs of section 7.11.8:

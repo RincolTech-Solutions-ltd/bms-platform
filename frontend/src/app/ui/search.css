@@ -160,6 +160,7 @@
  * the fallback where there is no visual viewport.
  * Rows are at least 48px, the Back button and Clear are 48px, and no coloured stripe.
  */
+.ip-open.ip-chosen { color: var(--color-text); }
 .ip-open {
   display: flex;
   align-items: center;

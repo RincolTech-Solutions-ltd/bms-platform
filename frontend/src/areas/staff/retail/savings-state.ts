@@ -111,7 +111,7 @@ export interface SavingsPlan {
 export function planSavings(input: SavingsInput): SavingsPlan {
   const { suggestion } = input;
   // ADR-120: only the owner's earlier day is sent, with its reason; otherwise the server dates the savings today.
-  const sent = input.sent ? { business_date: input.sent.date, date_reason: input.sent.reason } : {};
+  const sent = input.sent ? { business_date: input.sent.date, ...(input.sent.reason !== '' ? { date_reason: input.sent.reason } : {}) } : {};
   const request: SavingsRequest = { branch_id: input.branchId, ...sent, suggestion_token: suggestion.suggestion_token };
   if (!seesAmounts(suggestion)) return { problem: null, overwrite: false, request };
   if (input.amount.trim() === '') return { problem: null, overwrite: false, request };

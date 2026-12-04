@@ -1,4 +1,4 @@
-import { RETAIL_CURRENCY, businessZone } from '../../../api/retail';
+import { RETAIL_CURRENCY, businessZone, daysBefore } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
 
 // Plain logic shared by the cash book screens (ADR-022): grouping of records, amounts typed by people,
@@ -19,18 +19,39 @@ export const MIN_DATE_REASON = 3;
  * dates the entry itself.
  * JUSTIFICATION-A3: one rule shared by seven forms; no existing helper decides an entry's date.
  */
-export interface EntryDate { mayChoose: boolean; day: string; earlier: boolean; reasonMissing: boolean; sent: { date: string; reason: string } | null }
+export interface EntryDate {
+  mayChoose: boolean;
+  day: string;
+  earlier: boolean;
+  reasonMissing: boolean;
+  sent: { date: string; reason: string } | null;
+  /** True when an earlier day asks why (the owner's, ADR-120); false for a recent day anyone may enter (ADR-137). */
+  reasonAsked: boolean;
+  /** The oldest day this person may choose: 7 days back for a recent day, none for the owner. */
+  oldest?: string;
+}
 
-export function entryDate(mayChoose: boolean, chosen: string | undefined, reason: string | undefined, today: string): EntryDate {
-  const day = mayChoose && chosen && chosen <= today ? chosen : today;
+/** How many days back anyone who records an expense or savings may choose (ADR-137, issue #1007); the server holds the same. */
+export const RECENT_DAYS = 7;
+
+/**
+ * `recent` (expenses and savings only, ADR-137): anyone may choose today or one of the last RECENT_DAYS days with no reason;
+ * the owner (`mayChoose`) keeps ADR-120's rule, any earlier day with a reason. The server also refuses a day whose cash was
+ * banked and a day before the shop's first day in the app, which only it can know.
+ */
+export function entryDate(mayChoose: boolean, chosen: string | undefined, reason: string | undefined, today: string, recent = false): EntryDate {
+  const oldest = recent && !mayChoose ? daysBefore(today, RECENT_DAYS) : undefined;
+  const may = mayChoose || recent;
+  const day = may && chosen && chosen <= today && (oldest === undefined || chosen >= oldest) ? chosen : today;
   const earlier = day < today;
   const why = (reason ?? '').trim();
-  return { mayChoose, day, earlier, reasonMissing: earlier && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: why } : null };
+  const reasonAsked = !(recent && !mayChoose);
+  return { mayChoose: may, day, earlier, reasonAsked, oldest, reasonMissing: earlier && reasonAsked && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: why } : null };
 }
 
 /** The request fields of an entry's date: the owner's earlier day under `field` with `date_reason`, else none. */
 export const dateFields = (entry: EntryDate, field = 'business_date'): Record<string, string> =>
-  entry.sent ? { [field]: entry.sent.date, date_reason: entry.sent.reason } : {};
+  entry.sent ? { [field]: entry.sent.date, ...(entry.sent.reason !== '' ? { date_reason: entry.sent.reason } : {}) } : {};
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 

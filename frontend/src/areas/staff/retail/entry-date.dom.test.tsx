@@ -7,7 +7,7 @@ import type { Me } from '../../../api/client';
 import { businessToday, daysBefore, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { offendingWords } from '../../../app/glossary';
-import { pickItem } from '../../../test-utils/item-picker';
+import { pickChoice, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { AdvanceForm, RepaymentForm } from './advances';
 import { BankingForm } from './banking';
@@ -19,7 +19,7 @@ import { TransferForm } from './transfer';
 import { WithdrawalForm } from './withdrawals';
 
 // Issue #811, ADR-120: the app sets the date of every entry. Nobody without the owner's permission sees a date box on
-// expenses, savings, banking, withdrawals, advances, repayments, Buy stock or Move stock, and nothing they save carries a
+// banking, withdrawals, advances, repayments, Buy stock or Move stock, and nothing they save carries a
 // date (the server dates it today). The owner sees the box; an earlier day asks why and saves only with a reason, which is
 // sent with the date. The retail adapter is the fabricated mock.
 
@@ -63,8 +63,6 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10
 
 describe('nobody without the owner\'s permission sees a date box', () => {
   const forms: [string, string, Me, () => ReactElement][] = [
-    ['expenses', 'expense-date', seller, () => <ExpenseForm branchId={branch} />],
-    ['savings', 'savings-date', seller, () => <SavingsForm branchId={branch} />],
     ['banking', 'banking-date', seller, () => <BankingForm branchId={branch} />],
     ['withdrawals', 'withdrawal-date', notOwner, () => <WithdrawalForm branchId={branch} />],
     ['advances', 'advance-date', notOwner, () => <AdvanceForm branchId={branch} />],
@@ -133,9 +131,8 @@ describe('what is sent', () => {
       type('repay-amount', '1000');
     }, 1, () => retail.createAdvance({ branch_id: branch, business_date: daysBefore(today, 5), date_reason: 'Older advance', party_id: 'a0000000-0000-4000-8000-000000000001', principal_minor: 5000 }, 'advance-for-repayment')],
     ['expenses', () => <ExpenseForm branchId={branch} />, 'expense-date', 'Save expense', 'business_date', 'createExpense', async () => {
-      await screen.findByRole('option', { name: 'Transport' });
-      fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'e0000000-0000-4000-8000-000000000001' } });
-      fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'e1000000-0000-4000-8000-000000000001' } });
+      await pickChoice('Category', 'Transport');
+      await pickChoice('Item', 'Fuel');
       type('expense-amount', '5000');
     }],
     ['banking', () => <BankingForm branchId={branch} />, 'banking-date', 'Save banking', 'business_date', 'createBanking', async () => {
@@ -186,5 +183,78 @@ describe('what is sent', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
+  });
+});
+
+// Issue #1007, ADR-137: an expense or savings may be entered for today or one of the last 7 days by anyone who records them, with no
+// reason, and the form says which day the entry is for. The owner keeps every earlier day with a reason (the tests above).
+describe('recent days for expenses and savings (ADR-137)', () => {
+  const yesterday = daysBefore(today, 1);
+
+  it.each([
+    ['expense-date', () => <ExpenseForm branchId={branch} />],
+    ['savings-date', () => <SavingsForm branchId={branch} />],
+  ] as [string, () => ReactElement][])('%s: a seller sees the box, limited to the last 7 days, and the day the entry is for', (id, form) => {
+    open(seller, form());
+    const field = box(id) as HTMLInputElement;
+    expect(field.value).toBe(today);
+    expect(field.max).toBe(today);
+    expect(field.min).toBe(daysBefore(today, 7));
+    expect(screen.getByTestId(`${id}-for`).textContent).toMatch(/^Entry for .* \(today\)$/);
+    expect(screen.getByText(/You can enter today or any of the last 7 days/)).toBeTruthy();
+    type(id, yesterday);
+    expect(screen.getByTestId(`${id}-for`).textContent).toMatch(/^Entry for .* \(yesterday\)$/);
+    // A recent day asks no reason, and shows a way to its Cash summary.
+    expect(screen.queryByText('Why an earlier date')).toBeNull();
+    expect(screen.getByRole('link', { name: /Cash summary for/ })).toBeTruthy();
+  });
+
+  it('says why when a day older than 7 days is typed, and dates the entry for what it will be', () => {
+    open(seller, <ExpenseForm branchId={branch} />);
+    type('expense-date', daysBefore(today, 10));
+    expect(screen.getByRole('alert').textContent).toMatch(/Older days are the owner's, so this entry is for/);
+    expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(today\)$/);
+  });
+
+  it('an expense for yesterday is sent with its date and no reason', async () => {
+    const create = vi.spyOn(retail, 'createExpense');
+    open(seller, <ExpenseForm branchId={branch} />);
+    type('expense-date', yesterday);
+    await pickChoice('Category', 'Transport');
+    await pickChoice('Item', 'Fuel');
+    type('expense-amount', '5000');
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const body = create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body).toMatchObject({ business_date: yesterday });
+    expect(body).not.toHaveProperty('date_reason');
+  });
+
+  it('a draft kept from a day older than 7 days does not bring that day back: the entry is for today and sends no date', async () => {
+    const create = vi.spyOn(retail, 'createExpense');
+    sessionStorage.setItem(`retail-draft:expense:${seller.user_id ?? ''}:${branch}`, JSON.stringify({ key: 'k2', draft: { date: daysBefore(today, 10), categoryId: '', itemId: '', partyId: '', amount: '', explanation: '' } }));
+    open(seller, <ExpenseForm branchId={branch} />);
+    expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(today\)$/);
+    await pickChoice('Category', 'Transport');
+    await pickChoice('Item', 'Fuel');
+    type('expense-amount', '5000');
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('business_date');
+  });
+
+  it('savings follow the chosen day: its suggestion and its sold total are read for that day, and the save is dated that day', async () => {
+    const suggestion = vi.spyOn(retail, 'savingsSuggestion');
+    const create = vi.spyOn(retail, 'createSavings');
+    open(seller, <SavingsForm branchId={branch} />);
+    await screen.findByText(new RegExp(`Sold on ${Number(today.slice(8))} `));
+    type('savings-date', yesterday);
+    await screen.findByText(new RegExp(`Sold on ${Number(yesterday.slice(8))} `));
+    expect(suggestion).toHaveBeenCalledWith(expect.objectContaining({ date: yesterday }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save savings' }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    const body = create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(body).toMatchObject({ business_date: yesterday });
+    expect(body).not.toHaveProperty('date_reason');
   });
 });

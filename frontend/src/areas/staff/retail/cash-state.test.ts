@@ -53,7 +53,7 @@ describe('cash book plain logic', () => {
 describe('the date of a new entry (ADR-120)', () => {
   const today = '2026-11-03';
   it('is today, with nothing to send, for someone who may not choose it, whatever a kept draft says', () => {
-    expect(entryDate(false, '2026-10-30', 'old reason', today)).toEqual({ mayChoose: false, day: today, earlier: false, reasonMissing: false, sent: null });
+    expect(entryDate(false, '2026-10-30', 'old reason', today)).toEqual({ mayChoose: false, day: today, earlier: false, reasonMissing: false, sent: null, reasonAsked: true });
     expect(dateFields(entryDate(false, '2026-10-30', '', today))).toEqual({});
   });
   it('lets the owner choose an earlier day, only with a reason, and sends both', () => {
@@ -61,6 +61,19 @@ describe('the date of a new entry (ADR-120)', () => {
     const dated = entryDate(true, '2026-10-30', ' Slip found ', today);
     expect(dated.reasonMissing).toBe(false);
     expect(dateFields(dated, 'paid_on')).toEqual({ paid_on: '2026-10-30', date_reason: 'Slip found' });
+  });
+  // ADR-137 (issue #1007): an expense or savings, any recorder, today or the last 7 days, no reason asked.
+  it('lets anyone choose a recent day for an expense or savings, with no reason, and sends only the date', () => {
+    const recent = entryDate(false, '2026-11-02', '', today, true);
+    expect(recent).toMatchObject({ mayChoose: true, day: '2026-11-02', earlier: true, reasonAsked: false, reasonMissing: false, oldest: '2026-10-27' });
+    expect(dateFields(recent)).toEqual({ business_date: '2026-11-02' });
+    expect(dateFields(entryDate(false, '2026-11-02', ' Closed late ', today, true))).toEqual({ business_date: '2026-11-02', date_reason: 'Closed late' });
+  });
+  it('is today for a day older than 7 days or after today, unless the owner chooses it', () => {
+    expect(entryDate(false, '2026-10-26', '', today, true)).toMatchObject({ day: today, sent: null });
+    expect(entryDate(false, '2026-10-27', '', today, true)).toMatchObject({ day: '2026-10-27' });
+    expect(entryDate(false, '2026-11-09', '', today, true)).toMatchObject({ day: today, sent: null });
+    expect(entryDate(true, '2026-09-01', ' ', today, true)).toMatchObject({ day: '2026-09-01', reasonAsked: true, reasonMissing: true, oldest: undefined });
   });
   it('sends nothing for today or a day after it, even for the owner', () => {
     expect(entryDate(true, today, '', today).sent).toBeNull();

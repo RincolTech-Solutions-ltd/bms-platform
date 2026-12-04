@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExpenseCategory, Product, SavingsSuggestion, StockRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
+import { pickChoice } from '../../../test-utils/item-picker';
 
 // Issue #824: the owner wants a short toast after every save on the daily shop screens, which says in plain words what
 // happened and closes by itself: stock correction, Buy stock, Move stock, usage and damage, expenses, savings and banking.
@@ -79,7 +80,7 @@ const today = businessToday();
 const soap: Product = { id: 'p1', code: 'TS-1', description: 'Test Soap', unit: 'piece', unit_id: 'u1', sell_minor: 1500, cost_minor: 1000, active: true, qty: '20.000' };
 
 function client() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false } }, mutationCache: doneToasts() });
+  return new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } }, mutationCache: doneToasts() });
 }
 
 function screenOf(node: ReactElement, queries = client()) {
@@ -154,13 +155,13 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
   const categories = (): ExpenseCategory[] => [
     { id: 'c1', name: 'Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Fuel', requires_explanation: false, active: true, version: 1 }] },
   ];
-  function expenseForm(onSaved: () => void, onWaiting: () => void) {
+  async function expenseForm(onSaved: () => void, onWaiting: () => void) {
     const queries = client();
     queries.setQueryData(['retail', 'expense-categories', true], categories());
     queries.setQueryData(['retail', 'cash-parties'], []);
     screenOf(<ExpenseForm branchId={branch} onSaved={onSaved} onWaiting={onWaiting} />, queries);
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
-    fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'i1' } });
+    await pickChoice('Category', 'Transport');
+    await pickChoice('Item', 'Fuel');
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
   }
@@ -168,7 +169,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
   it('Expenses says the expense is saved', async () => {
     api.createExpense.mockResolvedValue({ id: 'e1', amount_minor: 5000, category_name: 'Transport', item_name: 'Fuel' });
     const saved = vi.fn();
-    expenseForm(saved, () => undefined);
+    await expenseForm(saved, () => undefined);
     await toastSays('Expense of UGX 5,000 saved');
     expect(saved).toHaveBeenCalledTimes(1);
   });
@@ -176,7 +177,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
   it('Expenses shows no success toast for an expense that waits for approval', async () => {
     api.createExpense.mockResolvedValue({ approval_id: 'a1', status: 'pending' });
     const waiting = vi.fn();
-    expenseForm(() => undefined, waiting);
+    await expenseForm(() => undefined, waiting);
     await waitFor(() => expect(waiting).toHaveBeenCalledTimes(1));
     // Asserted after the toast has had time to come, so a late toast would fail it (review of #828).
     await new Promise((done) => setTimeout(done, 100));

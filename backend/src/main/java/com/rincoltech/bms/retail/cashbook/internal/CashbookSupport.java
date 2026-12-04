@@ -199,6 +199,66 @@ class CashbookSupport implements ClosedTills {
         return new Dated(date, entryDates.check(date, field, reason, branch));
     }
 
+    /** How many days back anyone who records expenses or savings may date an entry (ADR-137), the same 7 days as an entry kept offline. */
+    static final int RECENT_DAYS = 7;
+
+    /** The reason kept in the audit row of a recent day entered without one. */
+    static final String RECENT_DAY_REASON = "Recent day, no reason asked";
+
+    /**
+     * The date of an expense or of savings (ADR-137, issue #1007): today, or a recent day by anyone who records them, so the
+     * previous day can be entered the next morning. A holder of {@code retail.entry.backdate} keeps ADR-120's rule for every
+     * earlier day (a reason is asked, no limit). Anyone else may choose a day up to {@link #RECENT_DAYS} back, with no reason
+     * asked, and is refused (nothing written) for a day older than that (403 {@code date_not_today}), a day before the branch's
+     * first live day (422 {@code before_first_live_day}) and a day whose cash was banked (422 {@code day_closed}).
+     * {@code firstLive} is read only when needed.
+     */
+    Dated recentEntryDate(
+            LocalDate requested,
+            String field,
+            String reason,
+            UUID branch,
+            OfflineEntry offline,
+            java.util.function.Supplier<LocalDate> firstLive,
+            Runnable lockDay) {
+        if (offline != null) {
+            return entryDate(requested, field, reason, branch, offline);
+        }
+        LocalDate date = businessDate(requested, field);
+        LocalDate today = today();
+        if (!date.isBefore(today) || CurrentPrincipal.require().may(EntryDates.BACKDATE, branch)) {
+            return new Dated(date, entryDates.check(date, field, reason, branch));
+        }
+        String older = "You can enter the last " + RECENT_DAYS + " days. An older day is the owner's to enter.";
+        if (date.isBefore(today.minusDays(RECENT_DAYS))) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "date_not_today",
+                    "Date not allowed",
+                    older,
+                    List.of(new FieldProblem(field, "date_not_today", older)));
+        }
+        String typed = reason == null ? "" : reason.trim();
+        if (typed.length() > EntryDates.MAX_REASON) {
+            throw ApiException.validation(List.of(new FieldProblem(
+                    EntryDates.REASON_FIELD, "reason_too_long", "A reason is at most 300 characters.")));
+        }
+        // The day's lock first (the one banking, expenses and savings share), so every read below sees a banking saved
+        // at the
+        // same moment and a banking waits for this entry's transaction.
+        lockDay.run();
+        LocalDate live = firstLive.get();
+        if (live != null && date.isBefore(live)) {
+            throw ApiException.validation(List.of(new FieldProblem(
+                    field, "before_first_live_day", "That day is before this shop's first day in the app.")));
+        }
+        if (closed(branch, date)) {
+            throw ApiException.validation(List.of(
+                    new FieldProblem(field, "day_closed", "That day's till is closed. Ask the owner to enter it.")));
+        }
+        return new Dated(date, new EntryDates.Backdate(date, today, typed.isEmpty() ? RECENT_DAY_REASON : typed));
+    }
+
     /**
      * ADR-120: the time of a banking or a withdrawal is part of its date. A time on an earlier day is gated like the date,
      * and audited when the business date itself is today (review of #831), so either earlier day leaves its audit row.

@@ -28,8 +28,9 @@ describe('savings form', () => {
     expect(out).not.toContain('UGX 20,000');
     expect(out).not.toContain('UGX 40,000');
     expect(out).not.toContain('savings-amount');
-    // ADR-120: the app dates the savings today; only the owner sees the date.
-    expect(out).not.toContain('savings-date');
+    // ADR-137: anyone may choose today or a recent day, and the form says which day it is for.
+    expect(out).toContain('savings-date');
+    expect(out).toContain('Entry for');
   });
 
   it('shows a caller with profit read the suggestion and the profit and lets them type an amount', () => {

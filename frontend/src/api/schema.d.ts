@@ -16940,7 +16940,7 @@ export interface components {
             business_date?: string;
             /** Format: uuid */
             category_id: string;
-            /** @description Why the entry has a date before today; needed then, and only a holder of retail.entry.backdate may send such a date (ADR-120). Leave the date out and the server dates it today */
+            /** @description Why the entry has a date before today. Anyone who records it may choose today or one of the last 7 days with no reason (optional, 300 characters at most); an older day, with a reason of 3 or more characters, is for a holder of retail.entry.backdate (ADR-137, ADR-120). A day whose cash was banked, or before the shop's first live day, is refused. Leave the date out and the server dates it today */
             date_reason?: string;
             explanation?: string;
             /** Format: uuid */
@@ -20351,7 +20351,7 @@ export interface components {
             branch_id?: string;
             /** Format: date */
             business_date?: string;
-            /** @description Why the entry has a date before today; needed then, and only a holder of retail.entry.backdate may send such a date (ADR-120). Leave the date out and the server dates it today */
+            /** @description Why the entry has a date before today. Anyone who records it may choose today or one of the last 7 days with no reason (optional, 300 characters at most); an older day, with a reason of 3 or more characters, is for a holder of retail.entry.backdate (ADR-137, ADR-120). A day whose cash was banked, or before the shop's first live day, is refused. Leave the date out and the server dates it today */
             date_reason?: string;
             offline?: components["schemas"]["RetailOfflineEntry"];
             /** @description Optional, even when the amount differs from the suggestion */

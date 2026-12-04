@@ -12,6 +12,7 @@ import { AdvancesScreen } from './advances';
 import { BankingScreen } from './banking';
 import { ExpensesScreen } from './expenses';
 import { WithdrawalsScreen } from './withdrawals';
+import { pickChoice } from '../../../test-utils/item-picker';
 
 // Issue #336 (review of #931): after a cash record is saved, the summary names the branch it was saved at, and that name opens
 // the branch page. Each screen is used as a person uses it: fill the form, save, read the Saved panel. Savings is in
@@ -34,7 +35,7 @@ afterEach(() => {
 });
 
 function show(ui: ReactElement, seed?: (client: QueryClient) => void) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   seed?.(client);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail'] }) });
   render(
@@ -86,8 +87,8 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
       c.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Fuel', requires_explanation: false, active: true, version: 1 }] }]);
       c.setQueryData(['retail', 'cash-parties'], []);
     });
-    fireEvent.change(await screen.findByLabelText('Category'), { target: { value: 'c1' } });
-    fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'i1' } });
+    await pickChoice('Category', 'Transport');
+    await pickChoice('Item', 'Fuel');
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
     expect(await branchLinkIn('Expense recorded')).toEqual([BRANCH_PAGE]);

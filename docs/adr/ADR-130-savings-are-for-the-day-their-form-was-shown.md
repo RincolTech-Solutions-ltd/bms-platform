@@ -5,7 +5,8 @@
 Proposed (issue #957, found by the Lead while watching CI on 16 November 2026); it becomes Accepted on merge of the pull
 request that carries it. Amends ADR-022 decision 11 (the savings suggestion token) and, for savings only, ADR-120 (the
 server dates an entry today) and ADR-067 decision 13 (an entry kept offline is dated by when it was made). No migration. The
-requirements are FR-RET-18 and FR-RET-19 (chapter 3); the routes are in chapter 7. Renumbered at merge if needed.
+requirements are FR-RET-18 and FR-RET-19 (chapter 3); the routes are in chapter 7. Renumbered at merge if needed. Amended by ADR-137 (issue #1007): an explicit recent day (the last 7) is anyone's, so the earlier-day sentences below
+are the owner's rule for days older than that.
 
 ## Context
 

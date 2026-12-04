@@ -44,6 +44,14 @@ in the tenant's time zone; every record shows who entered it.
 | Not on a ledger | A debit to the category's expense account, credit to cash; it reduces the day's cash and shows in the cash summary | Paying an expense from the bank or mobile money: version one is a till payment |
 | Menu view "Expense records" | The same, and an **expenses report** per shop and period by category and item with totals; an optional receipt photo | |
 
+### Entering a recent day (issue #1007, ADR-137)
+
+Savings and expenses can be entered the next morning for the previous day, or any of the last 7 days, by whoever records them: the
+form shows the date, "Entry for 3 Dec 2026 (yesterday)", the day's suggestion and totals for that day, and a link to the Cash summary
+of that day. Allowed: today and the last 7 days, no reason asked. Refused: a day older than 7 days (the owner's, with a reason), a
+day before the shop's first live day, a day whose cash was banked (closed), a future day, and a second savings for a day. The
+suggestion rule (half the day's profit less its expenses) is unchanged.
+
 ## 5. Loan disbursement and loan payments (the "loan" tab): advances
 
 | The pilot app has | We build | We leave out, and why |

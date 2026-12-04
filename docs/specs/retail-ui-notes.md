@@ -2167,6 +2167,17 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   the screens that still have one as an allowlist that may only shrink. This pull request is the audit, the ADR, the rule and the
   guard; no screen changes yet.
 
+## Entering a recent day, and typing a category or item (issue #1007, ADR-137)
+
+On Expenses and Savings the Date is a 48px box (the shared date field) for everyone, limited to today and the 7 days before it for
+anyone but the owner. Under it: "Entry for 3 Dec 2026 (yesterday)", and the rule in plain words: "You can enter today or any of the
+last 7 days. A day whose cash was banked, or a day before this shop's first day in the app, is refused." Choosing another day reads
+that day's suggestion and totals, clears the typed amount, and offers "Cash summary for 3 Dec 2026", which opens the summary on
+that one day. A refusal is said in the server's words under the form. The Category, the Item and the savings Reason are buttons that
+open the full screen picker on a phone (a box at the top, the names below, the first letters narrow the list at once), and a box
+with a list under it on a wider screen; the button then shows the name chosen. Checked at 360 and 412px wide in Chromium:
+`layout/expense-item.layout.test.ts`, `layout/savings-date.layout.test.ts`.
+
 ### Savings: the line under Suggested savings (issue #1001)
 
 Under Suggested savings the screen explains the figure in one plain line from the real figures of the shown day and shop: what is

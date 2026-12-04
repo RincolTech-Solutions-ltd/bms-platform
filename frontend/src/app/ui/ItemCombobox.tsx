@@ -80,6 +80,15 @@ export interface ItemComboboxProps<T> {
   local?: boolean;
   /** The screen has just opened (a place to refresh a list that is getting old). */
   onOpen?: () => void;
+  /** The words on the phone's button: what is chosen, or what to choose (ChoicePicker). "Name or code" for an item. */
+  openText?: string;
+  /** True when `openText` is a choice already made, so it reads as a value and not as a prompt. */
+  chosen?: boolean;
+  /**
+   * The box with a list under it (a wider screen) shows the whole list when it is opened, before anything is typed, and the whole of it
+   * (no limit), as the full screen list does on a phone (ChoicePicker, issue #1007). `results` is then the whole list filtered.
+   */
+  listOnOpen?: boolean;
 }
 
 /** The height of a row of the windowed list, in px (CSS `.ip-local .cb-option`); every row is the same. */
@@ -172,12 +181,12 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   return (
     <div className="sb cb">
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => openScreen()}
+      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`} onClick={() => openScreen()}
         // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
         // that key in the box, so the next item is typed or scanned straight away.
         onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
         <span aria-hidden="true">{icons.search}</span>
-        Name or code
+        {props.openText ?? 'Name or code'}
       </button>
       {open && host && createPortal(
         <div ref={panel} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
@@ -190,7 +199,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   );
 }
 
-function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, local = false, screen = false, onBack }: ItemComboboxProps<T> & {
+function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
   /** Inside the full screen picker: the list fills the screen and a Back button stands before the box. */
   screen?: boolean;
   onBack?: () => void;
@@ -198,8 +207,8 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const input = useRef<HTMLInputElement>(null);
   const listId = `${id}-list`;
   const optionId = useId();
-  const [open, setOpen] = useState(true);
-  const limit = screen ? SCREEN_LIMIT : PICKER_LIMIT;
+  const [open, setOpen] = useState(!listOnOpen);
+  const limit = screen ? SCREEN_LIMIT : listOnOpen ? Number.MAX_SAFE_INTEGER : PICKER_LIMIT;
   // Issue #999: a list held on the phone is its own answer. It is settled whenever it has loaded, it is not cut to a limit, and
   // the screen shows it before anything is typed.
   const whole = screen && local;
@@ -213,7 +222,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const active = highlight.answer === answer && answer !== null ? highlight.index : -1;
   const setActive = (index: number) => setHighlight({ answer, index });
   const typed = search.text.trim() !== '';
-  const expanded = whole || (screen ? typed : open && typed);
+  const expanded = whole || (screen ? typed : open && (typed || listOnOpen));
   const empty = emptyText?.(search.term);
   const status = whole
     ? settled ? (shown.length === 0 ? empty ?? noMatch(search.text.trim()) : `${shown.length} ${shown.length === 1 ? (noun ?? ITEMS).one : (noun ?? ITEMS).many}${typed ? ' found' : ''}`) : ''
@@ -271,6 +280,8 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     search.clear();
     setActive(-1);
     input.current?.focus();
+    // After the focus, which opens the list: a pick closes it, and a tap on the box opens it again.
+    if (listOnOpen) setOpen(false);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -324,6 +335,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
               setOpen(true);
             }}
             onFocus={() => setOpen(true)}
+            onClick={listOnOpen ? () => setOpen(true) : undefined}
             onKeyDown={onKeyDown}
           />
           {search.text !== '' && (

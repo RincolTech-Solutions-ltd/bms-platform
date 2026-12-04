@@ -36,6 +36,13 @@ final class CashbookApi {
     static final String DATE_REASON = "Why the entry has a date before today; needed then, and only a holder of"
             + " retail.entry.backdate may send such a date (ADR-120). Leave the date out and the server dates it today";
 
+    /** The reason of an expense or of savings (ADR-137): asked of the owner for an earlier day, optional for a recent one. */
+    static final String RECENT_DATE_REASON =
+            "Why the entry has a date before today. Anyone who records it may choose today or one of"
+                    + " the last 7 days with no reason (optional, 300 characters at most); an older day, with a reason of 3 or more"
+                    + " characters, is for a holder of retail.entry.backdate (ADR-137, ADR-120). A day whose cash was banked, or before the"
+                    + " shop's first live day, is refused. Leave the date out and the server dates it today";
+
     private CashbookApi() {}
 
     // ------------------------------------------------------------------------------------ setup
@@ -156,7 +163,7 @@ final class CashbookApi {
             @Size(max = 300) @Schema(description = "Optional, even when the amount differs from the suggestion")
             String overwriteReason,
 
-            @Size(max = 300) @Schema(description = DATE_REASON)
+            @Size(max = 300) @Schema(description = RECENT_DATE_REASON)
             String dateReason,
 
             @Valid OfflineEntry offline) {
@@ -399,7 +406,7 @@ final class CashbookApi {
             @Size(max = 500) String explanation,
             UUID receiptDocumentId,
 
-            @Size(max = 300) @Schema(description = DATE_REASON)
+            @Size(max = 300) @Schema(description = RECENT_DATE_REASON)
             String dateReason,
 
             @Valid OfflineEntry offline) {

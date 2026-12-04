@@ -290,14 +290,15 @@ export const bankingReportPage: Tour = {
 
 export const expensesPage: Tour = {
   id: 'page-expenses',
-  // Version 2: Edit and Delete on each expense, the old app's words (issue #830).
-  version: 2,
+  // Version 2: Edit and Delete on each expense, the old app's words (issue #830). Version 3: the date is any of the last 7 days and
+  // the category and item are typed (issue #1007).
+  version: 3,
   title: 'This page: expenses',
   audience: (me) => held(me, EXPENSE_RECORD),
   autoStart: false,
   page: '/staff/retail/expenses',
   steps: [
-    step({ id: 'form', target: 'expense-form', title: 'Record an expense', body: 'Pick the date, the category and the item. Type the amount. Some items ask you to explain. Then tap save.' }),
+    step({ id: 'form', target: 'expense-form', title: 'Record an expense', body: 'Pick the day the expense is for: today, or yesterday if you are entering it the next morning. Tap Category and type its first letters, then tap the name. Do the same for the item. Type the amount. Some items ask you to explain. Then tap save.' }),
     step({ id: 'lists', target: 'expenses-lists-link', needs: [EXPENSE_MANAGE, CASHBOOK_READ], optional: true, title: 'Change what you can pick', body: 'Tap Expense lists to add a category or an item.' }),
     step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'Totals', body: 'Tap Expenses report to see the totals by category, item, shop or month.' }),
     step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates to list what was spent. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
@@ -373,13 +374,14 @@ export const cashSummaryPage: Tour = {
 
 export const savingsPage: Tour = {
   id: 'page-savings',
-  version: 1,
+  // Version 2: the date is any of the last 7 days, and the day it is for is shown (issue #1007).
+  version: 2,
   title: 'This page: savings',
   audience: (me) => held(me, SAVINGS),
   autoStart: false,
   page: '/staff/retail/savings',
   steps: [
-    step({ id: 'form', target: 'savings-form', title: 'Set money aside for the day', body: 'Pick the date. You see what was sold and the amount to set aside. Check it and tap save.' }),
+    step({ id: 'form', target: 'savings-form', title: 'Set money aside for the day', body: 'Pick the day the savings are for: today, or yesterday if you are entering them the next morning. You see what was sold that day and the amount to set aside. Check it and tap save.' }),
     step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates to list what was set aside. If one was a mistake, tap Void and give the reason.' }),
   ],
 };
