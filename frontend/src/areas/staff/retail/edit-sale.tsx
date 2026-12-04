@@ -10,7 +10,7 @@ import {
 import { usePersistedDraft } from './idempotency';
 import { SALE_VOID, holdsAt } from './permissions';
 import { showDate } from './transfers';
-import { Problem, Success, money } from './ui';
+import { Problem, money } from './ui';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -99,7 +99,7 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   const sending = useRef(false);
   const send = useMutation({
     mutationFn: () => retail.editSale(saleId, buildEditRequest(draft, sale), key),
-    onSuccess: (made) => {
+    onSuccess: () => {
       discard();
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
