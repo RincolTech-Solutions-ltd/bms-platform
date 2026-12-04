@@ -2161,3 +2161,8 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   list once when the picker first opens (200 a page) and keeps it in memory. The rows are windowed so 5,000 items stay smooth. A read is whole
   or fails (a dropped page, a repeated cursor): no partial list is held or treated as complete, and the server search of #996 carries on; Count stock filters its sheet the same way. A laptop is unchanged. Tests: `itemFilter.test.ts`,
   `item-screen-all.dom.test.tsx`, `item-screen.dom.test.tsx`, `layout/item-list.layout.test.ts`, `layout/item-screen.layout.test.ts`.
+- **One picker for every data list (issue #1008, ADR-137).** Every drop-down that chooses from data is meant to behave like the
+  item search: all entries A to Z on open, typing filters. The audit of every select, datalist and custom dropdown, with what
+  stays (fixed short lists) and the area that converts each, is `docs/specs/picker-audit.md`; the design guard (rule 27) holds
+  the screens that still have one as an allowlist that may only shrink. This pull request is the audit, the ADR, the rule and the
+  guard; no screen changes yet.

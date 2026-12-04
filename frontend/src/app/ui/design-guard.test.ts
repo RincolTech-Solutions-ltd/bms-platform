@@ -1027,3 +1027,148 @@ describe('design guard, every button class keeps the 48px target (issue #825)', 
     }
   });
 });
+
+// Rule 27 (issue #1008, ADR-137): a drop-down that chooses from data is the shared picker (ItemCombobox, ADR-135 and ADR-136):
+// every entry A to Z on open, typing filters. So a NEW <select> over a run-time list, a <datalist>, a SelectField over a run-time
+// list or a hand-built role="combobox" fails here. The offenders that existed when the rule was made are named below, each with the
+// area (the pull request of issue #1008) that converts it; the list may only shrink: a file that no longer has its offender must
+// leave it, and a converted screen cannot come back. A fixed list of 7 or fewer (a constant, a status, a method) is not data and is
+// not found at all. A run-time list that is short and fixed by the server or the screen is named under FIXED_RUN_TIME with why.
+// JUSTIFICATION-A3: issue #1008 asks for this guard; it reuses runtimeSelects of rule 25 for the parsing.
+export const PICKER_ALLOWLIST: Record<string, string> = {
+  // Area 1, record pickers (customer, unit, supplier, category, party): the shared PickerWithAdd and the hand-built category list.
+  'app/ui/PickerWithAdd.tsx select list': 'records',
+  'areas/staff/retail/party-picker.tsx select choices': 'records',
+  'areas/staff/retail/party-picker.tsx select addable': 'records',
+  'areas/staff/retail/category-picker.tsx combobox': 'records',
+  'areas/staff/retail/category-picker.tsx combobox #2': 'records',
+  'areas/staff/retail/stock-correct.tsx select choices': 'records',
+  'areas/staff/retail/suppliers.tsx datalist': 'records',
+  'areas/staff/imports/run.tsx datalist': 'records',
+  // Area 2, branches and shops.
+  'areas/staff/branch-picker.tsx select places': 'branches',
+  'areas/staff/branch-picker.tsx select BranchOptions': 'branches',
+  'areas/staff/branch-picker.tsx select BranchOptions #2': 'branches',
+  'areas/staff/top-bar.tsx select BranchOptions': 'branches',
+  'areas/staff/retail/account.tsx select branches': 'branches',
+  'areas/staff/retail/purchasing-ui.tsx select branches': 'branches',
+  'areas/staff/retail/return-new.tsx select branches.filter((b) => b.stocks_goods !== false)': 'branches',
+  'areas/staff/retail/return-new.tsx select tills': 'branches',
+  'areas/staff/retail/item-page.tsx select shops': 'branches',
+  'areas/staff/retail/transfer.tsx select destinations': 'branches',
+  'areas/staff/lending/member-form.tsx SelectField allowed.map((b) => ({ value: b.id ?? \'\', label: branchLabel(': 'branches',
+  // Area 3, packs and units of an item.
+  'areas/staff/retail/sale.tsx select packs': 'packs',
+  'areas/staff/retail/restock.tsx select packs': 'packs',
+  'areas/staff/retail/goods-receive.tsx select line.packs': 'packs',
+  'areas/staff/retail/purchase-order-form.tsx select line.packs': 'packs',
+  'areas/staff/retail/catalogue-barcodes.tsx select packs': 'packs',
+  'areas/staff/retail/price-lists.tsx select units': 'packs',
+  'areas/staff/retail/unit-usual-pack.tsx select choices': 'packs',
+  'areas/staff/retail/new-item-packs.tsx select choices': 'packs',
+  'areas/staff/retail/new-item-packs.tsx select holdable(rows, row)': 'packs',
+  'areas/staff/retail/package-ladder.tsx select rungs': 'packs',
+  'areas/staff/retail/catalogue-lists.tsx select singles': 'packs',
+  // Area 4, sales, buyers, price lists and the item filters of the retail reports.
+  'areas/staff/retail/sale.tsx select (lists.data ?? []).filter((l) => l.active)': 'sales',
+  'areas/staff/retail/sale.tsx select (offline?.catalogue?.customers ?? [])': 'sales',
+  'areas/staff/retail/sale.tsx select (customers.data ?? [])': 'sales',
+  'areas/staff/retail/sales.tsx select (products.data ?? [])': 'sales',
+  'areas/staff/retail/customer-groups.tsx select choosable': 'sales',
+  'areas/staff/retail/customer-groups.tsx select (lists.data ?? []).filter((l) => l.active)': 'sales',
+  'areas/staff/retail/buyer-pricing.tsx select groupChoices': 'sales',
+  'areas/staff/retail/buyer-pricing.tsx select listChoices': 'sales',
+  'areas/staff/retail/advances.tsx select (open.data ?? [])': 'sales',
+  'areas/staff/retail/usage-history.tsx select (products.data ?? [])': 'sales',
+  // Area 5, lending products and officers.
+  'areas/staff/insights/page.tsx select products': 'lending',
+  'areas/staff/insights/page.tsx select officers': 'lending',
+  'areas/staff/lending/application-form.tsx SelectField (products.data ?? []).map((p) => ({ value: p.id ?? \'\', label': 'lending',
+  'areas/staff/lending/existing-loans.tsx select (products.data ?? [])': 'lending',
+  'areas/staff/lending/existing-loans-import.tsx select (products.data ?? [])': 'lending',
+  'areas/staff/lending/investment-new.tsx select active': 'lending',
+  'areas/staff/lending/member-savings.tsx select active': 'lending',
+  // Area 6, people, plans and sender names.
+  'areas/staff/users/role-pick.tsx select roles': 'admin',
+  'areas/staff/users/transfer-owner.tsx select targets': 'admin',
+  'areas/platform/business.tsx select activePlans': 'admin',
+  'areas/staff/sms/settings.tsx select saved.approved_sender_ids': 'admin',
+  // Issue #1007 owns the Expenses and Savings pickers; they move there, not here.
+  'areas/staff/retail/expenses.tsx select activeCategories(list)': '#1007',
+  'areas/staff/retail/expenses.tsx select items': '#1007',
+};
+
+/** Why a run-time list is not data a person searches (a short list the screen or the server fixes). */
+export const FIXED_RUN_TIME: Record<string, string> = {
+  'areas/staff/lending/form-fields.tsx select options': 'the SelectField wrapper: its callers are guarded one by one as SelectField keys',
+  'areas/staff/lending/collateral-page.tsx SelectField options.map((o) => ({ value: o, label: EVENT_WORDS[o] }))': 'the few events a piece of collateral can have, fixed by its state',
+  'areas/staff/retail/analytics-ui.tsx select options': 'Choice: every caller passes a fixed list of rows to show, a target or a grouping',
+  'areas/staff/reports/page.tsx select p.values': 'a report parameter that is an enum: the values come with the report, 7 or fewer',
+  'areas/staff/reports/page.tsx select entry.formats': 'the file types of a report: PDF, CSV and the like',
+  'areas/staff/two-step/page.tsx select graceChoices(choice.graceDays)': 'a fixed set of days to set up two-step sign in',
+};
+
+/** The expression of the first `options={...}` of `tag`, braces balanced; '' when there is none. */
+function optionsExpr(tag: string): string {
+  const at = tag.indexOf('options={');
+  if (at < 0) return '';
+  let depth = 0;
+  for (let i = at + 8; i < tag.length; i++) {
+    if (tag[i] === '{') depth++;
+    else if (tag[i] === '}' && --depth === 0) return tag.slice(at + 9, i).trim();
+  }
+  return '';
+}
+
+/** Every drop-down of `source` that chooses from data, as a key: `select <list>`, `datalist`, `SelectField <options>` or `combobox`. */
+export function dataPickers(source: string): string[] {
+  const selects = runtimeSelects(source).map(({ list }) => `select ${list}`);
+  // The branch choices are options a component draws (BranchOptions), so the list is not in the select itself.
+  const branches = [...source.matchAll(/<select\b/g)].filter((m) => /<BranchOptions\b/.test(source.slice(m.index, source.indexOf('</select>', m.index)))).map(() => 'select BranchOptions');
+  const datalists = [...source.matchAll(/<datalist\b/g)].map(() => 'datalist');
+  const fields = [...source.matchAll(/<SelectField\b[\s\S]*?\/>/g)]
+    .map(([tag]) => optionsExpr(tag as string))
+    .filter((expr) => expr !== '' && !CONSTANT_OPTIONS.test(expr) && /^\(?[a-z(]/.test(expr))
+    .map((expr) => `SelectField ${expr.replace(/\s+/g, ' ').slice(0, 60)}`);
+  const boxes = [...source.matchAll(/role="combobox"/g)].map(() => 'combobox');
+  return [...selects, ...branches, ...datalists, ...fields, ...boxes];
+}
+
+describe('design guard, one picker for data lists (issue #1008)', () => {
+  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/ItemCombobox.tsx');
+  // A second offender of the same kind in a file is its own key ("... #2"), so a new one beside a listed one is still caught.
+  const found = (file: string) => {
+    const seen = new Map<string, number>();
+    return dataPickers(readFileSync(join(SRC, file), 'utf8')).map((key) => {
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      return `${file} ${key}${n > 1 ? ` #${n}` : ''}`;
+    });
+  };
+
+  it('finds a select of data, a datalist, a SelectField of data and a hand-built combobox, and passes fixed lists', () => {
+    expect(dataPickers('<select>{products.map((p) => <option />)}</select>')).toEqual(['select products']);
+    expect(dataPickers('<select>{STATUSES.map((p) => <option />)}</select>')).toEqual([]);
+    expect(dataPickers('<datalist id="x" />')).toEqual(['datalist']);
+    expect(dataPickers('<SelectField name="a" options={(products.data ?? []).map((p) => ({ value: p.id }))} />')).toEqual(['SelectField (products.data ?? []).map((p) => ({ value: p.id }))']);
+    expect(dataPickers('<SelectField name="a" options={GENDERS} />')).toEqual([]);
+    expect(dataPickers('<input role="combobox" />')).toEqual(['combobox']);
+    expect(dataPickers('<select className="x" value={b}>\n  <BranchOptions me={me} />\n</select>')).toEqual(['select BranchOptions']);
+  });
+
+  it.each(sources)('%s adds no drop-down over data outside the shared picker', (file) => {
+    expect(found(file).filter((key) => !(key in PICKER_ALLOWLIST) && !(key in FIXED_RUN_TIME))).toEqual([]);
+  });
+
+  it('keeps every listed offender in use (a converted one leaves the list) and gives each a reason', () => {
+    const all = new Set(sources.flatMap(found));
+    for (const [key, area] of Object.entries(PICKER_ALLOWLIST)) {
+      expect(all.has(key) ? key : null, `${key} is listed but no longer found: remove it`).toBe(key);
+      expect(area.trim().length, `${key} names no area`).toBeGreaterThan(2);
+    }
+    for (const [key, why] of Object.entries(FIXED_RUN_TIME)) {
+      expect(all.has(key) ? key : null, `${key} is listed but no longer found: remove it`).toBe(key);
+      expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(20);
+    }
+  });
+});
