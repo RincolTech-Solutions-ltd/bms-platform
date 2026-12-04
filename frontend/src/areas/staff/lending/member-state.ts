@@ -321,3 +321,22 @@ export function kycMissing(m: Pick<MemberRecord, 'id_type' | 'national_id' | 'ot
   if (!hasIdFront) out.push('a photo of the front of the ID');
   return out;
 }
+
+// JUSTIFICATION-A3: a new pure function appended at the end; nothing here reads a draft back from storage yet (issue #1013).
+/**
+ * A draft read back from the phone (issue #1013, ADR-137): every field a string as the form holds it, anything missing or of
+ * another shape blank, and the tick that a same-phone member is someone else never carried over, so the check is made again.
+ * Null when what was kept is not a draft at all.
+ */
+export function mendMember(raw: unknown): MemberDraft | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const kept = raw as Record<string, unknown>;
+  const blank = blankMember();
+  const text = (key: Exclude<keyof MemberDraft, 'confirmedNotDuplicate'>): string => (typeof kept[key] === 'string' ? (kept[key] as string) : blank[key]);
+  return {
+    branchId: text('branchId'), fullName: text('fullName'), phone: text('phone'), altPhone: text('altPhone'), idType: text('idType'),
+    nationalId: text('nationalId'), otherIdNumber: text('otherIdNumber'), dateOfBirth: text('dateOfBirth'), gender: text('gender'),
+    maritalStatus: text('maritalStatus'), district: text('district'), village: text('village'), location: text('location'),
+    occupation: text('occupation'), monthlyIncome: text('monthlyIncome'), confirmedNotDuplicate: false,
+  };
+}

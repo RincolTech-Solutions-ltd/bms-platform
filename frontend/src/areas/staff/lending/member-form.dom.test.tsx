@@ -18,7 +18,10 @@ import { MemberForm } from './member-form';
 // Idempotency-Key per form across retries, a lost answer that does not allow a second registration, and an edit that sends
 // the member's version and keeps what was typed on a conflict. All names, numbers and IDs are fabricated.
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear(); // an unfinished form is kept on the phone (issue #1013): a test never starts from the last one's
+});
 
 const BRANCH = '00000000-0000-4000-8000-0000000000b1';
 const me: Me = {

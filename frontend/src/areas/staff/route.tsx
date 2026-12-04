@@ -5,6 +5,7 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
+import { dropKeptFor } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
 import { OthersWaitingNote, SyncStatus } from '../../offline/sync-status';
 import { InstallPrompt } from '../../install/InstallPrompt';
@@ -179,6 +180,8 @@ function StaffLayout() {
       if (offline) await offline.forget();
       else if (!mock) await forgetReads(profile.user_id, queryClient);
       offline?.engine.stop();
+      // An unfinished member or loan application on this phone goes with the session (issue #1013, ADR-137).
+      dropKeptFor(profile.user_id);
       setAskEverywhere(false);
       setOfflineMe(null);
       setBusinessZone(undefined);

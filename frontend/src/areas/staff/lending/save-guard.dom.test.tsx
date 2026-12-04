@@ -22,7 +22,10 @@ const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLEl
 // that itself can fail, and no second record in any of those cases. Also the shared phone box when the check did not find anyone,
 // a phone that was not changed, and a photo still being shrunk. Fabricated names, numbers and amounts.
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear(); // an unfinished form is kept on the phone (issue #1013): a test never starts from the last one's
+});
 
 const BRANCH = '00000000-0000-4000-8000-0000000000b1';
 const me: Me = {
