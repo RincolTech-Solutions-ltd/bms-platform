@@ -17,6 +17,7 @@ import {
   problemsOf,
   type Draft,
 } from './state';
+import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -176,23 +177,24 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
         <h2>Settings</h2>
         {!canManage && <Hint full>You can look at these settings. Only a business administrator can change them.</Hint>}
 
-        <Field
-          id="sms-sender"
-          label="Sender name"
-          hint="The name members see. It must be one the platform approved for your business. Without one, messages come from the provider's shared sender. To get a name approved, ask the platform."
-          error={fieldError('sender_id')}
-        >
-          {/* empty: The shared sender is always there; the hint says how to get a name approved. */}
-          <select id="sms-sender" data-tour="sms-sender" value={draft.senderId} disabled={!canManage} onChange={(e) => set('senderId', e.target.value)}>
-            <option value="">The shared sender (default)</option>
-            {saved.approved_sender_ids.map((id) => (
-              <option key={id} value={id}>{id}</option>
-            ))}
-            {sender && !saved.approved_sender_ids.some((id) => id.toLowerCase() === sender.toLowerCase()) && (
-              <option value={sender} disabled>{sender} (no longer approved)</option>
-            )}
-          </select>
-        </Field>
+        <div data-tour="sms-sender">
+          <ChoicePicker
+            id="sms-sender"
+            label="Sender name"
+            noun={{ one: 'sender name', many: 'sender names' }}
+            options={[
+              ...saved.approved_sender_ids.map((id) => ({ value: id, label: id })),
+              // A name the platform withdrew stays chosen until another is, so it is shown and named as no longer approved.
+              ...(sender && !saved.approved_sender_ids.some((id) => id.toLowerCase() === sender.toLowerCase()) ? [{ value: sender, label: `${sender} (no longer approved)` }] : []),
+            ]}
+            value={draft.senderId}
+            blank="The shared sender (default)"
+            disabled={!canManage}
+            hint="The name members see. It must be one the platform approved for your business. Without one, messages come from the provider's shared sender. To get a name approved, ask the platform."
+            error={fieldError('sender_id')}
+            onChange={(id) => set('senderId', id)}
+          />
+        </div>
         {saved.sender_status === 'withdrawn' && (
           <p role="alert" className="alert alert-warning">
             The platform withdrew the sender name {sender}. Messages now go from the shared sender until you choose another.

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import type { StaffBranch } from '../../../api/users';
 import { EVERY_BRANCH, TENANT_ADMIN, branchUnavailable, needsBranches, type RoleChoice } from './state';
 
@@ -36,13 +37,17 @@ export function RolePick({ roles, branches, roleKey, branchIds, onChange, disabl
   const name = (b: StaffBranch) => `${b.name ?? b.code}${b.code && b.name ? ` (${b.code})` : ''}${retail && b.sells_goods === false ? ', a store' : ''}`;
   return (
     <div className="stack">
-      <label htmlFor={`${id}-role`}>{label}</label>
-      {/* empty: the roles are seeded with every business and cannot be removed. */}
-      <select id={`${id}-role`} value={roleKey} disabled={disabled} aria-invalid={Boolean(problem)} onChange={(e) => onChange({ roleKey: e.target.value, branchIds: e.target.value === TENANT_ADMIN ? [] : branchIds })}>
-        <option value="">Choose a role</option>
-        {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-      </select>
-      {problem && <p role="alert" className="field-error">{problem}</p>}
+      <ChoicePicker
+        id={`${id}-role`}
+        label={label}
+        noun={{ one: 'role', many: 'roles' }}
+        options={roles.map((r) => ({ value: r.key, label: r.label }))}
+        value={roleKey}
+        placeholder="Choose a role"
+        disabled={disabled}
+        error={problem}
+        onChange={(key) => onChange({ roleKey: key, branchIds: key === TENANT_ADMIN ? [] : branchIds })}
+      />
       {chosen && <p className="hint">{chosen.about}</p>}
       {chosen && chosen.key !== TENANT_ADMIN && (
         <fieldset className="stack">

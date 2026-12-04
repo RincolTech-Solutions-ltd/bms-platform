@@ -98,14 +98,16 @@ and the entry moves from the allowlist to a fixed-list reason, with the owner to
 | New application (`lending/application-form.tsx`), Existing loans (`existing-loans.tsx`, `existing-loans-import.tsx`) | loan products | a few to tens |
 | New investment (`investment-new.tsx`), Open savings (`member-savings.tsx`) | investment products, savings products | a few to tens |
 
-### Area `admin` (people, plans, sender names)
+### Area `admin` (people, plans, sender names): converted
 
-| Screen (file) | Data | Entries |
-|---|---|---|
-| Role (`users/role-pick.tsx`) | roles | a few |
-| Transfer ownership (`users/transfer-owner.tsx`) | other administrators | a few to tens |
-| Platform business (`platform/business.tsx`) | plans | a few |
-| SMS settings (`sms/settings.tsx`) | approved sender names | a few |
+Done in the pull request of this area; their `PICKER_ALLOWLIST` lines are gone.
+
+| Screen (file) | Data | Entries | Now |
+|---|---|---|---|
+| Role, in Invite and Change roles (`users/role-pick.tsx`) | roles | a few | `ChoicePicker`, required kept, the error under it |
+| Transfer ownership (`users/transfer-owner.tsx`) | other administrators | a few to tens | `ChoicePicker` |
+| New plan (`platform/business.tsx`) | plans | a few | `ChoicePicker`, the limits and price as the second line |
+| Sender name (`sms/settings.tsx`) | approved sender names | a few | `ChoicePicker` with the shared sender as the blank row; a name the platform withdrew is listed as "no longer approved" and stays chosen until another is |
 
 ## 3. Covered by issue #1007
 
@@ -120,7 +122,16 @@ Issue #1007 (another builder) owns the Expenses and Savings pickers and dates. T
 The lending Savings screens (`lending/savings.tsx`, `member-savings.tsx`, `savings-products.tsx`) are the lending vertical, not the
 retail Savings screen of #1007; their one data list (the product on Open savings) is in the `lending` area above.
 
-## 4. Already the shared picker
+## 4. The shared picker
+
+`ChoicePicker` (`frontend/src/app/ui/ChoicePicker.tsx`) is the field that holds a value: a 48px button that shows what is chosen,
+which opens the `ItemCombobox` full screen on a phone (a card in the middle of the page from 720px), lists every entry A to Z
+(name, case and accents blind, numbers as numbers), filters on the device at every key, and can end with a blank row ("Every
+shop") and a "+ Add a thing" row. A screen with no copy of its list passes it once it has read it and uses `onOpen` to read it
+when the picker opens. Tests: `ChoicePicker.dom.test.tsx`, `layout/choice-picker.layout.test.ts` (360 and 412px, font scale 1 and
+2, and 1024px).
+
+## 5. Already the shared item picker
 
 The sale item search (`retail/ui.tsx` `ProductPicker`), Count stock (`stocktake.tsx`), variants (`catalogue-variants.tsx`), the
 offline sale (`offline/offline-sale.tsx`) and the feature search (`feature-search.tsx`) use `ItemCombobox`.

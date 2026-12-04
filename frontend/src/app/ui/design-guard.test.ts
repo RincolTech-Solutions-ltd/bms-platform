@@ -1088,11 +1088,6 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/lending/existing-loans-import.tsx select (products.data ?? [])': 'lending',
   'areas/staff/lending/investment-new.tsx select active': 'lending',
   'areas/staff/lending/member-savings.tsx select active': 'lending',
-  // Area 6, people, plans and sender names.
-  'areas/staff/users/role-pick.tsx select roles': 'admin',
-  'areas/staff/users/transfer-owner.tsx select targets': 'admin',
-  'areas/platform/business.tsx select activePlans': 'admin',
-  'areas/staff/sms/settings.tsx select saved.approved_sender_ids': 'admin',
   // Issue #1007 owns the Expenses and Savings pickers; they move there, not here.
   'areas/staff/retail/expenses.tsx select activeCategories(list)': '#1007',
   'areas/staff/retail/expenses.tsx select items': '#1007',

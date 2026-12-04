@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { StaffUser } from '../../../api/users';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { resetProofProblem } from './state';
 
 // Hand ownership to another administrator (ADR-062, FR-IAM-18). Only the Owner sees it, and only the active administrators are
@@ -57,14 +58,16 @@ export function TransferOwner({ targets, mfaEnabled, onSend, onCancel }: {
         void send();
       }}
     >
-      <label htmlFor="transfer-to">Who becomes the owner</label>
-      {/* empty: with no other administrator the dialog returns early above and says to make one first. */}
-      <select id="transfer-to" value={toId} disabled={busy} onChange={(e) => setToId(e.target.value)}>
-        <option value="">Choose an administrator</option>
-        {targets.map((t) => (
-          <option key={t.id} value={t.id}>{t.full_name}</option>
-        ))}
-      </select>
+      <ChoicePicker
+        id="transfer-to"
+        label="Who becomes the owner"
+        noun={{ one: 'administrator', many: 'administrators' }}
+        options={targets.map((t) => ({ value: t.id ?? '', label: t.full_name ?? '' }))}
+        value={toId}
+        placeholder="Choose an administrator"
+        disabled={busy}
+        onChange={setToId}
+      />
       {to && (
         <p>
           <strong>{to.full_name}</strong> becomes the owner. From then on only they can add, remove or change an administrator, and nobody can

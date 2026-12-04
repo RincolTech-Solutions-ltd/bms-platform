@@ -177,9 +177,8 @@ describe('the settings form', () => {
 
   it('lets the sender be chosen only from the approved names, never typed', async () => {
     shell(<SmsSettingsScreen />);
-    const select = (await screen.findByLabelText('Sender name')) as HTMLSelectElement;
-    expect(select.tagName).toBe('SELECT');
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['The shared sender (default)', 'BrandTest1', 'BrandTest2']);
+    fireEvent.click(await screen.findByRole('button', { name: /^Sender name/ }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['The shared sender (default)', 'BrandTest1', 'BrandTest2']);
     expect(document.querySelector('input#sms-sender')).toBeNull();
   });
 
@@ -187,6 +186,7 @@ describe('the settings form', () => {
     api.settings.mockResolvedValue({ ...saved, sender_id: 'BrandOld1', sender_status: 'withdrawn', approved_sender_ids: ['BrandTest1'] });
     shell(<SmsSettingsScreen />);
     expect(await screen.findByText(/withdrew the sender name BrandOld1/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sender name/ }));
     expect(screen.getByRole('option', { name: 'BrandOld1 (no longer approved)' })).toBeTruthy();
   });
 

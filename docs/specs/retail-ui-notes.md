@@ -2165,4 +2165,5 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   item search: all entries A to Z on open, typing filters. The audit of every select, datalist and custom dropdown, with what
   stays (fixed short lists) and the area that converts each, is `docs/specs/picker-audit.md`; the design guard (rule 27) holds
   the screens that still have one as an allowlist that may only shrink. This pull request is the audit, the ADR, the rule and the
-  guard; no screen changes yet.
+  guard. `ChoicePicker` (`app/ui/ChoicePicker.tsx`) is the value field over `ItemCombobox`; the admin area (role, transfer
+  ownership, plan, sender name) is converted, and the rest follow area by area (`picker-audit.md`).

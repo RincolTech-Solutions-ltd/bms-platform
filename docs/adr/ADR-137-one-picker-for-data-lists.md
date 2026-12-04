@@ -18,6 +18,8 @@ a long list, and each screen behaves differently. The owner asked for consistenc
    entry in alphabetical order (name, case blind, the folding of `fold.ts`), typing filters at once, and on a phone it opens full
    screen. A screen keeps what it has: required fields, add on the spot (`PickerWithAdd`, ADR-101), the offline copy where it has
    one. A screen with no copy reads the whole list once when the picker opens, as ADR-136 decided, and holds it in memory.
+   A form field that holds a value is `ChoicePicker`, the one wrapper over `ItemCombobox`: the field shows what is chosen, opens
+   full screen on a phone and as a card in the middle of the page from 720px, and may end with a blank row and an add row.
 2. **A short list that the code fixes stays.** A payment method, a status, a reason, a calendar month, the file type of a report
    is not data a person searches. It stays a segmented control or a plain select. A list read at run time is data unless the guard
    names it as fixed with a reason.

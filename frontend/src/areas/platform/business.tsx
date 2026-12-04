@@ -26,6 +26,7 @@ import {
 } from '../../api/operator';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { formatMinor, parseMinor } from '../../components/money';
+import { ChoicePicker } from '../../app/ui/ChoicePicker';
 import { ConfirmPanel, TourButton } from './operator-parts';
 import {
   type Action,
@@ -635,16 +636,14 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                 onCancel={close}
               >
                 <div>
-                  <label htmlFor="plan-pick">New plan</label>
-                  {/* empty: the operator console; the plans are seeded with the platform and a plan in use is never removed. */}
-                  <select id="plan-pick" value={planPick} onChange={(e) => setPlanPick(e.target.value)}>
-                    <option value="">Choose</option>
-                    {activePlans.map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.name}: {limitsLine(p)}; {priceLine(p.current_price)}
-                      </option>
-                    ))}
-                  </select>
+                  <ChoicePicker
+                    id="plan-pick"
+                    label="New plan"
+                    noun={{ one: 'plan', many: 'plans' }}
+                    options={activePlans.map((p) => ({ value: p.code ?? '', label: p.name ?? '', hint: `${limitsLine(p)}; ${priceLine(p.current_price)}` }))}
+                    value={planPick}
+                    onChange={setPlanPick}
+                  />
                 </div>
               </ConfirmPanel>
             )}

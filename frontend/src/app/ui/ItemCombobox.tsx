@@ -80,6 +80,17 @@ export interface ItemComboboxProps<T> {
   local?: boolean;
   /** The screen has just opened (a place to refresh a list that is getting old). */
   onOpen?: () => void;
+  /**
+   * Issue #1008, a picker that holds a value (ChoicePicker): the button shows what is chosen (`openText`, muted unless `chosen`)
+   * instead of the search words, and `modal` opens the full screen picker on a laptop too, as a card in the middle of the page.
+   */
+  modal?: boolean;
+  openText?: string;
+  chosen?: boolean;
+  disabled?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
+  required?: boolean;
 }
 
 /** The height of a row of the windowed list, in px (CSS `.ip-local .cb-option`); every row is the same. */
@@ -93,7 +104,7 @@ const OVERSCAN = 6;
  */
 export function ItemCombobox<T>(props: ItemComboboxProps<T>) {
   const phone = useIsPhone();
-  return props.fullScreen && phone ? <ItemScreen {...props} /> : <Box {...props} />;
+  return props.fullScreen && (phone || props.modal) ? <ItemScreen {...props} /> : <Box {...props} />;
 }
 
 /** The phone's item picker: a button that looks like the search box, and the full screen it opens. */
@@ -149,7 +160,8 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!open || !vv) return;
+    // A laptop's card (issue #1008) has the height the stylesheet gives it, not the visible page's.
+    if (!open || !vv || (props.modal && window.innerWidth >= 720)) return;
     const fit = () => {
       const el = panel.current;
       if (!el) return;
@@ -163,7 +175,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
     };
-  }, [open, host]);
+  }, [open, host, props.modal]);
   // Past 720px wide (a turned tablet) the screen gives way to the inline box, which carries on with the same words and matches.
   const close = () => {
     search.clear();
@@ -171,16 +183,17 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   };
   return (
     <div className="sb cb">
-      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => openScreen()}
+      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}{props.required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
+      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={props.openText ? `${id}-label ${id}-open` : `${id}-label`}
+        disabled={props.disabled} aria-invalid={props.invalid || undefined} aria-required={props.required || undefined} aria-describedby={props.describedBy} onClick={() => openScreen()}
         // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
         // that key in the box, so the next item is typed or scanned straight away.
         onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
         <span aria-hidden="true">{icons.search}</span>
-        Name or code
+        {props.openText ?? 'Name or code'}
       </button>
       {open && host && createPortal(
-        <div ref={panel} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
+        <div ref={panel} className={props.modal ? 'ip-screen ip-modal' : 'ip-screen'} role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
         </div>,
@@ -214,7 +227,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const setActive = (index: number) => setHighlight({ answer, index });
   const typed = search.text.trim() !== '';
   const expanded = whole || (screen ? typed : open && typed);
-  const empty = emptyText?.(search.term);
+  const empty = emptyText?.(whole ? search.text.trim() : search.term);
   const status = whole
     ? settled ? (shown.length === 0 ? empty ?? noMatch(search.text.trim()) : `${shown.length} ${shown.length === 1 ? (noun ?? ITEMS).one : (noun ?? ITEMS).many}${typed ? ' found' : ''}`) : ''
     : pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > limit, empty, noun });
@@ -359,7 +372,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
             </ul>
             {error}
             {settled && shown.length === 0 && <p className="cb-empty">{empty ?? noMatch(whole ? search.text.trim() : search.term)}</p>}
-            {!settled && !error && <p className="cb-empty">{whole ? 'Loading items' : 'Searching'}</p>}
+            {!settled && !error && <p className="cb-empty">{whole ? `Loading ${(noun ?? ITEMS).many}` : 'Searching'}</p>}
           </div>
         )}
       </div>

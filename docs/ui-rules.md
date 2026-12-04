@@ -187,7 +187,7 @@ back to what opened it.
     picker that draws its own list, as the category picker does), in `frontend/src/app/ui/PickerWithAdd.tsx`. The design
     guard fails a record picker built without it unless the guard lists it as exempt with a reason.
 27. A drop-down that chooses from data (items, categories, suppliers, customers, branches, units, products, people) is the shared
-    picker, `ItemCombobox` (ADR-137): on open it shows every entry A to Z (name, case blind), typing filters, full screen on a
+    picker, `ItemCombobox` (ADR-137), as a form field `ChoicePicker`: on open it shows every entry A to Z (name, case blind), typing filters, full screen on a
     phone. A short list the code fixes (a payment method, a status, a month) stays a segmented control or a plain select. The
     design guard fails a new `<select>` over a run-time list, a `<datalist>`, a `SelectField` over a run-time list or a
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
