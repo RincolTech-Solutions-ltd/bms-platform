@@ -102,7 +102,7 @@ describe('expense form', () => {
   it('shows only the items of the chosen category', () => {
     draftOf('c1', '');
     const out = page('admin', <ExpenseForm branchId={branch} />, clientWith());
-    // The item box is typed into (issue #1007), so no item is listed until the first letters are typed; the category chosen shows.
+    // The item box is a closed picker on the first render (issue #1007): its names, A to Z, show once it is opened (ChoicePicker.dom.test.tsx).
     expect(out).toContain('for="expense-item"');
     expect(out).toContain('Transport');
     expect(out).not.toContain('Fuel');
