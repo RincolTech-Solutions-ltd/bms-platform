@@ -268,6 +268,27 @@ describe('retail mock adapter (real response shapes)', () => {
     await expect(api.paySale(sold.id ?? '', { amount_minor: 1, method: 'cash' }, 'pay-key-4')).rejects.toMatchObject({ code: 'sale_not_payable' });
   });
 
+  // JUSTIFICATION-A3: one new test for the new editSale demo method; no existing test covers it.
+  it('edits a sale: voids it, keeps its day, links both and refuses as the server does (issue #1010)', async () => {
+    const api = createMockRetail();
+    const product = (await api.listProducts({ branchId: branch }))[0];
+    const sold = await api.createSale({ ...cash(product?.id ?? '', '1.000'), sale_date: '2026-01-05' }, 'edit-sale-first');
+    await expect(api.editSale(sold.id ?? '', { reason: 'Typed wrong price', lines: [] }, 'edit-none')).rejects.toMatchObject({ code: 'nothing_changed' });
+    await expect(api.editSale(sold.id ?? '', { reason: 'Typo', lines: [{ line_no: 1, qty: '2' }] }, 'edit-short')).rejects.toMatchObject({ status: 400 });
+    await expect(api.editSale(sold.id ?? '', { reason: 'Typed wrong price', lines: [{ line_no: 9, qty: '2' }] }, 'edit-line')).rejects.toMatchObject({ status: 400 });
+    const stock = async () => (await api.listStock({ branchId: branch })).find((r) => r.product_id === product?.id)?.qty;
+    const before = await stock();
+    const edited = await api.editSale(sold.id ?? '', { reason: 'Typed wrong price', lines: [{ line_no: 1, unit_price_minor: 1234 }] }, 'edit-sale-key');
+    expect(edited.sale_date).toBe('2026-01-05');
+    expect(edited.lines?.[0]?.unit_price_minor).toBe(1234);
+    expect(edited.edit).toMatchObject({ replaces_sale_id: sold.id, replaces_sale_no: sold.sale_no });
+    expect(await stock()).toBe(before);
+    const original = await api.getSale(sold.id ?? '');
+    expect(original).toMatchObject({ status: 'voided' });
+    expect(original.edit).toMatchObject({ replaced_by_sale_id: edited.id, replaced_by_sale_no: edited.sale_no });
+    await expect(api.editSale(sold.id ?? '', { reason: 'Typed wrong price', lines: [{ line_no: 1, qty: '2' }] }, 'edit-again')).rejects.toMatchObject({ code: 'sale_voided' });
+  });
+
   it('hides cost and profit from the sales lists without retail.profit.read', async () => {
     setMockProfitAccess(false);
     const api = createMockRetail();

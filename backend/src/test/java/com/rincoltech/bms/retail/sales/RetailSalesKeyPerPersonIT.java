@@ -71,4 +71,24 @@ class RetailSalesKeyPerPersonIT extends IntegrationTest {
         KeyOwnership.replayed(seller.postKeyed("/sales", sale("2"), ADMIN, "*", key), made);
         assertThat(sales()).isEqualTo(1);
     }
+
+    @Test
+    void anotherPersonsEditKeyIsRefusedAndTheSellerStillReplays() {
+        ResponseEntity<JsonNode> made = seller.postKeyed(
+                "/sales", sale("2"), ADMIN, "*", UUID.randomUUID().toString());
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        String path = "/sales/" + made.getBody().get("id").asString() + "/edit";
+        Map<String, Object> edit =
+                Map.of("reason", "Wrong quantity", "lines", List.of(Map.of("line_no", 1, "qty", "3")));
+        String key = UUID.randomUUID().toString();
+        ResponseEntity<JsonNode> edited = seller.postKeyed(path, edit, ADMIN, "*", key);
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        KeyOwnership.refused(someoneElse.postKeyed(path, edit, ADMIN, "*", key), edited, path, edit);
+        assertThat(sales()).isEqualTo(2);
+        assertThat(KeyOwnership.holders(t.tenantId(), key)).containsExactly(seller.userId());
+
+        KeyOwnership.replayed(seller.postKeyed(path, edit, ADMIN, "*", key), edited);
+        assertThat(sales()).isEqualTo(2);
+    }
 }

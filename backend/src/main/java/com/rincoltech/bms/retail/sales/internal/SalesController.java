@@ -8,6 +8,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerBalance;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerList;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerPricingRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerRequest;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.EditRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentList;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentResult;
@@ -188,6 +189,34 @@ class SalesController {
         return outcome.waiting() != null
                 ? ResponseEntity.status(HttpStatus.ACCEPTED).body(outcome.waiting())
                 : ResponseEntity.ok(outcome.sale());
+    }
+
+    // JUSTIFICATION-A3: the Edit route of issue #1010, the sale's counterpart of the restock's replace route.
+    @PostMapping("/sales/{sale_id}/edit")
+    @RequiresPermission("retail.sale.void")
+    @Operation(
+            summary = "Edit a sale: replace it with a corrected one that keeps its date (issue #1010, ADR-044)",
+            operationId = "editRetailSale")
+    @ApiResponse(
+            responseCode = "201",
+            description =
+                    "The corrected sale, dated like the original, which stays voided and names it. Its stock, journal entries"
+                            + " and cash book money are dated today")
+    @ApiResponse(
+            responseCode = "422",
+            description = "sale_has_payments, sale_has_returns, sale_from_order, sale_imported, edit_needs_approval,"
+                    + " credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale."
+                    + " A sale already voided, replaced or written off is 409 (sale_voided, sale_written_off)")
+    ResponseEntity<Sale> edit(
+            @PathVariable("sale_id") UUID id,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody EditRequest request) {
+        Outcome<Sale> outcome = service.edit(idempotencyKey, id, request);
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.CREATED);
+        if (outcome.replayed()) {
+            response.header("Idempotent-Replayed", "true");
+        }
+        return response.body(outcome.body());
     }
 
     @PostMapping("/sales/{sale_id}/payments")

@@ -989,6 +989,21 @@ screen: dup"), so a void always has a full reason.
   reason; Yes, delete it sends the void (`POST /retail/sales/{id}/void`) with the typed reason or, when none is typed, "Deleted from the
   sale screen". Toast: "Sale deleted. The stock went back." A voided sale reads **Deleted** in the lists and "Deleted because" on the
   sale; the refusals say deleted (`sale_voided`, `sale_has_payments`).
+- **Edit this sale** (issue #1010, ADR-044 decision 7; `EditSaleAction` and `EditSaleFormView` in `edit-sale.tsx`, rules in `edit-sale-state.ts`),
+  on an opened completed sale, above Delete this sale, for a holder of `retail.sale.void` and `retail.sale.create` at the sale's branch (the
+  owner and the administrators). It shows a note instead of the button for an imported sale, a written-off sale and a credit sale that has had a
+  payment. The form lists each line with its Quantity and Selling price (the pack the line was sold in, when it has one), Paid by (not for a credit
+  sale), and Why is it being changed? (at least five characters, required). A review line reads "Total was X, will be Y (up Z). Dated 3 Dec 2026; the
+  money is recorded today, 4 Dec 2026, in today's takings and deleted sales; that day's totals stay as they were." Two Hints say, in plain words, what an edit may change (price, quantity, how it was paid), that the
+  sale keeps its date so that day shows the right sales and profit, that the money is recorded today, in today's takings and deleted sales, while the totals of the day it was sold stay as they were (there is no separate corrections line), and what is refused (a
+  credit sale with a payment, a sale with returns, a written-off sale, a sale made from a customer order, an imported sale). Save the corrected
+  sale (the busy button, one request however often it is pressed, the form's Idempotency-Key repeated on a retry) sends `POST
+  /retail/sales/{id}/edit` with only the lines and fields that changed; the toast says "Sale RS... was replaced by sale RS..., with the same date.".
+  The opened original reads Deleted, "Deleted because Edited: <reason>" and "Replaced by <sale no>"; the replacement reads "Replaces <sale no>"
+  and "Money counted on <day>". A refusal is said in plain words (`sale_has_returns`, `sale_from_order`, `edit_needs_approval`,
+  `credit_method_fixed`, `nothing_changed`, `insufficient_stock`, `price_below_cost`); one that means the sale moved on reloads it. Layout:
+  `layout/edit-sale.layout.test.ts` (Chromium, 360 and 412 px, default and large font). Tour: the "Fix a sale made by mistake" step names it
+  (welcome tour version 32). Tests: `edit-sale-state.test.ts`, `edit-sale.dom.test.tsx`.
 - **Mark as paid** (was Mark as fully paid) on an unpaid credit sale: the whole balance, dated today, in cash unless another way is
   picked; it is the same payment as Record payment (`POST /retail/sales/{id}/payments`).
 - **Edit a delivery** (Past purchases, beside Correct this purchase, for the same people). Edit goes to `/staff/retail/restock?edit=<id>`:

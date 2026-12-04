@@ -111,6 +111,11 @@ const BY_CODE: Record<string, string> = {
   retail_chart_missing: 'The accounts needed for this are not set up for this business. Ask your administrator or support.',
   amount_out_of_range: 'That amount is too large or too small. Check it.',
   sale_voided: 'This sale has already been deleted.',
+  sale_from_order: 'This sale was made from a customer order. Change the order instead.',
+  sale_imported: 'This sale was brought in from the old records, so it cannot be edited here. Ask your accountant.',
+  edit_needs_approval: 'Deleting a sale this size needs an administrator to approve it, so it cannot be edited in one step. Delete it and enter it again.',
+  credit_method_fixed: 'A credit sale stays a credit sale. Change its prices or quantities only.',
+  nothing_changed: 'Nothing is different from the sale as it is. Change a price, a quantity or how it was paid.',
   // Payments on a credit sale and voiding a sale (issues #326, #327).
   sale_not_payable: 'Only a credit sale that is not voided takes payments.',
   sale_has_payments: 'This credit sale has had a payment or a return. A sale with payments cannot be deleted.',

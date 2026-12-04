@@ -21176,6 +21176,9 @@
             "format" : "date",
             "type" : "string"
           },
+          "edit" : {
+            "$ref" : "#/components/schemas/RetailSaleEdit"
+          },
           "has_receipt_photo" : {
             "description" : "Issue #819, ADR-124: a photo of the paper receipt is on the sale",
             "type" : "boolean"
@@ -21341,6 +21344,77 @@
             "type" : "boolean"
           }
         }
+      },
+      "RetailSaleEdit" : {
+        "description" : "Issue #1010: how an edited sale links to its original. A replacement names the sale it replaces; the original, kept and voided, names its replacement",
+        "properties" : {
+          "money_day" : {
+            "description" : "On a replacement: the day its money counts on in the cash book, the day it was made",
+            "format" : "date",
+            "type" : "string"
+          },
+          "replaced_by_sale_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "replaced_by_sale_no" : {
+            "type" : "string"
+          },
+          "replaces_sale_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "replaces_sale_no" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailSaleEditLine" : {
+        "description" : "One line of the sale as it should have been; the others stay",
+        "properties" : {
+          "line_no" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "qty" : {
+            "description" : "The right quantity in the unit the line was sold in; absent leaves it",
+            "example" : "2.5",
+            "type" : "string"
+          },
+          "unit_price_minor" : {
+            "description" : "The right price per unit the line was sold in; absent leaves it",
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "line_no" ]
+      },
+      "RetailSaleEditRequest" : {
+        "description" : "Issue #1010: the changes to make to a sale, which is replaced by a corrected one dated like it",
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSaleEditLine"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "payment_method" : {
+            "description" : "The right way of paying, for a sale paid now; absent leaves it",
+            "pattern" : "cash|mobile_money|bank",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 300,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines", "reason" ]
       },
       "RetailSaleLine" : {
         "properties" : {
@@ -49732,6 +49806,61 @@
         },
         "summary" : "Issue the invoice or delivery note of a sale, numbered in its branch's series; idempotent by sale and type; M (issue #197)",
         "tags" : [ "retail-documents" ]
+      }
+    },
+    "/api/v1/retail/sales/{sale_id}/edit" : {
+      "post" : {
+        "operationId" : "editRetailSale",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sale_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailSaleEditRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSale"
+                }
+              }
+            },
+            "description" : "The corrected sale, dated like the original, which stays voided and names it. Its stock, journal entries and cash book money are dated today"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSale"
+                }
+              }
+            },
+            "description" : "sale_has_payments, sale_has_returns, sale_from_order, sale_imported, edit_needs_approval, credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale. A sale already voided, replaced or written off is 409 (sale_voided, sale_written_off)"
+          }
+        },
+        "summary" : "Edit a sale: replace it with a corrected one that keeps its date (issue #1010, ADR-044)",
+        "tags" : [ "retail-sales" ]
       }
     },
     "/api/v1/retail/sales/{sale_id}/payments" : {

@@ -35,7 +35,7 @@ class JdbcCashSales implements CashSales {
         // Cash sales by sale date, voided later or not; and the completed total of every method.
         jdbc.sql("""
                         SELECT sale_date AS day,
-                               coalesce(sum(total_minor) FILTER (WHERE payment_method = 'cash'), 0) AS cash,
+                               coalesce(sum(total_minor) FILTER (WHERE payment_method = 'cash' AND money_day IS NULL), 0) AS cash,
                                coalesce(sum(total_minor) FILTER (WHERE status = 'completed'), 0) AS sold,
                                coalesce(bool_or(historical), false) AS hist
                           FROM retail_sales
@@ -49,6 +49,28 @@ class JdbcCashSales implements CashSales {
                     acc.merge(
                             rs.getDate("day").toLocalDate(),
                             new Acc(rs.getLong("cash"), 0, rs.getLong("sold"), rs.getBoolean("hist")),
+                            (a, b) -> a.plus(b.takings(), b.voids(), b.sold(), b.historical()));
+                    return 0;
+                })
+                .list();
+        // JUSTIFICATION-A3: the replacement's cash is read by its own day; the query above can group by one day only.
+        // A sale that replaces another (issue #1010) is dated the day of the sale it corrects, so the sales of that day
+        // show the right figures, but its money comes in on the day the edit was made: a day whose till was counted
+        // and banked is never rewritten. The original's void takes its money out on the same day, so that day shows
+        // the difference.
+        jdbc.sql("""
+                        SELECT money_day AS day, sum(total_minor) AS cash
+                          FROM retail_sales
+                         WHERE branch_id = :branch AND payment_method = 'cash' AND money_day BETWEEN :from AND :to
+                         GROUP BY money_day
+                        """)
+                .param("branch", branchId)
+                .param("from", java.sql.Date.valueOf(from))
+                .param("to", java.sql.Date.valueOf(to))
+                .query((rs, n) -> {
+                    acc.merge(
+                            rs.getDate("day").toLocalDate(),
+                            new Acc(rs.getLong("cash"), 0, 0, false),
                             (a, b) -> a.plus(b.takings(), b.voids(), b.sold(), b.historical()));
                     return 0;
                 })

@@ -57,7 +57,8 @@ class HomeRepository {
         String money = "('cash', 'mobile_money', 'bank')";
         return jdbc.sql("SELECT t.method, t.kind, sum(t.amount) AS amount FROM ("
                         + " SELECT s.payment_method AS method, 'sales' AS kind, s.total_minor AS amount FROM retail_sales s"
-                        + " WHERE s.sale_date = :today AND s.payment_method <> 'credit'" + in.apply("s.branch_id")
+                        + " WHERE coalesce(s.money_day, s.sale_date) = :today AND s.payment_method <> 'credit'"
+                        + in.apply("s.branch_id")
                         + " UNION ALL SELECT s.payment_method, 'out', s.total_minor FROM retail_sales s"
                         + " WHERE s.payment_method <> 'credit' AND s.voided_at >= :start AND s.voided_at < :end"
                         + in.apply("s.branch_id")

@@ -181,6 +181,8 @@ export type SupplierDelivery = S['RetailSupplierDelivery'];
 export type SupplierDeliveryPage = S['RetailSupplierDeliveryPage'];
 export type SaleRequest = S['RetailSaleRequest'];
 export type Sale = S['RetailSale'];
+/** The changes of Edit this sale (issue #1010): the lines to change by number, the way of paying and why. */
+export type SaleEditRequest = S['RetailSaleEditRequest'];
 /** `sale_*` and `unit_factor` are present only for a line entered in a pack; `qty` and `unit_price_minor` are always per base unit. */
 export type SaleLine = S['RetailSaleLine'];
 /** How the price of a line was chosen (price_lists capability, ADR-033): absent on a line made without the capability. */
@@ -530,6 +532,8 @@ export interface RetailApi {
   paySale(saleId: string, body: SalePaymentRequest, idempotencyKey: string): Promise<SalePaymentResult>;
   /** Voids a sale by reversal (retail.sale.void at the branch). The schema has no Idempotency-Key for it: a second void is refused as sale_voided. */
   voidSale(saleId: string, reason: string): Promise<Sale | ApprovalWaiting>;
+  /** Edit a sale (issue #1010, retail.sale.void at the branch): voids it and records the corrected one with the same date, in one call; a refusal changes nothing. Takes the Idempotency-Key of its form. */
+  editSale(saleId: string, body: SaleEditRequest, idempotencyKey: string): Promise<Sale>;
   /** Writes off what a credit sale still owes as a loss (retail.credit.manage); takes the Idempotency-Key of its form. */
   writeOffSale(saleId: string, reason: string, idempotencyKey: string): Promise<WriteOffOutcome>;
   listCustomers(): Promise<Customer[]>;
@@ -1132,6 +1136,10 @@ const realRetail: RetailApi = {
 
   async voidSale(saleId, reason) {
     return unwrap(await api.POST('/api/v1/retail/sales/{sale_id}/void', { params: { path: { sale_id: saleId } }, body: { reason } }));
+  },
+
+  async editSale(saleId, body, key) {
+    return unwrap(await api.POST('/api/v1/retail/sales/{sale_id}/edit', { params: { path: { sale_id: saleId }, header: { 'Idempotency-Key': key } }, body }));
   },
 
   async writeOffSale(saleId, reason, key) {

@@ -29,6 +29,9 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerList;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerPricingRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Device;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.Edit;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.EditLine;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.EditRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.OpenSale;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Payment;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentList;
@@ -299,7 +302,12 @@ class SalesService {
      * source (null without price lists), {@code overriddenBy} who changed the price then (the person who took the order), when
      * the source is override.
      */
-    record Agreement(String source, UUID overriddenBy) {}
+    record Agreement(String source, UUID overriddenBy, LinePricing kept) {
+
+        Agreement(String source, UUID overriddenBy) {
+            this(source, overriddenBy, null);
+        }
+    }
 
     /**
      * As {@link #record(SaleRequest)}, for the delivery of a customer order (issue #385, ADR-052): {@code creditDelta}, when not
@@ -311,6 +319,16 @@ class SalesService {
      * which the Controls page does not count again. Every other rule of a sale holds.
      */
     Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements) {
+        return record(r, creditDelta, agreements, null);
+    }
+
+    /**
+     * As above; {@code replaces}, when not null, is the voided sale this one corrects (issue #1010): it keeps the date the
+     * request names and the original's seller, so the seller's own figures and reports do not move, and its stock
+     * movements, journal entries and cash book money are dated today, the day of the edit. An edit is a correction, not
+     * the entry of an earlier day, so it asks for no backdate permission (ADR-120): recording a sale never checks one.
+     */
+    private Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements, Sale replaces) {
         // ADR-067 decision 8: the refused offline sale's row is locked to the commit, so a manager's discard running
         // now
         // either finishes first and refuses this sale, or waits and finds it recorded. A discarded one is never
@@ -343,6 +361,8 @@ class SalesService {
                     "sale_date_mismatch", "The sale date is not the day the sale happened (" + occurredOn + ").");
         }
         LocalDate saleDate = occurredOn != null ? occurredOn : r.saleDate() == null ? today : r.saleDate();
+        // Issue #1010: an edit keeps the sale's day for its reports, but never writes into a day already counted.
+        LocalDate bookDate = replaces == null ? saleDate : today;
         List<FieldProblem> problems = new ArrayList<>();
         if (saleDate.isAfter(today)) {
             problems.add(new FieldProblem("sale_date", "invalid", "A sale cannot be dated in the future."));
@@ -430,7 +450,7 @@ class SalesService {
                 List.of(),
                 false,
                 null,
-                by,
+                replaces == null ? by : replaces.createdBy(),
                 null,
                 null,
                 null,
@@ -439,7 +459,8 @@ class SalesService {
                 false,
                 null,
                 r.clientSaleId() == null ? null : new Device(r.clientSaleId(), occurredAt, offline, List.of()),
-                false);
+                false,
+                replaces == null ? null : new Edit(replaces.id(), null, null, null, today));
         try {
             repo.insert(header, r.clientSaleId() == null ? null : requestHash(r));
         } catch (DuplicateKeyException e) {
@@ -472,12 +493,12 @@ class SalesService {
                 .toList();
         if (offline) {
             // ADR-067 decision 7: the money was taken, so stock the branch did not have is written and flagged.
-            for (StockLedger.Shortfall f : stock.recordAllowingShortfall(saleDate, movements)) {
+            for (StockLedger.Shortfall f : stock.recordAllowingShortfall(bookDate, movements)) {
                 NewLine l = lines.get(f.index());
                 clashes.add(new PendingClash(l.lineNo(), l.productId(), "stock_short", shortWords(f, l.qty())));
             }
         } else {
-            stock.record(saleDate, movements);
+            stock.record(bookDate, movements);
         }
         Leg receivable = Leg.debit(accountFor(r.paymentMethod()), total);
         if (credit) {
@@ -485,7 +506,7 @@ class SalesService {
         }
         UUID saleEntry = books.post(new Posting(
                         branch,
-                        saleDate,
+                        bookDate,
                         saleNo,
                         "Sale " + saleNo,
                         SALE,
@@ -496,7 +517,7 @@ class SalesService {
                 .orElse(null);
         UUID costEntry = books.post(new Posting(
                         branch,
-                        saleDate,
+                        bookDate,
                         saleNo,
                         "Cost of sale " + saleNo,
                         SALE,
@@ -801,8 +822,9 @@ class SalesService {
                     price = l.unitPriceMinor();
                     source = "override";
                 }
-                linePricing =
-                        new LinePricing(source, d.listId(), d.breakMinQty(), d.priceMinor(), reason, overriddenBy);
+                linePricing = agreement != null && agreement.kept() != null
+                        ? agreement.kept()
+                        : new LinePricing(source, d.listId(), d.breakMinQty(), d.priceMinor(), reason, overriddenBy);
             }
             // ADR-079: the line keeps the branch's average cost per base unit at the moment of sale.
             long cost = stock.averageCost(branch, p.id());
@@ -1325,6 +1347,160 @@ class SalesService {
         voidNow(h, reason, makerId);
     }
 
+    // JUSTIFICATION-A3: the issue asks for one server call that voids and re-records; both steps are reused (voidNow,
+    // record).
+    /** The words the voided original of an edit carries as its reason, kept inside the column's 300 characters. */
+    static String editVoidReason(String reason) {
+        String words = "Edited: " + reason;
+        return words.length() > 300 ? words.substring(0, 300) : words;
+    }
+
+    /**
+     * Edit a sale (issue #1010, ADR-044 amendment, FR-RET-04): in one transaction the sale is voided as {@link #voidNow} voids
+     * it and a corrected one is recorded by {@link #record(SaleRequest, Long, List, UUID)}, so a refusal of either (not enough
+     * stock, a price under cost, an item switched off) leaves the sale as it was. The corrected sale keeps the original's
+     * date, so the sale reports and the profit of that day show the right figures, while its stock movements, journal entries
+     * and cash book money are dated today: a day already counted and banked is never rewritten. What the void refuses an
+     * edit refuses too, and so do sales made from a customer order, imported sales, and a sale whose void asks for approval
+     * (ADR-091), which is voided and entered again instead.
+     */
+    @Transactional
+    Outcome<Sale> edit(String idempotencyKey, UUID id, EditRequest r) {
+        return idempotency.once(idempotencyKey, "POST", PATH + "/" + id + "/edit", r, Sale.class, () -> editNow(id, r));
+    }
+
+    private Sale editNow(UUID id, EditRequest r) {
+        Principal principal = CurrentPrincipal.require();
+        Header h = repo.find(id, true)
+                .filter(x -> principal.may("retail.sale.void", x.sale().branchId()))
+                .orElseThrow(ApiException::notFound);
+        Sale s = h.sale();
+        if (!principal.may("retail.sale.create", s.branchId())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "permission_denied",
+                    "Permission denied",
+                    "Editing a sale needs the permission to make sales as well as the permission to delete them.");
+        }
+        String reason = r.reason().trim();
+        if (reason.length() < 5) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("reason", "invalid", "Give a reason of at least 5 characters.")));
+        }
+        refuseVoid(h);
+        if (s.historical()) {
+            throw ApiException.rule("sale_imported", "A sale brought in from the old records cannot be edited.");
+        }
+        if (repo.orderFee(id).isPresent()) {
+            throw ApiException.rule(
+                    "sale_from_order", "A sale made from a customer order cannot be edited. Change the order instead.");
+        }
+        if (approvals.rule(SaleVoidAction.TYPE).asks(s.totalMinor())) {
+            throw ApiException.rule(
+                    "edit_needs_approval",
+                    "Voiding a sale this size needs an administrator's approval, so it cannot be edited in one step."
+                            + " Void it and enter it again.");
+        }
+        boolean credit = s.paymentMethod().equals("credit");
+        if (credit && r.paymentMethod() != null) {
+            throw ApiException.rule("credit_method_fixed", "A credit sale stays a credit sale when it is edited.");
+        }
+        String method = r.paymentMethod() == null ? s.paymentMethod() : r.paymentMethod();
+        Map<Integer, EditLine> asked = new LinkedHashMap<>();
+        List<FieldProblem> problems = new ArrayList<>();
+        for (int i = 0; i < r.lines().size(); i++) {
+            EditLine c = r.lines().get(i);
+            if (s.lines().stream().noneMatch(l -> l.lineNo() == c.lineNo())) {
+                problems.add(
+                        new FieldProblem("lines[" + i + "].line_no", "unknown_line", "The sale has no such line."));
+            } else if (asked.put(c.lineNo(), c) != null) {
+                problems.add(new FieldProblem("lines[" + i + "].line_no", "duplicate", "This line is named twice."));
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
+        List<SaleLineRequest> requests = new ArrayList<>();
+        List<Agreement> agreements = new ArrayList<>();
+        List<Map<String, Object>> before = new ArrayList<>();
+        List<Map<String, Object>> after = new ArrayList<>();
+        boolean changed = !method.equals(s.paymentMethod());
+        Map<Integer, LinePricing> kept = repo.linePricing(id);
+        for (SaleLine l : s.lines()) {
+            EditLine c = asked.get(l.lineNo());
+            boolean packed = l.saleUnitId() != null;
+            BigDecimal oldQty = new BigDecimal(packed ? l.saleQty() : l.qty());
+            long oldPrice = packed ? l.saleUnitPriceMinor() : l.unitPriceMinor();
+            BigDecimal qty = c == null || c.qty() == null ? oldQty : c.qty();
+            long price = c == null || c.unitPriceMinor() == null ? oldPrice : c.unitPriceMinor();
+            boolean priceChanged = price != oldPrice;
+            changed |= priceChanged || qty.compareTo(oldQty) != 0;
+            // A line whose price stays is the price already agreed: it is not priced or checked as a new one again, but
+            // its
+            // stock is. A line whose price changes meets every rule of a sale, with the edit's reason as its reason.
+            requests.add(new SaleLineRequest(l.productId(), qty, price, l.saleUnitId(), priceChanged ? reason : null));
+            // A line whose price stays keeps how it was priced: the override, its reason and who made it (issue #1010).
+            LinePricing how = kept.get(l.lineNo());
+            agreements.add(
+                    priceChanged
+                            ? null
+                            : new Agreement(
+                                    how == null ? null : how.source(), how == null ? null : how.overriddenBy(), how));
+            before.add(editLineAudit(l.lineNo(), l.productId(), oldQty, oldPrice));
+            after.add(editLineAudit(l.lineNo(), l.productId(), qty, price));
+        }
+        if (!changed) {
+            throw ApiException.rule(
+                    "nothing_changed",
+                    "Nothing is different from the sale as it is. Change a price,"
+                            + " a quantity or the way it was paid.");
+        }
+        // The buyer's row is locked before any stock balance, as a sale does (spec 5.2).
+        if (credit && s.customerId() != null && accounts.on()) {
+            accounts.lockForSale(s.customerId());
+        }
+        voidNow(h, editVoidReason(reason), principal.userId());
+        Sale made = record(
+                new SaleRequest(
+                        s.branchId(),
+                        s.saleDate(),
+                        method,
+                        s.customerId(),
+                        s.buyerName(),
+                        s.buyerContact(),
+                        s.dueDate(),
+                        pricing.on() ? s.priceListId() : null,
+                        null,
+                        requests),
+                null,
+                agreements,
+                s);
+        Map<String, Object> was = new LinkedHashMap<>();
+        was.put("sale_no", s.saleNo());
+        was.put("payment_method", s.paymentMethod());
+        was.put("total_minor", s.totalMinor());
+        was.put("lines", before);
+        Map<String, Object> now = new LinkedHashMap<>();
+        now.put("sale_no", made.saleNo());
+        now.put("payment_method", made.paymentMethod());
+        now.put("total_minor", made.totalMinor());
+        now.put("lines", after);
+        now.put("sale_date", s.saleDate().toString());
+        now.put("replaces_sale_id", id);
+        now.put("reason", reason);
+        audit.record(new AuditLog.Entry("retail.sale.edited", SALE, made.id(), s.branchId(), was, now));
+        return withReceiptPhotos(List.of(made)).getFirst();
+    }
+
+    private static Map<String, Object> editLineAudit(int lineNo, UUID productId, BigDecimal qty, long unitPriceMinor) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("line_no", lineNo);
+        m.put("product_id", productId);
+        m.put("qty", qty.stripTrailingZeros().toPlainString());
+        m.put("unit_price_minor", unitPriceMinor);
+        return m;
+    }
+
     private void refuseVoid(Header h) {
         Sale s = h.sale();
         if (s.status().equals("voided")) {
@@ -1768,7 +1944,8 @@ class SalesService {
                 counted,
                 s.deliveryFeeOwedMinor(),
                 s.device(),
-                s.hasReceiptPhoto());
+                s.hasReceiptPhoto(),
+                s.edit());
     }
 
     /** 409 {@code sale_written_off}: what a sale whose unpaid part was written off refuses (ADR-043). */

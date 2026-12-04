@@ -10,6 +10,8 @@ note names the one it replaces, in one transaction (`POST /retail/purchases/{id}
 An expense is edited the same way (`POST /retail/expenses/{id}/replace`, FR-RET-28). A sale void says **Delete this sale**, and a voided sale reads Deleted in the lists; it is still the
 void of FR-RET-04, kept and reversed, never removed.
 
+Amended by issue #1010 (decision 7): a sale can be edited, the sale's counterpart of Edit on a delivery. Migration `V157`, the next number after `V156`.
+
 ## Context
 
 The owner of a hardware business fixes mistakes today by editing his master spreadsheet: a wrong product name, an item entered twice, a wrong quantity when he rushed a restock ("2 rolls of cable, really 1"), an item in the wrong category, a quantity entered in metres when the item is kept in rolls. He fixes the quantity "without saving, without deleting" the entries. In the app, the name and category of an item are editable, but a restock can only be created and listed (a goods receipt and a supplier bill can be voided, a plain restock cannot), a quantity can only be moved by a stock-take or a usage report (which post a variance as shrinkage and so distort the shrinkage and cost reports), and nothing stops the same item being added twice. He asked, in his own words, that the app should not allow an item to be entered twice (confirmed: product names are unique too), and that fixing a quantity should stay as quick as the sheet, but with a trail.
@@ -43,8 +45,36 @@ The owner of a hardware business fixes mistakes today by editing his master spre
 
 6. **Idempotency, audit, double-submit.** Both new writes require an `Idempotency-Key` (422 `idempotency_key_missing` otherwise), replay their stored answer, and are audited (`retail.purchase.voided`, `retail.stock.corrected`). The screens keep the key with the draft and send one request however often a button is pressed.
 
+7. **Edit a sale (issue #1010, FR-RET-04).** A sale rung up at the wrong price on a past day could only be deleted and entered again, which dates
+   it today and leaves that day's totals wrong. `POST /retail/sales/{sale_id}/edit` (`Idempotency-Key`; `retail.sale.void` and `retail.sale.create`
+   at the sale's branch, so the owner and the administrators; no permission is added) takes `reason` (5 to 300 characters), `lines` (each by
+   `line_no`, with `qty` and `unit_price_minor` in the unit the line was sold in, either optional) and `payment_method` (`cash`, `mobile_money` or
+   `bank`, for a sale paid now). In one transaction the sale is voided exactly as `POST .../void` voids it (reason "Edited: " and the typed reason) and
+   a corrected sale is recorded by the same code as any sale (`SalesService.record`), so every rule of a sale holds for the new figures (stock, the price
+   floor, the price override permission and reason with price lists, the buyer's limit) and a refusal of either step leaves the sale as it was.
+   - **The date.** The corrected sale keeps the original's `sale_date`, so the sales report, the daily profit and the buyer's statement of that day show
+     the corrected price, the original (kept, voided) dropping out as every voided sale does.
+   - **The money, dated today.** A day already counted and banked is never rewritten (ADR-022, ADR-120). The void's reversals, the corrected sale's stock
+     movements and its two journal entries are dated the day of the edit. `retail_sales.money_day` (`V157`, null on every other sale) holds that day on a
+     replacement and `replaces_sale_id` names the sale it replaced (a unique index: a sale is replaced once; a database trigger keeps both as written).
+     The cash book counts a replacement's cash on its `money_day` and not on its sale date, and the shop Home takings the same, so the original's day reads as
+     it did, and the day of the edit shows the corrected sale's money in and the original's money out (the void line): the difference is that day's.
+   - **Stock.** A price only change leaves every balance where it was; a quantity change moves stock by the difference; the corrected sale is costed at the
+     branch's average on the day of the edit (ADR-079), so the cost and profit of the original day show that average.
+   - **Refused as the void is refused,** with the same codes: `sale_voided` (409, also for a sale already replaced), `sale_has_payments` (a credit sale
+     with a payment), `sale_has_returns`, `sale_written_off`, `order_fee_paid`; and besides: `sale_from_order` (a sale made from a customer order: change the
+     order), `sale_imported` (a sale brought in from the old records), `edit_needs_approval` (a sale whose void asks for an administrator's approval under
+     ADR-091: it is deleted and entered again), `credit_method_fixed` (a credit sale stays credit) and `nothing_changed`. The screen says what is allowed and
+     refused in plain words before anything is sent.
+   - **Audited.** The corrected sale's own `retail.sale.created` and `retail.sale.edited` rows (who, when, the old and the new quantity and price of each line,
+     the reason and the sale replaced) and the original's `retail.sale.voided` row. The sale reads Replaced by on the original and Replaces on the
+     replacement (`edit` on the sale). A replacement can itself be edited; the chain keeps every step.
+
 ## Consequences
 
+- A sale edited on a later day shows its money in that day's cash book as the difference, not in the day it was sold; the sale reports show it on the day it
+  was sold. The two readings differ on purpose and the replacement says both days.
+- The administrators with a device are told a sale was voided (ADR-050) when one is edited, since the edit is a void underneath.
 - The owner fixes a mistake where he sees it, with a trail the spreadsheet never had, and the shrinkage and cost reports stay true to what happened on the shelf.
 - A duplicate name now stops a save that used to go through. Tenants whose catalogue already holds duplicates keep them (nothing is merged or switched off), can still edit those items, and see them in the near-duplicate warning when they add another.
 - The void is all-or-nothing and refused when fewer than the restocked quantity are left at a branch; the owner is then pointed to the quantity correction or a stock-take, which is exactly the case where "start again" is wrong. When enough stock remains it goes through, and sales made meanwhile keep the cost of the voided restock (last-cost model).
