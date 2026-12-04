@@ -2,11 +2,12 @@
 -- voided as ever and kept; the replacement keeps the original's sale_date, so the sale report and the profit of that day
 -- show the corrected figures, and carries the day it was made as money_day, the day its money counts on in the cash book,
 -- so a day whose till was counted and banked is never rewritten. Expand only: both columns are null on every sale made
--- before and every sale made since that is not an edit.
+-- before and every sale made since that is not an edit. The foreign key is NOT VALID on purpose: no existing row has a
+-- value to check, validating it would scan under forced row security, and new rows are still checked.
 ALTER TABLE retail_sales
     ADD COLUMN replaces_sale_id uuid,
     ADD COLUMN money_day date,
-    ADD CONSTRAINT retail_sales_replaces_fkey FOREIGN KEY (tenant_id, replaces_sale_id) REFERENCES retail_sales (tenant_id, id),
+    ADD CONSTRAINT retail_sales_replaces_fkey FOREIGN KEY (tenant_id, replaces_sale_id) REFERENCES retail_sales (tenant_id, id) NOT VALID,
     ADD CONSTRAINT retail_sales_replacement_whole CHECK ((replaces_sale_id IS NULL) = (money_day IS NULL)),
     ADD CONSTRAINT retail_sales_not_own_replacement CHECK (replaces_sale_id IS DISTINCT FROM id);
 
