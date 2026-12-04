@@ -14,10 +14,11 @@ on:
   pull_request:
     types: [labeled]
 
+# Reads only: every write the builder makes uses BUILDER_TOKEN.
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
+  pull-requests: read
+  issues: read
 
 jobs:
   build:
@@ -38,7 +39,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SENDER: ${{ github.event.sender.login }}
+          BUILDER_LOGIN: ${{ vars.BUILDER_LOGIN }}
         run: |
+          # The builder's own label must never start a run, or one run could queue the next without end.
+          [ -n "$BUILDER_LOGIN" ] || { echo "::error::Repository variable BUILDER_LOGIN (the login that owns BUILDER_TOKEN) is not set (docs/runbooks/builder-action.md)."; exit 1; }
+          if [ "$(printf '%s' "$SENDER" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$BUILDER_LOGIN" | tr '[:upper:]' '[:lower:]')" ]; then
+            echo "::error::${SENDER} is the builder's own login; a run started by the builder is refused."; exit 1
+          fi
           perm=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${SENDER}/permission" --jq .permission)
           case "$perm" in admin|write|maintain) ;; *) echo "::error::${SENDER} has ${perm} access; a run needs write access."; exit 1 ;; esac
 
@@ -146,7 +153,7 @@ jobs:
             --max-turns 300
             --add-dir ${{ runner.temp }}
             --allowedTools "Bash(git:*),Bash(gh pr create:*),Bash(gh pr edit:*),Bash(gh pr comment:*),Bash(gh issue comment:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(mvn:*),Bash(make:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(python3:*),Read,Write,Edit,Glob,Grep"
-            --disallowedTools "Bash(gh api:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr merge:*),Bash(gh release:*),Bash(curl:*),Bash(wget:*),Bash(env:*),Bash(printenv:*),Bash(nc:*)"
+            --disallowedTools "Bash(gh pr edit*--add-label*),Bash(gh pr edit*--remove-label*),Bash(gh api:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr merge:*),Bash(gh release:*),Bash(curl:*),Bash(wget:*),Bash(env:*),Bash(printenv:*),Bash(nc:*)"
           prompt: |
             You are the BMS builder. Repository: ${{ github.repository }}. Target: ${{ steps.target.outputs.kind }} ${{ steps.target.outputs.number }}.
             Read CLAUDE.md, AGENTS.md and PROCESS.md first and follow them: branch naming, tests, docs in the same change,
@@ -169,14 +176,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           MAIN_BEFORE: ${{ steps.before.outputs.main }}
+          BUILDER_LOGIN: ${{ vars.BUILDER_LOGIN }}
           TAGS_BEFORE: ${{ steps.before.outputs.tags }}
         run: |
           [ -n "$MAIN_BEFORE" ] || exit 0
           after=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${DEFAULT_BRANCH}" --jq .object.sha)
           tags_after=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags" --jq '.[] | .ref + " " + .object.sha' | sort | sha256sum | cut -d' ' -f1)
           if [ "$after" != "$MAIN_BEFORE" ]; then
-            echo "::error::${DEFAULT_BRANCH} moved during the run (now ${after}). Check it now; the builder must never push there."
-            exit 1
+            # main may move legitimately (the review loop merges approved pull requests during a long run).
+            # Fail only for a commit by the builder's login that reached main with no merged pull request.
+            builder=$(printf '%s' "$BUILDER_LOGIN" | tr '[:upper:]' '[:lower:]')
+            gh api "repos/${GITHUB_REPOSITORY}/compare/${MAIN_BEFORE}...${after}" --jq '.commits[] | [.sha, ((.author.login // "") | ascii_downcase), ((.committer.login // "") | ascii_downcase)] | @tsv' > "${RUNNER_TEMP}/main-commits.tsv"
+            while IFS=$'\t' read -r sha author committer; do
+              [ "$author" = "$builder" ] || [ "$committer" = "$builder" ] || continue
+              merged=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/pulls" --jq '[.[] | select(.merged_at != null)] | length')
+              if [ "$merged" = "0" ]; then
+                echo "::error::Commit ${sha} by ${BUILDER_LOGIN} is on ${DEFAULT_BRANCH} with no merged pull request. The builder must never push there; check it now."
+                exit 1
+              fi
+            done < "${RUNNER_TEMP}/main-commits.tsv"
           fi
           if [ "$tags_after" != "$TAGS_BEFORE" ]; then
             echo "::error::A tag was created, moved or deleted during the run. The builder must never tag."
