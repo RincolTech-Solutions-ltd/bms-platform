@@ -16,7 +16,8 @@ a long list, and each screen behaves differently. The owner asked for consistenc
 
 1. **Every drop-down that chooses from data is the shared picker.** `ItemCombobox` is the one component: on open it lists every
    entry in alphabetical order (name, case blind, the folding of `fold.ts`), typing filters at once, and on a phone it opens full
-   screen. A screen keeps what it has: required fields, add on the spot (`PickerWithAdd`, ADR-101), the offline copy where it has
+   screen. A screen keeps what it has: required fields, add on the spot (the add sheet of `useAddInPlace`, ADR-101, which moves onto
+   the picker as its last row, so rule 26 of `docs/ui-rules.md` stands and `PickerWithAdd` is retired as its selects are converted), the offline copy where it has
    one. A screen with no copy reads the whole list once when the picker opens, as ADR-136 decided, and holds it in memory.
    A form field that holds a value is `ChoicePicker`, the one wrapper over `ItemCombobox`: the field shows what is chosen, opens
    full screen on a phone and as a card in the middle of the page from 720px, and may end with a blank row and an add row.
@@ -43,4 +44,6 @@ reviewers; a list read in full on open costs one request per 200 entries on a sc
 
 **Watch for:** a fixed list that grows into data (a status list that is read from the server); the guard reads the name of the list
 a select maps and the keys of the allowlist, so a select that hides its list in a helper is for review to catch; lists over 7
-fixed options (loan statuses, order views, months) stay by the rule above and the owner is asked to confirm.
+fixed options (loan statuses 10, investment statuses 8, order views 9, months 12, the hour of the day 24) stay by the rule above and
+the owner is asked to confirm. The work began while issue #1007 (Expenses and Savings) is still open, by the owner's instruction;
+the guard leaves those two files alone until it lands.

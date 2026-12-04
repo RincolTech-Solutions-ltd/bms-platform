@@ -10,8 +10,11 @@ control or a plain select.
 
 The audit was read off `frontend/src` on 4 Dec 2026: 113 `<select>` elements in 71 files, 2 `<datalist>` elements, 2 hand-built
 `role="combobox"` boxes (the category picker) and the `SelectField` wrapper of the lending forms. Of the 113 selects, 66 stay
-(section 1) and 47 choose from data: 45 are converted by this work (section 2) and 2 belong to issue #1007 (section 3). With the
-2 datalists, the 2 comboboxes and 2 `SelectField` callers over data, `PICKER_ALLOWLIST` holds 53 entries. Counts for a list read
+(section 1; this includes the Savings reason, a fixed list of 5 that #1007 owns) and 47 choose from data: 45 are converted by this
+work (section 2) and 2 (the Expenses category and item) belong to issue #1007 (section 3). With the 2 datalists, the 2 comboboxes
+and 2 `SelectField` callers over data, 51 entries are in `PICKER_ALLOWLIST` (the 45 selects, 2 datalists, 2 comboboxes and 2
+`SelectField` callers); the two Expenses selects are not in it, because #1007 owns their file and the guard leaves it alone until
+that lands, so that merging the two pull requests in either order keeps main green. Counts for a list read
 from the server are what a shop or business can hold, not a fixed number.
 
 ## Where the list is kept
@@ -22,31 +25,14 @@ screen has one (the sale), and, where there is no copy, one read of the whole li
 ## 1. Stay: a fixed list the code owns
 
 These are not records a person searches. Each stays a plain select or a segmented control, and the design guard does not find
-them (a constant list is not a run-time list), or names them as fixed. 66 selects. Lists over 7 options are marked, for the owner to confirm.
+them (a constant list is not a run-time list), or names them as fixed with a reason. Appendix A lists every one, with its file
+and line, its control, its entries and why. In short: payment methods (3 or 4), status filters (3 to 10), reasons and kinds (2 to
+7), report parameters that are enums, a country (4), a term (2), a payout time (3), the hour of the day and the month a year ends.
 
-| Screen (file) | Control | Entries | Why it stays |
-|---|---|---|---|
-| Sign up (`onboarding/sign-up.tsx`) | country | 4 | the countries the product runs in, fixed in code |
-| Platform business (`platform/business.tsx`) | payment months, method, status | 5, 4, 5 | fixed amounts of time, methods and states |
-| Platform businesses (`platform/businesses.tsx`) | status, module filters | 5, 2 | fixed states and modules, each with an All |
-| Platform application (`platform/application.tsx`) | activation term | 2 | fixed |
-| Insights (`insights/page.tsx`) | period preset, 5 option select, hour of day | 7, 5, 24 | fixed presets; the hour is a clock, not data |
-| Lending collateral, members, loans, investments, savings, documents | type, status, custody filters, document kind | 4 to 10 | fixed statuses and kinds; loans has 10 statuses and investments 8 (over 7, a filter, owner to confirm) |
-| Lending forms (`lending/*`) | ID kind, gender, marital status, relationship, owner, purpose, payout, method, calculation, posting | 2 to 7 | fixed, through the `SelectField` wrapper |
-| Payments (`payments/unallocated.tsx`) | purpose, refund method, status filter | 2, 5, 5 | fixed |
-| Reports (`reports/page.tsx`) | enum parameter values, file type | 2 to 7 | the values come with the report; they are an enum |
-| Retail payments and methods (`account.tsx`, `quotations.tsx`, `sales.tsx`, `sale-actions.tsx`, `orders.tsx`, `order.tsx`, `supplier-payment-new.tsx`, `return-new.tsx`) | Cash, Mobile money, Credit and the like | 3 to 4 | the owner's own example of a short fixed list |
-| Retail status filters (`goods-received`, `landed-costs`, `restocks`, `returns`, `supplier-credits`, `supplier-payments`, `quotations`, `orders-report`) | status or grouping | 3 to 4 | fixed, each with an All |
-| Retail reasons and kinds (`stock-correct.tsx` reason, `return-new.tsx` reason and disposition, `landed-cost-new.tsx`, `documents.tsx`, `branch-roles.tsx`) | reason, what happens, charge kind, document type, role | 2 to 7 | fixed in code |
-| Orders (`orders.tsx` view and source) | view, source | 9, 6 | fixed views; the view list is over 7, owner to confirm |
-| Setup (`setup.tsx`) | financial year end month | 12 | a calendar, not data; over 7 and still fixed |
-| Two-step (`two-step/page.tsx`) | days to set up | 4 | fixed |
-| SMS opt outs (`sms/opt-outs.tsx`) and settings | scope, kind, hour | 2 to 3, 24 | fixed |
-| Style guide (`style/route.tsx`) | demo select | 2 | a demo of the kit |
-
-The guard also names six run-time lists as fixed (`FIXED_RUN_TIME` in the design guard test): the lending `SelectField` wrapper (its
-callers are guarded one by one), the collateral events, the analytics `Choice`, a report's enum values and file types, and the
-two-step days.
+Fixed lists over 7 options, for the owner to confirm (the rule says 7 or fewer): loan statuses (10, `lending/loans.tsx:84`),
+investment statuses (8, `lending/investments.tsx:110`), order views (9, `retail/orders.tsx:420`), the hour of the day (24,
+`insights/page.tsx:722`) and the month a year ends (12, `setup.tsx:453`). They are fixed, so they are left as plain selects until
+the owner says otherwise.
 
 ## 2. Convert: a list read from data
 
@@ -112,7 +98,7 @@ Done in the pull request of this area; their `PICKER_ALLOWLIST` lines are gone.
 ## 3. Covered by issue #1007
 
 Issue #1007 (another builder) owns the Expenses and Savings pickers and dates. They are listed so the audit is whole, and
-`PICKER_ALLOWLIST` holds them under `#1007` so that this work does not touch them:
+the guard skips their two files (`OWNED_BY_1007`), so this work does not touch them, and the line goes when #1007 lands:
 
 | Screen (file) | Data | Entries |
 |---|---|---|
@@ -135,3 +121,139 @@ when the picker opens. Tests: `ChoicePicker.dom.test.tsx`, `layout/choice-picker
 
 The sale item search (`retail/ui.tsx` `ProductPicker`), Count stock (`stocktake.tsx`), variants (`catalogue-variants.tsx`), the
 offline sale (`offline/offline-sale.tsx`) and the feature search (`feature-search.tsx`) use `ItemCombobox`.
+
+## Appendix A: every `<select>` under `frontend/src` (113)
+
+Read off the source on 4 Dec 2026 by a script over `<select`. Entries is the number of options as written (a blank "Choose" or
+"All" row counts), the length of the constant it maps, or "from data" for a list read at run time. The 66 that stay are the rows
+marked Stays plus the Savings reason; the converted ones are marked Convert with their area. A pull request that converts a
+screen changes its verdict here (the line numbers are those of the audit, 4 Dec 2026).
+
+| File:line | Control | Entries | Verdict | Why |
+|---|---|---|---|---|
+| `app/ui/PickerWithAdd.tsx:110` | (no id) | from data | Convert (records) |  |
+| `areas/onboarding/sign-up.tsx:159` | country | 4 | Stays | constant list COUNTRIES |
+| `areas/platform/application.tsx:190` | activate-term | 2 | Stays | constant list TERMS |
+| `areas/platform/business.tsx:236` | pay-months | 5 | Stays | constant list [1, 2, 3, 6, 12] |
+| `areas/platform/business.tsx:261` | pay-method | 4 | Stays | constant list METHODS |
+| `areas/platform/business.tsx:640` | plan-pick | from data | Converted |  |
+| `areas/platform/business.tsx:692` | status-pick | 5 | Stays | constant list STATUSES |
+| `areas/platform/businesses.tsx:83` | biz-status | 5 | Stays | constant list STATUSES |
+| `areas/platform/businesses.tsx:94` | biz-module | 2 | Stays | constant list MODULES |
+| `areas/staff/branch-picker.tsx:172` | Shop: ${name | from data | Convert (branches) |  |
+| `areas/staff/branch-picker.tsx:202` | Where: ${name | from data | Convert (branches) |  |
+| `areas/staff/branch-picker.tsx:257` | Switch branch | from data | Convert (branches) |  |
+| `areas/staff/setup.tsx:453` | year-end | 12 | Stays | constant list MONTHS |
+| `areas/staff/top-bar.tsx:45` | Branch | from data | Convert (branches) |  |
+| `areas/staff/insights/page.tsx:170` | (no id) | 7 | Stays | constant list PRESETS |
+| `areas/staff/insights/page.tsx:187` | (no id) | 5 | Stays | hand-written options |
+| `areas/staff/insights/page.tsx:198` | (no id) | from data | Convert (lending) |  |
+| `areas/staff/insights/page.tsx:209` | (no id) | from data | Convert (lending) |  |
+| `areas/staff/insights/page.tsx:722` | (no id) | 24 | Stays | hand-written options |
+| `areas/staff/lending/collateral.tsx:81` | col-type | 6 | Stays | constant list TYPES |
+| `areas/staff/lending/collateral.tsx:86` | col-custody | 6 | Stays | constant list CUSTODY_FILTER |
+| `areas/staff/lending/existing-loans-import.tsx:159` | (no id) | from data | Convert (lending) |  |
+| `areas/staff/lending/existing-loans.tsx:91` | (no id) | 4 | Stays | constant list PAYMENT_METHODS |
+| `areas/staff/lending/existing-loans.tsx:162` | el-product | from data | Convert (lending) |  |
+| `areas/staff/lending/form-fields.tsx:146` | (no id) | from data | Stays | the SelectField wrapper: its callers are guarded one by one as SelectField keys |
+| `areas/staff/lending/investment-new.tsx:105` | iv-product | from data | Convert (lending) |  |
+| `areas/staff/lending/investment-new.tsx:132` | iv-instruction | 3 | Stays | constant list ['payout', 'rollover_principal', 'rollover_all'] |
+| `areas/staff/lending/investment-products.tsx:145` | ip-method | 2 | Stays | hand-written options |
+| `areas/staff/lending/investment-products.tsx:150` | ip-payout | 3 | Stays | constant list of three payout times |
+| `areas/staff/lending/investments.tsx:110` | inv-status | 8 | Stays | constant list STATUSES |
+| `areas/staff/lending/loans.tsx:84` | loan-status | 10 | Stays | constant list STATUSES |
+| `areas/staff/lending/member-documents.tsx:78` | doc-kind | 4 | Stays | constant list KINDS |
+| `areas/staff/lending/member-savings.tsx:45` | sv-open-product | from data | Convert (lending) |  |
+| `areas/staff/lending/members.tsx:74` | member-status | 4 | Stays | constant list STATUS |
+| `areas/staff/lending/savings-products.tsx:166` | sp-calc | 3 | Stays | hand-written options |
+| `areas/staff/lending/savings-products.tsx:175` | sp-posting | 3 | Stays | hand-written options |
+| `areas/staff/lending/savings.tsx:99` | sv-status | 5 | Stays | constant list SAVINGS_STATUSES |
+| `areas/staff/payments/unallocated.tsx:105` | purpose-${receipt.id | 2 | Stays | constant list ALLOCATE_PURPOSES |
+| `areas/staff/payments/unallocated.tsx:117` | method-${receipt.id | 5 | Stays | constant list REFUND_METHODS |
+| `areas/staff/payments/unallocated.tsx:218` | receipt-status | 5 | Stays | constant list STATUS_FILTERS |
+| `areas/staff/reports/page.tsx:319` | (no id) | from data | Stays | a report parameter that is an enum: the values come with the report, 7 or fewer |
+| `areas/staff/reports/page.tsx:337` | (no id) | from data | Stays | the file types of a report: PDF, CSV and the like |
+| `areas/staff/retail/account.tsx:135` | pay-branch | from data | Convert (branches) |  |
+| `areas/staff/retail/account.tsx:144` | pay-method | 3 | Stays | constant list METHODS |
+| `areas/staff/retail/advances.tsx:135` | repay-advance | from data | Convert (sales) |  |
+| `areas/staff/retail/analytics-ui.tsx:93` | (no id) | from data | Stays | Choice: every caller passes a fixed list of rows to show, a target or a grouping |
+| `areas/staff/retail/branch-roles.tsx:40` | (no id) | 2 | Stays | constant list ROLES |
+| `areas/staff/retail/buyer-pricing.tsx:53` | buyer-group-${row.id | from data | Convert (sales) |  |
+| `areas/staff/retail/buyer-pricing.tsx:65` | buyer-list-${row.id | from data | Convert (sales) |  |
+| `areas/staff/retail/catalogue-barcodes.tsx:144` | barcode-unit | from data | Convert (packs) |  |
+| `areas/staff/retail/catalogue-lists.tsx:212` | (no id) | from data | Convert (packs) |  |
+| `areas/staff/retail/catalogue-products.tsx:633` | items-active | 3 | Stays | hand-written options |
+| `areas/staff/retail/customer-groups.tsx:53` | group-list-${group.id | from data | Convert (sales) |  |
+| `areas/staff/retail/customer-groups.tsx:117` | new-group-list | from data | Convert (sales) |  |
+| `areas/staff/retail/documents.tsx:50` | documents-type | 3 | Stays | constant list TYPES |
+| `areas/staff/retail/expenses.tsx:143` | expense-category | from data | #1007 | Expenses and Savings, owned by issue #1007 |
+| `areas/staff/retail/expenses.tsx:161` | expense-item | from data | #1007 | Expenses and Savings, owned by issue #1007 |
+| `areas/staff/retail/goods-receive.tsx:61` | rc-unit-${index | from data | Convert (packs) |  |
+| `areas/staff/retail/goods-received.tsx:65` | receipts-status | 3 | Stays | hand-written options |
+| `areas/staff/retail/item-page.tsx:144` | item-shop | from data | Convert (branches) |  |
+| `areas/staff/retail/landed-cost-new.tsx:65` | charge-kind-${index | 5 | Stays | constant list CHARGE_KINDS |
+| `areas/staff/retail/landed-costs.tsx:67` | landed-status | 3 | Stays | hand-written options |
+| `areas/staff/retail/new-item-packs.tsx:237` | ${id | from data | Convert (packs) |  |
+| `areas/staff/retail/new-item-packs.tsx:331` | item-pack-holds-${row.key | from data | Convert (packs) |  |
+| `areas/staff/retail/order.tsx:180` | fee-method | 3 | Stays | hand-written options |
+| `areas/staff/retail/orders-report.tsx:50` | orders-group | 3 | Stays | hand-written options |
+| `areas/staff/retail/orders.tsx:77` | paid-how-${order.id | 3 | Stays | hand-written options |
+| `areas/staff/retail/orders.tsx:420` | orders-view | 9 | Stays | constant list VIEWS |
+| `areas/staff/retail/orders.tsx:424` | orders-source | 6 | Stays | constant list SOURCES |
+| `areas/staff/retail/package-ladder.tsx:247` | ${id | from data | Convert (packs) |  |
+| `areas/staff/retail/party-picker.tsx:69` | (no id) | from data | Convert (records) |  |
+| `areas/staff/retail/party-picker.tsx:91` | (no id) | from data | Convert (records) |  |
+| `areas/staff/retail/price-lists.tsx:112` | price-unit | from data | Convert (packs) |  |
+| `areas/staff/retail/purchase-order-form.tsx:34` | unit-${index | from data | Convert (packs) |  |
+| `areas/staff/retail/purchasing-ui.tsx:175` | (no id) | from data | Convert (branches) |  |
+| `areas/staff/retail/quotations.tsx:48` | convert-method | 4 | Stays | constant list METHODS |
+| `areas/staff/retail/quotations.tsx:284` | quotation-status | 4 | Stays | hand-written options |
+| `areas/staff/retail/restock.tsx:505` | unit-${i | from data | Convert (packs) |  |
+| `areas/staff/retail/restocks.tsx:167` | restocks-status | 3 | Stays | hand-written options |
+| `areas/staff/retail/return-new.tsx:66` | unit-${id | 2 | Stays | hand-written options |
+| `areas/staff/retail/return-new.tsx:75` | reason-${id | 7 | Stays | constant list REASONS |
+| `areas/staff/retail/return-new.tsx:79` | disposition-${id | 3 | Stays | constant list (Object |
+| `areas/staff/retail/return-new.tsx:87` | branch-${id | from data | Convert (branches) |  |
+| `areas/staff/retail/return-new.tsx:139` | refund-choice | 4 | Stays | constant list (Object |
+| `areas/staff/retail/return-new.tsx:149` | refund-branch | from data | Convert (branches) |  |
+| `areas/staff/retail/return-new.tsx:158` | money-method | 3 | Stays | constant list MONEY_METHODS |
+| `areas/staff/retail/returns.tsx:58` | returns-status | 3 | Stays | hand-written options |
+| `areas/staff/retail/sale-actions.tsx:50` | ${id | 3 | Stays | constant list PAY_METHODS |
+| `areas/staff/retail/sale.tsx:190` | unit-${i | from data | Convert (packs) |  |
+| `areas/staff/retail/sale.tsx:808` | price-list | from data | Convert (sales) |  |
+| `areas/staff/retail/sale.tsx:842` | offline-customer | from data | Convert (sales) |  |
+| `areas/staff/retail/sale.tsx:868` | buyer | from data | Convert (sales) |  |
+| `areas/staff/retail/sales.tsx:378` | credit-owing | 4 | Stays | constant list OWING |
+| `areas/staff/retail/sales.tsx:516` | sales-method | 4 | Stays | constant list METHODS |
+| `areas/staff/retail/sales.tsx:525` | sales-item | from data | Convert (sales) |  |
+| `areas/staff/retail/savings.tsx:190` | savings-reason | 5 | #1007 | Expenses and Savings, owned by issue #1007 |
+| `areas/staff/retail/stock-correct.tsx:115` | correct-reason | 2 | Stays | constant list REASONS |
+| `areas/staff/retail/stock-correct.tsx:173` | correct-category | from data | Convert (records) |  |
+| `areas/staff/retail/supplier-credits.tsx:61` | credits-status | 3 | Stays | hand-written options |
+| `areas/staff/retail/supplier-payment-new.tsx:70` | pay-method | 3 | Stays | constant list PAYMENT_METHODS |
+| `areas/staff/retail/supplier-payments.tsx:64` | payments-status | 3 | Stays | hand-written options |
+| `areas/staff/retail/transfer.tsx:164` | transfer-to | from data | Convert (branches) |  |
+| `areas/staff/retail/unit-usual-pack.tsx:166` | (no id) | from data | Convert (packs) |  |
+| `areas/staff/retail/usage-history.tsx:219` | usage-history-item | from data | Convert (sales) |  |
+| `areas/staff/sms/opt-outs.tsx:116` | sms-oo-scope | 2 | Stays | hand-written options |
+| `areas/staff/sms/opt-outs.tsx:166` | sms-oo-paste-scope | 2 | Stays | hand-written options |
+| `areas/staff/sms/opt-outs.tsx:234` | sms-oo-kind | 3 | Stays | hand-written options |
+| `areas/staff/sms/opt-outs.tsx:240` | sms-oo-filter-scope | 3 | Stays | hand-written options |
+| `areas/staff/sms/settings.tsx:186` | sms-sender | from data | Converted |  |
+| `areas/staff/two-step/page.tsx:163` | (no id) | from data | Stays | a fixed set of days to set up two-step sign in |
+| `areas/staff/users/role-pick.tsx:41` | ${id | from data | Converted |  |
+| `areas/staff/users/transfer-owner.tsx:62` | transfer-to | from data | Converted |  |
+| `areas/style/route.tsx:167` | (no id) | 2 | Stays | hand-written options |
+
+## Appendix B: the other controls that choose from a list
+
+| File | Control | Data | Verdict |
+|---|---|---|---|
+| `retail/suppliers.tsx` | datalist of supplier types | types used before, a few | Convert (records) |
+| `imports/run.tsx` | datalist of sheet layouts | layouts, a few to tens | Convert (records) |
+| `retail/category-picker.tsx` | hand-built combobox, two of them (phone and laptop) | categories, tens to hundreds | Convert (records) |
+| `lending/member-form.tsx` | `SelectField` Branch | branches the person may add members at | Convert (branches) |
+| `lending/application-form.tsx` | `SelectField` Loan product | loan products | Convert (lending) |
+| `lending/member-form.tsx` | `SelectField` Kind of ID, Gender, Marital status, Member status | 3 to 7, fixed | Stays |
+| `lending/member-kin.tsx`, `collateral-form.tsx`, `collateral-page.tsx`, `application-form.tsx` | `SelectField` relationship, kind, owner, custody, event, purpose | fixed in code | Stays |
+| `retail/analytics-ui.tsx` | `Choice`: rows to show, a target, a grouping | fixed | Stays |

@@ -134,7 +134,13 @@ final class CashbookApi {
                             + " retail.savings.overwrite, or with salespeople_see_savings_amount on when no saved record of"
                             + " the day was voided (replacing a saved amount needs retail.savings.overwrite; ADR-115);"
                             + " false once the day has an active savings record (issue #799)")
-            boolean mayChangeAmount) {}
+            boolean mayChangeAmount,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description = PROFIT_ONLY + "; the tenant's savings rate in basis points (5000 is half), the one"
+                            + " the suggestion used, so the screen can explain it (issue #1001)")
+            Integer savingsRateBp) {}
 
     @Schema(name = "RetailSavingsRequest")
     record SavingsRequest(

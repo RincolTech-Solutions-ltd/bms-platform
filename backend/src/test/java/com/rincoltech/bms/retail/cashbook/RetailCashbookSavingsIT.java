@@ -196,10 +196,13 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         JsonNode s = suggestion(PROFIT_RECORDER);
         assertThat(s.get("day_expenses_minor").asLong()).isZero();
         assertThat(s.get("available_minor").asLong()).isEqualTo(5_000);
+        // Issue #1001: the rate the suggestion used (half unless the tenant set another), so the screen can explain it.
+        assertThat(s.get("savings_rate_bp").asInt()).isEqualTo(5_000);
 
         JsonNode hidden = suggestion(CASHIER);
         assertThat(hidden.has("day_expenses_minor")).isFalse();
         assertThat(hidden.has("available_minor")).isFalse();
+        assertThat(hidden.has("savings_rate_bp")).isFalse();
     }
 
     @Test

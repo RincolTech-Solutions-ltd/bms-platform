@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { useStaff } from '../context';
@@ -51,9 +51,14 @@ export function useReadScope(): string[] | undefined {
 }
 
 /** The date window of a list or report: the last `days` days ending today in the business zone. */
-export function useWindow(days: number = 30): { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void; query: { from: string; to: string } } {
-  const [from, setFrom] = useState(() => daysBefore(businessToday(), days));
-  const [to, setTo] = useState(() => businessToday());
+export function useWindow(days: number = 30, day?: string): { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void; query: { from: string; to: string } } {
+  // `day` (issue #1001): a link that names one day opens the list on that day alone.
+  const [from, setFrom] = useState(() => day ?? daysBefore(businessToday(), days));
+  const [to, setTo] = useState(() => day ?? businessToday());
+  // A new day in the address (the link followed while the list is open) moves the window to it.
+  useEffect(() => {
+    if (day) { setFrom(day); setTo(day); }
+  }, [day]);
   return { from, to, setFrom, setTo, query: { from, to } };
 }
 
