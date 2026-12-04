@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { StaffUser } from '../../../api/users';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { ChoicePicker } from '../../../app/ui/ChoicePicker';
+import { DataPicker } from '../../../app/ui/DataPicker';
 import { resetProofProblem } from './state';
 
 // Hand ownership to another administrator (ADR-062, FR-IAM-18). Only the Owner sees it, and only the active administrators are
@@ -58,7 +58,7 @@ export function TransferOwner({ targets, mfaEnabled, onSend, onCancel }: {
         void send();
       }}
     >
-      <ChoicePicker
+      <DataPicker
         id="transfer-to"
         label="Who becomes the owner"
         noun={{ one: 'administrator', many: 'administrators' }}

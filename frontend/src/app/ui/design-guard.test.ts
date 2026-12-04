@@ -112,7 +112,6 @@ const RAW_DATE_LEFT: Record<string, [count: number, why: string]> = {
   'areas/staff/lending/renew.tsx': [1, 'the renewal date, a single date (#989)'],
   'areas/staff/reports/page.tsx': [1, 'the report date, a single date (#989)'],
   'areas/staff/retail/account.tsx': [1, 'the day a payment on account came in, a single date (#989)'],
-  'areas/staff/retail/cash-ui.tsx': [1, 'the cash book day, a single date (#989)'],
   'areas/staff/retail/goods-receive.tsx': [1, 'the day goods came in, a single date (#989)'],
   'areas/staff/retail/order.tsx': [1, 'the delivery day, a single date (#989)'],
   'areas/staff/retail/orders.tsx': [2, 'pay-by and delivery days, single dates (#989)'],
@@ -648,7 +647,6 @@ const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
   'areas/staff/retail/unit-usual-pack.tsx choices': 'It holds sits in the Usual pack sheet of the Units page, so a second sheet is not opened over it; with no unit to hold it adds one in place',
   'areas/staff/retail/new-item-packs.tsx choices': 'the levels of the ladder being typed on this form (issue #699), whose packages are added right above it',
   'areas/staff/retail/price-lists.tsx units': "the item's own unit and its packs, not the list of units; a pack is added on the item's page",
-  'areas/staff/retail/expenses.tsx activeCategories(list)': 'expense categories hold the items an expense is booked to; the empty list opens their screen and comes back (rule 25); moves onto PickerWithAdd next',
   'areas/staff/retail/sale.tsx (customers.data ?? [])': 'the credit buyer already adds a buyer in place with a name and a phone, saved with the sale and kept in the draft; moves onto PickerWithAdd next',
   'areas/staff/retail/sale.tsx (offline?.catalogue?.customers ?? [])': 'the offline sale reads the customers kept on the phone, and adding one needs the internet',
 };
@@ -1028,7 +1026,7 @@ describe('design guard, every button class keeps the 48px target (issue #825)', 
   });
 });
 
-// Rule 27 (issue #1008, ADR-137): a drop-down that chooses from data is the shared picker (ItemCombobox, ADR-135 and ADR-136):
+// Rule 27 (issue #1008, ADR-138): a drop-down that chooses from data is the shared picker (ItemCombobox, ADR-135 and ADR-136):
 // every entry A to Z on open, typing filters. So a NEW <select> over a run-time list, a <datalist>, a SelectField over a run-time
 // list or a hand-built role="combobox" fails here. The offenders that existed when the rule was made are named below, each with the
 // area (the pull request of issue #1008) that converts it; the list may only shrink: a file that no longer has its offender must
@@ -1175,12 +1173,8 @@ export const PICKER_ALLOWLIST_CEILING = 48;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
 export const FIXED_RUN_TIME_SIZE = 6;
 
-/** Issue #1007 (editable dates, the Expenses and Savings pickers) is in another pull request and owns these two screens, so this
- * guard leaves their files alone until it lands; the line goes then, with the file's entries in the audit. */
-const OWNED_BY_1007 = ['areas/staff/retail/expenses.tsx', 'areas/staff/retail/savings.tsx'];
-
 describe('design guard, one picker for data lists (issue #1008)', () => {
-  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/ItemCombobox.tsx' && !OWNED_BY_1007.includes(f));
+  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/ItemCombobox.tsx');
   // A second offender of the same kind in a file is its own key ("... #2"), so a new one beside a listed one is still caught.
   const keysOf = (file: string, source: string) => {
     const seen = new Map<string, number>();
@@ -1242,13 +1236,5 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
   it('holds exactly the lines the constants say: a conversion lowers them, nothing adds one unseen', () => {
     expect(Object.keys(PICKER_ALLOWLIST).length).toBe(PICKER_ALLOWLIST_CEILING);
     expect(Object.keys(FIXED_RUN_TIME).length).toBe(FIXED_RUN_TIME_SIZE);
-  });
-
-  // The skip of #1007's two files is safe in both orders: they hold at most the 3 native drop-downs they had on 4 Dec 2026 (the
-  // category, the item and the savings reason). #1007 converting some leaves fewer, which passes; a new select, datalist, SelectField
-  // or combobox added there while it is open fails. When #1007 has landed, remove OWNED_BY_1007 and this test.
-  it('lets the two files of #1007 keep their drop-downs and add none', () => {
-    const count = OWNED_BY_1007.reduce((n, f) => n + (readFileSync(join(SRC, f), 'utf8').match(/<select\b|<datalist\b|<SelectField\b|role=["'{]\s*['"]?combobox/g)?.length ?? 0), 0);
-    expect(count, 'the files of #1007 gained a drop-down: use the shared picker').toBeLessThanOrEqual(3);
   });
 });

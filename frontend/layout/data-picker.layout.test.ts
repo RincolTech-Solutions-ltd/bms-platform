@@ -2,7 +2,7 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
-// The shared picker of a list of data on a phone 360 and 412 wide (issue #1008, ADR-137), at the default and a large font size:
+// The shared picker of a list of data on a phone 360 and 412 wide (issue #1008, ADR-138), at the default and a large font size:
 // the field is a 48px button inside the page, the picker opens to the whole screen, lists the entries A to Z with the blank row
 // first, draws only the rows in view, each row at least 48px and inside the screen, the Back button and the box are 48px, nothing
 // scrolls sideways, and a long name wraps inside its row. From 720px the same screen is a card in the middle of the page.
@@ -20,7 +20,7 @@ afterAll(async () => {
 describe.each([360, 412])('the data picker at %ipx wide', (width) => {
   it.each([1, 2])('opens to the whole screen and fits at font scale %i', async (font) => {
     const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/choice-picker.html?font=${font}`, page.getByRole('button', { name: /^Supplier/ }));
+    await openLayout(page, `layout/data-picker.html?font=${font}`, page.getByRole('button', { name: /^Supplier/ }));
     await settle(page.locator('main'));
     const button = await page.getByRole('button', { name: /^Supplier/ }).boundingBox();
     expect(button?.height ?? 0, 'the field is a 48px target').toBeGreaterThanOrEqual(47.5);
@@ -63,7 +63,7 @@ describe.each([360, 412])('the data picker at %ipx wide', (width) => {
 describe('the data picker on a laptop', () => {
   it('is a card in the middle of the page, not the whole screen', async () => {
     const page = await browser.newPage({ viewport: { width: 1024, height: 800 } });
-    await openLayout(page, 'layout/choice-picker.html', page.getByRole('button', { name: /^Supplier/ }));
+    await openLayout(page, 'layout/data-picker.html', page.getByRole('button', { name: /^Supplier/ }));
     await page.getByRole('button', { name: /^Supplier/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Supplier' });
     await settle(dialog);

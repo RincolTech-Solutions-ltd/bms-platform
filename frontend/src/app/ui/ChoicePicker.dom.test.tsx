@@ -1,113 +1,102 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChoicePicker, type Choice } from './ChoicePicker';
+import { pickChoice } from '../../test-utils/item-picker';
+import { ChoicePicker } from './ChoicePicker';
 
-// The one picker for a list of data (issue #1008, ADR-137): every entry A to Z on open, typing filters, a pick sets the value.
-// Fabricated names.
+// Issue #1007: the category and the item of an expense and the reason of a savings change are picked by typing the first letters
+// and tapping the matching name, through the one ItemCombobox. Fabricated names.
 
-const SHOPS: Choice[] = [
-  { value: 'b', label: 'test shop beta' },
-  { value: 'a', label: 'Test Shop Alpha', hint: 'Main shop' },
-  { value: 'c', label: 'Test Shop Gamma' },
+const CHOICES = [
+  { id: 'a', name: 'Transport' },
+  { id: 'b', name: 'Transport insurance' },
+  { id: 'c', name: 'Cleaning' },
+  { id: 'd', name: 'utilities' },
 ];
 
-function Harness({ options = SHOPS, loading = false, blank, add, start = '' }: { options?: Choice[]; loading?: boolean; blank?: string; add?: { label: string; onAdd: () => void }; start?: string }) {
-  const [value, setValue] = useState(start);
-  return <ChoicePicker id="t-shop" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={loading ? undefined : options} value={value} onChange={setValue} blank={blank} add={add} placeholder="Choose a shop" required />;
+function Host({ disabled = false, onChange = () => undefined }: { disabled?: boolean; onChange?: (id: string) => void }) {
+  const [value, setValue] = useState('');
+  return <ChoicePicker id="t-cat" label="Category" choices={CHOICES} value={value} prompt="Choose a category" noun={{ one: 'category', many: 'categories' }} disabled={disabled} disabledText="Choose a group first" onChange={(id) => { setValue(id); onChange(id); }} />;
 }
-
-const open = () => fireEvent.click(screen.getByRole('button', { name: /Shop/ }));
-const names = () => within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent);
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-describe('the data picker', () => {
-  it('opens on every entry A to Z, name and case blind, before anything is typed', () => {
-    render(<Harness />);
-    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('Choose a shop');
-    open();
-    expect(names()).toEqual(['Test Shop AlphaMain shop', 'test shop beta', 'Test Shop Gamma']);
-    expect(screen.getByRole('status').textContent).toBe('3 shops');
-  });
-
-  it('filters as you type, words in any order, and says when nothing matches', () => {
-    render(<Harness />);
-    open();
-    const box = screen.getByRole('combobox', { name: 'Shop' });
-    fireEvent.change(box, { target: { value: 'gamma shop' } });
-    expect(names()).toEqual(['Test Shop Gamma']);
-    fireEvent.change(box, { target: { value: 'zzz' } });
-    expect(screen.getAllByText('No shop matches "zzz".').length).toBeGreaterThan(0);
-  });
-
-  it('a pick sets the value, closes the screen and shows the chosen name on the button', () => {
-    render(<Harness />);
-    open();
-    fireEvent.click(screen.getByRole('option', { name: /test shop beta/ }));
-    expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('test shop beta');
-  });
-
-  it('offers the blank row first, only before anything is typed, and a pick of it clears the value', () => {
-    render(<Harness blank="Every shop" start="a" />);
-    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('Test Shop Alpha');
-    open();
-    expect(names()[0]).toBe('Every shop');
-    fireEvent.click(screen.getByRole('option', { name: 'Every shop' }));
-    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('Every shop');
-    open();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shop' }), { target: { value: 'alpha' } });
-    expect(names()).toEqual(['Test Shop AlphaMain shop']);
-  });
-
-  it('ends the list with the add row, which calls the add and leaves the value alone', () => {
-    const onAdd = vi.fn();
-    render(<Harness add={{ label: '+ Add a shop', onAdd }} />);
-    open();
-    expect(names().at(-1)).toBe('+ Add a shop');
-    fireEvent.click(screen.getByRole('option', { name: '+ Add a shop' }));
-    expect(onAdd).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('Choose a shop');
-  });
-
-  it('says it is loading while the list is, and that there are none when it is empty', () => {
-    const { rerender } = render(<Harness loading />);
-    open();
-    expect(screen.getByText('Loading shops')).toBeTruthy();
-    rerender(<Harness options={[]} />);
-    expect(screen.getAllByText('No shops yet.').length).toBeGreaterThan(0);
-  });
-
-  it('is a required, nameable button and shows its error under it', () => {
-    render(<ChoicePicker id="t-x" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="" onChange={() => undefined} error="Choose a shop." />);
-    const button = screen.getByRole('button', { name: /Shop/ });
-    expect(button.getAttribute('aria-invalid')).toBe('true');
-    expect(button.getAttribute('aria-describedby')).toBe('t-x-error');
-    expect(screen.getByText('Choose a shop.')).toBeTruthy();
-  });
-
-  it('lists a disabled entry that a tap does not choose, and shows a value the list no longer holds as it is', () => {
+describe('a short list picked by typing the first letters', () => {
+  it('shows every name A to Z when it is opened, then the matching names as letters are typed, and picking one shows it chosen', async () => {
     const onChange = vi.fn();
-    render(<ChoicePicker id="t-d" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={[{ value: 'a', label: 'Test Shop Alpha' }, { value: 'old', label: 'Test Old (closed)', disabled: true }]} value="gone-key" onChange={onChange} />);
-    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('gone-key');
-    open();
-    fireEvent.click(screen.getByRole('option', { name: 'Test Old (closed)' }));
-    expect(onChange).not.toHaveBeenCalled();
+    render(<Host onChange={onChange} />);
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    const box = screen.getByRole('combobox', { name: 'Category' });
+    fireEvent.focus(box);
+    // Opened with nothing typed: the whole list, alphabetical, capitals ignored (the choices are given out of order).
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Cleaning', 'Transport', 'Transport insurance', 'utilities']);
+    fireEvent.change(box, { target: { value: 'tra' } });
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Transport', 'Transport insurance']);
+    fireEvent.click(screen.getByRole('option', { name: 'Transport insurance' }));
+    expect(onChange).toHaveBeenCalledWith('b');
+    expect(screen.getByTestId('t-cat-chosen').textContent).toBe('Chosen: Transport insurance');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
 
-  it('calls onOpen each time it opens, and a disabled picker does not open', () => {
-    const onOpen = vi.fn();
-    const { rerender } = render(<ChoicePicker id="t-y" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="" onChange={() => undefined} onOpen={onOpen} />);
-    open();
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    act(() => { fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }); });
-    rerender(<ChoicePicker id="t-y" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="" onChange={() => undefined} onOpen={onOpen} disabled />);
-    open();
+  it('finds a name from any of its words and folds capitals and accents', async () => {
+    render(<Host />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'INSUR' } });
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Transport insurance']);
+  });
+
+  it('finds an accented name from plain letters', async () => {
+    render(<ChoicePicker id="t-acc" label="Item" choices={[{ id: 'x', name: 'Caf\u00e9 supplies' }, { id: 'y', name: 'Rent' }]} value="" onChange={() => undefined} prompt="Choose" noun={{ one: 'item', many: 'items' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Item' }), { target: { value: 'cafe' } });
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Caf\u00e9 supplies']);
+  });
+
+  it('says in words when no name matches', async () => {
+    render(<Host />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'zzz' } });
+    expect((await screen.findAllByText('No category matches "zzz".')).length).toBeGreaterThan(0);
+  });
+
+  it('picks with the keys: Down then Enter', async () => {
+    const onChange = vi.fn();
+    render(<Host onChange={onChange} />);
+    const box = screen.getByRole('combobox', { name: 'Category' });
+    fireEvent.change(box, { target: { value: 'cl' } });
+    await screen.findByRole('option', { name: 'Cleaning' });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('c');
+  });
+
+  it('is a button that names the choice, and opens the full screen picker on a phone', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    render(<Host />);
+    const open = screen.getByRole('button', { name: /Category/ });
+    expect(open.textContent).toContain('Choose a category');
+    fireEvent.click(open);
+    // On a phone the whole list is there before anything is typed, A to Z, and each key narrows it at once.
+    await screen.findAllByRole('option');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Cleaning', 'Transport', 'Transport insurance', 'utilities']);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'ut' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['utilities']);
+    fireEvent.click(screen.getByRole('option', { name: 'utilities' }));
+    expect(screen.getByRole('button', { name: /Category/ }).textContent).toContain('utilities');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('stays off, saying why, while the list it depends on is not chosen', () => {
+    render(<Host disabled />);
+    const off = screen.getByLabelText('Category') as HTMLInputElement;
+    expect(off.disabled).toBe(true);
+    expect(off.placeholder).toBe('Choose a group first');
+  });
+
+  it('the test helper picks a name the way a person does', async () => {
+    render(<Host />);
+    await pickChoice('Category', 'Cleaning', 'cl');
+    expect(screen.getByTestId('t-cat-chosen').textContent).toBe('Chosen: Cleaning');
   });
 });

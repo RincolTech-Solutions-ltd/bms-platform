@@ -211,8 +211,14 @@ class ExpenseService {
             support.requireOpen(r.offline(), date, support.today(), List.of(branch));
             backdate = support.entryDates().approved(date, r.dateReason());
         } else {
-            CashbookSupport.Dated dated =
-                    support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline());
+            CashbookSupport.Dated dated = support.recentEntryDate(
+                    r.businessDate(),
+                    "business_date",
+                    r.dateReason(),
+                    branch,
+                    r.offline(),
+                    () -> repo.firstLiveDay(branch),
+                    () -> repo.lockBranchDay(branch, r.businessDate() == null ? support.today() : r.businessDate()));
             date = dated.date();
             backdate = dated.backdate();
         }

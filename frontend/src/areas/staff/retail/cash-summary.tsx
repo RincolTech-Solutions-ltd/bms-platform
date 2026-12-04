@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { retail, type CashDailyRow } from '../../../api/retail';
+import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
 import { useStaff } from '../context';
 import { ImportedBadge, WindowFields, useReadScope, useWindow } from './cash-ui';
 import { canUse, type RetailScreen } from './permissions';
@@ -92,7 +92,13 @@ export function DaysList({ rows, links, open = false }: { rows: CashDailyRow[]; 
 export function CashSummary() {
   const { me } = useStaff();
   const scope = useReadScope();
-  const window = useWindow(7);
+  // `?day=` opens the summary on one day (Savings and Expenses link here for the day an entry is for, issue #1007); read from the
+  // address so the screen also draws with no router (the saved reports offline).
+  const [day] = useState(() => {
+    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('day') ?? '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= businessToday() ? asked : undefined;
+  });
+  const window = useWindow(7, day);
   const report = useQuery({
     queryKey: ['retail', 'cash-daily', scope, window.from, window.to],
     queryFn: () => retail.cashDaily({ branchIds: scope, ...window.query }),

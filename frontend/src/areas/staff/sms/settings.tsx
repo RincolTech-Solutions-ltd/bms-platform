@@ -17,7 +17,7 @@ import {
   problemsOf,
   type Draft,
 } from './state';
-import { ChoicePicker } from '../../../app/ui/ChoicePicker';
+import { DataPicker } from '../../../app/ui/DataPicker';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -178,7 +178,7 @@ function Editor({ saved, canManage, notice, setNotice }: { saved: SmsSettings; c
         {!canManage && <Hint full>You can look at these settings. Only a business administrator can change them.</Hint>}
 
         <div data-tour="sms-sender">
-          <ChoicePicker
+          <DataPicker
             id="sms-sender"
             label="Sender name"
             noun={{ one: 'sender name', many: 'sender names' }}

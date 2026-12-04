@@ -17,3 +17,13 @@ export async function pickItem(name: string, options: { box?: string; typed?: st
   fireEvent.change(box, { target: { value: options.typed ?? name } });
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${escaped(name)}(\\s|$)`) }, WAIT));
 }
+
+/**
+ * For tests: choose one name from a ChoicePicker (issue #1007; the category and the item of an expense, a savings reason) the way
+ * a person does, by typing the first letters in its box and tapping the option. `typed` is what is typed when it is not the name.
+ */
+export async function pickChoice(label: string, name: string, typed?: string): Promise<void> {
+  const box = (await screen.findByRole('combobox', { name: label }, WAIT)) as HTMLInputElement;
+  fireEvent.change(box, { target: { value: typed ?? name } });
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${escaped(name)}$`) }, WAIT));
+}

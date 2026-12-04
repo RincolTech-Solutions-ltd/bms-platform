@@ -26,7 +26,7 @@ import {
 } from '../../api/operator';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { formatMinor, parseMinor } from '../../components/money';
-import { ChoicePicker } from '../../app/ui/ChoicePicker';
+import { DataPicker } from '../../app/ui/DataPicker';
 import { ConfirmPanel, TourButton } from './operator-parts';
 import {
   type Action,
@@ -636,7 +636,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
                 onCancel={close}
               >
                 <div>
-                  <ChoicePicker
+                  <DataPicker
                     id="plan-pick"
                     label="New plan"
                     noun={{ one: 'plan', many: 'plans' }}

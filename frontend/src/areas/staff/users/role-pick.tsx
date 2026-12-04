@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ChoicePicker } from '../../../app/ui/ChoicePicker';
+import { DataPicker } from '../../../app/ui/DataPicker';
 import type { StaffBranch } from '../../../api/users';
 import { EVERY_BRANCH, TENANT_ADMIN, branchUnavailable, needsBranches, type RoleChoice } from './state';
 
@@ -37,7 +37,7 @@ export function RolePick({ roles, branches, roleKey, branchIds, onChange, disabl
   const name = (b: StaffBranch) => `${b.name ?? b.code}${b.code && b.name ? ` (${b.code})` : ''}${retail && b.sells_goods === false ? ', a store' : ''}`;
   return (
     <div className="stack">
-      <ChoicePicker
+      <DataPicker
         id={`${id}-role`}
         label={label}
         noun={{ one: 'role', many: 'roles' }}

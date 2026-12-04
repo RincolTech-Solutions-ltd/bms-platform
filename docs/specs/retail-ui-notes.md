@@ -2161,12 +2161,23 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   list once when the picker first opens (200 a page) and keeps it in memory. The rows are windowed so 5,000 items stay smooth. A read is whole
   or fails (a dropped page, a repeated cursor): no partial list is held or treated as complete, and the server search of #996 carries on; Count stock filters its sheet the same way. A laptop is unchanged. Tests: `itemFilter.test.ts`,
   `item-screen-all.dom.test.tsx`, `item-screen.dom.test.tsx`, `layout/item-list.layout.test.ts`, `layout/item-screen.layout.test.ts`.
-- **One picker for every data list (issue #1008, ADR-137).** Every drop-down that chooses from data is meant to behave like the
+- **One picker for every data list (issue #1008, ADR-138).** Every drop-down that chooses from data is meant to behave like the
   item search: all entries A to Z on open, typing filters. The audit of every select, datalist and custom dropdown, with what
   stays (fixed short lists) and the area that converts each, is `docs/specs/picker-audit.md`; the design guard (rule 27) holds
   the screens that still have one as an allowlist that may only shrink. This pull request is the audit, the ADR, the rule and the
-  guard. `ChoicePicker` (`app/ui/ChoicePicker.tsx`) is the value field over `ItemCombobox`; the admin area (role, transfer
+  guard. `DataPicker` (`app/ui/DataPicker.tsx`) is the value field over `ItemCombobox`; the admin area (role, transfer
   ownership, plan, sender name) is converted, and the rest follow area by area (`picker-audit.md`).
+
+## Entering a recent day, and typing a category or item (issue #1007, ADR-137)
+
+On Expenses and Savings the Date is a 48px box (the shared date field) for everyone, limited to today and the 7 days before it for
+anyone but the owner. Under it: "Entry for 3 Dec 2026 (yesterday)", and the rule in plain words: "You can enter today or any of the
+last 7 days. A day whose cash was banked, or a day before this shop's first day in the app, is refused." Choosing another day reads
+that day's suggestion and totals, clears the typed amount, and offers "Cash summary for 3 Dec 2026", which opens the summary on
+that one day. A refusal is said in the server's words under the form. The Category, the Item and the savings Reason are buttons that
+open the full screen picker on a phone (a box at the top, the names below, the first letters narrow the list at once), and a box
+with a list under it on a wider screen; the button then shows the name chosen. Checked at 360 and 412px wide in Chromium:
+`layout/expense-item.layout.test.ts`, `layout/savings-date.layout.test.ts`.
 
 ### Savings: the line under Suggested savings (issue #1001)
 

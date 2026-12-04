@@ -1,6 +1,6 @@
 # Picker audit: every drop-down that chooses from a list (issue #1008)
 
-**Date:** 4 Dec 2026 · **Decision:** ADR-137 · **Guard:** `frontend/src/app/ui/design-guard.test.ts`, rule 27
+**Date:** 4 Dec 2026 · **Decision:** ADR-138 · **Guard:** `frontend/src/app/ui/design-guard.test.ts`, rule 27
 
 The owner's rule: every drop-down that chooses from data (items, categories, suppliers, customers, branches, accounts, parties,
 units and so on) behaves like the sale item search. On open it shows every entry A to Z (name, case blind), typing filters, it
@@ -10,11 +10,10 @@ control or a plain select.
 
 The audit was read off `frontend/src` on 4 Dec 2026: 113 `<select>` elements in 71 files, 2 `<datalist>` elements, 2 hand-built
 `role="combobox"` boxes (the category picker) and the `SelectField` wrapper of the lending forms. Of the 113 selects, 66 stay
-(section 1; this includes the Savings reason, a fixed list of 5 that #1007 owns) and 47 choose from data: 45 are converted by this
-work (section 2) and 2 (the Expenses category and item) belong to issue #1007 (section 3). With the 2 datalists, the 2 comboboxes
-and 2 `SelectField` callers over data, 52 entries are in `PICKER_ALLOWLIST` (the 45 selects, 2 datalists, 2 comboboxes, 1 listbox and 2
-`SelectField` callers); the two Expenses selects are not in it, because #1007 owns their file and the guard leaves it alone until
-that lands, so that merging the two pull requests in either order keeps main green. Counts for a list read
+(section 1) and 47 choose from data: 45 are converted by this work (section 2) and 2 (the Expenses category and item) and the
+Savings reason were converted by issue #1007, which landed after the audit (section 3). With the 2 datalists, the 2 comboboxes,
+1 listbox and 2 `SelectField` callers over data, 52 entries were in `PICKER_ALLOWLIST` (the 45 selects, 2 datalists, 2 comboboxes,
+1 listbox and 2 `SelectField` callers); each conversion removes its lines. Counts for a list read
 from the server are what a shop or business can hold, not a fixed number.
 
 ## Where the list is kept
@@ -90,31 +89,28 @@ Done in the pull request of this area; their `PICKER_ALLOWLIST` lines are gone.
 
 | Screen (file) | Data | Entries | Now |
 |---|---|---|---|
-| Role, in Invite and Change roles (`users/role-pick.tsx`) | roles | a few | `ChoicePicker`, required kept, the error under it |
-| Transfer ownership (`users/transfer-owner.tsx`) | other administrators | a few to tens | `ChoicePicker` |
-| New plan (`platform/business.tsx`) | plans | a few | `ChoicePicker`, the limits and price as the second line |
-| Sender name (`sms/settings.tsx`) | approved sender names | a few | `ChoicePicker` with the shared sender as the blank row; a name the platform withdrew is listed as "no longer approved" and stays chosen until another is |
+| Role, in Invite and Change roles (`users/role-pick.tsx`) | roles | a few | `DataPicker`, required kept, the error under it |
+| Transfer ownership (`users/transfer-owner.tsx`) | other administrators | a few to tens | `DataPicker` |
+| New plan (`platform/business.tsx`) | plans | a few | `DataPicker`, the limits and price as the second line |
+| Sender name (`sms/settings.tsx`) | approved sender names | a few | `DataPicker` with the shared sender as the blank row; a name the platform withdrew is listed as "no longer approved" and stays chosen until another is |
 
-## 3. Covered by issue #1007
+## 3. Converted by issue #1007
 
-Issue #1007 (another builder) owns the Expenses and Savings pickers and dates. They are listed so the audit is whole, and
-the guard skips their two files (`OWNED_BY_1007`), so this work does not touch them, and the line goes when #1007 lands:
-
-| Screen (file) | Data | Entries |
-|---|---|---|
-| Expenses (`retail/expenses.tsx`): category, expense item | expense categories, expense items | tens |
-| Savings (`retail/savings.tsx`): reason | a fixed list of 5, which stays | 5 |
+Issue #1007 landed after the audit was written: the Expenses category and item and the Savings reason are its `ChoicePicker`
+(`app/ui/ChoicePicker.tsx`, ADR-137), so those screens have no native select and the guard now covers their files like any other.
+`ChoicePicker` and this work's `DataPicker` are the same pattern over `ItemCombobox` with different props; the two are to be
+merged into one component (ADR-138).
 
 The lending Savings screens (`lending/savings.tsx`, `member-savings.tsx`, `savings-products.tsx`) are the lending vertical, not the
 retail Savings screen of #1007; their one data list (the product on Open savings) is in the `lending` area above.
 
 ## 4. The shared picker
 
-`ChoicePicker` (`frontend/src/app/ui/ChoicePicker.tsx`) is the field that holds a value: a 48px button that shows what is chosen,
+`DataPicker` (`frontend/src/app/ui/DataPicker.tsx`) is the field that holds a value: a 48px button that shows what is chosen,
 which opens the `ItemCombobox` full screen on a phone (a card in the middle of the page from 720px), lists every entry A to Z
 (name, case and accents blind, numbers as numbers), filters on the device at every key, and can end with a blank row ("Every
 shop") and a "+ Add a thing" row. A screen with no copy of its list passes it once it has read it and uses `onOpen` to read it
-when the picker opens. Tests: `ChoicePicker.dom.test.tsx`, `layout/choice-picker.layout.test.ts` (360 and 412px, font scale 1 and
+when the picker opens. Tests: `DataPicker.dom.test.tsx`, `layout/data-picker.layout.test.ts` (360 and 412px, font scale 1 and
 2, and 1024px).
 
 ## 5. Already the shared item picker
@@ -186,8 +182,8 @@ screen changes its verdict here (the line numbers are those of the audit, 4 Dec 
 | `areas/staff/retail/customer-groups.tsx:53` | group-list-${group.id | from data | Convert (sales) |  |
 | `areas/staff/retail/customer-groups.tsx:117` | new-group-list | from data | Convert (sales) |  |
 | `areas/staff/retail/documents.tsx:50` | documents-type | 3 | Stays | constant list TYPES |
-| `areas/staff/retail/expenses.tsx:143` | expense-category | from data | #1007 | Expenses and Savings, owned by issue #1007 |
-| `areas/staff/retail/expenses.tsx:161` | expense-item | from data | #1007 | Expenses and Savings, owned by issue #1007 |
+| `areas/staff/retail/expenses.tsx:143` | expense-category | from data | Converted by #1007 | now `ChoicePicker` (ADR-137) |
+| `areas/staff/retail/expenses.tsx:161` | expense-item | from data | Converted by #1007 | now `ChoicePicker` (ADR-137) |
 | `areas/staff/retail/goods-receive.tsx:61` | rc-unit-${index | from data | Convert (packs) |  |
 | `areas/staff/retail/goods-received.tsx:65` | receipts-status | 3 | Stays | hand-written options |
 | `areas/staff/retail/item-page.tsx:144` | item-shop | from data | Convert (branches) |  |
@@ -226,7 +222,7 @@ screen changes its verdict here (the line numbers are those of the audit, 4 Dec 
 | `areas/staff/retail/sales.tsx:378` | credit-owing | 4 | Stays | constant list OWING |
 | `areas/staff/retail/sales.tsx:516` | sales-method | 4 | Stays | constant list METHODS |
 | `areas/staff/retail/sales.tsx:525` | sales-item | from data | Convert (sales) |  |
-| `areas/staff/retail/savings.tsx:190` | savings-reason | 5 | #1007 | Expenses and Savings, owned by issue #1007 |
+| `areas/staff/retail/savings.tsx:190` | savings-reason | 5 | Converted by #1007 | now `ChoicePicker` (ADR-137) |
 | `areas/staff/retail/stock-correct.tsx:115` | correct-reason | 2 | Stays | constant list REASONS |
 | `areas/staff/retail/stock-correct.tsx:173` | correct-category | from data | Convert (records) |  |
 | `areas/staff/retail/supplier-credits.tsx:61` | credits-status | 3 | Stays | hand-written options |

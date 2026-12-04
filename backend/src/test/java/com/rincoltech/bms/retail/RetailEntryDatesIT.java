@@ -105,7 +105,18 @@ class RetailEntryDatesIT extends IntegrationTest {
             String entityType,
             Function<LocalDate, Map<String, Object>> bodyFor,
             String notOwner) {
-        LocalDate earlier = daysAgo(2);
+        provesTheRule(path, dateField, entityType, bodyFor, notOwner, 2);
+    }
+
+    /** As above, with the earlier day {@code daysBack} days ago: for an expense or savings, older than the 7 recent days of ADR-137. */
+    void provesTheRule(
+            String path,
+            String dateField,
+            String entityType,
+            Function<LocalDate, Map<String, Object>> bodyFor,
+            String notOwner,
+            int daysBack) {
+        LocalDate earlier = daysAgo(daysBack);
         int auditsBefore = cb.auditPayloads("retail.entry.backdated").size();
         int createdBefore = cb.auditPayloads(entityType + ".created").size();
 
@@ -160,7 +171,8 @@ class RetailEntryDatesIT extends IntegrationTest {
                 "retail.expense",
                 d -> new LinkedHashMap<>(
                         Map.of("branch_id", hq, "category_id", rent, "item_id", rentItem, "amount_minor", 4_000)),
-                CASHIER);
+                CASHIER,
+                10);
     }
 
     @Test
@@ -178,7 +190,7 @@ class RetailEntryDatesIT extends IntegrationTest {
 
     @Test
     void savingsAreDatedTodayUnlessTheOwnerGivesAReason() {
-        LocalDate earlier = daysAgo(2);
+        LocalDate earlier = daysAgo(10);
         assertThat(cb.sale(hq, "cash", product, "10", earlier).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(cb.sale(hq, "cash", product, "10", today()).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         provesTheRule(
@@ -192,7 +204,8 @@ class RetailEntryDatesIT extends IntegrationTest {
                             .asString();
                     return new LinkedHashMap<>(Map.of("branch_id", hq, "suggestion_token", token));
                 },
-                CASHIER);
+                CASHIER,
+                10);
     }
 
     @Test
@@ -327,6 +340,103 @@ class RetailEntryDatesIT extends IntegrationTest {
                         "lines",
                         List.of(Map.of("product_id", product, "qty", "1")))),
                 NOT_OWNER);
+    }
+
+    // ADR-137 (issue #1007): anyone who records expenses or savings may date them to a recent day, with no reason
+    // asked.
+
+    Map<String, Object> rentExpense(LocalDate day) {
+        Map<String, Object> body = new LinkedHashMap<>(
+                Map.of("branch_id", hq, "category_id", rent, "item_id", rentItem, "amount_minor", 4_000));
+        if (day != null) {
+            body.put("business_date", day.toString());
+        }
+        return body;
+    }
+
+    @Test
+    void aSellerRecordsYesterdaysExpenseWithNoReasonAndItIsAudited() {
+        LocalDate yesterday = daysAgo(1);
+        ResponseEntity<JsonNode> r = send("/expenses", rentExpense(yesterday), CASHIER);
+
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(r.getBody().get("business_date").asString()).isEqualTo(yesterday.toString());
+        assertThat(cb.auditPayloads("retail.entry.backdated"))
+                .anyMatch(a ->
+                        a.contains("\"date\": \"" + yesterday + "\"") && a.contains("Recent day, no reason asked"));
+    }
+
+    @Test
+    void theSeventhDayBackIsAllowedAndTheEighthIsTheOwnersOnly() {
+        assertThat(send("/expenses", rentExpense(daysAgo(7)), CASHIER).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> eighth = send("/expenses", rentExpense(daysAgo(8)), CASHIER);
+        assertThat(eighth.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(eighth.getBody().get("code").asString()).isEqualTo("date_not_today");
+    }
+
+    @Test
+    void aTypedReasonIsKeptAndATooLongOneRefused() {
+        LocalDate day = daysAgo(1);
+        Map<String, Object> typed = with(rentExpense(day), "date_reason", "Closed late");
+        assertThat(send("/expenses", typed, CASHIER).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(cb.auditPayloads("retail.entry.backdated")).anyMatch(a -> a.contains("Closed late"));
+        Map<String, Object> tooLong = with(rentExpense(day), "date_reason", "x".repeat(301));
+        assertThat(send("/expenses", tooLong, CASHIER).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void aDayWhoseCashWasBankedIsRefusedToASellerAndOpenToTheOwner() {
+        LocalDate day = daysAgo(2);
+        // The shop has live entries from five days ago, so the day is not before its first live day.
+        assertThat(send("/expenses", with(rentExpense(daysAgo(5)), "date_reason", REASON), ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> banking =
+                new LinkedHashMap<>(Map.of("branch_id", hq, "amount_minor", 1_000, "business_date", day.toString()));
+        banking.put("date_reason", REASON);
+        assertThat(send("/bankings", banking, ALL).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> refused = send("/expenses", rentExpense(day), CASHIER);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("errors").get(0).get("code").asString())
+                .isEqualTo("day_closed");
+        assertThat(send("/expenses", with(rentExpense(day), "date_reason", REASON), ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
+    void aDayBeforeTheShopsFirstLiveDayIsRefusedToASeller() {
+        // The owner's entry three days ago is the first live record; the day before it is before the first live day.
+        assertThat(send("/expenses", with(rentExpense(daysAgo(3)), "date_reason", REASON), ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> before = send("/expenses", rentExpense(daysAgo(5)), CASHIER);
+        assertThat(before.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(before.getBody().get("errors").get(0).get("code").asString()).isEqualTo("before_first_live_day");
+        assertThat(send("/expenses", rentExpense(daysAgo(2)), CASHIER).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
+    void aSellerSavesYesterdayOnceAndASecondTimeIsRefused() {
+        LocalDate yesterday = daysAgo(1);
+        assertThat(cb.sale(hq, "cash", product, "10", yesterday).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        Function<LocalDate, Map<String, Object>> body = d -> {
+            String token = cb.get("/savings/suggestion?branch_id=" + hq + "&date=" + d, CASHIER)
+                    .getBody()
+                    .get("suggestion_token")
+                    .asString();
+            return new LinkedHashMap<>(
+                    Map.of("branch_id", hq, "business_date", d.toString(), "suggestion_token", token));
+        };
+        ResponseEntity<JsonNode> first = send("/savings", body.apply(yesterday), CASHIER);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(first.getBody().get("business_date").asString()).isEqualTo(yesterday.toString());
+        ResponseEntity<JsonNode> second = send("/savings", body.apply(yesterday), CASHIER);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test

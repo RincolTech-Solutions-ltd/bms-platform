@@ -4,7 +4,9 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
-import { MIN_DATE_REASON, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
+import { DateField as DayField } from '../../../app/ui/DateField';
+import { showDate } from './maths';
+import { MIN_DATE_REASON, RECENT_DAYS, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ListChain, useListView, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
@@ -17,29 +19,48 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 // date window of a list or report, the success message, the Void action and the records grouped by
 // shop, year and month.
 
-/** ADR-120 (issue #811): the date of a new entry at a branch, from the person's permission and what they chose. */
-export function useEntryDate(branchId: string | null | undefined, chosen: string | undefined, reason: string | undefined): EntryDate {
+/**
+ * ADR-120 (issue #811): the date of a new entry at a branch, from the person's permission and what they chose. `recent` (an expense
+ * or savings, ADR-137, issue #1007) lets anyone choose today or one of the last 7 days; the owner keeps every earlier day.
+ */
+export function useEntryDate(branchId: string | null | undefined, chosen: string | undefined, reason: string | undefined, recent = false): EntryDate {
   const { me } = useStaff();
-  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, businessToday());
+  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, businessToday(), recent);
+}
+
+/** "today", "yesterday" or the weekday: how far back an entry's day is, for the line that says which day it is for. */
+function dayWord(day: string, today: string): string {
+  if (day === today) return 'today';
+  if (day === daysBefore(today, 1)) return 'yesterday';
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 }
 
 /**
- * The date of a new entry, never after today, shown only to the owner (ADR-120): the app dates it today for everyone else,
- * so nobody else sees a box. An earlier day asks why; the reason is kept in the audit log.
+ * The date of a new entry, never after today. The owner chooses any earlier day with a reason (ADR-120); for an expense or savings
+ * (`entry.reasonAsked` false, ADR-137) anyone chooses today or one of the last 7 days with no reason. The line under the box says
+ * which day the entry is for, and what is refused. The app dates the entry today for every other form.
  */
-export function DateField({ id, label, entry, value, reason, onChange, onReason, min }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string }) {
+export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string }) {
   if (!entry.mayChoose) return null;
+  const today = businessToday();
+  const lowest = [min, entry.oldest].filter((m): m is string => m !== undefined).sort().pop();
   return (
     <>
-      <label htmlFor={id}>{label}</label>
-      <input id={id} type="date" value={value} min={min} max={businessToday()} onChange={(e) => onChange(e.target.value)} />
-      {entry.earlier && (
+      <DayField id={id} label={label} value={value} min={lowest} max={today} onChange={onChange} />
+      <p className="entry-for" role="status" aria-live="polite" data-testid={`${id}-for`}>
+        <strong>Entry for {showDate(entry.day)}</strong> ({dayWord(entry.day, today)})
+      </p>
+      {entry.reasonAsked && entry.earlier && (
         <>
           <label htmlFor={`${id}-reason`}>Why an earlier date</label>
           <input id={`${id}-reason`} maxLength={300} value={reason ?? ''} onChange={(e) => onReason(e.target.value)} aria-invalid={entry.reasonMissing} />
           <Hint>Say why in at least {MIN_DATE_REASON} characters. It is kept in the audit log.</Hint>
         </>
       )}
+      {!entry.reasonAsked && chosen && chosen !== entry.day && (
+        <p role="alert" className="rt-flag">{showDate(chosen)} is not one of the last {RECENT_DAYS} days (or is after today). Older days are the owner's, so this entry is for {showDate(entry.day)}.</p>
+      )}
+      {!entry.reasonAsked && <Hint>You can enter today or any of the last {RECENT_DAYS} days. A day whose cash was banked, or a day before this shop's first day in the app, is refused.</Hint>}
     </>
   );
 }

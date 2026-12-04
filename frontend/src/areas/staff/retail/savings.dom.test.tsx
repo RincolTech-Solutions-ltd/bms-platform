@@ -7,6 +7,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { monthLabel } from './cash-state';
 import { showDate } from './transfers';
+import { pickChoice } from '../../../test-utils/item-picker';
 
 // Saving the day's savings as a person does it (issue #538): the three figures (profit, expenses, available), an amount above the
 // available refused under the field in plain words before anything is sent, and after a save the Saved panel with the amount and
@@ -125,11 +126,14 @@ describe('the savings screen', () => {
     expect(screen.getByRole('button', { name: 'Add a reason (optional)' })).toBeTruthy();
     expect(screen.queryByLabelText(/Why are you changing/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add a reason (optional)' }));
-    const pick = screen.getByLabelText('Reason (optional)') as HTMLSelectElement;
-    expect([...pick.options].map((o) => o.text)).toEqual(['No reason', 'Paying a debt', 'Buying stock', 'Owner took money', 'Slow day', 'Other']);
-    fireEvent.change(pick, { target: { value: 'Other' } });
+    // Issue #1007: the reasons are typed by their first letters and picked, like an item.
+    const pick = screen.getByRole('combobox', { name: 'Reason (optional)' });
+    fireEvent.change(pick, { target: { value: 'own' } });
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Owner took money']);
+    fireEvent.change(pick, { target: { value: 'oth' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Other' }));
     expect(screen.getByLabelText('Say it in a few words (optional)')).toBeTruthy();
-    fireEvent.change(pick, { target: { value: '' } });
+    await pickChoice('Reason (optional)', 'No reason');
     fireEvent.click(saveButton());
     await waitFor(() => expect(createSavings).toHaveBeenCalledTimes(1));
     const body = createSavings.mock.calls[0]?.[0] as Record<string, unknown>;
@@ -287,8 +291,9 @@ describe('the savings screen for sales staff', () => {
 
     await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
     expect(savingsSuggestion).toHaveBeenCalledWith(expect.objectContaining({ salesStaff: true }));
-    // ADR-120: the app dates the seller's savings today, so there is no date box.
-    expect(screen.queryByLabelText('Date')).toBeNull();
+    // ADR-137: a seller chooses today or a recent day, and today is what the form says it is for.
+    expect(screen.getByLabelText('Date')).toBeTruthy();
+    expect(screen.getByTestId('savings-date-for').textContent).toMatch(/^Entry for .* \(today\)$/);
     expect(savingsSuggestion).toHaveBeenCalledWith(expect.objectContaining({ date: today }));
     expect(document.body.textContent).not.toMatch(/Profit|Expenses for the day/);
     const records = await screen.findByRole('region', { name: 'Savings records' });
