@@ -48,6 +48,7 @@ export function readKept<T>(store: DraftStore | null, key: string, mend: (raw: u
     }
     return { at: saved.at as number, draft };
   } catch {
+    try { store?.removeItem(key); } catch { /* a store that refuses is no failure */ }
     return null;
   }
 }
