@@ -109,7 +109,7 @@ function expectNoTokenInCaches() {
 }
 
 // A role or a person is chosen from the shared picker (issue #1008): open it by its label, then tap the entry.
-const ROLE_NAME: Record<string, RegExp> = { cashier: /^Cashier/, tenant_admin: /^Administrator/, retail_sales: /^Sales person/ };
+const ROLE_NAME = { cashier: /^Cashier/, tenant_admin: /^Administrator/, retail_sales: /^Sales person/ } as const;
 function pick(scope: { getByRole: typeof screen.getByRole }, label: string, name: string | RegExp) {
   fireEvent.click(scope.getByRole('button', { name: new RegExp(`^${label.replace('?', '\\?')}(?! \\d)`) }));
   fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name }));
@@ -126,7 +126,7 @@ async function fillInvite(overrides: { name?: string; phone?: string; role?: str
   await rolesReady();
   fireEvent.change(screen.getByLabelText('Full name'), { target: { value: overrides.name ?? 'Test Cashier 05' } });
   fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: overrides.phone ?? '0700 000 005' } });
-  pick(screen, 'What will this person do?', ROLE_NAME[overrides.role ?? 'cashier']);
+  pick(screen, 'What will this person do?', ROLE_NAME[(overrides.role ?? 'cashier') as keyof typeof ROLE_NAME]);
   // Where the person works is an explicit choice (ADR-055): every shop and store unless a test ticks branches itself.
   if (!overrides.branches && (overrides.role ?? 'cashier') !== 'tenant_admin') fireEvent.click(screen.getByRole('checkbox', { name: 'Every shop and store' }));
 }

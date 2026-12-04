@@ -12,7 +12,7 @@ The audit was read off `frontend/src` on 4 Dec 2026: 113 `<select>` elements in 
 `role="combobox"` boxes (the category picker) and the `SelectField` wrapper of the lending forms. Of the 113 selects, 66 stay
 (section 1; this includes the Savings reason, a fixed list of 5 that #1007 owns) and 47 choose from data: 45 are converted by this
 work (section 2) and 2 (the Expenses category and item) belong to issue #1007 (section 3). With the 2 datalists, the 2 comboboxes
-and 2 `SelectField` callers over data, 51 entries are in `PICKER_ALLOWLIST` (the 45 selects, 2 datalists, 2 comboboxes and 2
+and 2 `SelectField` callers over data, 52 entries are in `PICKER_ALLOWLIST` (the 45 selects, 2 datalists, 2 comboboxes, 1 listbox and 2
 `SelectField` callers); the two Expenses selects are not in it, because #1007 owns their file and the guard leaves it alone until
 that lands, so that merging the two pull requests in either order keeps main green. Counts for a list read
 from the server are what a shop or business can hold, not a fixed number.
