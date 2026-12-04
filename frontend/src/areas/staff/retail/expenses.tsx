@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem } from '../../../api/retail';
 import { useStaff } from '../context';
@@ -49,10 +50,14 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
   const list = categories.data ?? [];
   const items = itemsOf(list, draft.categoryId);
   const explain = needsExplanation(list, draft.categoryId, draft.itemId);
+  // Issue #1007: the category and the item are picked by typing the first letters, as an item is (ChoicePicker).
+  const categoryChoices = useMemo(() => activeCategories(list).map((c) => ({ id: c.id ?? '', name: c.name ?? '' })), [list]);
+  const itemChoices = useMemo(() => items.map((i) => ({ id: i.id ?? '', name: i.name ?? '' })), [items]);
   // Issue #812: offline, or when the network drops, a new expense is kept on the phone; an edit stays online only. Offline the
   // phone dates it and no date box shows, so a draft's earlier day never holds the save (second review of #839).
   const entries = useEntrySave();
-  const entry = useEntryDate(branchId, entries.offlineMode ? businessToday() : draft.date, draft.dateReason);
+  // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason.
+  const entry = useEntryDate(branchId, entries.offlineMode ? businessToday() : draft.date, draft.dateReason, true);
   const plan = planExpense({ branchId, ...draft, entry }, list);
   const detail = [list.find((c) => c.id === draft.categoryId)?.name, items.find((i) => i.id === draft.itemId)?.name].filter(Boolean).join(', ');
   // Issue #819: the photo is sent once per file chosen, so a retry under the same key names the same document; an edit keeps
@@ -133,19 +138,17 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
       {!entries.offlineMode && <DateField id="expense-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
 
       {showsEmptyChoice(categories, categories.data && activeCategories(list)) ? (
         <EmptyChoice id="expense-category" label="Category" load={categories} text="No expense categories yet." ask="Ask the owner to add expense categories first."
           add={addOn(me, 'expenseSetup', 'Add an expense category', '/staff/retail/expense-lists')} />
       ) : (
       <>
-      <label htmlFor="expense-category">Category</label>
-      <select id="expense-category" value={draft.categoryId} onChange={(e) => { setAddingItem(false); update({ categoryId: e.target.value, itemId: '', explanation: '' }); }}>
-        <option value="">Choose a category</option>
-        {activeCategories(list).map((c) => (
-          <option key={c.id} value={c.id}>{c.name}</option>
-        ))}
-      </select>
+      <ChoicePicker
+        id="expense-category" label="Category" choices={categoryChoices} value={draft.categoryId} prompt="Choose a category" noun={{ one: 'category', many: 'categories' }}
+        onChange={(categoryId) => { setAddingItem(false); update({ categoryId, itemId: '', explanation: '' }); }}
+      />
 
       </>
       )}
@@ -157,13 +160,10 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
           add={addItem ?? (addOn(me, 'expenseSetup', 'Add an item to it', '/staff/retail/expense-lists') as ChoiceAdd<ExpenseItem> | null)} />
       ) : (
       <>
-      <label htmlFor="expense-item">Item</label>
-      <select id="expense-item" value={draft.itemId} disabled={draft.categoryId === ''} onChange={(e) => update({ itemId: e.target.value, explanation: '' })}>
-        <option value="">{draft.categoryId === '' ? 'Choose a category first' : 'Choose an item'}</option>
-        {items.map((i) => (
-          <option key={i.id} value={i.id}>{i.name}</option>
-        ))}
-      </select>
+      <ChoicePicker
+        id="expense-item" label="Item" choices={itemChoices} value={draft.itemId} prompt="Choose an item" noun={{ one: 'item', many: 'items' }}
+        disabled={draft.categoryId === ''} disabledText="Choose a category first" onChange={(itemId) => update({ itemId, explanation: '' })}
+      />
       {addItem && <button type="button" className="btn-sm" onClick={() => setAddingItem(true)}>{addItem.label}</button>}
       </>
       )}
@@ -316,6 +316,7 @@ export function ExpensesScreen() {
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong>{money(saved.amount_minor ?? 0)}</strong>
             {saved.party_name ? `, for ${saved.party_name}` : ''}.
           </p>
+          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
         <>

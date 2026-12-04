@@ -13,6 +13,7 @@ import { useToast } from './toast';
 import { BranchRequired, Gate, Note, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
@@ -31,6 +32,9 @@ import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../off
 interface SavingsDraft { date: string; dateReason?: string; amount: string; reason: string; other: string }
 
 const EMPTY = { amount: '', reason: '', other: '' };
+
+/** The reasons for a changed amount, typed by their first letters like an item (issue #1007); the first is none. */
+const REASON_CHOICES = [{ id: '', name: 'No reason' }, ...SAVINGS_REASONS.map((r) => ({ id: r, name: r }))];
 
 /** The last part of a query key read through the sales staff routes (issue #799). */
 export const SALES_STAFF_KEY = 'sales-staff';
@@ -64,8 +68,8 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // A draft restored with an amount shows its problem at once; a fresh form waits for blur (rule 10).
   const [touched, setTouched] = useState(() => draft.amount.trim() !== '');
   const [reasonOpen, setReasonOpen] = useState(false);
-  // ADR-120: today for everyone but the owner, who alone may open an earlier day.
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  // ADR-137: today or one of the last 7 days for anyone, any earlier day for the owner (ADR-120), with the figures of the chosen day.
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);
   // Issue #799: a seller without the till goes through the sales staff routes while the owner's switch is on.
   const salesStaff = savesAsSalesStaff(me);
   // The sales staff route has its own cache entry, so a till answer (or a 403) cached under one is never served for the other.
@@ -131,6 +135,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
       {!entries.offlineMode && <DateField id="savings-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => { update({ date, ...EMPTY }); setTouched(false); }} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
       {suggestion.isError && <Problem error={suggestion.error} />}
       {suggestion.isPending && <p className="loading">Loading</p>}
       {s && (
@@ -174,11 +179,10 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
               {plan?.overwrite && canOverwrite && (
                 reasonOpen || draft.reason !== '' ? (
                   <>
-                    <label htmlFor="savings-reason">Reason (optional)</label>
-                    <select id="savings-reason" value={draft.reason} onChange={(e) => update({ reason: e.target.value })}>
-                      <option value="">No reason</option>
-                      {SAVINGS_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
+                    <ChoicePicker
+                      id="savings-reason" label="Reason (optional)" choices={REASON_CHOICES} value={draft.reason} prompt="No reason" noun={{ one: 'reason', many: 'reasons' }}
+                      onChange={(reason) => update({ reason })}
+                    />
                     {draft.reason === 'Other' && (
                       <>
                         <label htmlFor="savings-reason-other">Say it in a few words (optional)</label>
@@ -322,6 +326,7 @@ export function SavingsScreen() {
           <p>
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}. Sold that day: {money(saved.total_sold_minor ?? 0)}.
           </p>
+          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
           {saved.amount_minor !== undefined ? <p>Amount saved: <strong>{money(saved.amount_minor)}</strong></p> : <p>The savings were recorded using the standard amount.</p>}
         </Saved>
       ) : (

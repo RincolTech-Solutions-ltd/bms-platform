@@ -430,6 +430,8 @@ class RetailOfflineEntriesIT extends IntegrationTest {
         assertThat(owners.getStatusCode()).as("%s", owners.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(owners.getBody().get("business_date").asString())
                 .isEqualTo(today.minusDays(3).toString());
+        // ADR-137: a recent day is anyone's; a day older than 7 days stays the owner's.
+        chosen.put("business_date", today.minusDays(9).toString());
         ResponseEntity<JsonNode> sellers = cb.api.postKeyed(
                 "/expenses", chosen, SELLER, hq.toString(), UUID.randomUUID().toString());
         assertThat(sellers.getStatusCode().is4xxClientError())

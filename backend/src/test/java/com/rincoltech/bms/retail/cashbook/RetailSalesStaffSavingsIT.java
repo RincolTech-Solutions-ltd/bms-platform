@@ -526,7 +526,7 @@ class RetailSalesStaffSavingsIT extends IntegrationTest {
 
     /**
      * Review of #958, finding 7 and the explicit date: a mark of the 15th never moves a save that names its date, today or
-     * an earlier day with a reason; the seller is still held to today (ADR-120).
+     * an earlier day with a reason; an earlier day is the seller's to save as a recent day (ADR-137).
      */
     @Test
     void aSentDateIsNeverRedatedByTheMark() {
@@ -550,8 +550,8 @@ class RetailSalesStaffSavingsIT extends IntegrationTest {
                 body,
                 seller,
                 Map.of("Idempotency-Key", UUID.randomUUID().toString()));
-        assertThat(chosen.getStatusCode()).as("%s", chosen.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(chosen.getBody().get("code").asString()).isEqualTo("date_not_today");
+        // ADR-137: the day before is a recent day, open to a seller with no owner's permission.
+        assertThat(chosen.getStatusCode()).as("%s", chosen.getBody()).isEqualTo(HttpStatus.CREATED);
     }
 
     /**
@@ -719,13 +719,17 @@ class RetailSalesStaffSavingsIT extends IntegrationTest {
     }
 
     /**
-     * ADR-120 (issue #811): a seller saves today's savings only; an earlier day of the month is the owner's, a reason or not.
+     * ADR-137 (issue #1007, amending ADR-120): a seller saves yesterday's savings as a recent day of the month, a reason or not,
+     * and the record is dated that day. A day older than 7 days stays the owner's.
      * JUSTIFICATION-A3: a new test case asked for by the review of #831; no existing test covers this route's date.
      */
     @Test
-    void aSellerIsRefusedAnEarlierDayOfTheMonthAndNothingIsWritten() {
+    void aSellerSavesYesterdayOfTheMonthAsARecentDay() {
         org.junit.jupiter.api.Assumptions.assumeTrue(today.getDayOfMonth() > 1, "yesterday is in this month");
         LocalDate yesterday = today.minusDays(1);
+        // The shop's first live day is three days back, so yesterday is not before it.
+        assertThat(cb.sale(hq, "cash", product, "1", today.minusDays(3)).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
         theSwitch(true);
         Map<String, Object> body = new LinkedHashMap<>(Map.of(
                 "branch_id", hq, "business_date", yesterday.toString(), "date_reason", "Forgot to save it yesterday"));
@@ -739,15 +743,15 @@ class RetailSalesStaffSavingsIT extends IntegrationTest {
         ResponseEntity<JsonNode> r =
                 api.call(HttpMethod.POST, SALES_STAFF, body, seller, Map.of("Idempotency-Key", "key-811-earlier-day"));
 
-        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(r.getBody().get("code").asString()).isEqualTo("date_not_today");
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(r.getBody().get("business_date").asString()).isEqualTo(yesterday.toString());
         String count = "SELECT count(*) FROM retail_daily_savings WHERE tenant_id = ?";
         assertThat(TestDatabase.owner()
                         .sql(count)
                         .param(t.tenantId())
                         .query(Long.class)
                         .single())
-                .isZero();
+                .isEqualTo(1L);
     }
 
     @Test

@@ -218,7 +218,8 @@ const retailExpensesReportRoute = retailScreen('/expenses-report', 'Expenses rep
 const retailExpenseListsRoute = retailScreen('/expense-lists', 'Expense lists').lazy(() => import('../areas/staff/retail/expense-lists').then((m) => m.Route));
 const retailWithdrawalsRoute = retailScreen('/withdrawals', 'Cash withdrawals').lazy(() => import('../areas/staff/retail/withdrawals').then((m) => m.Route));
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => import('../areas/staff/retail/advances').then((m) => m.Route));
-const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash summary').lazy(() => import('../areas/staff/retail/cash-summary').then((m) => m.Route));
+// `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
+const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash summary', textParams('day')).lazy(() => import('../areas/staff/retail/cash-summary').then((m) => m.Route));
 const retailSavingsRoute = retailScreen('/savings', 'Savings').lazy(() => import('../areas/staff/retail/savings').then((m) => m.Route));
 const retailSettingsRoute = retailScreen('/settings', 'Retail settings').lazy(() => import('../areas/staff/retail/settings').then((m) => m.Route));
 const retailBranchRolesRoute = retailScreen('/branch-roles', 'Branch roles').lazy(() => import('../areas/staff/retail/branch-roles').then((m) => m.Route));

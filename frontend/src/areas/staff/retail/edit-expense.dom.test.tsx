@@ -111,7 +111,7 @@ describe('Edit an expense (issue #830)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const amount = (await screen.findByLabelText('Amount')) as HTMLInputElement;
     expect(amount.value).toBe('7000');
-    await waitFor(() => expect((screen.getByLabelText('Item') as HTMLSelectElement).value).toBe(row.item_id));
+    await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
     fireEvent.change(amount, { target: { value: '6500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledTimes(1));
@@ -131,7 +131,7 @@ describe('Edit an expense (issue #830)', () => {
     vi.spyOn(retail, 'replaceExpense').mockRejectedValue(Object.assign(new Error('This amount needs an administrator\'s approval, so it cannot be edited in place. Delete the expense and record it again.'), { code: 'edit_needs_approval' }));
     screenOf(admin, <ExpenseRowActions row={row} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await waitFor(() => expect((screen.getByLabelText('Item') as HTMLSelectElement).value).toBe(row.item_id));
+    await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/needs an administrator's approval/);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();

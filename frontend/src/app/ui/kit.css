@@ -818,6 +818,11 @@ button.list-row:focus-visible {
   gap: 0 var(--space-2);
 }
 
+.entry-for {
+  margin: var(--space-2) 0 0;
+  overflow-wrap: anywhere;
+}
+
 .date-field-empty {
   color: var(--color-text-muted);
   font-size: var(--text-sm);

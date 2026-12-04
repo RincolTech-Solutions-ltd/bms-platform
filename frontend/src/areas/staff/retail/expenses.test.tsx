@@ -94,7 +94,7 @@ describe('expense form', () => {
     expect(out).not.toContain('Fuel');
     expect(out).not.toContain('expense-explanation');
     expect(out).not.toContain('Closed category');
-    for (const id of ['expense-date', 'expense-category', 'expense-item', 'expense-party', 'expense-amount']) expect(out).toContain(`for="${id}"`);
+    for (const id of ['expense-date', 'expense-category', 'expense-item-off', 'expense-party', 'expense-amount']) expect(out).toContain(`for="${id}"`);
     expect(out).toContain('Add a new beneficiary');
     expect(out).toContain('Test Vendor 01');
   });
@@ -102,7 +102,10 @@ describe('expense form', () => {
   it('shows only the items of the chosen category', () => {
     draftOf('c1', '');
     const out = page('admin', <ExpenseForm branchId={branch} />, clientWith());
-    expect(out).toContain('>Fuel</option>');
+    // The item box is typed into (issue #1007), so no item is listed until the first letters are typed; the category chosen shows.
+    expect(out).toContain('for="expense-item"');
+    expect(out).toContain('Transport');
+    expect(out).not.toContain('Fuel');
     expect(out).not.toContain('Electricity');
     expect(out).not.toContain('Old route');
   });

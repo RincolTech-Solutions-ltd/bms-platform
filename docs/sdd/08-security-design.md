@@ -623,7 +623,10 @@ Notes:
   and the PWA shows them no date box. A holder must give a reason, which is written with the date and the day it was entered
   in the audit row `retail.entry.backdated`, so a late entry that changes a closed day's cash book is always traceable to a
   person and a reason. Sales are unchanged: online they are dated by the server, offline they keep the time they were made
-  (ADR-067).
+  (ADR-067). Exception (issue #1007, ADR-137): an expense or savings may be dated to any of the last 7 days by anyone who records
+  it, with no reason; the day must not be banked (a day with an active banking record) nor before the shop's first live day, and
+  the audit row `retail.entry.backdated` still names the entry, the date and the day it was entered, with the reason "Recent day,
+  no reason asked" when none was typed. An older day stays the holder's of `retail.entry.backdate`.
 - Storekeeper and Purchasing (issue #399, ADR-055, migration `V73`). The storekeeper (`retail_storekeeper`) holds
   `retail.stock.read`, `retail.stock.transfer`, `retail.stocktake.commit` and `retail.usage.report`: it sends stock from the
   stores and shops it works in, receives what arrives there (with the `transfer_receipt` capability), counts stock and

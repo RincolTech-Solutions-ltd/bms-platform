@@ -80,6 +80,10 @@ export interface ItemComboboxProps<T> {
   local?: boolean;
   /** The screen has just opened (a place to refresh a list that is getting old). */
   onOpen?: () => void;
+  /** The words on the phone's button: what is chosen, or what to choose (ChoicePicker). "Name or code" for an item. */
+  openText?: string;
+  /** True when `openText` is a choice already made, so it reads as a value and not as a prompt. */
+  chosen?: boolean;
 }
 
 /** The height of a row of the windowed list, in px (CSS `.ip-local .cb-option`); every row is the same. */
@@ -172,12 +176,12 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   return (
     <div className="sb cb">
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className="ip-open" aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => openScreen()}
+      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label`} onClick={() => openScreen()}
         // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
         // that key in the box, so the next item is typed or scanned straight away.
         onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
         <span aria-hidden="true">{icons.search}</span>
-        Name or code
+        {props.openText ?? 'Name or code'}
       </button>
       {open && host && createPortal(
         <div ref={panel} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}

@@ -92,7 +92,10 @@ export function DaysList({ rows, links, open = false }: { rows: CashDailyRow[]; 
 export function CashSummary() {
   const { me } = useStaff();
   const scope = useReadScope();
-  const window = useWindow(7);
+  // `?day=` opens the summary on one day (Savings and Expenses link here for the day an entry is for, issue #1007); read from the
+  // address so the screen also draws with no router (the saved reports offline).
+  const [day] = useState(() => new URLSearchParams(globalThis.location?.search ?? '').get('day') ?? undefined);
+  const window = useWindow(7, day);
   const report = useQuery({
     queryKey: ['retail', 'cash-daily', scope, window.from, window.to],
     queryFn: () => retail.cashDaily({ branchIds: scope, ...window.query }),

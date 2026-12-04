@@ -307,7 +307,9 @@ class SavingsService {
         // for savings kept offline, which the phone dated, nor for a form shown on its own day.
         EntryDates.Backdate backdate = r.offline() != null || shown != null
                 ? null
-                : support.entryDates().check(date, "business_date", r.dateReason(), branch);
+                : support.recentEntryDate(
+                                date, "business_date", r.dateReason(), branch, null, () -> repo.firstLiveDay(branch))
+                        .backdate();
         boolean profit = mayProfit(branch);
         boolean salesperson = !profit && setting.on();
         if (r.suggestionToken() == null || r.suggestionToken().isBlank()) {

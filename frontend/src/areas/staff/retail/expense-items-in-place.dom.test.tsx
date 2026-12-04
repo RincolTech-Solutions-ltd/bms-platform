@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RetailError, type ExpenseCategory } from '../../../api/retail';
 import { createMockRetail, mockMe, setMockProfitAccess } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
+import { pickChoice } from '../../../test-utils/item-picker';
 
 // Issue #802, ADR-118: whoever records expenses adds a missing item in place under the Item picker, and the form comes back
 // with it picked. A name the category has already picks that item. Fabricated data.
@@ -43,7 +44,7 @@ const categories = (): ExpenseCategory[] => [
 ];
 
 function form(me = seller) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['retail', 'expense-categories', true], categories());
   client.setQueryData(['retail', 'cash-parties'], []);
   render(
@@ -65,12 +66,12 @@ describe('adding an expense item in place', () => {
     createExpenseItem.mockResolvedValueOnce({ id: 'i9', name: 'Soap', requires_explanation: false, active: true, version: 1 });
     createExpense.mockResolvedValueOnce({ id: 'e1', amount_minor: 5000, category_name: 'Cleaning', item_name: 'Soap' });
     form();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     expect(screen.getByText('This category has no items yet.')).toBeTruthy();
     expect(screen.queryByText(/Ask the owner to add its items first/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
     addItem('Soap');
-    await waitFor(() => expect((screen.getByLabelText('Item') as HTMLSelectElement).value).toBe('i9'));
+    await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Soap'));
     expect(createExpenseItem).toHaveBeenCalledWith('c2', { name: 'Soap', reuse_existing: true });
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save expense' }));
@@ -81,11 +82,10 @@ describe('adding an expense item in place', () => {
   it('picks the existing item when the name is already in the category', async () => {
     createExpenseItem.mockResolvedValueOnce({ id: 'i1', name: 'Fuel', requires_explanation: false, active: true, version: 1 });
     form();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
     addItem('fuel');
-    await waitFor(() => expect((screen.getByLabelText('Item') as HTMLSelectElement).value).toBe('i1'));
-    expect(screen.getAllByRole('option', { name: 'Fuel' })).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Fuel'));
   });
 
   // Review of #803. JUSTIFICATION-A3: tests the review asked for, not new mechanism.
@@ -93,79 +93,78 @@ describe('adding an expense item in place', () => {
     createExpenseItem.mockRejectedValueOnce(new RetailError(
       'This category has an item with that name that the owner switched off. Ask the owner to switch it on again.', 409, 'item_switched_off'));
     form();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
     addItem('Old route');
     expect((await screen.findByRole('alert')).textContent).toMatch(/switched off\. Ask the owner to switch it on again/);
     expect(screen.queryByLabelText('Item')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect((screen.getByLabelText('Item') as HTMLSelectElement).value).toBe('');
+    expect(screen.queryByTestId('expense-item-chosen')).toBeNull();
   });
 
   it('adds the item to the category it was sent for when the category changes before the answer', async () => {
     let answer: (v: unknown) => void = () => undefined;
     createExpenseItem.mockReturnValueOnce(new Promise((r) => { answer = r; }));
     form();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
     addItem('Soap');
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     answer({ id: 'i9', name: 'Soap', requires_explanation: false, active: true, version: 1 });
     await waitFor(() => expect(createExpenseItem).toHaveBeenCalledWith('c2', { name: 'Soap', reuse_existing: true }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add to the list' })).toBeNull());
-    expect(screen.queryByRole('option', { name: 'Soap' })).toBeNull();
-    expect((screen.getByLabelText('Item') as HTMLSelectElement).value).toBe('');
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
-    expect(screen.getByRole('option', { name: 'Soap' })).toBeTruthy();
+    expect(screen.queryByTestId('expense-item-chosen')).toBeNull();
+    await pickChoice('Category', 'Cleaning');
+    await pickChoice('Item', 'Soap');
+    expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Soap');
   });
 
-  it('keeps the way to the owner for a user who may not add items here', () => {
+  it('keeps the way to the owner for a user who may not add items here', async () => {
     const without = { ...seller, permissions: (seller.permissions ?? []).filter((p) => p !== 'retail.expense.record') };
     form(without);
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     expect(screen.getByText('This category has no items yet. Ask the owner to add its items first.')).toBeTruthy();
   });
 
   // Issue #810 (the PASS review of #803). JUSTIFICATION-A3: tests the review asked for, not new mechanism.
-  it('closes the sheet when the category changes, so choosing a category later never opens it unasked', () => {
+  it('closes the sheet when the category changes, so choosing a category later never opens it unasked', async () => {
     form();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
     expect(screen.getByLabelText(/Name of the new item/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     expect(screen.queryByLabelText(/Name of the new item/)).toBeNull();
     expect(screen.getByText('This category has no items yet.')).toBeTruthy();
   });
 
-  it('keeps the way to the owner for a user who records expenses at another shop but not this one', () => {
+  it('keeps the way to the owner for a user who records expenses at another shop but not this one', async () => {
     const other = (seller.branches ?? []).find((b) => b.id !== branch)?.id ?? 'another-shop';
     const elsewhere = {
       ...seller,
       permission_scopes: { ...(seller.permission_scopes ?? {}), 'retail.expense.record': { all_branches: false, branch_ids: [other] } },
     };
     form(elsewhere);
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     expect(screen.getByText('This category has no items yet. Ask the owner to add its items first.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     expect(screen.queryByRole('button', { name: 'Add a new item' })).toBeNull();
   });
 
-  it('shows no Add a new item to a user who may not close the till, as the server would refuse it', () => {
+  it('shows no Add a new item to a user who may not close the till, as the server would refuse it', async () => {
     const withoutTill = { ...seller, permissions: (seller.permissions ?? []).filter((p) => p !== 'retail.till.close') };
     form(withoutTill);
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     expect(screen.queryByRole('button', { name: 'Add a new item' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     expect(screen.queryByRole('button', { name: 'Add a new item' })).toBeNull();
   });
 
-  it('shows no Add a new item to a user without the expense permission', () => {
+  it('shows no Add a new item to a user without the expense permission', async () => {
     const without = { ...seller, permissions: (seller.permissions ?? []).filter((p) => p !== 'retail.expense.record') };
     form(without);
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    await pickChoice('Category', 'Transport');
     expect(screen.queryByRole('button', { name: 'Add a new item' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c2' } });
+    await pickChoice('Category', 'Cleaning');
     expect(screen.queryByRole('button', { name: 'Add a new item' })).toBeNull();
   });
 });
