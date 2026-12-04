@@ -58,7 +58,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const editing = base !== undefined;
   // A new application's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); it goes once the draft loan exists.
   const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: blankApplication(memberId), chosen: null }));
-  const typed = useMemo(() => ({ draft, chosen }), [draft, chosen]);
+  // The member the form opened with is not typed work: only a member picked other than that one counts (review of #1016).
+  const typed = useMemo(() => ({ draft, chosen: draft.memberId === blank.draft.memberId ? null : chosen }), [draft, chosen, blank]);
   const kept = useKeptForm('loan', me.user_id, typed, blank, mendApplication, !editing);
   // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
   const foundSaved = guard.state.phase === 'found';

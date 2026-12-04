@@ -596,6 +596,16 @@ describe('keeping the new loan application form', () => {
     expect(kept()).toBeNull();
   });
 
+  it('does not count the member the form opened with as typed work, even once a member is chosen (review of #1016)', async () => {
+    writeKept(localStorage, KEY, { draft: blankApplication(borrower.id), chosen: { id: borrower.id, name: 'Test Borrower 01', no: 'M000201' } });
+    mount(<ApplicationForm memberId={borrower.id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Test Borrower 01');
+    expect(hasUnsavedWork()).toBe(false);
+    cleanup();
+    expect(kept()).toBeNull();
+  });
+
   it('keeps the draft when the form closes, and Start again removes it', () => {
     mount(<ApplicationForm memberId={borrower.id} />);
     type(/^Amount asked for/, '700,000');
