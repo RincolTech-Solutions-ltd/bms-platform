@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftStore } from '../retail/idempotency';
 import { mendApplication, blankApplication } from './application-state';
-import { KEPT_FOR_MS, dropKept, dropKeptFor, keptKey, keptWhen, readKept, sweepKept, writeKept } from './kept-form';
+import { KEPT_FOR_MS, dropKept, dropKeptFor, keptKey, keptWhen, readKept, sweepKept, writeKept, type ListableStore } from './kept-form';
 import { blankMember, mendMember } from './member-state';
 
 // What an unfinished form keeps on the phone (issue #1013, ADR-137): where it is, how long, who it belongs to, and what a draft
@@ -89,7 +89,11 @@ describe('sign-out', () => {
 describe('the sweep of old drafts', () => {
   const listable = () => {
     const store = memoryStore();
-    return Object.assign(store, { get length() { return store.all.size; }, key: (i: number) => [...store.all.keys()][i] ?? null });
+    // defineProperty, not Object.assign: assign would read the getter once and copy a length of 0.
+    return Object.defineProperties(store, {
+      length: { get: () => store.all.size },
+      key: { value: (i: number) => [...store.all.keys()][i] ?? null },
+    }) as ListableStore & { all: Map<string, string> };
   };
 
   it('removes every kept form older than 24 hours, of anyone, and keeps the rest and what is not a kept form', () => {
