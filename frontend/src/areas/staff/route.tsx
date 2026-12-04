@@ -5,6 +5,7 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
+import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
 import { OthersWaitingNote, SyncStatus } from '../../offline/sync-status';
 import { InstallPrompt } from '../../install/InstallPrompt';
@@ -126,6 +127,8 @@ function StaffLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Feedback sends the page the person came from (issue #447).
   useEffect(() => rememberPage(pathname), [pathname]);
+  // An unfinished form older than 24 hours goes though nobody opens it again (issue #1013, ADR-137).
+  useKeptSweep();
   const managesSettings = (me.data?.permissions ?? []).includes('core.settings.manage');
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: managesSettings && !mock });
 
@@ -178,6 +181,9 @@ function StaffLayout() {
       // The figures kept for reading offline go too, also for a person who no longer sells (issue #763).
       if (offline) await offline.forget();
       else if (!mock) await forgetReads(profile.user_id, queryClient);
+      // An unfinished member or loan application on this phone goes with the session (issue #1013, ADR-137). Only now, when nothing
+      // that can fail is left: a sign-out that stops earlier leaves the person signed in with their draft and its form still writing.
+      dropKeptFor(profile.user_id);
       offline?.engine.stop();
       setAskEverywhere(false);
       setOfflineMe(null);

@@ -15,8 +15,11 @@ import type { ApplicationsApi, LoanAppraisal, LoanProduct } from '../../../api/l
 import { createCollateralMock, createMembersMock } from '../../../api/members-mock';
 import type { MemberRecord } from '../../../api/members';
 import { router as appRouter } from '../../../app/router';
+import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { StaffContext } from '../context';
 import { ApplicationForm, EditApplicationBody } from './application-form';
+import { blankApplication } from './application-state';
+import { KEPT_FOR_MS, dropKeptFor, keptKey, writeKept } from './kept-form';
 import { AppraiseBody, AppraiseForm } from './appraise';
 import { DecideBody, DecisionForm } from './decide';
 import { LoanView } from './loan';
@@ -26,7 +29,10 @@ import { Loans } from './loans';
 // FR-APR-03): what each needs, the words under a field, what each role is offered, and exactly what is sent. Every name, number and
 // amount is fabricated.
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear(); // an unfinished form is kept on the phone (issue #1013): a test never starts from the last one's
+});
 
 const BRANCH = '00000000-0000-4000-8000-0000000000c1';
 const OTHER = '00000000-0000-4000-8000-0000000000c2';
@@ -543,5 +549,125 @@ describe('tap targets', () => {
     expect(block(buttons, '.btn-sm')).toMatch(/padding/);
     expect(block(buttons, '.btn-sm')).not.toMatch(/height/);
     expect(block(lending, '.mf-check')).toMatch(/min-height:\s*var\(--tap\)/);
+  });
+});
+
+// JUSTIFICATION-A3: the loan form's tests issue #1013 asks for (saved, offered, removed on save, sign-out and after 24 hours); none exists yet.
+// An unfinished new application kept on the phone (issue #1013, ADR-137), the same rules as the new member form (kept-form.dom.test.tsx).
+describe('keeping the new loan application form', () => {
+  const KEY = keptKey(window.location.host, ME_ID, 'loan');
+  const kept = () => localStorage.getItem(KEY);
+  const offer = () => screen.queryByTestId('kept-form-offer');
+
+  it('writes what is typed after a pause, offers it after a reload with the member shown, and Continue puts it back', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    await screen.findByRole('option', { name: /Test monthly loan/ });
+    type(/^Loan product/, 'p1');
+    type(/^Amount asked for/, '1,200,000');
+    type(/^What the loan is for/, 'business');
+    await waitFor(() => expect(kept()).toContain('1,200,000'), { timeout: 2000 });
+    cleanup();
+    mount(<ApplicationForm memberId={borrower.id} />);
+    expect(offer()?.textContent).toMatch(/You have an unfinished new loan application from \d\d:\d\d\. Continue or start again\?/);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('option', { name: /Test monthly loan/ });
+    expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('1,200,000');
+    expect((screen.getByLabelText(/^Loan product/) as HTMLSelectElement).value).toBe('p1');
+    expect((screen.getByLabelText(/^What the loan is for/) as HTMLSelectElement).value).toBe('business');
+    expect(screen.getByText('Test Borrower 01')).toBeTruthy();
+  });
+
+  it('keeps the member the form opened with beside what was typed, so the offer names them when the form is opened with no member given', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    type(/^Amount asked for/, '900,000');
+    cleanup();
+    expect(JSON.parse(kept() ?? '{}').draft.chosen).toEqual({ id: borrower.id, name: 'Test Borrower 01', no: 'M000201' });
+    mount(<ApplicationForm />);
+    expect(offer()?.textContent).toContain('It is for member M000201, Test Borrower 01.');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Test Borrower 01')).toBeTruthy();
+    expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('900,000');
+  });
+
+  it('names the member a draft was started for when the form is opened from another member, and Start again keeps the one opened from (review of #1016)', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    type(/^Amount asked for/, '650,000');
+    cleanup();
+    mount(<ApplicationForm memberId={guarantor.id} />);
+    expect(offer()?.textContent).toContain('It is for member M000201, Test Borrower 01.');
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(kept()).toBeNull();
+    await screen.findByText('Test Guarantor 01');
+    expect(screen.queryByText('Test Borrower 01')).toBeNull();
+    expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps nothing, and holds no update back, for a form opened from a member page and not typed in', async () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    await screen.findByText('Test Borrower 01');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(kept()).toBeNull();
+    expect(hasUnsavedWork()).toBe(false);
+    cleanup();
+    expect(kept()).toBeNull();
+  });
+
+  it('does not count the member the form opened with as typed work, even once a member is chosen (review of #1016)', async () => {
+    writeKept(localStorage, KEY, { draft: blankApplication(borrower.id), chosen: { id: borrower.id, name: 'Test Borrower 01', no: 'M000201' } });
+    mount(<ApplicationForm memberId={borrower.id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText('Test Borrower 01');
+    expect(hasUnsavedWork()).toBe(false);
+    cleanup();
+    expect(kept()).toBeNull();
+  });
+
+  it('keeps the draft when the form closes, and Start again removes it', () => {
+    mount(<ApplicationForm memberId={borrower.id} />);
+    type(/^Amount asked for/, '700,000');
+    expect(kept()).toBeNull();
+    cleanup();
+    expect(kept()).toContain('700,000');
+    mount(<ApplicationForm memberId={borrower.id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(kept()).toBeNull();
+    expect((screen.getByLabelText(/^Amount asked for/) as HTMLInputElement).value).toBe('');
+  });
+
+  it('removes the draft once the loan draft exists on the server, and holds the app update back until then', async () => {
+    const api = mount(<ApplicationForm memberId={borrower.id} />);
+    expect(hasUnsavedWork()).toBe(false);
+    await screen.findByRole('option', { name: /Test monthly loan/ });
+    type(/^Loan product/, 'p1');
+    type(/^Amount asked for/, '1,000,000');
+    type(/^What the loan is for/, 'business');
+    expect(hasUnsavedWork()).toBe(true);
+    await waitFor(() => expect(kept()).toContain('1,000,000'), { timeout: 2000 });
+    api.failNext('submit', new FormError('The member\'s details have not been checked yet.', 422, 'kyc_not_verified'));
+    send();
+    await screen.findByText(/saved as draft LN000001, but it was not sent for appraisal/);
+    expect(kept()).toBeNull();
+    expect(hasUnsavedWork()).toBe(false);
+    cleanup();
+    expect(kept()).toBeNull();
+  });
+
+  it('removes the draft on sign-out, forgets one after 24 hours and never shows it to another person', () => {
+    writeKept(localStorage, KEY, { draft: blankApplication(), chosen: null }, Date.now() - KEPT_FOR_MS - 1000);
+    mount(<ApplicationForm />);
+    expect(offer()).toBeNull();
+    expect(kept()).toBeNull();
+    cleanup();
+    writeKept(localStorage, KEY, { draft: { ...blankApplication(), amount: '800,000' }, chosen: null });
+    mount(<ApplicationForm />, { me: { ...OFFICER, user_id: COLLEAGUE } });
+    expect(offer()).toBeNull();
+    cleanup();
+    dropKeptFor(ME_ID);
+    expect(kept()).toBeNull();
+    mount(<ApplicationForm />);
+    expect(offer()).toBeNull();
   });
 });

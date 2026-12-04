@@ -348,3 +348,32 @@ export function decisionBody(d: DecisionDraft, l: Loan): DecisionBody {
     note: blank(d.note),
   };
 }
+
+// JUSTIFICATION-A3: a new pure function appended at the end; nothing here reads a draft back from storage yet (issue #1013).
+/** The member the form shows as chosen: kept with the draft, since the draft holds only the member's id. */
+export interface ChosenMember { id: string; name: string; no: string }
+
+/**
+ * A draft and its chosen member read back from the phone (issue #1013, ADR-137): strings as strings, lists as lists of whole
+ * entries, anything else dropped. Null when what was kept is not a draft at all.
+ */
+export function mendApplication(raw: unknown): { draft: ApplicationDraft; chosen: ChosenMember | null } | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const kept = raw as { draft?: unknown; chosen?: unknown };
+  if (typeof kept.draft !== 'object' || kept.draft === null) return null;
+  const d = kept.draft as Record<string, unknown>;
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []);
+  const c = kept.chosen as Record<string, unknown> | null | undefined;
+  return {
+    draft: {
+      memberId: text(d.memberId), productId: text(d.productId), amount: text(d.amount), term: text(d.term), purpose: text(d.purpose),
+      purposeText: text(d.purposeText), date: text(d.date),
+      guarantors: list(d.guarantors).filter((g) => text(g.memberId) !== '')
+        .map((g) => ({ memberId: text(g.memberId), name: text(g.name), no: text(g.no), amount: text(g.amount), relationship: text(g.relationship) })),
+      pledges: list(d.pledges).filter((p) => text(p.collateralId) !== '')
+        .map((p) => ({ collateralId: text(p.collateralId), label: text(p.label), value: typeof p.value === 'number' ? p.value : 0, amount: text(p.amount) })),
+    },
+    chosen: c && text(c.id) !== '' ? { id: text(c.id), name: text(c.name), no: text(c.no) } : null,
+  };
+}

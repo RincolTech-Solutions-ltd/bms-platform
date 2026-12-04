@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { asFormError, unknownOutcome, type FormError } from '../../../api/lending-forms';
 import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import type { Loan, LoanListItem } from '../../../api/lending';
@@ -11,9 +11,10 @@ import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import {
-  applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, partiesChanged, pledgeable, pledgesBody,
-  PURPOSES, rateWords, termsOf, termWords, updateBody, type ApplicationDraft, type GuarantorDraft,
+  applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, partiesChanged, pledgeable, pledgesBody,
+  PURPOSES, rateWords, termsOf, termWords, updateBody, type ApplicationDraft, type ChosenMember, type GuarantorDraft,
 } from './application-state';
+import { KeptFormOffer, useKeptForm } from './kept-form';
 import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
 import { LendingGate } from './loans';
@@ -55,6 +56,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const guard = useSaveGuard<LoanListItem>();
   const today = businessToday();
   const editing = base !== undefined;
+  // A new application's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); it goes once the draft loan exists.
+  const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: blankApplication(memberId), chosen: null }));
 
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
   // A draft keeps the product version it was made on, and the server checks a change against that version (LoanService.update,
@@ -69,6 +72,17 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const form = useFormErrors(applicationProblems(draft, product, today, currency), 'af');
   const given = useQuery({ queryKey: ['members', 'one', memberId], queryFn: () => members.get(memberId ?? ''), enabled: !!memberId && !editing });
   const shown = chosen ?? (given.data && draft.memberId === given.data.id ? { id: given.data.id ?? '', name: given.data.full_name ?? '', no: given.data.member_no ?? '' } : null);
+  // The member the draft was started for is always kept with it, so Continue never switches the borrower unseen; a form left
+  // untouched keeps nothing, so the member it opened with is not typed work (review of #1016).
+  const untouched = JSON.stringify(draft) === JSON.stringify(blank.draft);
+  const typed = useMemo(() => ({ draft, chosen: untouched ? null : shown }), [draft, untouched, shown]);
+  const kept = useKeptForm('loan', me.user_id, typed, blank, mendApplication, !editing);
+  // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
+  const foundSaved = guard.state.phase === 'found';
+  const { saved: keptSaved } = kept;
+  useEffect(() => {
+    if (foundSaved) keptSaved();
+  }, [foundSaved, keptSaved]);
   const items = useQuery({
     queryKey: ['collateral', 'member', draft.memberId],
     queryFn: () => collateralApi.list({ memberId: draft.memberId }),
@@ -114,8 +128,10 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
       setBase(l);
     };
     try {
-      if (!current) keep(await api.create(createBody(draft, currency)));
-      else {
+      if (!current) {
+        keep(await api.create(createBody(draft, currency)));
+        kept.saved();
+      } else {
         const body = updateBody(current, draft);
         if (Object.keys(body).length > 0) keep(await api.update(current.id ?? '', current.version ?? 0, body));
       }
@@ -163,6 +179,14 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   };
   const setPledgeAmount = (i: number, amount: string) => setDraft((d) => ({ ...d, pledges: d.pledges.map((x, j) => (j === i ? { ...x, amount } : x)) }));
   const setGuarantor = (i: number, patch: Partial<GuarantorDraft>) => setDraft((d) => ({ ...d, guarantors: d.guarantors.map((g, j) => (j === i ? { ...g, ...patch } : g)) }));
+
+  if (kept.offer) {
+    return (
+      <KeptFormOffer what="new loan application" at={kept.offer.at}
+        note={kept.offer.draft.chosen ? `It is for member ${kept.offer.draft.chosen.no}, ${kept.offer.draft.chosen.name}. Start again keeps ${shown ? `${shown.no}, ${shown.name}` : 'the member you opened this from'}.` : undefined}
+        onContinue={() => { const back = kept.continueIt(); if (back) { setDraft(back.draft); setChosen(back.chosen); } }} onStartAgain={kept.startAgain} />
+    );
+  }
 
   return (
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change the application' : 'New loan application'} data-tour="application-form">

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
 import { router as appRouter } from '../../app/router';
+import { keptKey } from './lending/kept-form';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshSession, setAccessToken } from '../../auth/session';
 
 /** A button that may be pressed: not disabled, and not a primary button whose form is still not ready (issue #526). */
@@ -97,6 +98,17 @@ describe('signing out with no network', () => {
     expect(await refreshSession()).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
     expect(getAccessToken()).toBeNull();
+  });
+
+  it('drops the unfinished forms of the person who signed out, and no one else\'s (issue #1013)', async () => {
+    const mine = keptKey(window.location.host, seller.user_id as string, 'member');
+    const theirs = keptKey(window.location.host, 'other-user', 'member');
+    const draft = JSON.stringify({ at: Date.now(), draft: { fullName: 'Test Borrower 99' } });
+    window.localStorage.setItem(mine, draft);
+    window.localStorage.setItem(theirs, draft);
+    await signOutOffline();
+    expect(window.localStorage.getItem(mine)).toBeNull();
+    expect(window.localStorage.getItem(theirs)).toBe(draft);
   });
 
   it('a new sign-in on this device clears the pending logout', async () => {

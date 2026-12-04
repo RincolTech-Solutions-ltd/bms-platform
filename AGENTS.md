@@ -345,6 +345,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   suspended or cancelled is 409 `referrer_inactive` unless confirmed; a returning applicant's code
   goes on the open, still submitted application without a referrer. Tests: `ReferralsIT`, `ReferralServiceTest`,
   `RlsIsolationIT`, `MigrationOrderIT`, `PermissionMatrixIT`, `referrals.dom.test.tsx`, `referral-code.dom.test.tsx`.
+- **Built (an unfinished new member or loan application is kept on the phone, issue #1013, ADR-137):** PWA only, no migration, no API change.
+  `frontend/src/areas/staff/lending/kept-form.tsx` keeps the draft of the new member form and the new loan application form in
+  `localStorage` per business address, person and form (`bms-kept-form:<host>|<user id>:<form>`), about half a second after the last key,
+  when the page is hidden or closed and when the form closes; when the form opens again within 24 hours it offers it ("You have an unfinished
+  new member from 14:32. Continue or start again?") in place of the form. Photos are not kept (the offer says so), nor is any password or
+  code, nor the shared phone tick. The draft is removed on save, on Start again, on sign-out (`dropKeptFor` in `staff/route.tsx`) and after
+  24 hours, and the open form registers unsaved work (`useUnsavedWork`), so the app's own update no longer reloads under it; it reuses the
+  money forms' `DraftStore` and not the offline outbox. Tests: `kept-form.test.ts`, `kept-form.dom.test.tsx`, `application.dom.test.tsx`,
+  `layout/kept-form-offer.layout.test.ts`.
 - **Built (retail sales offline, issue #458, FR-RET-67, NFR-OFF-07, NFR-OFF-08, ADR-067):** migration `V86` (main has `V80` to `V84`
   merged; agreed order: `V85` shop logos #465, `V86` this, `V87` barcodes #470, `V88` referrals #467, `V89` existing loans
   #475, `V90` modules #474, `V91` the data download #478, payments #315 and #318 after `V91`): `client_sale_id` (unique per tenant),

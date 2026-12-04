@@ -18,9 +18,10 @@ import { MembersGate } from './member-ui';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { mayCreateMember, mayEditMember, memberBranches } from './member-permissions';
 import {
-  blankMember, createBody, draftOf, duplicateHold, GENDERS, ID_TYPES, isEmpty, MARITAL, memberProblems, normaliseNin, normaliseUganda, reasonWords,
+  blankMember, createBody, draftOf, duplicateHold, GENDERS, ID_TYPES, isEmpty, MARITAL, memberProblems, mendMember, normaliseNin, normaliseUganda, reasonWords,
   updateBody, type MemberDraft,
 } from './member-state';
+import { KeptFormOffer, useKeptForm } from './kept-form';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
@@ -109,12 +110,21 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const allowed = memberBranches(me);
   const startBranch = allowed.find((b) => b.id === branch)?.id ?? (allowed.length === 1 ? allowed[0]?.id : undefined) ?? '';
   const [draft, setDraft] = useState<MemberDraft>(() => (member ? draftOf(member) : blankMember(startBranch)));
+  // A new member's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); photos are not kept.
+  const [blank] = useState(() => blankMember(startBranch));
+  const kept = useKeptForm('member', me.user_id, draft, blank, mendMember, !editing);
   const [status, setStatus] = useState(member?.status ?? 'active');
   const [idempotencyKey] = useState(newIdempotencyKey);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const guard = useSaveGuard<DuplicateCandidate>();
+  // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
+  const foundSaved = guard.state.phase === 'found';
+  const { saved: keptSaved } = kept;
+  useEffect(() => {
+    if (foundSaved) keptSaved();
+  }, [foundSaved, keptSaved]);
   const [serverPhone, setServerPhone] = useState(false);
   // The new member whose ID photos still need sending: its retry screen shows only when a photo failed, and then `finish` (the
   // toast) has not run, so success is said once.
@@ -182,6 +192,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
         return;
       }
       const created = await api.create(createBody(draft, currency), idempotencyKey);
+      kept.saved();
       setPhotosFor(created);
       if (idFront.waiting + idBack.waiting === 0 || (await sendPhotos(created.id ?? ''))) finish(created);
     } catch (raw) {
@@ -201,6 +212,13 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const branchName = branchLabel((me.branches ?? []).find((b) => b.id === draft.branchId));
   const blocked = hold === 'nin' ? 'This national ID is already registered.' : hold === 'phone' ? 'Tick the box above to say this is a different person.' : guard.blocked ? 'Wait for the check above before saving again.' : photosBusy ? 'Wait for the photo to be ready.' : undefined;
   const photoSender = (kind: 'id_front' | 'id_back'): Sender<unknown> | undefined => (photosFor ? (p, o) => api.uploadDocument(photosFor.id ?? '', kind, p.blob, p.fileName, o) : undefined);
+
+  if (kept.offer) {
+    return (
+      <KeptFormOffer what="new member" at={kept.offer.at} note="The ID photos are not kept on the phone. Add them again after you continue."
+        onContinue={() => { const back = kept.continueIt(); if (back) setDraft(back); }} onStartAgain={kept.startAgain} />
+    );
+  }
 
   if (photosFor) {
     return (
