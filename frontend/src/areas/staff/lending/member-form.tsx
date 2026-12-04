@@ -119,6 +119,12 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const guard = useSaveGuard<DuplicateCandidate>();
+  // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
+  const foundSaved = guard.state.phase === 'found';
+  const { saved: keptSaved } = kept;
+  useEffect(() => {
+    if (foundSaved) keptSaved();
+  }, [foundSaved, keptSaved]);
   const [serverPhone, setServerPhone] = useState(false);
   // The new member whose ID photos still need sending: its retry screen shows only when a photo failed, and then `finish` (the
   // toast) has not run, so success is said once.

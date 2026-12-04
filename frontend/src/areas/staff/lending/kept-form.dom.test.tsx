@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { LendingApiContext } from '../../../api/lending-context';
+import { FormError } from '../../../api/lending-forms';
 import { createCollateralMock, createMembersMock } from '../../../api/members-mock';
 import { router as appRouter } from '../../../app/router';
 import { hasUnsavedWork } from '../../../app/unsaved-work';
@@ -31,8 +32,7 @@ const staff = (id: string): Me => ({
 const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/lending/members/new'] }) });
 const KEY = keptKey(window.location.host, 'u1', 'member');
 
-function mount(who: Me = staff('u1'), onSaved?: () => void) {
-  const mock = createMembersMock();
+function mount(who: Me = staff('u1'), onSaved?: () => void, mock = createMembersMock()) {
   render(
     <RouterContextProvider router={router}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -129,6 +129,20 @@ describe('keeping the new member form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save member' }));
     await waitFor(() => expect(saved).toHaveBeenCalled());
     expect(mock.calls.create).toHaveLength(1);
+    expect(kept()).toBeNull();
+    cleanup();
+    expect(kept()).toBeNull();
+  });
+
+  it('removes the draft when a lost answer is found to have saved the member, and the closing form does not write it back', async () => {
+    const mock = createMembersMock();
+    mock.failNextCreate(new FormError('The upload did not reach the server.', 0, 'network'), true);
+    mount(staff('u1'), undefined, mock);
+    fill();
+    await keptText();
+    fireEvent.click(screen.getByRole('button', { name: 'Save member' }));
+    expect(await screen.findByText(/already saved/i, undefined, { timeout: 2000 })).toBeTruthy();
+    expect(mock.members).toHaveLength(1);
     expect(kept()).toBeNull();
     cleanup();
     expect(kept()).toBeNull();

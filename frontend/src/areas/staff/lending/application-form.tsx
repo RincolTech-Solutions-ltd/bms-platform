@@ -60,6 +60,12 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: blankApplication(memberId), chosen: null }));
   const typed = useMemo(() => ({ draft, chosen }), [draft, chosen]);
   const kept = useKeptForm('loan', me.user_id, typed, blank, mendApplication, !editing);
+  // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
+  const foundSaved = guard.state.phase === 'found';
+  const { saved: keptSaved } = kept;
+  useEffect(() => {
+    if (foundSaved) keptSaved();
+  }, [foundSaved, keptSaved]);
 
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
   // A draft keeps the product version it was made on, and the server checks a change against that version (LoanService.update,

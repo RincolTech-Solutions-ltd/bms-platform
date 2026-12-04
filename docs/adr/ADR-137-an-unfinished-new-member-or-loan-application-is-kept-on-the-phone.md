@@ -44,8 +44,8 @@ screen or chose a photo), and a reload at a move between screens, or a page the 
    carries on keeping it; Start again removes it. Nothing is written while the offer is waiting, so a blank form never overwrites
    it. A form that changes an existing member or loan keeps nothing and never offers.
 6. **When it goes.** When the record is saved (the member is created; the loan application's draft loan exists on the server, from
-   which the existing draft offer of issue #704 takes over), when the person chooses Start again, on sign-out (every kept form of
-   that person on that address), and 24 hours after it was first written. Typing and Continue never move that time, so it is a hard limit. The staff layout sweeps every kept form of anyone on the phone when it opens and every hour, so an old draft goes though its form is never opened again. A form still open as the person signs out does not write itself back as it closes. A draft that cannot be read, or
+   which the existing draft offer of issue #704 takes over; also when a lost answer is looked up and the record is found to exist), when the person chooses Start again, on sign-out (every kept form of
+   that person on that address), and 24 hours after it was first written. Typing and Continue never move that time, so it is a hard limit. The staff layout sweeps every kept form of anyone on the phone when it opens and every hour, so an old draft goes though its form is never opened again. A form still open as the person signs out does not write itself back as it closes. The drop runs only after every step of sign-out that can fail has finished, so a sign-out that stops leaves the draft and its form as they were. A draft that cannot be read, or
    is not shaped as a draft, is removed. Pressing Cancel does not remove it: closing is how a person leaves to look something up.
 7. **The app's update waits.** A form with typed entries registers unsaved work, so the app does not reload by itself while it is
    open, until it is saved or closed. A reload at a move between screens (issue #576 lets a draft through there) or a forced update
