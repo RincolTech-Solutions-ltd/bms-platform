@@ -456,7 +456,8 @@ class RetailSaleEditIT extends IntegrationTest {
         assertThat(stock()).isEqualTo("9.000");
     }
 
-    // JUSTIFICATION-A3: the tests the review of #1012 asked for (banked day, no backdate, seller, provenance, limit, refusals).
+    // JUSTIFICATION-A3: the tests the review of #1012 asked for (banked day, no backdate, seller, provenance, limit,
+    // refusals).
 
     /** Everything an administrator holds except the owner's permission to date an entry earlier than today (ADR-120). */
     static final String NOT_OWNER = java.util.Arrays.stream(ADMIN.split(","))
@@ -491,7 +492,8 @@ class RetailSaleEditIT extends IntegrationTest {
         body.put("payment_method", "credit");
         body.put("customer_id", buyer);
         body.put("lines", List.of(Map.of("product_id", product, "qty", qty, "unit_price_minor", price)));
-        ResponseEntity<JsonNode> r = api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> r =
+                api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
         return RetailTestSupport.id(r);
     }
@@ -527,14 +529,18 @@ class RetailSaleEditIT extends IntegrationTest {
         bank.put("branch_id", t.headOffice());
         bank.put("business_date", yesterday.toString());
         bank.put("amount_minor", 2_000);
-        ResponseEntity<JsonNode> banked = api.postKeyed("/bankings", bank, TILL, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> banked =
+                api.postKeyed("/bankings", bank, TILL, "*", UUID.randomUUID().toString());
         assertThat(banked.getStatusCode()).as("%s", banked.getBody()).isEqualTo(HttpStatus.CREATED);
         JsonNode expectedBefore = expectedOn(yesterday);
         JsonNode dailyBefore = dailyRow(yesterday);
         JsonNode bankingsBefore = api.get("/bankings", TILL).getBody().get("items");
 
-        ResponseEntity<JsonNode> edited =
-                edit(oldId, price(1, 2_500, "Wrong price typed"), TILL, UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> edited = edit(
+                oldId,
+                price(1, 2_500, "Wrong price typed"),
+                TILL,
+                UUID.randomUUID().toString());
         assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
 
         JsonNode expectedAfter = expectedOn(yesterday);
@@ -555,8 +561,11 @@ class RetailSaleEditIT extends IntegrationTest {
     @Test
     void anAdministratorWithoutTheBackdatePermissionCanStillEditAnEarlierSale() {
         UUID oldId = RetailTestSupport.id(sellOn(yesterday, "cash", "1", 2_000));
-        ResponseEntity<JsonNode> edited =
-                edit(oldId, price(1, 2_500, "Wrong price typed"), NOT_OWNER, UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> edited = edit(
+                oldId,
+                price(1, 2_500, "Wrong price typed"),
+                NOT_OWNER,
+                UUID.randomUUID().toString());
         assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(edited.getBody().get("sale_date").asString()).isEqualTo(yesterday.toString());
         assertThat(count(
@@ -613,8 +622,12 @@ class RetailSaleEditIT extends IntegrationTest {
         body.put("sale_date", yesterday.toString());
         body.put("payment_method", "cash");
         body.put("lines", List.of(line));
-        ResponseEntity<JsonNode> made =
-                api.postKeyed("/sales", body, ADMIN + ",retail.price.override", "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> made = api.postKeyed(
+                "/sales",
+                body,
+                ADMIN + ",retail.price.override",
+                "*",
+                UUID.randomUUID().toString());
         assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
         Map<String, Object> method = Map.of(
                 "reason", "Paid by mobile money",
@@ -710,8 +723,7 @@ class RetailSaleEditIT extends IntegrationTest {
                          WHERE conrelid = 'retail_sales'::regclass AND convalidated
                            AND conname IN ('retail_sales_replaces_fkey', 'retail_sales_replacement_whole',
                                            'retail_sales_not_own_replacement')
-                        """))
-                .isEqualTo(3);
+                        """)).isEqualTo(3);
     }
 
     /** The database keeps a sale's link and money day as they were written. */

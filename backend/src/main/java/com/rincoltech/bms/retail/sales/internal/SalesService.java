@@ -1441,10 +1441,11 @@ class SalesService {
             requests.add(new SaleLineRequest(l.productId(), qty, price, l.saleUnitId(), priceChanged ? reason : null));
             // A line whose price stays keeps how it was priced: the override, its reason and who made it (issue #1010).
             LinePricing how = kept.get(l.lineNo());
-            agreements.add(priceChanged
-                    ? null
-                    : new Agreement(
-                            how == null ? null : how.source(), how == null ? null : how.overriddenBy(), how));
+            agreements.add(
+                    priceChanged
+                            ? null
+                            : new Agreement(
+                                    how == null ? null : how.source(), how == null ? null : how.overriddenBy(), how));
             before.add(editLineAudit(l.lineNo(), l.productId(), oldQty, oldPrice));
             after.add(editLineAudit(l.lineNo(), l.productId(), qty, price));
         }

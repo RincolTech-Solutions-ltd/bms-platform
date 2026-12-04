@@ -204,10 +204,9 @@ class SalesController {
                             + " and cash book money are dated today")
     @ApiResponse(
             responseCode = "422",
-            description =
-                    "sale_has_payments, sale_has_returns, sale_from_order, sale_imported, edit_needs_approval,"
-                            + " credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale."
-                            + " A sale already voided, replaced or written off is 409 (sale_voided, sale_written_off)")
+            description = "sale_has_payments, sale_has_returns, sale_from_order, sale_imported, edit_needs_approval,"
+                    + " credit_method_fixed or nothing_changed; or the corrected sale breaks a rule of a sale."
+                    + " A sale already voided, replaced or written off is 409 (sale_voided, sale_written_off)")
     ResponseEntity<Sale> edit(
             @PathVariable("sale_id") UUID id,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
