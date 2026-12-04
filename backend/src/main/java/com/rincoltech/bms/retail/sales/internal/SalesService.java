@@ -1339,7 +1339,8 @@ class SalesService {
         voidNow(h, reason, makerId);
     }
 
-    // JUSTIFICATION-A3: the issue asks for one server call that voids and re-records; both steps are reused (voidNow, record).
+    // JUSTIFICATION-A3: the issue asks for one server call that voids and re-records; both steps are reused (voidNow,
+    // record).
     /** The words the voided original of an edit carries as its reason, kept inside the column's 300 characters. */
     static String editVoidReason(String reason) {
         String words = "Edited: " + reason;
@@ -1357,8 +1358,7 @@ class SalesService {
      */
     @Transactional
     Outcome<Sale> edit(String idempotencyKey, UUID id, EditRequest r) {
-        return idempotency.once(
-                idempotencyKey, "POST", PATH + "/" + id + "/edit", r, Sale.class, () -> editNow(id, r));
+        return idempotency.once(idempotencyKey, "POST", PATH + "/" + id + "/edit", r, Sale.class, () -> editNow(id, r));
     }
 
     private Sale editNow(UUID id, EditRequest r) {
@@ -1403,7 +1403,8 @@ class SalesService {
         for (int i = 0; i < r.lines().size(); i++) {
             EditLine c = r.lines().get(i);
             if (s.lines().stream().noneMatch(l -> l.lineNo() == c.lineNo())) {
-                problems.add(new FieldProblem("lines[" + i + "].line_no", "unknown_line", "The sale has no such line."));
+                problems.add(
+                        new FieldProblem("lines[" + i + "].line_no", "unknown_line", "The sale has no such line."));
             } else if (asked.put(c.lineNo(), c) != null) {
                 problems.add(new FieldProblem("lines[" + i + "].line_no", "duplicate", "This line is named twice."));
             }
@@ -1425,7 +1426,8 @@ class SalesService {
             long price = c == null || c.unitPriceMinor() == null ? oldPrice : c.unitPriceMinor();
             boolean priceChanged = price != oldPrice;
             changed |= priceChanged || qty.compareTo(oldQty) != 0;
-            // A line whose price stays is the price already agreed: it is not priced or checked as a new one again, but its
+            // A line whose price stays is the price already agreed: it is not priced or checked as a new one again, but
+            // its
             // stock is. A line whose price changes meets every rule of a sale, with the edit's reason as its reason.
             requests.add(new SaleLineRequest(l.productId(), qty, price, l.saleUnitId(), priceChanged ? reason : null));
             agreements.add(priceChanged ? null : new Agreement(null, null));
@@ -1433,8 +1435,10 @@ class SalesService {
             after.add(editLineAudit(l.lineNo(), l.productId(), qty, price));
         }
         if (!changed) {
-            throw ApiException.rule("nothing_changed", "Nothing is different from the sale as it is. Change a price,"
-                    + " a quantity or the way it was paid.");
+            throw ApiException.rule(
+                    "nothing_changed",
+                    "Nothing is different from the sale as it is. Change a price,"
+                            + " a quantity or the way it was paid.");
         }
         // The buyer's row is locked before any stock balance, as a sale does (spec 5.2).
         if (credit && s.customerId() != null && accounts.on()) {

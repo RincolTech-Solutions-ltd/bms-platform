@@ -214,11 +214,17 @@ class RetailSaleEditIT extends IntegrationTest {
             }
         }
         assertThat(before).isNotNull();
-        assertThat(before.get("cash_takings_minor").asLong()).as("yesterday as it was").isEqualTo(2_000);
+        assertThat(before.get("cash_takings_minor").asLong())
+                .as("yesterday as it was")
+                .isEqualTo(2_000);
         assertThat(before.get("cash_sale_voids_minor").asLong()).isZero();
         assertThat(now).isNotNull();
-        assertThat(now.get("cash_takings_minor").asLong()).as("the corrected sale's money, today").isEqualTo(2_500);
-        assertThat(now.get("cash_sale_voids_minor").asLong()).as("the original's, taken out today").isEqualTo(2_000);
+        assertThat(now.get("cash_takings_minor").asLong())
+                .as("the corrected sale's money, today")
+                .isEqualTo(2_500);
+        assertThat(now.get("cash_sale_voids_minor").asLong())
+                .as("the original's, taken out today")
+                .isEqualTo(2_000);
     }
 
     /** A quantity change moves the stock by the difference and refuses what the stock cannot give, leaving the sale as it was. */
@@ -239,9 +245,14 @@ class RetailSaleEditIT extends IntegrationTest {
         ResponseEntity<JsonNode> refused = edit(second, tooMany);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(code(refused)).isEqualTo("insufficient_stock");
-        assertThat(saleOf(second).get("status").asString()).as("the void was rolled back").isEqualTo("completed");
+        assertThat(saleOf(second).get("status").asString())
+                .as("the void was rolled back")
+                .isEqualTo("completed");
         assertThat(stock()).isEqualTo("7.000");
-        assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND replaces_sale_id = ?", t.tenantId(), second))
+        assertThat(count(
+                        "SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND replaces_sale_id = ?",
+                        t.tenantId(),
+                        second))
                 .isZero();
     }
 
@@ -338,8 +349,10 @@ class RetailSaleEditIT extends IntegrationTest {
         UUID sale = RetailTestSupport.id(sellOn(today, "cash", "2", 2_000));
         String lineId = saleOf(sale).get("lines").get(0).get("id").asString();
         Map<String, Object> back = Map.of(
-                "refund_method", "cash",
-                "lines", List.of(Map.of("sale_line_id", lineId, "qty", "1", "reason", "defective", "disposition", "restock")));
+                "refund_method",
+                "cash",
+                "lines",
+                List.of(Map.of("sale_line_id", lineId, "qty", "1", "reason", "defective", "disposition", "restock")));
         ResponseEntity<JsonNode> returned = api.postKeyed(
                 "/sales/" + sale + "/returns",
                 back,
@@ -361,12 +374,19 @@ class RetailSaleEditIT extends IntegrationTest {
         assertThat(edit(sale, body, SALES, UUID.randomUUID().toString()).getStatusCode())
                 .as("a seller cannot delete sales")
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        ResponseEntity<JsonNode> noSell = edit(sale, body, VOID_ONLY, UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> noSell =
+                edit(sale, body, VOID_ONLY, UUID.randomUUID().toString());
         assertThat(noSell.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(code(noSell)).isEqualTo("permission_denied");
-        ResponseEntity<JsonNode> elsewhere =
-                api.postKeyed("/sales/" + sale + "/edit", body, ADMIN, t.secondBranch().toString(), UUID.randomUUID().toString());
-        assertThat(elsewhere.getStatusCode()).as("a sale at a branch out of scope is not found").isEqualTo(HttpStatus.NOT_FOUND);
+        ResponseEntity<JsonNode> elsewhere = api.postKeyed(
+                "/sales/" + sale + "/edit",
+                body,
+                ADMIN,
+                t.secondBranch().toString(),
+                UUID.randomUUID().toString());
+        assertThat(elsewhere.getStatusCode())
+                .as("a sale at a branch out of scope is not found")
+                .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(saleOf(sale).get("status").asString()).isEqualTo("completed");
     }
 
@@ -382,14 +402,19 @@ class RetailSaleEditIT extends IntegrationTest {
         ResponseEntity<JsonNode> twice = edit(
                 sale,
                 Map.of(
-                        "reason", "Wrong price typed",
-                        "lines", List.of(Map.of("line_no", 1, "unit_price_minor", 2_500), Map.of("line_no", 1, "qty", "2"))));
+                        "reason",
+                        "Wrong price typed",
+                        "lines",
+                        List.of(Map.of("line_no", 1, "unit_price_minor", 2_500), Map.of("line_no", 1, "qty", "2"))));
         assertThat(twice.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(edit(sale, price(1, 2_500, "no")).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(edit(sale, Map.of("lines", List.of(Map.of("line_no", 1, "unit_price_minor", 2_500)))).getStatusCode())
+        assertThat(edit(sale, Map.of("lines", List.of(Map.of("line_no", 1, "unit_price_minor", 2_500))))
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(saleOf(sale).get("status").asString()).isEqualTo("completed");
-        assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND replaces_sale_id IS NOT NULL", t.tenantId()))
+        assertThat(count(
+                        "SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND replaces_sale_id IS NOT NULL",
+                        t.tenantId()))
                 .isZero();
     }
 
@@ -403,8 +428,12 @@ class RetailSaleEditIT extends IntegrationTest {
         ResponseEntity<JsonNode> again = edit(sale, body, ADMIN, key);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
-        assertThat(again.getBody().get("id").asString()).isEqualTo(first.getBody().get("id").asString());
-        assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND replaces_sale_id = ?", t.tenantId(), sale))
+        assertThat(again.getBody().get("id").asString())
+                .isEqualTo(first.getBody().get("id").asString());
+        assertThat(count(
+                        "SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND replaces_sale_id = ?",
+                        t.tenantId(),
+                        sale))
                 .isEqualTo(1);
     }
 
@@ -416,7 +445,8 @@ class RetailSaleEditIT extends IntegrationTest {
         ResponseEntity<JsonNode> third = edit(second, price(1, 2_400, "Still not right"));
         assertThat(third.getStatusCode()).as("%s", third.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(third.getBody().get("sale_date").asString()).isEqualTo(yesterday.toString());
-        assertThat(third.getBody().get("edit").get("replaces_sale_id").asString()).isEqualTo(second.toString());
+        assertThat(third.getBody().get("edit").get("replaces_sale_id").asString())
+                .isEqualTo(second.toString());
         assertThat(saleOf(second).get("status").asString()).isEqualTo("voided");
         assertThat(count(
                         "SELECT coalesce(sum(total_minor), 0) FROM retail_sales WHERE tenant_id = ? AND sale_date = ? AND status = 'completed'",

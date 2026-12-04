@@ -265,7 +265,11 @@ class SalesRepository {
                             :clientSaleId, :occurredAt, :offline, :requestHash, :replaces, :moneyDay)
                         """)
                 .param("replaces", s.edit() == null ? null : s.edit().replacesSaleId())
-                .param("moneyDay", s.edit() == null || s.edit().moneyDay() == null ? null : Date.valueOf(s.edit().moneyDay()))
+                .param(
+                        "moneyDay",
+                        s.edit() == null || s.edit().moneyDay() == null
+                                ? null
+                                : Date.valueOf(s.edit().moneyDay()))
                 .param("id", s.id())
                 .param("branch", s.branchId())
                 .param("no", s.saleNo())
@@ -585,7 +589,8 @@ class SalesRepository {
                                 List.of()),
                 // Issue #819: marked by SalesService through the receipt photo port, not read here.
                 false,
-                rs.getObject("replaces_sale_id", UUID.class) == null && rs.getObject("replaced_by_sale_id", UUID.class) == null
+                rs.getObject("replaces_sale_id", UUID.class) == null
+                                && rs.getObject("replaced_by_sale_id", UUID.class) == null
                         ? null
                         : new Edit(
                                 rs.getObject("replaces_sale_id", UUID.class),

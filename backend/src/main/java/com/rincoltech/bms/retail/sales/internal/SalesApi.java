@@ -404,8 +404,9 @@ final class SalesApi {
 
     @Schema(
             name = "RetailSaleEdit",
-            description = "Issue #1010: how an edited sale links to its original. A replacement names the sale it replaces;"
-                    + " the original, kept and voided, names its replacement")
+            description =
+                    "Issue #1010: how an edited sale links to its original. A replacement names the sale it replaces;"
+                            + " the original, kept and voided, names its replacement")
     record Edit(
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID replacesSaleId,
             @JsonInclude(JsonInclude.Include.NON_NULL) String replacesSaleNo,
@@ -421,20 +422,23 @@ final class SalesApi {
     record EditLine(
             @NotNull @Positive Integer lineNo,
 
-            @Positive @Digits(integer = 11, fraction = 3)
+            @Positive
+            @Digits(integer = 11, fraction = 3)
             @Schema(
                     type = "string",
                     example = "2.500",
                     description = "The right quantity in the unit the line was sold in; absent leaves it")
             BigDecimal qty,
 
-            @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @PositiveOrZero
+            @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
             @Schema(description = "The right price per unit the line was sold in; absent leaves it")
             Long unitPriceMinor) {}
 
     @Schema(
             name = "RetailSaleEditRequest",
-            description = "Issue #1010: the changes to make to a sale, which is replaced by a corrected one dated like it")
+            description =
+                    "Issue #1010: the changes to make to a sale, which is replaced by a corrected one dated like it")
     record EditRequest(
             @NotNull @Size(min = 5, max = 300) String reason,
 
