@@ -168,9 +168,9 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   // viewport itself, and the list ends above the keyboard.
   const panel = useRef<HTMLDivElement>(null);
   // A laptop's card (issue #1008) is as wide as the screen is: a phone turned past 720px while the picker is open becomes the card.
-  const [wide, setWide] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 720px)').matches);
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 720px)').matches);
   useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(min-width: 720px)');
     const on = () => setWide(mq.matches);
     mq.addEventListener?.('change', on);
