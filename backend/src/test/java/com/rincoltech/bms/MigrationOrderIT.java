@@ -70,6 +70,8 @@ class MigrationOrderIT {
             // counts.
             + " AND NOT (table_name = 'retail_sales'"
             + " AND column_name IN ('client_sale_id', 'occurred_at', 'recorded_offline', 'request_hash'))"
+            // V157 (Edit a sale, #1010) adds two nullable columns to retail_sales; RetailSaleEditIT answers for them.
+            + " AND NOT (table_name = 'retail_sales' AND column_name IN ('replaces_sale_id', 'money_day'))"
             // V134 (a supplier's details, #820) adds eight nullable columns to retail_suppliers; it answers for them in
             // supplierDetailsMigrationKeepsEverySupplier.
             + " AND NOT (table_name = 'retail_suppliers'"
