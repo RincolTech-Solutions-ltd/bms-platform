@@ -50,7 +50,7 @@ export function TransferOwner({ targets, mfaEnabled, onSend, onCancel }: {
 
   return (
     <form
-      className="alert alert-warning stack"
+      className="alert alert-warning stack transfer-owner-form"
       aria-label="Transfer ownership"
       autoComplete="off"
       onSubmit={(e) => {
