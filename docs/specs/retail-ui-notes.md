@@ -2164,7 +2164,7 @@ route: My details is a sheet, and the Users page gains one action. The server ke
 
 ## Entering a recent day, and typing a category or item (issue #1007, ADR-137)
 
-On Expenses and Savings the Date is a 48px box (the shared date field) for everyone, limited to today and the 6 days before it for
+On Expenses and Savings the Date is a 48px box (the shared date field) for everyone, limited to today and the 7 days before it for
 anyone but the owner. Under it: "Entry for 3 Dec 2026 (yesterday)", and the rule in plain words: "You can enter today or any of the
 last 7 days. A day whose cash was banked, or a day before this shop's first day in the app, is refused." Choosing another day reads
 that day's suggestion and totals, clears the typed amount, and offers "Cash summary for 3 Dec 2026", which opens the summary on

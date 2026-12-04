@@ -30,7 +30,10 @@ export function ChoicePicker({ id, label, choices, value, onChange, prompt, noun
 }) {
   const phone = useIsPhone();
   const search = useLiveSearch();
-  const results = useMemo(() => (phone ? filterItems(choices, search.text, (c) => [c.name]) : search.term === '' ? undefined : filterItems(choices, search.term, (c) => [c.name])), [choices, phone, search.text, search.term]);
+  // A to Z, capitals and accents ignored, and the whole list on open: on a phone as the full screen list, on a wider screen as the
+  // box's list when it is opened (the matches of what is typed otherwise). The sort keeps the order of the matches' best first.
+  const sorted = useMemo(() => [...choices].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })), [choices]);
+  const results = useMemo(() => filterItems(sorted, phone ? search.text : search.term, (c) => [c.name]), [sorted, phone, search.text, search.term]);
   const chosen = choices.find((c) => c.id === value);
   if (disabled) {
     return (
@@ -48,11 +51,12 @@ export function ChoicePicker({ id, label, choices, value, onChange, prompt, noun
         search={search}
         results={results}
         local={phone}
+        listOnOpen
         fullScreen
         noun={noun}
         openText={chosen?.name ?? prompt}
         chosen={chosen !== undefined}
-        hint={`Type the first letters of the ${noun.one}`}
+        hint={`Tap to see every ${noun.one}, or type the first letters`}
         emptyText={() => `No ${noun.one} matches "${search.text.trim()}".`}
         optionKey={(c) => c.id}
         renderOption={(c) => <span className="cb-text"><strong>{c.name}</strong></span>}

@@ -32,7 +32,7 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    older day is the owner's to enter."; a day before the shop's first live day is 422 `before_first_live_day`; a day whose cash was
    banked is 422 `day_closed`, "That day's till is closed. Ask the owner to enter it."; a future day is 422 `future_date`; a second
    savings record for a shop and day is 409 `savings_exists`; a closed accounting period stays `period_closed`; for sales staff the
-   savings day also stays within this month, or last month within the 7 days (422 `outside_this_month`). The expense approval of
+   savings day also stays within this month (422 `outside_this_month`). The expense approval of
    ADR-091 keeps the date it was asked for.
 3. **The owner is unchanged.** A holder of `retail.entry.backdate` keeps ADR-120 for every earlier day: any day, a reason of 3 to
    300 characters asked, audited, and a closed day is theirs. The other forms (banking, withdrawals, advances, repayments, Buy stock,
@@ -50,10 +50,14 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    ADR-080) is not touched. A day's books change only by an explicit entry, which a banked day refuses, and an expense entered for a
    past day lowers that day's available savings exactly as one entered that day (the savings screen says "Saved UGX X; profit less
    expenses is now UGX Y" for a day saved before it).
+   The first live day is null for a shop with no live record yet, and then any of the last 7 days is accepted and the earliest
+   entry becomes the first live day; once the shop has a live record or cash sale, an earlier day is refused. A banking takes the
+   per-branch, per-day lock that expenses and savings take, and the closed day check runs under it, so a banking and an entry for the
+   same day cannot both pass. A date typed older than 7 days is shown a note and the entry is for today.
 7. **Typed pickers.** The category and the item of an expense and the reason of a savings change are picked by typing the first
    letters and tapping a matching name, through the one `ItemCombobox` (ADR-135, ADR-136) given a list held on the screen
-   (`ChoicePicker`): the full screen on a phone with the whole list filtered as the person types, the box with a list under it on a
-   wider screen.
+   (`ChoicePicker`): every name A to Z (capitals and accents ignored) when opened, the full screen on a phone with the whole list
+   filtered as the person types, the box with the whole list under it on a wider screen.
 
 ## Consequences
 

@@ -217,7 +217,8 @@ class ExpenseService {
                     r.dateReason(),
                     branch,
                     r.offline(),
-                    () -> repo.firstLiveDay(branch));
+                    () -> repo.firstLiveDay(branch),
+                    () -> repo.lockBranchDay(branch, r.businessDate() == null ? support.today() : r.businessDate()));
             date = dated.date();
             backdate = dated.backdate();
         }

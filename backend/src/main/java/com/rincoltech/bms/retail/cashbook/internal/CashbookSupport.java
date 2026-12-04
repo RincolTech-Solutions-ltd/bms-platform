@@ -219,7 +219,8 @@ class CashbookSupport implements ClosedTills {
             String reason,
             UUID branch,
             OfflineEntry offline,
-            java.util.function.Supplier<LocalDate> firstLive) {
+            java.util.function.Supplier<LocalDate> firstLive,
+            Runnable lockDay) {
         if (offline != null) {
             return entryDate(requested, field, reason, branch, offline);
         }

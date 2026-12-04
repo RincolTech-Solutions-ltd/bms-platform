@@ -209,6 +209,13 @@ describe('recent days for expenses and savings (ADR-137)', () => {
     expect(screen.getByRole('link', { name: /Cash summary for/ })).toBeTruthy();
   });
 
+  it('says why when a day older than 7 days is typed, and dates the entry for what it will be', () => {
+    open(seller, <ExpenseForm branchId={branch} />);
+    type('expense-date', daysBefore(today, 10));
+    expect(screen.getByRole('alert').textContent).toMatch(/Older days are the owner's, so this entry is for/);
+    expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(today\)$/);
+  });
+
   it('an expense for yesterday is sent with its date and no reason', async () => {
     const create = vi.spyOn(retail, 'createExpense');
     open(seller, <ExpenseForm branchId={branch} />);

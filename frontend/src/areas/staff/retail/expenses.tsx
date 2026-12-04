@@ -137,7 +137,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
-      {!entries.offlineMode && <DateField id="expense-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
 
       {showsEmptyChoice(categories, categories.data && activeCategories(list)) ? (

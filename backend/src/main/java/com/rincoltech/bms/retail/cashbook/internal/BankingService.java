@@ -135,6 +135,9 @@ class BankingService {
         CashbookSupport.Dated dated =
                 support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline());
         LocalDate date = dated.date();
+        // The day's lock, so an entry for this day by someone without the owner's permission sees this banking
+        // (ADR-137).
+        repo.lockBranchDay(branch, date);
         Instant bankedAt = support.entryTime(r.bankedAt(), r.offline(), branch);
         if (bankedAt.atZone(tenant.profile().timezone()).toLocalDate().isAfter(support.today())) {
             throw ApiException.validation(

@@ -308,7 +308,13 @@ class SavingsService {
         EntryDates.Backdate backdate = r.offline() != null || shown != null
                 ? null
                 : support.recentEntryDate(
-                                date, "business_date", r.dateReason(), branch, null, () -> repo.firstLiveDay(branch))
+                                date,
+                                "business_date",
+                                r.dateReason(),
+                                branch,
+                                null,
+                                () -> repo.firstLiveDay(branch),
+                                () -> repo.lockBranchDay(branch, date))
                         .backdate();
         boolean profit = mayProfit(branch);
         boolean salesperson = !profit && setting.on();

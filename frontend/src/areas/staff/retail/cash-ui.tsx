@@ -40,7 +40,7 @@ function dayWord(day: string, today: string): string {
  * (`entry.reasonAsked` false, ADR-137) anyone chooses today or one of the last 7 days with no reason. The line under the box says
  * which day the entry is for, and what is refused. The app dates the entry today for every other form.
  */
-export function DateField({ id, label, entry, value, reason, onChange, onReason, min }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string }) {
+export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string }) {
   if (!entry.mayChoose) return null;
   const today = businessToday();
   const lowest = [min, entry.oldest].filter((m): m is string => m !== undefined).sort().pop();
@@ -56,6 +56,9 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
           <input id={`${id}-reason`} maxLength={300} value={reason ?? ''} onChange={(e) => onReason(e.target.value)} aria-invalid={entry.reasonMissing} />
           <Hint>Say why in at least {MIN_DATE_REASON} characters. It is kept in the audit log.</Hint>
         </>
+      )}
+      {!entry.reasonAsked && chosen && chosen !== entry.day && (
+        <p role="alert" className="rt-flag">{showDate(chosen)} is not one of the last {RECENT_DAYS} days (or is after today). Older days are the owner's, so this entry is for {showDate(entry.day)}.</p>
       )}
       {!entry.reasonAsked && <Hint>You can enter today or any of the last {RECENT_DAYS} days. A day whose cash was banked, or a day before this shop's first day in the app, is refused.</Hint>}
     </>

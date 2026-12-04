@@ -12,7 +12,7 @@ const CHOICES = [
   { id: 'a', name: 'Transport' },
   { id: 'b', name: 'Transport insurance' },
   { id: 'c', name: 'Cleaning' },
-  { id: 'd', name: 'Utilities' },
+  { id: 'd', name: 'utilities' },
 ];
 
 function Host({ disabled = false, onChange = () => undefined }: { disabled?: boolean; onChange?: (id: string) => void }) {
@@ -26,11 +26,14 @@ afterEach(() => {
 });
 
 describe('a short list picked by typing the first letters', () => {
-  it('shows nothing until something is typed, then the matching names, and picking one shows it chosen', async () => {
+  it('shows every name A to Z when it is opened, then the matching names as letters are typed, and picking one shows it chosen', async () => {
     const onChange = vi.fn();
     render(<Host onChange={onChange} />);
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     const box = screen.getByRole('combobox', { name: 'Category' });
+    fireEvent.focus(box);
+    // Opened with nothing typed: the whole list, alphabetical, capitals ignored (the choices are given out of order).
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Cleaning', 'Transport', 'Transport insurance', 'utilities']);
     fireEvent.change(box, { target: { value: 'tra' } });
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Transport', 'Transport insurance']);
     fireEvent.click(screen.getByRole('option', { name: 'Transport insurance' }));
@@ -68,12 +71,13 @@ describe('a short list picked by typing the first letters', () => {
     const open = screen.getByRole('button', { name: /Category/ });
     expect(open.textContent).toContain('Choose a category');
     fireEvent.click(open);
-    // On a phone the whole list is there before anything is typed, and each key narrows it at once.
-    expect(await screen.findAllByRole('option')).toHaveLength(4);
+    // On a phone the whole list is there before anything is typed, A to Z, and each key narrows it at once.
+    await screen.findAllByRole('option');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Cleaning', 'Transport', 'Transport insurance', 'utilities']);
     fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), { target: { value: 'ut' } });
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Utilities']);
-    fireEvent.click(screen.getByRole('option', { name: 'Utilities' }));
-    expect(screen.getByRole('button', { name: /Category/ }).textContent).toContain('Utilities');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['utilities']);
+    fireEvent.click(screen.getByRole('option', { name: 'utilities' }));
+    expect(screen.getByRole('button', { name: /Category/ }).textContent).toContain('utilities');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
