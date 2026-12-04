@@ -239,7 +239,8 @@ class SavingsService {
                 gate ? d.available() : null,
                 existing,
                 existingAmount,
-                sees && existing == null && mayChangeAmount(branch, on, setting));
+                sees && existing == null && mayChangeAmount(branch, on, setting),
+                gate ? (int) support.savingsRateBp() : null);
     }
 
     /**
