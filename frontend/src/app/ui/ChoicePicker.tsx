@@ -36,7 +36,7 @@ export function ChoicePicker({ id, label, choices, value, onChange, prompt, noun
     return (
       <div className="sb cb">
         <label htmlFor={`${id}-off`}>{label}</label>
-        <button id={`${id}-off`} type="button" className="ip-open" disabled>{disabledText ?? prompt}</button>
+        <input id={`${id}-off`} disabled placeholder={disabledText ?? prompt} />
       </div>
     );
   }

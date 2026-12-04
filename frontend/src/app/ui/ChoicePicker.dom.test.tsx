@@ -79,9 +79,9 @@ describe('a short list picked by typing the first letters', () => {
 
   it('stays off, saying why, while the list it depends on is not chosen', () => {
     render(<Host disabled />);
-    const off = screen.getByRole('button', { name: 'Category' }) as HTMLButtonElement;
+    const off = screen.getByLabelText('Category') as HTMLInputElement;
     expect(off.disabled).toBe(true);
-    expect(off.textContent).toBe('Choose a group first');
+    expect(off.placeholder).toBe('Choose a group first');
   });
 
   it('the test helper picks a name the way a person does', async () => {
