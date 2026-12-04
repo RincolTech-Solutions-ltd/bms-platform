@@ -1,4 +1,4 @@
-# ADR-137: One picker for data lists
+# ADR-138: One picker for data lists
 
 ## Status
 
@@ -19,6 +19,8 @@ a long list, and each screen behaves differently. The owner asked for consistenc
    screen. A screen keeps what it has: required fields, add on the spot (the add sheet of `useAddInPlace`, ADR-101, which moves onto
    the picker as its last row, so rule 26 of `docs/ui-rules.md` stands and `PickerWithAdd` is retired as its selects are converted), the offline copy where it has
    one. A screen with no copy reads the whole list once when the picker opens, as ADR-136 decided, and holds it in memory.
+   A form field that holds a value is `DataPicker` (the `ChoicePicker` of issue #1007, ADR-137, is the same pattern for a short list held on the screen with its own `choices` and `prompt`; the two are to be one component, and until then both sit on `ItemCombobox`), the one wrapper over `ItemCombobox`: the field shows what is chosen, opens
+   full screen on a phone and as a card in the middle of the page from 720px, and may end with a blank row and an add row.
 2. **A short list that the code fixes stays.** A payment method, a status, a reason, a calendar month, the file type of a report
    is not data a person searches. It stays a segmented control or a plain select. A list read at run time is data unless the guard
    names it as fixed with a reason.

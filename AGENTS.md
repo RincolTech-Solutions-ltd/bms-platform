@@ -1203,9 +1203,10 @@ and delete it later: a commit is permanent.
 
 - **No em dashes or en dashes anywhere** (code, comments, docs, commit messages). Use
   commas, colons, full stops or plain hyphens. `dash-guard` fails the pull request.
-- **One picker for data lists (issue #1008, ADR-137).** A drop-down that chooses from data (items, categories,
+- **One picker for data lists (issue #1008, ADR-138).** A drop-down that chooses from data (items, categories,
   suppliers, customers, branches, units, products, people) is the shared `ItemCombobox`
-  (`frontend/src/app/ui/ItemCombobox.tsx`): every entry A to Z on open, typing filters, full screen on a phone.
+  (`frontend/src/app/ui/ItemCombobox.tsx`), and a form field that holds a value is `DataPicker`
+  (`frontend/src/app/ui/DataPicker.tsx`): every entry A to Z on open, typing filters, full screen on a phone.
   Do not add a `<select>` over a run-time list, a `<datalist>`, a `SelectField` or `Choice` over a run-time list
   or a hand-built combobox; `design-guard.test.ts` (rule 27) fails the pull request. A short list the code fixes
   (Cash, Mobile money, Credit, a status, a month) stays a segmented control or a plain select. The screens that

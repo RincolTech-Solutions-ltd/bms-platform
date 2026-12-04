@@ -108,11 +108,25 @@ function expectNoTokenInCaches() {
   expect(JSON.stringify(lastClient.getMutationCache().getAll().map((m) => [m.state.data, m.state.variables]))).not.toContain(TOKEN);
 }
 
-async function fillInvite(overrides: { name?: string; phone?: string; role?: string; branches?: boolean } = {}) {
+// A role or a person is chosen from the shared picker (issue #1008): open it by its label, then tap the entry.
+const ROLE_NAME = { cashier: /^Cashier/, tenant_admin: /^Administrator/, retail_sales: /^Sales person/ } as const;
+function pick(scope: { getByRole: typeof screen.getByRole }, label: string, name: string | RegExp) {
+  fireEvent.click(scope.getByRole('button', { name: new RegExp(`^${label.replace('?', '\\?')}(?! \\d)`) }));
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name }));
+}
+
+/** The roles have loaded: the picker lists them. */
+async function rolesReady() {
+  fireEvent.click(await screen.findByRole('button', { name: /^What will this person do\?/ }));
   await screen.findByRole('option', { name: 'Cashier' }, { timeout: 5000 });
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+}
+
+async function fillInvite(overrides: { name?: string; phone?: string; role?: string; branches?: boolean } = {}) {
+  await rolesReady();
   fireEvent.change(screen.getByLabelText('Full name'), { target: { value: overrides.name ?? 'Test Cashier 05' } });
   fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: overrides.phone ?? '0700 000 005' } });
-  fireEvent.change(screen.getByLabelText('What will this person do?'), { target: { value: overrides.role ?? 'cashier' } });
+  pick(screen, 'What will this person do?', ROLE_NAME[(overrides.role ?? 'cashier') as keyof typeof ROLE_NAME]);
   // Where the person works is an explicit choice (ADR-055): every shop and store unless a test ticks branches itself.
   if (!overrides.branches && (overrides.role ?? 'cashier') !== 'tenant_admin') fireEvent.click(screen.getByRole('checkbox', { name: 'Every shop and store' }));
 }
@@ -120,7 +134,7 @@ async function fillInvite(overrides: { name?: string; phone?: string; role?: str
 describe('the invite form', () => {
   it('refuses an empty form and a bad phone before anything is sent', async () => {
     shell(<InviteScreen />);
-    await screen.findByRole('option', { name: 'Cashier' }, { timeout: 5000 });
+    await rolesReady();
     fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
     expect(await screen.findByText('Type the person\'s full name.')).toBeTruthy();
     expect(screen.getByText(/Give a phone number or an email address/)).toBeTruthy();
@@ -128,7 +142,7 @@ describe('the invite form', () => {
     fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '12345' } });
     expect(screen.getByText(/Use a Uganda mobile number/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Test Cashier 05' } });
-    fireEvent.change(screen.getByLabelText('What will this person do?'), { target: { value: 'cashier' } });
+    pick(screen, 'What will this person do?', ROLE_NAME['cashier']);
     fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
     expect(api.invite).not.toHaveBeenCalled();
   });
@@ -146,7 +160,7 @@ describe('the invite form', () => {
     expect(api.invite).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox', { name: 'Test Branch Two (KLA)' })).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Test Store (ST), a store' })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('What will this person do?'), { target: { value: 'tenant_admin' } });
+    pick(screen, 'What will this person do?', ROLE_NAME['tenant_admin']);
     expect(screen.queryByRole('group', { name: 'Where does this person work?' })).toBeNull();
     expect(screen.getByText(/An administrator works everywhere and sees everything/)).toBeTruthy();
   });
@@ -166,7 +180,11 @@ describe('the invite form', () => {
     api.invite.mockResolvedValue({ user: { id: 'u-new', full_name: 'Test Cashier 05', phone_e164: '+256700000005' }, invitation: { url: LINK, expires_at: '2026-10-22T10:00:00Z' } });
     shell(<InviteScreen />);
     await fillInvite({ role: 'retail_sales', branches: true });
-    expect(screen.queryByRole('option', { name: 'Purchasing' })).toBeNull();
+    // Purchasing is ticked as an extra under the role, never offered as a role of its own.
+    fireEvent.click(screen.getByRole('button', { name: /^What will this person do\?/ }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).not.toContain('Purchasing');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toContain('Cashier');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Test Branch Two (KLA)' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Test Store (ST), a store' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Can also buy stock and record purchases/ }));
@@ -453,7 +471,7 @@ describe('the staff list', () => {
     shell(<UsersScreen />);
     const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
-    fireEvent.change(within(card).getByLabelText('Role'), { target: { value: 'cashier' } });
+    pick(within(card), 'Role', ROLE_NAME['cashier']);
     fireEvent.click(within(card).getByRole('checkbox', { name: 'Every shop and store' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
     await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-wait', [{ role_key: 'cashier' }]));
@@ -524,8 +542,7 @@ describe('adding a role in the role editor', () => {
     const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Add another role' }));
-    const second = within(card).getByLabelText('Role 2') as HTMLSelectElement;
-    fireEvent.change(second, { target: { value: 'cashier' } });
+    pick(within(card), 'Role 2', ROLE_NAME.cashier);
     expect(within(card).queryByRole('checkbox', { name: /Test Old Branch/ })).toBeNull();
     expect(within(card).getAllByRole('checkbox', { name: 'Test Branch Two (KLA)' }).length).toBeGreaterThan(0);
   });
@@ -538,7 +555,7 @@ describe('taking the administrator role off yourself', () => {
     const card = (await screen.findByText('Test Owner 01')).closest('li') as HTMLElement;
     const invalidate = vi.spyOn(lastClient, 'invalidateQueries');
     fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
-    fireEvent.change(within(card).getByLabelText('Role'), { target: { value: 'cashier' } });
+    pick(within(card), 'Role', ROLE_NAME['cashier']);
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
     expect(within(card).getByText(/taking the administrator role off/)).toBeTruthy();
     expect(api.setRoles).not.toHaveBeenCalled();
@@ -552,9 +569,9 @@ describe('taking the administrator role off yourself', () => {
     shell(<UsersScreen />);
     const card = (await screen.findByText('Test Owner 01')).closest('li') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
-    fireEvent.change(within(card).getByLabelText('Role'), { target: { value: 'cashier' } });
+    pick(within(card), 'Role', ROLE_NAME['cashier']);
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
-    fireEvent.change(within(card).getByLabelText('Role'), { target: { value: 'tenant_admin' } });
+    pick(within(card), 'Role', ROLE_NAME['tenant_admin']);
     expect(within(card).queryByText(/taking the administrator role off/)).toBeNull();
     expect(api.setRoles).not.toHaveBeenCalled();
   });
@@ -564,7 +581,7 @@ describe('taking the administrator role off yourself', () => {
     shell(<UsersScreen />);
     const card = (await screen.findByText('Test Admin 03')).closest('li') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
-    fireEvent.change(within(card).getByLabelText('Role'), { target: { value: 'cashier' } });
+    pick(within(card), 'Role', ROLE_NAME['cashier']);
     fireEvent.click(within(card).getByRole('button', { name: 'Save the roles' }));
     await waitFor(() => expect(api.setRoles).toHaveBeenCalledWith('u-admin2', [{ role_key: 'cashier' }]));
     expect(screen.queryByText(/taking the administrator role off/)).toBeNull();
@@ -833,8 +850,10 @@ describe('the owner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }));
     const form = screen.getByRole('form', { name: 'Transfer ownership' });
     // Only the other active administrators are offered.
-    expect(within(form).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an administrator', 'Test Admin 03']);
-    fireEvent.change(within(form).getByLabelText('Who becomes the owner'), { target: { value: 'u-admin2' } });
+    fireEvent.click(within(form).getByRole('button', { name: /^Who becomes the owner/ }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Test Admin 03']);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    pick(within(form), 'Who becomes the owner', 'Test Admin 03');
     expect(within(form).getByText(/You stay an administrator/)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText('Your own password'), { target: { value: 'Fabricated-Pass-2026' } });
     const yes = within(form).getByRole('button', { name: 'Yes, make Test Admin 03 the owner' });
@@ -852,7 +871,7 @@ describe('the owner', () => {
     await screen.findByText('Test Admin 03', {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }));
     const form = screen.getByRole('form', { name: 'Transfer ownership' });
-    fireEvent.change(within(form).getByLabelText('Who becomes the owner'), { target: { value: 'u-admin2' } });
+    pick(within(form), 'Who becomes the owner', 'Test Admin 03');
     fireEvent.change(within(form).getByLabelText('Your own password'), { target: { value: 'Wrong-Pass-0000' } });
     await act(async () => {
       fireEvent.click(within(form).getByRole('button', { name: 'Yes, make Test Admin 03 the owner' }));

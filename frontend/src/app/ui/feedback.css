@@ -12,6 +12,13 @@
   line-height: 1.5;
 }
 
+/* The Transfer ownership form (issue #1008): .alert is a flex row and, loaded after .stack, wins over its grid, so the picker, the
+   proof field and the buttons sat in one row and ran past a 360px phone. This form is a column, like the stack it says it is. */
+.alert.transfer-owner-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .alert-danger {
   background: var(--color-danger-tint);
   border-color: color-mix(in srgb, var(--color-danger) 30%, var(--color-surface));

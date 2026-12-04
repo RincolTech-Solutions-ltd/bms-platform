@@ -80,7 +80,7 @@ export interface ItemComboboxProps<T> {
   local?: boolean;
   /** The screen has just opened (a place to refresh a list that is getting old). */
   onOpen?: () => void;
-  /** The words on the phone's button: what is chosen, or what to choose (ChoicePicker). "Name or code" for an item. */
+  /** The words on the phone's button: what is chosen, or what to choose (ChoicePicker, DataPicker). "Name or code" for an item. */
   openText?: string;
   /** True when `openText` is a choice already made, so it reads as a value and not as a prompt. */
   chosen?: boolean;
@@ -89,6 +89,17 @@ export interface ItemComboboxProps<T> {
    * (no limit), as the full screen list does on a phone (ChoicePicker, issue #1007). `results` is then the whole list filtered.
    */
   listOnOpen?: boolean;
+  /**
+   * Issue #1008, a field that holds a value (DataPicker): `modal` opens the full screen picker on a laptop too, as a card in the
+   * middle of the page over a backdrop, and the button can be disabled, invalid, required and described by the field's hint or error.
+   */
+  modal?: boolean;
+  /** A row that is listed but cannot be chosen: it is marked aria-disabled, and a tap or Enter on it leaves the picker open. */
+  optionDisabled?: (item: T) => boolean;
+  disabled?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
+  required?: boolean;
 }
 
 /** The height of a row of the windowed list, in px (CSS `.ip-local .cb-option`); every row is the same. */
@@ -102,7 +113,7 @@ const OVERSCAN = 6;
  */
 export function ItemCombobox<T>(props: ItemComboboxProps<T>) {
   const phone = useIsPhone();
-  return props.fullScreen && phone ? <ItemScreen {...props} /> : <Box {...props} />;
+  return props.fullScreen && (phone || props.modal) ? <ItemScreen {...props} /> : <Box {...props} />;
 }
 
 /** The phone's item picker: a button that looks like the search box, and the full screen it opens. */
@@ -156,9 +167,19 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   // (the page's own viewport meta is left alone), and iOS Safari never resizes the page, so the screen follows the visual
   // viewport itself, and the list ends above the keyboard.
   const panel = useRef<HTMLDivElement>(null);
+  // A laptop's card (issue #1008) is as wide as the screen is: a phone turned past 720px while the picker is open becomes the card.
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 720px)').matches);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 720px)');
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!open || !vv) return;
+    // A laptop's card (issue #1008) has the height the stylesheet gives it, not the visible page's.
+    if (!open || !vv || (props.modal && wide)) return;
     const fit = () => {
       const el = panel.current;
       if (!el) return;
@@ -172,7 +193,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
       vv.removeEventListener('resize', fit);
       vv.removeEventListener('scroll', fit);
     };
-  }, [open, host]);
+  }, [open, host, props.modal, wide]);
   // Past 720px wide (a turned tablet) the screen gives way to the inline box, which carries on with the same words and matches.
   const close = () => {
     search.clear();
@@ -180,8 +201,9 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
   };
   return (
     <div className="sb cb">
-      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`} onClick={() => openScreen()}
+      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}{props.required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
+      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`}
+        disabled={props.disabled} aria-invalid={props.invalid || undefined} aria-required={props.required || undefined} aria-describedby={props.describedBy} onClick={() => openScreen()}
         // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
         // that key in the box, so the next item is typed or scanned straight away.
         onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
@@ -189,17 +211,20 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
         {props.openText ?? 'Name or code'}
       </button>
       {open && host && createPortal(
-        <div ref={panel} className="ip-screen" role="dialog" aria-modal="true" aria-label={label}
+        <>
+        {props.modal && <div className="ip-backdrop" data-testid={`${id}-backdrop`} onClick={close} />}
+        <div ref={panel} className={props.modal ? 'ip-screen ip-modal' : 'ip-screen'} role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
-        </div>,
+        </div>
+        </>,
         host,
       )}
     </div>
   );
 }
 
-function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, hint, emptyText, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
+function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, optionDisabled, hint, emptyText, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
   /** Inside the full screen picker: the list fills the screen and a Back button stands before the box. */
   screen?: boolean;
   onBack?: () => void;
@@ -223,7 +248,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const setActive = (index: number) => setHighlight({ answer, index });
   const typed = search.text.trim() !== '';
   const expanded = whole || (screen ? typed : open && (typed || listOnOpen));
-  const empty = emptyText?.(search.term);
+  const empty = emptyText?.(whole ? search.text.trim() : search.term);
   const status = whole
     ? settled ? (shown.length === 0 ? empty ?? noMatch(search.text.trim()) : `${shown.length} ${shown.length === 1 ? (noun ?? ITEMS).one : (noun ?? ITEMS).many}${typed ? ' found' : ''}`) : ''
     : pickerStatus({ text: search.text, term: search.term, settled, count: settled ? shown.length : undefined, more: (results?.length ?? 0) > limit, empty, noun });
@@ -276,6 +301,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   }, [active, optionId, whole]);
 
   const pick = (item: T) => {
+    if (optionDisabled?.(item)) return;
     onPick(item);
     search.clear();
     setActive(-1);
@@ -356,6 +382,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
                   id={`${optionId}-${i}`}
                   role="option"
                   aria-selected={i === active}
+                  aria-disabled={optionDisabled?.(item) || undefined}
                   aria-setsize={whole ? shown.length : undefined}
                   aria-posinset={whole ? i + 1 : undefined}
                   className="cb-option"
@@ -371,7 +398,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
             </ul>
             {error}
             {settled && shown.length === 0 && <p className="cb-empty">{empty ?? noMatch(whole ? search.text.trim() : search.term)}</p>}
-            {!settled && !error && <p className="cb-empty">{whole ? 'Loading items' : 'Searching'}</p>}
+            {!settled && !error && <p className="cb-empty">{whole ? `Loading ${(noun ?? ITEMS).many}` : 'Searching'}</p>}
           </div>
         )}
       </div>
