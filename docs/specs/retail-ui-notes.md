@@ -146,16 +146,21 @@ The inline `<style>` element the screens used to render (`RetailStyles`) is gone
 (`style-src 'self'`) refused it, so on a server the screens had no styles at all. `RetailStyles` stays as
 a no-op export.
 
-- The retail home shows one large tile per screen, with an icon, two per row on a phone. Each tile has its own icon
-  (`icons[screen]`, issue #483), the same one its row shows in the staff menu; so do the catalogue tiles (`TILE_ICONS`).
+- The retail home (issue #1026, ADR-143) shows every shop screen the session may use as a plain list first (`Card` and
+  `RowList` of `ListRow`: title and one-line hint, no icon, no tile grid), grouped like the staff menu: Sell and sales,
+  Stock, Buying, Money, Reports, Controls (`HOME_GROUPS`, `homeGroupOf` in `retail/permissions.ts`), then the owner's
+  dashboard (or a seller's own sales): a tap on the Retail tab shows the list without scrolling past figures first. The
+  wholesale tools' screens keep their own Wholesale heading after the groups, unchanged (issue #424). The catalogue tiles
+  (`TILE_ICONS`) are unaffected: Catalogue is still a tile grid of its own, one level down.
 - The staff menu lists the shop's pages in groups (issue #564, ADR-086): Today (Sell, Orders with the open count),
   Stock (My stock with "N low", Buy stock, Count stock, Move stock, Items and categories) and Money (Cash book, Expenses,
-  Customers who owe, What I owe suppliers, Savings and advances), then Reports under Business, which opens this retail
-  home with the figures and every shop page. Each row shows only when the session may use its page, with no cap (the five
-  retail shortcuts of issue #455 and the Retail item they hung under are gone). On a phone the bottom tabs hold the daily jobs
-  (issue #539): Sell, My stock (with the count of items low on stock), Buy, Money and More, each shown only when the session
-  may use it, and the sale's sticky total sits on top of them; the menu button at the top left opens the same menu as the
-  laptop's sidebar.
+  Customers who owe, What I owe suppliers, Savings and advances), then Retail under Business (named Reports before issue
+  #1026), which opens this retail home with the figures and every shop page. Each row shows only when the session may use
+  its page, with no cap (the five retail shortcuts of issue #455 and the Retail item they hung under are gone). On a phone
+  the bottom tabs hold the daily jobs (issue #539): Sell, My stock (with the count of items low on stock), Retail (in
+  Buy's old place since issue #1026, shown for anyone who may use any retail screen; Buy stock is its Buying group's first
+  row), Money and More, each shown only when the session may use it, and the sale's sticky total sits on top of them; the
+  menu button at the top left opens the same menu as the laptop's sidebar.
 - Tables sit in a `.table-wrap` that scrolls sideways inside its card on a phone, with a shadow on the
   side that has more columns; quantities and money are right-aligned in tabular figures.
 - Forms end with the main action full width, and any secondary action ("Clear this sale") under it.

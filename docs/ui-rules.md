@@ -214,6 +214,14 @@ back to what opened it.
     anyway, the send button still never blocks them outright, but they confirm once more in words that say what they are
     about to do, never silently: the permission removes the refusal, not the second look.
 
+## The bottom tab bar and its Retail catch-all (issue #1026)
+
+31. The phone's bottom tab bar holds at most five tabs, each drawn only while the session may use it: Sell, My stock,
+    Retail, Money and More, in that order, More always last and always there (D29, D31). A page that would need a sixth tab
+    is a row of an existing one instead of a tab of its own: Retail (in Buy's old place) opens every shop page the session
+    may use in one list, grouped like the staff menu (Sell and sales, Stock, Buying, Money, Reports, Controls) as plain
+    headed rows, `Card` and `RowList` of `ListRow` (title and hint, no icon), never a tile grid.
+
 ## The app never restarts under a person's hands (issue #1031)
 
 32. An app-wide notice that something is waiting (a new version, or a screen that could not open) is one neutral, persistent
