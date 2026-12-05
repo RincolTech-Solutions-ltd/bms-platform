@@ -102,6 +102,18 @@ describe('expense form', () => {
     expect(out).not.toContain('Add a new beneficiary');
   });
 
+  it('still shows the beneficiary of the expense being edited, even if that beneficiary is switched off since (issue #1030)', () => {
+    const client = clientWith();
+    client.setQueryData(['retail', 'cash-parties'], [{ id: 'p9', name: 'Test Old Beneficiary', kind: 'supplier', active: false }]);
+    const replaces: Expense = {
+      id: 'x9', branch_id: branch, business_date: today, category_id: 'c1', item_id: 'i1', party_id: 'p9',
+      party_name: 'Test Old Beneficiary', amount_minor: 3000, voided: false,
+    };
+    const out = page('admin', <ExpenseForm branchId={branch} replaces={replaces} />, client);
+    expect(out).toContain('for="expense-party-open"');
+    expect(out).toContain('Test Old Beneficiary');
+  });
+
   it('shows only the items of the chosen category', () => {
     draftOf('c1', '');
     const out = page('admin', <ExpenseForm branchId={branch} />, clientWith());

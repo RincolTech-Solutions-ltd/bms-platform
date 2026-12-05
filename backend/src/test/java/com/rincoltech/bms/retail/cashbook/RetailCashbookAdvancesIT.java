@@ -259,8 +259,7 @@ class RetailCashbookAdvancesIT extends IntegrationTest {
 
     @Test
     void aSwitchedOffPartyStillNamesItsOpenAdvanceInTheListAndTheReport() {
-        // Issue #1030: ADVANCE_SELECT joins retail_cash_parties by party_id with no active filter, so a party switched
-        // off
+        // Issue #1030: ADVANCE_SELECT joins retail_cash_parties by party_id with no active filter, so a party switched off
         // since still names the open advance it carries, in the advances list and in the outstanding-by-party report.
         advance(6_000, owner, hq);
         TestDatabase.owner()

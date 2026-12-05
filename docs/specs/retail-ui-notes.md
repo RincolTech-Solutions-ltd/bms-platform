@@ -2275,15 +2275,20 @@ optional field; "+ Add a beneficiary" ends the list for whoever may add one (the
 shared add sheet (name, and, where Advances' party field lets a session choose more than one kind, who the new party is as a
 `Segmented`, a short fixed list) in place of the old separate "Add a new beneficiary" button, which is gone. Advances' two party
 fields ("Who is the advance for?", "Who took the money?") move onto the same picker. A beneficiary switched off (`active: false`)
-is left off the list a new entry offers, but one already chosen (editing an old expense) stays listed, so the field still names it;
-an expense record, its reports and its exports read `party_name` by the expense's own `party_id` (`CashbookRepository` joins
-`retail_cash_parties` without filtering to active ones), so a beneficiary switched off since keeps showing on every expense it
-was ever recorded against, old or new, even though the picker's own list leaves it out for a new one.
+is left off the list a new entry offers, but one already chosen stays listed whatever its active flag or kind has since become
+(editing an old expense, or an advance whose party was recategorised, still names it); a party with no id is never offered,
+since it would collide with the blank row's own empty value. An expense record, an advance record and the
+outstanding-advances-by-party report read `party_name` by the record's own `party_id` (`CashbookRepository` joins
+`retail_cash_parties` without filtering to active ones), so a beneficiary switched off since keeps showing on every expense or
+advance it was ever recorded against, old or new, even though the picker's own list leaves it out for a new one.
 
 The 137 names the owner's operator is switching off on 5 Dec 2026 (a "clean sheet", done on the data, not by this pull request)
 leave the picker open on "No beneficiary" and the add row alone until new ones are added; the Beneficiary field never shows an
 empty-list dead end for this optional field, the way it would have for a required one with nothing in its list.
 
-Tests: `party-picker.dom.test.tsx` (every active party A to Z, the filter, the blank row, a switched-off party kept only while it
-is the one chosen, the add sheet), `expenses.test.tsx` (the closed field's placeholder and label, an old expense still naming a
-switched-off beneficiary), `expense-item.layout.test.ts` (the field and its list and add sheet at 360 and 412px wide in Chromium).
+Tests: `party-picker.dom.test.tsx` (every active party A to Z, the filter, the blank row, a switched-off or recategorised party
+kept only while it is the one chosen, an id-less party never offered, the add sheet, the clean sheet with every party switched
+off), `advances-form.dom.test.tsx` (the real AdvanceForm's own listed kinds, not a copy of them), `expenses.test.tsx` (the closed
+field's placeholder and label, an old expense still naming a switched-off beneficiary, including on the real edit form),
+`expense-item.layout.test.ts` (the field and its list and add sheet at 360 and 412px wide in Chromium); the backend side
+(`RetailCashbookExpensesIT`, `RetailCashbookAdvancesIT`) proves the same for the records and the report.

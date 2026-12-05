@@ -75,6 +75,15 @@ describe('the beneficiary picker (issue #1030)', () => {
     expect(names()).toEqual(['Beta Hardware', '+ Add a beneficiary']);
   });
 
+  it('never offers a party with no id, so it cannot collide with the blank row\'s own empty value', () => {
+    const noId: CashParty[] = [{ name: 'Test No Id', kind: 'other', active: true }];
+    open(<Harness parties={[...PARTIES, ...noId]} />);
+    openPicker();
+    expect(names()).not.toContain('Test No Id');
+    // Nothing chosen still shows the blank row, not the id-less party as if it were selected.
+    expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('No beneficiary');
+  });
+
   it('offers only the listed kinds, leaving the rest out even when they are active', () => {
     const mixed: CashParty[] = [
       { id: 'q1', name: 'Test Owner 01', kind: 'owner', active: true },
@@ -88,6 +97,20 @@ describe('the beneficiary picker (issue #1030)', () => {
     expect(opts).toContain('Test Owner 01');
     expect(opts).toContain('Test Company 01');
     expect(opts).not.toContain('Test Vendor 01');
+  });
+
+  it('keeps a party already chosen named even once it is recategorised out of the listed kinds', () => {
+    // An old advance's party was a related company, then recategorised to supplier (outside ADVANCE_KINDS): editing that
+    // advance must still show its name, not fall back to the placeholder.
+    const mixed: CashParty[] = [
+      { id: 'q1', name: 'Test Owner 01', kind: 'owner', active: true },
+      { id: 'q2', name: 'Test Company 01', kind: 'supplier', active: true },
+    ];
+    open(<PartyPicker id="t-advance" label="Who is the advance for?" parties={mixed} kinds={['owner', 'staff', 'related_entity']}
+      listed={['owner', 'staff', 'related_entity']} value="q2" onChange={() => undefined} thing="person or company" noneLabel="Choose who it is for" />);
+    expect(screen.getByRole('button', { name: /Who is the advance for\?/ }).textContent).toContain('Test Company 01');
+    fireEvent.click(screen.getByRole('button', { name: /Who is the advance for\?/ }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toContain('Test Company 01');
   });
 
   it('shows no blank row for a required field', () => {

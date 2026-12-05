@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { retail, type CashParty, type CashPartyKind } from '../../../api/retail';
 import { useStaff } from '../context';
 import { addableKinds } from './permissions';
@@ -82,16 +82,17 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
   const { me } = useStaff();
   // Only the kinds the session may create: a shop user adds beneficiaries, never an owner, staff or related party.
   const addable = addableKinds(me, kinds);
-  // Issue #1030: a party switched off since is hidden from a new entry, but one already chosen (editing an old
-  // record) stays offered, so the field still names it instead of showing nothing chosen.
-  const offered = parties.filter((p) => (p.active !== false || p.id === value) && (!listed || listed.includes(p.kind as CashPartyKind)));
+  // Issue #1030: a party switched off since, or recategorised to a kind this field no longer lists, is hidden from a new
+  // entry, but one already chosen (editing an old record) stays offered whatever its active flag or kind, so the field
+  // still names it instead of showing nothing chosen. A party with no id can never be chosen (it would collide with the
+  // blank row's own empty value), so it is left out whatever else is true of it.
+  const offered = parties.filter((p) => p.id && (p.id === value || (p.active !== false && (!listed || listed.includes(p.kind as CashPartyKind)))));
   const toChoice = (p: CashParty) => ({ value: p.id ?? '', label: p.name ?? '' });
-  // A party just added is chosen before the screen's own list has read it again (as the category and item pickers do);
-  // dropped once that list does carry it, so nothing of this picker lingers past the refetch.
+  // A party just added is chosen before the screen's own list has read it again (as the category and item pickers do),
+  // dropped the moment that list does carry it: an "adjust state while rendering" reset (React's own pattern for this),
+  // not an Effect, so it never lingers for even one extra paint once the refetch lands.
   const [kept, setKept] = useState<Picked | null>(null);
-  useEffect(() => {
-    if (kept && offered.some((p) => p.id === kept.value)) setKept(null);
-  }, [kept, offered]);
+  if (kept && offered.some((p) => p.id === kept.value)) setKept(null);
   const options = kept && !offered.some((p) => p.id === kept.value) ? [...offered.map(toChoice), kept] : offered.map(toChoice);
   const add = useAddInPlace({
     thing,

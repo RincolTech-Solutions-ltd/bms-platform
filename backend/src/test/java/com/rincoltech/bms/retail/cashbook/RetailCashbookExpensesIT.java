@@ -185,13 +185,11 @@ class RetailCashbookExpensesIT extends IntegrationTest {
         }
     }
 
-    // JUSTIFICATION-A3: issue #1030's review asks for a backend IT proving party_name survives a switched-off party;
-    // this is
-    // the smallest addition that does it, plus the two tiny lookup helpers the assertions need (none existed to reuse).
+    // JUSTIFICATION-A3: issue #1030's review asks for a backend IT proving party_name survives a switched-off party, the
+    // smallest addition that does it, plus the two tiny lookup helpers the assertions need (none existed to reuse).
     @Test
     void aSwitchedOffBeneficiaryStillNamesTheExpenseItWasRecordedAgainst() {
-        // The picker only offers an active beneficiary, but the name of one already recorded against must not disappear
-        // once
+        // The picker only offers an active beneficiary, but the name of one already recorded against must not vanish once
         // it is switched off. EXPENSE_SELECT joins retail_cash_parties by party_id with no active filter, so the row
         // (switched off, not deleted) still answers party_name.
         UUID party = cb.party("Test Vendor 09", "supplier");
