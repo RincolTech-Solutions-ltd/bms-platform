@@ -1242,17 +1242,24 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // Rule 28 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
 // principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
 // (both in `app/ui/MoneyInput.tsx`): neither a raw `<input>` nor a `<Field>` drawn without a `control` (which falls
-// back to Field's own plain, ungrouped input) may carry a numeric or decimal keypad over a name that reads as money.
-// A quantity, a term, a count, a day or a code is not money and is not found. The offenders that existed when the
-// rule was made are named below, each with why: most are a lending, onboarding or billing amount in the tenant's or
-// the business's own currency, which may take cents (KES, TZS, USD), and the shared input groups UGX whole
-// shillings only until it learns the other currencies' exponents; two are a field whose id merely contains a money
-// word though it holds a quantity. The list may only shrink.
+// back to Field's own plain, ungrouped input) may carry a name that reads as money, whatever its own keypad or
+// type, or none at all: a raw text box and a `type="number"` box are exactly as unconverted as one already wearing
+// a numeric keypad. A date, a checkbox, a radio and the other kinds a money box never is are excluded outright, so
+// an id or a label that merely contains a money word (a date's own id, a checkbox whose handler takes an amount as
+// a plain argument) is not mistaken for one. A quantity, a term, a count, a day or a code is not money and is not
+// found. The offenders that existed when the rule was made are named below, each with why: most are a lending,
+// onboarding or billing amount in the tenant's or the business's own currency, which may take cents (KES, TZS,
+// USD), and the shared input groups UGX whole shillings only until it learns the other currencies' exponents; a
+// few are a free-text reason for a price or cost change, not an amount itself; two are a field whose id merely
+// contains a money word though it holds a quantity. The list may only shrink.
 // JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
 // Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
 // same target is read too, not only the input's own attributes.
+// Review round 2, finding 3: a numeric or decimal keypad was required to match, so a raw text box or a
+// `type="number"` box over a money word, never wearing one, passed the guard unseen. Dropped the keypad as a gate;
+// a date, a checkbox and the other types a money box never is are excluded instead, which the broader match needs.
 const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit|collected)\b/i;
-const MONEY_KEYPAD = /inputMode=(?:"numeric"|'numeric'|"decimal"|'decimal')/;
+const NOT_AN_AMOUNT_TYPE = /\btype=(?:"(?:checkbox|radio|date|hidden|file|color|range)"|'(?:checkbox|radio|date|hidden|file|color|range)')/;
 const LABEL_FOR = /<label\b[^>]*\bhtmlFor=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})[^>]*>([\s\S]*?)<\/label>/g;
 
 /** The `htmlFor` targets of `source` whose own label words name an amount, each normalised (its whitespace removed) so it
@@ -1272,14 +1279,15 @@ function tagIdTarget(tag: string): string {
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/\s+/g, '');
 }
 
-/** Every raw `<input>` or label-less `Field` of `source` with a numeric or decimal keypad that names an amount, in its
- * own attributes or in a `<label htmlFor>` naming the same id, as a key in the order found. */
+/** Every raw `<input>` or label-less `Field` of `source` that names an amount, in its own attributes or in a
+ * `<label htmlFor>` naming the same id, bar a type a money box never is (a date, a checkbox, a radio and the
+ * like), as a key in the order found. */
 export function moneyFields(source: string): string[] {
   const moneyLabels = moneyLabelTargets(source);
-  const names = (tag: string) => MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag));
+  const names = (tag: string) => (MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag))) && !NOT_AN_AMOUNT_TYPE.test(tag);
   const numbered = (tagName: string, tags: string[]) => {
     let n = 0;
-    return tags.filter((tag) => MONEY_KEYPAD.test(tag) && names(tag)).map(() => `${tagName} #${++n}`);
+    return tags.filter(names).map(() => `${tagName} #${++n}`);
   };
   return [
     ...numbered('input', tagsOf(source, 'input')),
@@ -1322,19 +1330,36 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // "collected" was added to MONEY_WORD; left exactly as they are, in the loan's own currency, until the shared
   // input is currency-aware.
   'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents',
+  // Review round 2, finding 3: found only once the keypad was dropped as a gate (it already wore a numeric or
+  // decimal keypad, just like the other lending amounts above, so this is the same currency-variable risk, missed
+  // by the first audit).
+  'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents',
+  // Review round 2, finding 3: these three are the reason typed for a price change (sale.tsx, order.tsx) or a
+  // catalogue price edit (catalogue-products.tsx), free text, not an amount; each found only once the keypad gate
+  // was dropped, since none of them ever wore one.
+  'areas/staff/retail/sale.tsx input #1': 'the reason a sale line\'s price was changed, free text, not an amount',
+  'areas/staff/retail/order.tsx input #1': 'the reason an order\'s price was changed, free text, not an amount',
+  'areas/staff/retail/catalogue-products.tsx input #1': 'the reason an item\'s price was changed, free text, not an amount',
 };
 
 /** The lines MONEY_INPUT_ALLOWLIST holds, exactly: a conversion lowers it, a reviewer sees any pull request that raises it. */
-export const MONEY_INPUT_ALLOWLIST_CEILING = 23;
+export const MONEY_INPUT_ALLOWLIST_CEILING = 27;
 
 describe('design guard, one money input for every amount (issue #1021)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
   const found = (file: string) => moneyFields(code(file)).map((key) => `${file} ${key}`);
 
-  it('finds a raw input or a label-less Field with a numeric or decimal keypad over a money word, and passes a quantity or a grouped one', () => {
+  it('finds a raw input or a label-less Field over a money word, whatever its keypad or type, and passes a quantity or a grouped one', () => {
     expect(moneyFields('<input id="pay-amount" inputMode="numeric" value={v} onChange={f} />')).toEqual(['input #1']);
     expect(moneyFields('<input id="qty-0" inputMode="decimal" value={v} onChange={f} />')).toEqual([]);
-    expect(moneyFields('<input id="price-amount" value={v} onChange={f} />')).toEqual([]);
+    // Review round 2, finding 3: a raw box over a money word is found whether or not it wears a numeric keypad,
+    // and a type="number" box is exactly as unconverted.
+    expect(moneyFields('<input id="price-amount" value={v} onChange={f} />')).toEqual(['input #1']);
+    expect(moneyFields('<input id="price-amount" type="number" value={v} onChange={f} />')).toEqual(['input #1']);
+    // A date, a checkbox and the other types a money box never is are excluded, even over a money word: a date's own
+    // id kept from an old refactor, or a checkbox whose onChange merely passes an amount as a plain argument.
+    expect(moneyFields('<input id="price-from" type="date" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked, entry.amount)} />')).toEqual([]);
     expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" value={v} onChange={f} />')).toEqual(['Field #1']);
     expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" control={(p) => <MoneyAmountInput {...p} />} />')).toEqual([]);
     expect(moneyFields('<MoneyAmountInput id="price-sell" value={v} onChange={f} />')).toEqual([]);
@@ -1345,7 +1370,7 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     expect(moneyFields('<label htmlFor="other-amount">Amount</label><input id="qty-0" inputMode="decimal" value={v} onChange={f} />')).toEqual([]);
   });
 
-  it.each(sources)('%s uses the shared money input for every amount with a numeric or decimal keypad', (file) => {
+  it.each(sources)('%s uses the shared money input for every amount, whatever its keypad or type', (file) => {
     expect(unlisted(found(file), MONEY_INPUT_ALLOWLIST)).toEqual([]);
   });
 
