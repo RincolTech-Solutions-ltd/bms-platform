@@ -15,6 +15,10 @@ body {
   margin: 0;
 }
 
+/* layout.css (#87) imports after this file and overrides max-width, margin, padding and font-family for the real
+ * app shell; this rule must never set display or flex again, since layout.css never touches those two properties
+ * here and so never gets the chance to undo them, and a flex .app-shell lets .app-content refuse to shrink below
+ * its own widest row (the cause of issue #1019's cash book layout check once overflowing to 980px on a 412px phone). */
 .app-shell {
   font-family: system-ui, sans-serif;
   max-width: 960px;
@@ -22,12 +26,6 @@ body {
   padding: 16px;
   min-height: 100vh;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-}
-
-.app-content {
-  flex: 1;
 }
 
 .brand-bar {

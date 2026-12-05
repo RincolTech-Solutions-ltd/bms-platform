@@ -120,10 +120,13 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     // The shop with both products (not the one with only the paint) and, under it, the cables category (not paint) are
     // picked by name, so the walk always reaches the extension cable the later assertions are about; its one month and
     // its one item need no such choice.
+    // The level just chosen also draws an .rt-group-head, a bare div above the real rows (not inside an .rt-group
+    // row the way All and every real choice are), so a plain nth(1) at the month level actually lands on that
+    // screen's own All instead of its one real row; scoping to rows inside .rt-group skips that div everywhere.
     const rowAt = (level: number) =>
       level === 0 ? page.locator('.rt-group-head', { hasText: 'Test Branch A' })
         : level === 2 ? page.locator('.rt-group-head', { hasText: /cable/i })
-        : page.locator('.rt-group-head').nth(1);
+        : page.locator('.rt-group .rt-group-head').nth(1);
     for (let level = 0; level < 4; level++) {
       expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
       heads = heads.concat(await readHeads());

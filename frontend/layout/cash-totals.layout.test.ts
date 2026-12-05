@@ -40,19 +40,8 @@ describe('cash book totals at 412px (#816)', () => {
     const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.rt-group-total .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
     let heads: Awaited<ReturnType<typeof readHeads>> = [];
     let totals: string[] = [];
-    // JUSTIFICATION-A3: pins down which element is actually responsible for a page-width overflow the assertion
-    // alone does not name, so a failure here says what to fix instead of only that something, somewhere, is too wide.
-    const widest = () => page.evaluate((limit) => {
-      let best: { tag: string; cls: string; text: string; right: number } | null = null;
-      for (const e of document.querySelectorAll<HTMLElement>('body *')) {
-        const right = e.getBoundingClientRect().right;
-        if (right > limit && (!best || right > best.right)) best = { tag: e.tagName, cls: e.className, text: (e.textContent ?? '').slice(0, 80), right };
-      }
-      return best;
-    }, WIDTH);
     const visit = async () => {
-      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(scrollWidth <= WIDTH ? undefined : await widest(), `page width ${scrollWidth}`).toBeUndefined();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
       const hs = await readHeads();
       for (const h of hs) {
         expect(h.right, 'header inside the phone').toBeLessThanOrEqual(WIDTH);
