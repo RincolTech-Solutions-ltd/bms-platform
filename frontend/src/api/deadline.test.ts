@@ -1,4 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// openapi-fetch hands the configured fetch a bare relative path; Node's own fetch and Request need a whole address
+// (deploy-gap.test.ts), and this must be in place before client.ts is first imported, since createClient captures it
+// once. `shared.impl` is the one real fetch calls into, reassigned per test below.
+const shared = vi.hoisted(() => {
+  const Base = globalThis.Request;
+  globalThis.Request = class extends Base {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init);
+    }
+  } as typeof Request;
+  const box: { impl: typeof fetch } = { impl: async () => new Response('{}', { status: 200 }) };
+  globalThis.fetch = ((input: Request | string, init?: RequestInit) => {
+    const request = input instanceof Base ? input : new Request(new URL(String(input), 'http://localhost'), init);
+    return box.impl(request, init);
+  }) as typeof fetch;
+  return box;
+});
+
 import { createConnectivity, type Connectivity } from '../offline/connectivity';
 import { api, droppedConnection } from './client';
 
@@ -20,13 +39,6 @@ let connectivity: Connectivity;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  // openapi-fetch builds a Request from the path; Node's own Request needs a whole address (deploy-gap.test.ts).
-  const Base = globalThis.Request;
-  vi.stubGlobal('Request', class extends Base {
-    constructor(input: RequestInfo | URL, init?: RequestInit) {
-      super(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init);
-    }
-  });
   // A live connectivity, started as the app's own would be, so noteRequestTimedOut/noteRequestAnswered (connectivity.ts)
   // have somewhere to land. The ping always answers at once, so only the requests below move it, never the ping's own
   // two-try convergence (which would otherwise land on the same tick as a 6 second read deadline and confound the count).
@@ -36,13 +48,13 @@ beforeEach(() => {
 
 afterEach(() => {
   connectivity.stop();
-  vi.unstubAllGlobals();
+  shared.impl = async () => new Response('{}', { status: 200 });
   vi.useRealTimers();
 });
 
 describe('a read past its 6 second deadline (issue #1032)', () => {
   it('is not dropped a moment before the deadline, and is dropped exactly at it', async () => {
-    vi.stubGlobal('fetch', vi.fn(hangs));
+    shared.impl = hangs;
     let settled = false;
     const call = api.GET('/api/v1/me').catch((e: unknown) => e).then((e) => {
       settled = true;
@@ -58,7 +70,7 @@ describe('a read past its 6 second deadline (issue #1032)', () => {
   });
 
   it('counts beside the health ping: two reads that both hang in a row say offline, one answer says online again', async () => {
-    vi.stubGlobal('fetch', vi.fn(hangs));
+    shared.impl = hangs;
     const first = api.GET('/api/v1/me').catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
     await first;
@@ -67,13 +79,13 @@ describe('a read past its 6 second deadline (issue #1032)', () => {
     await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
     await second;
     expect(connectivity.online()).toBe(false);
-    vi.stubGlobal('fetch', vi.fn(async () => json({})));
+    shared.impl = async () => json({});
     await api.GET('/api/v1/me');
     expect(connectivity.online()).toBe(true);
   });
 
   it('never fires once the real answer arrives first: no delay, and nothing marked dropped', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ user_id: 'u1' })));
+    shared.impl = async () => json({ user_id: 'u1' });
     const { data, error } = await api.GET('/api/v1/me');
     expect(error).toBeUndefined();
     expect(data).toMatchObject({ user_id: 'u1' });
@@ -82,7 +94,7 @@ describe('a read past its 6 second deadline (issue #1032)', () => {
 
 describe('a write past its 30 second deadline (issue #1032)', () => {
   it('is not dropped at the read deadline, only at its own, longer one', async () => {
-    vi.stubGlobal('fetch', vi.fn(hangs));
+    shared.impl = hangs;
     let settled = false;
     const call = api.POST('/api/v1/retail/offline-waiting', { body: { items: [] } }).catch((e: unknown) => e).then((e) => {
       settled = true;
@@ -103,12 +115,12 @@ describe('a write past its 30 second deadline (issue #1032)', () => {
 describe('a request this page aborted itself (issue #1032)', () => {
   it('is left as the AbortError it is, never marked dropped, and does not count as a miss', async () => {
     const controller = new AbortController();
-    vi.stubGlobal('fetch', vi.fn((input: Request | string, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    shared.impl = (input, init) => new Promise<Response>((_, reject) => {
       const signal = input instanceof Request ? input.signal : init?.signal;
       signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-    })));
+    });
     const call = api.GET('/api/v1/me', { signal: controller.signal }).catch((e: unknown) => e);
-    // Lets the request actually reach the stubbed fetch (and its abort listener attach) before it is aborted.
+    // Lets the request actually reach the shared fetch (and its abort listener attach) before it is aborted.
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();
     const failure = await call;
