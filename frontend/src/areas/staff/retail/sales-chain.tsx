@@ -8,7 +8,7 @@ import {
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, deepestKey, filterByTitle, openChildKey, readDrillPath, useDrillHistory, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, deepestKey, filterByTitle, readDrillPath, useDrillHistory, writeDrillPath,
 } from './drill-ui';
 import { StaffContext } from '../context';
 import { capabilityOn } from './permissions';
@@ -194,6 +194,19 @@ function SalesUnder({ sel, renderSales }: { sel: Selection; renderSales: (sel: S
  * per ancestor stacked down the screen; `levelTotal` is a Paid by group's share of the level it was chosen from. */
 interface Above { level: ChainLevel; group: SalesSummaryGroup; sel: Selection; levelTotal?: number }
 
+/** The real group open under `parent` at `level`, never the All row (ADR-139 decision 5): All lives in the same shared
+ * open state as every other row here, so a sibling's toggle is never what decides whether All is still open, and
+ * opening All is never what hides a sibling still open beside it. */
+function openRealChildKey(open: OpenGroups, parent: string, level: ChainLevel): string | undefined {
+  const prefix = `${parent}/${level}:`;
+  for (const key of open.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    const suffix = key.slice(prefix.length);
+    if (suffix !== ALL_KEY) return suffix;
+  }
+  return undefined;
+}
+
 function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared & { index: number; sel: Selection; parent: string; root?: boolean; empty?: ReactNode; above?: Above }) {
   const { filter, chain, credit, enabled, view, renderSales, profitView, renderDayLines } = shared;
   const level = chain[index] ?? 'year';
@@ -202,7 +215,15 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   // Offline with no copy of this level on the phone (issue #976): say so instead of loading for ever.
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
   const last = index === chain.length - 1;
-  const chosenKey = openChildKey(view.open, parent, level);
+  const chosenKey = openRealChildKey(view.open, parent, level);
+  // ADR-139 decision 5: right above a day, the day's own total is only a category's or an item's share once one of
+  // them was chosen before the day was, so no All here could honestly sum to it, and none is offered at all; a day
+  // reached with neither chosen yet keeps its All, independent of whichever category or item is open beside it (both
+  // share this same open state, so toggling one never closes or loses the other).
+  const dayGroup = above?.level === 'day' ? above.group : undefined;
+  const dayScoped = above?.level === 'day' ? overLines('day', above.sel) : false;
+  const coexistAll = dayGroup !== undefined && !dayScoped;
+  const allOpen = !dayScoped && view.open.has(pathKey(parent, level, ALL_KEY));
   // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
   const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
   const summary = above && (
@@ -211,25 +232,26 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
       <Figures group={above.group} credit={credit} lines={overLines(above.level, above.sel)} levelTotal={above.levelTotal} profitView={profitView} />
     </div>
   );
+  // A day's All row opens onto every line sold that day (issue #1018); anywhere else (or a day already scoped to a
+  // category or an item) All skips this level's grouping and shows the sales directly (the chain's own "Show the
+  // sales here", issue #341, now always offered).
+  const allContent = allOpen && (dayGroup && renderDayLines ? renderDayLines(sel, dayGroup) : <SalesUnder sel={sel} renderSales={renderSales} />);
 
-  if (chosenKey === ALL_KEY) {
-    // A day's All row opens onto every line sold that day (issue #1018); anywhere else All skips this level's grouping
-    // and shows the sales directly (the chain's own "Show the sales here", issue #341, now always offered).
-    return above?.level === 'day' && renderDayLines ? <>{summary}{renderDayLines(sel, above.group)}</> : <>{summary}<SalesUnder sel={sel} renderSales={renderSales} /></>;
-  }
+  if (!coexistAll && allOpen) return <>{summary}{allContent}</>;
 
   if (chosenKey !== undefined) {
     const group = items.find((g) => (g.key ?? '') === chosenKey);
     const path = pathKey(parent, level, chosenKey);
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other
     // level only ever becomes "chosen" from a row already on screen, so its group is already in hand.
-    if (!group && !isTimeLevel(level)) return <>{summary}<p className="loading">Loading</p></>;
+    if (!group && !isTimeLevel(level)) return <>{summary}{coexistAll && allContent}<p className="loading">Loading</p></>;
     const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
     if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
       return (
         <>
           {summary}
+          {coexistAll && allContent}
           <div className="rt-group-head">
             <span className="rt-group-title">{titleOf(level, group)}</span>{' '}
             <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} profitView={profitView} />
@@ -238,16 +260,17 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
         </>
       );
     }
-    if (last) return <>{summary}<SalesUnder sel={here} renderSales={renderSales} /></>;
+    if (last) return <>{summary}{coexistAll && allContent}<SalesUnder sel={here} renderSales={renderSales} /></>;
     return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel, levelTotal } : undefined} {...shared} />;
   }
 
   const error = shownError(query);
-  if (query.isPending && query.fetchStatus !== 'idle') return <>{summary}<p className="loading">Loading</p></>;
+  if (query.isPending && query.fetchStatus !== 'idle') return <>{summary}{coexistAll && allContent}<p className="loading">Loading</p></>;
   if (error) {
     return (
       <>
         {summary}
+        {coexistAll && allContent}
         <Problem error={error} />
         <button type="button" onClick={() => void query.refetch()}>Try again</button>
       </>
@@ -257,6 +280,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     return (
       <>
         {summary}
+        {coexistAll && allContent}
         {empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Record a sale.') : emptyChainWords(credit)}</p>}
       </>
     );
@@ -264,9 +288,10 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   return (
     <>
       {summary}
+      {coexistAll && allContent}
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} credit={credit} view={view}
-        levelTotal={levelTotal} profitView={profitView} above={above?.group}
+        levelTotal={levelTotal} profitView={profitView} above={above?.group} allOpen={allOpen} hideAll={dayScoped}
       />
     </>
   );
@@ -274,7 +299,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView, above }: {
+function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView, above, allOpen, hideAll }: {
   level: ChainLevel;
   items: SalesSummaryGroup[];
   sel: Selection;
@@ -287,6 +312,12 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
   /** The group just chosen above this level (issue #1019): All's own total and count, when there is one, since it is
    * the server's own figure for everything under the choices made so far, not a re-sum of this level's own page. */
   above?: SalesSummaryGroup;
+  /** Whether All is open right now (ADR-139 decision 5): a sibling group can be open at the same time, both sharing
+   * this level's one open state, so All's own row says so on its own button rather than by replacing this list. */
+  allOpen: boolean;
+  /** Right above a day already scoped to a category or an item: its own total is only that share, which no All here
+   * could honestly sum to, so none is offered. */
+  hideAll?: boolean;
 }) {
   const search = useLiveSearch();
   const title = (g: SalesSummaryGroup) => titleOf(level, g);
@@ -304,21 +335,23 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
         <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
       ) : (
         <ul className="rt-group-list">
-          <li className="rt-group">
-            <button type="button" className="rt-group-head" onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), 'All')}>
-              <span className="rt-group-title">All</span>{' '}
-              {/* The total is the group just chosen above (the day's own header figure, for instance), the one the
-                  server already summed for everything under it; with none above (the first screen), it is only shown
-                  once every page of this level is in hand, so it is never a part read as the whole (the same rule the
-                  shop rail and the Paid by share already follow). */}
-              {allComplete && (
-                <>
-                  <span className="rt-group-total">{money(allTotal)}</span>{' '}
-                  <span className="rt-group-meta">{salesWord(allCount)}</span>
-                </>
-              )}
-            </button>
-          </li>
+          {!hideAll && (
+            <li className="rt-group">
+              <button type="button" className="rt-group-head" aria-expanded={allOpen} onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), 'All')}>
+                <span className="rt-group-title">All</span>{' '}
+                {/* The total is the group just chosen above (the day's own header figure, for instance), the one the
+                    server already summed for everything under it; with none above (the first screen), it is only shown
+                    once every page of this level is in hand, so it is never a part read as the whole (the same rule the
+                    shop rail and the Paid by share already follow). */}
+                {allComplete && (
+                  <>
+                    <span className="rt-group-total">{money(allTotal)}</span>{' '}
+                    <span className="rt-group-meta">{salesWord(allCount)}</span>
+                  </>
+                )}
+              </button>
+            </li>
+          )}
           {shown.map((g) => (
             <li key={g.key} className="rt-group">
               <button type="button" className="rt-group-head" onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))}>
