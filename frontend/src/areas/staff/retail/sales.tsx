@@ -5,7 +5,7 @@ import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './sc
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryQuery } from '../../../api/retail';
+import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
@@ -21,6 +21,7 @@ import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone, useProf
 import { SaleDocuments } from './documents-ui';
 import { ShareReceipt } from './receipt-share';
 import { useRootFigures } from './sales-grouped';
+import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
 import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type OpenGroups, type Selection } from './sales-chain-state';
 import { GroupBy } from './sales-group-by';
@@ -309,6 +310,62 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   );
 }
 
+// JUSTIFICATION-A3: DayLines is the one small component the All row above a day's categories needs, loading the day's own
+// sales with the screen's useSales and flattening their lines (issue #1018); it adds no new query.
+/** Every line sold on a day, newest first, with the day's own total (issue #1018): what the All row opens onto. */
+function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>; group: SalesSummaryGroup }) {
+  const { query, items, saved } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
+  const offline = useReportOffline();
+  const phone = useIsPhone();
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
+  const lines = items.flatMap((s) => (s.lines ?? []).map((l) => ({ sale: s, line: l })));
+  return (
+    <>
+      {query.isPending && <p className="loading">Loading</p>}
+      <Problem error={shownError(query)} />
+      {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
+      {query.data && (lines.length === 0 ? <p className="empty-state">No sales here.</p> : (
+        <>
+          <p className="rt-group-note">Day total {money(group.total_minor ?? 0)}</p>
+          <div className="table-wrap"><table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                {!phone && <th className="num">Qty</th>}
+                {!phone && <th className="num">Unit price</th>}
+                <th className="num">Amount</th>
+                {!phone && <th>Time</th>}
+                {!phone && <th>Paid by</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map(({ sale, line }) => (
+                <tr key={`${sale.id}-${line.id ?? line.line_no}`}>
+                  <td>
+                    <ItemLink productId={line.product_id} branch={sale.branch_id}>{line.description}</ItemLink>
+                    {phone && (
+                      <>
+                        <br /><span className="hint">{enteredQty(line)} at {money(enteredPriceMinor(line))}</span>
+                        <br /><span className="hint">{saleTime(sale.created_at)}, {methodLabel(sale.payment_method)}</span>
+                      </>
+                    )}
+                  </td>
+                  {!phone && <td className="num">{enteredQty(line)}</td>}
+                  {!phone && <td className="num">{money(enteredPriceMinor(line))}</td>}
+                  <td className="num">{money(line.line_total_minor ?? 0)}</td>
+                  {!phone && <td>{saleTime(sale.created_at)}</td>}
+                  {!phone && <td>{methodLabel(sale.payment_method)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </>
+      ))}
+      {!offline && !saved && <More query={query} />}
+    </>
+  );
+}
+
 /** The sales list's filters for the group a person opened: the screen's own, narrowed by what was chosen above it (issue #341). */
 function salesFor<F extends Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>>(filter: F, sel: Selection): F {
   return { ...filter, branchId: sel.branchId ?? filter.branchId, ...(sel.paymentMethod ? { paymentMethod: sel.paymentMethod } : {}), sellerId: sel.sellerId, categoryId: sel.categoryId, productId: sel.itemId ?? filter.productId };
@@ -393,6 +450,7 @@ export function CreditSales() {
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
               renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: 'completed' as const }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderDayLines={(sel, group) => <DayLines sel={sel} filter={salesFor({ ...filter, status: 'completed' as const }, sel)} group={group} />}
             />
           </>
           )}
@@ -507,6 +565,7 @@ export function AllSales() {
       profitView={view === 'profit'}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
       renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
+      renderDayLines={(sel, group) => <DayLines sel={sel} filter={salesFor({ ...filter, status: 'completed' as const }, sel)} group={group} />}
     />
   );
   return (

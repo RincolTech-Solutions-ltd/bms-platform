@@ -49,6 +49,8 @@ interface Shared {
   renderSales: (sel: Selection) => ReactNode;
   /** Issue #975: the profit view of All sales, where a group's profit is its main figure and its sales come after it. */
   profitView?: boolean;
+  /** Issue #1018: every line sold on a day, item by item; the All row above the day's categories opens onto this. */
+  renderDayLines?: (sel: Selection, group: SalesSummaryGroup) => ReactNode;
 }
 
 /** The groups of one level under a selection. Callers with the same arguments share one request. */
@@ -182,8 +184,26 @@ function Figures({ group, credit, lines: overLines, levelTotal, profitView = fal
 const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
   level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, group.key ?? '') : (group.label ?? group.key ?? '');
 
+// JUSTIFICATION-A3: AllDayRow is the one small component the All row above a day's categories needs (issue #1018), the
+// day's own header button and body reused so it keeps the 48px touch target and the keyboard and back behaviour the
+// categories have; a day with no renderDayLines (a chain the screen does not wire it for) draws exactly as before.
+function AllDayRow({ group, sel, renderLines }: { group: SalesSummaryGroup; sel: Selection; renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = `all-${sel.from ?? ''}-${sel.branchId ?? ''}-${sel.sellerId ?? ''}-${sel.paymentMethod ?? ''}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+  return (
+    <div className="rt-group">
+      <button type="button" className="rt-group-head" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen((o) => !o)}>
+        <span className="rt-group-title">All</span>{' '}
+        <span className="rt-group-total">{money(group.total_minor ?? 0)}</span>{' '}
+        <span className="rt-group-meta">{salesWord(group.sales_count ?? 0)}</span>
+      </button>
+      {open && <div className="rt-group-body" id={bodyId}>{renderLines(sel, group)}</div>}
+    </div>
+  );
+}
+
 function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: Shared & { index: number; level: ChainLevel; group: SalesSummaryGroup; sel: Selection; parent: string; levelTotal?: number }) {
-  const { credit, chain, view, renderSales, profitView } = shared;
+  const { credit, chain, view, renderSales, profitView, renderDayLines } = shared;
   const key = group.key ?? '';
   const path = pathKey(parent, level, key);
   const title = titleOf(level, group);
@@ -207,6 +227,7 @@ function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: S
             <SalesUnder sel={here} renderSales={renderSales} />
           ) : (
             <>
+              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} renderLines={renderDayLines} />}
               <LevelList index={index + 1} sel={here} parent={path} {...shared} />
               {offersSales(chain, index) && <SalesButton day={level === 'day'} sel={here} renderSales={renderSales} />}
             </>

@@ -2200,3 +2200,27 @@ Under Suggested savings the screen explains the figure in one plain line from th
 left after expenses and the rate, or why nothing is suggested (with a link, See today's expenses, to `/staff/retail/expenses?day=&branch=`
 that day), or that no sales are recorded yet. Only for a caller with profit access, from the suggestion response (`savings_rate_bp`),
 never recomputed on the phone. The Amount to save box is unchanged. Tests: `savings-explain.dom.test.tsx`, `layout/savings-why.layout.test.ts`.
+
+## An All row above a day's categories (issue #1018)
+
+The owner asked for the old AppSheet's All row back: on All sales and Credit sales, opening a day shows only the categories
+below it, with no way to see every item sold that day in one list, the way "View sales Data by cash" did.
+
+- **The row.** The first row inside an opened day, above its categories, in the same look as a category row (48px, one border
+  all round): All, the day's own total and sale count, the same figures the day's own header shows, never recomputed from the
+  lines below. It opens and closes like a category row (the same keyboard and back behaviour) and does not wait on the
+  categories to load, since it draws from the day's own group.
+- **What it opens onto.** Every line sold that day, across every sale, newest sale first: the item (linking to its stock, as
+  everywhere else), the quantity and unit price in the unit it was sold in, the line amount, the time (the business's own clock,
+  never the device's) and how it was paid. A voided sale's lines are left out, the same rule the day total already uses. The day
+  total is shown again above the lines, from the day's own figures, so it reads the same whether a sale list is still loading
+  more pages or not. On a phone the quantity, price, time and way of paying sit under the item name instead of their own narrow
+  columns, as the opened sale's own item table already does.
+- **No second data path.** The lines come from the existing sales list (`GET /retail/sales`, which already carries each sale's
+  lines in one statement for a page, issue #107) with the day's own filters and `status=completed`, the same request "Show the
+  sales of this day" already made; nothing new was added to the API.
+- **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups (`AllDayRow`,
+  wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
+  where Day is the last level chosen, is unchanged (there is nothing below a day to put it above).
+- **Files.** `sales-chain.tsx` (`AllDayRow`), `sales.tsx` (`DayLines`), `sales-grouped-state.ts` (`saleTime`); test
+  `sales-chain.dom.test.tsx`.

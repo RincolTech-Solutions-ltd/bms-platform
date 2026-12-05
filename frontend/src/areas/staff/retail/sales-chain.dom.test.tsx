@@ -166,6 +166,43 @@ describe('the default chain', () => {
     expect(screen.queryByText('Test Buyer One')).toBeNull();
   });
 
+  // JUSTIFICATION-A3: one new test case for the one new row (issue #1018); it reuses the existing chain, mocks and head() helper.
+  it('shows an All row first inside an opened day, with every line and the day total (issue #1018)', async () => {
+    writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
+    listSales.mockImplementation(async () => ({
+      items: [
+        sale('one', 'Test Buyer One', {
+          created_at: '2026-10-19T13:05:00Z', payment_method: 'cash', total_minor: 6000,
+          lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }],
+        }),
+        sale('two', 'Test Buyer Two', {
+          created_at: '2026-10-19T09:00:00Z', payment_method: 'mobile_money', total_minor: 3000,
+          lines: [{ id: 'l2', line_no: 1, product_id: 'p2', description: 'Test Product Charger', qty: '1', unit_price_minor: 3000, line_total_minor: 3000 }],
+        }),
+      ],
+    }));
+    show(<AllSales />);
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    const all = await head(/^All UGX/);
+    expect(all.textContent).toContain('UGX 9,000');
+    expect(all.textContent).toContain('3 sales');
+    await head(/^Test Category Cables /);
+    const buttons = screen.getAllByRole('button');
+    const allIndex = buttons.findIndex((b) => /^All UGX/.test(b.textContent ?? ''));
+    const catIndex = buttons.findIndex((b) => /^Test Category Cables /.test(b.textContent ?? ''));
+    expect(allIndex).toBeGreaterThan(-1);
+    expect(allIndex).toBeLessThan(catIndex);
+
+    fireEvent.click(all);
+    expect(await screen.findByText('Day total UGX 9,000')).toBeTruthy();
+    const cableRow = screen.getByText('Test Product Cable 2m').closest('tr') as HTMLElement;
+    expect(cableRow.textContent).toContain('UGX 6,000');
+    const chargerRow = screen.getByText('Test Product Charger').closest('tr') as HTMLElement;
+    expect(chargerRow.textContent).toContain('UGX 3,000');
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
+  });
+
   it('the last level before the sales passes the person and the category to the list', async () => {
     writeChain(chainUser(me), 'all', ['seller', 'category']);
     show(<AllSales />);
