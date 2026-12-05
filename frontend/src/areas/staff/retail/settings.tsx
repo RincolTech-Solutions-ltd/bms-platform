@@ -8,6 +8,7 @@ import {
   type CapabilityKey, type Change, type Draft, type Profile,
 } from './capabilities-state';
 import { CreditRecognitionSetting } from './credit-recognition';
+import { ProfitBandsSettings } from './profit-bands';
 import { PurchasingSettings } from './purchasing-settings';
 import { SlowMoverSetting } from './slow-movers';
 import { Gate, Problem, changeFailureText, useToast } from './ui';
@@ -209,6 +210,7 @@ export function RetailSettings() {
       {read.data && <CreditRecognitionSetting key={`credit-${read.data.version}`} read={read.data} onSaved={() => show('Credit sales setting saved', 'success')} />}
       {read.data && <SlowMoverSetting key={`slow-${read.data.version}`} read={read.data} onSaved={() => show('Slow movers setting saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.version}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
+      <ProfitBandsSettings />
       <PurchasingSettings />
     </Gate>
   );
