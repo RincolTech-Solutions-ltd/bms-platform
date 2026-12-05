@@ -104,4 +104,30 @@ describe('a request past its deadline, beside the health ping (issue #1032)', ()
       c.stop();
     }
   });
+
+  it('knownOffline (issue #1032): believes a request that already missed its deadline at once, with no ping of its own needed first', () => {
+    const c = createConnectivity({
+      ping: async () => true,
+      navigatorOnline: () => true,
+      addListener: () => () => {},
+      every: () => () => {},
+      knownOffline: () => true,
+    });
+    c.start();
+    try {
+      expect(c.online()).toBe(false);
+    } finally {
+      c.stop();
+    }
+  });
+
+  it('knownOffline false (or absent) leaves start() believing the browser, as before', () => {
+    const c = withQuietPing();
+    c.start();
+    try {
+      expect(c.online()).toBe(true);
+    } finally {
+      c.stop();
+    }
+  });
 });

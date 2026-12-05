@@ -105,6 +105,10 @@ export interface ConnectivityDeps {
   navigatorOnline(): boolean;
   addListener(type: 'online' | 'offline', fn: () => void): () => void;
   every(fn: () => void, ms: number): () => void;
+  /** True when something the app already tried (the session refresh at start-up) passed its own deadline with no
+   * answer (issue #1032): `start()` believes this at once instead of re-learning it from its own ping, which needs
+   * up to two misses of its own (PING_TIMEOUT_MS each) to say so a second time. */
+  knownOffline?(): boolean;
 }
 
 export function createConnectivity(deps: ConnectivityDeps): Connectivity {
@@ -157,15 +161,19 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
       registerLiveConnectivity({ miss, hit: () => set(true) });
       stops.push(() => registerLiveConnectivity(null));
+      if (deps.knownOffline?.()) set(false);
       void check();
     },
     stop: () => stops.splice(0).forEach((s) => s()),
   };
 }
 
-/** The browser's own connectivity: window events, navigator.onLine and a fetch of /healthz with no cache, cut off when too slow. */
-export function browserConnectivity(): Connectivity {
+/** The browser's own connectivity: window events, navigator.onLine and a fetch of /healthz with no cache, cut off when too slow.
+ * `knownOffline` (issue #1032) is the caller's own session refresh: offline support starting only once a profile is known
+ * (on a cold start, only after that refresh has already missed its deadline) believes it at once. */
+export function browserConnectivity(knownOffline?: () => boolean): Connectivity {
   return createConnectivity({
+    knownOffline,
     ping: async () => {
       const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(PING_TIMEOUT_MS) : undefined;
       try {

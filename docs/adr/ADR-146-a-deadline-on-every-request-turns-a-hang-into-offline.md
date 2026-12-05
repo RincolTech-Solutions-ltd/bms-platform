@@ -64,6 +64,15 @@ Three ways were weighed:
    error, and the kept figures (or the loading state, with nothing kept) stay on screen until the connection answers
    again. Nothing here changes what is kept, for how long, or when it is shown; only how soon a hang is recognised as
    the same thing as a failure.
+5. **Offline support believes a known miss at once, instead of re-learning it.** Offline support (`OfflineProvider`,
+   `useOfflineSupport`) only mounts, and so only calls `Connectivity.start()`, once a profile is known; on a cold
+   start that is only after `refreshSession()` has already missed its own deadline. Asking its own health ping to
+   say so again would cost a further two misses of its own (up to `2 * PING_TIMEOUT_MS`), on top of the deadline
+   already spent, which risks the offline banner itself missing the 10 second budget of issue #1032's real-browser
+   test. `ConnectivityDeps.knownOffline` (`frontend/src/offline/connectivity.ts`) lets `start()` ask what the app
+   already found out instead: `browserConnectivity` takes it as a parameter, and `browserServices` passes
+   `refreshFailedOffline` (`frontend/src/auth/session.ts`). The ping still runs as before, to confirm it and to
+   notice the connection coming back.
 
 ## Consequences
 
