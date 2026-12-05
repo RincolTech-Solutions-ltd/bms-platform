@@ -175,6 +175,9 @@ export function TabBar({ me, away = false, barRef }: { me: Me; away?: boolean; b
             <li key={t.id}>
               <Link
                 to={t.to as never}
+                // Retail's `to` is a parent of every retail page (issue #1026): without this, the router's own default,
+                // non-exact active match would mark it current everywhere, same as MenuItemLink guards Home with it.
+                activeOptions={{ exact: true }}
                 className="tab"
                 aria-current={t.id === current ? 'page' : undefined}
                 data-tour={`tab-${t.id}`}

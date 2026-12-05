@@ -19,7 +19,7 @@ import { StaffBar, StaffSideNav } from './route';
 import { MoneyPage, MorePage } from './tab-pages';
 import { StaffTabBar, currentTab, moneyLinks, staffTabs } from './tabs';
 
-// The bottom tabs on a phone (issue #539): Sell, My stock, Buy, Money and More, the ones the session may use, with the current one
+// The bottom tabs on a phone (issue #539): Sell, My stock, Retail, Money and More, the ones the session may use, with the current one
 // marked for the eye and for a screen reader, a badge only for items low on stock, no tabs from 720px, no menu button below it, and
 // the root's has-tab-bar class while they show so the sticky action bars sit on top of them. Every name and figure is invented.
 
