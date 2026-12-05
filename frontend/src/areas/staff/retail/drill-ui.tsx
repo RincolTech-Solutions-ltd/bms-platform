@@ -96,6 +96,9 @@ export function clearDrillPath(user: string, list: string): void {
 let drillBacksPending = 0;
 let drillOwnBack = false;
 let drillBacksExpire: ReturnType<typeof setTimeout> | undefined;
+/** True for the one depth change a real Back (the phone's or the browser's) is making right now: history already took
+ * that step itself, so the effect below must not also take a catch-up step for it. */
+let drillRealPop = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     drillOwnBack = drillBacksPending > 0;
@@ -107,8 +110,8 @@ if (typeof window !== 'undefined') {
  * Keeps the phone and browser history in step with how deep the drill-down is (issue #1019): going one level deeper
  * pushes one history step, so the phone's own Back and the screen's own back arrow both go up exactly one level. A step
  * taken in place instead (a breadcrumb jumped back several levels at once, or Start again) takes the same number of
- * steps off the browser history too, so it never falls out of step, without that cleanup being read as the phone's own
- * Back a second time.
+ * steps off the browser history too, so it never falls out of step; a real Back already took its own step by itself,
+ * so it is never read as needing a second one on top of it.
  */
 export function useDrillHistory(depth: number, onBack: () => void): void {
   const last = useRef(depth);
@@ -116,17 +119,22 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
     const delta = depth - last.current;
     if (delta > 0) {
       for (let i = 0; i < delta; i++) window.history.pushState({ drill: true }, '');
-    } else if (delta < 0) {
+    } else if (delta < 0 && !drillRealPop) {
       drillBacksPending += -delta;
       clearTimeout(drillBacksExpire);
       drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
       for (let i = 0; i < -delta; i++) window.history.back();
     }
+    drillRealPop = false;
     last.current = depth;
   }, [depth]);
   // Every render, as useHashSection.ts does for the same reason: onBack must always be the latest closure.
   useEffect(() => {
-    const onPop = () => { if (!drillOwnBack) onBack(); };
+    const onPop = () => {
+      if (drillOwnBack) return;
+      drillRealPop = true;
+      onBack();
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   });
@@ -158,9 +166,11 @@ export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, startAga
           <li><button type="button" className="btn-link" onClick={onRoot}>{rootLabel}</button></li>
           {crumbs.map((c, i) => {
             const next = crumbs[i + 1];
+            // Tapping a crumb undoes its own choice (issue #1019), landing back on the siblings it was chosen from,
+            // not on its own children (that is what tapping into it again, from that list, is for).
             return (
               <li key={c.key}>
-                {next ? <button type="button" className="btn-link" onClick={() => onJump(next.key)}>{c.label}</button> : <span aria-current="page">{c.label}</span>}
+                {next ? <button type="button" className="btn-link" onClick={() => onJump(c.key)}>{c.label}</button> : <span aria-current="page">{c.label}</span>}
               </li>
             );
           })}

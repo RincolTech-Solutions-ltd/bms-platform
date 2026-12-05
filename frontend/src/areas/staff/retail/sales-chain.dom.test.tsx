@@ -64,10 +64,11 @@ function show(node: React.ReactElement, branch: string = ALL_BRANCHES, who: Me =
   );
 }
 
-// A level's own header (All or a group), never the breadcrumb's root button: its label is also "All sales" (rootLabel),
-// which an unanchored /^All / would otherwise match too, picking whichever of the two the DOM happens to settle first.
+// A level's own header or a shortcut (Today, Yesterday), never the breadcrumb's root button: its label is also "All
+// sales" (rootLabel), which an unanchored /^All / would otherwise match too, picking whichever of the two the DOM
+// happens to settle first. The root button is the one both never carry: btn-link.
 const head = (name: RegExp | string) => waitFor(() => {
-  const found = screen.getAllByRole('button', { name }).find((b) => b.classList.contains('rt-group-head'));
+  const found = screen.getAllByRole('button', { name }).find((b) => !b.classList.contains('btn-link'));
   if (!found) throw new Error(`No group header ${String(name)}`);
   return found;
 });

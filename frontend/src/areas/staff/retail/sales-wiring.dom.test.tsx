@@ -20,6 +20,9 @@ let api: ReturnType<typeof createMockRetail>;
 beforeEach(() => {
   api = createMockRetail();
   Object.assign(retail, api);
+  // The remembered drill-down place (issue #1019) is real localStorage: without this, a day already opened by an
+  // earlier test in this file is found again here instead of the years this test means to open.
+  localStorage.clear();
   // These lists are grouped by the chain the person chose; this file uses year, month, day so a day's sales are the bottom (issue #341).
   writeChain(chainUser(mockMe('admin')), 'all', ['year', 'month', 'day']);
   writeChain(chainUser(mockMe('admin')), 'credit', ['year', 'month', 'day']);

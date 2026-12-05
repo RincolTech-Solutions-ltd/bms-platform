@@ -119,6 +119,9 @@ beforeEach(() => {
   noSupport = false;
   routes = {};
   serve();
+  // The remembered drill-down place (issue #1019) is real localStorage, so a test that throws before reaching its own
+  // cleanup must never leave the next one a stale place to open on.
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -358,13 +361,13 @@ describe('the reports with no internet (#976)', () => {
     expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object')).toBe(false);
     cleanup();
 
-    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved.
+    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved. The remembered
+    // place (issue #1019) already has it open from the first click, with nothing further to click here for it.
     online = false;
     onlineManager.setOnline(false);
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false);
-    fireEvent.click(await screen.findByRole('button', { name: notAllRow(/2 sales/) }));
     expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
     expect(screen.queryByText('Open it once with internet', { exact: false })).toBeNull();
     writeChain(chainUser(me), 'all', []);
@@ -462,11 +465,15 @@ describe('the reports with no internet (#976)', () => {
     const sale = { id: 's-8', sale_no: 'S-000108', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 70_000, paid_minor: 20_000, balance_minor: 50_000, lines: [] };
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, from: TODAY, to: TODAY, sales_count: 1, total_minor: 70_000 }], has_more: false };
     routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
-    const openGrouped = async () => {
+    // `fresh`: false the second time (issue #1019), when the remembered place has already opened the one day from the
+    // first call, with nothing left to click for that step.
+    const openGrouped = async (fresh = true) => {
       fireEvent.click(screen.getByLabelText('Group by amount'));
-      fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
+      if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);
+      // Expand all is only offered with more than one amount group; the day's one group is expanded by its own header.
+      else fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
     };
     const store = memoryStore();
     const first = newClient();
@@ -483,7 +490,7 @@ describe('the reports with no internet (#976)', () => {
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false);
-    await openGrouped();
+    await openGrouped(false);
     expect((await screen.findAllByText('still owes UGX 50,000', { exact: false })).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
