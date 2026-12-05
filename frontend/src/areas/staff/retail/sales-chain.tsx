@@ -228,14 +228,20 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   const allOpen = !dayScoped && view.open.has(pathKey(parent, level, ALL_KEY));
   // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
   const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
-  // The level just chosen is always showing its own content right below (there is nowhere else for it to be, one
-  // screen at a time), so its own row says so with aria-expanded, the same as every other row here; tapping it goes
-  // back up past it, exactly like the breadcrumb crumb just above it or the back arrow when nothing is open deeper.
-  const summary = above && (
-    <button type="button" className="rt-group-head" aria-expanded="true" onClick={() => view.shut(above.key)}>
+  const summaryInner = above && (
+    <>
       <span className="rt-group-title">{titleOf(above.level, above.group)}</span>{' '}
       <Figures group={above.group} credit={credit} lines={overLines(above.level, above.sel)} levelTotal={above.levelTotal} profitView={profitView} />
-    </button>
+    </>
+  );
+  // Everywhere else this is a plain header: the level above is gone from the screen entirely (replaced by this one),
+  // so there is no row left for it to say is open. Only a day that keeps its own All beside a chosen category or item
+  // (coexistAll) leaves that day's own row (and picker) on screen too, so its row says so with aria-expanded, the
+  // same as every other row still there; tapping it goes back up past it, exactly like its own breadcrumb crumb.
+  const summary = above && (
+    coexistAll
+      ? <button type="button" className="rt-group-head" aria-expanded="true" onClick={() => view.shut(above.key)}>{summaryInner}</button>
+      : <div className="rt-group-head">{summaryInner}</div>
   );
   // A day's All row opens onto every line sold that day (issue #1018); anywhere else (or a day already scoped to a
   // category or an item) All skips this level's grouping and shows the sales directly (the chain's own "Show the

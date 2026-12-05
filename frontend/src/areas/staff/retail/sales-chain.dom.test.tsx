@@ -321,9 +321,11 @@ describe('the default chain, one level at a time', () => {
     expect((await head(/^All UGX/)).getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText(/^Day total /)).toBeNull();
     expect((await head(new RegExp(`^${dayLabel} `))).getAttribute('aria-expanded')).toBe('true');
-    // The crumb above the day shuts everything under it, All included, exactly as it shuts the categories.
+    // The crumb above the day shuts everything under it, All included, exactly as it shuts the categories: the
+    // breadcrumb itself says so (down to the root and the year), since every group here reads the same generic mock
+    // figures, so the day level's own All, offered there as at every level, reads no differently from the one closed.
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: '2026' }));
-    expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'Where you are' })).getAllByRole('listitem')).toHaveLength(2);
   });
 
   // JUSTIFICATION-A3: the column-folding half of the phone check, done here in jsdom by forcing useIsPhone's own
