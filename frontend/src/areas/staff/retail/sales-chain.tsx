@@ -219,10 +219,12 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   // ADR-139 decision 5: right above a day, the day's own total is only a category's or an item's share once one of
   // them was chosen before the day was, so no All here could honestly sum to it, and none is offered at all; a day
   // reached with neither chosen yet keeps its All, independent of whichever category or item is open beside it (both
-  // share this same open state, so toggling one never closes or loses the other).
+  // share this same open state, so toggling one never closes or loses the other). Only the last level of the chain,
+  // where there is nowhere further to drill into, offers this: a day followed by more than one level still drills
+  // through a chosen category or item exactly as every other level does, one screen at a time.
   const dayGroup = above?.level === 'day' ? above.group : undefined;
   const dayScoped = above?.level === 'day' ? overLines('day', above.sel) : false;
-  const coexistAll = dayGroup !== undefined && !dayScoped;
+  const coexistAll = dayGroup !== undefined && !dayScoped && last;
   const allOpen = !dayScoped && view.open.has(pathKey(parent, level, ALL_KEY));
   // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
   const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
@@ -239,19 +241,20 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
 
   if (!coexistAll && allOpen) return <>{summary}{allContent}</>;
 
-  if (chosenKey !== undefined) {
+  // Away from a day that keeps its own All (coexistAll), opening a real group here still replaces the whole screen
+  // with it, exactly as it always has: single screen per level, one choice at a time (issue #1019).
+  if (!coexistAll && chosenKey !== undefined) {
     const group = items.find((g) => (g.key ?? '') === chosenKey);
     const path = pathKey(parent, level, chosenKey);
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other
     // level only ever becomes "chosen" from a row already on screen, so its group is already in hand.
-    if (!group && !isTimeLevel(level)) return <>{summary}{coexistAll && allContent}<p className="loading">Loading</p></>;
+    if (!group && !isTimeLevel(level)) return <>{summary}<p className="loading">Loading</p></>;
     const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
     if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
       return (
         <>
           {summary}
-          {coexistAll && allContent}
           <div className="rt-group-head">
             <span className="rt-group-title">{titleOf(level, group)}</span>{' '}
             <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} profitView={profitView} />
@@ -260,41 +263,50 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
         </>
       );
     }
-    if (last) return <>{summary}{coexistAll && allContent}<SalesUnder sel={here} renderSales={renderSales} /></>;
+    if (last) return <>{summary}<SalesUnder sel={here} renderSales={renderSales} /></>;
     return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel, levelTotal } : undefined} {...shared} />;
   }
 
   const error = shownError(query);
-  if (query.isPending && query.fetchStatus !== 'idle') return <>{summary}{coexistAll && allContent}<p className="loading">Loading</p></>;
-  if (error) {
-    return (
+  const pickerOrFallback =
+    query.isPending && query.fetchStatus !== 'idle' ? <p className="loading">Loading</p> :
+    error ? (
       <>
-        {summary}
-        {coexistAll && allContent}
         <Problem error={error} />
         <button type="button" onClick={() => void query.refetch()}>Try again</button>
       </>
-    );
-  }
-  if (query.data && items.length === 0) {
-    return (
-      <>
-        {summary}
-        {coexistAll && allContent}
-        {empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Record a sale.') : emptyChainWords(credit)}</p>}
-      </>
-    );
-  }
-  return (
-    <>
-      {summary}
-      {coexistAll && allContent}
+    ) :
+    query.data && items.length === 0 ? (
+      empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Record a sale.') : emptyChainWords(credit)}</p>
+    ) : (
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} credit={credit} view={view}
         levelTotal={levelTotal} profitView={profitView} above={above?.group} allOpen={allOpen} hideAll={dayScoped}
       />
-    </>
-  );
+    );
+
+  // A real child chosen beside a day's own All (coexistAll, which only ever applies at the chain's last level, so
+  // there is nowhere further to recurse into): the picker that opened it stays on screen too, so the very row just
+  // tapped is still there to tap again and close (ADR-139 decision 5's "keeps All open through whatever the category
+  // beside it does" the same way round, a sibling's own toggle never losing that row).
+  if (chosenKey === undefined) return <>{summary}{pickerOrFallback}{allContent}</>;
+  const group = items.find((g) => (g.key ?? '') === chosenKey);
+  if (!group && !isTimeLevel(level)) return <>{summary}{pickerOrFallback}<p className="loading">Loading</p></>;
+  const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
+  if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
+    return (
+      <>
+        {summary}
+        {pickerOrFallback}
+        <div className="rt-group-head">
+          <span className="rt-group-title">{titleOf(level, group)}</span>{' '}
+          <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} profitView={profitView} />
+        </div>
+        <p className="empty-state">No sales were paid this way here. This line only counts the credit payments received.</p>
+      </>
+    );
+  }
+  return <>{summary}{pickerOrFallback}<SalesUnder sel={here} renderSales={renderSales} /></>;
 }
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
