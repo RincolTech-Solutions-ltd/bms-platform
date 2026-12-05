@@ -1,4 +1,6 @@
-import type { Customer, CustomerGroup, PriceList, PriceListItem, PriceResolution, ResolvedLine, RetailApi } from './retail';
+import type {
+  Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBands, PriceResolution, ResolvedLine, RetailApi,
+} from './retail';
 
 // Fabricated price lists, items and customer groups for VITE_RETAIL_MOCK and for tests (ADR-033, issue #195): the
 // REAL snake_case shapes of docs/sdd/07-api-design.md section 7.11.20, held in memory, with the server's rules in
@@ -18,12 +20,17 @@ export interface PricingEnv {
   customerCount: (groupId: string) => number;
   /** The retail price of an item per base unit, its base unit's id and its description (undefined: no such item). */
   product: (id: string) => { sellMinor: number; unitId: string; code: string; description: string; unit: string } | undefined;
+  /** The item's cost per piece (issue #1022: the minimum profit floor is judged against it, never shown to the caller). */
+  cost: (id: string) => number;
+  /** A pack of the item, its unit name and how many base units it holds (issue #1022). */
+  pack: (productId: string, unitId: string) => { unit: string; factor: string } | undefined;
 }
 
 export type PricingMock = Pick<
   RetailApi,
   | 'listPriceLists' | 'createPriceList' | 'updatePriceList' | 'listPriceListItems' | 'addPriceListItem' | 'endPriceListItem'
   | 'listCustomerGroups' | 'createCustomerGroup' | 'updateCustomerGroup' | 'resolvePrices'
+  | 'profitBands' | 'changeProfitBands' | 'checkPriceFloor'
 > & {
   /** The list and break a line takes, for the mock's sale: undefined when no list applies or none has a price. */
   resolveFor: (customerId: string | undefined, listId: string | undefined, productId: string, unitId: string | undefined, qty: string, date: string) => { price: number; list: PriceList; minQty: string } | undefined;
@@ -42,6 +49,15 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   const lists: PriceList[] = [];
   const items: PriceListItem[] = [];
   const groups: CustomerGroup[] = [];
+  // Issue #1022, ADR-020 decision 5 as amended: the owner's minimum profit bands, empty meaning today's rule
+  // (strictly above cost). A real business edits this list in Retail settings; the mock keeps it in memory.
+  let bands: ProfitBand[] = [];
+  let bandsVersion = 1;
+  /** The floor for a cost per piece: the largest band at or below it, else undefined (no band for this cost). */
+  const floorFor = (costMinor: number): number | undefined => {
+    const hit = [...bands].filter((b) => b.from_cost_minor <= costMinor).sort((a, b) => b.from_cost_minor - a.from_cost_minor)[0];
+    return hit ? costMinor + hit.min_profit_minor : undefined;
+  };
   const gate = <T>(fn: () => T): Promise<T> => env.run(() => (env.on() ? fn() : env.refuse(404, 'capability_not_enabled', 'This feature is not switched on for your business.')));
   const stale = (row: { version?: number }, version: number) => {
     if ((row.version ?? 1) !== version) env.refuse(409, 'version_conflict', 'This was changed by someone else. Reload and try again.');
@@ -171,6 +187,47 @@ export function createPricingMock(env: PricingEnv): PricingMock {
           };
         });
         return { ...(list ? { price_list_id: list.id, price_list: list.name, origin } : {}), lines };
+      }),
+
+    // JUSTIFICATION-A3: three new mock routes of issue #1022 (bands CRUD and the live check); none of the
+    // existing pricing routes carries this state, and each is a direct mirror of its own server endpoint.
+    // Issue #1022: the bands and the live check never go through the price_lists gate; they work whatever that
+    // capability is, as the server's permission (retail.price.edit, retail.sale.create) does, not a capability.
+    profitBands: (): Promise<ProfitBands> => env.run(() => ({ bands: [...bands], version: bandsVersion })),
+
+    changeProfitBands: (version, body): Promise<ProfitBands> =>
+      env.run(() => {
+        if (bandsVersion !== version) env.refuse(409, 'version_conflict', 'This was changed by someone else. Reload and try again.');
+        const next = body.bands ?? [];
+        if (next.length > 0) {
+          const seen = new Set<number>();
+          let fromZero = false;
+          for (const b of next) {
+            if (seen.has(b.from_cost_minor)) env.refuse(422, 'profit_bands_overlap', 'Two bands start at the same cost. Each band must start at its own cost.');
+            seen.add(b.from_cost_minor);
+            fromZero ||= b.from_cost_minor === 0;
+          }
+          if (!fromZero) env.refuse(422, 'profit_bands_gap', 'The bands must cover every cost from 0 upward. Add a band that starts at 0.');
+        }
+        bands = [...next].sort((a, b) => a.from_cost_minor - b.from_cost_minor);
+        bandsVersion += 1;
+        return { bands: [...bands], version: bandsVersion };
+      }),
+
+    checkPriceFloor: (body): Promise<PriceFloorCheckResult> =>
+      env.run(() => {
+        const p = env.product(body.product_id);
+        if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
+        const costPerPiece = env.cost(body.product_id);
+        const floor = floorFor(costPerPiece);
+        if (!body.unit_id || body.unit_id === p.unitId) {
+          return { ok: floor !== undefined ? body.price_minor >= floor : body.price_minor > costPerPiece };
+        }
+        const pack = env.pack(body.product_id, body.unit_id);
+        const baseQtyMilli = Math.round(milli(body.qty) * Number(pack?.factor ?? '1'));
+        const lineTotalMinor = lineTotal(body.price_minor, milli(body.qty));
+        const lineFloor = lineTotal(floor ?? costPerPiece, baseQtyMilli);
+        return { ok: floor !== undefined ? lineTotalMinor >= lineFloor : lineTotalMinor > lineFloor };
       }),
   };
 }

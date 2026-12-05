@@ -502,6 +502,11 @@ export function createMockRetail(): RetailApi {
       const p = products.get(id);
       return p && { sellMinor: p.sellMinor, unitId: unitRows.find((u) => u.name === p.unit)?.id ?? '', code: p.code, description: p.description, unit: p.unit };
     },
+    cost: (id) => products.get(id)?.costMinor ?? 0,
+    pack: (productId, unitId) => {
+      const k = (packs.get(productId) ?? []).find((x) => x.unit_id === unitId);
+      return k && { unit: k.unit ?? '', factor: k.factor ?? '1.000' };
+    },
   });
 
   // Customer accounts (ADR-033, issue #196): limits, terms, statements and payment on account; 404 while the capability is off.
