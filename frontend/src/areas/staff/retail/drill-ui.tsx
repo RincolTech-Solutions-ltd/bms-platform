@@ -115,15 +115,29 @@ if (typeof window !== 'undefined') {
  */
 export function useDrillHistory(depth: number, onBack: () => void): void {
   const last = useRef(depth);
+  // How many steps this screen has pushed of its own since it mounted: a view already opened several levels deep on
+  // arrival (the cash book's own startOpen) pushed none of them, so collapsing back past where it started must never
+  // call back() for levels it never pushed, or it leaves the page entirely (there is nothing further back of ours to
+  // return to; issue #1019 review, the All records crumb once took the whole phone out of the app this way).
+  const pushed = useRef(0);
   useEffect(() => {
     const delta = depth - last.current;
     if (delta > 0) {
       for (let i = 0; i < delta; i++) window.history.pushState({ drill: true }, '');
-    } else if (delta < 0 && !drillRealPop) {
-      drillBacksPending += -delta;
-      clearTimeout(drillBacksExpire);
-      drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
-      for (let i = 0; i < -delta; i++) window.history.back();
+      pushed.current += delta;
+    } else if (delta < 0) {
+      if (drillRealPop) {
+        pushed.current = Math.max(0, pushed.current - 1);
+      } else {
+        const backs = Math.min(-delta, pushed.current);
+        pushed.current -= backs;
+        if (backs > 0) {
+          drillBacksPending += backs;
+          clearTimeout(drillBacksExpire);
+          drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
+          for (let i = 0; i < backs; i++) window.history.back();
+        }
+      }
     }
     drillRealPop = false;
     last.current = depth;

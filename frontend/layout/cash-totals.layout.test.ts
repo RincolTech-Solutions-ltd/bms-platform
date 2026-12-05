@@ -40,22 +40,8 @@ describe('cash book totals at 412px (#816)', () => {
     const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.rt-group-total .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
     let heads: Awaited<ReturnType<typeof readHeads>> = [];
     let totals: string[] = [];
-    // JUSTIFICATION-A3: the first diagnostic (an element whose own right edge exceeds the phone) found nothing, so
-    // this one instead finds whichever element's own scrollWidth exceeds its clientWidth (a container overflowing
-    // its own box, clipped or not) or whose right edge is widest, over html and body themselves too this time.
-    const widest = () => page.evaluate((limit) => {
-      const all = [document.documentElement, document.body, ...document.querySelectorAll<HTMLElement>('*')];
-      const overflowing = all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => ({
-        tag: e.tagName, cls: e.className, text: (e.textContent ?? '').slice(0, 60), scrollWidth: e.scrollWidth, clientWidth: e.clientWidth,
-        display: getComputedStyle(e).display,
-      }));
-      const rightmost = all.map((e) => ({ tag: e.tagName, cls: e.className, text: (e.textContent ?? '').slice(0, 60), right: e.getBoundingClientRect().right }))
-        .filter((e) => e.right > limit).sort((a, b) => b.right - a.right)[0];
-      return { overflowing: overflowing.slice(0, 10), rightmost };
-    }, WIDTH);
     const visit = async () => {
-      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      if (scrollWidth > WIDTH) expect(await widest(), `page width ${scrollWidth}`).toBeUndefined();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
       const hs = await readHeads();
       for (const h of hs) {
         expect(h.right, 'header inside the phone').toBeLessThanOrEqual(WIDTH);
