@@ -35,6 +35,11 @@ const SCOPE = scopeOf('shop-one.example.test', me.user_id ?? '');
 const TODAY = businessToday();
 const SAVED = /^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./;
 
+// Issue #1019: with the chain's own All row now always there too, a count that also names the one real group (one
+// group only, so its own total and the All row's happen to match) is ambiguous by text alone; the day or amount
+// group itself never starts with "All".
+const notAllRow = (count: RegExp) => (name: string) => count.test(name) && !name.startsWith('All');
+
 let online = true;
 // A person with no offline support (who neither sells nor records a daily form): no copy is ever kept for them.
 let noSupport = false;
@@ -345,7 +350,7 @@ describe('the reports with no internet (#976)', () => {
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
     show(first, <AllSales />, true);
     // Online: the day's group, opened, lists its sale.
-    fireEvent.click(await screen.findByRole('button', { name: /2 sales/ }));
+    fireEvent.click(await screen.findByRole('button', { name: notAllRow(/2 sales/) }));
     expect((await screen.findAllByRole('button', { name: /^Open the sale of/ })).length).toBe(1);
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[2] === 'summary') ?? false).toBe(true));
     keeper.stop();
@@ -359,7 +364,7 @@ describe('the reports with no internet (#976)', () => {
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false);
-    fireEvent.click(await screen.findByRole('button', { name: /2 sales/ }));
+    fireEvent.click(await screen.findByRole('button', { name: notAllRow(/2 sales/) }));
     expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
     expect(screen.queryByText('Open it once with internet', { exact: false })).toBeNull();
     writeChain(chainUser(me), 'all', []);
@@ -459,7 +464,7 @@ describe('the reports with no internet (#976)', () => {
     routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
     const openGrouped = async () => {
       fireEvent.click(screen.getByLabelText('Group by amount'));
-      fireEvent.click(await screen.findByRole('button', { name: /1 sale/ }));
+      fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);
     };

@@ -283,6 +283,11 @@ describe('the past restocks, one level at a time', () => {
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^All/));
     expect(await screen.findByText('RP00000001')).toBeTruthy();
-    expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ from: '2026-01-01', to: '2026-12-31' }));
+    // The year is narrowed by the page's own dates (the same intersection the sibling test above checks), so only
+    // the absence of a supplierId says the supplier level was skipped, not the year's own full span.
+    const asked = listPurchases.mock.calls.at(-1)?.[0] as { from?: string; to?: string; supplierId?: string } | undefined;
+    expect(asked?.from?.slice(0, 4)).toBe('2026');
+    expect(asked?.to?.slice(0, 4)).toBe('2026');
+    expect(asked?.supplierId).toBeUndefined();
   });
 });

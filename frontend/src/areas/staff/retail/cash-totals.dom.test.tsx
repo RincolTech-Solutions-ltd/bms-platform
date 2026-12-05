@@ -95,7 +95,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
 
     // The shop crumb jumps back to the shops, Test Branch B beside Test Branch A, each with its own total.
     const trail4 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
-    fireEvent.click(trail4.getByRole('button', { name: 'Test Branch A' }));
+    fireEvent.click(trail4.getByRole('button', { name: 'Test Branch A (BR1)' }));
     const shopA = head(/^Test Branch A/);
     expect(shopA.textContent).toContain('UGX 16,000');
     expect(shopA.textContent).toContain('Spent in 4 expenses, 1 voided (not counted)');
@@ -120,7 +120,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
-    expect(trailNames()).toEqual(['All records', 'Test Branch A', '2026', 'September 2026', 'Test Fuel', 'Sunday 20 September 2026']);
+    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'September 2026', 'Test Fuel', 'Sunday 20 September 2026']);
     expect(document.body.textContent).toContain('Test item 05');
   });
 

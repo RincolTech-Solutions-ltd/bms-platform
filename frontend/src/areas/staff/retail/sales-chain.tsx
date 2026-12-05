@@ -266,7 +266,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
       {summary}
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} credit={credit} view={view}
-        levelTotal={levelTotal} profitView={profitView}
+        levelTotal={levelTotal} profitView={profitView} above={above?.group}
       />
     </>
   );
@@ -274,7 +274,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView }: {
+function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView, above }: {
   level: ChainLevel;
   items: SalesSummaryGroup[];
   sel: Selection;
@@ -284,10 +284,16 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
   view: ChainView;
   levelTotal?: number;
   profitView?: boolean;
+  /** The group just chosen above this level (issue #1019): All's own total and count, when there is one, since it is
+   * the server's own figure for everything under the choices made so far, not a re-sum of this level's own page. */
+  above?: SalesSummaryGroup;
 }) {
   const search = useLiveSearch();
   const title = (g: SalesSummaryGroup) => titleOf(level, g);
   const shown = filterByTitle(items, title, search.term);
+  const allComplete = above !== undefined || !query.hasNextPage;
+  const allTotal = above ? (above.total_minor ?? 0) : items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
+  const allCount = above ? (above.sales_count ?? 0) : items.reduce((sum, g) => sum + (g.sales_count ?? 0), 0);
   return (
     <>
       {level === 'day' && <DayShortcuts onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
@@ -301,12 +307,14 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
           <li className="rt-group">
             <button type="button" className="rt-group-head" onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), 'All')}>
               <span className="rt-group-title">All</span>{' '}
-              {/* The total is only shown once every page of this level is in hand (query.hasNextPage false), so it is never a
-                  part read as the whole (the same rule the shop rail and the Paid by share already follow). */}
-              {!query.hasNextPage && (
+              {/* The total is the group just chosen above (the day's own header figure, for instance), the one the
+                  server already summed for everything under it; with none above (the first screen), it is only shown
+                  once every page of this level is in hand, so it is never a part read as the whole (the same rule the
+                  shop rail and the Paid by share already follow). */}
+              {allComplete && (
                 <>
-                  <span className="rt-group-total">{money(items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0))}</span>{' '}
-                  <span className="rt-group-meta">{salesWord(items.reduce((sum, g) => sum + (g.sales_count ?? 0), 0))}</span>
+                  <span className="rt-group-total">{money(allTotal)}</span>{' '}
+                  <span className="rt-group-meta">{salesWord(allCount)}</span>
                 </>
               )}
             </button>

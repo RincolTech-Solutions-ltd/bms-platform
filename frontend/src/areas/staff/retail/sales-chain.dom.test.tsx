@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
@@ -64,7 +64,13 @@ function show(node: React.ReactElement, branch: string = ALL_BRANCHES, who: Me =
   );
 }
 
-const head = (name: RegExp | string) => screen.findByRole('button', { name });
+// A level's own header (All or a group), never the breadcrumb's root button: its label is also "All sales" (rootLabel),
+// which an unanchored /^All / would otherwise match too, picking whichever of the two the DOM happens to settle first.
+const head = (name: RegExp | string) => waitFor(() => {
+  const found = screen.getAllByRole('button', { name }).find((b) => b.classList.contains('rt-group-head'));
+  if (!found) throw new Error(`No group header ${String(name)}`);
+  return found;
+});
 const trail = () => screen.findByRole('navigation', { name: 'Where you are' });
 
 beforeEach(() => {
@@ -131,12 +137,14 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     fireEvent.click(await head(/^Test Seller One /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    // All tapped right above a day (not on a day already chosen) skips the day, category and item grouping and shows
+    // the month's own sales directly; a day already chosen has its own All row, opening the richer day lines instead
+    // (issue #1018, tested below), not this generic path.
     expect(screen.queryByText('Test Buyer One')).toBeNull();
     fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
-    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'b1', sellerId: 'u1', from: '2026-10-19', to: '2026-10-19' }));
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'b1', sellerId: 'u1', from: '2026-10-01', to: '2026-10-31' }));
   });
 
   it('shows the open path as a breadcrumb, a crumb shuts what is inside it, and the back arrow goes up one level', async () => {
@@ -199,8 +207,8 @@ describe('the default chain, one level at a time', () => {
     writeChain(chainUser(me), 'all', ['year', 'day']);
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
+    // Day is the last level of this chain: choosing it (not All) already opens its sales directly.
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
-    fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Open the sale/ }));
@@ -273,8 +281,8 @@ describe('the default chain, one level at a time', () => {
     writeChain(chainUser(me), 'all', ['seller', 'category']);
     show(<AllSales />);
     fireEvent.click(await head(/^Test Seller One /));
+    // Category is the last level of this chain: choosing it (not All) already opens its sales directly.
     fireEvent.click(await head(/^Test Category Cables /));
-    fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ sellerId: 'u1', categoryId: 'c1' }));
   });
@@ -464,8 +472,8 @@ describe('Credit sales', () => {
     show(<CreditSales />);
     const seller = await head(/^Test Seller One /);
     expect(seller.textContent).not.toContain('Cash');
+    // Seller is the only, and so the last, level of this chain: choosing it already opens its sales directly.
     fireEvent.click(seller);
-    fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'seller', paymentMethod: 'credit' }));
