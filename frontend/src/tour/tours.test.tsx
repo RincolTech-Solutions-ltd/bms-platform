@@ -496,6 +496,14 @@ describe('the bottom tabs step', () => {
     expect(wordsOf('page-money', mockMe('admin'))).toBe('Money is one of the tabs at the bottom. Tap Sell, My stock or Retail to get back to the daily jobs.');
     expect(wordsOf('page-money', lending(['lending.savings.read']))).toBe('Money is one of the tabs at the bottom. More has everything else.');
   });
+
+  // tabNamesFor has no branch roles read (it runs before the staff area loads), so a session that may record a sale is
+  // named Sell and Retail even where every branch it covers turns out to be a store, where the real bar would show
+  // neither: the same known approximation as before issue #1026, now for a second tab.
+  it('still names Sell and Retail for a sale-only session, even though the real bar may show neither once branch roles say every branch is a store', () => {
+    const saleOnly = { user_id: 'u-2', full_name: 'Test Seller 03', kind: 'staff', permissions: ['retail.sale.create'], modules: ['retail'], branches: [] } as unknown as Me;
+    expect(tabNamesFor(saleOnly)).toEqual(['Sell', 'Retail']);
+  });
 });
 
 // useSells without branch roles: may the session sell at all.

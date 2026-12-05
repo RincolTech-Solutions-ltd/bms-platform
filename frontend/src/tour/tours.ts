@@ -121,7 +121,8 @@ const search: TourStep = {
 
 /**
  * The names of the tabs before More this session gets, by the checks of staffTabs (areas/staff/tabs.tsx), read here without loading
- * the staff area, which loads the tour host. Sell counts as it would where the session sells. tours.test.tsx proves the two agree.
+ * the staff area, which loads the tour host (so without the branch roles read: Sell and Retail both count a session that can use
+ * `sale` as if it sells everywhere, same approximation as before issue #1026; tours.test.tsx pins this for a sale-only session).
  * Retail (issue #1026, in Buy's old place) shows for anyone who may use any retail screen at all.
  */
 export function tabNamesFor(me: Me): string[] {

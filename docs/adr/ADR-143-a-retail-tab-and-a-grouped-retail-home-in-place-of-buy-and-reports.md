@@ -20,7 +20,10 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
 1. **The Retail tab replaces Buy.** The phone's bottom tabs become Sell, My stock, Retail, Money and More: still five at
    most. Retail shows for anyone who may use any retail screen at all (`showRetail` and a non-empty `screensFor`), not only
    a holder of the restock permission as Buy was. It opens `/staff/retail`; Buy stock is still one tap away, as the first
-   row of the Retail page's Buying group.
+   row of the Retail page's Buying group. Its `to`, `/staff/retail`, is a parent of every retail page, so it is also the
+   tab marked current on a retail page none of the other tabs name (Controls, Business set-up's retail screens and the
+   rest), where before issue #1026 no tab was current at all; its own router match stays exact (`Tab.exact`), as
+   `MenuItemLink` already guards Home, so it alone is never marked current past its own page.
 2. **The Retail page lists every shop screen as a plain, grouped list**, not a tile grid: `Card` and `RowList` of
    `ListRow` (title and one-line hint, no icon), under headings that match how the staff menu already groups a shop
    (`staffMenu`, `frontend/src/areas/staff/menu.tsx`): Sell and sales, Stock, Buying, Money, Reports, Controls
@@ -33,7 +36,7 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    becomes the existing, until now unused, shopping bag icon (`icons.retail`), matched on the new Retail tab. A business
    with lending only, and no shop, keeps a Reports row pointed at `/staff/reports`, unchanged.
 4. **The tour text that named the tabs follows**: `tabNamesFor` (`frontend/src/tour/tours.ts`) says Retail instead of Buy,
-   and the three tours that word the bottom tabs step or the Money page's "tap X to get back" step are bumped
+   and the four tours that word the bottom tabs step or the Money page's "tap X to get back" step are bumped
    (`admin-welcome`, `staff-welcome`, `retail-sales`, `page-money`). No route is added or renamed, so no other tour
    changes.
 
@@ -46,7 +49,11 @@ the way the staff menu already groups it); Buy stock stays one tap away; the tab
 tiles; the Retail tab and the Retail page's groups must be read together to see the full picture of what changed, since
 neither alone tells the whole story.
 
-**Watch for:** a new retail screen must be added to exactly one of `HOME_GROUPS`' buckets (or `MONEY_SCREENS` or
-`WHOLESALE_SCREENS`, which take priority) or it falls into Controls by default; `permissions.test.ts` fails if a screen is
-left ungrouped in a way the test does not expect. The Retail page's own tour anchors (`retail-tiles`, `retail-${screen}`,
+**Watch for:** a new retail screen must be added to `HOME_GROUP`, the full `Record<RetailScreen, RetailHomeGroupId>` that
+backs `homeGroupOf`: TypeScript refuses to compile without an entry for it, so there is no silent default group;
+`MONEY_SCREENS` and `WHOLESALE_SCREENS` are still read first and decide first, so a screen of either keeps its own entry
+here for completeness only. The Retail page's own tour anchors (`retail-tiles`, `retail-${screen}`,
 `retail-wholesale-tiles`) are unchanged in name, only in the markup under them, so no other tour needed touching.
+`tabNamesFor` has no branch roles read, so it already named Sell for a session holding only `retail.sale.create` even
+where every branch turns out to be a store and the real bar shows neither Sell nor Retail; this is the same known
+approximation as before issue #1026, now pinned for both tabs in `tours.test.tsx`.

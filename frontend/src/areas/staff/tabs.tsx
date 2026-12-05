@@ -30,6 +30,8 @@ export interface Tab {
   icon: ReactNode;
   /** The pages on which this tab is the current one, each with the pages under it. */
   paths: string[];
+  /** The router's own active match must stay exact (as MenuItemLink does for Home): `to` is a parent of other pages. */
+  exact?: boolean;
 }
 
 const pathOf = (screen: RetailScreen) => SCREENS.find((s) => s.screen === screen)?.path ?? '';
@@ -76,6 +78,7 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       label: 'Retail',
       icon: icons.retail,
       paths: ['/staff/retail'],
+      exact: true,
     },
     money.length > 0 && { id: 'money', to: '/staff/money', label: 'Money', icon: icons.coins, paths: ['/staff/money', ...money.map((m) => m.to)] },
     { id: 'more', to: '/staff/more', label: 'More', icon: icons.menu, paths: ['/staff/more'] },
@@ -177,7 +180,7 @@ export function TabBar({ me, away = false, barRef }: { me: Me; away?: boolean; b
                 to={t.to as never}
                 // Retail's `to` is a parent of every retail page (issue #1026): without this, the router's own default,
                 // non-exact active match would mark it current everywhere, same as MenuItemLink guards Home with it.
-                activeOptions={{ exact: true }}
+                activeOptions={t.exact ? { exact: true } : undefined}
                 className="tab"
                 aria-current={t.id === current ? 'page' : undefined}
                 data-tour={`tab-${t.id}`}
