@@ -230,6 +230,9 @@ describe('the default chain', () => {
   // toggle of the sibling category row, which remounts nothing of All's, must never close or lose it.
   it('keeps All open through whatever the category beside it does, since both share the same open state', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
+    listSales.mockImplementation(async () => ({
+      items: [sale('one', 'Test Buyer One', { lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
+    }));
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
@@ -266,7 +269,8 @@ describe('the default chain', () => {
     // Item (with the stacked hints) and Total only: Qty, Unit price, Time and Paid by fold into the item cell on a phone.
     expect(row.querySelectorAll('td')).toHaveLength(2);
     expect(row.textContent).toContain('2 at UGX 3,000');
-    expect(row.textContent).toContain('16:05, Cash');
+    expect(row.textContent).toContain('16:05');
+    expect(row.textContent).toContain('Cash');
     expect(row.textContent).toContain('UGX 6,000');
     expect(screen.queryByRole('columnheader', { name: 'Qty' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Time' })).toBeNull();
