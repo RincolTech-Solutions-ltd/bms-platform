@@ -41,6 +41,12 @@ can make the same three mistakes.
    later page is still on its way: `DayLines` (`sales.tsx`) loads every page of the day's sales before drawing the
    lines, instead of a `Show more` button, since the one thing it promises is that the lines sum to the total above
    them.
+5. **A summary row is offered only where its total and its rows are both whole sales or both the same share.** Above a
+   day reached under a category or an item in the chosen chain, the day's own total is that category's or item's
+   share, summed over the matching lines (`overLines`), while the sales list still returns a matching sale's every
+   line; the two would then disagree. The All row is drawn only when no category or item sits above the day
+   (`!here.categoryId && !here.itemId` in `GroupRow`); the plain day-first chain the issue asked for never reaches
+   this guard.
 
 ## Consequences
 
@@ -49,9 +55,9 @@ would not, and cannot show the wrong figure in Credit sales or the profit view; 
 functional requirement in `docs/sdd/03-functional-requirements.md` (FR-RET-98) give the next screen that wants a
 summary row an anchor to copy rather than a mistake to repeat.
 
-**Worse:** a day with an unusually large number of sales loads every page of them before the All row opens, rather than
-one page with a Show more button; for the sizes a shop actually reaches (tens of sales a day) this is not felt, and the
-list stays bounded by the same 50-a-page server limit as before.
+**Worse:** a day with an unusually large number of sales loads every page of them, 50 at a time, before the All row
+opens, rather than one page with a Show more button, so nothing bounds how many requests one All row can make; for the
+sizes a shop actually reaches (tens of sales a day) this is one or two requests and is not felt.
 
 **Watch for:** a summary endpoint that one day lets the caller widen or narrow the status it counts (today
 `SalesSummaryRepository` always counts `completed`, never a filter) must change the row's own list query to match it,

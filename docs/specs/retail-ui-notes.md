@@ -2226,7 +2226,11 @@ below it, with no way to see every item sold that day in one list, the way "View
   sales of this day" already made; nothing new was added to the API.
 - **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups (`AllDayRow`,
   wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
-  where Day is the last level chosen, is unchanged (there is nothing below a day to put it above).
+  where Day is the last level chosen, is unchanged (there is nothing below a day to put it above). Nor is it offered above a
+  day reached under a category or an item (Category or Item placed above Day in the chosen chain, ADR-139 decision 5): there
+  the day's own total is that category's or item's share of the day, summed over the matching lines, while the sales list
+  still returns a matching sale's every line, so the two would disagree. The plain day-first chain the owner asked for never
+  reaches this guard.
 - **Files.** `sales-chain.tsx` (`AllDayRow`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
   (`saleTime`); tests `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`,
   `docs/ui-rules.md` rule 28, `docs/sdd/03-functional-requirements.md` FR-RET-98.

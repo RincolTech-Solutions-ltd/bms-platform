@@ -234,7 +234,13 @@ function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: S
             <SalesUnder sel={here} renderSales={renderSales} />
           ) : (
             <>
-              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} path={path} view={view} credit={credit} profitView={profitView} renderLines={renderDayLines} />}
+              {/* Review of #1020: never above a day reached under a category or an item (Category or Item above Day in the
+                  chosen chain). There `overLines` is true and the day's own total is that category's or item's share, summed
+                  over matching lines, not whole sales; GET /retail/sales still returns a matching sale's every line, so the
+                  two would disagree. The issue's own ask is the plain day-first chain, where this never applies. */}
+              {level === 'day' && renderDayLines && !here.categoryId && !here.itemId && (
+                <AllDayRow group={group} sel={here} path={path} view={view} credit={credit} profitView={profitView} renderLines={renderDayLines} />
+              )}
               <LevelList index={index + 1} sel={here} parent={path} {...shared} />
               {offersSales(chain, index) && <SalesButton day={level === 'day'} sel={here} renderSales={renderSales} />}
             </>

@@ -200,5 +200,8 @@ back to what opened it.
     disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the rows beside
     it, not state of its own, so it survives exactly what they survive (a re-render, a navigation away and back). Where the
     rows beside it change what leads (credit, profit), the row reuses their own figures component rather than drawing its
-    own copy. The All row above a day's sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
+    own copy. It is offered only where its total and its rows are both whole, or both the same narrowed share: never above
+    a group reached under a filter that changes what is summed below it (a category or an item above a day, where the
+    total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
+    sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
 

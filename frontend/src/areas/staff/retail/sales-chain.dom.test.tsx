@@ -277,6 +277,17 @@ describe('the default chain', () => {
     expect(screen.queryByRole('columnheader', { name: 'Paid by' })).toBeNull();
   });
 
+  // JUSTIFICATION-A3: proves the must-fix of the review's fourth pass (ADR-139 decision 5): above a day reached under
+  // a category, the day's own total is that category's share, so the list's every line would not sum to it.
+  it('never offers All above a day reached under a category, where the day total is only that category\'s share', async () => {
+    writeChain(chainUser(me), 'all', ['category', 'day', 'seller']);
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Category Cables /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    await head(/^Test Seller One /);
+    expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
+  });
+
   it('the last level before the sales passes the person and the category to the list', async () => {
     writeChain(chainUser(me), 'all', ['seller', 'category']);
     show(<AllSales />);
