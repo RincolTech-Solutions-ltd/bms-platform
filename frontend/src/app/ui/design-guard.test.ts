@@ -1249,10 +1249,13 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // well past an amount's own digit cap (a reason, a note), so an id or a label that merely contains a money word (a
 // date's own id, a checkbox whose handler takes an amount as a plain argument, a reason a price changed) is not
 // mistaken for one. A quantity, a term, a count, a day or a code is not money and is not found. The offenders that
-// existed when the rule was made are named below, each with why: most are a lending, onboarding or billing amount
-// in the tenant's or the business's own currency, which may take cents (KES, TZS, USD), and the shared input groups
-// UGX whole shillings only until it learns the other currencies' exponents; two are a field whose id merely
-// contains a money word though it holds a quantity. The list may only shrink.
+// existed when the rule was made are named below, each with why, in four groups: 19 are a lending, onboarding or
+// billing amount in the tenant's or the business's own currency, which may take cents (KES, TZS, USD), and the
+// shared input groups UGX whole shillings only until it learns the other currencies' exponents; 2 are a field
+// whose id merely contains a money word though it holds a quantity (a month count, a quantity break); 2 are a
+// stock count's running total (found through its own aria-describedby), which also holds a quantity, not an amount; 1
+// needs the raw typed text a validation of its own reads, which the shared input would strip before it is seen.
+// The list may only shrink.
 // JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
 // Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
 // same target is read too, not only the input's own attributes.
@@ -1358,7 +1361,11 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
   'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
   'areas/platform/plans.tsx input #1': 'price-annual is "Months charged for a year", a month count, not an amount',
-  // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an amount.
+  // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an
+  // amount, so this is not the same deferral as the currency-variable amounts above. Grouping an integer count of
+  // 1,000 or more (issue #1021 point 2) is still open for these two fields; it needs its own small per-row
+  // component, since the ladder-counted rows hold local state per level, and is deferred to its own pull request,
+  // not a reason this guard would ever catch them for.
   'areas/staff/retail/ui.tsx input #1': 'the loose pieces of a count with a ladder; "-total" in aria-describedby names the counted total, a quantity',
   'areas/staff/retail/ui.tsx input #2': 'the loose pieces of a plain pack count; "-total" in aria-describedby names the counted total, a quantity',
   // readReceived (sale-change-state.ts) classifies a negative, a decimal or non-numeric raw text into its own words

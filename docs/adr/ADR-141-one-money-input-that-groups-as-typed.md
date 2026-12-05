@@ -26,12 +26,17 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    keydown-based filter never sees what was typed, while the native `beforeinput` still carries the real character, on a
    physical keyboard or a phone's alike; a paste or a drop is let through untouched here, for `moneyDigits` to normalise,
    dot and all. A composing keyboard can still send a `beforeinput` that is not cancelable, so a `.` can land despite the
-   listener; the same block re-arms once that is seen committed, rather than clearing (review round 3, finding 2), and
-   clears on blur, so stepping away mid-attempt and back never leaves a later keystroke swallowed with nothing on screen
-   to explain why (review round 3, finding 3). `MoneyInput` is unchanged for a field with its own label; it is now built
-   on `MoneyAmountInput` with the `Field` wrapper and the UGX badge around it.
-2. **Every amount with a numeric or decimal keypad in UGX uses it.** The Sell screen's line price, Edit this sale, and every
-   other UGX amount box in retail and the platform's own add-on and plan prices.
+   listener; the same block re-arms once that is seen committed, rather than clearing (review round 3, finding 2), but
+   not for a paste normalised the same way, which must never arm it (review round 4, finding M1: a paste's own point is
+   kept rather than typed, so `pasteRef`, set by the same native listener, tells the two apart before `change` decides).
+   The block clears on blur, so stepping away mid-attempt and back never leaves a later keystroke swallowed with nothing
+   on screen to explain why (review round 3, finding 3), and on a tap or an arrow key that moves the caret by hand too
+   (review round 4, finding M2), since the digits either side of a moved caret are no longer the ones a point was just
+   attempted between. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput`
+   with the `Field` wrapper and the UGX badge around it.
+2. **Every UGX amount box in retail, and the platform's own add-on and plan prices, uses it.** The Sell screen's line price,
+   Edit this sale, and the rest named under "What changed" in the pull request; not gated by whether a field already wore
+   a numeric or decimal keypad, since the audit went field by field, not by that attribute.
 3. **A currency-variable amount is deferred.** Retail is UGX only (`RETAIL_CURRENCY`), but a lending, onboarding or billing
    amount is in the tenant's or the business's own currency (`loan.currency`, `account.currency`, `business.currency`), which
    may take cents (KES, TZS, USD, `frontend/src/components/money.ts`'s `EXPONENTS`); `MoneyAmountInput` groups UGX whole
@@ -54,10 +59,15 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    one), bar a `maxLength` well past `MoneyAmountInput`'s own digit cap, which is free text (a reason, a note), not an
    amount, whatever word its own label or id uses (review round 3, finding 6: the keypad-dropped match caught three such
    reason fields, structurally excluded now rather than named one by one). The offenders on 5 Dec 2026 are an allowlist,
-   `MONEY_INPUT_ALLOWLIST`, each entry naming why: most a currency-variable amount (point 3), two a field whose id
-   merely contains a money word though it holds a quantity, one the Sell form's cash received (its own validation reads the
-   raw typed text to tell a negative, a decimal and a non-numeric entry apart, which the shared input would strip before the
-   field ever saw it). The allowlist may only shrink: a converted field leaves it, and `MONEY_INPUT_ALLOWLIST_CEILING` pins
+   `MONEY_INPUT_ALLOWLIST`, 24 entries in four groups, each naming why: 19 a currency-variable amount (point 3); 2 a field
+   whose id merely contains a money word though it holds a quantity (a month count, a quantity break); 2 a stock count's
+   running total (`ui.tsx`, found through its own `aria-describedby`, naming "...-total"), which also holds a quantity,
+   not an amount, and is a separate deferral from the currency-variable ones (issue point 2's own ask, to group an
+   integer count of 1,000 or more, is still open for these two, to its own small per-row component); 1 the Sell form's
+   cash received (its own
+   validation reads the raw typed text to tell a negative, a decimal and a non-numeric entry apart, which the shared
+   input would strip before the field ever saw it). The allowlist may only shrink: a converted field leaves it, and
+   `MONEY_INPUT_ALLOWLIST_CEILING` pins
    its size exactly, as `PICKER_ALLOWLIST_CEILING` already holds rule 27 to, so a line cannot be added without a reviewer
    seeing the constant move; review round 3, finding 6 also asks the ceiling be checked against a recorded baseline (the
    merge-base count) rather than a constant the author edits in the same diff, so a PR cannot raise it and add a line

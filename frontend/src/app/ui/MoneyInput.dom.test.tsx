@@ -219,6 +219,45 @@ describe('MoneyAmountInput, the bare grouped input (#1021)', () => {
     expect(lastBare).toBe('1250');
   });
 
+  // JUSTIFICATION-A3: review round 4, finding M1: a paste with a point of its own (kept, not dropped, by moneyDigits)
+  // was wrongly treated the same as a typed or composed "." and armed the block, so a digit typed right after a
+  // paste was silently swallowed with nothing on screen to say why; the paste test never typed after pasting, so it
+  // missed this.
+  it('never blocks the digit typed right after a paste, even where the pasted text has a point of its own', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    expect(type(field, '12,500.00', 'insertFromPaste')).toBe(false);
+    expect(field.value).toBe('12,500');
+    expect(type(field, '0')).toBe(false);
+    expect(field.value).toBe('125,000');
+    expect(lastBare).toBe('125000');
+  });
+
+  // JUSTIFICATION-A3: review round 4, finding M2: only blur and a dot-free change used to clear the block, so moving
+  // the caret by hand (a tap to reposition it, or an arrow key) while still blocked left the next keystroke
+  // swallowed with nothing on screen to say why.
+  it('clears the block when the caret is moved by hand, by a tap or an arrow key, not only by blur', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    for (const k of '125') type(field, k);
+    expect(type(field, '.')).toBe(true);
+    fireEvent.pointerDown(field);
+    expect(type(field, '0')).toBe(false);
+    expect(field.value).toBe('1,250');
+
+    cleanup();
+    render(<Bare />);
+    const field2 = bare();
+    field2.focus();
+    for (const k of '125') type(field2, k);
+    expect(type(field2, '.')).toBe(true);
+    fireEvent.keyDown(field2, { key: 'ArrowLeft' });
+    expect(type(field2, '0')).toBe(false);
+    expect(field2.value).toBe('1,250');
+  });
+
   it('rejects a typed letter or comma the same way, without blocking the digit typed right after it', () => {
     render(<Bare start="40" />);
     const field = bare();

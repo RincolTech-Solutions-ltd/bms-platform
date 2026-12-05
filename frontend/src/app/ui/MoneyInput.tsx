@@ -73,15 +73,20 @@ export function MoneyAmountInput({ value, onChange, className, onBlur, ...rest }
   // check never sees it, while the native `beforeinput` still carries the real character about to land, on a
   // physical keyboard or a phone's alike. A paste or a drop (`insertFromPaste`, `insertFromDrop`) is let through
   // untouched here, so moneyDigits below can still normalise it, dot and all ("12,500.00" pasted keeps the 12,500
-  // before it). Typing a "." does nothing, the same as a typed letter, and once one is attempted every digit typed
-  // after it is swallowed too, cents dropped rather than silently run into the whole number, until a real edit
-  // goes through and clears the block.
+  // before it); `change` below reads `pasteRef` to tell such a paste apart from a typed or composed "." (review
+  // round 4, finding M1), since both reach it the same way. Typing a "." does nothing, the same as a typed letter,
+  // and once one is attempted every digit typed after it is swallowed too, cents dropped rather than silently run
+  // into the whole number, until a real edit goes through and clears the block.
   const blockedRef = useRef(false);
+  const pasteRef = useRef(false);
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
     const onBeforeInput = (e: InputEvent) => {
-      if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') return;
+      if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') {
+        pasteRef.current = true;
+        return;
+      }
       const data = e.data;
       if (data == null) return; // a deletion: nothing to filter
       if (!/^\d+$/.test(data)) {
@@ -91,19 +96,35 @@ export function MoneyAmountInput({ value, onChange, className, onBlur, ...rest }
       }
       if (blockedRef.current) e.preventDefault();
     };
+    // Review round 4, finding M2: moving the caret by hand, not only by typing, means the digits on either side of
+    // it are no longer the ones a dot was just attempted between, so the block clears there too.
+    const clearBlock = () => { blockedRef.current = false; };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) clearBlock();
+    };
     el.addEventListener('beforeinput', onBeforeInput);
-    return () => el.removeEventListener('beforeinput', onBeforeInput);
+    el.addEventListener('pointerdown', clearBlock);
+    el.addEventListener('keydown', onKeyDown);
+    return () => {
+      el.removeEventListener('beforeinput', onBeforeInput);
+      el.removeEventListener('pointerdown', clearBlock);
+      el.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   // Review round 3, finding 2: a composing keyboard can send a `beforeinput` that is not cancelable
   // (`insertCompositionText`), so the native listener above cannot always stop a "." before it lands; detected the
   // same way once it does, straight from what was actually committed, so it still re-arms the block (cents still
-  // dropped, not run into the whole number) rather than the dot silently clearing it. Review round 3, finding 3:
-  // the block is cleared on blur too, so stepping away mid-attempt (to another field, and back) never leaves a
-  // later keystroke swallowed with no visible cause.
+  // dropped, not run into the whole number) rather than the dot silently clearing it. Review round 4, finding M1: a
+  // paste normalised here the same way (a point of its own, kept rather than typed) must not arm the block, so a
+  // digit typed right after pasting is never swallowed; `pasteRef`, set by the listener above, tells the two apart.
+  // Review round 3, finding 3: the block is cleared on blur too, so stepping away mid-attempt (to another field, and
+  // back) never leaves a later keystroke swallowed with no visible cause.
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
-    blockedRef.current = input.value.includes('.');
+    const pasted = pasteRef.current;
+    pasteRef.current = false;
+    blockedRef.current = !pasted && input.value.includes('.');
     const digits = moneyDigits(input.value);
     const at = nextCaret(input.value, input.selectionStart ?? input.value.length);
     setText(grouped(digits));
