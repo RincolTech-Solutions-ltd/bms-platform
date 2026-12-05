@@ -72,8 +72,8 @@ describe('Move stock for a tenant administrator (#104)', () => {
     expect(rows.map((r) => r.textContent)).not.toContainEqual(expect.stringMatching(/Move stock/));
     cleanup();
     show(person, sideNav(person));
-    const rows = within(screen.getByRole('navigation', { name: 'Staff areas' })).getAllByRole('link');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.map((r) => r.textContent)).not.toContainEqual(expect.stringMatching(/Move stock/));
+    const menuRows = within(screen.getByRole('navigation', { name: 'Staff areas' })).getAllByRole('link');
+    expect(menuRows.length).toBeGreaterThan(0);
+    expect(menuRows.map((r) => r.textContent)).not.toContainEqual(expect.stringMatching(/Move stock/));
   });
 });
