@@ -110,13 +110,22 @@ describe('the form', () => {
     open();
     expect(screen.getByRole('form', { name: 'Edit this sale' })).toBeTruthy();
     expect((screen.getByLabelText('Quantity') as HTMLInputElement).value).toBe('1');
-    expect(price().value).toBe('20000');
+    expect(price().value).toBe('20,000');
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
     const words = document.querySelector('form')!.textContent ?? '';
     expect(words).toMatch(/keeps its date/);
     expect(words).toMatch(/The money is recorded today, in today's takings and deleted sales, and the totals of the day it was sold stay as they were/);
     expect(words).not.toMatch(/as a correction/);
     expect(words).toMatch(/credit sale that has had a payment, a sale with returns/);
+  });
+
+  // JUSTIFICATION-A3: issue #1021 point 5 asks for a DOM test on Edit this sale of the live grouping and the stored integer.
+  it('groups the price as it is typed, and keeps the plain integer for the line total (issue #1021)', () => {
+    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '30000' } });
+    expect(price().value).toBe('30,000');
+    expect(screen.getByTestId('edit-line-total-1').textContent).toBe('Line total UGX 30,000');
   });
 
   it('does not offer a way of paying for a credit sale', () => {
@@ -158,7 +167,7 @@ describe('the form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep the sale as it is' }));
     expect(screen.queryByRole('form', { name: 'Edit this sale' })).toBeNull();
     open();
-    expect(price().value).toBe('20000');
+    expect(price().value).toBe('20,000');
     expect(editSale).not.toHaveBeenCalled();
   });
 });

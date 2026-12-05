@@ -6,6 +6,7 @@ import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbTail } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
@@ -416,7 +417,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
           {profit ? (
             <UsualLevel id="item-buy" use="buy" on={packages.length > 0} rows={packages} units={units.data ?? []} smallest={smallest} answer={buyAt} onAnswer={setBuyAt} showErrors={showErrors}>
               <label htmlFor="item-cost">{`Buying price of one ${oneOf(smallest, 'item')} (${RETAIL_CURRENCY})`}</label>
-              <input id="item-cost" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} aria-invalid={costMinor === null} autoComplete="off" />
+              <MoneyAmountInput id="item-cost" value={cost} onChange={setCost} aria-invalid={costMinor === null} autoComplete="off" />
               <Hint>What you pay the supplier for one. Leave 0 if you do not know it yet; buying stock sets it.</Hint>
             </UsualLevel>
           ) : null}
@@ -427,10 +428,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
               required
               error={sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null}
               showError={showErrors}
-              inputMode="numeric"
-              value={sell}
-              onChange={(e) => setSell(e.target.value)}
-              autoComplete="off"
+              control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
             />
           </UsualLevel>
           {!profit && <p className="hint">The buying price is set when you buy stock.</p>}
@@ -507,12 +505,12 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         {profit && (
           <>
             <label htmlFor="price-cost">Last paid ({RETAIL_CURRENCY})</label>
-            <input id="price-cost" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} aria-invalid={costMinor === null} autoComplete="off" />
+            <MoneyAmountInput id="price-cost" value={cost} onChange={setCost} aria-invalid={costMinor === null} autoComplete="off" />
             <Hint>The last price you paid for one, to help set the selling price. Profit uses the average buying price of the stock in each shop, which every purchase keeps up to date.</Hint>
           </>
         )}
         <label htmlFor="price-sell">New selling price ({RETAIL_CURRENCY})</label>
-        <input id="price-sell" inputMode="numeric" value={sell} onChange={(e) => setSell(e.target.value)} aria-invalid={sellMinor === null} autoComplete="off" />
+        <MoneyAmountInput id="price-sell" value={sell} onChange={setSell} aria-invalid={sellMinor === null} autoComplete="off" />
         {hint && <p role="note" className="alert alert-warning">{hint}</p>}
         <label htmlFor="price-reason">Why is the price changing?</label>
         <input id="price-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} autoComplete="off" />

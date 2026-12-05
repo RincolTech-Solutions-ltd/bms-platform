@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { addPlanPrice, listPricePlans, OperatorError, type Plan, savePlan } from '../../api/operator';
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { parseMinor } from '../../components/money';
+import { MoneyAmountInput } from '../../app/ui/MoneyInput';
 import { ConfirmPanel, TourButton } from './operator-parts';
 import { AddonPriceSection } from './addon';
 import {
@@ -189,7 +190,7 @@ export function PriceFormView({ plan, form, problems, onChange, onSubmit, onCanc
       <p className="muted">Now: {priceLine(plan.current_price)}</p>
       <div>
         <label htmlFor="price-monthly">Price a month (UGX)</label>
-        <input id="price-monthly" inputMode="numeric" value={form.monthly} onChange={(e) => set({ monthly: e.target.value })} aria-invalid={Boolean(problems.monthly)} />
+        <MoneyAmountInput id="price-monthly" value={form.monthly} onChange={(v) => set({ monthly: v })} aria-invalid={Boolean(problems.monthly)} />
         {problem('monthly')}
       </div>
       <div>

@@ -5,6 +5,7 @@ import { businessToday } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { useStaff } from '../context';
@@ -198,11 +199,15 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       />
       <Field
         label={`Collected now (${currencyOf(c ?? me.tenant_currency)})`}
-        inputMode="numeric"
-        autoComplete="off"
-        value={draft.collect}
-        placeholder={b ? String(b.suggested_collect_minor ?? '') : undefined}
-        onChange={(e) => update({ collect: e.target.value })}
+        control={(props) => (
+          <MoneyAmountInput
+            {...props}
+            autoComplete="off"
+            value={draft.collect}
+            placeholder={b ? String(b.suggested_collect_minor ?? '') : undefined}
+            onChange={(v) => update({ collect: v })}
+          />
+        )}
         error={step.collectProblem}
         showError={pressed}
         hint={

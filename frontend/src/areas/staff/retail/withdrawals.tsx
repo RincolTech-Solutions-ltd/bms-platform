@@ -13,6 +13,7 @@ import { BranchRequired, Gate, Problem, money, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 
 // Cash withdrawn from the bank into a shop's till (FR-RET-25). A withdrawal above the bank balance on
@@ -57,7 +58,7 @@ export function WithdrawalForm({ branchId, onSaved }: { branchId: string; onSave
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
       {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       <label htmlFor="withdrawal-amount">Amount withdrawn</label>
-      <input id="withdrawal-amount" inputMode="numeric" value={draft.amount} onChange={(e) => setDraft((d) => ({ ...d, amount: e.target.value }))} aria-invalid={draft.amount.trim() !== '' && minor === null} />
+      <MoneyAmountInput id="withdrawal-amount" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-invalid={draft.amount.trim() !== '' && minor === null} />
       {draft.amount.trim() !== '' && minor === null && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       <label htmlFor="withdrawal-purpose">What is it for? (optional)</label>
       <input id="withdrawal-purpose" maxLength={200} value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} />

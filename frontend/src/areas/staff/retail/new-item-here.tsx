@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'rea
 import { RETAIL_CURRENCY, RetailError, retail, type Category, type Product, type SimilarProduct } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { WORDS } from '../../../app/glossary';
 import { parseMinor } from '../../../components/money';
 import { useOnline } from '../../../offline/offline-context';
@@ -289,10 +290,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
           error={costMinor === null ? `Type what you pay for one, in ${RETAIL_CURRENCY}.` : null}
           showError={showErrors}
           hint={counting ? 'What you pay the supplier for one. Leave 0 if you do not know it yet; buying stock sets it.' : undefined}
-          inputMode="numeric"
-          value={cost}
-          onChange={(e) => setCost(e.target.value)}
-          autoComplete="off"
+          control={(props) => <MoneyAmountInput {...props} value={cost} onChange={setCost} autoComplete="off" />}
         />
       )}
       <Field
@@ -302,10 +300,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
         error={sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null}
         showError={showErrors}
         hint={sellMinor !== null && costMinor !== null && costMinor > 0 && sellMinor <= costMinor ? `This is not above the buying price, ${money(costMinor)}.` : undefined}
-        inputMode="numeric"
-        value={sell}
-        onChange={(e) => setSell(e.target.value)}
-        autoComplete="off"
+        control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
       />
       {qtyLabel !== undefined && (
         <Field

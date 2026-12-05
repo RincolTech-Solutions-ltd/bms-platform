@@ -205,3 +205,15 @@ back to what opened it.
     total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
     sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
 
+## Money (issue #1021)
+
+28. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
+    UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
+    both in `app/ui/MoneyInput.tsx`. It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after the same
+    digit once the separators move, accepts a paste of "30000", "30,000" or "UGX 30,000" alike, and hands back the plain
+    digit string a screen stores, exactly as before; a quantity stays a plain number or a `Stepper`. The design guard fails
+    a raw `<input>` or a `Field` drawn without a `control` (which falls back to Field's own plain, ungrouped input) that
+    carries a numeric or decimal keypad over a money word (price, amount, cost, total, limit, balance, principal, fee,
+    deposit); the fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or billing amount
+    in a currency that may take cents, which the shared input does not yet group), and the list only shrinks.
+

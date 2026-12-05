@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type Product } from '../../../api/retail';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
@@ -44,7 +45,7 @@ export function OrderLineCard({ line, index, onChange, onRemove }: { line: Order
         </div>
         <div>
           <label htmlFor={`cost-${index}`}>Cost of one {line.unitLabel} of {line.description}</label>
-          <input id={`cost-${index}`} inputMode="numeric" value={line.cost} onChange={(e) => onChange({ ...line, cost: e.target.value })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`cost-${index}`} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} aria-invalid={problem !== null} />
         </div>
       </div>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}

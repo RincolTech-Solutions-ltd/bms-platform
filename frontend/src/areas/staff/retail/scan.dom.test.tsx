@@ -367,21 +367,23 @@ describe('FR-RET-68 typing in a quantity, price or count field is never a scan',
     return press('Enter', (clock = at + 8));
   }
 
+  // The sale price groups what is typed (#1021: "1,256"), unlike a plain quantity or count field ("1256").
   const FIELDS = {
-    'the sale quantity': async () => (await saleFields())[0],
-    'the sale price': async () => (await saleFields())[1],
-    'a stock count box': countField,
+    'the sale quantity': { get: async () => (await saleFields())[0], shown: '1256' },
+    'the sale price': { get: async () => (await saleFields())[1], shown: '1,256' },
+    'a stock count box': { get: countField, shown: '1256' },
   } as const;
 
   it.each(Object.keys(FIELDS) as (keyof typeof FIELDS)[])('keeps 1256 typed fast into %s with Enter, and looks nothing up', async (where) => {
-    const field = await FIELDS[where]();
+    const { get, shown } = FIELDS[where];
+    const field = await get();
     const lookUp = vi.spyOn(retail, 'findByBarcode');
     const seen = vi.fn();
     (field.form ?? field.parentElement)?.addEventListener('keydown', (e) => {
       if ((e as KeyboardEvent).key === 'Enter') seen();
     });
     expect(fast1256(field).defaultPrevented).toBe(false);
-    expect(field.value).toBe('1256');
+    expect(field.value).toBe(shown);
     expect(seen).toHaveBeenCalledTimes(1);
     await new Promise((r) => setTimeout(r, 50));
     expect(lookUp).not.toHaveBeenCalled();

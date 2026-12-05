@@ -1047,6 +1047,19 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   movements the paged list shows; `cost_minor` only with `retail.profit.read` in every branch covered, counts and the
   quantity at item level for everyone. Tests: `RetailUsageSummaryIT`, `cash-totals.dom.test.tsx`, `usage-grouped.dom.test.tsx`,
   `layout/cash-totals.layout.test.ts`, `layout/usage-history.layout.test.ts`.
+- **Built (every amount box groups as it is typed, issue #1021):** PWA only, no migration, no API change. `MoneyAmountInput`
+  (`app/ui/MoneyInput.tsx`) is the bare grouped amount input behind `MoneyInput` (#520): it groups the digits live (3 -> 30 ->
+  300 -> 3,000 -> 30,000), keeps the cursor after the same digit once the separators move (`nextCaret`), takes a paste of
+  "30000", "30,000" or "UGX 30,000" alike (`moneyDigits`), and hands back the same plain digit string a screen already
+  stored; `MoneyInput` is unchanged for a field with its own label and UGX badge. The Sell screen's selling price, Edit this
+  sale's price, and every other UGX amount box in retail (Buy stock and restock, Add many, quick add, expenses, savings,
+  banking, credit limits and payments on account, price lists, landed costs, supplier bills, credit notes and payments,
+  orders, withdrawals) and the platform's add-on and plan prices now use it; a lending, setup-helper or business amount in a
+  tenant's or a business's own currency (which may take cents the shared input does not yet group) is deferred to a
+  currency-aware version, named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`. The new design-guard
+  rule 28 (`docs/ui-rules.md`) fails a raw input or a label-less `Field` with a numeric or decimal keypad over a money
+  word. Tests: `MoneyInput.dom.test.tsx`, `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
+  `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `design-guard.test.ts`.
 
 ## Reading order
 

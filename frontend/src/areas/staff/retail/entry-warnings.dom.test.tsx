@@ -171,7 +171,7 @@ describe('Sell', () => {
     // Change on the price: the cursor goes to it, the typed price stays, nothing is sent.
     fireEvent.click(warning('price')?.querySelector('button:last-child') as HTMLElement);
     expect(document.activeElement?.id).toBe('price-0');
-    expect((document.getElementById('price-0') as HTMLInputElement).value).toBe('60000');
+    expect((document.getElementById('price-0') as HTMLInputElement).value).toBe('60,000');
     expect(create).not.toHaveBeenCalled();
 
     type('price-0', '6500');
