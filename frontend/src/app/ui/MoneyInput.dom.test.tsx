@@ -249,6 +249,20 @@ describe('MoneyAmountInput, the bare grouped input (#1021)', () => {
     expect(lastBare).toBe('300000');
   });
 
+  // JUSTIFICATION-A3: review round 6, finding 5: a composing keyboard can deliver more than one character at a
+  // time too ("125." in one insertCompositionText), which is not a bulk insert the way a clipboard chip or
+  // autofill is; letting it bypass the filter the same way would let a composed "." and the digits after it
+  // through unblocked, the exact bug finding 1 (round 2) fixed for a single typed ".".
+  it('rejects a multi-character composed "." too, where a bulk-insert bypass would otherwise let it through', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    expect(type(field, '125.', 'insertCompositionText')).toBe(true);
+    expect(field.value).toBe('');
+    expect(type(field, '0')).toBe(true);
+    expect(field.value).toBe('');
+  });
+
   // JUSTIFICATION-A3: review round 4, finding M2: only blur and a dot-free change used to clear the block, so moving
   // the caret by hand (a tap to reposition it, or an arrow key) while still blocked left the next keystroke
   // swallowed with nothing on screen to say why.

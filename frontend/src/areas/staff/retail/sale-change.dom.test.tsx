@@ -56,6 +56,9 @@ async function addBoth() {
 
 const field = () => screen.getByLabelText('Amount received (UGX)') as HTMLInputElement;
 const type = (v: string) => fireEvent.change(field(), { target: { value: v } });
+// A single key typed at the end of the field, as the browser would insert it into whatever is currently shown
+// (review round 6, finding 2: this is what lets a separator from the previous grouped display reach the next change).
+const press = (key: string) => fireEvent.change(field(), { target: { value: field().value + key } });
 const saveButton = () => screen.getByRole('button', { name: /^Record sale/ }) as HTMLButtonElement;
 const totalLine = () => document.querySelector('.rt-total-hero')?.textContent;
 const pay = (name: string) => fireEvent.click(screen.getByLabelText(name));
@@ -134,6 +137,20 @@ describe('amount received on the sale form', () => {
     type('-30000');
     expect(field().value).toBe('-30000');
     expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+  });
+
+  // JUSTIFICATION-A3: review round 6, finding 2: the test above sets each whole value directly, never typing a key
+  // into an already-grouped display, so it could not catch a key typed past a separator ("3,000" then "0", raw
+  // "3,0000"). This presses one key at a time onto whatever the field currently shows, proving the display groups
+  // correctly and the change due is still right once a real comma is in the way.
+  it('groups live key by key on the real field, a digit typed past a comma included', async () => {
+    open();
+    await addBoth();
+    for (const [key, shown] of [['3', '3'], ['0', '30'], ['0', '300'], ['0', '3,000'], ['0', '30,000']] as const) {
+      press(key);
+      expect(field().value).toBe(shown);
+    }
+    expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 14,500');
   });
 
   it('saves the sale at its total, keeps the amount out of the request, and shows received and change on the receipt', async () => {

@@ -230,6 +230,6 @@ back to what opened it.
     a date field whose id merely kept a money word from an old refactor, or the reason a price changed, is not
     mistaken for one. The fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or
     billing amount in a currency that may take cents, which the shared input does not yet group, moved to #1029);
-    pinned at exactly 24 lines by the literal count in one test, not an editable constant a pull request could bump
+    pinned at exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump
     in the same diff as adding a line, and the list only shrinks.
 

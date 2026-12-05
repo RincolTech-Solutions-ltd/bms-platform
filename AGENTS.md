@@ -1067,14 +1067,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   the full component, since `readReceived` in `sale-change-state.ts` must still see a typed "-", "." or letter to give
   its own plain-words error, which the component's own keystroke rejection would make unreachable) and every other UGX
   amount box in retail (Buy stock and restock, Add many, quick add, expenses, savings, banking, credit limits and
-  payments on account, price lists, landed costs, supplier bills, credit notes and payments, orders, withdrawals) and
-  the platform's add-on and plan prices now use it. The owner's scope decision on #1021 (5 Dec 2026) moves every
-  currency-variable amount (a lending, setup-helper or business amount in a tenant's, loan's or business's own
-  currency, which may take cents the shared input does not yet group) to #1029, which adds a `currency` prop built on
+  payments on account, price lists, landed costs, supplier bills, credit notes and payments, orders, withdrawals) now
+  use it. The owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable amount (a lending,
+  setup-helper or business amount in a tenant's, loan's or business's own currency, and the platform's own add-on and
+  plan prices, each of which may take cents the shared input does not yet group; two of these, the add-on and a plan's
+  monthly price, were wrongly converted in an earlier round of this pull request and are reverted, review round 6
+  finding 1) to #1029, which adds a `currency` prop built on
   `EXPONENTS` and converts them, emptying the allowlist of them; none of them may use the UGX-only input meanwhile. A
   stock count's pack boxes (`ui.tsx`, an integer count the issue also asks to group) stay deferred to their own small
   per-row component. Each is named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at
-  exactly 24 lines by the literal count in one test, not an editable constant a pull request could bump in the same
+  exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump in the same
   diff as adding a line (review round 5, finding 5 / the owner's scope decision). The design-guard rule 30
   (`docs/ui-rules.md`) fails a raw input, a label-less `Field`, or a `Field` whose `control` still draws a raw `<input>`
   of its own (review round 3, finding 7), over a money word, whatever its keypad or type (review round 2, finding 3: a
@@ -1083,9 +1085,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   a type a money box never is (a date, a checkbox, a radio and the like) or a `maxLength` well past an amount's own
   digit cap together with a reason or note word (review round 5, finding 5: the length alone was a loophole), which
   excludes a date field whose id merely kept a money word from an old refactor, a checkbox whose handler passes an
-  amount as a plain argument, and a free-text reason a price changed. Tests: `MoneyInput.dom.test.tsx` (a
-  `beforeinput`-level `type` helper, including cases with no keydown at all for the Android path, a non-cancelable
-  composition commit, a paste, a multi-character insert, a pointerdown, an arrow key and select-all),
+  amount as a plain argument, and a free-text reason a price changed. A composed multi-character insert (an IME
+  delivering "125." in one step) is never treated as a bulk insert the way a clipboard chip is (review round 6,
+  finding 5), and a file named as moved to #1029 above may not draw `MoneyAmountInput` or `MoneyInput` at all, until
+  #1029 gives it a currency (review round 6, should-fix 4). Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level
+  `type` helper, including cases with no keydown at all for the Android path, a non-cancelable composition commit, a
+  multi-character composition commit, a paste, a multi-character insert, a pointerdown, an arrow key and select-all),
   `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `sale-change.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
   `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `design-guard.test.ts`. The owner rule is also carried in
   `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.

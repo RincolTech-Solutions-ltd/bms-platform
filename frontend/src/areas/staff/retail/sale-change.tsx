@@ -19,11 +19,16 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
   // the owner's own screen), so the field shows it exactly as typed while it reads as one of those, and only
   // groups it once it reads as a plain whole number (`r.kind === 'ok'`), nothing shown for empty.
   const shown = r.kind === 'ok' ? groupDigits(String(r.amount)) : r.kind === 'empty' ? '' : text;
+  // Review round 6, finding 2: typing past a grouped display ("3,000" then "0") stores the separator typed into
+  // along with it ("3,0000"); readReceived already strips it the same as a pasted one, so it was never actually
+  // misread, but the stored text is kept as the plain digits whenever it reads as a whole number regardless, so
+  // nothing but readReceived's own text ever needs to tell a comma from a digit.
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
     const raw = input.value;
-    onText(raw);
-    if (readReceived(raw).kind === 'ok') {
+    const parsed = readReceived(raw);
+    onText(parsed.kind === 'ok' ? String(parsed.amount) : raw);
+    if (parsed.kind === 'ok') {
       const at = nextCaret(raw, input.selectionStart ?? raw.length);
       requestAnimationFrame(() => {
         if (document.activeElement === input) input.setSelectionRange(at, at);

@@ -39,9 +39,12 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    attempted between; select-all (Ctrl or Cmd+A) is the same move at both ends of the field at once, and clears it the
    same way. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the
    `Field` wrapper and the UGX badge around it.
-2. **Every UGX amount box in retail, and the platform's own add-on and plan prices, uses it.** The Sell screen's line price,
-   Edit this sale, the Sell form's cash received, and the rest named under "What changed" in the pull request; not gated
-   by whether a field already wore a numeric or decimal keypad, since the audit went field by field, not by that attribute.
+2. **Every UGX amount box in retail uses it.** The Sell screen's line price, Edit this sale, the Sell form's cash
+   received, and the rest named under "What changed" in the pull request; not gated by whether a field already wore a
+   numeric or decimal keypad, since the audit went field by field, not by that attribute. The platform's add-on and
+   plan prices are not UGX-only (a price can be entered in a tenant's own currency) and were wrongly converted in an
+   earlier round of this pull request; reverted (review round 6, finding 1) and moved to #1029 below, alongside the
+   other currency-variable amounts.
    The Sell form's cash received (`sale-change.tsx`) is a special case: it reuses `MoneyAmountInput`'s own `grouped()` and
    `nextCaret()` directly, in the field's own render, rather than the `MoneyAmountInput` component itself, because
    `readReceived` (`sale-change-state.ts`) must still see a typed `-`, `.` or letter whole, to give its own plain-words
@@ -52,8 +55,9 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    not deferred to a follow-up).
 3. **A currency-variable amount is tracked in #1029, not converted here.** Retail is UGX only (`RETAIL_CURRENCY`), but a
    lending, onboarding or billing amount is in the tenant's or the business's own currency (`loan.currency`,
-   `account.currency`, `business.currency`), which may take cents (KES, TZS, USD, `frontend/src/components/money.ts`'s
-   `EXPONENTS`); `MoneyAmountInput` groups UGX whole shillings only. Those fields keep their own raw `<input>`, named with
+   `account.currency`, `business.currency`), and an add-on or a plan's monthly price is in a tenant's own currency too,
+   which may take cents (KES, TZS, USD, `frontend/src/components/money.ts`'s `EXPONENTS`); `MoneyAmountInput` groups UGX
+   whole shillings only. Those fields keep their own raw `<input>`, named with
    why in `MONEY_INPUT_ALLOWLIST`, until #1029 (split from this issue by the owner's own scope decision, 5 Dec 2026) adds
    a `currency` prop on `MoneyAmountInput`, built on `EXPONENTS`, and converts every one of them, emptying the allowlist of
    them (review round 2, finding 5's ask, now its own tracked issue rather than an open-ended "later"). A decimal
@@ -75,13 +79,13 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    keypad-dropped match caught three such reason fields; review round 5, finding 5: the length alone was itself a
    loophole, since a money box given a long `maxLength` by accident, with no reason or note word anywhere, would have
    passed unseen, so the two are required together now). The offenders on 5 Dec 2026 are an allowlist,
-   `MONEY_INPUT_ALLOWLIST`, 24 entries in four groups, each naming why: 19 a currency-variable amount, tracked in #1029
+   `MONEY_INPUT_ALLOWLIST`, 26 entries in four groups, each naming why: 21 a currency-variable amount, tracked in #1029
    (point 3); 2 a field whose id merely contains a money word though it holds a quantity (a month count, a quantity
    break); 2 a stock count's running total (`ui.tsx`, found through its own `aria-describedby`, naming "...-total"),
    which also holds a quantity, not an amount (issue point 2's own ask, to group an integer count of 1,000 or more, is
    still open for these two, to its own small per-row component); 1 the Sell form's cash received, converted (point 2),
    still a raw `<input>` so still found, since it reuses the shared grouping and caret logic directly rather than the
-   full component. The allowlist may only shrink: a converted field leaves it, pinned at exactly 24 by the literal
+   full component. The allowlist may only shrink: a converted field leaves it, pinned at exactly 26 by the literal
    count in one test (`expect(...).toBe(24)`), not a named, exported constant a pull request could edit in the same
    diff as adding a line (the owner's scope decision on #1021, 5 Dec 2026, review round 5, finding 5's other half: a
    constant invites being treated as a budget to spend; a bare literal in the one test that checks it does not, and a

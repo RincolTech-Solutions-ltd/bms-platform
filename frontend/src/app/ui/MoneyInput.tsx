@@ -93,11 +93,14 @@ export function MoneyAmountInput({ value, onChange, className, onBlur, ...rest }
       }
       const data = e.data;
       if (data == null) { pasteRef.current = false; return; } // a deletion: nothing to filter
-      if (data.length > 1) { pasteRef.current = true; return; } // a bulk insert, not one keystroke: let normalise it
+      // Review round 6, finding 5: a composing keyboard can also deliver more than one character at a time
+      // (`insertCompositionText`), which is not a bulk insert the way a clipboard chip or autofill is; treating it
+      // as one would let a composed "125." through unfiltered, the same bypass finding 1 fixed for a single "."
+      if (data.length > 1 && e.inputType !== 'insertCompositionText') { pasteRef.current = true; return; } // a bulk insert, not one keystroke: let normalise it
       pasteRef.current = false;
-      if (!/^\d$/.test(data)) {
+      if (!/^\d+$/.test(data)) {
         e.preventDefault();
-        if (data === '.') blockedRef.current = true;
+        if (data.includes('.')) blockedRef.current = true;
         return;
       }
       if (blockedRef.current) e.preventDefault();

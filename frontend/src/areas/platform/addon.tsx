@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { DateField } from '../../app/ui/DateField';
-import { MoneyAmountInput } from '../../app/ui/MoneyInput';
 import { addAiAddonPrice, aiAddon, type BusinessDetail, OperatorError, setBusinessAiAddon } from '../../api/operator';
 import { formatMinor, parseMinor } from '../../components/money';
 import { ConfirmPanel } from './operator-parts';
@@ -145,7 +144,7 @@ export function AddonPriceSection() {
       )}
       <form className="form-stack" aria-label="Set the add-on price" onSubmit={(e) => void save(e)}>
         <label htmlFor="addon-price">Monthly price (UGX)</label>
-        <MoneyAmountInput id="addon-price" className="num" value={amount} onChange={setAmount} />
+        <input id="addon-price" inputMode="numeric" className="num" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <DateField id="addon-from" label="Starts on (empty is today)" value={from} onChange={setFrom} />
         <label htmlFor="addon-reason">Why (kept with the price)</label>
         <textarea id="addon-reason" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />

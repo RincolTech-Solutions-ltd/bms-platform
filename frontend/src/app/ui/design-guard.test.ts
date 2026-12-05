@@ -1249,11 +1249,13 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // well past an amount's own digit cap (a reason, a note), so an id or a label that merely contains a money word (a
 // date's own id, a checkbox whose handler takes an amount as a plain argument, a reason a price changed) is not
 // mistaken for one. A quantity, a term, a count, a day or a code is not money and is not found. The offenders that
-// existed when the rule was made are named below, each with why, in four groups: 19 are a lending, onboarding or
-// billing amount in the tenant's or the business's own currency, which may take cents (KES, TZS, USD), and the
-// shared input groups UGX whole shillings only until it learns the other currencies' exponents (the owner's scope
-// decision on #1021, 5 Dec 2026, moves these 19 to #1029, which adds that and empties the allowlist of them; none
-// of them may use the UGX-only input meanwhile); 2 are a field whose id merely contains a money word though it
+// existed when the rule was made are named below, each with why, in four groups: 21 are a lending, onboarding,
+// platform billing or add-on/plan price in the tenant's, loan's or business's own currency, which may take cents
+// (KES, TZS, USD), and the shared input groups UGX whole shillings only until it learns the other currencies'
+// exponents (the owner's scope decision on #1021, 5 Dec 2026, moves these 21 to #1029, which adds that and empties
+// the allowlist of them; none of them may use the UGX-only input meanwhile, and two of them, an add-on and a plan
+// monthly price, were wrongly converted in an earlier round of this same pull request and are reverted); 2 are a
+// field whose id merely contains a money word though it
 // holds a quantity (a month count, a quantity break); 2 are a stock count's running total (found through its own
 // aria-describedby), which also holds a quantity, not an amount; 1 is converted, groups live through the shared
 // grouped() and nextCaret() rather than the full component, since its own validation still needs the raw typed
@@ -1350,6 +1352,12 @@ export function moneyFields(source: string): string[] {
 // them; none of them may use the UGX-only input meanwhile. The others are either not money at all, or money that
 // still needs its own raw text for a reason #1029 does not touch.
 export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
+  // Review round 6: the owner's own scope decision names "add-on and plan prices" as deferred, alongside lending and
+  // platform business settings; both were wrongly converted to the UGX-only input in an earlier round and are
+  // reverted here. price-monthly is now plans.tsx's first money-worded input (ahead of price-annual, a quantity,
+  // renumbered to #2 below).
+  'areas/platform/addon.tsx input #1': 'the AI add-on\'s monthly price, in the tenant\'s own currency, which may have cents; moved to #1029',
+  'areas/platform/plans.tsx input #1': 'a plan\'s monthly price, in the tenant\'s own currency, which may have cents; moved to #1029',
   'areas/platform/business.tsx input #1': 'what a business paid, in the business\'s own currency (business.currency), which may have cents; moved to #1029',
   'areas/staff/lending/actions.tsx input #1': 'a loan repayment, in the loan\'s own currency (loan.currency), which may have cents; moved to #1029',
   'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents; moved to #1029',
@@ -1371,7 +1379,7 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   'areas/staff/setup-helper/setup-helper.tsx Field #5': 'one of a loan\'s past payments, typed from a paper register, in the tenant currency, which may have cents; moved to #1029',
   // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
   'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
-  'areas/platform/plans.tsx input #1': 'price-annual is "Months charged for a year", a month count, not an amount',
+  'areas/platform/plans.tsx input #2': 'price-annual is "Months charged for a year", a month count, not an amount',
   // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an
   // amount. Grouping an integer count of 1,000 or more (issue #1021 point 2) is still open for these two fields; it
   // needs its own small per-row component, since the ladder-counted rows hold local state per level, and is
@@ -1435,7 +1443,20 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
   // Review round 5 (the owner's scope decision on #1021): pinned on the literal count alone, not a named constant
   // a pull request could bump in the same diff as adding a line; a conversion that removes a line must lower this
   // number in the same change, and adding a line without converting anything fails here until it does.
-  it('holds exactly 24 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
-    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(24);
+  it('holds exactly 26 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
+    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(26);
+  });
+
+  // Review round 6, should-fix 4: nothing stopped MoneyAmountInput being dropped into a file #1029 owns, which
+  // happened once already in this pull request (addon.tsx, plans.tsx, review round 6 finding 1); a file named
+  // "moved to #1029" above may not draw the UGX-only component at all, until #1029 gives it a currency.
+  it('draws neither MoneyAmountInput nor MoneyInput in a file moved to #1029', () => {
+    const deferred = [...new Set(Object.entries(MONEY_INPUT_ALLOWLIST)
+      .filter(([, why]) => why.includes('#1029'))
+      .map(([key]) => key.replace(/ (?:input|Field) #\d+$/, '')))];
+    expect(deferred.length).toBeGreaterThan(5);
+    for (const file of deferred) {
+      expect(code(file), file).not.toMatch(/<MoneyAmountInput\b|<MoneyInput\b/);
+    }
   });
 });
