@@ -85,6 +85,10 @@ export const PURCHASE_APPROVE = 'retail.purchase.approve';
 /** Supplier invoices, payments to suppliers, open items and the payables report (administrators). */
 export const PAYABLE_MANAGE = 'retail.payable.manage';
 export const SETTINGS_MANAGE = 'core.settings.manage';
+/** Prices: manual edit (ADR-020 decision 5); also the minimum profit bands of Retail settings (issue #1022). */
+export const PRICE_EDIT = 'retail.price.edit';
+/** Sales: price a line at or below the minimum profit floor (issue #64, #1022; ADR-020 decision 5). No default role holds it. */
+export const PRICE_BELOW_COST = 'retail.price.below_cost';
 export const SAVINGS_RECORD = 'retail.savings.record';
 /** Record a sale; with the owner's savings switch on, also the day's savings at that branch (issue #799). */
 export const SALE_CREATE = 'retail.sale.create';
