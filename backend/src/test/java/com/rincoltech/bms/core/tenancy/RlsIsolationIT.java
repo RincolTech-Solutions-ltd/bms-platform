@@ -1296,6 +1296,15 @@ public class RlsIsolationIT {
                         """)
                 .params(UUID.randomUUID(), t.tenantId(), committedRun, user)
                 .update();
+        // JUSTIFICATION-A3: a fixture row for each new table; the isolation test needs one row per tenant table.
+        // The minimum profit floor (issue #1022, ADR-020 decision 5 as amended): one band from cost 0, and the
+        // version row its editor's If-Match protects.
+        owner.sql("INSERT INTO retail_profit_bands (tenant_id, from_cost_minor, min_profit_minor) VALUES (?, 0, 500)")
+                .param(t.tenantId())
+                .update();
+        owner.sql("INSERT INTO retail_profit_band_settings (tenant_id, version) VALUES (?, 1)")
+                .param(t.tenantId())
+                .update();
     }
 
     /**

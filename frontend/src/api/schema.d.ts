@@ -7875,6 +7875,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/sales/price-floor-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Yes or no only: does this line clear the minimum profit floor? Never the cost (issue #1022) */
+        post: operations["checkRetailPriceFloor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/sales/summary": {
         parameters: {
             query?: never;
@@ -8242,6 +8259,24 @@ export interface paths {
         get: operations["getRetailCapabilities"];
         /** Switch retail capabilities or choose the kind of business; audited with old and new values */
         put: operations["updateRetailCapabilities"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/settings/profit-bands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The business's minimum profit bands, empty meaning today's rule (above cost) */
+        get: operations["getRetailProfitBands"];
+        /** Replace the whole table of bands under If-Match; audited with the old and new bands */
+        put: operations["updateRetailProfitBands"];
         post?: never;
         delete?: never;
         options?: never;
@@ -18527,6 +18562,29 @@ export interface components {
             /** Format: int64 */
             sell_minor?: number;
         };
+        /** @description Issue #1022: the live check the Sell screen calls while a price is typed, debounced */
+        RetailPriceFloorCheckRequest: {
+            /**
+             * Format: uuid
+             * @description Defaults to the caller's one branch
+             */
+            branch_id?: string;
+            /** Format: int64 */
+            price_minor: number;
+            /** Format: uuid */
+            product_id: string;
+            /** @example 2.5 */
+            qty: string;
+            /**
+             * Format: uuid
+             * @description A pack of the product; absent means the base unit
+             */
+            unit_id?: string;
+        };
+        /** @description Yes or no only; never the cost or the minimum profit (ADR-020 decision 5 as amended) */
+        RetailPriceFloorCheckResult: {
+            ok?: boolean;
+        };
         RetailPriceHistory: {
             items?: components["schemas"]["RetailPriceChange"][];
         };
@@ -18843,6 +18901,28 @@ export interface components {
              */
             position?: number;
             size?: string;
+        };
+        RetailProfitBand: {
+            /**
+             * Format: int64
+             * @description The band starts at this cost per piece, in minor units; the first band must start at 0
+             */
+            from_cost_minor: number;
+            /**
+             * Format: int64
+             * @description The minimum profit per piece this band asks for, in minor units
+             */
+            min_profit_minor: number;
+        };
+        RetailProfitBands: {
+            /** @description Ordered by from_cost_minor; empty means every sale line only needs to clear the cost, as before this setting existed */
+            bands?: components["schemas"]["RetailProfitBand"][];
+            /** Format: int32 */
+            version?: number;
+        };
+        /** @description The whole table, replacing what was saved */
+        RetailProfitBandsUpdate: {
+            bands?: components["schemas"]["RetailProfitBand"][];
         };
         RetailPurchase: {
             /** Format: date-time */
@@ -37234,6 +37314,30 @@ export interface operations {
             };
         };
     };
+    checkRetailPriceFloor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailPriceFloorCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailPriceFloorCheckResult"];
+                };
+            };
+        };
+    };
     summariseRetailSales: {
         parameters: {
             query: {
@@ -37953,6 +38057,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailCapabilities"];
+                };
+            };
+        };
+    };
+    getRetailProfitBands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitBands"];
+                };
+            };
+        };
+    };
+    updateRetailProfitBands: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailProfitBandsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitBands"];
                 };
             };
         };
