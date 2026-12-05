@@ -86,7 +86,7 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    still open for these two, to its own small per-row component); 1 the Sell form's cash received, converted (point 2),
    still a raw `<input>` so still found, since it reuses the shared grouping and caret logic directly rather than the
    full component. The allowlist may only shrink: a converted field leaves it, pinned at exactly 26 by the literal
-   count in one test (`expect(...).toBe(24)`), not a named, exported constant a pull request could edit in the same
+   count in one test (`expect(...).toBe(26)`), not a named, exported constant a pull request could edit in the same
    diff as adding a line (the owner's scope decision on #1021, 5 Dec 2026, review round 5, finding 5's other half: a
    constant invites being treated as a budget to spend; a bare literal in the one test that checks it does not, and a
    line added without lowering that literal fails outright, no reviewer needed to notice a second number move).

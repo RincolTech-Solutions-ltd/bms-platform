@@ -231,5 +231,9 @@ back to what opened it.
     mistaken for one. The fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or
     billing amount in a currency that may take cents, which the shared input does not yet group, moved to #1029);
     pinned at exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump
-    in the same diff as adding a line, and the list only shrinks.
+    in the same diff as adding a line, and the list only shrinks. The Sell form's cash received (`sale-change.tsx`)
+    is the one exception: it groups the same way whenever the typed text reads as a plain whole number, but a typed
+    "-", "." or letter shows through unmodified instead of being swallowed, so `readReceived`'s own plain-words error
+    for each ("cannot be negative", "whole shillings only", "numbers only") stays reachable; it reuses the shared
+    grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
 

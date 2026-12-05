@@ -120,11 +120,18 @@ describe('the form', () => {
   });
 
   // JUSTIFICATION-A3: issue #1021 point 5 asks for a DOM test on Edit this sale of the live grouping and the stored integer.
-  it('groups the price as it is typed, and keeps the plain integer for the line total (issue #1021)', () => {
+  // Stepped one keystroke at a time rather than the whole value in one change (review round 7, should-fix 5); the request
+  // payload itself (`unit_price_minor`) is already proven separately below ("sends the gg2 case once..."), from the same
+  // `lineFigures`-derived value this test's own line total reads.
+  it('groups the price as it is typed, key by key, and keeps the plain integer for the line total (issue #1021)', () => {
     screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
     open();
-    fireEvent.change(price(), { target: { value: '30000' } });
-    expect(price().value).toBe('30,000');
+    fireEvent.change(price(), { target: { value: '' } });
+    expect(price().value).toBe('');
+    for (const [key, expected] of [['3', '3'], ['0', '30'], ['0', '300'], ['0', '3,000'], ['0', '30,000']] as const) {
+      fireEvent.change(price(), { target: { value: price().value + key } });
+      expect(price().value).toBe(expected);
+    }
     expect(screen.getByTestId('edit-line-total-1').textContent).toBe('Line total UGX 30,000');
   });
 

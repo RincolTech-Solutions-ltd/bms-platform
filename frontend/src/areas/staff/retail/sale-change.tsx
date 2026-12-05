@@ -41,6 +41,7 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
       <label htmlFor="amount-received">Amount received (UGX)</label>
       <input
         id="amount-received"
+        className="money-amount-input"
         inputMode="numeric"
         autoComplete="off"
         value={shown}

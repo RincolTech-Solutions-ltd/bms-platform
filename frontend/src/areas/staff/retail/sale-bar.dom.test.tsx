@@ -201,13 +201,22 @@ describe('the sale screen stylesheet', () => {
 
 // JUSTIFICATION-A3: issue #1021 point 5 asks for a DOM test on the Sell screen of the live grouping and the stored integer.
 describe('the selling price field (issue #1021)', () => {
-  it('groups the price as it is typed, in the one money format, and keeps the plain integer for the line total', async () => {
+  it('groups the price as it is typed, key by key, in the one money format, and keeps the plain integer for the line total', async () => {
     open();
     await addItem('Test Bulb 9W');
     const price = document.getElementById('price-0') as HTMLInputElement;
     expect(price.value).toBe('6,000');
-    fireEvent.change(price, { target: { value: '30000' } });
-    expect(price.value).toBe('30,000');
+    // Stepped one keystroke at a time rather than the whole value in one change (review round 7, should-fix 5), the
+    // same as MoneyAmountInput's own unit tests and sale-change.dom.test.tsx's key-by-key case: 3 -> 30 -> 300 -> 3,000
+    // -> 30,000. The line total and the sale bar's own total are read from the same `lineFigures(line)` call that
+    // `buildSaleRequest` uses for the request's own `price_minor` (`sale-state.ts`), so a wrong stored digit here would
+    // show up as a wrong total too.
+    fireEvent.change(price, { target: { value: '' } });
+    expect(price.value).toBe('');
+    for (const [key, expected] of [['3', '3'], ['0', '30'], ['0', '300'], ['0', '3,000'], ['0', '30,000']] as const) {
+      fireEvent.change(price, { target: { value: price.value + key } });
+      expect(price.value).toBe(expected);
+    }
     expect(screen.getByText('Line total UGX 30,000')).toBeTruthy();
     expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 30,000');
   });
