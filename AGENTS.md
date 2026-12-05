@@ -1091,9 +1091,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   health ping's own two misses already do (ADR-067 decision 4), each channel keeping its own count rather than sharing one; one
   answer on either channel says online again at once, and offline support starting only once a profile is known believes a
   request that already missed its deadline at once instead of asking its own ping to say so again from zero (ADR-146 decision
-  5). Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx`,
+  5). `usePatientFallbackProfile` only ever offers a profile this device saved that matches whoever holds the live token now
+  (or none at all), and never while an offline sign-out is still ending its session (`logoutPending`), so a phone used by one
+  person never shows another's data under a live token for someone else. Tests: `connectivity.test.ts`, `deadline.test.ts`,
+  `session.test.ts`, `route.dom.test.tsx` (also mounts the real start-up gate with a hung profile read),
   `layout/offline-start.layout.test.ts` (offline and a black hole, both reaching Sell and the saved Sales list within 10 seconds
-  of a first online visit, the black hole also showing the offline banner within that budget).
+  of a first online visit, the black hole also showing the offline banner within that budget). Open: that layout fixture stands
+  a bare heading in for the real Sell screen and sales list rather than driving the real router, and does not record a cash
+  sale into the outbox from a cold start (brief item 3).
 
 ## Reading order
 

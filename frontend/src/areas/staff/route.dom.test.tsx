@@ -7,7 +7,7 @@ import { api, type Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { saveBranch } from '../../auth/branch';
-import { endMainEntry, openMainAddress, setAccessToken } from '../../auth/session';
+import { endMainEntry, markLogoutPending, openMainAddress, setAccessToken } from '../../auth/session';
 import { storedOrDefaultBranch } from './branch-picker';
 import { PATIENT_LOADING_MS, usePatientFallbackProfile, usePatientLabel } from './route';
 
@@ -41,6 +41,12 @@ function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
 }
 
 const state = () => JSON.parse(screen.getByTestId('state').textContent ?? '{}') as { label: string; patient: boolean; fallback: string | null };
+
+/** A token `signedInUser()` reads back as `userId`, the same shape session.test.ts's own token-reading test builds. */
+function tokenFor(userId: string): string {
+  const part = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return `${part({ alg: 'none' })}.${part({ sub: userId, knd: 'staff' })}.sig`;
+}
 
 describe('the patient backstop goes on with what is saved, not only a new label (issue #1032)', () => {
   it('asks for the saved profile only once patient, and only while there still is none', async () => {
@@ -77,6 +83,36 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   it('has nothing to go on with when this device never saved one: the fallback stays null', async () => {
     vi.useFakeTimers();
     saved.profile = null;
+    render(<Harness blocked have={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
+    expect(state().fallback).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: three narrow new cases the review of this PR raised (a different person's saved data under a
+  // live token for someone else, that same data still offered to its own person, and a profile revived mid an
+  // offline sign-out); none has a smaller home than this describe block's own fallback tests above.
+  it("never offers a different person's saved profile under a live token for someone else", async () => {
+    vi.useFakeTimers();
+    setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000b'));
+    saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
+    render(<Harness blocked have={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
+    expect(state().fallback).toBeNull();
+  });
+
+  it("still offers the saved profile once it is the live token's own person", async () => {
+    vi.useFakeTimers();
+    setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000a'));
+    saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
+    render(<Harness blocked have={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
+    expect(state().fallback).toBe('00000000-0000-4000-8000-00000000000a');
+  });
+
+  it('never offers a saved profile while an offline sign-out is still ending its session', async () => {
+    vi.useFakeTimers();
+    markLogoutPending();
+    saved.profile = mockMe('sales');
     render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
     expect(state().fallback).toBeNull();

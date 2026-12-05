@@ -3,7 +3,7 @@ import { Outlet, createLazyRoute, useNavigate, useRouterState } from '@tanstack/
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
-import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, subscribe } from '../../auth/session';
+import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, signedInUser, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -98,8 +98,11 @@ export function usePatientLabel(blocked: boolean): { label: string; patient: boo
  * `useSessionRestore` (issue #1032): a session refresh that itself succeeded, with a `fetchMe` or a stock read still
  * not answering past it, is not `refreshFailedOffline` and so never reaches `useSessionRestore`'s own fallback; this
  * is the same `lastProfile()` ADR-067 decision 9 already saves, asked for again once patience runs out, whatever is
- * still not answering. Null once a real profile arrives (patient clears, or `have` turns true) or the device saved
- * none.
+ * still not answering. Never a different person's saved data under a live token for someone else (a phone this
+ * device's last person is not the one now signing in), and never while an offline sign-out is still ending its
+ * session (`logoutPending`, ADR-067 decision 9): the saved profile may be stale, or may belong to whoever just
+ * signed out, while the app is meant to stay on sign-in until that has finished. Null once a real profile arrives
+ * (patient clears, or `have` turns true), the device saved none, or either check above refuses it.
  */
 export function usePatientFallbackProfile(patient: boolean, have: boolean): Me | null {
   const [fallback, setFallback] = useState<Me | null>(null);
@@ -110,7 +113,9 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean): Me |
     }
     let live = true;
     void lastProfile().then((saved) => {
-      if (live) setFallback(saved);
+      if (!live) return;
+      const signedIn = signedInUser();
+      setFallback(saved && !logoutPending() && (signedIn === null || signedIn === saved.user_id) ? saved : null);
     });
     return () => {
       live = false;
