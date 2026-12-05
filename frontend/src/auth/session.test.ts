@@ -59,7 +59,10 @@ describe('session restore on reload', () => {
     });
     try {
       setAccessToken('stale');
-      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+      // The stub must itself honour the abort signal fetch() always would, or nothing ever rejects it.
+      vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation timed out.', 'TimeoutError')));
+      })));
       let settled = false;
       const call = refreshSession().then((ok) => {
         settled = true;

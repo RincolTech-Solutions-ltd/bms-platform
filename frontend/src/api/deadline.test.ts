@@ -20,6 +20,13 @@ let connectivity: Connectivity;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // openapi-fetch builds a Request from the path; Node's own Request needs a whole address (deploy-gap.test.ts).
+  const Base = globalThis.Request;
+  vi.stubGlobal('Request', class extends Base {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init);
+    }
+  });
   // A live connectivity, started as the app's own would be, so noteRequestTimedOut/noteRequestAnswered (connectivity.ts)
   // have somewhere to land. The ping always answers at once, so only the requests below move it, never the ping's own
   // two-try convergence (which would otherwise land on the same tick as a 6 second read deadline and confound the count).
