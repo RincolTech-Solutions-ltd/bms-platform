@@ -200,11 +200,16 @@ back to what opened it.
 
 28. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
     UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
-    both in `app/ui/MoneyInput.tsx`. It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after the same
-    digit once the separators move, accepts a paste of "30000", "30,000" or "UGX 30,000" alike, and hands back the plain
-    digit string a screen stores, exactly as before; a quantity stays a plain number or a `Stepper`. The design guard fails
-    a raw `<input>` or a `Field` drawn without a `control` (which falls back to Field's own plain, ungrouped input) that
-    carries a numeric or decimal keypad over a money word (price, amount, cost, total, limit, balance, principal, fee,
-    deposit); the fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or billing amount
-    in a currency that may take cents, which the shared input does not yet group), and the list only shrinks.
+    both in `app/ui/MoneyInput.tsx` (ADR-139). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
+    the same digit once the separators move, accepts a paste of "30000", "30,000" or "UGX 30,000" alike, rejects a typed
+    "." outright (a keystroke is only ever a digit: stripping a "." after the fact, once the browser has already inserted
+    it into the already-grouped text, would let what is typed after it run on as more whole shillings instead of being
+    dropped as cents), and hands back the plain digit string a screen stores, exactly as before; a quantity stays a plain
+    number or a `Stepper`. The design guard fails a raw `<input>` or a `Field` drawn without a `control` (which falls back
+    to Field's own plain, ungrouped input) that carries a numeric or decimal keypad over a money word (price, amount,
+    cost, total, limit, balance, principal, fee, deposit, collected) found either in the tag's own attributes or in a
+    `<label htmlFor>` naming the same id, so a field whose own id does not say money is still caught through its label;
+    the fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or billing amount in a
+    currency that may take cents, which the shared input does not yet group), exactly `MONEY_INPUT_ALLOWLIST_CEILING`
+    lines, as rule 27's `PICKER_ALLOWLIST_CEILING` already holds its own list to, and the list only shrinks.
 
