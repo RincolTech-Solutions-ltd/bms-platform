@@ -61,11 +61,15 @@ commit time as well.
    full) shows the toast once and is then treated as one that cannot count. A write that never ends (a hung request on a weak
    network) stops holding every future safe moment back after two minutes, but never becomes a safe moment of its own: it
    would be a fourth, unlisted one, reloading mid-tap exactly as #1031 complained of, so it only clears the way for whichever
-   of the three comes next (the idle clock keeps running on its own throughout). An idle moment, or an Update now tap, found
-   unsafe or otherwise unable to go ahead (offline, a reload already claimed) re-arms the same clock rather than going quiet
-   until the next touch, and gives a short word rather than nothing: "Finish or clear the sale first." only while something is
-   genuinely unsafe (unsaved, typed or on its way), "It will start in a moment." for every other reason, so the person is never
-   told to finish a sale they do not have. The notice falls back over an already-showing preload-error notice (next bullet) so
+   of the three comes next (the idle clock keeps running on its own throughout). Nobody typing is the issue's own extra
+   condition on the idle moment ("nothing is being typed") only: the tab hiding or showing again, and Update now (a tap
+   itself shows intent), ignore it, since a field that only kept the focus (a barcode scanner's search box, say) must not
+   block either for ever just because a hidden tab does not blur it. An idle moment, a hidden or shown tab, or an Update
+   now tap, found unsafe or otherwise unable to go ahead (offline, a reload already claimed), re-arms the same clock rather
+   than going quiet until the next touch, including when a save or typing starts during the toast's own second and calls
+   the reload off; it gives a short word rather than nothing: "Finish what you are doing first." only while something is
+   genuinely unsafe (unsaved, typed while idle, or on its way), "It will start in a moment." for every other reason, so the
+   wording is never wrong about why. The notice falls back over an already-showing preload-error notice (next bullet) so
    a worker taking over while a screen could not open is never left unannounced.
 3. **Force it for breaking changes.** The API reads `BMS_MIN_CLIENT_BUILD`, empty by default, the commit time (UTC
    `YYYYMMDDHHMMSS`) of the oldest web build it serves; any other value stops the API at start. The app sends
@@ -125,6 +129,18 @@ commit time as well.
 - The idle clock is armed only once a new worker is ready, and only reset by `touchstart`, `keydown`, `scroll`, `pointerdown`
   and `mousedown` on `document`; an input the app gains later that counts as activity through none of these would need adding
   to that list.
+- `notify`'s fallback over an already-showing preload-error notice (decision 4) can trade one gap for another: with the
+  preload-error notice replaced, unsaved work still registered and the claim already taken, the person is left with no
+  reload button at all until a safe moment lets Update now through. Judged acceptable rather than building a combined
+  notice (rule 32 allows at most one button) or a queue, since it is rarer than the notice being silently lost for good,
+  which is what the fallback fixes.
+- A `vite:preloadError` from a background prefetch (a hover's `preloadRoute`, not the active navigation) shows the same
+  "This screen could not open." as a real stale screen, even though nothing the person is looking at actually failed.
+  Rare given the 14-day asset retention (#525); telling the two apart would need the caller to say which this import was
+  for, which nothing here currently does.
+- `startAutoUpdate`'s document listeners and `setInterval` are not torn down; a test importing the module again under
+  `vi.resetModules()` leaves the old instance's listeners in place, inert in practice (the old `updater` stays at
+  `applying = true` once a test moves on), but relying on that rather than a teardown is fragile under a future refactor.
 
 ## Related ADRs
 

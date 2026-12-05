@@ -259,6 +259,32 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  // JUSTIFICATION-A3: review of #1031's must-fix 1 (typing wrongly blocked the hidden/shown moment forever); this is
+  // the smallest DOM-level proof, built on the same hidden/shown fixture as the test just above.
+  it('a field that only kept the focus (a barcode scanner left in a search box) does not block hiding the tab', async () => {
+    vi.useFakeTimers();
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(
+      <>
+        <mod.AutoUpdateLayer />
+        <input type="text" aria-label="Item search" />
+      </>,
+    );
+    act(() => screen.getByLabelText('Item search').focus());
+    mod.startAutoUpdate();
+    act(() => mod.updater.workerChanged());
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    // The field never lost focus (a hidden tab does not blur it), yet the update still applied.
+    expect(document.activeElement).toBe(screen.getByLabelText('Item search'));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('startAutoUpdate takes no router any more: a move between screens has no hook left to reload through', async () => {
     const mod = await import('./auto-update');
     expect((mod.startAutoUpdate as (...args: unknown[]) => void).length).toBe(0);

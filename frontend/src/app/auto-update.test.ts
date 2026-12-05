@@ -149,17 +149,31 @@ describe('the three safe moments apply it, never a screen change', () => {
   });
 
   it('a visibilitychange, either way, is wired to the same trySoon, so it applies too', () => {
-    // The browser wiring (startAutoUpdate) calls trySoon on hidden and on visible again alike; at this level that is trySoon.
+    // The browser wiring (startAutoUpdate) calls trySoon(true) on hidden and on visible again alike: typing is ignored
+    // there, review of #1031 below.
     const { updater, reloads } = setUp();
     updater.workerChanged();
-    updater.trySoon();
+    updater.trySoon(true);
     expect(reloads).toEqual([undefined]);
   });
 
   it('Update now (the notice button) is the same trySoon, so it applies too, when safe', () => {
+    // The button calls trySoon(true) too (a tap itself shows intent), review of #1031 below.
     const { updater, reloads } = setUp();
     updater.workerChanged();
-    updater.trySoon();
+    updater.trySoon(true);
+    expect(reloads).toEqual([undefined]);
+  });
+
+  it('a field that only kept the focus does not block hiding the tab or Update now for ever, only the idle moment (review of #1031)', () => {
+    const { updater, reloads, state, fireIdle } = setUp();
+    updater.workerChanged();
+    state.typing = true;
+    // The idle moment still waits for it, exactly as the issue's own wording ties "nothing is being typed" to it alone.
+    fireIdle();
+    expect(reloads).toEqual([]);
+    // Hiding the tab (or Update now, the same trySoon(true)) does not: a focused field proves nothing about a hidden tab.
+    updater.trySoon(true);
     expect(reloads).toEqual([undefined]);
   });
 
@@ -190,15 +204,14 @@ describe('the three safe moments apply it, never a screen change', () => {
     expect(reloads).toEqual([undefined]);
   });
 
-  it('every safe moment waits while someone types, and applies once typing stops', () => {
+  it('the idle moment waits while someone types, and applies once typing stops (review of #1031: this is the one moment typing still gates)', () => {
     const { updater, reloads, state, fireIdle } = setUp();
     updater.workerChanged();
     state.typing = true;
     fireIdle();
-    updater.trySoon();
     expect(reloads).toEqual([]);
     state.typing = false;
-    updater.trySoon();
+    fireIdle();
     expect(reloads).toEqual([undefined]);
   });
 
