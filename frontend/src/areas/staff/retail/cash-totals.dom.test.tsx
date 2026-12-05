@@ -93,9 +93,10 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(head(/^October 2026/).textContent).toContain('3 expenses, 1 voided (not counted)');
     expect(head(/^September 2026/).textContent).toContain('UGX 1,000');
 
-    // The shop crumb jumps back to the shops, Test Branch B beside Test Branch A, each with its own total.
+    // The root crumb jumps back to the shops, Test Branch B beside Test Branch A, each with its own total (a shop
+    // crumb, like every other crumb, would instead jump to what it opened onto: that shop's own years).
     const trail4 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
-    fireEvent.click(trail4.getByRole('button', { name: 'Test Branch A (BR1)' }));
+    fireEvent.click(trail4.getByRole('button', { name: 'All records' }));
     const shopA = head(/^Test Branch A/);
     expect(shopA.textContent).toContain('UGX 16,000');
     expect(shopA.textContent).toContain('Spent in 4 expenses, 1 voided (not counted)');
@@ -103,8 +104,10 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(shopB.textContent).toContain('UGX 10,000');
     expect(shopB.textContent).toContain('2 expenses, 1 imported from the old app');
 
-    // The other shop's own months, reached the same way.
+    // The other shop's own months, reached the same way (chosen mid-flow, not on arrival, so its own single year is
+    // still a row to tap, not opened on its own).
     fireEvent.click(shopB);
+    fireEvent.click(head(/^2026/));
     expect(head(/^October 2026/).textContent).toContain('UGX 4,000');
     expect(head(/^September 2026/).textContent).toContain('UGX 6,000');
   });

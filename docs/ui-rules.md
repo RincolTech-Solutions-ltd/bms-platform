@@ -163,6 +163,17 @@ back to what opened it.
     the rows behind it is link coloured with a chevron. No navigation is an underlined word.
 24. A help text is one line (`Hint`); the rest is behind its info button or in Help. A warning or a consequence that changes
     what the person does next is never cut (`Hint full`, or a `Note`).
+28. A dated record list grouped by a chain of levels (shop, year, month, day and the rest: Sales, Savings, Expenses, the rest
+    of the cash book, Purchases, Stock and Usage) draws one level at a time, never a group opening onto its siblings still on
+    the page (ADR-139, issue #1019): the first screen lists the top level's groups only, choosing one replaces the screen with
+    the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto (only what
+    was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's own Back going
+    up exactly one level the same way. An All row is always the first row of a level, AppSheet's own flow: where a level has
+    one above it, All reads that level's own already-summed figure; only the first screen, with none above it, sums the groups
+    already asked for, and only once every page of them is in hand, showing no total rather than an undercounted one. The
+    place is remembered per person, with a Start again link back to the top where that place is not where a list already
+    opens on arrival (the cash book's own newest-first start, issue #816). One shared engine, `drill-ui.tsx`, built into
+    `ListChain` and `SalesChain`.
 
 ## Empty lists on a form (issue #619)
 

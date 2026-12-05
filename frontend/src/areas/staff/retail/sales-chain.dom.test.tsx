@@ -275,7 +275,9 @@ describe('the default chain, one level at a time', () => {
     // The voided sale's line is excluded, from the lines and from the total it would otherwise have inflated.
     expect(screen.queryByText('Test Product Voided Item')).toBeNull();
     // The three listed lines (two sales, the discounted one included) sum to exactly the Day total shown above.
-    const lineTotal = (r: HTMLElement) => Number([...(r.textContent?.matchAll(/UGX ([\d,]+)/g) ?? [])].at(-1)?.[1]?.replace(/,/g, ''));
+    // The adjacent cells run together with no space in textContent (the time column follows straight after), so the
+    // digit group is matched the way the money formatting actually groups thousands, never bleeding into the time.
+    const lineTotal = (r: HTMLElement) => Number([...(r.textContent?.matchAll(/UGX (\d{1,3}(?:,\d{3})*)/g) ?? [])].at(-1)?.[1]?.replace(/,/g, ''));
     expect([cableRow, chargerRow, cable1mRow].reduce((sum, r) => sum + lineTotal(r), 0)).toBe(9000);
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
     // Back from the All row's lines returns to the categories, not the day before it.

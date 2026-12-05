@@ -2245,15 +2245,22 @@ grouping engine (Stock, Usage).
   shop); the other levels and groups are not drawn at all. Choosing a group replaces the whole screen with the next level's
   groups, narrowed by what was chosen; going back shows the level before it again, not both at once.
 - **All, first, at every level.** The existing "Show the sales here" / "Show the restocks here" button (issue #341, #350: a
-  group that opens onto more groups can also show its rows on request) is now the first row of every level, worded "All", with
-  its own total and count where the level's groups are all in hand (a page with more to come shows no total, rather than one
-  that undercounts). On a day that opens onto categories (issue #1018), All still opens onto every line sold that day, item by
+  group that opens onto more groups can also show its rows on request) is now the first row of every level, worded "All". Where
+  a level has one above it, All reads that level's own already-summed figure (complete and exact regardless of how many of
+  this level's own pages are in hand, or whether this level's own groups could count a record more than once, a category or an
+  item which can share one with another of the same kind); only the first screen, with no level above it to ask, sums the
+  groups already asked for, and only once every page of them is in hand, showing no total rather than an undercounted one
+  (review of #1018). On a day that opens onto categories (issue #1018), All still opens onto every line sold that day, item by
   item; this is unchanged, the richer All a day level alone offers.
 - **Breadcrumb, back arrow, phone and browser Back.** The breadcrumb above the groups (All sales, the shop, 2026, June) is
-  unchanged in what it shows and in a crumb shutting what is inside it; it now also carries a back arrow that goes up exactly
-  one level, and the phone's own Back and the browser's do the same, through `window.history.pushState` and a counted cleanup
-  on a crumb or Start again, the same pattern the item picker's full height screen (`ItemCombobox.tsx`) already uses, not a
-  route of its own.
+  unchanged in what it shows and in a crumb jumping to what it opened onto, only what was chosen under it closing, the crumb's
+  own level staying chosen; it now also carries a back arrow that goes up exactly one level the same way, undoing only the
+  deepest choice, and the phone's own Back and the browser's do the same, through `window.history.pushState` and a counted
+  cleanup on a crumb or Start again, the same pattern the item picker's full height screen (`ItemCombobox.tsx`) already uses,
+  not a route of its own. A depth decrease a real phone or browser Back itself just made is never answered with a
+  `history.back()` of our own in reply, since the browser already took that step by itself (`drill-ui.tsx`'s `drillRealPop`);
+  without this, two Back presses close together could lose the second one, the first one's own catch-up step consuming it
+  (review of #1019).
 - **A search box per level.** Filters the groups already asked for by their own words (no second request), shown once a level
   holds more than one group.
 - **Today and Yesterday.** Two extra rows at the top of a day level only, opening straight onto that day as if its own row had
@@ -2262,7 +2269,10 @@ grouping engine (Stock, Usage).
   to the top. Savings, Expenses and the rest of the cash book already open on the newest records on arrival (issue #816); that
   keeps doing so (it already answers "where the app restores place") and the newly remembered path is read only where a list has
   no such start (Sales, Purchases, Stock, Usage). A changed Group by order discards an old remembered path rather than show it
-  somewhere it no longer fits.
+  somewhere it no longer fits. All sales' own handback of what was open when it opened a sale (issue #933) already starts fresh
+  past the business day it was left on or when All sales is reached some other way than its own See all sales; a handback that
+  does not continue now also clears the newly remembered path, or the stale place from before the sale was opened would
+  otherwise reappear in the handback's place (review of #1019).
 - **The current choice, one line.** Once a level is chosen, its own row (name and total) is drawn once, right above whatever it
   opens onto; it is not drawn again at every level under it, the breadcrumb alone carrying the rest of the path.
 - **One engine, two call sites.** `drill-ui.tsx` holds what is shared (the breadcrumb and its back arrow and history wiring, the
