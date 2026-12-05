@@ -174,4 +174,24 @@ describe('a sale opened from All sales', () => {
     expect(buyerBox().value).toBe('');
     expect(openedFromAllSales(SALE, router.state.location.state)).toBe(false);
   });
+
+  // JUSTIFICATION-A3: one new test case for the one new guard (review of f889154: place not remembered after a handback).
+  it('remembers a place chosen after a handback, not the handback\'s own day (review of f889154)', async () => {
+    const router = show();
+    await openTheDay();
+    fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of / }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
+    cleanup();
+    await back(router);
+    show(router);
+    // Handed back to the same day (issue #933); the very next choice made here is this screen's own again, so it
+    // should start persisting from here on, same as a fresh visit's would.
+    fireEvent.click(await screen.findByRole('button', { name: 'All sales' }));
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    cleanup();
+    // A plain reopen, no further handback: lands at the top just chosen, never snapping back to the handback's own day.
+    show();
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
 });

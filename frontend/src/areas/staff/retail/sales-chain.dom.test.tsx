@@ -200,6 +200,26 @@ describe('the default chain, one level at a time', () => {
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
   });
 
+  it('seeds history for a place restored on arrival, never opened this session, so a real phone Back still has something of this screen\'s own to go up through one level at a time (review of f889154, useDrillHistory)', async () => {
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
+      ['/branch:b1', 'Test Branch Gayaza'],
+      ['/branch:b1/year:2026', '2026'],
+    ]));
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    show(<AllSales />);
+    // Restored straight to the months of 2026 under Gayaza: two levels the person never clicked this session.
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    // One history entry per restored level, seeded on arrival, exactly as if each had been opened in turn; without
+    // this a real Back press here had nothing of this screen's own to go back through and left it entirely.
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+    pushSpy.mockRestore();
+    fireEvent(window, new Event('popstate'));
+    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    expect(await head(/^2026 /)).toBeTruthy();
+    // The root crumb plus the one level still open (the shop): the year, undone by the one press, is gone from it.
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('offers Today and Yesterday at the top of the day level only, where the day they name falls in the chosen month', async () => {
     // Today itself (2026-10-19, a Monday) must fall inside the chosen October 2026 for the shortcuts to be offered at all.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -217,6 +237,26 @@ describe('the default chain, one level at a time', () => {
       // The crumb remembers the real date, not the shortcut word, so it still reads right on a later day.
       const nav = within(await trail());
       expect(nav.getByText('Monday 19 October 2026')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // JUSTIFICATION-A3: one new test case for the one new guard (review of f889154: DayShortcuts offered under any month).
+  it('offers neither Today nor Yesterday at a day level reached under a month that holds neither (review of f889154)', async () => {
+    // Today is 5 December 2026, well outside the chosen October 2026: narrowing to today or yesterday there would be
+    // an inverted or empty range, under a crumb naming a day the list was never really showing.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T09:00:00Z'));
+    try {
+      show(<AllSales />);
+      fireEvent.click(await head(/^Test Branch Gayaza /));
+      fireEvent.click(await head(/^2026 /));
+      fireEvent.click(await head(/^October 2026 /));
+      fireEvent.click(await head(/^Test Seller One /));
+      expect(await head(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Yesterday' })).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -667,6 +707,22 @@ describe('Credit sales', () => {
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'seller', paymentMethod: 'credit' }));
     expect(readChain(chainUser(me), 'all')).toEqual([...DEFAULT_CHAIN]);
+  });
+
+  // JUSTIFICATION-A3: one new test case for the one new guard (review of f889154: All row regression of ADR-139/rule 28).
+  it('shows the day above through Figures on the All row at the level below, not a bare total and count (review of f889154)', async () => {
+    writeChain(chainUser(me), 'credit', ['seller', 'day', 'category']);
+    summary.mockImplementation(async (q) => {
+      if (q.level === 'day') return { ...(await answer(q)), items: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', unpaid_minor: 4500 })] };
+      return answer(q);
+    });
+    show(<CreditSales />);
+    fireEvent.click(await head(/^Test Seller One /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    const all = await head(/^All /);
+    // The day's own server-summed figure (still unpaid), drawn through Figures exactly as every real row's own
+    // summary is, not the bare total and count the All row fell back to by hand when this broke.
+    expect(all.textContent).toContain('UGX 4,500 still unpaid');
   });
 });
 

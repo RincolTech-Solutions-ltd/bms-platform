@@ -55,12 +55,25 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
     report.push(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
     if (vital(r.request())) stop(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
   };
+  // framenavigated fires for a real reload or redirect (a fresh request for the document) and, just as often, for the
+  // page's own same-document history.pushState/replaceState calls (a drill-down seeding Back history for a view that
+  // arrived already several levels deep, for instance), which never touch the network and never lose any state. Only
+  // the first kind is the bug this guards against, so a framenavigated counts as a reload only once a document request
+  // of its own has been seen for it (requested before a frame can ever commit to it); a same-document navigation, with
+  // no request behind it, is left alone.
+  let awaitingDocument = false;
+  const onDocumentRequest = (r: Request) => {
+    if (r.frame() === page.mainFrame() && r.resourceType() === 'document') awaitingDocument = true;
+  };
   let loads = 0;
   const onNavigated = (frame: Frame) => {
-    if (frame === page.mainFrame() && ++loads > 1) stop('the page was reloaded while it loaded');
+    if (frame !== page.mainFrame() || !awaitingDocument) return;
+    awaitingDocument = false;
+    if (++loads > 1) stop('the page was reloaded while it loaded');
   };
   page.on('console', onConsole);
   page.on('pageerror', onError);
+  page.on('request', onDocumentRequest);
   page.on('requestfailed', onFailed);
   page.on('response', onResponse);
   page.on('framenavigated', onNavigated);
@@ -74,6 +87,7 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
   } finally {
     page.off('console', onConsole);
     page.off('pageerror', onError);
+    page.off('request', onDocumentRequest);
     page.off('requestfailed', onFailed);
     page.off('response', onResponse);
     page.off('framenavigated', onNavigated);

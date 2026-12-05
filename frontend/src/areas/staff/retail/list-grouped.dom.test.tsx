@@ -290,4 +290,28 @@ describe('the past restocks, one level at a time', () => {
     expect(asked?.to?.slice(0, 4)).toBe('2026');
     expect(asked?.supplierId).toBeUndefined();
   });
+
+  // JUSTIFICATION-A3: one new test case for the one new guard (review of f889154: allFigures contradicted ADR-140 decision 2).
+  it('the All row below a chosen year shows the year\'s own already-summed total, not a re-sum of its suppliers (review of f889154)', async () => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      if (q.level === 'year') return { group_by: 'year', levels: q.chain, next_level: 'supplier', currency: 'UGX', has_more: false, items: [year(), year2025] };
+      if (q.level === 'supplier') {
+        return {
+          group_by: 'supplier', levels: q.chain, currency: 'UGX', has_more: false,
+          items: [supplier({ total_minor: 9000, purchases_count: 1 }), supplier({ key: 's2', label: 'Test Supplier 02', total_minor: 6000, purchases_count: 1 })],
+        };
+      }
+      return purchaseAnswer()(q);
+    });
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    const all = await head(/^All/);
+    // The year's own figure (20,000, 2 purchases, 1 voided), never 15,000 / 2 summed from the two suppliers' own
+    // pages, which would double-count a restock spanning two of them or simply miss a later page not yet loaded.
+    expect(all.textContent).toContain('20,000');
+    expect(all.textContent).toContain('2 purchases');
+    expect(all.textContent).toContain('1 voided (not counted)');
+    expect(all.textContent).not.toContain('15,000');
+  });
 });
