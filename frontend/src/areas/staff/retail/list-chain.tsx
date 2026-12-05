@@ -196,7 +196,7 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
  * per ancestor stacked down the screen. */
 interface Above<L extends string, G extends TreeGroup> { level: L; group: G; sel: ListSelection }
 
-function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, empty, above, ...shared }: Shared<L, G> & { index: number; sel: ListSelection; parent: string; above?: Above<L, G> }) {
+function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, empty, above, ...shared }: Shared<L, G> & { index: number; sel: ListSelection; parent: string; empty?: ReactNode; above?: Above<L, G> }) {
   const { kind, chain, view, renderRows, offersRows } = shared;
   const level = chain[index] as L;
   const { query, items, local } = useLevel(shared, level, sel);

@@ -47,12 +47,6 @@ const head = (title: RegExp, scope: HTMLElement = document.body) => {
   if (!found) throw new Error(`no group header ${title}`);
   return found;
 };
-/** The one-line summary of a level already chosen (issue #1019): a plain div, not a button, so it is read from text. */
-const summaryOf = (title: RegExp) => {
-  const found = [...document.querySelectorAll<HTMLElement>('div.rt-group-head')].find((el) => title.test(el.textContent ?? ''));
-  if (!found) throw new Error(`no summary line ${title}`);
-  return found;
-};
 const trailNames = () => within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getAllByRole('listitem').map((li) => li.textContent);
 
 afterEach(() => {
