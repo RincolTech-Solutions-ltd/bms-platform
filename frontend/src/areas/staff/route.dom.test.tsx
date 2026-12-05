@@ -113,7 +113,8 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
   } as unknown as Me;
 
   it('opens on the saved profile even with a main-address opening still stuck on a hung /me', async () => {
-    vi.useFakeTimers();
+    // Real timers (unlike the hook-level tests above): the router's own lazy route module and the 8 second
+    // backstop both need real wall-clock time to settle, the same as sign-out-offline.dom.test.tsx's own real mount.
     saved.profile = stuck;
     setAccessToken('test-token-1032');
     // Sets mainEntryPending() true before StaffLayout's useMainEntry reads it on mount, the same as the shop's own
@@ -126,8 +127,7 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
+    expect(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 })).toBeTruthy();
     expect(screen.queryByText('Could not load your profile.')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Menu for / })).toBeTruthy();
-  });
+  }, 15_000);
 });
