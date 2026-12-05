@@ -119,14 +119,14 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
 // (reuse the item-table instead of DayLines hand-rolling one); SaleDetail's markup moves here unchanged, DayLines
 // below is the only new caller.
 /** One line of a sale, with the sale it belongs to (more than one sale, for the All row's day lines). */
-interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
+export interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
 
 /**
  * The lines of one sale, or of every sale of a day (issue #1018), as a table: shared by the opened sale and the All
  * row's day lines, so the unit, price and phone layout of a line never drift between the two. A caller with more
  * than one sale on a row (DayLines) adds its own columns after Total.
  */
-function SaleLinesTable({ rows, phone, extra }: {
+export function SaleLinesTable({ rows, phone, extra }: {
   rows: SaleLineRow[];
   phone: boolean;
   extra?: { head: string; cell: (row: SaleLineRow) => ReactNode }[];
@@ -356,21 +356,22 @@ function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQu
   const phone = useIsPhone();
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   // A day's lines are read whole (ADR-139): Day total is the group's own figure, so every page is in before the
-  // lines show, or they would sum to less than it while a later page is still on its way.
+  // lines show, or they would sum to less than it while a later page is still on its way. `incomplete` stays true on
+  // a failed page too (review of #1020): a partial list is never shown under the full total, stuck or not.
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
-  const more = hasNextPage && !isFetchNextPageError;
+  const incomplete = hasNextPage ?? false;
   const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).map((line) => ({ sale, line })));
   return (
     <>
-      {(query.isPending || more) && <p className="loading">Loading</p>}
+      {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}
       <Problem error={shownError(query)} />
       {(shownError(query) || isFetchNextPageError) && (
         <button type="button" onClick={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())}>Try again</button>
       )}
-      {query.data && !more && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
+      {query.data && !incomplete && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
         <>
           <p className="rt-group-note">Day total {money(group.total_minor ?? 0)}</p>
           <SaleLinesTable

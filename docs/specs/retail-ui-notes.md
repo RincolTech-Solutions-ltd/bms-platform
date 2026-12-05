@@ -2218,8 +2218,10 @@ below it, with no way to see every item sold that day in one list, the way "View
   all round): All, drawing the day's own `Figures` (ADR-139), the same component the day's own header uses, so a Credit sales
   All row says what is still owed and a profit-view All row leads with profit, exactly as the header beside it does, never a
   total or count of its own. It opens and closes through the chain's shared open state under a reserved path key, not state of
-  its own, so a sibling category's own toggle, or a navigation away and back, never closes or loses it, exactly as a category
-  row survives both. It does not wait on the categories to load, since it draws from the day's own group.
+  its own, so it survives exactly what a category row survives: a sibling category's own toggle, and the breadcrumb shutting
+  what is inside the day (both proved in `sales-chain.dom.test.tsx`); neither it nor a category row pushes a browser history
+  entry of its own, so that is as far as the parity goes. It does not wait on the categories to load, since it draws from the
+  day's own group.
 - **What it opens onto.** Every line sold that day, across every sale, newest sale first: the item (linking to its stock, as
   everywhere else, through the opened sale's own line table, `SaleLinesTable`, shared so the two never drift), the quantity and
   unit price in the unit it was sold in, the line amount, the time (the business's own clock, never the device's) and how it was
@@ -2234,16 +2236,22 @@ below it, with no way to see every item sold that day in one list, the way "View
   sales of this day" already made; nothing new was added to the API.
 - **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups (`AllDayRow`,
   wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
-  where Day is the last level chosen, is unchanged (there is nothing below a day to put it above).
+  where Day is the last level chosen, is unchanged (there is nothing below a day to put it above). Nor is it offered above a
   day reached under a category or an item (Category or Item placed above Day in the chosen chain, ADR-139 decision 5): there
-  the day's own total is that category's or item's share of the day, summed over the matching lines, while the sales list
-  still returns a matching sale's every line, so the two would disagree. The plain day-first chain the owner asked for never
-  reaches this guard.
+  the day's own total is that category's or item's share of the day, summed over the matching lines
+  (`SalesSummaryRepository.overLines()` is true), while the sales list still returns a matching sale's every line, so the two
+  would disagree. The plain day-first chain the owner asked for never reaches this guard. It **is** still offered, and its
+  lines still reconcile, under the screen's own item search, under Paid by, or under any other screen-level filter (buyer,
+  owing, a chosen branch): none of these sets `overLines`, so the day's total under them stays the whole total of the sales
+  that match, and `GET /retail/sales` under the same filter returns those same whole sales, every line of each; the two agree
+  for the same reason they agree with no filter at all (ADR-139 decision 5, proved for the item search and Paid by by a test
+  of each). If a later change ever makes the item search, Paid by or another screen filter narrow the summary by line the way
+  Category or Item does, the guard in `GroupRow` (`!here.categoryId && !here.itemId`) must grow to cover it too, or All will
+  show a total the listed lines do not sum to.
 - **Files.** `sales-chain.tsx` (`AllDayRow`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
-  (`saleTime`); tests `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`,
-  `docs/ui-rules.md` rule 28, `docs/sdd/03-functional-requirements.md` FR-RET-98.
-- **Files.** `sales-chain.tsx` (`AllDayRow`), `sales.tsx` (`DayLines`), `sales-grouped-state.ts` (`saleTime`); test
-  `sales-chain.dom.test.tsx`.
+  (`saleTime`), `frontend/layout/sales-all-row.{tsx,html,layout.test.ts}` (the Playwright fixture); tests
+  `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`, `docs/ui-rules.md` rule 28,
+  `docs/sdd/03-functional-requirements.md` FR-RET-98.
 
 ## One level at a time for every dated record list (issue #1019, ADR-140)
 
