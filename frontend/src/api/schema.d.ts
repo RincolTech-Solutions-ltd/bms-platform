@@ -18573,7 +18573,7 @@ export interface components {
             price_minor: number;
             /** Format: uuid */
             product_id: string;
-            /** @example 2.500 */
+            /** @example 2.5 */
             qty: string;
             /**
              * Format: uuid
@@ -18902,7 +18902,6 @@ export interface components {
             position?: number;
             size?: string;
         };
-        /** @description Issue #1022: from a cost per piece, the minimum profit per piece the business asks for */
         RetailProfitBand: {
             /**
              * Format: int64

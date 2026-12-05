@@ -18880,7 +18880,7 @@
             "type" : "string"
           },
           "qty" : {
-            "example" : "2.500",
+            "example" : "2.5",
             "type" : "string"
           },
           "unit_id" : {
@@ -19501,7 +19501,6 @@
         }
       },
       "RetailProfitBand" : {
-        "description" : "Issue #1022: from a cost per piece, the minimum profit per piece the business asks for",
         "properties" : {
           "from_cost_minor" : {
             "description" : "The band starts at this cost per piece, in minor units; the first band must start at 0",

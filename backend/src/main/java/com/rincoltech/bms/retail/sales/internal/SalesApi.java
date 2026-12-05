@@ -815,7 +815,7 @@ final class SalesApi {
 
             @Schema(description = "A pack of the product; absent means the base unit") UUID unitId,
 
-            @NotNull @Positive @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "2.500")
+            @NotNull @Positive @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "2.5")
             BigDecimal qty,
 
             @NotNull @PositiveOrZero long priceMinor) {}
