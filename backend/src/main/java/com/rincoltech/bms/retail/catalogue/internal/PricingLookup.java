@@ -48,6 +48,7 @@ class PricingLookup implements RetailPricing {
         return jdbc.sql("SELECT bms_retail_profit_floor(?)")
                 .param(costMinor)
                 .query(Long.class)
-                .single();
+                .optional()
+                .orElse(null);
     }
 }

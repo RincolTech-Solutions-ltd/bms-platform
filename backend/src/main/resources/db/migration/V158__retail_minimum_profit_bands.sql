@@ -55,6 +55,20 @@ GRANT EXECUTE ON FUNCTION bms_retail_profit_floor(bigint) TO bms_app;
 -- cost). A cost of exactly 1,000,000 is in the 700,001 to 1,000,000 band, so its row starts at 700001; the last
 -- band, above 1,000,000, has no upper bound by construction (bms_retail_profit_floor takes the largest band at or
 -- below the cost).
+--
+-- retail_profit_bands has FORCE ROW LEVEL SECURITY and no app.tenant_id is bound here. bms_owner has BYPASSRLS
+-- (deploy/postgres/initdb/01-roles.sh), so this seeds every business its slug matches. row_security = off makes
+-- PostgreSQL raise instead of silently inserting no rows should a policy still apply. When the migrating owner
+-- cannot bypass row security, the table drops FORCE for this transaction only and gets it back before the commit,
+-- as V94 does.
+SET LOCAL row_security = off;
+DO $$
+BEGIN
+    IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER TABLE retail_profit_bands NO FORCE ROW LEVEL SECURITY;
+    END IF;
+END
+$$;
 INSERT INTO retail_profit_bands (tenant_id, from_cost_minor, min_profit_minor)
 SELECT t.id, v.from_cost_minor, v.min_profit_minor
   FROM tenants t
@@ -73,3 +87,11 @@ SELECT t.id, v.from_cost_minor, v.min_profit_minor
  ) AS v (from_cost_minor, min_profit_minor)
  WHERE t.slug = 'hats'
 ON CONFLICT DO NOTHING;
+DO $$
+BEGIN
+    IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER TABLE retail_profit_bands FORCE ROW LEVEL SECURITY;
+    END IF;
+END
+$$;
+SET LOCAL row_security = on;
