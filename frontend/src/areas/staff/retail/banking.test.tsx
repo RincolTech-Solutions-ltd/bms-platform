@@ -41,8 +41,8 @@ describe('banking form', () => {
     expect(bankingPrefill({ cash_expected_minor: 10000, banked_so_far_minor: 50000 })).toBe('0');
     expect(bankingPrefill(undefined)).toBe('');
     const admin = page('admin', <BankingForm branchId={branch} />, clientWith(adminView));
-    expect(admin).toContain('value="60000"');
-    expect(page('cashier', <BankingForm branchId={branch} />, clientWith(cashierView))).toContain('value="150000"');
+    expect(admin).toContain('value="60,000"');
+    expect(page('cashier', <BankingForm branchId={branch} />, clientWith(cashierView))).toContain('value="150,000"');
   });
 
   it('labels every input', () => {

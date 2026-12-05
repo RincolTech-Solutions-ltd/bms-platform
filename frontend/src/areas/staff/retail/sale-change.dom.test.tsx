@@ -92,7 +92,7 @@ describe('amount received on the sale form', () => {
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     expect(screen.queryByTestId('change-due')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Exact' }));
-    expect(field().value).toBe('15,500');
+    expect(field().value).toBe('15500');
     expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 0');
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '20,000' }));

@@ -110,7 +110,7 @@ describe('Edit an expense (issue #830)', () => {
     screenOf(admin, <ExpenseRowActions row={row} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const amount = (await screen.findByLabelText('Amount')) as HTMLInputElement;
-    expect(amount.value).toBe('7000');
+    expect(amount.value).toBe('7,000');
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
     fireEvent.change(amount, { target: { value: '6500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));

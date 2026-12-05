@@ -50,7 +50,7 @@ describe('the purchase order form', () => {
     fireEvent.click(button('Add Test bulb'));
     expect(screen.getByTestId('order-line-0')).toBeTruthy();
     // The item's own cost is suggested; the quantity is the person's to type.
-    expect((screen.getByLabelText(/Cost of one piece of Test bulb/) as HTMLInputElement).value).toBe('3500');
+    expect((screen.getByLabelText(/Cost of one piece of Test bulb/) as HTMLInputElement).value).toBe('3,500');
     expect(button('Save draft order').getAttribute('data-not-ready')).toBe('true');
     type(/How many Test bulb/, '10');
     expect(screen.getByTestId('order-line-total-0').textContent).toContain('UGX 35,000');
@@ -88,7 +88,7 @@ describe('the purchase order form', () => {
     render(<Form onSubmit={() => undefined} units />);
     fireEvent.click(button('Add Test bulb'));
     type('Ordered by', 'u-box');
-    expect((screen.getByLabelText(/Cost of one box of Test bulb/) as HTMLInputElement).value).toBe('42000');
+    expect((screen.getByLabelText(/Cost of one box of Test bulb/) as HTMLInputElement).value).toBe('42,000');
     expect(screen.getByLabelText(/How many Test bulb \(box\)/)).toBeTruthy();
   });
 
@@ -143,7 +143,7 @@ describe('the goods received form', () => {
     render(<Form onSubmit={sent} />);
     expect((screen.getByLabelText(/Received of Test bulb/) as HTMLInputElement).value).toBe('6');
     expect((screen.getByLabelText(/Received of Test cable/) as HTMLInputElement).value).toBe('2');
-    expect((screen.getByLabelText(/Cost of one piece of Test bulb/) as HTMLInputElement).value).toBe('3500');
+    expect((screen.getByLabelText(/Cost of one piece of Test bulb/) as HTMLInputElement).value).toBe('3,500');
     expect(screen.getByTestId('receive-total').textContent).toContain('UGX 201,000');
     // Only four of the six bulbs arrived, and none of the cable.
     type(/Received of Test bulb/, '4');
@@ -161,13 +161,15 @@ describe('the goods received form', () => {
     expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toMatch(/more is being received than was ordered/i);
   });
 
-  it('refuses a quantity that is not a number, and a new price that is not an amount', () => {
+  it('refuses a quantity that is not a number, and leaves a non-numeric new price just as empty as before (#1021)', () => {
     render(<Form onSubmit={() => undefined} />);
     type(/Received of Test bulb/, 'many');
     expect(button('Save goods received').getAttribute('data-not-ready')).toBe('true');
     type(/Received of Test bulb/, '3');
+    // The shared money input only ever holds digits (#1021): "cheap" never reaches the field, which stays empty, exactly
+    // as if nothing had been typed (leave blank to keep the price), never an invalid "cheap" that blocks the save.
     type(/New selling price of Test bulb/, 'cheap');
-    expect(button('Save goods received').getAttribute('data-not-ready')).toBe('true');
+    expect((screen.getByLabelText(/New selling price of Test bulb/) as HTMLInputElement).value).toBe('');
     type(/New selling price of Test bulb/, '6500');
     expect(button('Save goods received').getAttribute('data-not-ready')).toBeNull();
   });
@@ -246,7 +248,7 @@ describe('the supplier invoice form', () => {
     expect(button('Save supplier invoice').getAttribute('data-not-ready')).toBe('true');
     fireEvent.click(screen.getByLabelText(/Bill Test bulb/));
     expect((screen.getByLabelText(/Quantity billed of Test bulb/) as HTMLInputElement).value).toBe('10');
-    expect((screen.getByLabelText(/Supplier's price for one piece/) as HTMLInputElement).value).toBe('3500');
+    expect((screen.getByLabelText(/Supplier's price for one piece/) as HTMLInputElement).value).toBe('3,500');
   });
 
   it('shows the check line by line: what the invoice says, what the goods were received at, and the difference', () => {

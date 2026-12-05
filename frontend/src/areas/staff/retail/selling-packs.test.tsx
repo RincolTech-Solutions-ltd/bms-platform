@@ -74,7 +74,7 @@ describe('the sale line, which quotations and orders draw too', () => {
     expect(html).toContain('>carton (24 pieces)<');
     expect(html).toContain('>dozen (12 pieces)<');
     expect(html).not.toContain('>box (10 piece)<');
-    expect(html).toContain('value="20000"');
+    expect(html).toContain('value="20,000"');
   });
 });
 

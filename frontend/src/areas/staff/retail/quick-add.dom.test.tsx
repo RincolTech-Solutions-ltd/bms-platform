@@ -441,7 +441,7 @@ describe('the group is needed (issue #688)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(createCategory).toHaveBeenCalledWith('Test Torches');
     expect(group().textContent).toBe('Test Torches');
-    expect([value(/^Name/), value(/^Selling price/), value(/^Buying price/), value(/How many do you have here now/)]).toEqual(['Test Torch', '9000', '7000', '4']);
+    expect([value(/^Name/), value(/^Selling price/), value(/^Buying price/), value(/How many do you have here now/)]).toEqual(['Test Torch', '9,000', '7,000', '4']);
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await screen.findByTestId('qa-done');
     expect((quickAdd.mock.calls[0] as [Record<string, unknown>])[0]).toMatchObject({ description: 'Test Torch', category_id: 'c7', sell_minor: 9000 });
