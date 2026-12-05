@@ -36,9 +36,11 @@ async function firstOnlineVisit(): Promise<Page> {
     json: { items: [{ id: 'sale-1032', sale_no: RECEIPT, sale_date: today, total_minor: 5000 }] },
   }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'UP' } }));
+  // Scoped to the backend's own prefix, /api/v1/, never plain /api/: the page's own modules live under src/api/, and a
+  // broader **/api/** glob catches those script requests too, answering them with JSON instead of JavaScript.
   // Last, so it catches only what the routes above do not (offline-waiting and the like): never the black hole below,
   // which is added after these and so runs first on reload (Playwright tries the most recently added matching route first).
-  await page.route('**/api/**', (route) => route.fulfill({ status: 200, body: '{}' }));
+  await page.route('**/api/v1/**', (route) => route.fulfill({ status: 200, body: '{}' }));
   await openLayout(page, 'layout/offline-start.html', page.getByTestId('sell-screen'));
   await page.getByText(RECEIPT).waitFor();
   // The kept reads write to the device SAVE_AFTER_MS (2 s) after the read lands; this clears it before reopening.
@@ -50,7 +52,9 @@ describe('a cold start after one online visit (issue #1032)', () => {
   it('offline, every request rejecting at once: reaches Sell and the saved Sales list within 10 seconds', async () => {
     const page = await firstOnlineVisit();
     await page.addInitScript(() => Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false }));
-    await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
+    // Scoped to /api/v1/ only: the reload must still load the app's own scripts normally (there is no service worker in
+    // this harness), with just the backend calls rejecting.
+    await page.route('**/api/v1/**', (route) => route.abort('internetdisconnected'));
     const started = Date.now();
     await page.reload();
     await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });
@@ -62,9 +66,11 @@ describe('a cold start after one online visit (issue #1032)', () => {
 
   it('a black hole, navigator.onLine true and every request left unanswered: reaches Sell and the saved Sales list within 10 seconds, and shows the offline banner', async () => {
     const page = await firstOnlineVisit();
-    // No navigator.onLine override: the device still says it is connected, as Hatibu's phone did. The handler never
-    // calls fulfill, continue or abort, so every matching request is left pending for good: the black hole.
-    await page.route('**/api/**', () => {});
+    // No navigator.onLine override: the device still says it is connected, as Hatibu's phone did. The handlers never
+    // call fulfill, continue or abort, so every matching request is left pending for good: the black hole. Scoped to
+    // /api/v1/ and the health ping only: the app's own scripts still load normally (there is no service worker here).
+    await page.route('**/api/v1/**', () => {});
+    await page.route('**/healthz', () => {});
     const started = Date.now();
     await page.reload();
     await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });
