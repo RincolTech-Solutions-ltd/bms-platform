@@ -205,6 +205,14 @@ export type CustomerGroup = S['RetailCustomerGroup'];
 export type PriceResolution = S['RetailPriceResolution'];
 export type ResolvedLine = S['RetailPriceResolveLine'];
 export type ResolveRequest = S['RetailPriceResolveRequest'];
+/** A minimum profit band (issue #1022): from a cost per piece, the minimum profit per piece the business asks for. */
+export type ProfitBand = S['RetailProfitBand'];
+/** The business's whole table of bands, empty meaning today's rule (above cost), with the version for If-Match. */
+export type ProfitBands = S['RetailProfitBands'];
+export type ProfitBandsUpdate = S['RetailProfitBandsUpdate'];
+export type PriceFloorCheckRequest = S['RetailPriceFloorCheckRequest'];
+/** Yes or no only: never the cost or the minimum profit (ADR-020 decision 5 as amended). */
+export type PriceFloorCheckResult = S['RetailPriceFloorCheckResult'];
 export type PurchaseRequest = S['RetailPurchaseRequest'];
 export type Purchase = S['RetailPurchase'];
 export type PurchasePage = S['RetailPurchasePage'];
@@ -566,6 +574,12 @@ export interface RetailApi {
   setCustomerPricing(id: string, version: number, body: { customer_group_id?: string; price_list_id?: string }): Promise<Customer>;
   /** The price and its source for each line as a sale would take them, without making one (never the cost). */
   resolvePrices(body: ResolveRequest): Promise<PriceResolution>;
+  /** The minimum profit bands (issue #1022), empty meaning today's rule (above cost); retail.price.edit. */
+  profitBands(): Promise<ProfitBands>;
+  /** Replaces the whole table of bands under If-Match; audited; 422 profit_bands_overlap or profit_bands_gap. */
+  changeProfitBands(version: number, body: ProfitBandsUpdate): Promise<ProfitBands>;
+  /** Yes or no only, debounced while a price is typed: does this line clear the floor? Never the cost. */
+  checkPriceFloor(body: PriceFloorCheckRequest): Promise<PriceFloorCheckResult>;
   /** A buyer's account (the customer_accounts capability, issue #196); 404 capability_not_enabled while it is off. */
   customerAccount(id: string): Promise<CustomerAccount>;
   /** The limit and the terms, replaced under If-Match; an absent field clears it (retail.credit.manage). */
@@ -1239,6 +1253,18 @@ const realRetail: RetailApi = {
 
   async resolvePrices(body) {
     return unwrap(await api.POST('/api/v1/retail/prices/resolve', { body }));
+  },
+
+  async profitBands() {
+    return unwrap(await api.GET('/api/v1/retail/settings/profit-bands'));
+  },
+
+  async changeProfitBands(version, body) {
+    return unwrap(await api.PUT('/api/v1/retail/settings/profit-bands', { params: { header: { 'If-Match': `"${version}"` } }, body }));
+  },
+
+  async checkPriceFloor(body) {
+    return unwrap(await api.POST('/api/v1/retail/sales/price-floor-check', { body }));
   },
 
   async customerAccount(id) {

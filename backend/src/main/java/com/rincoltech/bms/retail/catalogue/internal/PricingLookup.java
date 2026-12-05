@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 class PricingLookup implements RetailPricing {
 
     private final PriceListRepository repo;
+    private final JdbcClient jdbc;
 
-    PricingLookup(PriceListRepository repo) {
+    PricingLookup(PriceListRepository repo, JdbcClient jdbc) {
         this.repo = repo;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -35,5 +38,17 @@ class PricingLookup implements RetailPricing {
     @Transactional(readOnly = true)
     public Optional<ListedPrice> price(UUID priceListId, UUID productId, UUID unitId, BigDecimal qty, LocalDate on) {
         return repo.price(priceListId, productId, unitId, qty, on);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Long profitFloorMinor(long costMinor) {
+        // The function itself answers null for a tenant with no band for this cost (an empty table): this query
+        // still reads exactly one row, that row's one column simply holding null.
+        return jdbc.sql("SELECT bms_retail_profit_floor(?)")
+                .param(costMinor)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
     }
 }

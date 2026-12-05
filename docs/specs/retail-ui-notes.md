@@ -1004,6 +1004,10 @@ screen: dup"), so a void always has a full reason.
   `credit_method_fixed`, `nothing_changed`, `insufficient_stock`, `price_below_cost`); one that means the sale moved on reloads it. Layout:
   `layout/edit-sale.layout.test.ts` (Chromium, 360 and 412 px, default and large font). Tour: the "Fix a sale made by mistake" step names it
   (welcome tour version 32). Tests: `edit-sale-state.test.ts`, `edit-sale.dom.test.tsx`.
+  Issue #1022: each line's Selling price box gets the same live floor check as Sell (`price-floor-state.ts`, debounced about 300ms), the
+  same red field error ("The selling price is too low. It must be above the buying price.", no cost shown), and the same block for
+  whoever lacks `retail.price.below_cost`; a holder of it sees the message but confirms once more ("Sell below the buying price anyway")
+  before Save the corrected sale actually sends.
 - **Mark as paid** (was Mark as fully paid) on an unpaid credit sale: the whole balance, dated today, in cash unless another way is
   picked; it is the same payment as Record payment (`POST /retail/sales/{id}/payments`).
 - **Edit a delivery** (Past purchases, beside Correct this purchase, for the same people). Edit goes to `/staff/retail/restock?edit=<id>`:
@@ -2200,3 +2204,19 @@ Under Suggested savings the screen explains the figure in one plain line from th
 left after expenses and the rate, or why nothing is suggested (with a link, See today's expenses, to `/staff/retail/expenses?day=&branch=`
 that day), or that no sales are recorded yet. Only for a caller with profit access, from the suggestion response (`savings_rate_bp`),
 never recomputed on the phone. The Amount to save box is unchanged. Tests: `savings-explain.dom.test.tsx`, `layout/savings-why.layout.test.ts`.
+
+## Minimum profit by cost band (issue #1022, ADR-020 decision 5 as amended)
+
+The HATS owner showed the app side by side with AppSheet, which warns under the Selling price box at once; the new app only
+refused at Record sale, and only against cost. Sell and Edit this sale now call a small server check (`price-floor-state.ts`,
+`useFloorChecks`), debounced about 300ms after the last key, while the price, quantity or pack changes: it answers only yes or
+no, never the cost. The red field error reads "The selling price is too low. It must be above the buying price." under the
+Selling price box, with `aria-invalid` on the field so the existing required-field pattern (`focusFirstMissing`) takes Record
+sale's press to it. A seller without `retail.price.below_cost` cannot record that sale: Record sale stays enabled (rule 6) but
+explains itself ("Fix the price on 1 line." or "...on N lines.") instead of sending. A holder of the permission is not blocked,
+but the first press shows a plain confirm ("Sell below the buying price anyway") in place of the action bar; a second press
+sends. Offline, or where the check cannot be reached (a timeout, a 429 `rate_limited`), nothing is shown: the existing offline
+clash behaviour is unchanged. Retail settings gains a Minimum profit by cost section (`profit-bands.tsx`, `retail.price.edit`):
+a plain list of bands (cost from, minimum profit), Add a band, Remove, and Save profit bands, with the same validation the
+server runs (no gap before the first band, no two starting at the same cost) shown as a field error before the save is even
+tried. Tests: `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, the floor tests in `edit-sale.dom.test.tsx`.

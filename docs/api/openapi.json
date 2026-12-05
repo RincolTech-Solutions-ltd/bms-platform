@@ -18862,6 +18862,43 @@
         },
         "required" : [ "reason" ]
       },
+      "RetailPriceFloorCheckRequest" : {
+        "description" : "Issue #1022: the live check the Sell screen calls while a price is typed, debounced",
+        "properties" : {
+          "branch_id" : {
+            "description" : "Defaults to the caller's one branch",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "price_minor" : {
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "qty" : {
+            "example" : "2.5",
+            "type" : "string"
+          },
+          "unit_id" : {
+            "description" : "A pack of the product; absent means the base unit",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "price_minor", "product_id", "qty" ]
+      },
+      "RetailPriceFloorCheckResult" : {
+        "description" : "Yes or no only; never the cost or the minimum profit (ADR-020 decision 5 as amended)",
+        "properties" : {
+          "ok" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "RetailPriceHistory" : {
         "properties" : {
           "items" : {
@@ -19460,6 +19497,49 @@
           },
           "size" : {
             "type" : "string"
+          }
+        }
+      },
+      "RetailProfitBand" : {
+        "properties" : {
+          "from_cost_minor" : {
+            "description" : "The band starts at this cost per piece, in minor units; the first band must start at 0",
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "min_profit_minor" : {
+            "description" : "The minimum profit per piece this band asks for, in minor units",
+            "format" : "int64",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "from_cost_minor", "min_profit_minor" ]
+      },
+      "RetailProfitBands" : {
+        "properties" : {
+          "bands" : {
+            "description" : "Ordered by from_cost_minor; empty means every sale line only needs to clear the cost, as before this setting existed",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitBand"
+            },
+            "type" : "array"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailProfitBandsUpdate" : {
+        "description" : "The whole table, replacing what was saved",
+        "properties" : {
+          "bands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitBand"
+            },
+            "type" : "array"
           }
         }
       },
@@ -49578,6 +49658,35 @@
         "tags" : [ "retail-sales" ]
       }
     },
+    "/api/v1/retail/sales/price-floor-check" : {
+      "post" : {
+        "operationId" : "checkRetailPriceFloor",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailPriceFloorCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailPriceFloorCheckResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Yes or no only: does this line clear the minimum profit floor? Never the cost (issue #1022)",
+        "tags" : [ "retail-sales" ]
+      }
+    },
     "/api/v1/retail/sales/summary" : {
       "get" : {
         "description" : "ADR-055: without retail.sale.all_sellers in every branch covered, only the caller's own sales; a seller_id other than one's own is 403",
@@ -50749,6 +50858,60 @@
         },
         "summary" : "Switch retail capabilities or choose the kind of business; audited with old and new values",
         "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/settings/profit-bands" : {
+      "get" : {
+        "operationId" : "getRetailProfitBands",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailProfitBands"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The business's minimum profit bands, empty meaning today's rule (above cost)",
+        "tags" : [ "retail-catalogue" ]
+      },
+      "put" : {
+        "operationId" : "updateRetailProfitBands",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailProfitBandsUpdate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailProfitBands"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Replace the whole table of bands under If-Match; audited with the old and new bands",
+        "tags" : [ "retail-catalogue" ]
       }
     },
     "/api/v1/retail/shop-locations" : {
