@@ -1480,7 +1480,7 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
   const BARE_MINOR = />\{\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*)\s*\}/g;
   it('renders no _minor value as a bare JSX child, unwrapped by a formatter', () => {
     for (const file of sources) {
-      const bare = [...code(file).matchAll(BARE_MINOR)].map((m) => m[1]).filter((expr) => expr.includes('_minor'));
+      const bare = [...code(file).matchAll(BARE_MINOR)].map((m) => m[1] ?? '').filter((expr) => expr.includes('_minor'));
       expect(bare, file).toEqual([]);
     }
   });
