@@ -200,18 +200,26 @@ describe('the default chain, one level at a time', () => {
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
   });
 
-  it('offers Today and Yesterday at the top of the day level only', async () => {
-    show(<AllSales />);
-    fireEvent.click(await head(/^Test Branch Gayaza /));
-    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
-    fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^October 2026 /));
-    fireEvent.click(await head(/^Test Seller One /));
-    expect(await head('Today')).toBeTruthy();
-    expect(await head('Yesterday')).toBeTruthy();
-    fireEvent.click(await head('Today'));
-    const nav = within(await trail());
-    expect(nav.getByText('Today')).toBeTruthy();
+  it('offers Today and Yesterday at the top of the day level only, where the day they name falls in the chosen month', async () => {
+    // Today itself (2026-10-19, a Monday) must fall inside the chosen October 2026 for the shortcuts to be offered at all.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-19T09:00:00Z'));
+    try {
+      show(<AllSales />);
+      fireEvent.click(await head(/^Test Branch Gayaza /));
+      expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+      fireEvent.click(await head(/^2026 /));
+      fireEvent.click(await head(/^October 2026 /));
+      fireEvent.click(await head(/^Test Seller One /));
+      expect(await head('Today')).toBeTruthy();
+      expect(await head('Yesterday')).toBeTruthy();
+      fireEvent.click(await head('Today'));
+      // The crumb remembers the real date, not the shortcut word, so it still reads right on a later day.
+      const nav = within(await trail());
+      expect(nav.getByText('Monday 19 October 2026')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the place open after a sale is opened and closed, and the sale rows keep Record payment', async () => {
