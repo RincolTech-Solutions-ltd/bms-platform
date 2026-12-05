@@ -1,4 +1,4 @@
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Locator } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
@@ -22,10 +22,8 @@ describe('cash book totals at 412px (#816)', () => {
   it('keeps every group header, its total and its words inside the phone', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-head').first());
-    // The newest records open on arrival; the second shop opens on a tap.
-    await page.locator('.rt-group-head', { hasText: 'Test Branch B' }).click();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
-    const heads = await page.evaluate(() =>
+
+    const readHeads = () => page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('.rt-group-head')].map((h) => {
         const box = h.getBoundingClientRect();
         const group = getComputedStyle(h.closest('.rt-group') as HTMLElement);
@@ -37,24 +35,55 @@ describe('cash book totals at 412px (#816)', () => {
         };
       }),
     );
-    for (const h of heads) {
-      expect(h.right, 'header inside the phone').toBeLessThanOrEqual(WIDTH);
-      expect(h.height, '48px target').toBeGreaterThanOrEqual(48);
-      expect(h.over, 'nothing past the header').toEqual([]);
-      expect(h.edges, 'no side or top stripe').toBe(1);
-      expect(h.gradient, 'no gradient').toBe(false);
-    }
-    const totals = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.rt-group-total .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
-    expect(totals.length).toBeGreaterThanOrEqual(6);
-    expect(totals.every((v) => v.includes('tabular-nums'))).toBe(true);
+    const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.rt-group-total .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
+    let heads: Awaited<ReturnType<typeof readHeads>> = [];
+    let totals: string[] = [];
+    const visit = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
+      const hs = await readHeads();
+      for (const h of hs) {
+        expect(h.right, 'header inside the phone').toBeLessThanOrEqual(WIDTH);
+        expect(h.height, '48px target').toBeGreaterThanOrEqual(48);
+        expect(h.over, 'nothing past the header').toEqual([]);
+        expect(h.edges, 'no side or top stripe').toBe(1);
+        expect(h.gradient, 'no gradient').toBe(false);
+      }
+      heads = heads.concat(hs);
+      totals = totals.concat(await readTotals());
+    };
+    const open = async (row: Locator) => {
+      const handle = await row.elementHandle();
+      if (!handle) throw new Error('expected a group header to open');
+      await handle.click();
+      await handle.waitForElementState('hidden');
+    };
+
+    // The newest record opens on arrival, down to its own day (issue #1019's startOpen): whichever category sorts
+    // first alphabetically there (Rent, not the long one) and its day, already one header to check.
+    await visit();
+
+    // Back to the top: both shops, with the voided record left out of the total and counted apart.
+    await open(page.getByRole('button', { name: 'All records' }));
+    await visit();
     const shopA = (await page.locator('.rt-group-head', { hasText: 'Test Branch A' }).textContent()) ?? '';
     const shopB = (await page.locator('.rt-group-head', { hasText: 'Test Branch B' }).textContent()) ?? '';
     expect(shopA, 'the first shop totals what was spent, the voided record left out').toContain('UGX 987,656,321');
     expect(shopA).toContain('Spent in 2 expenses, 1 voided (not counted)');
     expect(shopB).toContain('UGX 4,000');
     expect(shopB).toContain('Spent in 1 expense');
-    // Shop A down to its newest day (shop, year, month, two categories, a day) and shop B with its year: at least seven.
-    expect(heads.length).toBeGreaterThanOrEqual(7);
+
+    // Shop A, down through its year and month (one each, so a plain nth(1) reaches them) to its categories: the long
+    // name and the large total this test is for are rows there, not drilled into any further.
+    await open(page.locator('.rt-group-head', { hasText: 'Test Branch A' }));
+    await visit();
+    await open(page.locator('.rt-group-head').nth(1));
+    await visit();
+    await open(page.locator('.rt-group-head').nth(1));
+    await visit();
+
+    expect(heads.length).toBeGreaterThanOrEqual(4);
+    expect(totals.length).toBeGreaterThanOrEqual(3);
+    expect(totals.every((v) => v.includes('tabular-nums'))).toBe(true);
     await page.close();
   });
 });
