@@ -1459,4 +1459,29 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
       expect(code(file), file).not.toMatch(/<MoneyAmountInput\b|<MoneyInput\b/);
     }
   });
+
+  // Review round 8, nice-to-have 3: the check above only reads files already named in the allowlist, so a currency-
+  // variable file never yet converted (and so never allowlisted) could still pick up the UGX-only component unseen.
+  // Every lending and platform screen is currency-variable until #1029 (ADR-141 decision 3), so this bans the
+  // component across both directories outright, not only in the files already found and listed.
+  it('draws neither MoneyAmountInput nor MoneyInput anywhere under lending or platform before #1029', () => {
+    for (const file of sources.filter((f) => f.startsWith('areas/staff/lending/') || f.startsWith('areas/platform/'))) {
+      expect(code(file), file).not.toMatch(/<MoneyAmountInput\b|<MoneyInput\b/);
+    }
+  });
+
+  // Issue #1021 point 3, review round 7 must-fix 4 (evidence) and round 8 must-fix 3 (a standing guard, not only a
+  // one-off grep in a pull request body): a `_minor` value is in the smallest unit the server keeps it in, never
+  // what a person should read. Flags a bare property or variable access ending in "_minor" sitting alone as a JSX
+  // text child ("{row.cost_minor}"), which every real display already avoids by passing it as a prop to a
+  // formatting component ("minor={g.cost_minor}") or wrapping it in a call ("{money(x)}", "{moneyOrNone(x)}",
+  // "{invoiceSentence(x)}" and the rest): anything with a "(" in it is a call, not a bare value, so a new formatter
+  // never needs naming here, only a truly unwrapped value does.
+  const BARE_MINOR = />\{\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*)\s*\}/g;
+  it('renders no _minor value as a bare JSX child, unwrapped by a formatter', () => {
+    for (const file of sources) {
+      const bare = [...code(file).matchAll(BARE_MINOR)].map((m) => m[1]).filter((expr) => expr.includes('_minor'));
+      expect(bare, file).toEqual([]);
+    }
+  });
 });
