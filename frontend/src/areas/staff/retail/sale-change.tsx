@@ -1,6 +1,5 @@
 import { RETAIL_CURRENCY, type Sale, type SalePayment } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
-import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { NOTES, changeDue, readReceived, receivedProblem, takesCash } from './sale-change-state';
 
 // The amount received and the change to give (issue #346). Drawn by the sale form for a cash sale only;
@@ -17,11 +16,13 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
     <fieldset data-tour="sale-change" data-testid="sale-change">
       <legend>Cash from the customer</legend>
       <label htmlFor="amount-received">Amount received (UGX)</label>
-      <MoneyAmountInput
+      <input
         id="amount-received"
+        inputMode="numeric"
+        autoComplete="off"
         value={text}
         placeholder={total > 0 ? grouped(total) : '0'}
-        onChange={onText}
+        onChange={(e) => onText(e.target.value)}
         aria-invalid={problem !== null}
         aria-describedby="amount-received-hint"
       />

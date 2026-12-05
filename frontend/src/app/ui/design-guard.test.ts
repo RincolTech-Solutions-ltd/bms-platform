@@ -1286,11 +1286,17 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
   'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
   'areas/platform/plans.tsx input #1': 'price-annual is "Months charged for a year", a month count, not an amount',
+  // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an amount.
+  'areas/staff/retail/ui.tsx input #1': 'the loose pieces of a count with a ladder; "-total" in aria-describedby names the counted total, a quantity',
+  'areas/staff/retail/ui.tsx input #2': 'the loose pieces of a plain pack count; "-total" in aria-describedby names the counted total, a quantity',
+  // readReceived (sale-change-state.ts) classifies a negative, a decimal or non-numeric raw text into its own words
+  // ("cannot be negative", "whole shillings only"); the shared input strips all of that before the field ever sees it.
+  'areas/staff/retail/sale-change.tsx input #1': 'amount received needs the raw typed text to tell a negative, a decimal and non-numeric apart',
 };
 
 describe('design guard, one money input for every amount (issue #1021)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
-  const found = (file: string) => moneyFields(readFileSync(join(SRC, file), 'utf8')).map((key) => `${file} ${key}`);
+  const found = (file: string) => moneyFields(code(file)).map((key) => `${file} ${key}`);
 
   it('finds a raw input or a label-less Field with a numeric or decimal keypad over a money word, and passes a quantity or a grouped one', () => {
     expect(moneyFields('<input id="pay-amount" inputMode="numeric" value={v} onChange={f} />')).toEqual(['input #1']);

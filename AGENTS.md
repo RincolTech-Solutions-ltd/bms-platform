@@ -1056,7 +1056,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   banking, credit limits and payments on account, price lists, landed costs, supplier bills, credit notes and payments,
   orders, withdrawals) and the platform's add-on and plan prices now use it; a lending, setup-helper or business amount in a
   tenant's or a business's own currency (which may take cents the shared input does not yet group) is deferred to a
-  currency-aware version, named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`. The new design-guard
+  currency-aware version, as is the sale form's cash received (`readReceived` in `sale-change-state.ts` reads the raw typed
+  text to tell a negative, a decimal and a non-numeric entry apart, which the shared input strips before it is seen), each
+  named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`. The new design-guard
   rule 28 (`docs/ui-rules.md`) fails a raw input or a label-less `Field` with a numeric or decimal keypad over a money
   word. Tests: `MoneyInput.dom.test.tsx`, `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
   `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `design-guard.test.ts`.
