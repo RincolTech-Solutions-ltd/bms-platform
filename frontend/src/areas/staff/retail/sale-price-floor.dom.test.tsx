@@ -37,7 +37,7 @@ afterEach(() => {
 
 async function seedBands(bands: { from_cost_minor: number; min_profit_minor: number }[]) {
   const read = await retail.profitBands();
-  await retail.changeProfitBands(read.version, { bands });
+  await retail.changeProfitBands(read.version ?? 0, { bands });
 }
 
 function open(me: ReturnType<typeof mockMe>, node: ReactElement = <SaleForm branchId={BRANCH} />) {

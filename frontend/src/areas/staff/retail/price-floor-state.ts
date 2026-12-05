@@ -43,7 +43,7 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
         keys.map(async (k) => {
           if (k === null) return null;
           try {
-            return (await retail.checkPriceFloor({ branch_id: branchId, ...k })).ok;
+            return (await retail.checkPriceFloor({ branch_id: branchId, ...k })).ok ?? null;
           } catch {
             // Unreachable or rate limited: no message, as an offline clash already behaves (spec step 3).
             return null;
