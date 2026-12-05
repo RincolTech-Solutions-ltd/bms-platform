@@ -12,6 +12,9 @@ Amended (2026-10-24, issue #523): decision 6 is superseded by ADR-079 (the movin
 per branch), which takes the place of the record decision 6 called pending ADR-021. The product's `cost_minor` of decision 5 is now
 the last price paid; decision 8's revaluation difference is mostly removed (ADR-079 decision 2).
 
+Amended (2026-12-05, issue #1022, the owner's rule of 5 Dec 2026): decision 5's "not above cost" test is replaced by a per
+business minimum profit floor; see the amendment at the end.
+
 ## Context
 
 ADR-001 named retail as the second vertical and deferred it. A multi-shop electrical retailer
@@ -139,3 +142,44 @@ moves without a purchase or sale, so its reconciliation reads the clearing accou
 **Watch for:** the clearing account must net to zero across branches in a consolidation; a balance
 other than zero means an entry was posted on one side only. Migration V22 takes the next free
 Flyway number at merge time.
+
+## Amendment: a per business minimum profit floor, not only "above cost" (2026-12-05, issue #1022)
+
+Accepted on the merge of the pull request that closes #1022. The HATS owner (Hatibu) showed the app, side by side with the
+AppSheet it replaces: AppSheet warns at once, under the box, when a typed price is not above the standard buying price; the
+new app only says so when the sale is refused, and only against cost, never a minimum profit. On 5 Dec 2026 at 16:27 IST the
+owner set a stricter rule: a sale must clear not just the cost but the cost plus a minimum profit that rises in steps as the
+item's cost does (a table of eleven bands, from 500 on the cheapest items to 60,000 above 1,000,000). Decision 5's "a sale
+whose unit price is not above the product's cost is refused... unless the user holds `retail.price.below_cost`" is replaced:
+
+- **A per business table of bands**, not constants in code: `retail_profit_bands` (tenant scoped, forced row-level security,
+  from a cost per piece to the minimum profit it asks for). Empty, as it is for every tenant but HATS (seeded by the
+  migration), keeps decision 5 exactly as it reads today: a price strictly above cost. A tenant with bands is judged
+  against its floor, cost plus the band's minimum profit; equal to the floor is allowed, below it is refused.
+- **One floor function**, `bms_retail_profit_floor(cost_minor)`, reads the table and answers null (no band for this cost: the
+  caller keeps today's rule) or the floor. Every caller reads it: the sale rule (`SalesService.priceLines`, both Record sale
+  and Edit this sale, which already shares that code), the price list `below_cost` flag, and the new live check below. None of
+  them scale a bandless margin by a pack's quantity: the margin is always the one minor unit decision 5 already used, at
+  whatever level a line compares (a unit price, or a pack's whole line total).
+  `retail.price.below_cost` is unchanged: its holder still goes under the floor, after a clear confirm on the screen; a
+  seller cannot, whatever the table says.
+- **The owner edits the bands in Retail settings** under `retail.price.edit`, the permission that already edits every other
+  price (`GET`/`PUT /retail/settings/profit-bands`), saved under `If-Match` and audited with the old and new bands. The
+  server refuses a table that does not start at a cost of 0 (`profit_bands_gap`) or has two bands starting at the same cost
+  (`profit_bands_overlap`); there is no other shape of gap or overlap to refuse, because each band's reach is implied by the
+  next one's start.
+- **A new live check**, `POST /retail/sales/price-floor-check`, answers only yes or no for one line (the product, its sale
+  unit or pack, the quantity and the typed price), so the Sell screen can show the red field error under the Selling price
+  box while the cost itself never reaches the phone (decision 5's rule, unchanged). It needs only `retail.sale.create` at
+  the branch, the same for every caller whatever `retail.price.below_cost` they hold, and is rate limited; offline, or
+  where it cannot be reached, the screen says nothing, as an offline clash already behaves. The Sell screen calls it
+  debounced, about 300ms after the last key; the same check and words are on Edit this sale.
+
+**Better:** one rule, one function, one place a mis-priced item is caught, on every screen that can price a sale.
+
+**Worse:** a second table to keep in step with the chart of cost bands a business actually wants; a sale line now makes one
+more round trip while the price is typed (saved, not required, by the live check).
+
+**Watch for:** `bms_retail_profit_floor` must stay the only place the band lookup is computed; a caller that reimplements
+the arithmetic (especially the bandless margin, which is one minor unit at the line's own level, not per piece) will drift
+from it the next time a band is added. Migration V158 takes the next free Flyway number at merge time.

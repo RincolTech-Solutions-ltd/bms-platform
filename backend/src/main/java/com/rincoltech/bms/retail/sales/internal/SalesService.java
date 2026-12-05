@@ -37,6 +37,8 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.Payment;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentList;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentResult;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.PriceFloorCheckRequest;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.PriceFloorCheckResult;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Resolution;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.ResolveRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.ResolvedLine;
@@ -118,6 +120,7 @@ class SalesService {
     private final Approvals approvals;
     private final EntryLocations locations;
     private final ReceiptPhotos receiptPhotos;
+    private final PriceFloorCheckLimiter priceFloorCheckLimiter;
 
     SalesService(
             SalesRepository repo,
@@ -138,9 +141,11 @@ class SalesService {
             ApplicationEventPublisher events,
             @Lazy Approvals approvals,
             EntryLocations locations,
-            ReceiptPhotos receiptPhotos) {
+            ReceiptPhotos receiptPhotos,
+            PriceFloorCheckLimiter priceFloorCheckLimiter) {
         this.locations = locations;
         this.receiptPhotos = receiptPhotos;
+        this.priceFloorCheckLimiter = priceFloorCheckLimiter;
         this.approvals = approvals;
         this.events = events;
         this.repo = repo;
@@ -872,26 +877,22 @@ class SalesService {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        // ADR-020 decision 5: the message never carries the cost, which a sales caller cannot read. The prices of a
-        // customer
-        // order were held to the floor when it was taken; a cost that rose since does not block its delivery (issue
-        // #385).
+        // ADR-020 decision 5 as amended (issue #1022): the message never carries the cost or the minimum profit,
+        // which a sales caller cannot read. The prices of a customer order were held to the floor when it was
+        // taken; a cost that rose since does not block its delivery (issue #385).
         if (!principal.may("retail.price.below_cost", branch)) {
             for (NewLine l : lines) {
                 if (agreements != null && agreements.get(l.lineNo() - 1) != null) {
                     continue;
                 }
-                // A pack line is judged on its line total, never on the rounded price per base unit (spec 3.3).
-                boolean below = l.saleUnitId() == null
-                        ? l.unitPriceMinor() <= l.unitCostMinor()
-                        : l.lineTotalMinor() <= l.lineCostMinor();
+                boolean below = belowProfitFloor(l);
                 if (below && offline) {
                     clashes.add(new PendingClash(
                             l.lineNo(),
                             l.productId(),
                             "below_cost",
-                            "The price on line " + l.lineNo() + " is not above the item's cost; the offline sale is"
-                                    + " recorded at the price the customer paid."));
+                            "The price on line " + l.lineNo() + " is too low; the offline sale is recorded at the"
+                                    + " price the customer paid."));
                 } else if (below) {
                     throw ApiException.rule(
                             "price_below_cost",
@@ -979,6 +980,23 @@ class SalesService {
 
     private static String clip(String s) {
         return s.length() <= 300 ? s : s.substring(0, 300);
+    }
+
+    /**
+     * Issue #1022, ADR-020 decision 5 as amended: whether this line's price fails the minimum profit floor. A pack
+     * line is judged on its line total against the cost of its pieces plus the minimum profit per piece times the
+     * pieces, never on the rounded price per base unit (spec 3.3); a plain line on its unit price against the unit
+     * cost. Null from {@link RetailPricing#profitFloorMinor} means the tenant has no band for this cost: today's
+     * rule, a price strictly above cost at whatever level this line compares.
+     */
+    private boolean belowProfitFloor(NewLine l) {
+        Long floorPerPiece = priceLists.profitFloorMinor(l.unitCostMinor());
+        if (l.saleUnitId() == null) {
+            return floorPerPiece != null ? l.unitPriceMinor() < floorPerPiece : l.unitPriceMinor() <= l.unitCostMinor();
+        }
+        return floorPerPiece != null
+                ? l.lineTotalMinor() < Quantities.value(l.qty(), floorPerPiece)
+                : l.lineTotalMinor() <= l.lineCostMinor();
     }
 
     /** What a sale line's unit comes to: the pack (null for the base unit) and the quantity in base units. */
@@ -1113,6 +1131,48 @@ class SalesService {
                 list == null ? null : list.name(),
                 list == null ? null : list.origin(),
                 out);
+    }
+
+    // JUSTIFICATION-A3: a new route of issue #1022, the live counterpart of the refusal priceLines already throws;
+    // it checks one line with no sale built around it, so it needs its own small method.
+    /**
+     * Issue #1022, ADR-020 decision 5 as amended: the Sell screen's live yes or no check, debounced about every
+     * 300ms while a price is typed. Answers only whether the line clears the floor; never the cost or the profit
+     * table, and the same shape whatever permission the caller holds, so a seller and a holder of
+     * {@code retail.price.below_cost} read the same answer and the screen decides what to do with it. Rate limited
+     * (429 {@code rate_limited}); needs only {@code retail.sale.create} at the branch.
+     */
+    @Transactional(readOnly = true)
+    PriceFloorCheckResult checkPriceFloor(PriceFloorCheckRequest r) {
+        UUID branch = branches.resolveStocking("retail.sale.create", r.branchId());
+        branches.requireSells(branch, "branch_id");
+        if (!priceFloorCheckLimiter.tryAcquire(CurrentPrincipal.require().userId())) {
+            throw new ApiException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "rate_limited",
+                    "Rate limited",
+                    "Too many checks in a short time; wait a moment and try again.");
+        }
+        ProductSnapshot p = catalogue.find(r.productId()).orElseThrow(ApiException::notFound);
+        List<FieldProblem> problems = new ArrayList<>();
+        SaleUnit unit = saleUnit("product_id", p, r.unitId(), r.qty(), problems);
+        if (unit == null || !problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
+        long cost = stock.averageCost(branch, p.id());
+        // Null means the tenant has no band for this cost: today's rule, a price strictly above cost at whatever
+        // level this line compares (ADR-020 decision 5 as amended).
+        Long floorPerPiece = priceLists.profitFloorMinor(cost);
+        boolean ok;
+        if (unit.pack() == null) {
+            ok = floorPerPiece != null ? r.priceMinor() >= floorPerPiece : r.priceMinor() > cost;
+        } else {
+            long lineTotal = Quantities.value(r.qty(), r.priceMinor());
+            ok = floorPerPiece != null
+                    ? lineTotal >= Quantities.value(unit.baseQty(), floorPerPiece)
+                    : lineTotal > Quantities.value(unit.baseQty(), cost);
+        }
+        return new PriceFloorCheckResult(ok);
     }
 
     /** Issue #195: the group and the own price list of a credit buyer, replaced under If-Match. */

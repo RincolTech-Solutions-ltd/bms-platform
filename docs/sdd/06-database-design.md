@@ -3053,6 +3053,31 @@ a daily notice (`ON CONFLICT DO NOTHING`), so a notice is prepared once a day wh
 The tenant settings group `notifications` (in `tenant_settings.settings.module_groups`, no column): `new_orders`, `order_updates`,
 `low_stock`, `credit_due`, `daily_summary` (booleans, absent means on) and `daily_summary_time` (`HH:mm`, 20:00 by default).
 
+### 6.11.3e Minimum profit by cost band (ADR-020 decision 5 as amended, issue #1022, V158)
+
+Built: migration `V158`. Two tables, forced row-level security with the standard policy, and one plain SQL function.
+
+`retail_profit_bands` (`bms_app` SELECT, INSERT, UPDATE, DELETE): `tenant_id`, `from_cost_minor bigint NOT NULL CHECK (>= 0)`,
+`min_profit_minor bigint NOT NULL CHECK (>= 0)`, primary key `(tenant_id, from_cost_minor)`. One row per band: the cost per piece it
+starts from and the minimum profit per piece it asks for; a band's reach is implied by the next band's start, so the table carries
+no "to" column. Empty for every tenant but HATS, seeded with the owner's eleven bands by the migration. The whole list is replaced
+together (`ProfitBandsService.update`), validated in Java, not by a database constraint: the bands must start at 0 (no gap before
+the first one, refused `profit_bands_gap`) and no two may start at the same cost (refused `profit_bands_overlap`).
+
+`retail_profit_band_settings` (`bms_app` SELECT, INSERT, UPDATE): `tenant_id` primary key, `version integer NOT NULL DEFAULT 1`,
+`updated_at`, `updated_by`. The row the editor's `If-Match` protects, created lazily on the first save (as
+`retail_purchasing_settings` is); a tenant that never saved reads version 1 and an empty table.
+
+`bms_retail_profit_floor(p_cost_minor bigint) RETURNS bigint`, `LANGUAGE sql STABLE` (not `SECURITY DEFINER`: it runs as the caller,
+under the caller's row-level security): the cost plus the minimum profit of the largest band at or below it, or `NULL` when the
+tenant has no such band (an empty table, or a cost below every band, which validation on save makes impossible once the table is
+non-empty). It is the one function every caller reads: `SalesService.priceLines` (Record sale and Edit this sale, which already
+shares that code), the live check (`POST /retail/sales/price-floor-check`, `retail.sales`), and the price list `below_cost` flag
+(`PriceListRepository.SELECT_ITEM`). A caller that gets `NULL` keeps the rule from before this migration (a price strictly above
+cost, at whatever level it compares: a unit price, or a pack's whole line total); a caller that gets a value refuses a price below
+it and allows the exact floor. No permission is added: the bands are edited under `retail.price.edit`, the permission that already
+edits any other price, and `retail.price.below_cost` (migration `V13`) is unchanged.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,
