@@ -1251,11 +1251,13 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // mistaken for one. A quantity, a term, a count, a day or a code is not money and is not found. The offenders that
 // existed when the rule was made are named below, each with why, in four groups: 19 are a lending, onboarding or
 // billing amount in the tenant's or the business's own currency, which may take cents (KES, TZS, USD), and the
-// shared input groups UGX whole shillings only until it learns the other currencies' exponents; 2 are a field
-// whose id merely contains a money word though it holds a quantity (a month count, a quantity break); 2 are a
-// stock count's running total (found through its own aria-describedby), which also holds a quantity, not an amount; 1
-// needs the raw typed text a validation of its own reads, which the shared input would strip before it is seen.
-// The list may only shrink.
+// shared input groups UGX whole shillings only until it learns the other currencies' exponents (the owner's scope
+// decision on #1021, 5 Dec 2026, moves these 19 to #1029, which adds that and empties the allowlist of them; none
+// of them may use the UGX-only input meanwhile); 2 are a field whose id merely contains a money word though it
+// holds a quantity (a month count, a quantity break); 2 are a stock count's running total (found through its own
+// aria-describedby), which also holds a quantity, not an amount; 1 is converted, groups live through the shared
+// grouped() and nextCaret() rather than the full component, since its own validation still needs the raw typed
+// text the component's keystroke rejection would make unreachable. The list may only shrink.
 // JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
 // Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
 // same target is read too, not only the input's own attributes.
@@ -1342,53 +1344,48 @@ export function moneyFields(source: string): string[] {
   ];
 }
 
-// Each left field is a real amount (never a false alarm the rule already passes over): the reason says the tenant or
-// business currency it is in, so a reviewer can tell it from the two below whose id only sounds like money.
+// Each left field is a real amount (never a false alarm the rule already passes over): the reason says why it is
+// not the shared UGX input. The owner's scope decision on #1021 (5 Dec 2026): every currency-variable amount
+// stays allowlisted, moved to #1029, which adds a `currency` prop and converts them, emptying the allowlist of
+// them; none of them may use the UGX-only input meanwhile. The others are either not money at all, or money that
+// still needs its own raw text for a reason #1029 does not touch.
 export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
-  'areas/platform/business.tsx input #1': 'what a business paid, in the business\'s own currency (business.currency), which may have cents',
-  'areas/staff/lending/actions.tsx input #1': 'a loan repayment, in the loan\'s own currency (loan.currency), which may have cents',
-  'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents',
-  'areas/staff/lending/existing-loans.tsx input #1': 'a payment on an imported loan, in the loan\'s own currency, which may have cents',
-  'areas/staff/lending/existing-loans.tsx input #2': 'the principal of an imported loan (Amount lent), in the loan\'s own currency, which may have cents',
+  'areas/platform/business.tsx input #1': 'what a business paid, in the business\'s own currency (business.currency), which may have cents; moved to #1029',
+  'areas/staff/lending/actions.tsx input #1': 'a loan repayment, in the loan\'s own currency (loan.currency), which may have cents; moved to #1029',
+  'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents; moved to #1029',
+  'areas/staff/lending/existing-loans.tsx input #1': 'a payment on an imported loan, in the loan\'s own currency, which may have cents; moved to #1029',
+  'areas/staff/lending/existing-loans.tsx input #2': 'the principal of an imported loan (Amount lent), in the loan\'s own currency, which may have cents; moved to #1029',
   // Found only once a <label> is read too (review finding 6): "agreedTotal" in its own id has no word boundary before
   // "Total", but its label does say "Amount".
-  'areas/staff/lending/existing-loans.tsx input #3': 'what the borrower agreed to repay on an imported loan, in the loan\'s own currency, which may have cents',
-  'areas/staff/lending/investment-new.tsx input #1': 'an investment amount, in the product\'s own currency, which may have cents',
-  'areas/staff/lending/savings-forms.tsx input #1': 'a savings deposit or withdrawal, in the account\'s own currency, which may have cents',
-  'areas/staff/lending/savings-products.tsx Field #1': 'the lowest balance that earns interest, in the tenant currency, which may have cents',
-  'areas/staff/lending/savings-products.tsx Field #2': 'the first deposit a savings product asks for, in the tenant currency, which may have cents',
-  'areas/staff/lending/savings-products.tsx Field #3': 'the balance a savings product always keeps, in the tenant currency, which may have cents',
-  'areas/staff/lending/savings-products.tsx Field #4': 'the fee a savings product charges per withdrawal, in the tenant currency, which may have cents',
-  'areas/staff/setup-helper/setup-helper.tsx Field #1': 'an item\'s selling price typed from a paper list, in the tenant currency, which may have cents',
-  'areas/staff/setup-helper/setup-helper.tsx Field #2': 'an item\'s buying price typed from a paper list, in the tenant currency, which may have cents',
-  'areas/staff/setup-helper/setup-helper.tsx Field #3': 'a loan\'s amount lent, typed from a paper register, in the tenant currency, which may have cents',
-  'areas/staff/setup-helper/setup-helper.tsx Field #4': 'a loan\'s total to repay, typed from a paper register, in the tenant currency, which may have cents',
-  'areas/staff/setup-helper/setup-helper.tsx Field #5': 'one of a loan\'s past payments, typed from a paper register, in the tenant currency, which may have cents',
+  'areas/staff/lending/existing-loans.tsx input #3': 'what the borrower agreed to repay on an imported loan, in the loan\'s own currency, which may have cents; moved to #1029',
+  'areas/staff/lending/investment-new.tsx input #1': 'an investment amount, in the product\'s own currency, which may have cents; moved to #1029',
+  'areas/staff/lending/savings-forms.tsx input #1': 'a savings deposit or withdrawal, in the account\'s own currency, which may have cents; moved to #1029',
+  'areas/staff/lending/savings-products.tsx Field #1': 'the lowest balance that earns interest, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/lending/savings-products.tsx Field #2': 'the first deposit a savings product asks for, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/lending/savings-products.tsx Field #3': 'the balance a savings product always keeps, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/lending/savings-products.tsx Field #4': 'the fee a savings product charges per withdrawal, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/setup-helper/setup-helper.tsx Field #1': 'an item\'s selling price typed from a paper list, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/setup-helper/setup-helper.tsx Field #2': 'an item\'s buying price typed from a paper list, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/setup-helper/setup-helper.tsx Field #3': 'a loan\'s amount lent, typed from a paper register, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/setup-helper/setup-helper.tsx Field #4': 'a loan\'s total to repay, typed from a paper register, in the tenant currency, which may have cents; moved to #1029',
+  'areas/staff/setup-helper/setup-helper.tsx Field #5': 'one of a loan\'s past payments, typed from a paper register, in the tenant currency, which may have cents; moved to #1029',
   // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
   'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
   'areas/platform/plans.tsx input #1': 'price-annual is "Months charged for a year", a month count, not an amount',
   // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an
-  // amount, so this is not the same deferral as the currency-variable amounts above. Grouping an integer count of
-  // 1,000 or more (issue #1021 point 2) is still open for these two fields; it needs its own small per-row
-  // component, since the ladder-counted rows hold local state per level, and is deferred to its own pull request,
-  // not a reason this guard would ever catch them for.
+  // amount. Grouping an integer count of 1,000 or more (issue #1021 point 2) is still open for these two fields; it
+  // needs its own small per-row component, since the ladder-counted rows hold local state per level, and is
+  // deferred to its own pull request, not a reason this guard would ever catch them for.
   'areas/staff/retail/ui.tsx input #1': 'the loose pieces of a count with a ladder; "-total" in aria-describedby names the counted total, a quantity',
   'areas/staff/retail/ui.tsx input #2': 'the loose pieces of a plain pack count; "-total" in aria-describedby names the counted total, a quantity',
-  // readReceived (sale-change-state.ts) classifies a negative, a decimal or non-numeric raw text into its own words
-  // ("cannot be negative", "whole shillings only"); the shared input strips all of that before the field ever sees it.
-  'areas/staff/retail/sale-change.tsx input #1': 'amount received needs the raw typed text to tell a negative, a decimal and non-numeric apart',
-  // Review finding 2: this is the same currency-variable risk as the other lending amounts above, caught only once
-  // "collected" was added to MONEY_WORD; left exactly as they are, in the loan's own currency, until the shared
-  // input is currency-aware.
-  'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents',
-  // Review round 2, finding 3: found only once the keypad was dropped as a gate (it already wore a numeric or
-  // decimal keypad, just like the other lending amounts above, so this is the same currency-variable risk, missed
-  // by the first audit).
-  'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents',
+  // Converted (the owner's scope decision on #1021): groups live through the shared grouped() and nextCaret(), not
+  // the full MoneyAmountInput component, since readReceived (sale-change-state.ts) must still see the raw typed
+  // text, a leading "-" or "+", a decimal point and a letter included, to give its own plain-words error for each;
+  // the component's own keystroke rejection would make that text unreachable. Still a raw <input>, so still found.
+  'areas/staff/retail/sale-change.tsx input #1': 'amount received groups live but keeps its own raw text for readReceived\'s own negative, decimal and non-numeric errors',
+  'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents; moved to #1029',
+  'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents; moved to #1029',
 };
-
-/** The lines MONEY_INPUT_ALLOWLIST holds, exactly: a conversion lowers it, a reviewer sees any pull request that raises it. */
-export const MONEY_INPUT_ALLOWLIST_CEILING = 24;
 
 describe('design guard, one money input for every amount (issue #1021)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
@@ -1435,10 +1432,10 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     for (const [key, why] of Object.entries(MONEY_INPUT_ALLOWLIST)) expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(15);
   });
 
-  // Review finding 5: exact, not "at most", as PICKER_ALLOWLIST_CEILING already holds rule 27 to. A pull request that
-  // converts a field removes its line and lowers this; one that adds a line without converting anything has to raise
-  // it, which a reviewer sees, rather than slipping past a bare "no new unlisted offender" check.
-  it('holds exactly as many listed fields as the constant says: a conversion lowers it, nothing adds one unseen', () => {
-    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(MONEY_INPUT_ALLOWLIST_CEILING);
+  // Review round 5 (the owner's scope decision on #1021): pinned on the literal count alone, not a named constant
+  // a pull request could bump in the same diff as adding a line; a conversion that removes a line must lower this
+  // number in the same change, and adding a line without converting anything fails here until it does.
+  it('holds exactly 24 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
+    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(24);
   });
 });

@@ -24,29 +24,43 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    replaying `keypress`, `textInput` and `compositionend`, never the real event itself), not `keydown` (review round 2,
    finding 2): an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a
    keydown-based filter never sees what was typed, while the native `beforeinput` still carries the real character, on a
-   physical keyboard or a phone's alike; a paste or a drop is let through untouched here, for `moneyDigits` to normalise,
-   dot and all. A composing keyboard can still send a `beforeinput` that is not cancelable, so a `.` can land despite the
+   physical keyboard or a phone's alike; a paste, a drop or any other insert of more than one character (a clipboard chip,
+   autofill, voice input: none of these is a single keystroke, and some commit as a plain `insertText` rather than
+   `insertFromPaste`, review round 5, finding 1) is let through untouched here, for `moneyDigits` to normalise, dot and
+   all; every `beforeinput` sets the paste/bulk marker fresh, true or false, for its own edit, rather than leaving a
+   stale value for a later edit whose own change handler might never fire (review round 5, finding 2). A composing
+   keyboard can still send a `beforeinput` that is not cancelable, so a `.` can land despite the
    listener; the same block re-arms once that is seen committed, rather than clearing (review round 3, finding 2), but
    not for a paste normalised the same way, which must never arm it (review round 4, finding M1: a paste's own point is
    kept rather than typed, so `pasteRef`, set by the same native listener, tells the two apart before `change` decides).
    The block clears on blur, so stepping away mid-attempt and back never leaves a later keystroke swallowed with nothing
    on screen to explain why (review round 3, finding 3), and on a tap or an arrow key that moves the caret by hand too
    (review round 4, finding M2), since the digits either side of a moved caret are no longer the ones a point was just
-   attempted between. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput`
-   with the `Field` wrapper and the UGX badge around it.
+   attempted between; select-all (Ctrl or Cmd+A) is the same move at both ends of the field at once, and clears it the
+   same way. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the
+   `Field` wrapper and the UGX badge around it.
 2. **Every UGX amount box in retail, and the platform's own add-on and plan prices, uses it.** The Sell screen's line price,
-   Edit this sale, and the rest named under "What changed" in the pull request; not gated by whether a field already wore
-   a numeric or decimal keypad, since the audit went field by field, not by that attribute.
-3. **A currency-variable amount is deferred.** Retail is UGX only (`RETAIL_CURRENCY`), but a lending, onboarding or billing
-   amount is in the tenant's or the business's own currency (`loan.currency`, `account.currency`, `business.currency`), which
-   may take cents (KES, TZS, USD, `frontend/src/components/money.ts`'s `EXPONENTS`); `MoneyAmountInput` groups UGX whole
-   shillings only. Those fields keep their own raw `<input>` until a currency-aware version exists, named with why in
-   `MONEY_INPUT_ALLOWLIST`. Review round 2, finding 5 asks for a `currency` prop on `MoneyAmountInput` instead, built on
-   `EXPONENTS`, so every one of those fields converts now rather than later: deliberately not done in this pull request.
-   A decimal currency changes what a keystroke means (a `.` is no longer always rejected, cents are a real part of the
-   value, not dropped), which reaches the caret math (`nextCaret`), the paste normaliser (`moneyDigits`) and every one of
-   their tests, not only the fields that would newly convert; doing that safely, for currencies this app has never shown
-   cents on before, is its own change, reviewed on its own, not folded into a round of fixes to the UGX-only version.
+   Edit this sale, the Sell form's cash received, and the rest named under "What changed" in the pull request; not gated
+   by whether a field already wore a numeric or decimal keypad, since the audit went field by field, not by that attribute.
+   The Sell form's cash received (`sale-change.tsx`) is a special case: it reuses `MoneyAmountInput`'s own `grouped()` and
+   `nextCaret()` directly, in the field's own render, rather than the `MoneyAmountInput` component itself, because
+   `readReceived` (`sale-change-state.ts`) must still see a typed `-`, `.` or letter whole, to give its own plain-words
+   error for each ("cannot be negative", "whole shillings only", "numbers only"); the component's own keystroke rejection
+   would make that text unreachable. The field groups live exactly like every other amount box whenever what is typed
+   reads as a plain whole number, and shows the raw text unmodified otherwise, so readReceived's own validation keeps
+   working exactly as before (owner's scope decision on #1021, 5 Dec 2026: this screen converts in this pull request,
+   not deferred to a follow-up).
+3. **A currency-variable amount is tracked in #1029, not converted here.** Retail is UGX only (`RETAIL_CURRENCY`), but a
+   lending, onboarding or billing amount is in the tenant's or the business's own currency (`loan.currency`,
+   `account.currency`, `business.currency`), which may take cents (KES, TZS, USD, `frontend/src/components/money.ts`'s
+   `EXPONENTS`); `MoneyAmountInput` groups UGX whole shillings only. Those fields keep their own raw `<input>`, named with
+   why in `MONEY_INPUT_ALLOWLIST`, until #1029 (split from this issue by the owner's own scope decision, 5 Dec 2026) adds
+   a `currency` prop on `MoneyAmountInput`, built on `EXPONENTS`, and converts every one of them, emptying the allowlist of
+   them (review round 2, finding 5's ask, now its own tracked issue rather than an open-ended "later"). A decimal
+   currency changes what a keystroke means (a `.` is no longer always rejected, cents are a real part of the value, not
+   dropped), which reaches the caret math (`nextCaret`), the paste normaliser (`moneyDigits`) and every one of their
+   tests, not only the fields that would newly convert; doing that safely, for currencies this app has never shown cents
+   on before, is its own change, reviewed on its own, which #1029 now is.
 4. **The guard fails a new offender.** Rule 30 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>`, a
    `Field` drawn without a `control` (so it falls back to Field's own plain input), or a `Field` whose `control` still draws
    a raw `<input>` of its own (review round 3, finding 7: a `control` used to exempt a `Field` outright, so one that merely
@@ -57,22 +71,21 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    `type="number"` box, never wearing one, passed unseen; a type a money box never is, a date, a checkbox, a radio and the
    like, is excluded instead, so a date field whose id merely kept a money word from an old refactor is not mistaken for
    one), bar a `maxLength` well past `MoneyAmountInput`'s own digit cap, which is free text (a reason, a note), not an
-   amount, whatever word its own label or id uses (review round 3, finding 6: the keypad-dropped match caught three such
-   reason fields, structurally excluded now rather than named one by one). The offenders on 5 Dec 2026 are an allowlist,
-   `MONEY_INPUT_ALLOWLIST`, 24 entries in four groups, each naming why: 19 a currency-variable amount (point 3); 2 a field
-   whose id merely contains a money word though it holds a quantity (a month count, a quantity break); 2 a stock count's
-   running total (`ui.tsx`, found through its own `aria-describedby`, naming "...-total"), which also holds a quantity,
-   not an amount, and is a separate deferral from the currency-variable ones (issue point 2's own ask, to group an
-   integer count of 1,000 or more, is still open for these two, to its own small per-row component); 1 the Sell form's
-   cash received (its own
-   validation reads the raw typed text to tell a negative, a decimal and a non-numeric entry apart, which the shared
-   input would strip before the field ever saw it). The allowlist may only shrink: a converted field leaves it, and
-   `MONEY_INPUT_ALLOWLIST_CEILING` pins
-   its size exactly, as `PICKER_ALLOWLIST_CEILING` already holds rule 27 to, so a line cannot be added without a reviewer
-   seeing the constant move; review round 3, finding 6 also asks the ceiling be checked against a recorded baseline (the
-   merge-base count) rather than a constant the author edits in the same diff, so a PR cannot raise it and add a line
-   unseen. That is a real gap, but it is rule 27's gap too, made the same way for the same reason (issue #1008); changing
-   the enforcement mechanism for both is its own cross-cutting change, not one folded into this issue.
+   amount, whatever word its own label or id uses together with that length (review round 3, finding 6: the
+   keypad-dropped match caught three such reason fields; review round 5, finding 5: the length alone was itself a
+   loophole, since a money box given a long `maxLength` by accident, with no reason or note word anywhere, would have
+   passed unseen, so the two are required together now). The offenders on 5 Dec 2026 are an allowlist,
+   `MONEY_INPUT_ALLOWLIST`, 24 entries in four groups, each naming why: 19 a currency-variable amount, tracked in #1029
+   (point 3); 2 a field whose id merely contains a money word though it holds a quantity (a month count, a quantity
+   break); 2 a stock count's running total (`ui.tsx`, found through its own `aria-describedby`, naming "...-total"),
+   which also holds a quantity, not an amount (issue point 2's own ask, to group an integer count of 1,000 or more, is
+   still open for these two, to its own small per-row component); 1 the Sell form's cash received, converted (point 2),
+   still a raw `<input>` so still found, since it reuses the shared grouping and caret logic directly rather than the
+   full component. The allowlist may only shrink: a converted field leaves it, pinned at exactly 24 by the literal
+   count in one test (`expect(...).toBe(24)`), not a named, exported constant a pull request could edit in the same
+   diff as adding a line (the owner's scope decision on #1021, 5 Dec 2026, review round 5, finding 5's other half: a
+   constant invites being treated as a budget to spend; a bare literal in the one test that checks it does not, and a
+   line added without lowering that literal fails outright, no reviewer needed to notice a second number move).
 5. **Not changed.** A quantity (a count, a term, a day) stays a plain number or the kit's `Stepper`; an integer count of
    1,000 or more grouping too (the stock count's pack boxes, `ui.tsx`) is deferred to its own pull request, since the
    ladder-counted rows need a small per-row grouping component of their own, not a hurried fit into this one.
@@ -83,15 +96,17 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
 the component to use; a pasted or typed amount with stray commas, a currency prefix or a decimal point never reaches the
 stored value malformed.
 
-**Worse:** a currency-variable screen (lending, the setup helper, platform billing) still shows a bare number until its own
-follow-up lands; the guard's money-word match is a text heuristic, not a type check, so a field renamed away from every money
-word and relabelled without one could still miss it, same as rule 27's list-name heuristic; the free-text exclusion is a
-`maxLength` heuristic too, so a genuine amount box someone gives a needlessly long `maxLength` would wrongly pass unseen,
-same shape of risk as the money-word match itself.
+**Worse:** a currency-variable screen (lending, the setup helper, platform billing) still shows a bare number until #1029
+lands; the guard's money-word match is a text heuristic, not a type check, so a field renamed away from every money word
+and relabelled without one could still miss it, same as rule 27's list-name heuristic; the free-text exclusion is a
+`maxLength`-plus-reason-word heuristic too, so a genuine amount box someone gives both a needlessly long `maxLength` and
+a stray "reason"/"why"/"note" nearby would wrongly pass unseen, though needing both together is a narrower risk than
+either heuristic alone.
 
 **Watch for:** the guard keys a line by the file, the tag kind (`input` or `Field`) and its position among matching tags in
 that file, so a reformat that changes how many money-worded tags precede it makes a listed line stale and the real one
 "new": fix it by renaming the line's number, never by adding one; a second offender of one kind in a file is `#2`, by
-position; the ceiling is exact, as rule 27's is, and a reviewer sees it move. Rule 30 reads a `<label htmlFor>` only when its
+position; the count is exact and pinned as a literal, not a named constant, so lowering it is the only way a conversion's
+diff passes and raising it without one fails outright. Rule 30 reads a `<label htmlFor>` only when its
 target (the literal string or the exact expression text) matches a tag's own `id` attribute exactly: a label and its field
 written with the same expression (`` `paid-${order.id}` `` on both) are linked, a mismatched one is not, which review catches.

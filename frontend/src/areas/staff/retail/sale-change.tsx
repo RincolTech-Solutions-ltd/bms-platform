@@ -1,4 +1,6 @@
+import type { ChangeEvent } from 'react';
 import { RETAIL_CURRENCY, type Sale, type SalePayment } from '../../../api/retail';
+import { grouped as groupDigits, nextCaret } from '../../../app/ui/MoneyInput';
 import { formatMinor } from '../../../components/money';
 import { NOTES, changeDue, readReceived, receivedProblem, takesCash } from './sale-change-state';
 
@@ -12,6 +14,22 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
   if (!takesCash(method)) return null;
   const r = readReceived(text);
   const problem = receivedProblem(method, total, text);
+  // Grouped live as a whole number builds up (issue #1021), the same as every other amount box; readReceived
+  // still needs the raw text to tell a negative, a decimal and a non-numeric entry apart (review #1021, #1029:
+  // the owner's own screen), so the field shows it exactly as typed while it reads as one of those, and only
+  // groups it once it reads as a plain whole number (`r.kind === 'ok'`), nothing shown for empty.
+  const shown = r.kind === 'ok' ? groupDigits(String(r.amount)) : r.kind === 'empty' ? '' : text;
+  const change = (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const raw = input.value;
+    onText(raw);
+    if (readReceived(raw).kind === 'ok') {
+      const at = nextCaret(raw, input.selectionStart ?? raw.length);
+      requestAnimationFrame(() => {
+        if (document.activeElement === input) input.setSelectionRange(at, at);
+      });
+    }
+  };
   return (
     <fieldset data-tour="sale-change" data-testid="sale-change">
       <legend>Cash from the customer</legend>
@@ -20,9 +38,9 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
         id="amount-received"
         inputMode="numeric"
         autoComplete="off"
-        value={text}
+        value={shown}
         placeholder={total > 0 ? grouped(total) : '0'}
-        onChange={(e) => onText(e.target.value)}
+        onChange={change}
         aria-invalid={problem !== null}
         aria-describedby="amount-received-hint"
       />

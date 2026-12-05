@@ -2184,15 +2184,19 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   ownership, plan, sender name) is converted, and the rest follow area by area (`picker-audit.md`).
 
 - **Every amount box groups as it is typed (issue #1021, ADR-141).** The Sell screen's selling price and line price, Edit
-  this sale, and every other UGX amount box in retail now show thousands separators live (3, 30, 300, 3,000) through the
-  shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput` (issue #520); a quantity stays a
-  plain number or the kit's `Stepper`. A typed "." does nothing, the same as a letter, with every digit typed after it
-  swallowed too, so cents are never silently run into the whole number, filtered on the keystroke's `beforeinput` rather
-  than `keydown` so an Android soft keyboard is caught the same as a physical one. Design-guard rule 30 holds every other
-  money-worded box to it as an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`); a lending, onboarding or billing
-  amount in a currency that may take cents stays its own raw input until a currency-aware version exists, and the sale
-  form's cash received keeps its own raw text, which `readReceived` needs to tell a negative, a decimal and a non-numeric
-  entry apart.
+  this sale, the Sell form's cash received, and every other UGX amount box in retail now show thousands separators live
+  (3, 30, 300, 3,000) through the shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput`
+  (issue #520); a quantity stays a plain number or the kit's `Stepper`. A single typed "." does nothing, the same as a
+  letter, with every digit typed after it swallowed too, so cents are never silently run into the whole number, filtered
+  on the field's own native `beforeinput` rather than `keydown` so an Android soft keyboard is caught the same as a
+  physical one, re-arming from a committed "." a non-cancelable composition let through rather than a paste, and
+  clearing on blur, a pointerdown or a caret-moving keydown. The sale form's cash received (`sale-change.tsx`) reuses the
+  shared grouping and caret logic directly rather than the full component, since `readReceived` must still see a typed
+  "-", "." or letter to give its own plain-words error. Design-guard rule 30 holds every other money-worded box to it as
+  an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 24 lines by the literal count in one
+  test, not an editable constant); the owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable
+  amount, which may take cents the shared input does not yet group, to #1029, which adds a `currency` prop and
+  converts them.
 
 ## Entering a recent day, and typing a category or item (issue #1007, ADR-137)
 
