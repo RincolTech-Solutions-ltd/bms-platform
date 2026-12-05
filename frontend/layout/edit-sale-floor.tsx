@@ -55,6 +55,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
               form={form}
               today="2026-12-04"
               floorOk={[false]}
+              floorAskable={[true]}
               mayBelowCost={confirming}
               onChange={() => undefined}
               onSubmit={() => undefined}
