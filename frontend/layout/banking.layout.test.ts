@@ -37,7 +37,7 @@ describe('the Banking form of the Till role at 412px (#814)', () => {
     );
     expect(tabular.length).toBe(4);
     expect(tabular.every((v) => v.includes('tabular-nums'))).toBe(true);
-    expect(await page.locator('#banking-amount').inputValue()).toBe('1010000');
+    expect(await page.locator('#banking-amount').inputValue()).toBe('1,010,000');
     for (const target of [page.locator('#banking-amount'), page.getByRole('button', { name: 'Save banking' })]) {
       const box = await target.boundingBox();
       expect(box && box.height >= 48 && box.x >= 0 && box.x + box.width <= WIDTH).toBe(true);
@@ -67,7 +67,7 @@ describe('the Banking form of the Till role at 412px (#814)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     const text = (await page.locator('main').textContent()) ?? '';
     expect(text).not.toMatch(/Savings set aside|Expected to bank|Stock bought with cash/);
-    expect(await page.locator('#banking-amount').inputValue()).toBe('1250000');
+    expect(await page.locator('#banking-amount').inputValue()).toBe('1,250,000');
     await page.close();
   });
 });
