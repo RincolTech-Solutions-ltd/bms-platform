@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StockMovement, UsageSummaryQuery } from '../../../api/retail';
@@ -76,11 +76,12 @@ function show(me: typeof admin): ReactElement {
   );
 }
 
-const head = async (title: RegExp, scope: HTMLElement = document.body) => {
-  await waitFor(() => expect(within(scope).getAllByRole('button', { name: title }).some((el) => el.classList.contains('rt-group-head'))).toBe(true));
-  return within(scope).getAllByRole('button', { name: title }).find((el) => el.classList.contains('rt-group-head')) as HTMLElement;
+// One level at a time (issue #1019): only the current screen's own groups are ever in the document at once, so a group's
+// header is found in the whole page, never scoped to a parent's body (there is none any more).
+const head = async (title: RegExp) => {
+  await waitFor(() => expect(screen.getAllByRole('button', { name: title }).some((el) => el.classList.contains('rt-group-head'))).toBe(true));
+  return screen.getAllByRole('button', { name: title }).find((el) => el.classList.contains('rt-group-head')) as HTMLElement;
 };
-const bodyOf = (button: HTMLElement) => button.closest('li.rt-group') as HTMLElement;
 
 beforeAll(() => {
   // Only the date: the last 30 days then reach back to 20 September, so both months are in the list.
@@ -111,20 +112,20 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'branch', chain: ['branch', 'month', 'category', 'item'], from: '2026-09-20', to: '2026-10-20' });
 
     fireEvent.click(shopA);
-    const october = await head(/^October 2026/, bodyOf(shopA));
+    const october = await head(/^October 2026/);
     expect(october.textContent).toContain('UGX 3,750');
-    expect((await head(/^September 2026/, bodyOf(shopA))).textContent).toContain('UGX 1,500');
+    expect((await head(/^September 2026/)).textContent).toContain('UGX 1,500');
     fireEvent.click(october);
-    const lights = await head(/^Test lights/, bodyOf(october));
+    const lights = await head(/^Test lights/);
     expect(lights.textContent).toContain('UGX 3,000');
-    expect((await head(/^Test paints/, bodyOf(october))).textContent).toContain('UGX 750');
+    expect((await head(/^Test paints/)).textContent).toContain('UGX 750');
     fireEvent.click(lights);
-    const bulb = await head(/^Test bulb/, bodyOf(lights));
+    const bulb = await head(/^Test bulb/);
     expect(bulb.textContent).toContain('2 piece taken out, 1 record: 1 used');
     expect(bulb.textContent).toContain('UGX 3,000');
     // The item opens onto the list's own rows, read with the shop, the month and the item opened above.
     fireEvent.click(bulb);
-    await waitFor(() => expect(within(bodyOf(bulb)).getAllByTestId('usage-row')).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByTestId('usage-row')).toHaveLength(1));
     expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: a, productId: 'p1', from: '2026-10-01', to: '2026-10-20' }));
   });
 
@@ -142,14 +143,14 @@ describe('Past usage and damage grouped (issue #816)', () => {
     // Only the bulb counts once the search chose it: 2 in October and 1 in September at head office.
     await waitFor(() => expect(shopA.textContent).toContain('UGX 4,500'));
     fireEvent.click(shopA);
-    const october = await head(/^October 2026/, bodyOf(shopA));
+    const october = await head(/^October 2026/);
     fireEvent.click(october);
-    const lights = await head(/^Test lights/, bodyOf(october));
-    expect(bodyOf(october).textContent).not.toContain('Test paints');
+    const lights = await head(/^Test lights/);
+    expect(document.body.textContent).not.toContain('Test paints');
     fireEvent.click(lights);
-    const bulb = await head(/^Test bulb/, bodyOf(lights));
+    const bulb = await head(/^Test bulb/);
     fireEvent.click(bulb);
-    await waitFor(() => expect(within(bodyOf(bulb)).getAllByTestId('usage-row')).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByTestId('usage-row')).toHaveLength(1));
     for (const [q] of summary.mock.calls as [UsageSummaryQuery][]) {
       expect(q.chain).toEqual(['branch', 'month', 'category', 'item']);
     }
@@ -165,11 +166,11 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(shopB.textContent).toContain('2 records: 1 used, 1 damaged');
     expect(shopB.textContent).not.toContain('UGX');
     fireEvent.click(shopB);
-    const october = await head(/^October 2026/, bodyOf(shopB));
+    const october = await head(/^October 2026/);
     fireEvent.click(october);
-    const lights = await head(/^Test lights/, bodyOf(october));
+    const lights = await head(/^Test lights/);
     fireEvent.click(lights);
-    expect((await head(/^Test bulb/, bodyOf(lights))).textContent).toContain('4 piece taken out');
+    expect((await head(/^Test bulb/)).textContent).toContain('4 piece taken out');
     expect(document.querySelector('.rt-group-total')).toBeNull();
     expect(document.body.textContent).not.toContain('at buying price');
   });

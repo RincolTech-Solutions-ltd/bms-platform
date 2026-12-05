@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { businessToday, type Product, type Purchase } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -50,6 +50,9 @@ const { PriceForm } = await import('./catalogue-products');
 const { RestockCard, PurchasePage, Route: RestocksRoute } = await import('./restocks');
 const { PROFIT } = await import('./permissions');
 
+// The remembered drill-down place (issue #1019) is real localStorage, so one test must never leave the next one a
+// stale place to open on.
+beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   sessionStorage.clear();

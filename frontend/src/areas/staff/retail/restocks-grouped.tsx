@@ -32,6 +32,21 @@ const kindFor = (status: 'all' | 'posted' | 'voided'): TreeKind<PurchaseLevel, P
     </>
   ),
   nothing: 'No purchases here.',
+  allFigures: (items, _sel, hasMore) => {
+    if (hasMore || items.some((g) => g.total_minor === undefined)) return null;
+    const total = items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
+    const count = items.reduce((sum, g) => sum + (g.purchases_count ?? 0), 0);
+    const voided = items.reduce((sum, g) => sum + (g.voided_count ?? 0), 0);
+    return (
+      <>
+        <span className="rt-group-total">{money(total)}</span>{' '}
+        <span className="rt-group-meta">
+          {restocksWord(count)}
+          {voided > 0 && <>, {voided} voided (not counted)</>}
+        </span>
+      </>
+    );
+  },
 });
 
 /** The restocks of an opened group, with the screen's own cards: a group of a category or an item lists whole restocks that include it. */

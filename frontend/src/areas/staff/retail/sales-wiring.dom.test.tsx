@@ -20,6 +20,9 @@ let api: ReturnType<typeof createMockRetail>;
 beforeEach(() => {
   api = createMockRetail();
   Object.assign(retail, api);
+  // The remembered drill-down place (issue #1019) is real localStorage: without this, a day already opened by an
+  // earlier test in this file is found again here instead of the years this test means to open.
+  localStorage.clear();
   // These lists are grouped by the chain the person chose; this file uses year, month, day so a day's sales are the bottom (issue #341).
   writeChain(chainUser(mockMe('admin')), 'all', ['year', 'month', 'day']);
   writeChain(chainUser(mockMe('admin')), 'credit', ['year', 'month', 'day']);
@@ -40,16 +43,43 @@ function screenOf(node: ReactElement) {
   );
 }
 
-// The lists are grouped by year, month and day (issue #328): a day's sales load when the day is opened. Opens every group until
-// the sales themselves show, as a person would by tapping down the list.
+// The lists are grouped by year, month and day (issue #328), one level at a time (issue #1019): a day's sales load when
+// the day is chosen. Taps the first real group (never All) at each screen in turn until the screen shows rows instead
+// of more groups, as a person would by tapping down the list.
 async function openEveryGroup() {
   await waitFor(() => expect(document.querySelector('.rt-group-head')).not.toBeNull());
-  await waitFor(() => {
-    const shut = [...document.querySelectorAll('.rt-group-head[aria-expanded="false"]')];
-    shut.forEach((b) => fireEvent.click(b));
-    expect(shut).toHaveLength(0);
-    expect(document.querySelector('.loading')).toBeNull();
-  });
+  for (let guard = 0; guard < 20; guard++) {
+    await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+    const rows = [...document.querySelectorAll<HTMLButtonElement>('li.rt-group > button.rt-group-head')];
+    const real = rows.find((b) => !/^All\b/.test(b.textContent ?? ''));
+    if (!real) break;
+    fireEvent.click(real);
+    await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+  }
+}
+
+// The mock's own newest credit sale (3 days back) is paid off in full; only an older one still owes. One screen at a
+// time (issue #1019) shows only one group's rows at once, so finding the one that owes tries each group in turn
+// (deepest first), backing out of one with nothing to show for it and trying the next, instead of assuming the first.
+async function findRecordPayment(): Promise<boolean> {
+  await waitFor(() => expect(document.querySelector('.rt-group-head')).not.toBeNull());
+  const realRows = () => [...document.querySelectorAll<HTMLButtonElement>('li.rt-group > button.rt-group-head')].filter((b) => !/^All\b/.test(b.textContent ?? ''));
+  async function visit(): Promise<boolean> {
+    await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+    if (screen.queryAllByRole('button', { name: 'Record payment' }).length > 0) return true;
+    const count = realRows().length;
+    for (let i = 0; i < count; i++) {
+      const row = realRows()[i];
+      if (!row) continue;
+      fireEvent.click(row);
+      await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+      if (await visit()) return true;
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+    }
+    return false;
+  }
+  return visit();
 }
 
 describe('SaleList passes each sale to its action', () => {
@@ -73,7 +103,9 @@ describe('the Credit sales list', () => {
   it('offers Record payment on the rows that owe, and refreshes the list after a payment', async () => {
     const list = vi.spyOn(retail, 'listSales');
     screenOf(<CreditSales />);
-    await openEveryGroup();
+    // Still owing is the flat list of exactly the sales with something left to pay (the mock's newest credit sale is
+    // paid off in full), so there is no year, month or day to open first.
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
     const buttons = await screen.findAllByRole('button', { name: 'Record payment' });
     expect(buttons.length).toBeGreaterThan(0);
     const calls = list.mock.calls.length;
@@ -88,7 +120,7 @@ describe('the Credit sales list', () => {
 
   it('opens a sale with its payment buttons', async () => {
     screenOf(<CreditSales />);
-    await openEveryGroup();
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
     const owing = (await screen.findAllByRole('button', { name: 'Record payment' }))[0]?.closest('li') as HTMLElement;
     fireEvent.click(within(owing).getByRole('button', { name: /^Open the sale/ }));
     expect(await screen.findByRole('button', { name: 'Mark as paid' })).toBeTruthy();
@@ -98,7 +130,7 @@ describe('the Credit sales list', () => {
 describe('the All sales list', () => {
   it('offers Record payment on its credit rows', async () => {
     screenOf(<AllSales />);
-    await openEveryGroup();
+    expect(await findRecordPayment()).toBe(true);
     expect((await screen.findAllByRole('button', { name: 'Record payment' })).length).toBeGreaterThan(0);
   });
 

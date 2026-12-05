@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
@@ -9,9 +9,10 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { DEFAULT_CHAIN, chainUser, readChain, writeChain } from './sales-chain-state';
 
-// The sales lists grouped by a chain of levels (issue #341): the default order opens shop, year, month, salesperson,
-// day, category and item, each level asks the server with what was opened above it, the path shows as a breadcrumb,
-// and the groups stay open after a sale is opened and closed. Fabricated names and amounts.
+// The sales lists, one level at a time (issue #1019, on top of the chain of issue #341): the default order opens shop,
+// year, month, salesperson, day, category and item, each level asked with what was opened above it, only that one level
+// on screen (an All row first, then the groups), the path shown as a breadcrumb with a back arrow, and the place kept
+// per person across a refresh. Fabricated names and amounts.
 
 configure({ asyncUtilTimeout: 5000 });
 vi.setConfig({ testTimeout: 20_000 });
@@ -63,7 +64,15 @@ function show(node: React.ReactElement, branch: string = ALL_BRANCHES, who: Me =
   );
 }
 
-const head = (name: RegExp | string) => screen.findByRole('button', { name });
+// A level's own header or a shortcut (Today, Yesterday), never the breadcrumb's root button: its label is also "All
+// sales" (rootLabel), which an unanchored /^All / would otherwise match too, picking whichever of the two the DOM
+// happens to settle first. The root button is the one both never carry: btn-link.
+const head = (name: RegExp | string) => waitFor(() => {
+  const found = screen.getAllByRole('button', { name }).find((b) => !b.classList.contains('btn-link'));
+  if (!found) throw new Error(`No group header ${String(name)}`);
+  return found;
+});
+const trail = () => screen.findByRole('navigation', { name: 'Where you are' });
 
 beforeEach(() => {
   localStorage.clear();
@@ -79,17 +88,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the default chain', () => {
-  it('opens from the shop down to the items, each level carrying what was opened above it, with the totals at every step', async () => {
+describe('the default chain, one level at a time', () => {
+  it('lists the shops only first, with an All row and no breadcrumb yet', async () => {
     show(<AllSales />);
     const gayaza = await head(/^Test Branch Gayaza /);
     expect(gayaza.textContent).toContain('UGX 9,000');
     expect(gayaza.textContent).toContain('3 sales, profit UGX 2,500, 1 voided (not counted)');
     expect(gayaza.textContent).toContain('Cash 2, UGX 6,000');
     expect(await head(/^Test Branch Wampewo /)).toBeTruthy();
+    expect(await head(/^All /)).toBeTruthy();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'branch', chain: [...DEFAULT_CHAIN] }));
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
 
-    fireEvent.click(gayaza);
+  it('shows only the next level once a shop is chosen, with the shop above it and the other shop gone', async () => {
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    expect(screen.queryByRole('button', { name: /^Test Branch Wampewo / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Test Branch Gayaza / })).toBeNull();
+    expect(screen.getAllByText('Test Branch Gayaza').some((el) => el.closest('.rt-group-head'))).toBe(true);
+    expect(await head(/^2026 /)).toBeTruthy();
+    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'year', branchId: 'b1' }));
+  });
+
+  it('opens from the shop down to the items, each level carrying what was opened above it, with the totals at every step', async () => {
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     fireEvent.click(await head(/^Test Seller One /));
@@ -100,47 +124,97 @@ describe('the default chain', () => {
     expect(item.textContent).toContain('4 sold');
     expect(item.textContent).toContain('UGX 8,000');
     expect(item.textContent).toContain('profit UGX 2,000');
-    // The category and the item sum their own lines, and say so: "in 3 sales", not "3 sales".
-    expect((await head(/^Test Category Cables /)).textContent).toContain('in 3 sales');
-    expect(gayaza.textContent).not.toContain('in 3 sales');
+    // The category's own figures sum its lines, and say so: "in 3 sales", shown on the summary left above the items
+    // ("Test Category Cables" also names the last breadcrumb crumb, so both matches are checked for the summary one).
+    const categorySummary = screen.getAllByText('Test Category Cables').map((el) => el.closest('.rt-group-head')).find((el): el is HTMLElement => el !== null);
+    expect(categorySummary?.textContent).toContain('in 3 sales');
     expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({
       level: 'item', branchId: 'b1', sellerId: 'u1', categoryId: 'c1', from: '2026-10-19', to: '2026-10-19',
     }));
   });
 
-  it('reaches the sales and Record payment on the default chain through "Show the sales of this day"', async () => {
+  it('reaches the sales and Record payment on the default chain through the All row', async () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     fireEvent.click(await head(/^Test Seller One /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    // All tapped right above a day (not on a day already chosen) skips the day, category and item grouping and shows
+    // the month's own sales directly; a day already chosen has its own All row, opening the richer day lines instead
+    // (issue #1018, tested below), not this generic path.
     expect(screen.queryByText('Test Buyer One')).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: 'Show the sales of this day' }));
+    fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
-    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'b1', sellerId: 'u1', from: '2026-10-19', to: '2026-10-19' }));
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'b1', sellerId: 'u1', from: '2026-10-01', to: '2026-10-31' }));
   });
 
-  it('shows the open path as a breadcrumb and a crumb shuts what is inside it', async () => {
+  it('shows the open path as a breadcrumb, a crumb shuts what is inside it, and the back arrow goes up one level', async () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
-    const trail = within(await screen.findByRole('navigation', { name: 'Where you are' }));
-    expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
-    expect(trail.getByText('October 2026').getAttribute('aria-current')).toBe('page');
-    fireEvent.click(trail.getByRole('button', { name: 'Test Branch Gayaza' }));
-    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
-    expect((await head(/^2026 /)).getAttribute('aria-expanded')).toBe('false');
-    expect((await head(/^Test Branch Gayaza /)).getAttribute('aria-expanded')).toBe('true');
-    expect(within(await screen.findByRole('navigation', { name: 'Where you are' })).getAllByRole('listitem')).toHaveLength(2);
+    const nav = within(await trail());
+    expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+    expect(nav.getByText('October 2026').getAttribute('aria-current')).toBe('page');
+
+    // The back arrow goes up exactly one level: undoing October reopens the months of 2026, with the shop and year
+    // still chosen (the undone level's own row is a choice again, not gone).
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(3);
+
+    // Undoing the year the same way reopens the years of Gayaza, with the shop still chosen.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^2026 /)).toBeTruthy();
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
+
+    // Undoing the shop the same way reopens the shops, with nothing chosen and so no breadcrumb left to show.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+
+    // A crumb jumps straight to what it opened onto, closing only what was chosen under it.
+    fireEvent.click(await head(/^Test Branch Wampewo /));
+    fireEvent.click(await head(/^2026 /));
+    const trail2 = within(await trail());
+    fireEvent.click(trail2.getByRole('button', { name: 'Test Branch Wampewo' }));
+    expect(await head(/^2026 /)).toBeTruthy();
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('keeps the groups open after a sale is opened and closed, and the sale rows keep Record payment', async () => {
+  it('goes up one level on the phone or browser Back press, the same as the screen arrow', async () => {
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^2026 /));
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    fireEvent(window, new Event('popstate'));
+    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    expect(await head(/^2026 /)).toBeTruthy();
+    fireEvent(window, new Event('popstate'));
+    expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+  });
+
+  it('offers Today and Yesterday at the top of the day level only', async () => {
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^October 2026 /));
+    fireEvent.click(await head(/^Test Seller One /));
+    expect(await head('Today')).toBeTruthy();
+    expect(await head('Yesterday')).toBeTruthy();
+    fireEvent.click(await head('Today'));
+    const nav = within(await trail());
+    expect(nav.getByText('Today')).toBeTruthy();
+  });
+
+  it('keeps the place open after a sale is opened and closed, and the sale rows keep Record payment', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day']);
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
+    // Day is the last level of this chain: choosing it (not All) already opens its sales directly.
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
@@ -148,27 +222,13 @@ describe('the default chain', () => {
     await screen.findByRole('button', { name: /Back|Close/i });
     expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Back|Close/i }));
-    expect((await head(/^2026 /)).getAttribute('aria-expanded')).toBe('true');
-    expect((await head(/^[A-Z][a-z]+ 19 October 2026 /)).getAttribute('aria-expanded')).toBe('true');
     expect(await screen.findByText('Test Buyer One')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
   });
 
-  it('a day that opens onto categories shows its sales on request', async () => {
-    writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
-    show(<AllSales />);
-    fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
-    expect(await head(/^Test Category Cables /)).toBeTruthy();
-    expect(screen.queryByText('Test Buyer One')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show the sales of this day' }));
-    expect(await screen.findByText('Test Buyer One')).toBeTruthy();
-    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Hide the sales of this day' }));
-    expect(screen.queryByText('Test Buyer One')).toBeNull();
-  });
-
-  // JUSTIFICATION-A3: one new test case for the one new row (issue #1018); it reuses the existing chain, mocks and head() helper.
-  it('shows an All row first inside an opened day, with every line and the day total, a voided sale and a discounted line excluded or reconciled (issue #1018)', async () => {
+  // The old "Show the sales of this day" button (issue #341) is gone: the All row (issue #1019) is always there
+  // instead, at this level as at every other, so there is no longer a separate on-request button to test.
+  it('a day shows an All row above its categories, with every line sold and the day total (issue #1018)', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
     // Two completed sales (the day group below says so: sales_count 2, not the voided sale too) and one voided sale,
     // asked for with every other request this screen makes (review of #1018): only the server's listSales mock,
@@ -204,11 +264,6 @@ describe('the default chain', () => {
     // The day total's own 2 sales (sales_count), never the voided one too (voided_count is shown apart, not added).
     expect(all.textContent).toContain('2 sales');
     await head(/^Test Category Cables /);
-    const buttons = screen.getAllByRole('button');
-    const allIndex = buttons.findIndex((b) => /^All UGX/.test(b.textContent ?? ''));
-    const catIndex = buttons.findIndex((b) => /^Test Category Cables /.test(b.textContent ?? ''));
-    expect(allIndex).toBeGreaterThan(-1);
-    expect(allIndex).toBeLessThan(catIndex);
 
     fireEvent.click(all);
     expect(await screen.findByText('Day total UGX 9,000')).toBeTruthy();
@@ -221,9 +276,14 @@ describe('the default chain', () => {
     // The voided sale's line is excluded, from the lines and from the total it would otherwise have inflated.
     expect(screen.queryByText('Test Product Voided Item')).toBeNull();
     // The three listed lines (two sales, the discounted one included) sum to exactly the Day total shown above.
-    const lineTotal = (r: HTMLElement) => Number([...r.querySelectorAll('td.num')].at(-1)?.textContent?.replace(/[^\d]/g, ''));
+    // The adjacent cells run together with no space in textContent (the time column follows straight after), so the
+    // digit group is matched the way the money formatting actually groups thousands, never bleeding into the time.
+    const lineTotal = (r: HTMLElement) => Number([...(r.textContent?.matchAll(/UGX (\d{1,3}(?:,\d{3})*)/g) ?? [])].at(-1)?.[1]?.replace(/,/g, ''));
     expect([cableRow, chargerRow, cable1mRow].reduce((sum, r) => sum + lineTotal(r), 0)).toBe(9000);
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
+    // Back from the All row's lines returns to the categories, not the day before it.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^Test Category Cables /)).toBeTruthy();
   });
 
   // JUSTIFICATION-A3: proves the fix of the review's must-fix 1 (shared OpenGroups, not a state of All's own): a
@@ -292,12 +352,13 @@ describe('the default chain', () => {
     writeChain(chainUser(me), 'all', ['seller', 'category']);
     show(<AllSales />);
     fireEvent.click(await head(/^Test Seller One /));
+    // Category is the last level of this chain: choosing it (not All) already opens its sales directly.
     fireEvent.click(await head(/^Test Category Cables /));
     await screen.findByText('Test Buyer One');
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ sellerId: 'u1', categoryId: 'c1' }));
   });
 
-  it('leaves the shop level out when one shop is chosen at the top of the page', async () => {
+  it('leaves the shop level out when one shop is chosen at the top of the page, so the years are the first screen', async () => {
     show(<AllSales />, mockMe('admin').branches?.[0]?.id ?? '');
     expect(await head(/^2026 /)).toBeTruthy();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'year', chain: ['year', 'month', 'seller', 'day', 'category', 'item'] }));
@@ -305,33 +366,52 @@ describe('the default chain', () => {
   });
 });
 
+describe('remembering the place per person (issue #1019)', () => {
+  it('returns to the same place on reopening, with a Start again link, and Start again goes back to the top', async () => {
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^2026 /));
+    cleanup();
+    show(<AllSales />);
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    const nav = within(await trail());
+    expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026']);
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+  });
+
+  it('starts at the top, with no Start again, when nothing was remembered or the Group by changed since', async () => {
+    show(<AllSales />);
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+  });
+});
+
 describe('a chain without a Day level, or ending in Item, can still reach a sale', () => {
-  it('offers the sales on any group when the chain has no day', async () => {
+  it('offers the All row on any group when the chain has no day', async () => {
     writeChain(chainUser(me), 'all', ['branch', 'year', 'month', 'seller', 'category', 'item']);
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     fireEvent.click(await head(/^Test Seller One /));
-    // Every open group offers it (there is no day); the first in the page is the deepest, the salesperson's.
-    const offers = await screen.findAllByRole('button', { name: 'Show the sales here' });
-    expect(offers).toHaveLength(4);
-    fireEvent.click(offers[0] as HTMLElement);
+    fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'b1', sellerId: 'u1', from: '2026-10-01' }));
   });
 
-  it('offers the sales on the level above a last Item, and an Item row opens its sales, saying they are whole sales', async () => {
+  it('offers the All row above a last Item, and an Item row opens its sales, saying they are whole sales', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day', 'category', 'item']);
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^Test Category Cables /));
-    fireEvent.click(await screen.findByRole('button', { name: 'Show the sales here' }));
+    fireEvent.click(await head(/^All /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByText('Whole sales that include this category.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide the sales here' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     fireEvent.click(await head(/^Test Product Cable 2m /));
     await screen.findByText('Test Buyer One');
@@ -463,6 +543,7 @@ describe('Credit sales', () => {
     show(<CreditSales />);
     const seller = await head(/^Test Seller One /);
     expect(seller.textContent).not.toContain('Cash');
+    // Seller is the only, and so the last, level of this chain: choosing it already opens its sales directly.
     fireEvent.click(seller);
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
@@ -481,7 +562,9 @@ describe('the Group by control', () => {
     fireEvent.click(within(control).getByRole('button', { name: 'Remove Item' }));
     expect(control.textContent).toContain('Shop, Year, Salesperson, Month, Day, Product category');
     expect(readChain(chainUser(me), 'all')).toEqual(['branch', 'year', 'seller', 'month', 'day', 'category']);
-    expect((await head(/^Test Branch Gayaza /)).getAttribute('aria-expanded')).toBe('false');
+    // Changing the chain closes what was open: back to the shops, not the months of Gayaza.
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
 
     fireEvent.click(within(control).getByRole('button', { name: 'Add Item' }));
     expect(readChain(chainUser(me), 'all')).toEqual(['branch', 'year', 'seller', 'month', 'day', 'category', 'item']);

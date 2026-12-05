@@ -236,3 +236,58 @@ describe('the past restocks, grouped', () => {
     expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 's1', from: asked?.from, to: asked?.to }));
   });
 });
+
+// JUSTIFICATION-A3: issue #1019 asks for DOM coverage of the new drill-down on at least one list besides Sales; restocks
+// already shares ListChain, so this is new test coverage of real new behaviour (years only first, a year hiding its
+// siblings, the All row, the breadcrumb back arrow), not a wrapper around a small change.
+describe('the past restocks, one level at a time', () => {
+  const year2025 = year({ key: '2025', label: '2025', from: '2025-01-01', to: '2025-12-31', purchases_count: 1, voided_count: 0, total_minor: 9000 });
+  beforeEach(() => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      if (q.level === 'year') return { group_by: 'year', levels: q.chain, next_level: 'supplier', currency: 'UGX', has_more: false, items: [year(), year2025] };
+      return purchaseAnswer()(q);
+    });
+    listPurchases.mockResolvedValue({ items: [restock] });
+    writeChainOf(user, 'restocks', ['year', 'supplier']);
+  });
+
+  it('lists only the years first, with an All row, and no breadcrumb yet', async () => {
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    expect(await head(/^2026/)).toBeTruthy();
+    expect(await head(/^2025/)).toBeTruthy();
+    expect(await head(/^All/)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
+
+  it('choosing a year hides the other years and shows only its suppliers, with a breadcrumb back to them', async () => {
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    expect(screen.queryByRole('button', { name: /^2025/ })).toBeNull();
+    // "2026" now names a crumb and the chosen year's own summary line above the suppliers, not a button any more.
+    expect(screen.getAllByText('2026').some((el) => el.closest('.rt-group-head'))).toBe(true);
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
+    expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past purchases', '2026']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('button', { name: /Test Supplier 01/ })).toBeNull();
+    expect(await head(/^2025/)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
+
+  it('the All row shows the restocks directly, skipping the supplier grouping', async () => {
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^All/));
+    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    // The year is narrowed by the page's own dates (the same intersection the sibling test above checks), so only
+    // the absence of a supplierId says the supplier level was skipped, not the year's own full span.
+    const asked = listPurchases.mock.calls.at(-1)?.[0] as { from?: string; to?: string; supplierId?: string } | undefined;
+    expect(asked?.from?.slice(0, 4)).toBe('2026');
+    expect(asked?.to?.slice(0, 4)).toBe('2026');
+    expect(asked?.supplierId).toBeUndefined();
+  });
+});
