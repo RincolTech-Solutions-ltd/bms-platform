@@ -194,7 +194,7 @@ const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
 // phone Back to test beyond what the breadcrumb test already covers. It draws Figures itself (ADR-139, rule 28 of
 // docs/ui-rules.md), so a Credit sales All row says what is still owed and a profit-view All row leads with profit,
 // exactly as the day's own header does beside it, never a total or a count of its own.
-function AllDayRow({ group, sel, path, view, credit, profitView, renderLines }: {
+export function AllDayRow({ group, sel, path, view, credit, profitView, renderLines }: {
   group: SalesSummaryGroup; sel: Selection; path: string; view: ChainView; credit: boolean; profitView?: boolean;
   renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode;
 }) {

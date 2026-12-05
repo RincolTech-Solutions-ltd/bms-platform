@@ -19,11 +19,12 @@ vi.setConfig({ testTimeout: 20_000 });
 const summary = vi.fn<(q: SalesSummaryQuery) => Promise<SalesSummary>>();
 const listSales = vi.fn();
 const getSale = vi.fn();
+const listProducts = vi.fn();
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
   return {
     ...real,
-    retail: { salesSummary: (q: SalesSummaryQuery) => summary(q), listSales: (q: unknown) => listSales(q), getSale: (id: string) => getSale(id), listProducts: async () => [] },
+    retail: { salesSummary: (q: SalesSummaryQuery) => summary(q), listSales: (q: unknown) => listSales(q), getSale: (id: string) => getSale(id), listProducts: (q: unknown) => listProducts(q) },
   };
 });
 
@@ -43,6 +44,7 @@ const LEVELS: Record<string, SalesSummaryGroup[]> = {
   day: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19' })],
   category: [group('c1', 'Test Category Cables')],
   item: [group('p1', 'Test Product Cable 2m', { quantity: '4', total_minor: 8000, profit_minor: 2000 })],
+  method: [group('cash', 'Cash', { sales_count: 2, total_minor: 4000, voided_count: 0 })],
 };
 const answer = async (q: SalesSummaryQuery): Promise<SalesSummary> => {
   const chain = q.chain ?? [q.level];
@@ -70,12 +72,14 @@ beforeEach(() => {
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer One')] }));
   getSale.mockImplementation(async () => sale('one', 'Test Buyer One'));
+  listProducts.mockImplementation(async () => []);
 });
 afterEach(() => {
   cleanup();
   summary.mockReset();
   listSales.mockReset();
   getSale.mockReset();
+  listProducts.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -244,9 +248,18 @@ describe('the default chain', () => {
     fireEvent.click(category);
     expect((await head(/^All UGX/)).getAttribute('aria-expanded')).toBe('true');
     expect(await screen.findByText(/^Day total /)).toBeTruthy();
-    // The crumb above the day shuts everything under it, All included, exactly as it shuts the categories.
+    // The trail names All as the place it leads to, the reserved path key rendering no differently from a real level.
     const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
-    fireEvent.click(trail.getByRole('button', { name: '2026' }));
+    const crumbs = trail.getAllByRole('listitem').map((li) => li.textContent);
+    expect(crumbs.at(-1)).toBe('All');
+    // The day crumb, just above All, shuts only what is inside the day: All closes, the day itself stays open.
+    const dayLabel = crumbs.at(-2) as string;
+    fireEvent.click(trail.getByRole('button', { name: dayLabel }));
+    expect((await head(/^All UGX/)).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(/^Day total /)).toBeNull();
+    expect((await head(new RegExp(`^${dayLabel} `))).getAttribute('aria-expanded')).toBe('true');
+    // The crumb above the day shuts everything under it, All included, exactly as it shuts the categories.
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: '2026' }));
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
   });
 
@@ -297,6 +310,44 @@ describe('the default chain', () => {
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     await head(/^Test Seller One /);
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: proves the sixth review's must-fix 8: Paid by above Day never triggers the summary's line
+  // based summing (unlike a category or an item above Day), so All is rightly still offered there and reconciles.
+  it('still offers All, and its lines still reconcile, above a day reached under Paid by', async () => {
+    writeChain(chainUser(me), 'all', ['method', 'day', 'category']);
+    listSales.mockImplementation(async () => ({
+      items: [sale('one', 'Test Buyer One', { payment_method: 'cash', lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
+    }));
+    show(<AllSales />);
+    fireEvent.click(await head(/^Cash /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^All UGX/));
+    expect(await screen.findByText(/^Day total /)).toBeTruthy();
+    expect(screen.getByText('Test Product Cable 2m')).toBeTruthy();
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: 'cash', status: 'completed' }));
+  });
+
+  // JUSTIFICATION-A3: proves the sixth review's must-fix 1: the screen's own item search (filter.productId) never
+  // triggers the summary's line-based summing either (unlike choosing an item in the chain itself), so All stays
+  // offered and reconciles; backed by SalesSummaryRepository.overLines(), which this filter never sets.
+  it('still offers All, and its lines still reconcile, when the screen\'s own item search narrows a plain day', async () => {
+    writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
+    listProducts.mockImplementation(async () => [{ id: 'p1', description: 'Test Product Cable 2m', code: 'C-1' }]);
+    listSales.mockImplementation(async () => ({
+      items: [sale('one', 'Test Buyer One', { lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
+    }));
+    show(<AllSales />);
+    const itemSearch = screen.getByLabelText('Item (type part of its name or code)');
+    fireEvent.change(itemSearch, { target: { value: 'Cable' } });
+    fireEvent.keyDown(itemSearch, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText('Choose the item'), { target: { value: 'p1' } });
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^All UGX/));
+    expect(await screen.findByText(/^Day total /)).toBeTruthy();
+    expect(screen.getByText('Test Product Cable 2m')).toBeTruthy();
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ productId: 'p1', status: 'completed' }));
   });
 
   // JUSTIFICATION-A3: proves the must-fix of the review's fifth pass: a later page that fails must never leave a

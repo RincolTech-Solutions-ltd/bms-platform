@@ -118,14 +118,14 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
 // (reuse the item-table instead of DayLines hand-rolling one); SaleDetail's markup moves here unchanged, DayLines
 // below is the only new caller.
 /** One line of a sale, with the sale it belongs to (more than one sale, for the All row's day lines). */
-interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
+export interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
 
 /**
  * The lines of one sale, or of every sale of a day (issue #1018), as a table: shared by the opened sale and the All
  * row's day lines, so the unit, price and phone layout of a line never drift between the two. A caller with more
  * than one sale on a row (DayLines) adds its own columns after Total.
  */
-function SaleLinesTable({ rows, phone, extra }: {
+export function SaleLinesTable({ rows, phone, extra }: {
   rows: SaleLineRow[];
   phone: boolean;
   extra?: { head: string; cell: (row: SaleLineRow) => ReactNode }[];

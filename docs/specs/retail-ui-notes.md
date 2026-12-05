@@ -2210,8 +2210,10 @@ below it, with no way to see every item sold that day in one list, the way "View
   all round): All, drawing the day's own `Figures` (ADR-139), the same component the day's own header uses, so a Credit sales
   All row says what is still owed and a profit-view All row leads with profit, exactly as the header beside it does, never a
   total or count of its own. It opens and closes through the chain's shared open state under a reserved path key, not state of
-  its own, so a sibling category's own toggle, or a navigation away and back, never closes or loses it, exactly as a category
-  row survives both. It does not wait on the categories to load, since it draws from the day's own group.
+  its own, so it survives exactly what a category row survives: a sibling category's own toggle, and the breadcrumb shutting
+  what is inside the day (both proved in `sales-chain.dom.test.tsx`); neither it nor a category row pushes a browser history
+  entry of its own, so that is as far as the parity goes. It does not wait on the categories to load, since it draws from the
+  day's own group.
 - **What it opens onto.** Every line sold that day, across every sale, newest sale first: the item (linking to its stock, as
   everywhere else, through the opened sale's own line table, `SaleLinesTable`, shared so the two never drift), the quantity and
   unit price in the unit it was sold in, the line amount, the time (the business's own clock, never the device's) and how it was
