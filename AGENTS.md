@@ -1079,14 +1079,21 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   PWA only, no migration, no permission, no API change. The typed API client (`frontend/src/api/client.ts`) gives every request
   a deadline (`REQUEST_DEADLINE_MS` 6 s for a read, `WRITE_DEADLINE_MS` 30 s for a write, both in `offline/connectivity.ts`): past
   it the request is abandoned, never aborted, and reads exactly as a dropped connection (`markDropped`), so the offline paths of
-  ADR-067 and ADR-116 already written take over. `refreshSession()` keeps the same 6 second deadline, so a start-up on a
-  connection that never answers (`navigator.onLine` true, nothing comes back, as the HATS owner's Chrome tab showed) still falls
-  back to the saved profile and the offline banner within seconds instead of an endless Loading; `useSessionRestore` in
-  `areas/staff/route.tsx` also turns the loading screen's own label patient past 8 seconds ("No internet. Opening what is saved
-  on this phone."). Two deadline misses in a row, on a read or on the health ping alike, say offline the same way (ADR-067
-  decision 4); one answer on either channel says online again at once. Tests: `connectivity.test.ts`, `deadline.test.ts`,
-  `session.test.ts`, `layout/offline-start.layout.test.ts` (offline and a black hole, both reaching Sell and the saved Sales
-  list within 10 seconds of a first online visit).
+  ADR-067 and ADR-116 already written take over. `refreshSession()` (`auth/session.ts`) races the same 6 second deadline against
+  its own shared, never-aborted request, so a late rotation can still store its token and a second caller shares the one
+  rotation; a start-up on a connection that never answers (`navigator.onLine` true, nothing comes back, as the HATS owner's
+  Chrome tab showed) still falls back to the saved profile and the offline banner within seconds instead of an endless Loading.
+  `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient past 8 seconds ("No internet.
+  Opening what is saved on this phone."), covering the whole gate (the session restore, `useActiveBranch`'s stock read and
+  `useMainEntry`'s own routing alike); past it `usePatientFallbackProfile` and `storedOrDefaultBranch` (`branch-picker.tsx`) go
+  on with the saved profile and the stored branch rather than only relabel the loader, for the case a refresh that itself
+  succeeded still leaves a later read hanging. Two deadline misses in a row through the API client say offline the same way the
+  health ping's own two misses already do (ADR-067 decision 4), each channel keeping its own count rather than sharing one; one
+  answer on either channel says online again at once, and offline support starting only once a profile is known believes a
+  request that already missed its deadline at once instead of asking its own ping to say so again from zero (ADR-146 decision
+  5). Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx`,
+  `layout/offline-start.layout.test.ts` (offline and a black hole, both reaching Sell and the saved Sales list within 10 seconds
+  of a first online visit, the black hole also showing the offline banner within that budget).
 
 ## Reading order
 

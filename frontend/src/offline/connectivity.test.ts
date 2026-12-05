@@ -90,6 +90,19 @@ describe('a request past its deadline, beside the health ping (issue #1032)', ()
     }
   });
 
+  it('an answer is never believed over the browser itself still saying offline (a captive portal, a cached fallback)', () => {
+    const c = withQuietPing(false);
+    c.start();
+    try {
+      noteRequestTimedOut();
+      expect(c.online()).toBe(false);
+      noteRequestAnswered();
+      expect(c.online()).toBe(false);
+    } finally {
+      c.stop();
+    }
+  });
+
   it('notifies subscribers exactly when the state actually changes', () => {
     const c = withQuietPing();
     c.start();

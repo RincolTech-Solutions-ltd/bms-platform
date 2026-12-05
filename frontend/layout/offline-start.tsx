@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, fetchMe, type Me } from '../src/api/client';
 import { useActiveBranch } from '../src/areas/staff/branch-picker';
-import { usePatientLabel, useSessionRestore } from '../src/areas/staff/route';
+import { usePatientFallbackProfile, usePatientLabel, useSessionRestore } from '../src/areas/staff/route';
 import { OfflineBanner } from '../src/areas/staff/top-bar';
 import { getAccessToken, refreshFailedOffline, subscribe } from '../src/auth/session';
 import { BrandLoader } from '../src/components/states';
@@ -13,15 +13,15 @@ import '../src/app/ui/index.css';
 
 // The page offline-start.layout.test.ts opens in a real browser (issue #1032): a cold start after one earlier online
 // visit, with the network then either offline or a black hole (navigator.onLine true, every request left
-// unanswered). The real useSessionRestore, usePatientLabel (areas/staff/route.tsx), useActiveBranch
-// (branch-picker.tsx), useOfflineSupport and OfflineBanner run exactly as the staff shell does, blocking the screen
-// the same way (restoring, the profile, ready): a bare Sell heading and a plain Sales list stand in for the real
-// screens, enough to prove the app opens on the saved profile and the saved reads within seconds, and shows the
-// offline banner. `opening` (layout-choice.ts, useMainEntry) is left out: it only ever starts true from
-// openMainAddress() or the installed app's own start-up (startedFromApp(), gated on pathname === '/staff'), neither
-// of which this fixture's own address triggers, so it is always false here too, exactly as the real shell's gate
-// also leaves it, with no router needed to prove that. Every id is invented (api/retail-mock.ts). window.wentToSignIn
-// marks a wrong fallback to sign-in, which the test asserts never happens.
+// unanswered). The real useSessionRestore, usePatientLabel, usePatientFallbackProfile (areas/staff/route.tsx),
+// useActiveBranch (branch-picker.tsx), useOfflineSupport and OfflineBanner run exactly as the staff shell does,
+// blocking the screen and then going on past the patient backstop the same way: a bare Sell heading and a plain
+// Sales list stand in for the real screens, enough to prove the app opens on the saved profile and the saved reads
+// within seconds, and shows the offline banner. `opening` (layout-choice.ts, useMainEntry) is left out: it only ever
+// starts true from openMainAddress() or the installed app's own start-up (startedFromApp(), gated on pathname ===
+// '/staff'), neither of which this fixture's own address triggers, so it is always false here too, exactly as the
+// real shell's gate also leaves it, with no router needed to prove that. Every id is invented (api/retail-mock.ts).
+// window.wentToSignIn marks a wrong fallback to sign-in, which the test asserts never happens.
 
 const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
 
@@ -54,11 +54,13 @@ function App() {
   const { restoring, offlineMe } = useSessionRestore(token, false, async () => {
     (window as unknown as { wentToSignIn?: boolean }).wentToSignIn = true;
   });
-  const profile = me.data ?? offlineMe ?? undefined;
-  const { ready } = useActiveBranch(profile, refreshFailedOffline());
-  const blocked = restoring || !profile || !ready;
-  const label = usePatientLabel(blocked);
-  if (blocked || !profile) return <BrandLoader label={label} />;
+  const profileBase = me.data ?? offlineMe ?? undefined;
+  const active = useActiveBranch(profileBase, refreshFailedOffline());
+  const { label, patient } = usePatientLabel(restoring || !profileBase || !active.ready);
+  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
+  const profile = profileBase ?? patientProfile ?? undefined;
+  const ready = active.ready || (patient && profile !== undefined);
+  if (restoring || !profile || !ready) return <BrandLoader label={label} />;
   return <Screens me={profile} signedIn={me.data !== undefined} />;
 }
 

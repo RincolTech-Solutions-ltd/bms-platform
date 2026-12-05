@@ -344,13 +344,17 @@ Gateway callbacks use the provider's transaction reference as the idempotency ke
 (FR-PAY-03).
 
 A deadline on every request (issue #1032, ADR-146): the PWA's API client gives every request it sends a deadline, 6
-seconds for a read and for the session refresh at start-up, 30 seconds for an upload and for a sale or any other
-write; the real request is only abandoned at its deadline, never aborted, since its late answer may still be the one
-a key replays (ADR-067 decision 14). Past the deadline the request reads exactly as a dropped connection
-(`markDropped`, `droppedConnection` in `client.ts`), the same mark the deploy-gap words above already check for, so
-a hang is never shown as an endless wait. Two such misses in a row, on a read through the client or on the health
-ping alike, say offline the same way the ping's own two misses already do (NFR-OFF-08); one answered request, on
-either channel, says online again at once.
+seconds for a read, 30 seconds for an upload and for a sale or any other write; the real request is only abandoned at
+its deadline, never aborted, since its late answer may still be the one a key replays (ADR-067 decision 14). Past the
+deadline the request reads exactly as a dropped connection (`markDropped`, `droppedConnection` in `client.ts`), the
+same mark the deploy-gap words above already check for, so a hang is never shown as an endless wait. The session
+refresh at start-up (`refreshSession()`, `auth/session.ts`) races the same 6 second deadline against its own request
+rather than passing it to the client, since a late rotation must still store its token the way a key replay does; a
+second caller before it settles shares the one real rotation rather than starting another. Two deadline misses in a
+row through the client say offline the same way the health ping's own two misses already do (NFR-OFF-08), the two
+kept as separate counts rather than shared; one answered request says online again at once, and offline support
+starting only once a profile is known believes a request that already missed its deadline at once instead of asking
+its own ping to say so again from zero (ADR-146 decision 5).
 
 ## 7.9 Optimistic concurrency
 

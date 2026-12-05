@@ -130,6 +130,11 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
     reqMisses += 1;
     if (reqMisses >= 2) set(false);
   };
+  // Never believed over the browser's own offline event: a captive portal or a cached fallback answering a request
+  // does not say online while navigator.onLine itself still says otherwise.
+  const hit = () => {
+    if (deps.navigatorOnline()) set(true);
+  };
   const check = async () => {
     if (!deps.navigatorOnline()) {
       set(false);
@@ -159,7 +164,7 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.addListener('offline', () => set(false)));
       stops.push(deps.addListener('online', () => void check()));
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
-      registerLiveConnectivity({ miss, hit: () => set(true) });
+      registerLiveConnectivity({ miss, hit });
       stops.push(() => registerLiveConnectivity(null));
       if (deps.knownOffline?.()) set(false);
       void check();

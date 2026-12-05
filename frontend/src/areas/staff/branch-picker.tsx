@@ -27,6 +27,15 @@ export function useStockedBranches(me: Me | undefined, skip = false) {
   });
 }
 
+/**
+ * The branch to go on with once the patient backstop runs out and `useActiveBranch`'s own stock read still has not
+ * answered (issue #1032): the same guess `initialBranch` already makes with no stock information at all, since it is
+ * never worth waiting longer on a read that has already missed its own deadline once.
+ */
+export function storedOrDefaultBranch(me: Me): string | null {
+  return initialBranch(me, loadBranch(me.user_id ?? ''), null);
+}
+
 // Issue #656: a screen that must not change branch yet (Sell, offline, holding a count it cannot discard) is asked first, and says why.
 const branchHolds = new Set<() => boolean>();
 // Issue #664: told after each render of a holding screen and when it closes, since its hold may have lifted then. A hold must

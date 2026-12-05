@@ -21,7 +21,7 @@ import { RefreshButton } from '../../app/refresh-button';
 import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
-import { MenuShop, ShopHere, initials, useActiveBranch, useBranchSwitch } from './branch-picker';
+import { MenuShop, ShopHere, initials, storedOrDefaultBranch, useActiveBranch, useBranchSwitch } from './branch-picker';
 import { BranchTitle, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
@@ -76,19 +76,47 @@ export const PATIENT_LOADING_LABEL = 'No internet. Opening what is saved on this
  * The loading screen's own label, turned patient but finite once `blocked` has held for PATIENT_LOADING_MS straight
  * (issue #1032): never an unbroken spinner, whatever is still blocking the screen, not only the session restore's own
  * first step. Back to plain "Loading" the moment `blocked` clears, so a later, different block starts patient again
- * from zero. Shared with the offline-start layout fixture, so the same code is what the Playwright test runs.
+ * from zero. `patient` is the same turn as a plain boolean, for a caller that goes on with what is saved once it is
+ * true (`usePatientFallbackProfile` below) rather than only relabelling the loader. Shared with the offline-start
+ * layout fixture, so the same code is what the Playwright test runs.
  */
-export function usePatientLabel(blocked: boolean): string {
-  const [label, setLabel] = useState('Loading');
+export function usePatientLabel(blocked: boolean): { label: string; patient: boolean } {
+  const [patient, setPatient] = useState(false);
   useEffect(() => {
     if (!blocked) {
-      setLabel('Loading');
+      setPatient(false);
       return;
     }
-    const timer = window.setTimeout(() => setLabel(PATIENT_LOADING_LABEL), PATIENT_LOADING_MS);
+    const timer = window.setTimeout(() => setPatient(true), PATIENT_LOADING_MS);
     return () => window.clearTimeout(timer);
   }, [blocked]);
-  return label;
+  return { label: patient ? PATIENT_LOADING_LABEL : 'Loading', patient };
+}
+
+/**
+ * The saved profile to go on with once `usePatientLabel` has turned patient and there is still no profile from
+ * `useSessionRestore` (issue #1032): a session refresh that itself succeeded, with a `fetchMe` or a stock read still
+ * not answering past it, is not `refreshFailedOffline` and so never reaches `useSessionRestore`'s own fallback; this
+ * is the same `lastProfile()` ADR-067 decision 9 already saves, asked for again once patience runs out, whatever is
+ * still not answering. Null once a real profile arrives (patient clears, or `have` turns true) or the device saved
+ * none.
+ */
+export function usePatientFallbackProfile(patient: boolean, have: boolean): Me | null {
+  const [fallback, setFallback] = useState<Me | null>(null);
+  useEffect(() => {
+    if (!patient || have) {
+      setFallback(null);
+      return;
+    }
+    let live = true;
+    void lastProfile().then((saved) => {
+      if (live) setFallback(saved);
+    });
+    return () => {
+      live = false;
+    };
+  }, [patient, have]);
+  return fallback;
 }
 
 /**
@@ -134,16 +162,25 @@ function StaffLayout() {
   const me = useQuery({ queryKey: ['me', token], queryFn: (): Promise<Me> => (mock ? loadRetailMock().then((m) => m.mockMe(import.meta.env.VITE_RETAIL_MOCK_ROLE)) : fetchMe()),
     enabled: token !== null || mock,
   });
-  const profileNow = me.data ?? offlineMe ?? undefined;
-  useBusinessZone(profileNow?.tenant_timezone);
+  const profileBase = me.data ?? offlineMe ?? undefined;
   // Issue #1032: the saved profile is standing in because the last refresh missed its own deadline, so the stock
   // read that would otherwise decide the branch is skipped, not waited on, the same way.
-  const active = useActiveBranch(profileNow, refreshFailedOffline());
-  const { branch, ready } = active;
-  const { choose, toast: switchToast } = useBranchSwitch(profileNow, branch, active.choose);
+  const active = useActiveBranch(profileBase, refreshFailedOffline());
   // One address per shop (issue #969, ADR-132): opened by the main address, the shell first opens the person's layout.
-  const entry = useMainEntry(profileNow, me.isError);
+  // Fed the profile before the patient fallback below (never the fallback one): it only ever decides the installed
+  // app's own start-up routing, not a plain reload, so it is never what the fallback itself needs to go on with.
+  const entry = useMainEntry(profileBase, me.isError);
   const opening = entry.opening;
+  const { label: loadingLabel, patient } = usePatientLabel(restoring || !profileBase || !active.ready || opening);
+  // Issue #1032 must-fix: past the patient backstop, go on with what is already on this phone instead of only
+  // relabelling the loader, whatever is still not answering once a refresh that itself succeeded leaves a profile
+  // read or a stock read hanging past its own deadline (never only a refresh that failed outright).
+  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
+  const profileNow = profileBase ?? patientProfile ?? undefined;
+  const branch = active.branch ?? (patient && profileNow ? storedOrDefaultBranch(profileNow) : null);
+  const ready = active.ready || (patient && profileNow !== undefined);
+  useBusinessZone(profileNow?.tenant_timezone);
+  const { choose, toast: switchToast } = useBranchSwitch(profileNow, branch, active.choose);
   const signedIn = me.data !== undefined;
   const offline = useOfflineSupport(mock ? undefined : profileNow, signedIn, undefined, queryClient);
   useEffect(() => {
@@ -176,9 +213,6 @@ function StaffLayout() {
     void navigate({ to: '/staff/setup', replace: true });
   }, [pathname, settings.data, navigate, entry.routed]);
 
-  // Issue #1032: the patient backstop covers the whole gate, not only the session restore's own first step, since a
-  // cold start on a connection that never answers can also hang on the stock read behind `ready` (branch-picker.tsx).
-  const loadingLabel = usePatientLabel(restoring || !profileNow || !ready || opening);
   if (restoring || !profileNow || !ready || opening) {
     return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader label={loadingLabel} />;
   }
