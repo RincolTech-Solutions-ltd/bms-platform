@@ -1,5 +1,6 @@
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { reportPreloadError } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
@@ -126,8 +127,9 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
 /**
  * The router's error screen: a stale app reloads itself; anything else says so in plain words. With something unsaved on the
  * page (#1031) a stale app never reloads by itself either: the drafts kept for forms come back on a reload, but a reload no
- * one asked for would still interrupt whatever was being typed or sent, so it reads the same as any other screen that could
- * not open, with its own button.
+ * one asked for would still interrupt whatever was being typed or sent. That notice is the app's one shared notice (rule 32),
+ * built once in AutoUpdateLayer and never duplicated by a screen of its own, so this calls reportPreloadError and renders
+ * nothing rather than drawing a second "This screen could not open" of its own.
  */
 export function RouteError({ error }: ErrorComponentProps) {
   const stale = isStaleAppError(error);
@@ -145,9 +147,10 @@ export function RouteError({ error }: ErrorComponentProps) {
     });
   };
   useEffect(() => {
-    if (reloading) void loadFreshApp();
+    if (unsaved) reportPreloadError();
+    else if (reloading) void loadFreshApp();
     else if (!stale) console.error('Screen error', error);
-  }, [reloading, stale, error]);
+  }, [unsaved, reloading, stale, error]);
   // Back online, the waiting app updates by itself, as the offline message promises.
   useEffect(() => {
     if (!offline) return;
@@ -155,10 +158,11 @@ export function RouteError({ error }: ErrorComponentProps) {
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
   }, [offline]);
+  if (unsaved) return null;
   if (reloading || getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
   return (
-    <div role="alert" className={stale && !unsaved ? 'alert alert-info' : 'alert alert-danger'}>
-      <p>{offline ? OFFLINE_MESSAGE : stale && !unsaved ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
+    <div role="alert" className={stale ? 'alert alert-info' : 'alert alert-danger'}>
+      <p>{offline ? OFFLINE_MESSAGE : stale ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
       <button type="button" className="btn btn-primary" onClick={load}>
         Load the page again
       </button>

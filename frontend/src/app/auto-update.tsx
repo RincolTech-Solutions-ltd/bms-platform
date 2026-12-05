@@ -150,10 +150,17 @@ export function createUpdater(deps: UpdaterDeps) {
     writeStarted() {
       writes++;
     },
+    // An ordinary finished save never tries the update again by itself (#1031): that would just move "restarts under his
+    // hands" from a screen change to right after Save. The next safe moment (idle, visibility, Update now) picks it up.
     writeEnded() {
       writes = Math.max(0, writes - 1);
-      // A write that never ends is force-ended by the api client after WRITE_HOLD_MS (review of #579): nothing else would
-      // wake a held update once it clears, so it is tried again here rather than waiting for the next safe moment.
+    },
+    /**
+     * A write the api client force-ended after WRITE_HOLD_MS because it never answered (review of #579): nothing else would
+     * wake a held update once a hung write finally clears, so this is the one case that tries again on its own.
+     */
+    writeStuckEnded() {
+      writes = Math.max(0, writes - 1);
       trySoon();
     },
     get ready() {
@@ -285,7 +292,8 @@ export function AutoUpdateLayer() {
   }
   if (now.kind === 'preload-error') {
     // The button still goes through the one-reload-a-minute claim (#543): reloads from several tabs at once stay rare.
-    return <Toast message={PRELOAD_ERROR_WORDS} tone="error" action={{ label: 'Load the page again', run: () => void reloadOnce() }} />;
+    // Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine, not a fault.
+    return <Toast message={PRELOAD_ERROR_WORDS} tone="info" action={{ label: 'Load the page again', run: () => void reloadOnce() }} />;
   }
   if (now.kind !== 'forced') return null;
   return (

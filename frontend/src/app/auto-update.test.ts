@@ -214,6 +214,24 @@ describe('the three safe moments apply it, never a screen change', () => {
     expect(reloads).toEqual([undefined]);
   });
 
+  it('an ordinary finished save never applies the update by itself: that would just move the restart from a screen change to right after Save', () => {
+    const { updater, reloads } = setUp();
+    updater.workerChanged();
+    updater.writeStarted();
+    // writeEnded alone, with no safe moment of its own in between, must not reload: only writeStuckEnded (a write the api
+    // client gave up waiting for) does that.
+    updater.writeEnded();
+    expect(reloads).toEqual([]);
+  });
+
+  it('a write the api client force-ends after it never answered applies the update by itself, since nothing else would wake it', () => {
+    const { updater, reloads } = setUp();
+    updater.workerChanged();
+    updater.writeStarted();
+    updater.writeStuckEnded();
+    expect(reloads).toEqual([undefined]);
+  });
+
   it('shows the toast before it reloads', () => {
     const order: string[] = [];
     const { updater } = setUp({ announce: (then) => (order.push('toast'), then()), reload: () => void order.push('reload') });

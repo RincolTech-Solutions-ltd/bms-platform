@@ -430,18 +430,31 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     const source = readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8');
     expect(source).toMatch(/if \(hasUnsavedWork\(\)\) \{[\s\S]*?reportPreloadError\(\)/);
     expect(source).toMatch(/if \(reloadOnce\(\)\) event\.preventDefault\(\)/);
+    // The unsaved branch must never prevent the default (review verdict on #1031): doing so resolves the broken import to
+    // undefined instead of rejecting it, which RouteError could then no longer recognise as a stale screen.
+    const unsavedBranch = source.match(/if \(hasUnsavedWork\(\)\) \{([\s\S]*?)\}/)?.[1] ?? '';
+    expect(unsavedBranch).not.toMatch(/preventDefault/);
   });
 
-  it("RouteError never auto-reloads a stale screen while something is unsaved: it reads as 'this screen could not open', with the button", async () => {
+  it("RouteError never auto-reloads a stale screen while something is unsaved: it defers to the one shared notice, never a second screen of its own (rule 32)", async () => {
     const { RouteError } = await import('./stale-app');
+    const { AutoUpdateLayer } = await import('./auto-update');
     const { setUnsavedWork } = await import('./unsaved-work');
     // Set before the first render: RouteError decides whether to reload itself once, on mount.
     setUnsavedWork('test-route-error', true);
     try {
-      render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+      const view = render(
+        <>
+          <AutoUpdateLayer />
+          <RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />
+        </>,
+      );
       expect(screen.getByText('This screen could not open.')).toBeTruthy();
       expect(screen.queryByText('Getting the new version of the app… This can take a minute on a phone.')).toBeNull();
       expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+      expect(screen.getAllByText('This screen could not open.')).toHaveLength(1);
+      // RouteError itself renders nothing: the only notice on screen is AutoUpdateLayer's.
+      expect(view.container.querySelector('[role="alert"]')).toBeNull();
     } finally {
       setUnsavedWork('test-route-error', false);
     }

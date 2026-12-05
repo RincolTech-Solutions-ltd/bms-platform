@@ -25,10 +25,12 @@ registerSW({
 startAutoUpdate();
 
 // Vite reports a screen file it could not preload (a deploy replaced it). With nothing unsaved, load the new app once, as
-// before; with a cart or a form in progress, never reload by itself (#1031): show the plain notice and its own button instead.
+// before. With a cart or a form in progress, never reload by itself (#1031): show the plain notice instead, and leave the
+// error itself alone, since preventing it here would resolve the broken import to undefined instead of rejecting it, which
+// the router's own RouteError (stale-app.tsx) could no longer recognise as a stale screen. RouteError calls reportPreloadError
+// itself when that happens during an open screen, so the notice shows either way.
 window.addEventListener('vite:preloadError', (event) => {
   if (hasUnsavedWork()) {
-    event.preventDefault();
     reportPreloadError();
     return;
   }

@@ -291,8 +291,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   key, scroll, pointer and mouse events on `document`), or the notice's own button. `startAutoUpdate` no longer subscribes to
   the router at all. The emergency reload of a screen file a deploy already replaced (`vite:preloadError` in `main.tsx`, and
   `RouteError` in `frontend/src/app/stale-app.tsx`) reloads by itself only when nothing on the screen is unsaved; with
-  something unsaved it shows "This screen could not open." with its own button, still through the one-reload-a-minute claim,
-  and the kept drafts (ADR-137) come back on it as before. The old build's own screen files staying servable after a deploy,
+  something unsaved both call the one shared `reportPreloadError`, which shows "This screen could not open." with its own
+  button in the same notice as above (rule 32: built once, never a second one of a screen's own), still through the
+  one-reload-a-minute claim, and the kept drafts (ADR-137) come back on it as before. The old build's own screen files staying servable after a deploy,
   the issue's other ask, was already built (ADR-078, issue #525); `deploy/tests/keep-assets-test.sh` is unchanged and still
   passes. Tests: `auto-update.test.ts`, `auto-update.dom.test.tsx`, `layout/app-update-notice.layout.test.ts`.
 - **Built (fee and interest waivers, issue #265, the second half of FR-ARR-04; the owner's decision D50 of 26 Oct 2026, https://github.com/RincolTech-Solutions-ltd/bms-platform/issues/265#issuecomment-6410874637):** migration `V107` (directly after `V106`, #596; it adds the unique key `(tenant_id, loan_id, id)` on `lending_schedule_items` for the waiver's composite foreign key):
