@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { methodLines, periodTitle, salesWord, shareOf } from './sales-grouped-state';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setBusinessZone } from '../../../api/retail';
+import { methodLines, periodTitle, saleTime, salesWord, shareOf } from './sales-grouped-state';
 
 // The words of a group header (issue #328). Dates and amounts are fabricated. What is open, the chain and the days a
 // group asks for are tested in sales-chain-state.test.ts (issue #341).
@@ -16,6 +17,17 @@ describe('the words of a period', () => {
     expect(salesWord(1)).toBe('1 sale');
     expect(salesWord(0)).toBe('0 sales');
     expect(salesWord(12)).toBe('12 sales');
+  });
+});
+
+describe('the time of day a sale was made (issue #1018)', () => {
+  afterEach(() => setBusinessZone(undefined));
+
+  it('is empty with no time, and reads the business clock, never the device one', () => {
+    expect(saleTime(undefined)).toBe('');
+    expect(saleTime('2026-10-19T13:05:00Z')).toBe('16:05'); // Kampala, UTC+3, whatever the device's own zone is
+    setBusinessZone('Africa/Lagos'); // UTC+1
+    expect(saleTime('2026-10-19T13:05:00Z')).toBe('14:05');
   });
 });
 
