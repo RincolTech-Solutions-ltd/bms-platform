@@ -55,12 +55,13 @@ describe('cash book totals at 412px (#816)', () => {
     };
     // A handle's own waitForElementState('hidden') throws instead of resolving when the click already removed it by
     // the time this runs (the state update is local and synchronous, no network to await); a fresh locator for the
-    // row's own words, waited for detached, succeeds whichever side of that race this lands on.
+    // row's own words, waited for detached, succeeds whichever side of that race this lands on (scoped to button,
+    // never the bare div the level just chosen draws for itself, which can repeat the very row's own words).
     const open = async (row: Locator) => {
       const label = (await row.textContent())?.trim();
       await row.click();
       if (label) await page.locator('button', { hasText: label }).first().waitFor({ state: 'detached' });
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(300);
     };
 
     // The newest record opens on arrival, down to its own day (issue #1019's startOpen): whichever category sorts

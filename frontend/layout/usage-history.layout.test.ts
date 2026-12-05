@@ -132,12 +132,14 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
       if (level === 3) break;
       // A handle's own waitForElementState('hidden') throws instead of resolving when the click already removed it
       // by the time this runs (the state update is local, no network to await); a fresh locator for the row's own
-      // words, waited for detached, succeeds whichever side of that race this lands on.
+      // words, waited for detached, succeeds whichever side of that race this lands on (scoped to button, never the
+      // bare div the level just chosen draws for itself, which repeats the very row's own words and so would never
+      // look gone by that class alone).
       const row = rowAt(level);
       const label = (await row.textContent())?.trim();
       await row.click();
-      if (label) await page.locator('.rt-group-head', { hasText: label }).first().waitFor({ state: 'detached' });
-      await page.waitForTimeout(100);
+      if (label) await page.locator('button', { hasText: label }).first().waitFor({ state: 'detached' });
+      await page.waitForTimeout(300);
     }
 
     expect(heads.length).toBeGreaterThanOrEqual(4);
