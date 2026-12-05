@@ -52,8 +52,10 @@ describe('session restore on reload', () => {
     vi.useFakeTimers();
     try {
       setAccessToken('stale');
-      // Never settles on its own: the real request is abandoned at the deadline, not aborted (ADR-146 decision 1).
-      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+      // Abandoned at the deadline, not aborted (ADR-146 decision 1): the stub only settles once this test resolves it
+      // itself below, so the shared `inFlight` it leaves behind does not linger into a later test.
+      let resolveFetch!: (r: Response) => void;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve))));
       let settled = false;
       const call = refreshSession().then((ok) => {
         settled = true;
@@ -67,6 +69,8 @@ describe('session restore on reload', () => {
       expect(refreshFailedOffline()).toBe(true);
       // Unlike an actual refusal (401), a hang keeps the token in memory so the saved profile can still be shown.
       expect(getAccessToken()).toBe('stale');
+      resolveFetch(await answer(200, { access_token: 'stale' }));
+      await vi.advanceTimersByTimeAsync(0);
     } finally {
       vi.useRealTimers();
     }
