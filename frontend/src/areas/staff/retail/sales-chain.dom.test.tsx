@@ -220,7 +220,7 @@ describe('the default chain', () => {
     // The voided sale's line is excluded, from the lines and from the total it would otherwise have inflated.
     expect(screen.queryByText('Test Product Voided Item')).toBeNull();
     // The three listed lines (two sales, the discounted one included) sum to exactly the Day total shown above.
-    const lineTotal = (r: HTMLElement) => Number([...(r.textContent?.matchAll(/UGX ([\d,]+)/g) ?? [])].at(-1)?.[1]?.replace(/,/g, ''));
+    const lineTotal = (r: HTMLElement) => Number([...r.querySelectorAll('td.num')].at(-1)?.textContent?.replace(/[^\d]/g, ''));
     expect([cableRow, chargerRow, cable1mRow].reduce((sum, r) => sum + lineTotal(r), 0)).toBe(9000);
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
   });
