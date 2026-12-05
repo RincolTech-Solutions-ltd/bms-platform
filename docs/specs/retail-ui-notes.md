@@ -2183,12 +2183,12 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   guard. `DataPicker` (`app/ui/DataPicker.tsx`) is the value field over `ItemCombobox`; the admin area (role, transfer
   ownership, plan, sender name) is converted, and the rest follow area by area (`picker-audit.md`).
 
-- **Every amount box groups as it is typed (issue #1021, ADR-139).** The Sell screen's selling price and line price, Edit
+- **Every amount box groups as it is typed (issue #1021, ADR-141).** The Sell screen's selling price and line price, Edit
   this sale, and every other UGX amount box in retail now show thousands separators live (3, 30, 300, 3,000) through the
   shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput` (issue #520); a quantity stays a
   plain number or the kit's `Stepper`. A typed "." does nothing, the same as a letter, with every digit typed after it
   swallowed too, so cents are never silently run into the whole number, filtered on the keystroke's `beforeinput` rather
-  than `keydown` so an Android soft keyboard is caught the same as a physical one. Design-guard rule 28 holds every other
+  than `keydown` so an Android soft keyboard is caught the same as a physical one. Design-guard rule 30 holds every other
   money-worded box to it as an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`); a lending, onboarding or billing
   amount in a currency that may take cents stays its own raw input until a currency-aware version exists, and the sale
   form's cash received keeps its own raw text, which `readReceived` needs to tell a negative, a decimal and a non-numeric
