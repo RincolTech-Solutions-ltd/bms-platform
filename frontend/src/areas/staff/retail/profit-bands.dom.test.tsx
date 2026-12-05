@@ -41,7 +41,7 @@ describe('minimum profit bands (issue #1022)', () => {
     expect(screen.getByText(/Every sale only needs to clear the item's cost/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add a band' }));
     const from = screen.getByLabelText(/Band 1: cost from/) as HTMLInputElement;
-    const profit = screen.getByLabelText(/Minimum profit/) as HTMLInputElement;
+    const profit = screen.getByLabelText(/Band 1: minimum profit/) as HTMLInputElement;
     fireEvent.change(from, { target: { value: '0' } });
     fireEvent.change(profit, { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save profit bands' }));
@@ -54,9 +54,9 @@ describe('minimum profit bands (issue #1022)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a band' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add a band' }));
     fireEvent.change(screen.getByLabelText(/Band 1: cost from/), { target: { value: '0' } });
-    fireEvent.change(screen.getAllByLabelText(/Minimum profit/)[0]!, { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/Band 1: minimum profit/), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText(/Band 2: cost from/), { target: { value: '0' } });
-    fireEvent.change(screen.getAllByLabelText(/Minimum profit/)[1]!, { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/Band 2: minimum profit/), { target: { value: '2000' } });
     expect(screen.getByRole('alert').textContent).toBe('Two bands start at the same cost. Each band must start at its own cost.');
     expect((screen.getByRole('button', { name: 'Save profit bands' }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -66,7 +66,7 @@ describe('minimum profit bands (issue #1022)', () => {
     await screen.findByRole('form', { name: 'Minimum profit bands' });
     fireEvent.click(screen.getByRole('button', { name: 'Add a band' }));
     fireEvent.change(screen.getByLabelText(/Band 1: cost from/), { target: { value: '5000' } });
-    fireEvent.change(screen.getByLabelText(/Minimum profit/), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/Band 1: minimum profit/), { target: { value: '500' } });
     expect(screen.getByRole('alert').textContent).toBe('The bands must cover every cost from 0 upward. Add a band that starts at 0.');
   });
 });

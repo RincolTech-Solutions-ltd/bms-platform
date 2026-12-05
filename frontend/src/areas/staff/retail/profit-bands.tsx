@@ -91,7 +91,7 @@ export function ProfitBandsForm({ bands, busy, error, onSave }: {
             />
             <MoneyInput
               id={`band-profit-${r.key}`}
-              label="Minimum profit"
+              label={`Band ${i + 1}: minimum profit`}
               valueMinor={r.minProfitMinor}
               onChange={(v) => setRow(r.key, { minProfitMinor: v })}
               required
