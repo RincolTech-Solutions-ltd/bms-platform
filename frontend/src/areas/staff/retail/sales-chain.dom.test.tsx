@@ -224,6 +224,10 @@ describe('the default chain', () => {
     expect(cable1mRow.textContent).toContain('UGX 1,000');
     // The voided sale's line is excluded, from the lines and from the total it would otherwise have inflated.
     expect(screen.queryByText('Test Product Voided Item')).toBeNull();
+    // Newest sale first: sale 'one' (13:05) lists before sale 'two' (09:00), as the mock returns them.
+    const order = [...document.querySelectorAll('tbody tr')];
+    expect(order.indexOf(cableRow)).toBeLessThan(order.indexOf(chargerRow));
+    expect(order.indexOf(chargerRow)).toBeLessThan(order.indexOf(cable1mRow));
     // The three listed lines (two sales, the discounted one included) sum to exactly the Day total shown above.
     const lineTotal = (r: HTMLElement) => Number([...r.querySelectorAll('td.num')].at(-1)?.textContent?.replace(/[^\d]/g, ''));
     expect([cableRow, chargerRow, cable1mRow].reduce((sum, r) => sum + lineTotal(r), 0)).toBe(9000);
@@ -263,8 +267,9 @@ describe('the default chain', () => {
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
   });
 
-  // JUSTIFICATION-A3: the nice-to-have of a phone-width fixture the review asked for, done in jsdom (no Playwright
-  // fixture exists for this screen) by forcing useIsPhone's own media query, the same way other dom tests here do.
+  // JUSTIFICATION-A3: the column-folding half of the phone check, done here in jsdom by forcing useIsPhone's own
+  // media query, the same way other dom tests here do; the real browser measurements (48px, no overflow) are
+  // frontend/layout/sales-all-row.layout.test.ts at 360, 390 and 412px.
   it('stacks quantity, price, time and payment under the item name on a phone, with no Qty, Time or Paid by column', async () => {
     vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
     writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
@@ -312,28 +317,44 @@ describe('the default chain', () => {
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
   });
 
-  // JUSTIFICATION-A3: proves the sixth review's must-fix 8: Paid by above Day never triggers the summary's line
-  // based summing (unlike a category or an item above Day), so All is rightly still offered there and reconciles.
-  it('still offers All, and its lines still reconcile, above a day reached under Paid by', async () => {
+  // JUSTIFICATION-A3: proves the sixth review's must-fix 8, pinned down per the seventh review's must-fix 2: Paid by
+  // above Day never triggers the summary's line-based summing (unlike a category or an item above Day), so the day's
+  // own total under Cash narrows to that one sale's whole total, and the one line listed actually sums to it.
+  it('still offers All, and its lines actually reconcile, above a day reached under Paid by', async () => {
     writeChain(chainUser(me), 'all', ['method', 'day', 'category']);
+    summary.mockImplementation(async (q) => (
+      q.level === 'day' && q.paymentMethod === 'cash'
+        ? { ...(await answer(q)), items: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', sales_count: 1, total_minor: 6000, voided_count: 0 })] }
+        : answer(q)
+    ));
     listSales.mockImplementation(async () => ({
       items: [sale('one', 'Test Buyer One', { payment_method: 'cash', lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
     }));
     show(<AllSales />);
     fireEvent.click(await head(/^Cash /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
-    fireEvent.click(await head(/^All UGX/));
-    expect(await screen.findByText(/^Day total /)).toBeTruthy();
-    expect(screen.getByText('Test Product Cable 2m')).toBeTruthy();
+    const all = await head(/^All UGX/);
+    expect(all.textContent).toContain('UGX 6,000'); // the method-narrowed day total, not the generic 9,000.
+    fireEvent.click(all);
+    expect(await screen.findByText('Day total UGX 6,000')).toBeTruthy();
+    const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
+    const lineTotal = Number(row.querySelectorAll('td.num')[row.querySelectorAll('td.num').length - 1]?.textContent?.replace(/[^\d]/g, ''));
+    expect(lineTotal, 'the one line listed sums to exactly the narrowed Day total').toBe(6000);
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: 'cash', status: 'completed' }));
   });
 
-  // JUSTIFICATION-A3: proves the sixth review's must-fix 1: the screen's own item search (filter.productId) never
-  // triggers the summary's line-based summing either (unlike choosing an item in the chain itself), so All stays
-  // offered and reconciles; backed by SalesSummaryRepository.overLines(), which this filter never sets.
-  it('still offers All, and its lines still reconcile, when the screen\'s own item search narrows a plain day', async () => {
+  // JUSTIFICATION-A3: proves the sixth review's must-fix 1, pinned down per the seventh review's must-fix 2: the
+  // screen's own item search (filter.productId) never triggers the summary's line-based summing either (unlike
+  // choosing an item in the chain itself: SalesSummaryRepository.overLines() does not set it), so the day's own
+  // total under the search narrows to the matching sale's whole total, and its one line actually sums to it.
+  it('still offers All, and its lines actually reconcile, when the screen\'s own item search narrows a plain day', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
     listProducts.mockImplementation(async () => [{ id: 'p1', description: 'Test Product Cable 2m', code: 'C-1' }]);
+    summary.mockImplementation(async (q) => (
+      q.level === 'day' && q.productId === 'p1'
+        ? { ...(await answer(q)), items: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', sales_count: 1, total_minor: 6000, voided_count: 0 })] }
+        : answer(q)
+    ));
     listSales.mockImplementation(async () => ({
       items: [sale('one', 'Test Buyer One', { lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
     }));
@@ -346,9 +367,13 @@ describe('the default chain', () => {
     fireEvent.change(option.closest('select') as HTMLSelectElement, { target: { value: 'p1' } });
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
-    fireEvent.click(await head(/^All UGX/));
-    expect(await screen.findByText(/^Day total /)).toBeTruthy();
-    expect(screen.getByText('Test Product Cable 2m')).toBeTruthy();
+    const all = await head(/^All UGX/);
+    expect(all.textContent).toContain('UGX 6,000'); // the item-narrowed day total, not the generic 9,000.
+    fireEvent.click(all);
+    expect(await screen.findByText('Day total UGX 6,000')).toBeTruthy();
+    const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
+    const lineTotal = Number(row.querySelectorAll('td.num')[row.querySelectorAll('td.num').length - 1]?.textContent?.replace(/[^\d]/g, ''));
+    expect(lineTotal, 'the one line listed sums to exactly the narrowed Day total').toBe(6000);
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ productId: 'p1', status: 'completed' }));
   });
 

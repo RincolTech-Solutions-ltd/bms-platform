@@ -2232,7 +2232,10 @@ below it, with no way to see every item sold that day in one list, the way "View
   day reached under a category or an item (Category or Item placed above Day in the chosen chain, ADR-139 decision 5): there
   the day's own total is that category's or item's share of the day, summed over the matching lines, while the sales list
   still returns a matching sale's every line, so the two would disagree. The plain day-first chain the owner asked for never
-  reaches this guard.
+  reaches this guard. It **is** still offered, and still reconciles, under the screen's own item search or under Paid by:
+  neither narrows the day's total by line the way Category or Item does, so the row stays correct there (ADR-139 decision 5,
+  proved by its own test of each).
 - **Files.** `sales-chain.tsx` (`AllDayRow`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
-  (`saleTime`); tests `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`,
-  `docs/ui-rules.md` rule 28, `docs/sdd/03-functional-requirements.md` FR-RET-98.
+  (`saleTime`), `frontend/layout/sales-all-row.{tsx,html,layout.test.ts}` (the Playwright fixture); tests
+  `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`, `docs/ui-rules.md` rule 28,
+  `docs/sdd/03-functional-requirements.md` FR-RET-98.
