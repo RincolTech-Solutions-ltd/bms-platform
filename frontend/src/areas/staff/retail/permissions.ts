@@ -444,12 +444,12 @@ export const HOME_GROUPS: { id: RetailHomeGroupId; label: string }[] = [
 // be full, not partial, over every RetailScreen: TypeScript refuses to compile once a new RetailScreen is added above
 // without a tag picked for it here, so homeGroupOf never falls back silently.
 const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
-  sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell', creditSales: 'sell', creditControl: 'sell',
+  sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell',
   stock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
-  savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money',
+  savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',

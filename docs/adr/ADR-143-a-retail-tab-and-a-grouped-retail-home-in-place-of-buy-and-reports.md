@@ -22,11 +22,12 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    a holder of the restock permission as Buy was. It opens `/staff/retail`; Buy stock is still one tap away, as the first
    row of the Retail page's Buying group. Its `to`, `/staff/retail`, is a parent of every retail page, so it is also the
    tab `aria-current` marks on a retail page none of the other tabs name (Controls, Business set-up's retail screens and
-   the rest), where before issue #1026 no tab was current at all; `aria-current` comes only from the app's own
-   `currentTab()`, which every tab's highlight CSS keys on (`.tab[aria-current='page']`, `design-guard.test.ts`), not from
-   the router's own active state. That router state is a second, unrelated signal this app has never styled from; it is
-   kept exact for Retail alone (`Tab.exact`, as `MenuItemLink` already guards Home) only so a future change that did read
-   it would not inherit a parent-route match by surprise.
+   the rest), where before issue #1026 no tab was current at all. The app's own highlight CSS keys only on the
+   `aria-current` `currentTab()` sets (`.tab[aria-current='page']`, `design-guard.test.ts`), never on the router's own
+   active state; but `Tab.exact` (as `MenuItemLink` already guards Home with it) is not just a guard against some future
+   reading of that state, it is needed today: TanStack's `Link` sets `aria-current="page"` itself on its own, non-exact
+   active match, the same attribute `currentTab()` sets, and without `exact: true` the two disagreed and both tabs
+   carried it at once (caught in review, fixed before this ADR's first merge attempt).
 2. **The Retail page lists every shop screen as a plain, grouped list**, not a tile grid: `Card` and `RowList` of
    `ListRow` (title and one-line hint, no icon), under headings that match how the staff menu already groups a shop
    (`staffMenu`, `frontend/src/areas/staff/menu.tsx`): Sell and sales, Stock, Buying, Money, Reports, Controls
