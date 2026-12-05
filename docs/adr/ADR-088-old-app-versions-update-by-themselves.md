@@ -61,13 +61,17 @@ commit time as well.
    full) shows the toast once and is then treated as one that cannot count. A write that never ends (a hung request on a weak
    network) stops holding every future safe moment back after two minutes, but never becomes a safe moment of its own: it
    would be a fourth, unlisted one, reloading mid-tap exactly as #1031 complained of, so it only clears the way for whichever
-   of the three comes next (the idle clock keeps running on its own throughout). Nobody typing is the issue's own extra
-   condition on the idle moment ("nothing is being typed") only: the tab hiding or showing again, and Update now (a tap
-   itself shows intent), ignore it, since a field that only kept the focus (a barcode scanner's search box, say) must not
-   block either for ever just because a hidden tab does not blur it. An idle moment, a hidden or shown tab, or an Update
-   now tap, found unsafe or otherwise unable to go ahead (offline, a reload already claimed), re-arms the same clock rather
-   than going quiet until the next touch, including when a save or typing starts during the toast's own second and calls
-   the reload off; it gives a short word rather than nothing: "Finish what you are doing first." only while something is
+   of the three comes next (the idle clock keeps running on its own throughout). "Nobody is typing" itself checks whether the
+   focused field actually carries text, not merely whether something has the focus: a barcode scanner's search box kept the
+   focus after a scan with nothing typed into it, so it never blocks the hidden/shown moment or Update now (review of #1031,
+   first found as a must-fix: the field-keeps-focus case, then found again as a must-fix the other way: ignoring the field's
+   focus outright, rather than reading what is in it, would have lost text typed into a form that never registered with
+   useUnsavedWork, its only other guard). A field with real typed text in it blocks every moment exactly the same as unsaved
+   work does, idle, hidden, shown again or Update now alike. An idle moment, a hidden or shown tab, or an Update now tap,
+   found unsafe or otherwise unable to go ahead (offline, a reload already claimed), re-arms the same clock rather than going
+   quiet until the next touch, including when a save or typing starts during the toast's own second and calls the reload
+   off (the same `safe` check runs again then, so typed text started during that second holds it back exactly as unsaved
+   work does); it gives a short word rather than nothing: "Finish what you are doing first." only while something is
    genuinely unsafe (unsaved, typed while idle, or on its way), "It will start in a moment." for every other reason, so the
    wording is never wrong about why. The notice falls back over an already-showing preload-error notice (next bullet) so
    a worker taking over while a screen could not open is never left unannounced.
@@ -123,9 +127,10 @@ commit time as well.
 
 - `BMS_MIN_CLIENT_BUILD` set before the new web build is live: every app would be told to update into the same old build. The
   one-reload-a-minute rule stops a loop, but set it only once the release's web container serves (`docs/runbooks/deploy.md`).
-- A screen that keeps the focus in a text field for the whole 3 minutes, with the tab never hidden and nobody tapping Update
-  now, waits for whichever of the three safe moments comes first; there is no longer a move-between-screens fallback to catch
-  it sooner.
+- A field with real typed text in it for the whole 3 minutes, with the tab never hidden and nobody tapping Update now, waits
+  for whichever of the three safe moments comes first; there is no longer a move-between-screens fallback to catch it sooner.
+  This is by design (the text must not be lost), not a gap: a field kept focused with nothing typed into it never waits at
+  all, since `typing()` reads the field's own content, not merely whether it holds the focus.
 - The idle clock is armed only once a new worker is ready, and only reset by `touchstart`, `keydown`, `scroll`, `pointerdown`
   and `mousedown` on `document`; an input the app gains later that counts as activity through none of these would need adding
   to that list.
@@ -135,9 +140,13 @@ commit time as well.
   notice (rule 32 allows at most one button) or a queue, since it is rarer than the notice being silently lost for good,
   which is what the fallback fixes.
 - A `vite:preloadError` from a background prefetch (a hover's `preloadRoute`, not the active navigation) shows the same
-  "This screen could not open." as a real stale screen, even though nothing the person is looking at actually failed.
-  Rare given the 14-day asset retention (#525); telling the two apart would need the caller to say which this import was
-  for, which nothing here currently does.
+  "This screen could not open." as a real stale screen, even though nothing the person is looking at actually failed, and
+  if the notice was already showing it replaces that too, not coming back on its own since `workerChanged` only calls
+  `notify` once (review of #1031, reconsidered and still left this way): making `reportPreloadError` skip an already-shown
+  notice would fix that rare case at the cost of the common one, a genuine preload failure landing while the notice is up,
+  which would then say nothing about the broken screen at all. Rare given the 14-day asset retention (#525); telling a
+  stray prefetch apart from the active navigation would need the caller to say which this import was for, which nothing
+  here currently does.
 - `startAutoUpdate`'s document listeners and `setInterval` are not torn down; a test importing the module again under
   `vi.resetModules()` leaves the old instance's listeners in place, inert in practice (the old `updater` stays at
   `applying = true` once a test moves on), but relying on that rather than a teardown is fragile under a future refactor.

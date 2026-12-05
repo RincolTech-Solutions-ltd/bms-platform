@@ -91,11 +91,11 @@ export function createUpdater(deps: UpdaterDeps) {
     lastCheck = now;
     void deps.update().catch(() => undefined);
   };
-  // Every safe moment, with no exception (#1031): no form holds unsaved work, no save is on its way. Nobody typing is the
-  // issue's own extra condition on the idle moment only ("nothing is being typed"), not on hiding the tab or the person's
-  // own tap: a field that only kept the focus (a barcode scanner's search box) must not block either of those forever,
-  // since a hidden tab's own focus proves nothing about whether anyone is still there (review of #1031).
-  const safe = (ignoreTyping = false) => writes === 0 && !hasUnsavedWork() && (ignoreTyping || !deps.typing());
+  // Every safe moment, with no exception (#1031): no form holds unsaved work, no save is on its way, nobody is typing.
+  // `typing()` itself only counts a focused field that actually carries text (review of #1031), so a field that merely
+  // kept the focus with nothing typed into it (a barcode scanner's search box after a scan) never blocks anything, while
+  // one with real typed text in it, registered with useUnsavedWork or not, blocks every moment the same way.
+  const safe = () => writes === 0 && !hasUnsavedWork() && !deps.typing();
   /**
    * A reload held back by the one-reload-a-minute rule tries again after the minute, since nothing else would wake it; a few times
    * at most, because a phone clock set back keeps that minute from ending for hours. After that the next safe moment tries again.
@@ -111,7 +111,7 @@ export function createUpdater(deps: UpdaterDeps) {
    * toast shows; the reload is claimed only then. If anything says no, the toast goes, the notice stays, and the update waits for
    * the next safe moment.
    */
-  const apply = (ignoreTyping = false): boolean => {
+  const apply = (): boolean => {
     if (applying) return true;
     if (!deps.online() || claimBroken) return false;
     const state = deps.claimState();
@@ -122,13 +122,13 @@ export function createUpdater(deps: UpdaterDeps) {
     applying = true;
     retries = 0;
     deps.announce(() => {
-      if (safe(ignoreTyping) && deps.online() && deps.claim()) return deps.reload();
+      if (safe() && deps.online() && deps.claim()) return deps.reload();
       applying = false;
       deps.hide();
       // Called off (a save or typing started during the toast's second): re-armed the same as any other unsafe moment,
       // since nothing else would wake a held update that was this close (review of #1031).
       deps.armIdleTimer(trySoon, IDLE_MS);
-      if (!safe(ignoreTyping) || !deps.online()) return;
+      if (!safe() || !deps.online()) return;
       // Another reload took the minute meanwhile: try after it. A claim refused with the minute free cannot ever succeed here.
       if (deps.claimState() === 'wait') retryLater();
       else claimBroken = true;
@@ -136,23 +136,21 @@ export function createUpdater(deps: UpdaterDeps) {
     return true;
   };
   /**
-   * Tried at every safe moment: the tab hidden or shown again, the idle clock, and the notice's Update now button.
-   * `ignoreTyping` is true for the tab hiding or showing again and for Update now (the issue ties "nothing is being
-   * typed" to the idle moment only, and a tap itself shows intent, review of #1031): a field that only kept the focus
-   * (a barcode scanner's search box) must not block either of those for ever, only the idle moment, which still waits
-   * for it.
-   * 'busy' is "not safe yet" (something unsaved, typed while idle, or on its way), for a caller that wants to say so;
-   * 'later' is every other reason it did not go ahead (offline, a refused claim that retries itself within the
-   * minute), where telling the person to finish a sale they do not have would be wrong. Either way the idle clock is
-   * re-armed, since nothing else would look again until the next touch, key or scroll.
+   * Tried at every safe moment: the tab hidden or shown again, the idle clock, and the notice's Update now button, all
+   * through the one `safe()` (review of #1031: no moment ignores typing any more, since that would lose text in a form
+   * that never registered with useUnsavedWork, its only guard; `typing()` itself tells a bare focus from real text).
+   * 'busy' is "not safe yet" (something unsaved, typed, or on its way), for a caller that wants to say so; 'later' is
+   * every other reason it did not go ahead (offline, a refused claim that retries itself within the minute), where
+   * telling the person to finish a sale they do not have would be wrong. Either way the idle clock is re-armed, since
+   * nothing else would look again until the next touch, key or scroll.
    */
-  const trySoon = (ignoreTyping = false): 'applied' | 'busy' | 'later' => {
+  const trySoon = (): 'applied' | 'busy' | 'later' => {
     if (!ready) return 'later';
-    if (!safe(ignoreTyping)) {
+    if (!safe()) {
       deps.armIdleTimer(trySoon, IDLE_MS);
       return 'busy';
     }
-    if (apply(ignoreTyping)) return 'applied';
+    if (apply()) return 'applied';
     deps.armIdleTimer(trySoon, IDLE_MS);
     return 'later';
   };
@@ -223,11 +221,19 @@ function flashHint(kind: 'notice' | 'preload-error', text: string): void {
   hintHandle = setTimeout(() => shown.kind === kind && show({ kind }), HINT_MS);
 }
 
+/**
+ * Whether the focused field actually carries typed text, not merely whether something has the focus (review of #1031):
+ * a barcode scanner's search box kept the focus after a scan with nothing typed into it, and must not count the same as
+ * a supplier's name half typed into a form that never registered with useUnsavedWork, the only guard it has. A focus
+ * with nothing in it blocks nothing; a focus with something in it blocks every safe moment, exactly as unsaved work does.
+ */
 const isTyping = () => {
   const el = typeof document === 'undefined' ? null : document.activeElement;
   if (!el) return false;
-  return el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable ||
-    (el instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type));
+  if ((el as HTMLElement).isContentEditable) return (el.textContent ?? '').trim().length > 0;
+  if (el instanceof HTMLTextAreaElement) return el.value.length > 0;
+  return el instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type) &&
+    el.value.length > 0;
 };
 const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
@@ -297,12 +303,10 @@ export function setWorkerRegistration(reg: ServiceWorkerRegistration | undefined
 /** Wires the updater to the browser: the checks, the idle clock and the tab's visibility. No router wiring any more (#1031): a
  * move between screens never becomes a reload. */
 export function startAutoUpdate(): void {
-  // Either way counts as a safe moment (#1031): the person left, or came back. Typing is ignored here (only the idle
-  // moment waits for it): a field that only kept the focus, a barcode scanner's search box say, must not block this
-  // for ever just because the tab being hidden does not blur it.
+  // Either way counts as a safe moment (#1031): the person left, or came back.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') updater.check();
-    updater.trySoon(true);
+    updater.trySoon();
   });
   window.addEventListener('online', () => {
     updater.check();
@@ -333,10 +337,8 @@ export function AutoUpdateLayer() {
         tone="info"
         action={{
           label: 'Update now',
-          // The tap itself shows intent, so typing is ignored here too, same as hiding the tab: a field that only kept
-          // the focus must not make the button do nothing with no reason given (review of #1031).
           run: () => {
-            const result = updater.trySoon(true);
+            const result = updater.trySoon();
             if (result === 'busy') flashHint('notice', NOTICE_BUSY_HINT);
             else if (result === 'later') flashHint('notice', NOTICE_LATER_HINT);
           },

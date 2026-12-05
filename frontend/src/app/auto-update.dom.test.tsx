@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // #576, ADR-088 (amended by #1031): the quiet notice once an update is ready, the toast right before it reloads by itself, the
@@ -259,9 +259,10 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  // JUSTIFICATION-A3: review of #1031's must-fix 1 (typing wrongly blocked the hidden/shown moment forever); this is
-  // the smallest DOM-level proof, built on the same hidden/shown fixture as the test just above.
-  it('a field that only kept the focus (a barcode scanner left in a search box) does not block hiding the tab', async () => {
+  // JUSTIFICATION-A3: review of #1031's must-fix 1 (typing wrongly blocked the hidden/shown moment forever) and the
+  // later review's must-fix A (fixing that must not lose typed text in an unregistered form); these two DOM tests are
+  // the smallest proof of both sides of the same isTyping() change, built on the hidden/shown fixture above.
+  it('an empty field that only kept the focus (a barcode scanner left in a search box) does not block hiding the tab', async () => {
     vi.useFakeTimers();
     const mod = await import('./auto-update');
     const reload = vi.fn();
@@ -280,9 +281,36 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_200);
     });
-    // The field never lost focus (a hidden tab does not blur it), yet the update still applied.
+    // The field never lost focus (a hidden tab does not blur it), yet the update still applied: there was nothing in it.
     expect(document.activeElement).toBe(screen.getByLabelText('Item search'));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a field with real typed text still blocks hiding the tab, so an unregistered form never loses it', async () => {
+    vi.useFakeTimers();
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(
+      <>
+        <mod.AutoUpdateLayer />
+        <input type="text" aria-label="Supplier name" />
+      </>,
+    );
+    const field = screen.getByLabelText('Supplier name') as HTMLInputElement;
+    act(() => {
+      field.focus();
+      fireEvent.change(field, { target: { value: 'Test Supplier 01' } });
+    });
+    mod.startAutoUpdate();
+    act(() => mod.updater.workerChanged());
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(field.value).toBe('Test Supplier 01');
   });
 
   it('startAutoUpdate takes no router any more: a move between screens has no hook left to reload through', async () => {
