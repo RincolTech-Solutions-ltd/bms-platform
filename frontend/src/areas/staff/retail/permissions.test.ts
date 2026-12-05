@@ -212,9 +212,14 @@ describe('the Retail home groups', () => {
     }
   });
 
-  it('puts the same screens under Money here as the phone\'s Money tab lists', () => {
+  it('puts the same screens under Money here as the phone\'s Money tab lists, and no others', () => {
     for (const screen of MONEY_SCREENS) {
       if (!WHOLESALE_SCREENS.includes(screen)) expect(homeGroupOf(screen), screen).toBe('money');
+    }
+    // The other direction: nothing lands under Money that MONEY_SCREENS does not also list (a review of issue #1026
+    // caught a HOME_GROUP entry that claimed Money for a screen MONEY_SCREENS never names).
+    for (const s of SCREENS) {
+      if (homeGroupOf(s.screen) === 'money') expect(MONEY_SCREENS, s.screen).toContain(s.screen);
     }
   });
 });

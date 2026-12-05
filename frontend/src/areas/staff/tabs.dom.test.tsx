@@ -114,6 +114,17 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     expect(current()).toEqual([]);
   });
 
+  // Issue #1026: a page under /staff/retail no other tab names is still Retail's, aria-current and all, even though its
+  // own router match stays exact (Tab.exact) so TanStack's own active state never fires there. aria-current is the only
+  // thing the CSS keys on (design-guard.test.ts), so this is what a screen reader and the highlight both follow.
+  it.each(['/staff/retail/sales', '/staff/retail/controls'])('marks Retail current on %s, a page none of the other tabs name', (at) => {
+    show(admin, { at });
+    const retail = within(bar()).getByRole('link', { name: /^Retail/ });
+    expect(retail.getAttribute('aria-current')).toBe('page');
+    const others = within(bar()).getAllByRole('link').filter((a) => a !== retail);
+    for (const a of others) expect(a.getAttribute('aria-current'), a.querySelector('.tab-label')?.textContent ?? '').toBeNull();
+  });
+
   it('reaches every tab with Tab, in order, each a plain link a keyboard opens with Enter', () => {
     show(admin);
     const links = within(bar()).getAllByRole('link');

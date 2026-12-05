@@ -8,7 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { RetailHome } from './home';
-import { HOME_GROUPS, SCREENS, WHOLESALE_SCREENS } from './permissions';
+import { HOME_GROUPS, WHOLESALE_SCREENS, screensFor } from './permissions';
 
 // The Retail page's groups (issue #1026, ADR-143): a plain list under headings that match the staff menu, Buy stock
 // still the first row a buyer finds, and a session with no purchasing or controls permission sees neither group at
@@ -62,15 +62,14 @@ describe('the Retail page groups (issue #1026)', () => {
     expect(screen.getByRole('list', { name: 'Stock' })).toBeTruthy();
   });
 
-  it('groups every non-wholesale screen SCREENS lists under exactly one heading', () => {
+  it('renders every non-wholesale screen the administrator may use exactly once, under one of the named headings', () => {
     show(admin);
     const rows = HOME_GROUPS.flatMap((group) => {
       const list = screen.queryByRole('list', { name: group.label });
       return list ? within(list).getAllByRole('link').map((a) => a.getAttribute('href')) : [];
     });
-    for (const s of SCREENS) {
-      if (WHOLESALE_SCREENS.includes(s.screen)) continue;
-      if (rows.includes(s.path)) expect(rows.filter((p) => p === s.path), s.screen).toHaveLength(1);
-    }
+    const expected = screensFor(admin, { sells: true }).filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
+    expect(expected.length).toBeGreaterThan(0);
+    for (const s of expected) expect(rows.filter((p) => p === s.path), s.screen).toHaveLength(1);
   });
 });

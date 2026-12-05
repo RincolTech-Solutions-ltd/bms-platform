@@ -21,24 +21,27 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    most. Retail shows for anyone who may use any retail screen at all (`showRetail` and a non-empty `screensFor`), not only
    a holder of the restock permission as Buy was. It opens `/staff/retail`; Buy stock is still one tap away, as the first
    row of the Retail page's Buying group. Its `to`, `/staff/retail`, is a parent of every retail page, so it is also the
-   tab marked current on a retail page none of the other tabs name (Controls, Business set-up's retail screens and the
-   rest), where before issue #1026 no tab was current at all; its own router match stays exact (`Tab.exact`), as
-   `MenuItemLink` already guards Home, so it alone is never marked current past its own page.
+   tab `aria-current` marks on a retail page none of the other tabs name (Controls, Business set-up's retail screens and
+   the rest), where before issue #1026 no tab was current at all; `aria-current` comes only from the app's own
+   `currentTab()`, which every tab's highlight CSS keys on (`.tab[aria-current='page']`, `design-guard.test.ts`), not from
+   the router's own active state. That router state is a second, unrelated signal this app has never styled from; it is
+   kept exact for Retail alone (`Tab.exact`, as `MenuItemLink` already guards Home) only so a future change that did read
+   it would not inherit a parent-route match by surprise.
 2. **The Retail page lists every shop screen as a plain, grouped list**, not a tile grid: `Card` and `RowList` of
    `ListRow` (title and one-line hint, no icon), under headings that match how the staff menu already groups a shop
    (`staffMenu`, `frontend/src/areas/staff/menu.tsx`): Sell and sales, Stock, Buying, Money, Reports, Controls
-   (`HOME_GROUPS`, `homeGroupOf` in `frontend/src/areas/staff/retail/permissions.ts`). The Money group is exactly the
-   screens of `MONEY_SCREENS`, the same list the phone's Money tab already reads, so the two can never drift apart; a
-   screen of `WHOLESALE_SCREENS` keeps its own Wholesale heading after the groups, unchanged (issue #424). This is the
-   same screen list `SCREENS` and the same `canUse` gate as before (ADR-086 decision 2): a new screen needs no second
-   list to keep in step.
+   (`HOME_GROUPS`, `homeGroupOf` in `frontend/src/areas/staff/retail/permissions.ts`). `WHOLESALE_SCREENS` is read first
+   and decides first: a screen of it keeps its own Wholesale heading after the groups, unchanged (issue #424), whatever
+   `HOME_GROUP` says for it. Of what is left, the Money group is exactly the screens of `MONEY_SCREENS`, the same list
+   the phone's Money tab already reads, so the two can never drift apart. This is the same screen list `SCREENS` and the
+   same `canUse` gate as before (ADR-086 decision 2): a new screen needs no second list to keep in step.
 3. **The side menu's Business row is renamed Retail** (it was Reports, `frontend/src/areas/staff/menu.tsx`): the icon
    becomes the existing, until now unused, shopping bag icon (`icons.retail`), matched on the new Retail tab. A business
    with lending only, and no shop, keeps a Reports row pointed at `/staff/reports`, unchanged.
 4. **The tour text that named the tabs follows**: `tabNamesFor` (`frontend/src/tour/tours.ts`) says Retail instead of Buy,
    and the four tours that word the bottom tabs step or the Money page's "tap X to get back" step are bumped
-   (`admin-welcome`, `staff-welcome`, `retail-sales`, `page-money`). No route is added or renamed, so no other tour
-   changes.
+   (`admin-welcome`, `staff-welcome`, `retail-sales`, `page-money`); a fifth, `page-retail-home`, words its first step for
+   the grouped list instead of a grid of buttons. No route is added or renamed, so no other tour changes.
 
 ## Consequences
 

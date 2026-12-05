@@ -437,30 +437,34 @@ export const HOME_GROUPS: { id: RetailHomeGroupId; label: string }[] = [
   { id: 'controls', label: 'Controls' },
 ];
 
-// A full Record, not a Partial one: TypeScript refuses to compile once a new RetailScreen is added above without a
-// group picked for it here, so homeGroupOf never falls back silently (a review of issue #1026 caught the partial map's
-// silent 'controls' default). A screen also in MONEY_SCREENS or WHOLESALE_SCREENS still gets its natural-looking entry
-// here, for completeness only: homeGroupOf never reads it, since those two arrays are read first and decide first.
-const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId> = {
-  sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell', creditSales: 'sell', creditControl: 'sell', quotations: 'sell', documents: 'sell',
+// A screen of WHOLESALE_SCREENS never reaches a HOME_GROUP entry at all (homeGroupOf returns before the lookup), so it
+// is tagged 'wholesale' here rather than borrowing one of the six page groups: a review of issue #1026 found that
+// borrowing read as a false claim that, say, Price lists sits under Money (it never renders there; WHOLESALE_SCREENS
+// decides first and gives it the page's own Wholesale heading instead). 'wholesale' exists only so the Record below can
+// be full, not partial, over every RetailScreen: TypeScript refuses to compile once a new RetailScreen is added above
+// without a tag picked for it here, so homeGroupOf never falls back silently.
+const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
+  sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell', creditSales: 'sell', creditControl: 'sell',
   stock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
-  restock: 'buying', supplierPayments: 'buying', suppliers: 'buying', purchaseOrders: 'buying', goodsReceived: 'buying', supplierBills: 'buying', landedCosts: 'buying', supplierCredits: 'buying',
+  restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money',
-  priceLists: 'money', customerGroups: 'money', customerAccounts: 'money', customerAgeing: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
+  priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
+  purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',
 };
 
 /**
  * The group of the Retail page (and the phone's Retail tab) `screen` sits under, grouped like the shop's own menu (issue
  * #1026). A screen of WHOLESALE_SCREENS has none here (it keeps its own Wholesale heading instead); the Money group is
- * the same screens as MONEY_SCREENS, so the two never drift apart; everything else is HOME_GROUP, a full Record so a
- * screen can never go uncategorised without failing to compile.
+ * exactly the screens of MONEY_SCREENS, so the two can never drift apart; everything else is HOME_GROUP, a full Record
+ * so a screen can never go uncategorised without failing to compile.
  */
 export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined {
   if (WHOLESALE_SCREENS.includes(screen)) return undefined;
   if (MONEY_SCREENS.includes(screen)) return 'money';
-  return HOME_GROUP[screen];
+  const group = HOME_GROUP[screen];
+  return group === 'wholesale' ? undefined : group;
 }

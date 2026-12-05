@@ -71,7 +71,9 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       paths: [pathOf('stock'), pathOf('stocktake'), '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories'],
     },
     // Retail takes the place of Buy (issue #1026): it opens the Retail page, every shop screen the session may use in one
-    // grouped list, Buy among them as the first row of Buying. Shown for anyone who may use a retail screen at all.
+    // grouped list, Buy among them as the first row of Buying. Shown for anyone who may use a retail screen at all, a
+    // seller with only Sell included: its one row then duplicates the Sell tab, which the issue accepts (every shop
+    // screen in one place, even a shop of one screen).
     showRetail(me) && screensFor(me, { sells }).length > 0 && {
       id: 'retail',
       to: '/staff/retail',
