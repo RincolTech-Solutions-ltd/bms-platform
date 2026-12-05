@@ -9,7 +9,7 @@ import {
 } from './edit-sale-state';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
-import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, useFloorChecks } from './price-floor-state';
+import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
 import { Problem, money } from './ui';
 
@@ -109,7 +109,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
       <Problem error={error} />
       {confirmBelowFloor ? (
         <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">
-          <p>{PRICE_FLOOR_MESSAGE}</p>
+          <p>{floorBadCount > 0 ? PRICE_FLOOR_MESSAGE : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
           <div className="cluster">
             <BusyButton type="submit" className="btn-danger" busy={busy === true}>{PRICE_FLOOR_CONFIRM}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>

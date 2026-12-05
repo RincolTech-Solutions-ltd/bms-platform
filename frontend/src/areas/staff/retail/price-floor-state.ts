@@ -9,6 +9,8 @@ import { useSettledValue } from '../../../app/ui/useLiveSearch';
 
 export const PRICE_FLOOR_DELAY_MS = 300;
 export const PRICE_FLOOR_MESSAGE = 'The selling price is too low. It must be above the buying price.';
+/** Issue #1022 review: a below_cost holder's confirm when the check never actually answered (rate limited or unreachable), so the price is not known to be too low, only unchecked. */
+export const PRICE_FLOOR_UNKNOWN_MESSAGE = 'The selling price could not be checked.';
 export const PRICE_FLOOR_CONFIRM = 'Sell below the buying price anyway';
 
 export type FloorCheckLine = Omit<PriceFloorCheckRequest, 'branch_id'>;
@@ -62,12 +64,14 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
         },
         enabled: gate && line !== null,
         retry: false,
-        // The query key already encodes the line's own content, so there is nothing to invalidate by time or by
-        // the tab regaining focus: without this, switching tabs on a multi-line sale re-asks every line, spending
-        // the shared rate limit on lines nobody touched, and the brief refetch (isFetching) flips ok to null for a
-        // moment, which could nudge a below_cost holder's confirm panel for no reason.
-        staleTime: Infinity,
-        refetchOnWindowFocus: false,
+        // Long enough that switching tabs and straight back does not re-ask every line on a multi-line sale (the
+        // earlier complaint); short enough that a cached answer is never trusted for long: a rate-limited or
+        // unreachable null (spec step 3's catch below) gets a fresh try the next time the line is looked at, rather
+        // than staying null until the line is edited, and a cached true a below_cost holder relied on cannot outlive
+        // a changed band or cost for more than this. No automatic retry here: retrying immediately on a 429 would
+        // add load during the exact burst the rate limit exists to shed; refetchOnWindowFocus (the default) is the
+        // natural, paced trigger that revisits a line once this has passed, not a retry loop.
+        staleTime: 15_000,
       };
     }),
   });
