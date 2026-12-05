@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAccessToken, refreshSession, setAccessToken, signedInUser } from './session';
+import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
+import { getAccessToken, refreshFailedOffline, refreshSession, setAccessToken, signedInUser } from './session';
 
 // #112 item 7: a reload starts with no access token in memory; the staff layout calls refreshSession,
 // which must sign the user back in from the HttpOnly refresh cookie while that is valid (used at least
@@ -42,6 +43,40 @@ describe('session restore on reload', () => {
   it('treats a network failure as not signed in, without throwing', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('offline'))));
     expect(await refreshSession()).toBe(false);
+  });
+
+  // JUSTIFICATION-A3: issue #1032's one new behaviour here, a hang that must give up by REQUEST_DEADLINE_MS, needs
+  // fake timers to assert the exact boundary; there is no smaller way to prove a deadline than timing it.
+  // AbortSignal.timeout schedules natively, outside the fake clock, so it is stood in for with the plain setTimeout
+  // the fake clock does control (deadline()'s own fallback for an engine without AbortSignal.timeout).
+  // A start-up on a connection that never answers must not wait forever on the refresh cookie.
+  it('gives up after REQUEST_DEADLINE_MS and reads as offline, never signing the person out', async () => {
+    vi.useFakeTimers();
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms);
+      return controller.signal;
+    });
+    try {
+      setAccessToken('stale');
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+      let settled = false;
+      const call = refreshSession().then((ok) => {
+        settled = true;
+        return ok;
+      });
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(true);
+      expect(await call).toBe(false);
+      expect(refreshFailedOffline()).toBe(true);
+      // Unlike an actual refusal (401), a hang keeps the token in memory so the saved profile can still be shown.
+      expect(getAccessToken()).toBe('stale');
+    } finally {
+      timeoutSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 

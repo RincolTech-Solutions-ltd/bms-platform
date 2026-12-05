@@ -66,6 +66,39 @@ export function answerWithin<T>(asked: Promise<T>, ms: number): Promise<T> {
   return Promise.race([asked, late]).finally(() => clearTimeout(timer));
 }
 
+// JUSTIFICATION-A3: issue #1032 needs the deadline constants and the miss/hit bridge the API client and the session
+// refresh call into, beside the ping's own two-miss rule they now share; there is no smaller existing hook for it.
+// A deadline on every request the app makes: the API client and the session refresh give every request this long
+// before treating it as the same as a dropped connection offline. A read and the start-up session refresh keep
+// REQUEST_DEADLINE_MS; an upload and a sale being sent, and every other write, keep the longer WRITE_DEADLINE_MS,
+// since the real fetch is only abandoned at its deadline, never aborted (its late answer may still be the one that
+// was recorded, as a sale's own race already assumes, decision 14).
+export const REQUEST_DEADLINE_MS = 6_000;
+export const WRITE_DEADLINE_MS = 30_000;
+
+/** What a live Connectivity exposes to real traffic outside its own ping, registered only while `start()` has run. */
+interface LiveConnectivity {
+  miss(): void;
+  hit(): void;
+}
+let live: LiveConnectivity | null = null;
+
+/** Only the Connectivity a started instance registers may be told about real traffic; there is one live at a time. */
+function registerLiveConnectivity(handlers: LiveConnectivity | null): void {
+  live = handlers;
+}
+
+/** A request through the API client, or the session refresh, passed its deadline with no answer: counted beside the
+ * health ping's own misses, so two in a row say offline whichever channel they came from. */
+export function noteRequestTimedOut(): void {
+  live?.miss();
+}
+
+/** A request answered, early or late: the state comes back by itself, with no need to wait for the next ping. */
+export function noteRequestAnswered(): void {
+  live?.hit();
+}
+
 export interface ConnectivityDeps {
   /** True when the server answered. */
   ping(): Promise<boolean>;
@@ -76,12 +109,22 @@ export interface ConnectivityDeps {
 
 export function createConnectivity(deps: ConnectivityDeps): Connectivity {
   let state = deps.navigatorOnline();
+  // Real traffic's own two misses in a row (issue #1032), kept apart from the ping's: the ping already retries once by
+  // itself below, so one check() call is its own "two in a row"; a request has no such retry, so two separate ones
+  // (through noteRequestTimedOut) are asked for instead. An answer from either channel clears both at once.
+  let reqMisses = 0;
   const listeners = new Set<() => void>();
   const stops: (() => void)[] = [];
   const set = (next: boolean) => {
+    if (next) reqMisses = 0;
     if (next === state) return;
     state = next;
     listeners.forEach((l) => l());
+  };
+  const miss = () => {
+    if (!deps.navigatorOnline()) return set(false);
+    reqMisses += 1;
+    if (reqMisses >= 2) set(false);
   };
   const check = async () => {
     if (!deps.navigatorOnline()) {
@@ -112,6 +155,8 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.addListener('offline', () => set(false)));
       stops.push(deps.addListener('online', () => void check()));
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
+      registerLiveConnectivity({ miss, hit: () => set(true) });
+      stops.push(() => registerLiveConnectivity(null));
       void check();
     },
     stop: () => stops.splice(0).forEach((s) => s()),

@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createConnectivity, type Connectivity } from '../offline/connectivity';
+import { api, droppedConnection } from './client';
+
+// A deadline on every request (issue #1032, ADR-146): a read (and the session refresh, session.ts) keeps
+// REQUEST_DEADLINE_MS (6 s); a write keeps the longer WRITE_DEADLINE_MS (30 s). Past it the request reads exactly as
+// a dropped connection (deploy-gap.test.ts already covers what that then means for the screens); it also counts
+// beside the health ping's own misses (connectivity.test.ts covers the two-miss rule itself). These tests are only
+// the deadline's own timing and its bridge into a live connectivity.
+
+const REQUEST_DEADLINE_MS = 6_000;
+const WRITE_DEADLINE_MS = 30_000;
+
+/** A fetch that never answers: the black hole of issue #1032 (`navigator.onLine` true, nothing ever comes back). */
+const hangs: typeof fetch = () => new Promise(() => {});
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+
+let connectivity: Connectivity;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // A live connectivity, started as the app's own would be, so noteRequestTimedOut/noteRequestAnswered (connectivity.ts)
+  // have somewhere to land. The ping always answers at once, so only the requests below move it, never the ping's own
+  // two-try convergence (which would otherwise land on the same tick as a 6 second read deadline and confound the count).
+  connectivity = createConnectivity({ ping: async () => true, navigatorOnline: () => true, addListener: () => () => {}, every: () => () => {} });
+  connectivity.start();
+});
+
+afterEach(() => {
+  connectivity.stop();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('a read past its 6 second deadline (issue #1032)', () => {
+  it('is not dropped a moment before the deadline, and is dropped exactly at it', async () => {
+    vi.stubGlobal('fetch', vi.fn(hangs));
+    let settled = false;
+    const call = api.GET('/api/v1/me').catch((e: unknown) => e).then((e) => {
+      settled = true;
+      return e;
+    });
+    await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    const failure = await call;
+    expect(failure).toBeInstanceOf(TypeError);
+    expect(droppedConnection(failure)).toBe(true);
+  });
+
+  it('counts beside the health ping: two reads that both hang in a row say offline, one answer says online again', async () => {
+    vi.stubGlobal('fetch', vi.fn(hangs));
+    const first = api.GET('/api/v1/me').catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+    await first;
+    expect(connectivity.online()).toBe(true);
+    const second = api.GET('/api/v1/settings').catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+    await second;
+    expect(connectivity.online()).toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => json({})));
+    await api.GET('/api/v1/me');
+    expect(connectivity.online()).toBe(true);
+  });
+
+  it('never fires once the real answer arrives first: no delay, and nothing marked dropped', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ user_id: 'u1' })));
+    const { data, error } = await api.GET('/api/v1/me');
+    expect(error).toBeUndefined();
+    expect(data).toMatchObject({ user_id: 'u1' });
+  });
+});
+
+describe('a write past its 30 second deadline (issue #1032)', () => {
+  it('is not dropped at the read deadline, only at its own, longer one', async () => {
+    vi.stubGlobal('fetch', vi.fn(hangs));
+    let settled = false;
+    const call = api.POST('/api/v1/retail/offline-waiting', { body: { items: [] } }).catch((e: unknown) => e).then((e) => {
+      settled = true;
+      return e;
+    });
+    await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+    expect(settled, 'a write keeps the longer deadline, not the read one').toBe(false);
+    await vi.advanceTimersByTimeAsync(WRITE_DEADLINE_MS - REQUEST_DEADLINE_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
+    const failure = await call;
+    expect(failure).toBeInstanceOf(TypeError);
+    expect(droppedConnection(failure)).toBe(true);
+  });
+});
+
+describe('a request this page aborted itself (issue #1032)', () => {
+  it('is left as the AbortError it is, never marked dropped, and does not count as a miss', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal('fetch', vi.fn((input: Request | string, init?: RequestInit) => new Promise<Response>((_, reject) => {
+      const signal = input instanceof Request ? input.signal : init?.signal;
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    })));
+    const call = api.GET('/api/v1/me', { signal: controller.signal }).catch((e: unknown) => e);
+    // Lets the request actually reach the stubbed fetch (and its abort listener attach) before it is aborted.
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    const failure = await call;
+    expect((failure as { name?: string }).name).toBe('AbortError');
+    expect(droppedConnection(failure)).toBe(false);
+    expect(connectivity.online()).toBe(true);
+  });
+});

@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
+import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut } from '../offline/connectivity';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
 import type { components, paths } from './schema';
 
@@ -164,8 +165,38 @@ const appBuild: Middleware = {
   },
 };
 
+// JUSTIFICATION-A3: issue #1032 needs the client's own fetch replaced so every request carries a deadline; there is
+// no smaller existing hook in openapi-fetch's Middleware (onResponse and onError only fire once a call has settled).
+/**
+ * A deadline on every request (ADR-146): a read keeps REQUEST_DEADLINE_MS, a write (an upload, a sale sent, every
+ * other write) the longer WRITE_DEADLINE_MS. Past it the request reads exactly as a dropped connection
+ * (`markDropped`), which every offline path already expects; the real fetch is never aborted, only abandoned, since
+ * its late answer may still be the one that was recorded (ADR-067 decision 14). A request this page's own code
+ * aborted (a superseded search) is left as it is.
+ */
+function withDeadline(real: typeof fetch): typeof fetch {
+  return (async (input, init) => {
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const ms = method === 'GET' || method === 'HEAD' ? REQUEST_DEADLINE_MS : WRITE_DEADLINE_MS;
+    let timer!: ReturnType<typeof setTimeout>;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(markDropped(new TypeError('The server did not answer in time.'))), ms);
+    });
+    try {
+      const response = await Promise.race([real(input, init), deadline]);
+      clearTimeout(timer);
+      noteRequestAnswered();
+      return response;
+    } catch (e) {
+      clearTimeout(timer);
+      if ((e as { name?: string } | null)?.name !== 'AbortError') noteRequestTimedOut();
+      throw e;
+    }
+  }) as typeof fetch;
+}
+
 export { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED };
-export const api = createClient<paths>({ baseUrl: '/' });
+export const api = createClient<paths>({ baseUrl: '/', fetch: withDeadline((...args) => fetch(...args)) });
 api.use(appBuild);
 api.use(auth);
 api.use(deployGap);

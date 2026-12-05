@@ -67,21 +67,22 @@ export function useBusinessZone(zone: string | undefined | null): void {
 // A tenant admin who has not dismissed the set-up checklist lands on it once per page load.
 let setupShown = false;
 
-function StaffLayout() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const token = useAccessToken();
-  // VITE_RETAIL_MOCK=1: a fake session so the retail screens run without a backend.
-  const mock = retailMockEnabled();
+/** After this long still restoring, the loading screen says plainly that it is opening what is saved (issue #1032):
+ * a patient but finite end, never an unbroken spinner, for the rare case something past the refresh is still slow. */
+export const PATIENT_LOADING_MS = 8_000;
+export const PATIENT_LOADING_LABEL = 'No internet. Opening what is saved on this phone.';
+
+/**
+ * Restores the session from the refresh cookie at start-up (ADR-067): a saved session opens the real profile; none, or
+ * a refresh refused for any reason but offline, goes to sign-in; offline (`refreshFailedOffline`, which a refresh past
+ * its own REQUEST_DEADLINE_MS counts as too, issue #1032) opens the last saved profile instead, with no network wait
+ * past that deadline. Shared with the offline-start layout fixture, so the same code is what the Playwright test runs.
+ */
+export function useSessionRestore(token: string | null, mock: boolean, navigate: (options: { to: '/sign-in' }) => Promise<void>): { restoring: boolean; offlineMe: Me | null; setOfflineMe: (me: Me | null) => void; label: string } {
   const [restoring, setRestoring] = useState(token === null && !mock);
   // ADR-067: opened with no network, the last person's saved profile lets them sell; the session is restored when online.
   const [offlineMe, setOfflineMe] = useState<Me | null>(null);
-  const [askSignOut, setAskSignOut] = useState(0);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState<string | null>(null);
-  const [askEverywhere, setAskEverywhere] = useState(false);
-  const [myDetails, setMyDetails] = useState(false);
-
+  const [label, setLabel] = useState('Loading');
   useEffect(() => {
     if (token !== null || mock) return;
     if (logoutPending()) {
@@ -89,13 +90,38 @@ function StaffLayout() {
       void endPendingLogout().then(() => navigate({ to: '/sign-in' }));
       return;
     }
+    let settled = false;
+    const patient = window.setTimeout(() => {
+      if (!settled) setLabel(PATIENT_LOADING_LABEL);
+    }, PATIENT_LOADING_MS);
     void refreshSession().then(async (ok) => {
       const saved = !ok && refreshFailedOffline() ? await lastProfile() : null;
+      settled = true;
+      window.clearTimeout(patient);
       setOfflineMe(saved);
       setRestoring(false);
       if (!ok && !saved) void navigate({ to: '/sign-in' });
     });
+    return () => {
+      settled = true;
+      window.clearTimeout(patient);
+    };
   }, [token, navigate, mock]);
+  return { restoring, offlineMe, setOfflineMe, label };
+}
+
+function StaffLayout() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const token = useAccessToken();
+  // VITE_RETAIL_MOCK=1: a fake session so the retail screens run without a backend.
+  const mock = retailMockEnabled();
+  const { restoring, offlineMe, setOfflineMe, label: restoringLabel } = useSessionRestore(token, mock, navigate);
+  const [askSignOut, setAskSignOut] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [askEverywhere, setAskEverywhere] = useState(false);
+  const [myDetails, setMyDetails] = useState(false);
 
   const me = useQuery({ queryKey: ['me', token], queryFn: (): Promise<Me> => (mock ? loadRetailMock().then((m) => m.mockMe(import.meta.env.VITE_RETAIL_MOCK_ROLE)) : fetchMe()),
     enabled: token !== null || mock,
@@ -141,7 +167,7 @@ function StaffLayout() {
   }, [pathname, settings.data, navigate, entry.routed]);
 
   if (restoring || !profileNow || !ready || opening) {
-    return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader />;
+    return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader label={restoring ? restoringLabel : 'Loading'} />;
   }
 
   const profile = profileNow;

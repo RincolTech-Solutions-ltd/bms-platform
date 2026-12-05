@@ -1,3 +1,5 @@
+import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
+
 // The signed-in session (chapter 7 section 7.4.1, ADR-014). The access token lives in memory only,
 // never in local or session storage; the refresh token is an HttpOnly cookie the browser sends to
 // /api/v1/auth, so a reload restores the session with one refresh call.
@@ -84,6 +86,8 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
 /**
  * Rotates the refresh cookie and stores the new access token. Concurrent callers share one
  * request: two rotations of the same token would look like reuse and revoke the session.
+ * A hang is the same as no answer at all (issue #1032): the call is given REQUEST_DEADLINE_MS,
+ * so a start-up on a connection that never answers still falls back to the saved profile.
  */
 export function refreshSession(): Promise<boolean> {
   // The person signed out offline: their cookie never restores a session (ADR-067 decision 9).
@@ -92,7 +96,8 @@ export function refreshSession(): Promise<boolean> {
     return Promise.resolve(false);
   }
   if (!inFlight) {
-    inFlight = fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders() })
+    const limit = deadline(REQUEST_DEADLINE_MS);
+    inFlight = fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders(), signal: limit.controller.signal })
       .then(async (response) => {
         unreachable = false;
         if (!response.ok) {
@@ -108,6 +113,7 @@ export function refreshSession(): Promise<boolean> {
         return false;
       })
       .finally(() => {
+        limit.clear();
         inFlight = null;
       });
   }

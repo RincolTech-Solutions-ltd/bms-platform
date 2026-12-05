@@ -1,0 +1,90 @@
+# ADR-146: A deadline on every request turns a hang into offline
+
+## Status
+
+Accepted (issue #1032, the HATS owner's report of 5 Dec 2026: Hatibu turned his mobile data off, opened the app in
+Chrome, and it stayed on "Loading" for ever, because nothing failed, it only never answered). Amends ADR-067
+decision 4 and NFR-OFF-08; builds on ADR-116 and ADR-133, which already read offline as a reason to show what is
+saved rather than wait. No migration, no endpoint, no permission.
+
+## Context
+
+Every offline path already written (the saved profile of ADR-067 decision 9, the kept reads of ADR-116, the saved
+reports of ADR-133) starts only once something actually fails: a rejected fetch, or the browser's own offline event.
+On a phone with mobile data off but a network card that still reports "connected" (`navigator.onLine` stays `true`),
+or on a captive portal, a weak signal or a server that stopped answering, a request can hang indefinitely instead of
+failing. Nothing in the app ever told the difference between "still loading" and "will never answer": the start-up
+effect in `frontend/src/areas/staff/route.tsx` called `refreshSession()` with no limit of its own, so a hung refresh
+left `restoring` `true` and the branded loader on screen for ever, never reaching the saved-profile fallback that
+already existed for an actual failure.
+
+Three ways were weighed:
+
+- **Rely on the browser's online and offline events alone.** Already in place (ADR-067 decision 4, `navigator.onLine`
+  and the health ping), and still the fastest signal when it fires. Refused as the only mechanism: it is exactly what
+  did not fire in Hatibu's case, and a read or the session refresh never went through the ping at all.
+- **Abort every request with an `AbortController` at its deadline.** Simplest to reason about, but a write whose
+  answer might still arrive (a sale, a daily entry) would have that chance taken away before the server's own answer
+  could record it, undoing ADR-067 decision 14's race, which abandons but never cancels a sale's own request so a
+  late answer can still be the one that counts. The same drawback applies to every write, and aborting a read loses
+  nothing it would otherwise show, but needs its own code path apart from a plain network failure.
+- **A deadline that abandons the request, never aborts it, and reads exactly as a dropped connection.** The real
+  fetch keeps running in case its answer still lands (nothing waits on it any further); past the deadline the caller
+  sees the very `TypeError` the app already marks `droppedConnection` for a lost connection, so every path already
+  written for one (the read cache quiets it, the deploy-gap middleware's words, ADR-067's sale and daily-form races)
+  takes over unchanged, with no new error shape to teach them. Chosen.
+
+## Decision
+
+1. **A deadline on every request.** The typed API client (`frontend/src/api/client.ts`) passes a wrapped `fetch` to
+   `openapi-fetch`: a read (`GET`, `HEAD`) keeps `REQUEST_DEADLINE_MS` (6 seconds); every other method (an upload, a
+   sale sent, every other write) keeps the longer `WRITE_DEADLINE_MS` (30 seconds). Both constants live in
+   `frontend/src/offline/connectivity.ts`, beside the health ping's own `PING_TIMEOUT_MS`, since they feed the same
+   state (decision 2). Past its deadline a request is abandoned, never aborted (its real answer is left to arrive or
+   not; nothing further awaits it), and the call rejects with `markDropped(new TypeError(...))`, the same mark
+   `droppedConnection()` already recognises. A request this page's own code aborted (a superseded search, a query
+   React Query cancelled) is left exactly as it was: its `AbortError` is neither replaced nor counted.
+2. **The connectivity state follows real traffic too.** Two deadline misses in a row (`noteRequestTimedOut`),
+   counted beside, not instead of, the health ping's own two misses (ADR-067 decision 4), say offline the same way;
+   one answered request (`noteRequestAnswered`), on any channel, says online again at once, with no need to wait for
+   the next ping. The ping keeps its own "one slow ping is retried at once" trick for its own fast within-call
+   convergence (about 6 seconds by itself); a plain request has no such retry, so two separate ones in a row are
+   asked for instead. Only the one Connectivity a mounted `OfflineProvider` has started hears either channel
+   (`registerLiveConnectivity`); before anything is mounted, or once it is stopped, a deadline miss changes nothing.
+3. **Start-up never waits past its own deadline.** `refreshSession()` (`frontend/src/auth/session.ts`) takes the same
+   `REQUEST_DEADLINE_MS` (it reuses the `deadline()` helper `endPendingLogout` already had), so a start-up on a
+   connection that never answers reads as `refreshFailedOffline()` within 6 seconds, exactly as an actual network
+   failure already did, and falls back to the saved profile and the offline banner (ADR-067 decision 9) instead of
+   waiting on the loader. The restore itself (`useSessionRestore` in `route.tsx`) keeps a further, independent
+   backstop: past `PATIENT_LOADING_MS` (8 seconds) still restoring, the loading screen's own label turns to "No
+   internet. Opening what is saved on this phone.", so the wait is patient but never silent and never unbounded, in
+   case anything past the refresh itself (reading the saved profile from the device) is ever slow.
+4. **Reads pause, as ADR-116 already has them do.** A read past its deadline is the dropped connection the read
+   cache's `followConnectivity` and `quietable` already expect (issue #763): it is quieted rather than shown as an
+   error, and the kept figures (or the loading state, with nothing kept) stay on screen until the connection answers
+   again. Nothing here changes what is kept, for how long, or when it is shown; only how soon a hang is recognised as
+   the same thing as a failure.
+
+## Consequences
+
+**Better:** Hatibu's case (mobile data off, a Chrome tab, "connected" yet unreachable) now opens on the saved profile
+and the saved figures within seconds, as AppSheet did, with the offline banner up; a sale and the saved reads work
+offline from a cold start; the same fix covers every screen, not only Sell, since it sits in the one API client every
+screen uses.
+
+**Worse:** a request that is simply slow, not dropped, past 6 or 30 seconds is indistinguishable from an offline one
+until it is retried (there was no such distinction before this change either, only no limit at all); the abandoned
+real fetch keeps the network busy until the browser itself gives up, exactly as a sale's own 8 second race already
+accepted (ADR-067 decision 14), now true of every request rather than only a sale's.
+
+**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today);
+the ping's own roughly 6 second convergence and the deadline's own two-miss convergence running independently, which
+can flip the banner at a slightly different moment than either alone would; a caller that passes its own
+`AbortSignal` with a shorter fuse than the deadline, whose cancellation must keep reading as a plain abort, never a
+dropped connection.
+
+## Related ADRs
+
+ADR-067 (the offline sale and daily-form outbox, decisions 4, 9 and 14), ADR-116 (the figures kept for reading
+offline), ADR-133 (the reports open offline from the saved copy), ADR-083 (the client's own handling of a deploy's
+gap, which a deadline miss now also feeds into unchanged).

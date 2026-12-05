@@ -1,0 +1,79 @@
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mockMe } from '../src/api/retail-mock';
+import { openLayout } from './open';
+
+// A cold start after one earlier online visit (issue #1032, ADR-146), in a real browser (layout/offline-start.html):
+// (a) offline (every request rejects at once) and (b) a black hole (navigator.onLine stays true, every request is
+// left unanswered). Both must reach the Sell screen and the saved Sales list within 10 seconds, and (b) must show
+// the offline banner. HATS owner's own case was (b): a Chrome tab with mobile data off showing "connected" while
+// nothing answers. Every id, name and amount below is invented.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
+const me = mockMe('sales');
+const today = new Date().toISOString().slice(0, 10);
+const RECEIPT = 'OFF-1032';
+
+/** Opens the fixture once online, which saves the profile, the catalogue and the sale below to this device, then
+ * returns the page for the test to reopen under whatever network condition it chooses. */
+async function firstOnlineVisit(): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ json: { access_token: 'test-token-1032' } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: me }));
+  await page.route('**/api/v1/retail/products**', (route) => route.fulfill({
+    json: { items: [{ id: 'p1', code: 'TST-0001', description: 'Test item 1032', unit: 'piece', category: 'Test', sell_minor: 1000, active: true, qty: '10.000' }] },
+  }));
+  await page.route('**/api/v1/retail/sales**', (route) => route.fulfill({
+    json: { items: [{ id: 'sale-1032', receipt_number: RECEIPT, sale_date: today, total_minor: 5000 }] },
+  }));
+  await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'UP' } }));
+  // Last, so it catches only what the routes above do not (offline-waiting and the like): never the black hole below,
+  // which is added after these and so runs first on reload (Playwright tries the most recently added matching route first).
+  await page.route('**/api/**', (route) => route.fulfill({ status: 200, body: '{}' }));
+  await openLayout(page, 'layout/offline-start.html', page.getByTestId('sell-screen'));
+  await page.getByText(RECEIPT).waitFor();
+  // The kept reads write to the device SAVE_AFTER_MS (2 s) after the read lands; this clears it before reopening.
+  await page.waitForTimeout(2500);
+  return page;
+}
+
+describe('a cold start after one online visit (issue #1032)', () => {
+  it('offline, every request rejecting at once: reaches Sell and the saved Sales list within 10 seconds', async () => {
+    const page = await firstOnlineVisit();
+    await page.addInitScript(() => Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false }));
+    await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
+    const started = Date.now();
+    await page.reload();
+    await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });
+    await page.getByText(RECEIPT).waitFor({ timeout: 10000 });
+    console.log(`offline reopen: reached Sell and the saved Sales list in ${Date.now() - started}ms`);
+    expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
+    await page.close();
+  });
+
+  it('a black hole, navigator.onLine true and every request left unanswered: reaches Sell and the saved Sales list within 10 seconds, and shows the offline banner', async () => {
+    const page = await firstOnlineVisit();
+    // No navigator.onLine override: the device still says it is connected, as Hatibu's phone did.
+    await page.route('**/api/**', () => new Promise(() => {}));
+    const started = Date.now();
+    await page.reload();
+    await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });
+    await page.getByText(RECEIPT).waitFor({ timeout: 10000 });
+    console.log(`black hole reopen: reached Sell and the saved Sales list in ${Date.now() - started}ms`);
+    expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
+    await page.locator('.offline-banner').waitFor({ timeout: 30000 });
+    expect(await page.locator('.offline-banner').innerText()).toContain('You are offline');
+    console.log(`black hole reopen: the offline banner showed at ${Date.now() - started}ms`);
+    await page.close();
+  });
+});

@@ -343,6 +343,15 @@ refused. The PWA then loads its new build by itself.
 Gateway callbacks use the provider's transaction reference as the idempotency key
 (FR-PAY-03).
 
+A deadline on every request (issue #1032, ADR-146): the PWA's API client gives every request it sends a deadline, 6
+seconds for a read and for the session refresh at start-up, 30 seconds for an upload and for a sale or any other
+write; the real request is only abandoned at its deadline, never aborted, since its late answer may still be the one
+a key replays (ADR-067 decision 14). Past the deadline the request reads exactly as a dropped connection
+(`markDropped`, `droppedConnection` in `client.ts`), the same mark the deploy-gap words above already check for, so
+a hang is never shown as an endless wait. Two such misses in a row, on a read through the client or on the health
+ping alike, say offline the same way the ping's own two misses already do (NFR-OFF-08); one answered request, on
+either channel, says online again at once.
+
 ## 7.9 Optimistic concurrency
 
 Mutable resources return `ETag: "<version>"` on GET. Three kinds of write require
