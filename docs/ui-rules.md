@@ -195,6 +195,15 @@ back to what opened it.
     design guard fails a new `<select>` over a run-time list, a `<datalist>`, a `SelectField` over a run-time list or a
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
+28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a list) shows
+    the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the two would
+    disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the rows beside
+    it, not state of its own, so it survives exactly what they survive (a re-render, a navigation away and back). Where the
+    rows beside it change what leads (credit, profit), the row reuses their own figures component rather than drawing its
+    own copy. It is offered only where its total and its rows are both whole, or both the same narrowed share: never above
+    a group reached under a filter that changes what is summed below it (a category or an item above a day, where the
+    total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
+    sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
 
 ## The bottom tab bar and its Retail catch-all (issue #1026)
 
