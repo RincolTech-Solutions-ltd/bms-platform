@@ -1,14 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { retail, type Sale } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
 import { useStaff } from '../context';
 import {
-  EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, lineTotal, newTotal, type EditForm, type EditMethod,
+  EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm, type EditMethod,
 } from './edit-sale-state';
 import { usePersistedDraft } from './idempotency';
-import { SALE_VOID, holdsAt } from './permissions';
+import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
+import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
 import { Problem, money } from './ui';
 
@@ -19,28 +20,41 @@ import { Problem, money } from './ui';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
-export function EditSaleFormView({ sale, form, today, busy, error, onChange, onSubmit, onCancel }: {
+export function EditSaleFormView({ sale, form, today, busy, error, floorOk, mayBelowCost, onChange, onSubmit, onCancel }: {
   sale: Sale;
   form: EditForm;
   today: string;
   busy?: boolean;
   error?: unknown;
+  /** Issue #1022: the live check's answer per line; false means it fails the minimum profit floor. */
+  floorOk?: (boolean | null)[];
+  /** Issue #1022: retail.price.below_cost at the sale's branch; still needs one more confirm, never silently bypassed. */
+  mayBelowCost?: boolean;
   onChange: (form: EditForm) => void;
   onSubmit: () => void;
   onCancel: () => void;
 }) {
-  const problem = editProblem(form, sale);
+  const floorBadCount = (floorOk ?? []).filter((ok) => ok === false).length;
+  const floorProblem = !mayBelowCost && floorBadCount > 0 ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.` : null;
+  const problem = floorProblem ?? editProblem(form, sale);
   const total = newTotal(form);
   const was = sale.total_minor ?? 0;
   const difference = total === null ? null : total - was;
   const id = `edit-${sale.id ?? ''}`;
+  const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
+  useEffect(() => setConfirmBelowFloor(false), [JSON.stringify(floorOk)]);
   return (
     <form
       className="stack"
       aria-label="Edit this sale"
       onSubmit={(e) => {
         e.preventDefault();
-        if (problem === null && !busy) onSubmit();
+        if (problem !== null || busy) return;
+        if (floorBadCount > 0 && mayBelowCost && !confirmBelowFloor) {
+          setConfirmBelowFloor(true);
+          return;
+        }
+        onSubmit();
       }}
     >
       <h3>Edit this sale</h3>
@@ -49,13 +63,15 @@ export function EditSaleFormView({ sale, form, today, busy, error, onChange, onS
       {form.lines.map((line, i) => {
         const source = sale.lines?.[i];
         const lineSum = lineTotal(line);
+        const floorBelow = floorOk?.[i] === false;
         return (
           <fieldset key={line.lineNo} className="stack" data-testid={`edit-line-${line.lineNo}`}>
             <legend>{source?.description ?? `Line ${line.lineNo}`}{source?.sale_unit ? ` (${source.sale_unit})` : ''}</legend>
             <label htmlFor={`${id}-qty-${line.lineNo}`}>Quantity</label>
             <input id={`${id}-qty-${line.lineNo}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, qty: e.target.value } : l)) })} />
             <label htmlFor={`${id}-price-${line.lineNo}`}>Selling price</label>
-            <input id={`${id}-price-${line.lineNo}`} inputMode="numeric" value={line.price} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: e.target.value } : l)) })} />
+            <input id={`${id}-price-${line.lineNo}`} inputMode="numeric" value={line.price} aria-invalid={floorBelow} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: e.target.value } : l)) })} />
+            {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
             <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total {lineSum === null ? '' : money(lineSum)}</p>
           </fieldset>
         );
@@ -77,10 +93,20 @@ export function EditSaleFormView({ sale, form, today, busy, error, onChange, onS
       </p>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
-      <p className="cluster">
-        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save the corrected sale</BusyButton>
-        <button type="button" /* busy-exempt: keep waits for the edit */ className="btn-ghost" disabled={busy} onClick={onCancel}>Keep the sale as it is</button>
-      </p>
+      {confirmBelowFloor ? (
+        <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">
+          <p>{PRICE_FLOOR_MESSAGE}</p>
+          <div className="cluster">
+            <BusyButton type="submit" className="btn-danger" busy={busy === true}>{PRICE_FLOOR_CONFIRM}</BusyButton>
+            <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <p className="cluster">
+          <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save the corrected sale</BusyButton>
+          <button type="button" /* busy-exempt: keep waits for the edit */ className="btn-ghost" disabled={busy} onClick={onCancel}>Keep the sale as it is</button>
+        </p>
+      )}
     </form>
   );
 }
@@ -96,6 +122,10 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   const [open, setOpen] = useState(false);
   const saleId = sale.id ?? '';
   const { key, draft, setDraft, discard } = usePersistedDraft<EditForm>(`sale-edit:${me.user_id ?? ''}:${saleId}`, blankEdit(sale));
+  // Issue #1022: the live floor check, one question per line, at the branch the sale belongs to; called unconditionally,
+  // before the early returns below, so this component's hook order never changes between renders.
+  const floorChecks = useFloorChecks(sale.branch_id ?? '', floorCheckLines(draft, sale), true);
+  const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, sale.branch_id);
   const sending = useRef(false);
   const send = useMutation({
     mutationFn: () => retail.editSale(saleId, buildEditRequest(draft, sale), key),
@@ -121,6 +151,8 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
       today={today}
       busy={send.isPending}
       error={editFailureWords(send.error)}
+      floorOk={floorChecks.ok}
+      mayBelowCost={mayBelowCost}
       onChange={setDraft}
       onSubmit={() => {
         if (sending.current) return;

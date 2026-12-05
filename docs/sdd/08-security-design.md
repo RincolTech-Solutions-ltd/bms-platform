@@ -846,11 +846,15 @@ Notes:
   applies every rule of a sale (the price floor, a price list override, the credit limit and its override). An order carries the
   prices agreed and never a cost. The customer's phone is personal data: the audit entry of a change says the phone or the place
   changed, never what it is, and no log line carries it. Scoped by branch like every retail permission.
-- `retail.price.below_cost` (issue #64, ADR-020 decision 5) lets a sale line be priced at or below
-  the product's cost. It is in the catalogue (migration V13) but no default role holds it, not even
-  the tenant admin: it is meant for a custom role, and roles are not yet tenant-editable, so today
-  no user holds it. Without it such a sale is refused with 422 `price_below_cost`, and the message
-  never carries the cost.
+- `retail.price.below_cost` (issue #64, ADR-020 decision 5, amended by issue #1022) lets a sale line be priced below the
+  business's minimum profit floor (the item's cost plus the minimum profit of its cost band, or plain cost while the
+  business has set no band, `bms_retail_profit_floor`). It is in the catalogue (migration V13) but no default role holds
+  it, not even the tenant admin: it is meant for a custom role, and roles are not yet tenant-editable, so today no user
+  holds it. Without it such a sale is refused with 422 `price_below_cost`, and the message never carries the cost or the
+  minimum profit; with it, the Sell screen and Edit this sale still ask for one more confirm before going under the floor.
+  The bands themselves (`GET`/`PUT /retail/settings/profit-bands`) are edited under `retail.price.edit`, the same
+  permission as any other price change, and the live check (`POST /retail/sales/price-floor-check`) needs only
+  `retail.sale.create` at the branch and answers the same yes or no shape whichever permission the caller holds.
 - Write-off approval is deliberately restricted to the tenant admin, the most senior
   role, because write-off removes an asset from the books.
 - The matrix is seeded by migration V2 and `PermissionMatrixIT` asserts the seeded

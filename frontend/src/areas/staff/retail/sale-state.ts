@@ -2,7 +2,7 @@ import { RETAIL_CURRENCY, type Product, type ResolvedLine, type ResolveRequest, 
 import { parseMinor } from '../../../components/money';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showQty } from './maths';
 import { hasNoPrice, isOverride, reasonOk } from './price-state';
-import { baseQtyMilli, chosenPack, lineCostMinor, packWalkInPrice } from './units-state';
+import { baseQtyMilli, chosenPack, packWalkInPrice } from './units-state';
 
 // The sale form's pure logic: the running total, the early hints and the request it submits. The
 // hints (stock and price floor) only save a round trip: the server is the authority and refuses
@@ -111,20 +111,23 @@ export function lineFigures(line: DraftLine): { qtyMilli: number; priceMinor: nu
   return { qtyMilli, priceMinor, totalMinor: lineTotalMinor(priceMinor, qtyMilli) };
 }
 
-/** An early refusal for one line, in plain words, or null: more than the branch holds, or a price not above cost. */
+/**
+ * An early refusal for one line, in plain words, or null: more than the branch holds, or a quantity that does not
+ * convert to the item's own unit. Issue #1022: the price floor is no longer a plain "above cost" a cost-reading user
+ * could check here; it is the owner's minimum profit bands, which the Sell screen only the server can judge (the
+ * live check, {@link ../price-floor-state}), so it is not part of this hint.
+ */
 export function lineHint(line: DraftLine): string | null {
   const f = lineFigures(line);
   if (f === null) return null;
-  const { qty, cost_minor: cost, unit } = line.product;
+  const { qty, unit } = line.product;
   const pack = chosenPack(line.product, line.unitId);
-  // A pack line is checked in base units, as the server does: the stock, and the line total against the line cost.
+  // A pack line is checked in base units, as the server does.
   const baseMilli = pack ? baseQtyMilli(f.qtyMilli, pack.factor) : f.qtyMilli;
   if (baseMilli === null) return `${line.qty} ${pack?.unit ?? ''} does not convert exactly to ${unit ?? 'items'}. Change the quantity.`;
   if (qty !== undefined && baseMilli > Math.max(milliOf(qty), 0)) {
     return `Only ${qty.startsWith('-') ? '0' : showQty(qty)} ${unit ?? 'items'} in stock at this branch.`;
   }
-  if (cost !== undefined && pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return 'The price must be above what the item cost.';
-  if (cost !== undefined && !pack && f.priceMinor <= cost) return 'The price must be above what the item cost.';
   return null;
 }
 

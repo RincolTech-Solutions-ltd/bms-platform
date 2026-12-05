@@ -45,6 +45,17 @@ export function createDebouncer<T>(ms: number, onValue: (value: T) => void) {
   };
 }
 
+/** A value that only changes once it has stopped changing for `ms` (issue #1022: the live price floor check). */
+export function useSettledValue<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const debouncer = createDebouncer(ms, setSettled);
+    debouncer.push(value);
+    return debouncer.cancel;
+  }, [value, ms]);
+  return settled;
+}
+
 export interface LiveSearchOptions {
   /** Milliseconds between the last key and the term changing. */
   delayMs?: number;
