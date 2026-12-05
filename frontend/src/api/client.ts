@@ -175,7 +175,7 @@ const appBuild: Middleware = {
  * aborted (a superseded search) is left as it is.
  */
 function withDeadline(real: typeof fetch): typeof fetch {
-  return (async (input, init) => {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const ms = method === 'GET' || method === 'HEAD' ? REQUEST_DEADLINE_MS : WRITE_DEADLINE_MS;
     let timer!: ReturnType<typeof setTimeout>;
@@ -192,7 +192,7 @@ function withDeadline(real: typeof fetch): typeof fetch {
       if ((e as { name?: string } | null)?.name !== 'AbortError') noteRequestTimedOut();
       throw e;
     }
-  }) as typeof fetch;
+  };
 }
 
 export { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED };

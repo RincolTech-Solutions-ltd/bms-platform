@@ -19,7 +19,6 @@ afterAll(async () => {
   await browser?.close();
 });
 
-const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
 const me = mockMe('sales');
 const today = new Date().toISOString().slice(0, 10);
 const RECEIPT = 'OFF-1032';
@@ -34,7 +33,7 @@ async function firstOnlineVisit(): Promise<Page> {
     json: { items: [{ id: 'p1', code: 'TST-0001', description: 'Test item 1032', unit: 'piece', category: 'Test', sell_minor: 1000, active: true, qty: '10.000' }] },
   }));
   await page.route('**/api/v1/retail/sales**', (route) => route.fulfill({
-    json: { items: [{ id: 'sale-1032', receipt_number: RECEIPT, sale_date: today, total_minor: 5000 }] },
+    json: { items: [{ id: 'sale-1032', sale_no: RECEIPT, sale_date: today, total_minor: 5000 }] },
   }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'UP' } }));
   // Last, so it catches only what the routes above do not (offline-waiting and the like): never the black hole below,
@@ -63,8 +62,9 @@ describe('a cold start after one online visit (issue #1032)', () => {
 
   it('a black hole, navigator.onLine true and every request left unanswered: reaches Sell and the saved Sales list within 10 seconds, and shows the offline banner', async () => {
     const page = await firstOnlineVisit();
-    // No navigator.onLine override: the device still says it is connected, as Hatibu's phone did.
-    await page.route('**/api/**', () => new Promise(() => {}));
+    // No navigator.onLine override: the device still says it is connected, as Hatibu's phone did. The handler never
+    // calls fulfill, continue or abort, so every matching request is left pending for good: the black hole.
+    await page.route('**/api/**', () => {});
     const started = Date.now();
     await page.reload();
     await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });

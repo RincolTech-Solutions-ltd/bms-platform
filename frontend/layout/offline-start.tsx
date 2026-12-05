@@ -37,7 +37,7 @@ function Screens({ me, signedIn }: { me: Me; signedIn: boolean }) {
       <OfflineBanner me={me} />
       <h1 data-testid="sell-screen">{`Sell (${items.length} items on this phone)`}</h1>
       <h2 data-testid="sales-list">Sales</h2>
-      <ul>{(sales.data?.items ?? []).map((s) => <li key={s.id}>{s.receipt_number ?? s.id}</li>)}</ul>
+      <ul>{(sales.data?.items ?? []).map((s) => <li key={s.id}>{s.sale_no ?? s.id}</li>)}</ul>
     </OfflineProvider>
   );
 }
