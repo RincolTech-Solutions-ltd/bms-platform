@@ -1249,14 +1249,37 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // shillings only until it learns the other currencies' exponents; two are a field whose id merely contains a money
 // word though it holds a quantity. The list may only shrink.
 // JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
-const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit)\b/i;
+// Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
+// same target is read too, not only the input's own attributes.
+const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit|collected)\b/i;
 const MONEY_KEYPAD = /inputMode=(?:"numeric"|'numeric'|"decimal"|'decimal')/;
+const LABEL_FOR = /<label\b[^>]*\bhtmlFor=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})[^>]*>([\s\S]*?)<\/label>/g;
 
-/** Every raw `<input>` or label-less `Field` of `source` with a numeric or decimal keypad that names an amount, as a key in the order found. */
+/** The `htmlFor` targets of `source` whose own label words name an amount, each normalised (its whitespace removed) so it
+ * compares equal to the same expression written as a tag's `id`. */
+function moneyLabelTargets(source: string): Set<string> {
+  const targets = new Set<string>();
+  for (const m of source.matchAll(LABEL_FOR)) {
+    const target = (m[1] ?? m[2] ?? m[3] ?? '').replace(/\s+/g, '');
+    if (target && MONEY_WORD.test(m[4] ?? '')) targets.add(target);
+  }
+  return targets;
+}
+
+/** A tag's own `id` attribute, normalised the same way as `moneyLabelTargets`'s targets; '' when it has none. */
+function tagIdTarget(tag: string): string {
+  const m = /\bid=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})/.exec(tag);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/\s+/g, '');
+}
+
+/** Every raw `<input>` or label-less `Field` of `source` with a numeric or decimal keypad that names an amount, in its
+ * own attributes or in a `<label htmlFor>` naming the same id, as a key in the order found. */
 export function moneyFields(source: string): string[] {
+  const moneyLabels = moneyLabelTargets(source);
+  const names = (tag: string) => MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag));
   const numbered = (tagName: string, tags: string[]) => {
     let n = 0;
-    return tags.filter((tag) => MONEY_KEYPAD.test(tag) && MONEY_WORD.test(tag)).map(() => `${tagName} #${++n}`);
+    return tags.filter((tag) => MONEY_KEYPAD.test(tag) && names(tag)).map(() => `${tagName} #${++n}`);
   };
   return [
     ...numbered('input', tagsOf(source, 'input')),
@@ -1292,7 +1315,14 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // readReceived (sale-change-state.ts) classifies a negative, a decimal or non-numeric raw text into its own words
   // ("cannot be negative", "whole shillings only"); the shared input strips all of that before the field ever sees it.
   'areas/staff/retail/sale-change.tsx input #1': 'amount received needs the raw typed text to tell a negative, a decimal and non-numeric apart',
+  // Review finding 2: this is the same currency-variable risk as the other lending amounts above, caught only once
+  // "collected" was added to MONEY_WORD; left exactly as they are, in the loan's own currency, until the shared
+  // input is currency-aware.
+  'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents',
 };
+
+/** The lines MONEY_INPUT_ALLOWLIST holds, exactly: a conversion lowers it, a reviewer sees any pull request that raises it. */
+export const MONEY_INPUT_ALLOWLIST_CEILING = 22;
 
 describe('design guard, one money input for every amount (issue #1021)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
@@ -1307,6 +1337,9 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     expect(moneyFields('<MoneyAmountInput id="price-sell" value={v} onChange={f} />')).toEqual([]);
     expect(moneyFields('<input id="el-term" inputMode="numeric" value={v} onChange={f} />')).toEqual([]);
     expect(moneyFields('<input id="a" inputMode="numeric" value={v} /><input id="b-amount" inputMode="numeric" value={v} />')).toEqual(['input #1']);
+    // Review finding 6: an id that does not itself say money is still found through its own <label>.
+    expect(moneyFields('<label htmlFor={`paid-${o.id}`}>Amount paid now</label><input id={`paid-${o.id}`} inputMode="numeric" value={v} onChange={f} />')).toEqual(['input #1']);
+    expect(moneyFields('<label htmlFor="other-amount">Amount</label><input id="qty-0" inputMode="decimal" value={v} onChange={f} />')).toEqual([]);
   });
 
   it.each(sources)('%s uses the shared money input for every amount with a numeric or decimal keypad', (file) => {
@@ -1317,5 +1350,12 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     const all = sources.flatMap(found);
     expect(stale(all, MONEY_INPUT_ALLOWLIST), 'listed but no longer found: remove these lines').toEqual([]);
     for (const [key, why] of Object.entries(MONEY_INPUT_ALLOWLIST)) expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(15);
+  });
+
+  // Review finding 5: exact, not "at most", as PICKER_ALLOWLIST_CEILING already holds rule 27 to. A pull request that
+  // converts a field removes its line and lowers this; one that adds a line without converting anything has to raise
+  // it, which a reviewer sees, rather than slipping past a bare "no new unlisted offender" check.
+  it('holds exactly as many listed fields as the constant says: a conversion lowers it, nothing adds one unseen', () => {
+    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(MONEY_INPUT_ALLOWLIST_CEILING);
   });
 });

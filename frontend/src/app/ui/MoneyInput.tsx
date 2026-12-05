@@ -1,11 +1,13 @@
-import { useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useState, type ChangeEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { formatMinor } from '../../components/money';
 import { Field } from './Field';
 
 // The one amount field (#520, #1021, docs/ui-rules.md rules 8 and 11): Uganda shillings in whole numbers, the numeric
 // keypad on a phone, and the thousands separators drawn as the person types (3 -> 30 -> 300 -> 3,000 -> 30,000), with the
-// cursor kept after the same digit once the separators move. A pasted "30000", "30,000" or "UGX 30,000" all give 30,000;
-// what follows a point (cents) is dropped, never run into the whole number. `MoneyAmountInput` is the bare input, shared by
+// cursor kept after the same digit once the separators move. A pasted "30000", "30,000" or "UGX 30,000" all give 30,000,
+// what follows a point (cents) dropped, never run into the whole number; a typed "." is rejected outright instead (a
+// keystroke is only ever a digit), since a browser inserts one character at a time into the already-grouped text, where
+// stripping a "." after the fact would let what follows it run on as more whole shillings. `MoneyAmountInput` is the bare input, shared by
 // every money field in the app: `MoneyInput` wraps it with `Field` and the UGX badge for a labelled field of its own; a
 // screen with its own label and layout (the Sell screen's line price, Buy stock's cost and price) drops `MoneyAmountInput`
 // straight into its markup instead, so the one grouping and caret logic is never written twice. The look is .money-input in
@@ -55,12 +57,23 @@ export function nextCaret(raw: string, caret: number): number {
  * cursor after the same digit once the separators move, opens the numeric keypad, and drops in anywhere a screen already
  * has its own label (pass the rest of an `<input>`'s props, such as `id`, `aria-invalid` and `readOnly`, straight through).
  */
-export function MoneyAmountInput({ value, onChange, className, ...rest }: {
+export function MoneyAmountInput({ value, onChange, className, onKeyDown, ...rest }: {
   value: string;
   onChange: (digits: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
   const [text, setText] = useState(grouped(moneyDigits(value)));
   const shown = moneyDigits(text) === moneyDigits(value) ? text : grouped(moneyDigits(value));
+
+  // A keystroke is only ever a digit (#1021): a browser inserts a typed key into the already-grouped text one
+  // character at a time, so a "." it let through would vanish into moneyDigits on this change and let the digits
+  // typed after it run on as more whole shillings (125.00 silently becoming 125,000 then 1,250,000). Rejecting it
+  // here, before it ever reaches the value, means a typed "." simply does nothing, the same as a typed letter.
+  // Backspace, the arrows, Tab, Enter and a shortcut (Ctrl or Cmd held) are never touched; a paste still normalises
+  // through moneyDigits below, which may rightly see a point ("12,500.00" pasted keeps the 12,500 before it).
+  const keyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key.length === 1 && !/^\d$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+    onKeyDown?.(e);
+  };
 
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
@@ -81,6 +94,7 @@ export function MoneyAmountInput({ value, onChange, className, ...rest }: {
       autoComplete="off"
       enterKeyHint="done"
       value={shown}
+      onKeyDown={keyDown}
       onChange={change}
     />
   );

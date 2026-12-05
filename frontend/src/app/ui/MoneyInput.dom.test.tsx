@@ -1,8 +1,24 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MoneyAmountInput, MoneyInput, grouped, moneyDigits, nextCaret } from './MoneyInput';
+
+// JUSTIFICATION-A3: review finding 3 asks for a key-by-key typing test; `press` reproduces a real keystroke's two
+// steps (keydown, then the browser's own insertion unless it was prevented), which `fireEvent.change` alone skips.
+/** A key as a browser handles it (as `scan.dom.test.tsx`'s own `press` does): keydown, then, unless our `onKeyDown`
+ * prevented it, the character typed into the field over its selection with a real input event. */
+function press(target: HTMLInputElement, key: string): boolean {
+  const down = createEvent.keyDown(target, { key });
+  fireEvent(target, down);
+  if (down.defaultPrevented || key.length !== 1) return down.defaultPrevented;
+  const start = target.selectionStart ?? target.value.length;
+  const end = target.selectionEnd ?? start;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(target, target.value.slice(0, start) + key + target.value.slice(end));
+  target.setSelectionRange(start + 1, start + 1);
+  target.dispatchEvent(new Event('input', { bubbles: true }));
+  return down.defaultPrevented;
+}
 
 // The one amount field (#520): UGX in whole shillings, the numeric keypad, separators as you type, minor units out.
 
@@ -119,6 +135,37 @@ describe('MoneyAmountInput, the bare grouped input (#1021)', () => {
     render(<Bare start="500" />);
     expect(bare().className).toContain('money-amount-input');
     expect(bare().closest('.money-input')).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: review finding 3, a real correctness bug (typed cents ran into the whole number); covered by
+  // key-by-key `press`, which `fireEvent.change` alone cannot reproduce.
+  it('rejects a typed "." key by key, so cents are never run into the whole number (review finding 3)', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    for (const k of '12500') press(field, k);
+    expect(field.value).toBe('12,500');
+    expect(lastBare).toBe('12500');
+    // The "." does nothing at all: not accepted, not silently dropped into the next change, the same as a letter.
+    expect(press(field, '.')).toBe(true);
+    expect(field.value).toBe('12,500');
+    expect(lastBare).toBe('12500');
+    // Typed on, the next digits are plainly more whole shillings, never the cents of 125.00 and never a 1,250,000 jump.
+    for (const k of '00') press(field, k);
+    expect(field.value).toBe('1,250,000');
+    expect(lastBare).toBe('1250000');
+  });
+
+  it('rejects a typed letter or comma the same way, leaving Backspace and the arrows through', () => {
+    render(<Bare start="40" />);
+    const field = bare();
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    expect(press(field, 'a')).toBe(true);
+    expect(press(field, ',')).toBe(true);
+    expect(field.value).toBe('40');
+    expect(press(field, 'Backspace')).toBe(false);
+    expect(press(field, 'ArrowLeft')).toBe(false);
   });
 });
 
