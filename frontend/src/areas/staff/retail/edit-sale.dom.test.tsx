@@ -125,8 +125,8 @@ describe('the form', () => {
 
   // JUSTIFICATION-A3: issue #1021 point 5 asks for a DOM test on Edit this sale of the live grouping and the stored integer.
   // Stepped one keystroke at a time rather than the whole value in one change (review round 7, should-fix 5); the request
-  // payload itself (`unit_price_minor`) is already proven separately below ("sends the gg2 case once..."), from the same
-  // `lineFigures`-derived value this test's own line total reads.
+  // payload itself (`unit_price_minor`) typed this same stepped way is asserted separately below ("sends the stepped,
+  // grouped price..."), not only inferred from the line total here.
   it('groups the price as it is typed, key by key, and keeps the plain integer for the line total (issue #1021)', () => {
     screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
     open();
@@ -137,6 +137,23 @@ describe('the form', () => {
       expect(price().value).toBe(expected);
     }
     expect(screen.getByTestId('edit-line-total-1').textContent).toBe('Line total UGX 30,000');
+  });
+
+  // A later review's must-fix 5: the stepped, grouped typing above only proves the line total text, the same gap the
+  // Sell screen's own equivalent closed (review round 8, must-fix 5, "sends the digit-only stored price..." in
+  // sale-bar.dom.test.tsx): the price is typed the same key-by-key way, and the request body sent to the server is
+  // asserted directly (`unit_price_minor: 30000`), not only inferred from the displayed total.
+  it('sends the digit-only stored price typed key by key, not the grouped display text', async () => {
+    editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002', total_minor: 30000 });
+    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '' } });
+    for (const key of ['3', '0', '0', '0', '0']) fireEvent.change(price(), { target: { value: price().value + key } });
+    expect(price().value).toBe('30,000');
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    fireEvent.click(save());
+    await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
+    expect(editSale).toHaveBeenCalledWith('s1', { reason: 'Wrong price typed', lines: [{ line_no: 1, unit_price_minor: 30000 }] }, expect.any(String));
   });
 
   it('does not offer a way of paying for a credit sale', () => {

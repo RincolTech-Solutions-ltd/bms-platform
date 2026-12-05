@@ -1239,7 +1239,7 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
   });
 });
 
-// Rule 30 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
+// Rule 32 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
 // principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
 // (both in `app/ui/MoneyInput.tsx`): a raw `<input>`, a `Field` drawn without a `control` (which falls back to
 // Field's own plain, ungrouped input), or one whose `control` still draws a raw `<input>` of its own, may not carry
@@ -1470,17 +1470,30 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     }
   });
 
-  // Issue #1021 point 3, review round 7 must-fix 4 (evidence) and round 8 must-fix 3 (a standing guard, not only a
-  // one-off grep in a pull request body): a `_minor` value is in the smallest unit the server keeps it in, never
-  // what a person should read. Flags a bare property or variable access ending in "_minor" sitting alone as a JSX
-  // text child ("{row.cost_minor}"), which every real display already avoids by passing it as a prop to a
-  // formatting component ("minor={g.cost_minor}") or wrapping it in a call ("{money(x)}", "{moneyOrNone(x)}",
-  // "{invoiceSentence(x)}" and the rest): anything with a "(" in it is a call, not a bare value, so a new formatter
-  // never needs naming here, only a truly unwrapped value does.
-  const BARE_MINOR = />\{\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*)\s*\}/g;
+  // Issue #1021 point 3, review round 7 must-fix 4 (evidence), round 8 must-fix 3 (a standing guard, not only a
+  // one-off grep in a pull request body) and a later review's must-fix 3 (the brace was only caught directly after
+  // a `>`, so text before it in the same JSX child, such as "Still owes {s.balance_minor}", slipped through): a
+  // `_minor` value is in the smallest unit the server keeps it in, never what a person should read. Flags a bare
+  // property or variable access ending in "_minor" sitting inside a JSX text child ("{row.cost_minor}", "Still owes
+  // {row.cost_minor}"), which every real display already avoids by passing it as a prop to a formatting component
+  // ("minor={g.cost_minor}") or wrapping it in a call ("{money(x)}", "{moneyOrNone(x)}", "{invoiceSentence(x)}" and
+  // the rest): the brace is only flagged when the nearest of `> = ( ) , { } [ ] : ;` before it, however much plain
+  // text sits in between, is a `>` (the start of a JSX child), never an `=` (a prop), a `(` or `,` (a call's or an
+  // object literal's argument), a destructuring `{` or the like; a chain is still let through unflagged the moment
+  // it ends in a call rather than the bare value itself ("{n.toLocaleString()}"), the same gap as before, since a
+  // method called on a raw `_minor` value needs the same owner judgement as any other new display, not a guess at
+  // which call names count as a formatter.
+  const MINOR_IDENT = /\{\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*_minor)\s*\}/g;
+  const BARE_MINOR_BOUNDARY = new Set('>=(),{}[]:;');
+  /** The nearest of `BARE_MINOR_BOUNDARY` before `at` in `src`, or null when none comes before it. */
+  function nearestBoundary(src: string, at: number): string | null {
+    for (let i = at - 1; i >= 0; i--) if (BARE_MINOR_BOUNDARY.has(src[i] ?? '')) return src[i] ?? null;
+    return null;
+  }
   it('renders no _minor value as a bare JSX child, unwrapped by a formatter', () => {
     for (const file of sources) {
-      const bare = [...code(file).matchAll(BARE_MINOR)].map((m) => m[1] ?? '').filter((expr) => expr.includes('_minor'));
+      const src = code(file);
+      const bare = [...src.matchAll(MINOR_IDENT)].filter((m) => nearestBoundary(src, m.index ?? 0) === '>').map((m) => m[1] ?? '');
       expect(bare, file).toEqual([]);
     }
   });

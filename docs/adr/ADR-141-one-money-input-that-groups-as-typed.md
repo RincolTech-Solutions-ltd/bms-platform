@@ -65,7 +65,7 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    dropped), which reaches the caret math (`nextCaret`), the paste normaliser (`moneyDigits`) and every one of their
    tests, not only the fields that would newly convert; doing that safely, for currencies this app has never shown cents
    on before, is its own change, reviewed on its own, which #1029 now is.
-4. **The guard fails a new offender.** Rule 30 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>`, a
+4. **The guard fails a new offender.** Rule 32 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>`, a
    `Field` drawn without a `control` (so it falls back to Field's own plain input), or a `Field` whose `control` still draws
    a raw `<input>` of its own (review round 3, finding 7: a `control` used to exempt a `Field` outright, so one that merely
    wrapped a raw input in its own render prop passed unseen; its body is now read, brace depth kept past its own `{...p}`),
@@ -111,6 +111,6 @@ either heuristic alone.
 that file, so a reformat that changes how many money-worded tags precede it makes a listed line stale and the real one
 "new": fix it by renaming the line's number, never by adding one; a second offender of one kind in a file is `#2`, by
 position; the count is exact and pinned as a literal, not a named constant, so lowering it is the only way a conversion's
-diff passes and raising it without one fails outright. Rule 30 reads a `<label htmlFor>` only when its
+diff passes and raising it without one fails outright. Rule 32 reads a `<label htmlFor>` only when its
 target (the literal string or the exact expression text) matches a tag's own `id` attribute exactly: a label and its field
 written with the same expression (`` `paid-${order.id}` `` on both) are linked, a mismatched one is not, which review catches.
