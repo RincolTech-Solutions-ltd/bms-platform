@@ -1,6 +1,7 @@
 import { RETAIL_CURRENCY, RetailError, type Sale, type SaleEditRequest, type SaleLine } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
 import { MIN_REASON, reasonOf } from './account-state';
+import { floorCheckLine, type FloorCheckLine } from './price-floor-state';
 import { typedAmount } from './sale-actions-state';
 
 // Edit this sale (issue #1010, ADR-044): the pure rules the form shows before anything is sent. The server decides every one of them
@@ -76,6 +77,18 @@ const milli = (text: string): bigint | null => {
   const value = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0'));
   return value > 0n ? value : null;
 };
+
+/**
+ * Issue #1022: the live check's question for each line, in the unit it was sold in (a pack keeps its own unit; the
+ * edit never changes it). null for a line that is not yet a valid number, so it is not asked.
+ */
+export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'lines'>): (FloorCheckLine | null)[] {
+  return form.lines.map((l, i) => {
+    const source = sale.lines?.[i];
+    const priceMinor = parseMinor(l.price, RETAIL_CURRENCY);
+    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor);
+  });
+}
 
 /** The total of a line: quantity times price, rounded half up once, as the server rounds it. Null while either is not a valid number. */
 export function lineTotal(line: EditLineForm): number | null {

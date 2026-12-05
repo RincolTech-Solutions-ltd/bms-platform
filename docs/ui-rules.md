@@ -209,3 +209,12 @@ back to what opened it.
     total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
     sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
 
+## A field error that needs a round trip (issue #1022)
+
+31. A field whose error needs a round trip to judge (the Sell and Edit this sale selling price, against the owner's minimum
+    profit bands) shows it live instead of waiting for blur: debounced about 300ms after the last key, under the field as
+    any other error. Nothing shows while the answer is still settling, and nothing at all offline or when the round trip
+    cannot be reached, same as any other blocking rule the device cannot ask. Where a permission lets someone go ahead
+    anyway, the send button still never blocks them outright, but they confirm once more in words that say what they are
+    about to do, never silently: the permission removes the refusal, not the second look.
+
