@@ -27,6 +27,12 @@ const RECEIPT = 'OFF-1032';
  * returns the page for the test to reopen under whatever network condition it chooses. */
 async function firstOnlineVisit(): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // Playwright tries the most recently added matching route first, so the catch-all goes first here: it only ever
+  // catches what the specific routes below it do not (offline-waiting and the like), since those are added after and
+  // so are tried first. Scoped to the backend's own prefix, /api/v1/, never plain /api/: the page's own modules live
+  // under src/api/, and a broader **/api/** glob would also catch those script requests, answering them with JSON
+  // instead of JavaScript.
+  await page.route('**/api/v1/**', (route) => route.fulfill({ status: 200, body: '{}' }));
   await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ json: { access_token: 'test-token-1032' } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: me }));
   await page.route('**/api/v1/retail/products**', (route) => route.fulfill({
@@ -36,11 +42,6 @@ async function firstOnlineVisit(): Promise<Page> {
     json: { items: [{ id: 'sale-1032', sale_no: RECEIPT, sale_date: today, total_minor: 5000 }] },
   }));
   await page.route('**/healthz', (route) => route.fulfill({ json: { status: 'UP' } }));
-  // Scoped to the backend's own prefix, /api/v1/, never plain /api/: the page's own modules live under src/api/, and a
-  // broader **/api/** glob catches those script requests too, answering them with JSON instead of JavaScript.
-  // Last, so it catches only what the routes above do not (offline-waiting and the like): never the black hole below,
-  // which is added after these and so runs first on reload (Playwright tries the most recently added matching route first).
-  await page.route('**/api/v1/**', (route) => route.fulfill({ status: 200, body: '{}' }));
   await openLayout(page, 'layout/offline-start.html', page.getByTestId('sell-screen'));
   await page.getByText(RECEIPT).waitFor();
   // The kept reads write to the device SAVE_AFTER_MS (2 s) after the read lands; this clears it before reopening.
