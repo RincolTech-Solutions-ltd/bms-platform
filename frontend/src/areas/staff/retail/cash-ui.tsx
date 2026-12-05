@@ -6,7 +6,7 @@ import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
 import { DateField as DayField } from '../../../app/ui/DateField';
 import { showDate } from './maths';
-import { MIN_DATE_REASON, RECENT_DAYS, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
+import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ListChain, useListView, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
@@ -281,6 +281,8 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     title: cashTitle,
     figures: (_level, g) => <CashFiguresLine g={g} what={what} totalWord={totalWord} />,
     nothing: empty,
+    // The cash book lists are not paged (issue #816): every row is already in hand, so the All row's total is always complete.
+    allFigures: (_items, sel) => <CashFiguresLine g={allCashGroup(rows, sel, figures)} what={what} totalWord={totalWord} />,
   };
   return (
     <ListChain<CashLevel, CashGroup>

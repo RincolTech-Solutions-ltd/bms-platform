@@ -40,16 +40,19 @@ function screenOf(node: ReactElement) {
   );
 }
 
-// The lists are grouped by year, month and day (issue #328): a day's sales load when the day is opened. Opens every group until
-// the sales themselves show, as a person would by tapping down the list.
+// The lists are grouped by year, month and day (issue #328), one level at a time (issue #1019): a day's sales load when
+// the day is chosen. Taps the first real group (never All) at each screen in turn until the screen shows rows instead
+// of more groups, as a person would by tapping down the list.
 async function openEveryGroup() {
   await waitFor(() => expect(document.querySelector('.rt-group-head')).not.toBeNull());
-  await waitFor(() => {
-    const shut = [...document.querySelectorAll('.rt-group-head[aria-expanded="false"]')];
-    shut.forEach((b) => fireEvent.click(b));
-    expect(shut).toHaveLength(0);
-    expect(document.querySelector('.loading')).toBeNull();
-  });
+  for (let guard = 0; guard < 20; guard++) {
+    await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+    const rows = [...document.querySelectorAll<HTMLButtonElement>('li.rt-group > button.rt-group-head')];
+    const real = rows.find((b) => !/^All\b/.test(b.textContent ?? ''));
+    if (!real) break;
+    fireEvent.click(real);
+    await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+  }
 }
 
 describe('SaleList passes each sale to its action', () => {

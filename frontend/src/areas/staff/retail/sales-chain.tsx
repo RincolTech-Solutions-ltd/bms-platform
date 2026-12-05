@@ -1,20 +1,27 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { retail, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
+import { SearchBox } from '../../../app/ui/SearchBox';
+import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
-  LEVEL_PLURALS, emptyChainWords, isTimeLevel, offersSales, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
+import {
+  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, deepestKey, filterByTitle, openChildKey, readDrillPath, useDrillHistory, writeDrillPath,
+} from './drill-ui';
 import { StaffContext } from '../context';
 import { capabilityOn } from './permissions';
 import { methodLines, periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
-// The All sales and Credit sales lists grouped by a chain of levels the user chose (issue #341): shop, year, month,
-// salesperson, day, paid by (issue #970), product category, item, with a summary at every level. Every header is a figure the server summed
-// for that group, and each level is one request that carries what was opened above it as filters. What is open lives
-// in the screen (useChainView), so coming back from an opened sale finds the same groups open.
+// The All sales and Credit sales lists, one level at a time (issue #1019, and issue #341 for the chain itself): shop,
+// year, month, salesperson, day, paid by (issue #970), product category, item, an All row first at every level (issue
+// #341's "Show the sales here" promoted to it) and a summary at every level. Every header is a figure the server summed
+// for that group, and each level is one request that carries what was opened above it as filters. What is open lives in
+// the screen and is remembered per user and list (useChainView, drill-ui.tsx), so coming back from an opened sale, a
+// refresh or reopening the page finds the same place.
 
 /** The list's own filters, passed on to every level. */
 export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | 'to' | 'sellerId' | 'categoryId' | 'itemId' | 'offset' | 'signal'>;
@@ -22,18 +29,30 @@ export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | '
 /** The chain this user chose and the groups that are open; changing the chain closes everything. */
 export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups) {
   const [chain, setChainState] = useState<ChainLevel[]>(() => readChain(user, list));
-  const [open, setOpen] = useState<OpenGroups>(() => initialOpen ?? new Map());
+  // Issue #933: the sale page can hand back exactly what All sales had open (initialOpen) for this same business day, which
+  // wins over a remembered path; otherwise (a fresh visit, a refresh) the remembered path is read, so long as it still
+  // matches the chain in use (a changed Group by order discards it).
+  const [initial] = useState(() => {
+    if (initialOpen) return { open: initialOpen, remembered: false };
+    const remembered = readDrillPath(user, list, chain);
+    return remembered.size > 0 ? { open: remembered, remembered: true } : { open: new Map<string, string>(), remembered: false };
+  });
+  const [open, setOpen] = useState<OpenGroups>(initial.open);
+  const persists = initialOpen === undefined;
+  useEffect(() => { if (persists) writeDrillPath(user, list, open); }, [persists, user, list, open]);
   return {
     chain,
     setChain: (next: ChainLevel[]) => {
       setChainState(next);
       writeChain(user, list, next);
       setOpen(new Map());
+      if (persists) clearDrillPath(user, list);
     },
     open,
     toggle: (key: string, label: string) => setOpen((o) => toggleGroup(o, key, label)),
     shut: (key: string) => setOpen((o) => shutGroup(o, key)),
     shutAll: () => setOpen(new Map()),
+    remembered: initial.remembered,
   };
 }
 export type ChainView = ReturnType<typeof useChainView>;
@@ -49,7 +68,8 @@ interface Shared {
   renderSales: (sel: Selection) => ReactNode;
   /** Issue #975: the profit view of All sales, where a group's profit is its main figure and its sales come after it. */
   profitView?: boolean;
-  /** Issue #1018: every line sold on a day, item by item; the All row above the day's categories opens onto this. */
+  /** Issue #1018: every line sold on a day, item by item; the All row above a day's categories opens onto this instead
+   * of the plain sale cards (issue #1019 generalises the All row to every level; a day's stays this richer view). */
   renderDayLines?: (sel: Selection, group: SalesSummaryGroup) => ReactNode;
 }
 
@@ -81,7 +101,9 @@ function useLevel(level: ChainLevel, chain: ChainLevel[], filter: ChainFilter, s
   return { query, items };
 }
 
-/** The way back up from the open group: "All sales > Head Office > 2026", each crumb shutting what is below it. Shared with the Controls page. */
+/** The way back up from the open group: "All sales > Head Office > 2026", each crumb shutting what is below it. Shared
+ * with the Controls page, which keeps its own older, nested-groups behaviour (out of scope for issue #1019) and so keeps
+ * its own open-groups state and this unchanged trail, not the drill-down of SalesChain below. */
 export function GroupTrail({ view, rootLabel }: { view: Pick<ChainView, 'open' | 'shut' | 'shutAll'>; rootLabel: string }) {
   const crumbs = trailOf(view.open);
   if (crumbs.length === 0) return null;
@@ -103,49 +125,21 @@ export function GroupTrail({ view, rootLabel }: { view: Pick<ChainView, 'open' |
 }
 
 export function SalesChain({ range, rootLabel, empty, ...shared }: Shared & { range: Selection; rootLabel: string; empty?: ReactNode }) {
+  const { view } = shared;
+  const crumbs = trailOf(view.open);
+  const onBack = () => {
+    const key = deepestKey(view.open);
+    if (key) view.shut(key);
+  };
+  useDrillHistory(view.open.size, onBack);
   return (
     <div data-tour="sales-groups" className="rt-groups">
-      <GroupTrail view={shared.view} rootLabel={rootLabel} />
+      <DrillTrail
+        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} onBack={onBack}
+        startAgain={view.remembered} onStartAgain={view.shutAll}
+      />
       <LevelList index={0} sel={range} parent="" root empty={empty} {...shared} />
     </div>
-  );
-}
-
-function LevelList({ index, sel, parent, root, empty, ...shared }: Shared & { index: number; sel: Selection; parent: string; root?: boolean; empty?: ReactNode }) {
-  const { filter, chain, credit, enabled } = shared;
-  const level = chain[index] ?? 'year';
-  const { query, items } = useLevel(level, chain, filter, sel, enabled);
-  const offline = useReportOffline();
-  // Offline with no copy of this level on the phone (issue #976): say so instead of loading for ever.
-  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
-  if (query.isPending && query.fetchStatus !== 'idle') return <p className="loading">Loading</p>;
-  const error = shownError(query);
-  if (error) {
-    return (
-      <>
-        <Problem error={error} />
-        <button type="button" onClick={() => void query.refetch()}>Try again</button>
-      </>
-    );
-  }
-  // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
-  const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
-  if (query.data && items.length === 0) {
-    return empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Record a sale.') : emptyChainWords(credit)}</p>;
-  }
-  return (
-    <>
-      <ul className="rt-group-list">
-        {items.map((g) => (
-          <GroupRow key={g.key} index={index} level={level} group={g} sel={sel} parent={parent} levelTotal={levelTotal} {...shared} />
-        ))}
-      </ul>
-      {query.hasNextPage && (
-        <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-          {query.isFetchingNextPage ? 'Loading' : `Show ${isTimeLevel(level) ? 'earlier' : 'more'} ${LEVEL_PLURALS[level]}`}
-        </button>
-      )}
-    </>
   );
 }
 
@@ -154,7 +148,7 @@ function LevelList({ index, sel, parent, root, empty, ...shared }: Shared & { in
  * `levelTotal`: a Paid by group (issue #970), which shows its share of it, what Credit still owes, and the credit payments a way of
  * paying took in, instead of the ways of paying under it.
  */
-function Figures({ group, credit, lines: overLines, levelTotal, profitView = false }: { group: SalesSummaryGroup; credit: boolean; lines: boolean; levelTotal?: number; profitView?: boolean }) {
+function Figures({ group, credit, lines: overLines_, levelTotal, profitView = false }: { group: SalesSummaryGroup; credit: boolean; lines: boolean; levelTotal?: number; profitView?: boolean }) {
   const paidBy = levelTotal !== undefined;
   const lines = credit || paidBy ? [] : methodLines(group.by_method);
   const received = group.credit_payments_received;
@@ -169,7 +163,7 @@ function Figures({ group, credit, lines: overLines, levelTotal, profitView = fal
       <span className="rt-group-meta">
         {profitFirst && <>{profitWord}, sales {money(group.total_minor ?? 0)}, </>}
         {group.quantity !== undefined && <>{group.quantity} sold, </>}
-        {overLines ? 'in ' : ''}{salesWord(group.sales_count ?? 0)}
+        {overLines_ ? 'in ' : ''}{salesWord(group.sales_count ?? 0)}
         {paidBy && <>, {shareOf(group.total_minor ?? 0, levelTotal)} of the total</>}
         {group.unpaid_minor !== undefined && <>, {money(group.unpaid_minor)} still unpaid</>}
         {!profitFirst && group.profit_minor !== undefined && <>, {profitWord} {money(group.profit_minor)}</>}
@@ -184,60 +178,6 @@ function Figures({ group, credit, lines: overLines, levelTotal, profitView = fal
 const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
   level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, group.key ?? '') : (group.label ?? group.key ?? '');
 
-// JUSTIFICATION-A3: AllDayRow is the one small component the All row above a day's categories needs (issue #1018), the
-// day's own header button and body reused so it keeps the 48px touch target and the keyboard and back behaviour the
-// categories have; a day with no renderDayLines (a chain the screen does not wire it for) draws exactly as before.
-function AllDayRow({ group, sel, renderLines }: { group: SalesSummaryGroup; sel: Selection; renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const bodyId = `all-${sel.from ?? ''}-${sel.branchId ?? ''}-${sel.sellerId ?? ''}-${sel.paymentMethod ?? ''}`.replace(/[^a-zA-Z0-9_-]/g, '-');
-  return (
-    <div className="rt-group">
-      <button type="button" className="rt-group-head" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen((o) => !o)}>
-        <span className="rt-group-title">All</span>{' '}
-        <span className="rt-group-total">{money(group.total_minor ?? 0)}</span>{' '}
-        <span className="rt-group-meta">{salesWord(group.sales_count ?? 0)}</span>
-      </button>
-      {open && <div className="rt-group-body" id={bodyId}>{renderLines(sel, group)}</div>}
-    </div>
-  );
-}
-
-function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: Shared & { index: number; level: ChainLevel; group: SalesSummaryGroup; sel: Selection; parent: string; levelTotal?: number }) {
-  const { credit, chain, view, renderSales, profitView, renderDayLines } = shared;
-  const key = group.key ?? '';
-  const path = pathKey(parent, level, key);
-  const title = titleOf(level, group);
-  const last = index === chain.length - 1;
-  const bodyId = `group-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-  const isOpen = view.open.has(path);
-  const here = selectGroup(sel, level, { key, from: group.from, to: group.to });
-  return (
-    <li className="rt-group">
-      {/* No aria-label: the visible words are the name, so the profit, the voided note and the methods are read too. */}
-      <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => view.toggle(path, title)}>
-        <span className="rt-group-title">{title}</span>{' '}
-        <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} profitView={profitView} />
-      </button>
-      {isOpen && (
-        <div className="rt-group-body" id={bodyId}>
-          {/* Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales. */}
-          {level === 'method' && (group.sales_count ?? 0) === 0 ? (
-            <p className="empty-state">No sales were paid this way here. This line only counts the credit payments received.</p>
-          ) : last ? (
-            <SalesUnder sel={here} renderSales={renderSales} />
-          ) : (
-            <>
-              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} renderLines={renderDayLines} />}
-              <LevelList index={index + 1} sel={here} parent={path} {...shared} />
-              {offersSales(chain, index) && <SalesButton day={level === 'day'} sel={here} renderSales={renderSales} />}
-            </>
-          )}
-        </div>
-      )}
-    </li>
-  );
-}
-
 /** The sales of a group, with a word when they are whole sales that include a category or an item (their totals can be more than the line). */
 function SalesUnder({ sel, renderSales }: { sel: Selection; renderSales: (sel: Selection) => ReactNode }) {
   const note = wholeSalesNote(sel);
@@ -249,14 +189,143 @@ function SalesUnder({ sel, renderSales }: { sel: Selection; renderSales: (sel: S
   );
 }
 
-/** A group that opens onto more groups can still show its sales: on request, so the groups stay the first thing seen. */
-function SalesButton({ day, sel, renderSales }: { day: boolean; sel: Selection; renderSales: (sel: Selection) => ReactNode }) {
-  const [shown, setShown] = useState(false);
-  const what = day ? 'the sales of this day' : 'the sales here';
-  return (
-    <div className="rt-day-sales">
-      <button type="button" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? `Hide ${what}` : `Show ${what}`}</button>
-      {shown && <SalesUnder sel={sel} renderSales={renderSales} />}
+/** The level just chosen above this one, carried down exactly one level so its one-line summary (issue #1019: "the
+ * current choice summarised in one line with the total") is drawn once, right above whatever it opens onto, not once
+ * per ancestor stacked down the screen; `levelTotal` is a Paid by group's share of the level it was chosen from. */
+interface Above { level: ChainLevel; group: SalesSummaryGroup; sel: Selection; levelTotal?: number }
+
+function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared & { index: number; sel: Selection; parent: string; root?: boolean; empty?: ReactNode; above?: Above }) {
+  const { filter, chain, credit, enabled, view, renderSales, profitView, renderDayLines } = shared;
+  const level = chain[index] ?? 'year';
+  const { query, items } = useLevel(level, chain, filter, sel, enabled);
+  const offline = useReportOffline();
+  // Offline with no copy of this level on the phone (issue #976): say so instead of loading for ever.
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
+  const last = index === chain.length - 1;
+  const chosenKey = openChildKey(view.open, parent, level);
+  // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
+  const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
+  const summary = above && (
+    <div className="rt-group-head">
+      <span className="rt-group-title">{titleOf(above.level, above.group)}</span>{' '}
+      <Figures group={above.group} credit={credit} lines={overLines(above.level, above.sel)} levelTotal={above.levelTotal} profitView={profitView} />
     </div>
+  );
+
+  if (chosenKey === ALL_KEY) {
+    // A day's All row opens onto every line sold that day (issue #1018); anywhere else All skips this level's grouping
+    // and shows the sales directly (the chain's own "Show the sales here", issue #341, now always offered).
+    return above?.level === 'day' && renderDayLines ? <>{summary}{renderDayLines(sel, above.group)}</> : <>{summary}<SalesUnder sel={sel} renderSales={renderSales} /></>;
+  }
+
+  if (chosenKey !== undefined) {
+    const group = items.find((g) => (g.key ?? '') === chosenKey);
+    const path = pathKey(parent, level, chosenKey);
+    // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other
+    // level only ever becomes "chosen" from a row already on screen, so its group is already in hand.
+    if (!group && !isTimeLevel(level)) return <>{summary}<p className="loading">Loading</p></>;
+    const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
+    // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
+    if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
+      return (
+        <>
+          {summary}
+          <div className="rt-group-head">
+            <span className="rt-group-title">{titleOf(level, group)}</span>{' '}
+            <Figures group={group} credit={credit} lines={overLines(level, sel)} levelTotal={levelTotal} profitView={profitView} />
+          </div>
+          <p className="empty-state">No sales were paid this way here. This line only counts the credit payments received.</p>
+        </>
+      );
+    }
+    if (last) return <>{summary}<SalesUnder sel={here} renderSales={renderSales} /></>;
+    return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel, levelTotal } : undefined} {...shared} />;
+  }
+
+  const error = shownError(query);
+  if (query.isPending && query.fetchStatus !== 'idle') return <>{summary}<p className="loading">Loading</p></>;
+  if (error) {
+    return (
+      <>
+        {summary}
+        <Problem error={error} />
+        <button type="button" onClick={() => void query.refetch()}>Try again</button>
+      </>
+    );
+  }
+  if (query.data && items.length === 0) {
+    return (
+      <>
+        {summary}
+        {empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Record a sale.') : emptyChainWords(credit)}</p>}
+      </>
+    );
+  }
+  return (
+    <>
+      {summary}
+      <LevelPicker
+        level={level} items={items} sel={sel} parent={parent} query={query} credit={credit} view={view}
+        levelTotal={levelTotal} profitView={profitView}
+      />
+    </>
+  );
+}
+
+/** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
+ * groups, each tapped to drill into its own full screen. */
+function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView }: {
+  level: ChainLevel;
+  items: SalesSummaryGroup[];
+  sel: Selection;
+  parent: string;
+  query: { hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage: () => unknown };
+  credit: boolean;
+  view: ChainView;
+  levelTotal?: number;
+  profitView?: boolean;
+}) {
+  const search = useLiveSearch();
+  const title = (g: SalesSummaryGroup) => titleOf(level, g);
+  const shown = filterByTitle(items, title, search.term);
+  return (
+    <>
+      {level === 'day' && <DayShortcuts onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
+      {items.length > 1 && (
+        <SearchBox id={`sales-search-${level}`} label={`Search the ${LEVEL_PLURALS[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
+      )}
+      {search.term !== '' && shown.length === 0 ? (
+        <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
+      ) : (
+        <ul className="rt-group-list">
+          <li className="rt-group">
+            <button type="button" className="rt-group-head" onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), 'All')}>
+              <span className="rt-group-title">All</span>{' '}
+              {/* The total is only shown once every page of this level is in hand (query.hasNextPage false), so it is never a
+                  part read as the whole (the same rule the shop rail and the Paid by share already follow). */}
+              {!query.hasNextPage && (
+                <>
+                  <span className="rt-group-total">{money(items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0))}</span>{' '}
+                  <span className="rt-group-meta">{salesWord(items.reduce((sum, g) => sum + (g.sales_count ?? 0), 0))}</span>
+                </>
+              )}
+            </button>
+          </li>
+          {shown.map((g) => (
+            <li key={g.key} className="rt-group">
+              <button type="button" className="rt-group-head" onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))}>
+                <span className="rt-group-title">{title(g)}</span>{' '}
+                <Figures group={g} credit={credit} lines={overLines(level, sel)} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {query.hasNextPage && (
+        <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+          {query.isFetchingNextPage ? 'Loading' : `Show ${isTimeLevel(level) ? 'earlier' : 'more'} ${LEVEL_PLURALS[level]}`}
+        </button>
+      )}
+    </>
   );
 }

@@ -1,0 +1,191 @@
+import { useEffect, useRef } from 'react';
+import { businessToday, daysBefore } from '../../../api/retail';
+import { matchesSearch } from '../../../app/ui/useLiveSearch';
+
+// The one drill-down shared by Sales, Savings, Expenses and Purchases (issue #1019): the owner's complaint was that the
+// grouped lists put every year and month on the page at once, open or not. AppSheet's own flow shows one level at a time,
+// an All row first, a breadcrumb that can be tapped back to, and remembers where a person left off. ListChain
+// (list-chain.tsx, Savings, Expenses, Purchases, Stock, Usage) and SalesChain (sales-chain.tsx, Sales) each still fetch and
+// draw their own kind of group (their figures and rows differ too much to share one component for that), but both are
+// built from these same pieces: the breadcrumb with its back arrow and Start again, the browser and phone Back wiring, the
+// All row's key, the per-level search and the Today and Yesterday shortcuts. This is "one shared component for the
+// drill-down" in the sense the issue asks for: the one screen behaviour, not a second copy of it.
+
+/** The open groups, a path from the root down, each key built by pathOf/pathKey as `${parent}/${level}:${key}`. */
+export type DrillOpen = ReadonlyMap<string, string>;
+
+/** The key of the All row at a level: never a real group's id, so it can never collide with one. */
+export const ALL_KEY = '\u0000all';
+
+/** The key of the one group open under `parent` at `level`, if any; there is at most one, since once a level has an open
+ * child its own row list stops being drawn (nothing else there can be tapped to open a second one). */
+export function openChildKey(open: DrillOpen, parent: string, level: string): string | undefined {
+  const prefix = `${parent}/${level}:`;
+  for (const key of open.keys()) if (key.startsWith(prefix)) return key.slice(prefix.length);
+  return undefined;
+}
+
+/** The deepest group open: the last one inserted, since a path is always built one level under the one before it. */
+export function deepestKey(open: DrillOpen): string | undefined {
+  return [...open.keys()].at(-1);
+}
+
+/** How many levels deep the open path reaches: 0 at the top (the first screen), one more for every level chosen. */
+export const depthOf = (open: DrillOpen): number => open.size;
+
+const levelOf = (key: string) => key.split(':')[0] ?? '';
+
+/** The levels an open path names, from the root down (not what was chosen at each, just which level it was). */
+function pathLevels(open: DrillOpen): string[] {
+  const last = deepestKey(open);
+  return last ? last.split('/').slice(1).map(levelOf) : [];
+}
+
+/** True when a remembered path's levels are exactly a prefix of the chain in use now; a changed Group by order, or a
+ * level taken out of it, discards an old remembered path rather than show it somewhere that no longer matches. */
+export function pathFollowsChain<L extends string>(open: DrillOpen, chain: readonly L[]): boolean {
+  const levels = pathLevels(open);
+  return levels.length > 0 && levels.length <= chain.length && levels.every((level, i) => level === chain[i]);
+}
+
+const drillStoreKey = (user: string, list: string) => `bms.drillPath.${list}.${user}`;
+
+/**
+ * The drilled-down place this person left a list at (issue #1019): a refresh or reopening returns to it, so long as it
+ * still matches the chain in use (CashList's own "open the newest on arrival" start wins instead where the list offers
+ * one, since that already answers "where the app restores place"); otherwise the person starts at the top, the years.
+ */
+export function readDrillPath<L extends string>(user: string, list: string, chain: readonly L[]): Map<string, string> {
+  try {
+    const raw = localStorage.getItem(drillStoreKey(user, list));
+    if (!raw) return new Map();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Map();
+    const open = new Map<string, string>();
+    for (const entry of parsed) {
+      if (Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && typeof entry[1] === 'string') open.set(entry[0], entry[1]);
+    }
+    return pathFollowsChain(open, chain) ? open : new Map();
+  } catch {
+    return new Map();
+  }
+}
+
+export function writeDrillPath(user: string, list: string, open: DrillOpen): void {
+  try {
+    if (open.size === 0) {
+      localStorage.removeItem(drillStoreKey(user, list));
+      return;
+    }
+    localStorage.setItem(drillStoreKey(user, list), JSON.stringify([...open.entries()]));
+  } catch {
+    // A private window or blocked storage: the place lasts until the page is left.
+  }
+}
+
+export function clearDrillPath(user: string, list: string): void {
+  try {
+    localStorage.removeItem(drillStoreKey(user, list));
+  } catch {
+    // Ditto.
+  }
+}
+
+/** Popstate replies caused by our own history.back() calls below, so the real Back press is never confused with them (the
+ * same counting pattern as the item picker's full height screen, ItemCombobox.tsx). */
+let drillBacksPending = 0;
+let drillOwnBack = false;
+let drillBacksExpire: ReturnType<typeof setTimeout> | undefined;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    drillOwnBack = drillBacksPending > 0;
+    if (drillOwnBack) drillBacksPending--;
+  });
+}
+
+/**
+ * Keeps the phone and browser history in step with how deep the drill-down is (issue #1019): going one level deeper
+ * pushes one history step, so the phone's own Back and the screen's own back arrow both go up exactly one level. A step
+ * taken in place instead (a breadcrumb jumped back several levels at once, or Start again) takes the same number of
+ * steps off the browser history too, so it never falls out of step, without that cleanup being read as the phone's own
+ * Back a second time.
+ */
+export function useDrillHistory(depth: number, onBack: () => void): void {
+  const last = useRef(depth);
+  useEffect(() => {
+    const delta = depth - last.current;
+    if (delta > 0) {
+      for (let i = 0; i < delta; i++) window.history.pushState({ drill: true }, '');
+    } else if (delta < 0) {
+      drillBacksPending += -delta;
+      clearTimeout(drillBacksExpire);
+      drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
+      for (let i = 0; i < -delta; i++) window.history.back();
+    }
+    last.current = depth;
+  }, [depth]);
+  // Every render, as useHashSection.ts does for the same reason: onBack must always be the latest closure.
+  useEffect(() => {
+    const onPop = () => { if (!drillOwnBack) onBack(); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  });
+}
+
+export interface Crumb { key: string; label: string }
+
+/**
+ * Where a person is (for example "2026 > June > 12"), each part tappable to jump back to it, with the screen's own back
+ * arrow going up exactly one level and Start again (once a remembered path put the person somewhere other than the top)
+ * dropping back to the years. Reuses the exact markup and class of the breadcrumb the sales and grouped lists already
+ * drew (rt-group-trail), so no new styling is needed and the existing tests of it still find the same crumbs.
+ */
+export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, startAgain, onStartAgain }: {
+  crumbs: Crumb[];
+  rootLabel: string;
+  onRoot: () => void;
+  onJump: (key: string) => void;
+  onBack: () => void;
+  startAgain?: boolean;
+  onStartAgain?: () => void;
+}) {
+  if (crumbs.length === 0) return null;
+  return (
+    <>
+      <button type="button" onClick={onBack}>Back</button>
+      <nav aria-label="Where you are" className="rt-group-trail">
+        <ol>
+          <li><button type="button" className="btn-link" onClick={onRoot}>{rootLabel}</button></li>
+          {crumbs.map((c, i) => {
+            const next = crumbs[i + 1];
+            return (
+              <li key={c.key}>
+                {next ? <button type="button" className="btn-link" onClick={() => onJump(next.key)}>{c.label}</button> : <span aria-current="page">{c.label}</span>}
+              </li>
+            );
+          })}
+        </ol>
+        {startAgain && onStartAgain && <button type="button" className="btn-link" onClick={onStartAgain}>Start again</button>}
+      </nav>
+    </>
+  );
+}
+
+/** Today and Yesterday at the top of the day level (issue #1019): the two shortcuts AppSheet does not have, each opening
+ * straight onto that day as if its own row had been tapped. */
+export function DayShortcuts({ onPick }: { onPick: (day: string, label: string) => void }) {
+  const today = businessToday();
+  const yesterday = daysBefore(today, 1);
+  return (
+    <div className="rt-amounts-controls">
+      <button type="button" onClick={() => onPick(today, 'Today')}>Today</button>
+      <button type="button" onClick={() => onPick(yesterday, 'Yesterday')}>Yesterday</button>
+    </div>
+  );
+}
+
+/** The rows of a level that match a search box's term, by the words the row's own title draws (no second query: the
+ * groups a level already asked for, just filtered in the browser). */
+export function filterByTitle<G>(items: readonly G[], title: (g: G) => string, term: string): G[] {
+  return term === '' ? [...items] : items.filter((g) => matchesSearch(title(g), term));
+}

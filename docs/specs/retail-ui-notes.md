@@ -1041,6 +1041,10 @@ screen: dup"), so a void always has a full reason.
 
 ## Sales grouped by a chain of levels (issue #341)
 
+Amended by issue #1019 ("One level at a time for every dated record list" below): a level no longer opens nested inside its own
+row with its siblings still on the page; the whole flow in this section (the chain, what each line shows, what it asks for) still
+holds, only how an opened level is drawn changed.
+
 The grouped lists of issue #328 open from the shop down to the items, the way the old spreadsheet app did: shop, year, month,
 salesperson, day, product category, item, with a summary on every line. The user chooses the order and the levels.
 
@@ -1153,6 +1157,10 @@ offers the same.
   in `retail.css`; tests `sales-amount-groups.test.ts`, `sales-amount-groups.dom.test.tsx`, `layout/sales-amounts.layout.test.ts`.
 
 ## Stock and past restocks grouped by a chain (issue #350)
+
+Amended by issue #1019 ("One level at a time for every dated record list" below): "what is open is kept in the screen" now means
+one level drawn at a time, an All row first, with a breadcrumb back to the others; the chain, its levels and what each line shows
+are unchanged.
 
 The Group by chain of the sales lists (issue #341) is offered on the Stock page and on Past restocks. Both stay as they were until
 the person chooses **Grouped** (a switch of two buttons, Flat list and Grouped, remembered per person and list in `localStorage`
@@ -2224,3 +2232,47 @@ below it, with no way to see every item sold that day in one list, the way "View
   where Day is the last level chosen, is unchanged (there is nothing below a day to put it above).
 - **Files.** `sales-chain.tsx` (`AllDayRow`), `sales.tsx` (`DayLines`), `sales-grouped-state.ts` (`saleTime`); test
   `sales-chain.dom.test.tsx`.
+
+## One level at a time for every dated record list (issue #1019, ADR-139)
+
+The owner (Hatibu, with AppSheet screen recordings) found the grouped lists of issues #341 and #350 crowded: opening a group
+nested its children in the same list, and the other years and months stayed on the page, open or not. AppSheet's own flow is a
+chain of full screens, one level at a time, each starting with an All row. This issue makes every dated record list behave that
+way: Sales (All sales, Credit sales), Savings, Expenses, Purchases (past restocks), and the other lists that share the same
+grouping engine (Stock, Usage).
+
+- **One level on screen.** The first screen lists the top level's groups only (years, or shops where the chain starts with the
+  shop); the other levels and groups are not drawn at all. Choosing a group replaces the whole screen with the next level's
+  groups, narrowed by what was chosen; going back shows the level before it again, not both at once.
+- **All, first, at every level.** The existing "Show the sales here" / "Show the restocks here" button (issue #341, #350: a
+  group that opens onto more groups can also show its rows on request) is now the first row of every level, worded "All", with
+  its own total and count where the level's groups are all in hand (a page with more to come shows no total, rather than one
+  that undercounts). On a day that opens onto categories (issue #1018), All still opens onto every line sold that day, item by
+  item; this is unchanged, the richer All a day level alone offers.
+- **Breadcrumb, back arrow, phone and browser Back.** The breadcrumb above the groups (All sales, the shop, 2026, June) is
+  unchanged in what it shows and in a crumb shutting what is inside it; it now also carries a back arrow that goes up exactly
+  one level, and the phone's own Back and the browser's do the same, through `window.history.pushState` and a counted cleanup
+  on a crumb or Start again, the same pattern the item picker's full height screen (`ItemCombobox.tsx`) already uses, not a
+  route of its own.
+- **A search box per level.** Filters the groups already asked for by their own words (no second request), shown once a level
+  holds more than one group.
+- **Today and Yesterday.** Two extra rows at the top of a day level only, opening straight onto that day as if its own row had
+  been tapped, even before the server has sent it as a group.
+- **The place is remembered per person.** A refresh or reopening a list returns to the same level, with a Start again link back
+  to the top. Savings, Expenses and the rest of the cash book already open on the newest records on arrival (issue #816); that
+  keeps doing so (it already answers "where the app restores place") and the newly remembered path is read only where a list has
+  no such start (Sales, Purchases, Stock, Usage). A changed Group by order discards an old remembered path rather than show it
+  somewhere it no longer fits.
+- **The current choice, one line.** Once a level is chosen, its own row (name and total) is drawn once, right above whatever it
+  opens onto; it is not drawn again at every level under it, the breadcrumb alone carrying the rest of the path.
+- **One engine, two call sites.** `drill-ui.tsx` holds what is shared (the breadcrumb and its back arrow and history wiring, the
+  All row's key, the per-level search, Today and Yesterday, the remembered path): `list-chain.tsx` (`ListChain`, Savings,
+  Expenses, the rest of the cash book, Purchases, Stock, Usage) and `sales-chain.tsx` (`SalesChain`, Sales) both draw to it, each
+  still fetching and drawing its own kind of group, since Sales' figures (profit, Paid by's share, credit) are too particular to
+  fold into the generic tree without either shape bending to fit the other. The Controls page (issue #357, #358) keeps its own
+  older nested view of the chain idea for a different reading (what deserves a second look) and is unchanged; see ADR-139.
+- **Not changed.** The chain of levels, their order, what each line's figures show, the permission, branch and sort rules behind
+  every request, and the data path: no new endpoint, no second query.
+- **Files.** `drill-ui.tsx` (new: the shared engine), `list-chain.tsx`, `sales-chain.tsx`, `cash-state.ts` (`allCashGroup`),
+  `cash-ui.tsx`, `restocks-grouped.tsx`. Tests: `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`,
+  `usage-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`.

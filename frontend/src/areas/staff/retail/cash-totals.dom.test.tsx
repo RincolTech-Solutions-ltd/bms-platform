@@ -41,23 +41,67 @@ function show(list: Expense[] = rows) {
   );
 }
 
-/** The header of a group, found by the start of its words, inside `within` when given. */
+/** The header of a group that is still a picker row, found by the start of its words. */
 const head = (title: RegExp, scope: HTMLElement = document.body) => {
-  // The trail above the groups names the open ones too: a group's own header is the one with its figures.
   const found = within(scope).getAllByRole('button', { name: title }).find((el) => el.classList.contains('rt-group-head'));
   if (!found) throw new Error(`no group header ${title}`);
   return found;
 };
-const bodyOf = (button: HTMLElement) => button.closest('li.rt-group') as HTMLElement;
+/** The one-line summary of a level already chosen (issue #1019): a plain div, not a button, so it is read from text. */
+const summaryOf = (title: RegExp) => {
+  const found = [...document.querySelectorAll<HTMLElement>('div.rt-group-head')].find((el) => title.test(el.textContent ?? ''));
+  if (!found) throw new Error(`no summary line ${title}`);
+  return found;
+};
+const trailNames = () => within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getAllByRole('listitem').map((li) => li.textContent);
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
 });
 
-describe('cash book totals at every level (issue #816)', () => {
+describe('cash book totals at every level (issue #816), one screen at a time (issue #1019)', () => {
   it('totals each shop, year, month, category and day of a fabricated set across two shops and two months', () => {
     show();
+    // The newest records are open on arrival (issue #816): the full path is already the breadcrumb, six deep (shop, year,
+    // month, category, day), and the rows shown are that day's own expenses directly, not a long page of every shop,
+    // year and month. Which day sorts newest among a category's own days is cash-state's own rule (tested in
+    // cash-state.test.ts); this test only needs that the path reaches all the way down on arrival.
+    expect(trailNames()).toHaveLength(6);
+    expect(document.body.textContent).not.toContain('Test item 03');
+
+    // The category crumb jumps back to the days of Test Fuel only, Tuesday included (a day with only a voided record
+    // counts nothing and shows no total), and Test Rent is not shown until the category crumb above it is tapped too.
+    const trail1 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
+    fireEvent.click(trail1.getByRole('button', { name: 'Test Fuel' }));
+    expect(document.body.textContent).not.toContain('Test Rent');
+    const sixth = head(/^Tuesday 6 October 2026/);
+    expect(sixth.textContent).toContain('Nothing counted, 1 voided (not counted)');
+    expect(sixth.querySelector('.rt-group-total')).toBeNull();
+    const fifth = head(/^Monday 5 October 2026/);
+    expect(fifth.textContent).toContain('UGX 5,000');
+    fireEvent.click(fifth);
+    expect(document.body.textContent).toContain('Test item 01');
+    expect(document.body.textContent).toContain('Test item 02');
+
+    // The month crumb jumps back to the categories, with Test Rent now shown beside Test Fuel.
+    const trail2 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
+    fireEvent.click(trail2.getByRole('button', { name: 'October 2026' }));
+    const fuelGroup = head(/^Test Fuel/);
+    expect(fuelGroup.textContent).toContain('UGX 5,000');
+    expect(fuelGroup.textContent).toContain('2 expenses, 1 voided (not counted)');
+    expect(head(/^Test Rent/).textContent).toContain('UGX 10,000');
+
+    // The year crumb jumps back to the months, September beside October.
+    const trail3 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
+    fireEvent.click(trail3.getByRole('button', { name: '2026' }));
+    expect(head(/^October 2026/).textContent).toContain('UGX 15,000');
+    expect(head(/^October 2026/).textContent).toContain('3 expenses, 1 voided (not counted)');
+    expect(head(/^September 2026/).textContent).toContain('UGX 1,000');
+
+    // The shop crumb jumps back to the shops, Test Branch B beside Test Branch A, each with its own total.
+    const trail4 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
+    fireEvent.click(trail4.getByRole('button', { name: 'Test Branch A' }));
     const shopA = head(/^Test Branch A/);
     expect(shopA.textContent).toContain('UGX 16,000');
     expect(shopA.textContent).toContain('Spent in 4 expenses, 1 voided (not counted)');
@@ -65,42 +109,15 @@ describe('cash book totals at every level (issue #816)', () => {
     expect(shopB.textContent).toContain('UGX 10,000');
     expect(shopB.textContent).toContain('2 expenses, 1 imported from the old app');
 
-    // The newest records are open on arrival: the first shop, its newest year, month, category and day.
-    const inA = bodyOf(shopA);
-    expect(head(/^2026/, inA).textContent).toContain('UGX 16,000');
-    const october = head(/^October 2026/, inA);
-    expect(october.getAttribute('aria-expanded')).toBe('true');
-    expect(october.textContent).toContain('UGX 15,000');
-    expect(october.textContent).toContain('3 expenses, 1 voided (not counted)');
-    expect(head(/^September 2026/, inA).textContent).toContain('UGX 1,000');
-    const inOctober = bodyOf(october);
-    const fuelGroup = head(/^Test Fuel/, inOctober);
-    expect(fuelGroup.textContent).toContain('UGX 5,000');
-    expect(fuelGroup.textContent).toContain('2 expenses, 1 voided (not counted)');
-    expect(head(/^Test Rent/, inOctober).textContent).toContain('UGX 10,000');
-    const inFuel = bodyOf(fuelGroup);
-    const fifth = head(/^Monday 5 October 2026/, inFuel);
-    expect(fifth.textContent).toContain('UGX 5,000');
-    expect(fifth.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(fifth);
-    expect(bodyOf(fifth).textContent).toContain('Test item 01');
-    expect(bodyOf(fifth).textContent).toContain('Test item 02');
-    // A day with only a voided record counts nothing and shows no total.
-    const sixth = head(/^Tuesday 6 October 2026/, inFuel);
-    expect(sixth.textContent).toContain('Nothing counted, 1 voided (not counted)');
-    expect(sixth.querySelector('.rt-group-total')).toBeNull();
-
-    // The other shop opens on a tap, with its own months.
+    // The other shop's own months, reached the same way.
     fireEvent.click(shopB);
-    const inB = bodyOf(head(/^Test Branch B/));
-    fireEvent.click(head(/^2026/, inB));
-    expect(head(/^October 2026/, inB).textContent).toContain('UGX 4,000');
-    expect(head(/^September 2026/, inB).textContent).toContain('UGX 6,000');
+    expect(head(/^October 2026/).textContent).toContain('UGX 4,000');
+    expect(head(/^September 2026/).textContent).toContain('UGX 6,000');
   });
 
-  it('opens the newest groups again when the period brings other records, not the paths of rows no longer shown', () => {
+  it('opens the newest groups again when the period brings other records, not the path of rows no longer shown', () => {
     const { rerender } = show();
-    expect(head(/^October 2026/).getAttribute('aria-expanded')).toBe('true');
+    expect(trailNames()).toContain('October 2026');
     const september = rows.filter((r) => r.business_date?.startsWith('2026-09'));
     rerender(
       <QueryClientProvider client={new QueryClient()}>
@@ -109,16 +126,26 @@ describe('cash book totals at every level (issue #816)', () => {
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
-    const shopA = head(/^Test Branch A/);
-    expect(shopA.getAttribute('aria-expanded')).toBe('true');
-    expect(head(/^September 2026/, bodyOf(shopA)).getAttribute('aria-expanded')).toBe('true');
-    expect(bodyOf(shopA).textContent).toContain('Test item 05');
+    expect(trailNames()).toEqual(['All records', 'Test Branch A', '2026', 'September 2026', 'Test Fuel', 'Sunday 20 September 2026']);
+    expect(document.body.textContent).toContain('Test item 05');
+  });
+
+  it('shows the newest group open on arrival as the breadcrumb, not a long page of every shop, year and month', () => {
+    show();
+    // The point of issue #1019: a fresh visit never shows more than one level at a time, even on arrival; the cash
+    // book's own "open the newest" (issue #816) already answers "where the app restores place", so the whole path is a
+    // breadcrumb from the first paint, never every shop or month listed alongside it.
+    expect(trailNames()[0]).toBe('All records');
+    expect(document.querySelectorAll('ul.rt-group-list li.rt-group').length).toBeLessThanOrEqual(2);
   });
 
   it('draws every amount in tabular figures, in a header a thumb can reach', () => {
     show();
     for (const total of document.querySelectorAll('.rt-group-total')) expect(total.querySelector('.num')).not.toBeNull();
-    expect(document.querySelectorAll('button.rt-group-head').length).toBeGreaterThan(5);
+    // The root crumb (every shop) and the shop crumb (every year) each show several tappable group headers in turn.
+    const root = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' });
+    fireEvent.click(root);
+    expect(document.querySelectorAll('button.rt-group-head').length).toBeGreaterThanOrEqual(3);
   });
 
   it('shows no total when the reader may not see the amounts, only the count', () => {
@@ -137,6 +164,10 @@ describe('cash book totals at every level (issue #816)', () => {
       </QueryClientProvider>,
     );
     expect(document.querySelector('.rt-group-total')).toBeNull();
+    // Savings keeps the default three levels (shop, year, month), so arrival opens the newest month: back to the shops
+    // (the root crumb) to read the one shop's own row, as the old nested view would have shown it from the first paint.
+    const root = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' });
+    fireEvent.click(root);
     expect(head(/^Test Branch A/).textContent).toContain('2 savings records');
   });
 
