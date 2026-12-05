@@ -20,7 +20,7 @@ import { Problem, money } from './ui';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
-export function EditSaleFormView({ sale, form, today, busy, error, floorOk, mayBelowCost, onChange, onSubmit, onCancel }: {
+export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorChecking, mayBelowCost, onChange, onSubmit, onCancel }: {
   sale: Sale;
   form: EditForm;
   today: string;
@@ -28,6 +28,11 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, mayB
   error?: unknown;
   /** Issue #1022: the live check's answer per line; false means it fails the minimum profit floor. */
   floorOk?: (boolean | null)[];
+  /** Issue #1022: the debounced check has not yet settled on the current prices; for a below_cost holder this blocks Save
+   * the same as a failed line, so they cannot tap Save inside the debounce window and skip the confirm it would have asked
+   * for (the server would otherwise accept a below-floor price from them silently). A non-holder needs no such wait: the
+   * server already refuses a below-floor price from them either way. */
+  floorChecking?: boolean;
   /** Issue #1022: retail.price.below_cost at the sale's branch; still needs one more confirm, never silently bypassed. */
   mayBelowCost?: boolean;
   onChange: (form: EditForm) => void;
@@ -35,7 +40,11 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, mayB
   onCancel: () => void;
 }) {
   const floorBadCount = (floorOk ?? []).filter((ok) => ok === false).length;
-  const floorProblem = !mayBelowCost && floorBadCount > 0 ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.` : null;
+  const floorProblem = mayBelowCost && floorChecking
+    ? 'Checking the selling price...'
+    : !mayBelowCost && floorBadCount > 0
+      ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
+      : null;
   const problem = floorProblem ?? editProblem(form, sale);
   const total = newTotal(form);
   const was = sale.total_minor ?? 0;
@@ -152,6 +161,7 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
       busy={send.isPending}
       error={editFailureWords(send.error)}
       floorOk={floorChecks.ok}
+      floorChecking={floorChecks.checking}
       mayBelowCost={mayBelowCost}
       onChange={setDraft}
       onSubmit={() => {

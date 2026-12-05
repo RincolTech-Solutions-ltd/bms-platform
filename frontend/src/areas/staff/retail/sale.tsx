@@ -637,8 +637,15 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const total = draftTotal(shown.lines);
   // Issue #1022: without the permission, a line below the floor blocks the sale and the button's press goes to it
   // (the price field is marked aria-invalid above); with the permission, it does not block, but needs one more
-  // confirm first (below), reset whenever which lines fail changes.
-  const floorProblem = !mayBelowCost && floorBadCount > 0 ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.` : null;
+  // confirm first (below), reset whenever which lines fail changes. A holder is also blocked while the debounced
+  // check is still settling (every ok is null then): the server would accept a below-floor price from a holder
+  // silently, so letting Record sale through inside that window would skip the required confirm unnoticed. A
+  // non-holder needs no such wait: the server already refuses a below-floor price from them either way.
+  const floorProblem = mayBelowCost && floorChecks.checking
+    ? 'Checking the selling price...'
+    : !mayBelowCost && floorBadCount > 0
+      ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
+      : null;
   const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId)) : draftProblem(shown, pricing, accounts)) ?? receivedProblem(draft.method, total, received);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   const floorOkKey = JSON.stringify(floorChecks.ok);

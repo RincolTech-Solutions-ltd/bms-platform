@@ -299,9 +299,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`profit-bands.tsx`). The Sell screen shows the red field error under the Selling price box at once ("The selling price is too low. It must
   be above the buying price.", no cost shown); a seller without the permission cannot record it (the button explains "Fix the price on N
   lines" and scrolls to it); a holder of `retail.price.below_cost` sees the same message but confirms once more ("Sell below the buying price
-  anyway"). No permission added. Tests: `RetailProfitBandsIT` (every band edge, a pack line, an empty table, an overlapping or gapped table
-  refused, the live check's shape the same for every permission, never a cost), `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`,
-  the floor tests added to `edit-sale.dom.test.tsx`.
+  anyway"). The live check is per line, keyed on that line's own content, so editing one line on a multi-line sale re-asks only that line, never
+  shows a stale answer once disabled (offline, say), and a holder of `retail.price.below_cost` is blocked the same as a failed line while the
+  check is still settling, so they cannot tap Record sale or Save inside the debounce window and skip the confirm. `PricingLookup.profitFloorMinor`
+  reads the function's result with `.optional().orElse(null)`, not `.single()`: the function legitimately answers null for every tenant but the
+  seeded one, which `.single()` (Spring's `DataAccessUtils`) refuses, so every sale and the live check answered 500 until this was caught. The
+  seed toggles `FORCE ROW LEVEL SECURITY` off and back on `retail_profit_bands` for the insert when the migrating role lacks `BYPASSRLS`, as V94,
+  V103 and V109 already do; `hats` as a literal tenant slug follows V75's own precedent (`yasad`, `dodos`), not the pilot tenant's anonymised
+  naming (that rule names the lending vertical's single customer only). No permission added. Tests: `RetailProfitBandsIT` (every band edge, a
+  pack line, an empty table, an overlapping or gapped table refused, the live check's shape the same for every permission, never a cost),
+  `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, the floor tests added to `edit-sale.dom.test.tsx`, `layout/price-floor.layout.test.ts`,
+  `layout/edit-sale-floor.layout.test.ts`, `layout/profit-bands.layout.test.ts`.
 - **Built (fee and interest waivers, issue #265, the second half of FR-ARR-04; the owner's decision D50 of 26 Oct 2026, https://github.com/RincolTech-Solutions-ltd/bms-platform/issues/265#issuecomment-6410874637):** migration `V107` (directly after `V106`, #596; it adds the unique key `(tenant_id, loan_id, id)` on `lending_schedule_items` for the waiver's composite foreign key):
   `lending_item_waivers` (tenant-owned, forced RLS, append-only: one dated row per waiver of all or part of a schedule item's
   `fee` or `interest`, with the reason, the approval request, the maker and the checker as composite foreign keys) and the
