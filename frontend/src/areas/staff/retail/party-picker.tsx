@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { retail, type CashParty, type CashPartyKind } from '../../../api/retail';
 import { useStaff } from '../context';
 import { addableKinds } from './permissions';
@@ -86,8 +86,12 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
   // record) stays offered, so the field still names it instead of showing nothing chosen.
   const offered = parties.filter((p) => (p.active !== false || p.id === value) && (!listed || listed.includes(p.kind as CashPartyKind)));
   const toChoice = (p: CashParty) => ({ value: p.id ?? '', label: p.name ?? '' });
-  // A party just added is chosen before the screen's own list has read it again (as the category and item pickers do).
+  // A party just added is chosen before the screen's own list has read it again (as the category and item pickers do);
+  // dropped once that list does carry it, so nothing of this picker lingers past the refetch.
   const [kept, setKept] = useState<Picked | null>(null);
+  useEffect(() => {
+    if (kept && offered.some((p) => p.id === kept.value)) setKept(null);
+  }, [kept, offered]);
   const options = kept && !offered.some((p) => p.id === kept.value) ? [...offered.map(toChoice), kept] : offered.map(toChoice);
   const add = useAddInPlace({
     thing,

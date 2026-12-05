@@ -185,6 +185,52 @@ class RetailCashbookExpensesIT extends IntegrationTest {
         }
     }
 
+    // JUSTIFICATION-A3: issue #1030's review asks for a backend IT proving party_name survives a switched-off party; this is
+    // the smallest addition that does it, plus the two tiny lookup helpers the assertions need (none existed to reuse).
+    @Test
+    void aSwitchedOffBeneficiaryStillNamesTheExpenseItWasRecordedAgainst() {
+        // The picker only offers an active beneficiary, but the name of one already recorded against must not disappear once
+        // it is switched off. EXPENSE_SELECT joins retail_cash_parties by party_id with no active filter, so the row
+        // (switched off, not deleted) still answers party_name.
+        UUID party = cb.party("Test Vendor 09", "supplier");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("category_id", rent);
+        body.put("item_id", rentItem);
+        body.put("amount_minor", 7_000);
+        body.put("party_id", party);
+        UUID id = RetailTestSupport.id(cb.post("/expenses", body, CASHBOOK_ADMIN));
+
+        TestDatabase.owner()
+                .sql("UPDATE retail_cash_parties SET active = false WHERE id = ?")
+                .param(party)
+                .update();
+
+        JsonNode expense = expenseById(cb.get("/expenses", CASHBOOK_SALES).getBody(), id);
+        assertThat(expense.get("party_name").asString()).isEqualTo("Test Vendor 09");
+        // The flag the picker's own list reads to leave it off a new entry (ADR-138, FR-RET-102).
+        JsonNode listed = partyById(cb.get("/cash-parties", CASHBOOK_SALES).getBody(), party);
+        assertThat(listed.get("active").asBoolean()).isFalse();
+    }
+
+    static JsonNode expenseById(JsonNode page, UUID id) {
+        for (JsonNode e : page.get("items")) {
+            if (e.get("id").asString().equals(id.toString())) {
+                return e;
+            }
+        }
+        throw new AssertionError("no expense " + id);
+    }
+
+    static JsonNode partyById(JsonNode page, UUID id) {
+        for (JsonNode p : page.get("items")) {
+            if (p.get("id").asString().equals(id.toString())) {
+                return p;
+            }
+        }
+        throw new AssertionError("no party " + id);
+    }
+
     static int categoryVersion(JsonNode list, UUID category) {
         for (JsonNode c : list.get("items")) {
             if (c.get("id").asString().equals(category.toString())) {

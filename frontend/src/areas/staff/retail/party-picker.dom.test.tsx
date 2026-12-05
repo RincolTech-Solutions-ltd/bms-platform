@@ -108,6 +108,20 @@ describe('the beneficiary picker (issue #1030)', () => {
     expect(names()).not.toContain('Test Old Beneficiary');
   });
 
+  it('the clean sheet (every beneficiary switched off): still shows No beneficiary and the add row, never a dead end', async () => {
+    // The owner's operator switches every one of the 137 old names off on 5 Dec 2026 (issue #1030, "Done when"): the
+    // optional field must still open and let Hatibu add the first new name, not fall back to the empty-list line.
+    createCashParty.mockResolvedValue({ id: 'new1', name: 'Gamma Traders', kind: 'other', active: true });
+    open(<Harness parties={PARTIES.map((p) => ({ ...p, active: false }))} />);
+    openPicker();
+    expect(names()).toEqual(['No beneficiary', '+ Add a beneficiary']);
+    fireEvent.click(screen.getByRole('option', { name: '+ Add a beneficiary' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Gamma Traders' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
+    await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('new1'));
+    expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Gamma Traders');
+  });
+
   it('adds a beneficiary from the end of the list, in the shared sheet, and chooses it at once', async () => {
     createCashParty.mockResolvedValue({ id: 'new1', name: 'Gamma Traders', kind: 'other', active: true });
     open(<Harness />);

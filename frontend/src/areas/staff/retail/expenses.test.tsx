@@ -144,12 +144,13 @@ describe('expense records, report and lists', () => {
   });
 
   it('still names the beneficiary of an old expense once that beneficiary is switched off (issue #1030)', () => {
-    // The server reads party_name by the expense's own party_id, never filtered to active parties (CashbookRepository
-    // EXPENSE_SELECT); a party switched off still holds its row and its name, so an old expense keeps showing who it
-    // was for even once the picker's own list (which IS filtered to active parties) leaves that party off.
+    // The row draws its own party_name, never a lookup of the parties query, so the switched-off entry in that list
+    // (which the picker itself leaves out, party-picker.dom.test.tsx) changes nothing here. The server side of this is
+    // RetailCashbookExpensesIT.aSwitchedOffBeneficiaryStillNamesTheExpenseItWasRecordedAgainst (EXPENSE_SELECT has no
+    // active filter), which this frontend test cannot exercise on its own.
     const client = new QueryClient();
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], [rows[0]!]);
-    client.setQueryData(['retail', 'cash-parties'], []);
+    client.setQueryData(['retail', 'cash-parties'], [{ id: 'p-vendor-01', name: 'Test Vendor 01', kind: 'supplier', active: false }]);
     const out = page('admin', <ExpenseRecords />, client);
     expect(out).toContain('Transport / Fuel, for Test Vendor 01');
   });
