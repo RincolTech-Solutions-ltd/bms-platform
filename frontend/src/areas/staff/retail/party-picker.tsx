@@ -34,7 +34,11 @@ function AddParty({ id, addable, onAdded, onCancel }: {
 }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CashPartyKind>(addable[0] ?? 'other');
-  const add = useMutation({ mutationFn: () => retail.createCashParty({ name: name.trim(), kind }), onSuccess: onAdded });
+  const add = useMutation({
+    mutationFn: () => retail.createCashParty({ name: name.trim(), kind }),
+    onSuccess: onAdded,
+    meta: { success: (party: CashParty) => (party.name ? `${party.name} added` : 'Added to the list') },
+  });
   return (
     <div className="cp-add">
       <label htmlFor={`${id}-add-name`}>Name</label>

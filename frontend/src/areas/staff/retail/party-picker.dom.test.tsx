@@ -70,7 +70,24 @@ describe('the beneficiary picker (issue #1030)', () => {
     open(<Harness />);
     openPicker();
     fireEvent.change(screen.getByRole('combobox', { name: 'Beneficiary' }), { target: { value: 'HARD' } });
-    expect(names()).toEqual(['Beta Hardware']);
+    // JUSTIFICATION-A3: the add row stays at the end of a filtered list too (DataPicker always appends it); this corrects the
+    // expected array rather than adding a mechanism.
+    expect(names()).toEqual(['Beta Hardware', '+ Add a beneficiary']);
+  });
+
+  it('offers only the listed kinds, leaving the rest out even when they are active', () => {
+    const mixed: CashParty[] = [
+      { id: 'q1', name: 'Test Owner 01', kind: 'owner', active: true },
+      { id: 'q2', name: 'Test Company 01', kind: 'related_entity', active: true },
+      { id: 'q3', name: 'Test Vendor 01', kind: 'supplier', active: true },
+    ];
+    open(<PartyPicker id="t-advance" label="Who is the advance for?" parties={mixed} kinds={['owner', 'staff', 'related_entity']}
+      listed={['owner', 'staff', 'related_entity']} value="" onChange={() => undefined} thing="person or company" noneLabel="Choose who it is for" />);
+    fireEvent.click(screen.getByRole('button', { name: /Who is the advance for\?/ }));
+    const opts = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent);
+    expect(opts).toContain('Test Owner 01');
+    expect(opts).toContain('Test Company 01');
+    expect(opts).not.toContain('Test Vendor 01');
   });
 
   it('shows no blank row for a required field', () => {
