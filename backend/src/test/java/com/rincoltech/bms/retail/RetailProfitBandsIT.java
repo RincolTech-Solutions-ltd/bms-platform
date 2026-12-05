@@ -65,8 +65,7 @@ class RetailProfitBandsIT extends IntegrationTest {
 
     void seedBand(long fromCostMinor, long minProfitMinor) {
         TestDatabase.owner()
-                .sql(
-                        "INSERT INTO retail_profit_bands (tenant_id, from_cost_minor, min_profit_minor) VALUES (?, ?, ?)")
+                .sql("INSERT INTO retail_profit_bands (tenant_id, from_cost_minor, min_profit_minor) VALUES (?, ?, ?)")
                 .params(t.tenantId(), fromCostMinor, minProfitMinor)
                 .update();
     }
@@ -160,7 +159,8 @@ class RetailProfitBandsIT extends IntegrationTest {
         low.put(
                 "lines",
                 List.of(Map.of("product_id", item, "unit_id", carton, "qty", "1", "unit_price_minor", 16_499)));
-        assertThat(code(api.postKeyed("/sales", low, ADMIN, "*", UUID.randomUUID().toString())))
+        assertThat(code(api.postKeyed(
+                        "/sales", low, ADMIN, "*", UUID.randomUUID().toString())))
                 .isEqualTo("price_below_cost");
 
         assertThat(check(item, carton, "1", 16_499, ADMIN).getBody().get("ok").asBoolean())
@@ -172,7 +172,8 @@ class RetailProfitBandsIT extends IntegrationTest {
         ok.put("branch_id", t.headOffice());
         ok.put("payment_method", "cash");
         ok.put("lines", List.of(Map.of("product_id", item, "unit_id", carton, "qty", "1", "unit_price_minor", 16_500)));
-        assertThat(api.postKeyed("/sales", ok, ADMIN, "*", UUID.randomUUID().toString()).getStatusCode())
+        assertThat(api.postKeyed("/sales", ok, ADMIN, "*", UUID.randomUUID().toString())
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.CREATED);
     }
 
@@ -230,7 +231,8 @@ class RetailProfitBandsIT extends IntegrationTest {
         assertThat(read.getBody().get("bands")).isEmpty();
         assertThat(read.getBody().get("version").asInt()).isEqualTo(1);
 
-        ResponseEntity<JsonNode> noIfMatch = saveBands(List.of(Map.of("from_cost_minor", 0, "min_profit_minor", 500)), null);
+        ResponseEntity<JsonNode> noIfMatch =
+                saveBands(List.of(Map.of("from_cost_minor", 0, "min_profit_minor", 500)), null);
         assertThat(noIfMatch.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_REQUIRED);
 
         ResponseEntity<JsonNode> saved = saveBands(

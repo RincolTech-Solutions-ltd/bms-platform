@@ -809,11 +809,13 @@ final class SalesApi {
             name = "RetailPriceFloorCheckRequest",
             description = "Issue #1022: the live check the Sell screen calls while a price is typed, debounced")
     record PriceFloorCheckRequest(
-            @Schema(description = "Defaults to the caller's one branch") UUID branchId,
+            @Schema(description = "Defaults to the caller's one branch")
+            UUID branchId,
 
             @NotNull UUID productId,
 
-            @Schema(description = "A pack of the product; absent means the base unit") UUID unitId,
+            @Schema(description = "A pack of the product; absent means the base unit")
+            UUID unitId,
 
             @NotNull @Positive @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "2.5")
             BigDecimal qty,

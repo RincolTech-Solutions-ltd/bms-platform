@@ -18,13 +18,15 @@ final class ProfitBandsApi {
 
     @Schema(name = "RetailProfitBand")
     record Band(
-            @NotNull @PositiveOrZero
+            @NotNull
+            @PositiveOrZero
             @Schema(
                     description =
                             "The band starts at this cost per piece, in minor units; the first band must start at 0")
             Long fromCostMinor,
 
-            @NotNull @PositiveOrZero
+            @NotNull
+            @PositiveOrZero
             @Schema(description = "The minimum profit per piece this band asks for, in minor units")
             Long minProfitMinor) {}
 
@@ -35,6 +37,7 @@ final class ProfitBandsApi {
                             "Ordered by from_cost_minor; empty means every sale line only needs to clear the cost,"
                                     + " as before this setting existed")
             List<Band> bands,
+
             int version) {}
 
     @Schema(name = "RetailProfitBandsUpdate", description = "The whole table, replacing what was saved")

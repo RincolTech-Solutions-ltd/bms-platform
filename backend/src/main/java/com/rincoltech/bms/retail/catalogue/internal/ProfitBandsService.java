@@ -66,23 +66,24 @@ class ProfitBandsService {
             jdbc.sql("""
                             INSERT INTO retail_profit_bands (tenant_id, from_cost_minor, min_profit_minor)
                             VALUES (current_setting('app.tenant_id')::uuid, ?, ?)
-                            """)
-                    .params(b.fromCostMinor(), b.minProfitMinor())
-                    .update();
+                            """).params(b.fromCostMinor(), b.minProfitMinor()).update();
         }
         UUID by = CurrentPrincipal.require().userId();
         jdbc.sql("""
                         UPDATE retail_profit_band_settings
                            SET version = version + 1, updated_at = now(), updated_by = ?
-                        """)
-                .param(by)
-                .update();
+                        """).param(by).update();
         Map<String, Object> was = new LinkedHashMap<>();
         was.put("bands", before);
         Map<String, Object> now = new LinkedHashMap<>();
         now.put("bands", bands);
         audit.record(new AuditLog.Entry(
-                "retail.profit_bands.changed", "retail.profit_band_settings", tenant.profile().id(), null, was, now));
+                "retail.profit_bands.changed",
+                "retail.profit_band_settings",
+                tenant.profile().id(),
+                null,
+                was,
+                now));
         return current();
     }
 
@@ -120,8 +121,7 @@ class ProfitBandsService {
         }
         if (!fromZero) {
             throw ApiException.rule(
-                    "profit_bands_gap",
-                    "The bands must cover every cost from 0 upward. Add a band that starts at 0.");
+                    "profit_bands_gap", "The bands must cover every cost from 0 upward. Add a band that starts at 0.");
         }
     }
 }
