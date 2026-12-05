@@ -87,7 +87,7 @@ describe('Change the items on the order page', () => {
     expect((screen.getByLabelText(/^Selling price/) as HTMLInputElement).value).toBe('9,000');
     fireEvent.change(qty, { target: { value: '3' } });
     // A new quantity is priced again as on a new order: today's price shows, and no price is sent.
-    expect((screen.getByLabelText(/^Selling price/) as HTMLInputElement).value).toBe('10000');
+    expect((screen.getByLabelText(/^Selling price/) as HTMLInputElement).value).toBe('10,000');
     fireEvent.change(screen.getByLabelText(/Why the items changed/), { target: { value: 'Test bigger basket' } });
     fireEvent.click(save());
     await waitFor(() => expect(changeItems).toHaveBeenCalledTimes(1));
