@@ -103,6 +103,11 @@ export function baseQtyMilli(qtyMilli: number, factor: string | undefined): numb
   return base > MAX_MILLI ? null : Number(base);
 }
 
+/** The cost of the base quantity, rounded half up once: the line cost a pack line is judged against. */
+export function lineCostMinor(baseMilli: number, costMinor: number): number {
+  return Number((BigInt(baseMilli) * BigInt(costMinor) + 500n) / 1000n);
+}
+
 /** A sale line's quantity as it was entered: "2 carton" for a pack line, the base quantity otherwise. */
 export function enteredQty(line: SaleLine): string {
   return line.sale_unit ? `${showQty(line.sale_qty ?? '0')} ${line.sale_unit}` : showQty(line.qty ?? '0');

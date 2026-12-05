@@ -45,9 +45,13 @@ export function createDebouncer<T>(ms: number, onValue: (value: T) => void) {
   };
 }
 
-/** A value that only changes once it has stopped changing for `ms` (issue #1022: the live price floor check). */
-export function useSettledValue<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
+/**
+ * A value that only changes once it has stopped changing for `ms` (issue #1022: the live price floor check). `initial`
+ * is what it reads as before the first `ms` have passed, so a caller whose first `value` must not be asked about
+ * straightaway (the server never sees an unedited line's own price) can start it at something else, such as '[]'.
+ */
+export function useSettledValue<T>(value: T, ms: number, initial: T = value): T {
+  const [settled, setSettled] = useState(initial);
   useEffect(() => {
     const debouncer = createDebouncer(ms, setSettled);
     debouncer.push(value);

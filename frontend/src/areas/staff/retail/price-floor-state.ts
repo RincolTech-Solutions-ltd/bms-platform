@@ -33,7 +33,7 @@ const noneYet = (lines: unknown[]): (boolean | null)[] => lines.map(() => null);
  */
 export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[], enabled: boolean): FloorChecks {
   const asked = JSON.stringify(lines);
-  const settled = useSettledValue(asked, PRICE_FLOOR_DELAY_MS);
+  const settled = useSettledValue(asked, PRICE_FLOOR_DELAY_MS, '[]');
   const askable = enabled && branchId !== '' && lines.some((l) => l !== null);
   const query = useQuery({
     queryKey: ['retail', 'price-floor', branchId, settled],

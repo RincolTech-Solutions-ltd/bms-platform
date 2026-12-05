@@ -77,7 +77,7 @@ export function ProfitBandsForm({ bands, busy, error, onSave }: {
         Set a minimum profit for each band of cost: a sale cannot go below the item&apos;s cost plus the minimum profit of its
         band. Leave this empty to keep the old rule, where a sale only needs to be above cost.
       </Hint>
-      {draft.length === 0 && <p className="hint">No bands are set. Every sale only needs to clear the item&apos;s cost.</p>}
+      {draft.length === 0 && <p className="hint">Every sale only needs to clear the item&apos;s cost, since no bands are set.</p>}
       {draft.length > 0 && <FieldsNeededNote />}
       <ul className="stack" aria-label="Bands">
         {draft.map((r, i) => (
@@ -133,7 +133,7 @@ export function ProfitBandsSettings() {
   });
   if (!on) return null;
   return (
-    <section className="rt-card" aria-label="Minimum profit" data-tour="profit-bands-settings">
+    <section className="rt-card" data-tour="profit-bands-settings">
       {read.isPending && <SkeletonList label="Loading minimum profit bands" />}
       <Problem error={read.error} />
       {read.data && (
