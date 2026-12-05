@@ -2,6 +2,8 @@
 // is a figure the server summed (GET /retail/sales/summary); nothing here adds up pages. The chain, what is open and the
 // breadcrumb are in sales-chain-state.ts (issue #341).
 
+import { businessZone } from '../../../api/retail';
+
 export type Level = 'year' | 'month' | 'day';
 
 /** A range of days, both ends included; an end that is absent is open. */
@@ -24,6 +26,11 @@ export function periodTitle(level: Level, period: string): string {
 }
 
 export const salesWord = (n: number) => (n === 1 ? '1 sale' : `${n} sales`);
+
+/** The time of day a sale was made, on the business's own clock (issue #1018), never the device's. */
+export function saleTime(createdAt: string | undefined): string {
+  return createdAt ? new Date(createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: businessZone() }) : '';
+}
 
 /** A group's share of the total beside it, as a whole percent ("35%"); "0%" when there is nothing to share (issue #970). */
 export function shareOf(part: number, total: number): string {

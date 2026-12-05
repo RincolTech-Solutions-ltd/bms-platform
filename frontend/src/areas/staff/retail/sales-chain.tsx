@@ -49,6 +49,8 @@ interface Shared {
   renderSales: (sel: Selection) => ReactNode;
   /** Issue #975: the profit view of All sales, where a group's profit is its main figure and its sales come after it. */
   profitView?: boolean;
+  /** Issue #1018: every line sold on a day, item by item; the All row above the day's categories opens onto this. */
+  renderDayLines?: (sel: Selection, group: SalesSummaryGroup) => ReactNode;
 }
 
 /** The groups of one level under a selection. Callers with the same arguments share one request. */
@@ -182,8 +184,36 @@ function Figures({ group, credit, lines: overLines, levelTotal, profitView = fal
 const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
   level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, group.key ?? '') : (group.label ?? group.key ?? '');
 
+// JUSTIFICATION-A3: AllDayRow is the one small component the All row above a day's categories needs (issue #1018), the
+// day's own header button and body reused so it keeps the 48px touch target the categories have; a day with no
+// renderDayLines (a chain the screen does not wire it for) draws exactly as before.
+// It opens and closes through the chain's shared OpenGroups under a reserved path key, not a state of its own, so it
+// survives exactly what a category row survives: a sibling row's own toggle, and the breadcrumb shutting what is
+// inside the day (both proved in sales-chain.dom.test.tsx). Neither it nor a category row pushes a browser history
+// entry of its own (that is the whole chain's own limit, not something this row changes), so there is no literal
+// phone Back to test beyond what the breadcrumb test already covers. It draws Figures itself (ADR-139, rule 28 of
+// docs/ui-rules.md), so a Credit sales All row says what is still owed and a profit-view All row leads with profit,
+// exactly as the day's own header does beside it, never a total or a count of its own.
+function AllDayRow({ group, sel, path, view, credit, profitView, renderLines }: {
+  group: SalesSummaryGroup; sel: Selection; path: string; view: ChainView; credit: boolean; profitView?: boolean;
+  renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode;
+}) {
+  const allPath = pathKey(path, 'all', '');
+  const isOpen = view.open.has(allPath);
+  const bodyId = `group-${allPath.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  return (
+    <div className="rt-group">
+      <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => view.toggle(allPath, 'All')}>
+        <span className="rt-group-title">All</span>{' '}
+        <Figures group={group} credit={credit} lines={false} profitView={profitView} />
+      </button>
+      {isOpen && <div className="rt-group-body" id={bodyId}>{renderLines(sel, group)}</div>}
+    </div>
+  );
+}
+
 function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: Shared & { index: number; level: ChainLevel; group: SalesSummaryGroup; sel: Selection; parent: string; levelTotal?: number }) {
-  const { credit, chain, view, renderSales, profitView } = shared;
+  const { credit, chain, view, renderSales, profitView, renderDayLines } = shared;
   const key = group.key ?? '';
   const path = pathKey(parent, level, key);
   const title = titleOf(level, group);
@@ -207,6 +237,13 @@ function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: S
             <SalesUnder sel={here} renderSales={renderSales} />
           ) : (
             <>
+              {/* Review of #1020: never above a day reached under a category or an item (Category or Item above Day in the
+                  chosen chain). There `overLines` is true and the day's own total is that category's or item's share, summed
+                  over matching lines, not whole sales; GET /retail/sales still returns a matching sale's every line, so the
+                  two would disagree. The issue's own ask is the plain day-first chain, where this never applies. */}
+              {level === 'day' && renderDayLines && !here.categoryId && !here.itemId && (
+                <AllDayRow group={group} sel={here} path={path} view={view} credit={credit} profitView={profitView} renderLines={renderDayLines} />
+              )}
               <LevelList index={index + 1} sel={here} parent={path} {...shared} />
               {offersSales(chain, index) && <SalesButton day={level === 'day'} sel={here} renderSales={renderSales} />}
             </>

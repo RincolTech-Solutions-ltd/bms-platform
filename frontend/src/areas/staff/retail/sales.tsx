@@ -5,7 +5,7 @@ import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './sc
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryQuery } from '../../../api/retail';
+import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
@@ -21,6 +21,7 @@ import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone, useProf
 import { SaleDocuments } from './documents-ui';
 import { ShareReceipt } from './receipt-share';
 import { useRootFigures } from './sales-grouped';
+import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
 import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type OpenGroups, type Selection } from './sales-chain-state';
 import { GroupBy } from './sales-group-by';
@@ -113,6 +114,53 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
   );
 }
 
+// JUSTIFICATION-A3: pulling the opened sale's table out as SaleLinesTable is the nice-to-have of the review of #1018
+// (reuse the item-table instead of DayLines hand-rolling one); SaleDetail's markup moves here unchanged, DayLines
+// below is the only new caller.
+/** One line of a sale, with the sale it belongs to (more than one sale, for the All row's day lines). */
+interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
+
+/**
+ * The lines of one sale, or of every sale of a day (issue #1018), as a table: shared by the opened sale and the All
+ * row's day lines, so the unit, price and phone layout of a line never drift between the two. A caller with more
+ * than one sale on a row (DayLines) adds its own columns after Total.
+ */
+function SaleLinesTable({ rows, phone, extra }: {
+  rows: SaleLineRow[];
+  phone: boolean;
+  extra?: { head: string; cell: (row: SaleLineRow) => ReactNode }[];
+}) {
+  return (
+    <div className="table-wrap" tabIndex={0}><table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          {!phone && <th className="num">Qty</th>}
+          {!phone && <th className="num">Selling price</th>}
+          <th className="num">Total</th>
+          {!phone && extra?.map((e) => <th key={e.head}>{e.head}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ sale, line: l }) => (
+          <tr key={`${sale.id}-${l.id ?? l.line_no}`}>
+            <td>
+              <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
+              {phone && <><br /><span className="hint">{enteredQty(l)} at {money(enteredPriceMinor(l))}</span></>}
+              {l.price && <><br /><span className="hint" data-testid="price-note">{receiptNote(l, money)}</span></>}
+              {phone && extra?.map((e) => <span key={e.head} className="hint"><br />{e.cell({ sale, line: l })}</span>)}
+            </td>
+            {!phone && <td className="num">{enteredQty(l)}</td>}
+            {!phone && <td className="num">{money(enteredPriceMinor(l))}</td>}
+            <td className="num">{money(l.line_total_minor ?? 0)}</td>
+            {!phone && extra?.map((e) => <td key={e.head}>{e.cell({ sale, line: l })}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table></div>
+  );
+}
+
 /** A sale with its lines, what was paid and what is owed; profit only when the server sent it. */
 export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: string; branchName?: string }) {
   const state = saleState(sale, today);
@@ -151,30 +199,7 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
       {/* As the server rules (review of #846): the person who made the sale, or whoever may cancel sales at its branch. */}
       <ReceiptPhoto kind="sale" recordId={sale.id} has={sale.has_receipt_photo}
         canAdd={sale.status !== 'voided' && holdsAt(me, SALE_CREATE, sale.branch_id) && (sale.created_by === me.user_id || holdsAt(me, SALE_VOID, sale.branch_id))} />
-      <div className="table-wrap" tabIndex={0}><table>
-        <thead>
-          <tr>
-            <th>Item</th>
-            {!phone && <th className="num">Qty</th>}
-            {!phone && <th className="num">Selling price</th>}
-            <th className="num">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(sale.lines ?? []).map((l) => (
-            <tr key={l.id ?? l.product_id}>
-              <td>
-                <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
-                {phone && <><br /><span className="hint">{enteredQty(l)} at {money(enteredPriceMinor(l))}</span></>}
-                {l.price && <><br /><span className="hint" data-testid="price-note">{receiptNote(l, money)}</span></>}
-              </td>
-              {!phone && <td className="num">{enteredQty(l)}</td>}
-              {!phone && <td className="num">{money(enteredPriceMinor(l))}</td>}
-              <td className="num">{money(l.line_total_minor ?? 0)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
+      <SaleLinesTable phone={phone} rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
       <div className="table-wrap"><table>
         <tbody>
           <tr><td>Total</td><td className="num">{money(sale.total_minor ?? 0)}</td></tr>
@@ -309,6 +334,59 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   );
 }
 
+/**
+ * The status the day total sums (SalesSummaryRepository: `retail_sales.status = 'completed'`, always, never a
+ * filter the caller can widen): the All row's lines must be asked for the same status, or the two disagree.
+ */
+const SUMMARY_STATUS = 'completed' as const;
+
+// JUSTIFICATION-A3: DayLines is the one small component the All row above a day's categories needs, loading the day's own
+// sales with the screen's useSales and flattening their lines (issue #1018); it adds no new query.
+/**
+ * Every line sold on a day, newest first, with the day's own total (issue #1018): what the All row opens onto. A
+ * sale's own total is always the sum of its own lines (SalesService.record sums `NewLine.lineTotalMinor` once, with
+ * nothing added after: no sale-level discount, rounding or charge is kept outside a line), so the listed lines
+ * always add up to the Day total, an overridden or discounted line's price included (it changes the line's own
+ * total, not a separate figure); this screen's own test lists a discounted sale to prove it.
+ */
+function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>; group: SalesSummaryGroup }) {
+  const { query, items } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
+  const offline = useReportOffline();
+  const phone = useIsPhone();
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
+  // A day's lines are read whole (ADR-139): Day total is the group's own figure, so every page is in before the
+  // lines show, or they would sum to less than it while a later page is still on its way. `incomplete` stays true on
+  // a failed page too (review of #1020): a partial list is never shown under the full total, stuck or not.
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
+  const incomplete = hasNextPage ?? false;
+  const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).map((line) => ({ sale, line })));
+  return (
+    <>
+      {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}
+      <Problem error={shownError(query)} />
+      {(shownError(query) || isFetchNextPageError) && (
+        <button type="button" onClick={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())}>Try again</button>
+      )}
+      {query.data && !incomplete && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
+        <>
+          <p className="rt-group-note">Day total {money(group.total_minor ?? 0)}</p>
+          <SaleLinesTable
+            phone={phone}
+            rows={rows}
+            extra={[
+              { head: 'Time', cell: ({ sale }) => saleTime(sale.created_at) },
+              { head: 'Paid by', cell: ({ sale }) => methodLabel(sale.payment_method) },
+            ]}
+          />
+        </>
+      ))}
+    </>
+  );
+}
+
 /** The sales list's filters for the group a person opened: the screen's own, narrowed by what was chosen above it (issue #341). */
 function salesFor<F extends Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>>(filter: F, sel: Selection): F {
   return { ...filter, branchId: sel.branchId ?? filter.branchId, ...(sel.paymentMethod ? { paymentMethod: sel.paymentMethod } : {}), sellerId: sel.sellerId, categoryId: sel.categoryId, productId: sel.itemId ?? filter.productId };
@@ -385,14 +463,15 @@ export function CreditSales() {
             {OWING.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           {flat ? (
-            <DaySales filter={{ ...filter, status: 'completed' }} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
+            <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
           ) : (
           <>
             <GroupBy chain={shown} levels={levels} onChange={view.setChain} />
             <SalesChain
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
-              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: 'completed' as const }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderDayLines={(sel, group) => <DayLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} />}
             />
           </>
           )}
@@ -507,6 +586,7 @@ export function AllSales() {
       profitView={view === 'profit'}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
       renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
+      renderDayLines={(sel, group) => <DayLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} />}
     />
   );
   return (
