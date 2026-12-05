@@ -16,22 +16,36 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
 
 1. **`MoneyAmountInput` is the bare grouped amount input**, `app/ui/MoneyInput.tsx`: it groups the digits live (3 -> 30 -> 300
    -> 3,000), keeps the cursor after the same digit once the separators move, accepts a paste of `30000`, `30,000` or
-   `UGX 30,000` alike, rejects a typed `.` outright (a keystroke is only ever a digit, so cents are never silently run into
-   the whole number the way a stripped-after-the-fact point would), and hands back the same plain digit string a screen
-   already stored. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the
-   `Field` wrapper and the UGX badge around it.
+   `UGX 30,000` alike, and hands back the same plain digit string a screen already stored. A typed `.` does nothing, the
+   same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather than silently run into the
+   whole number (review round 2, finding 1: the first cut rejected only the `.` itself, so the digits typed right after it
+   still ran on as more whole shillings one keystroke later). The filter runs on `beforeinput`, not `keydown` (review round
+   2, finding 2): an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a
+   keydown-based filter never sees what was typed, while `beforeinput` still carries the real character, on a physical
+   keyboard or a phone's alike; a paste or a drop is let through untouched here, for `moneyDigits` to normalise, dot and
+   all. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the `Field`
+   wrapper and the UGX badge around it.
 2. **Every amount with a numeric or decimal keypad in UGX uses it.** The Sell screen's line price, Edit this sale, and every
    other UGX amount box in retail and the platform's own add-on and plan prices.
 3. **A currency-variable amount is deferred.** Retail is UGX only (`RETAIL_CURRENCY`), but a lending, onboarding or billing
    amount is in the tenant's or the business's own currency (`loan.currency`, `account.currency`, `business.currency`), which
    may take cents (KES, TZS, USD, `frontend/src/components/money.ts`'s `EXPONENTS`); `MoneyAmountInput` groups UGX whole
    shillings only. Those fields keep their own raw `<input>` until a currency-aware version exists, named with why in
-   `MONEY_INPUT_ALLOWLIST`.
+   `MONEY_INPUT_ALLOWLIST`. Review round 2, finding 5 asks for a `currency` prop on `MoneyAmountInput` instead, built on
+   `EXPONENTS`, so every one of those fields converts now rather than later: deliberately not done in this pull request.
+   A decimal currency changes what a keystroke means (a `.` is no longer always rejected, cents are a real part of the
+   value, not dropped), which reaches the caret math (`nextCaret`), the paste normaliser (`moneyDigits`) and every one of
+   their tests, not only the fields that would newly convert; doing that safely, for currencies this app has never shown
+   cents on before, is its own change, reviewed on its own, not folded into a round of fixes to the UGX-only version.
 4. **The guard fails a new offender.** Rule 28 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>` or a
-   `Field` drawn without a `control` (so it falls back to Field's own plain input) that carries a numeric or decimal keypad
-   over a word that reads as money (price, amount, cost, total, limit, balance, principal, fee, deposit, collected), found
-   either in the tag's own attributes or in a `<label htmlFor>` naming the same id. The offenders on 5 Dec 2026 are an
-   allowlist, `MONEY_INPUT_ALLOWLIST`, each entry naming why: most a currency-variable amount (point 3), two a field whose id
+   `Field` drawn without a `control` (so it falls back to Field's own plain input) over a word that reads as money (price,
+   amount, cost, total, limit, balance, principal, fee, deposit, collected), whatever its keypad or type, found either in
+   the tag's own attributes or in a `<label htmlFor>` naming the same id (review round 2, finding 3: a numeric or decimal
+   keypad was first required to match, so a raw text box or a `type="number"` box, never wearing one, passed unseen; a
+   type a money box never is, a date, a checkbox, a radio and the like, is excluded instead, so a date field whose id
+   merely kept a money word from an old refactor is not mistaken for one). The offenders on 5 Dec 2026 are an allowlist,
+   `MONEY_INPUT_ALLOWLIST`, each entry naming why: most a currency-variable amount (point 3), a few a free-text reason
+   for a price change (not an amount itself, found only once the keypad was dropped as a gate), two a field whose id
    merely contains a money word though it holds a quantity, one the Sell form's cash received (its own validation reads the
    raw typed text to tell a negative, a decimal and a non-numeric entry apart, which the shared input would strip before the
    field ever saw it). The allowlist may only shrink: a converted field leaves it, and `MONEY_INPUT_ALLOWLIST_CEILING` pins

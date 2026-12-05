@@ -1050,24 +1050,33 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (every amount box groups as it is typed, issue #1021, ADR-139):** PWA only, no migration, no API change.
   `MoneyAmountInput` (`app/ui/MoneyInput.tsx`) is the bare grouped amount input behind `MoneyInput` (#520): it groups the
   digits live (3 -> 30 -> 300 -> 3,000 -> 30,000), keeps the cursor after the same digit once the separators move
-  (`nextCaret`), takes a paste of "30000", "30,000" or "UGX 30,000" alike (`moneyDigits`), rejects a typed "." outright (a
-  keystroke is only ever a digit, so cents are never silently run into the whole number the way stripping a "." after the
-  fact once let them), and hands back the same plain digit string a screen already stored; `MoneyInput` is unchanged for a
-  field with its own label and UGX badge. The Sell screen's selling price, Edit this sale's price, and every other UGX
-  amount box in retail (Buy stock and restock, Add many, quick add, expenses, savings, banking, credit limits and payments
-  on account, price lists, landed costs, supplier bills, credit notes and payments, orders, withdrawals) and the platform's
-  add-on and plan prices now use it; a lending, setup-helper or business amount in a tenant's or a business's own currency
-  (which may take cents the shared input does not yet group) is deferred to a currency-aware version, as is the sale
-  form's cash received (`readReceived` in `sale-change-state.ts` reads the raw typed text to tell a negative, a decimal
-  and a non-numeric entry apart, which the shared input strips before it is seen) and a stock count's pack boxes (`ui.tsx`,
-  an integer count the issue also asks to group, deferred to its own small per-row component), each named with its reason
-  in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, exactly `MONEY_INPUT_ALLOWLIST_CEILING` lines, as rule 27's own
-  ceiling already holds `PICKER_ALLOWLIST` to. The new design-guard rule 28 (`docs/ui-rules.md`) fails a raw input or a
-  label-less `Field` with a numeric or decimal keypad over a money word, found either in the tag's own attributes or in a
-  `<label htmlFor>` naming the same id (so an id that does not itself say money, such as `paid-${order.id}`, is still
-  caught through its label). Tests: `MoneyInput.dom.test.tsx` (including a key-by-key `press` helper for the rejected
-  "."), `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `entry-warnings.dom.test.tsx`, `scan.dom.test.tsx`,
-  `new-item-here.dom.test.tsx`, `design-guard.test.ts`.
+  (`nextCaret`), takes a paste of "30000", "30,000" or "UGX 30,000" alike (`moneyDigits`), and hands back the same plain
+  digit string a screen already stored; `MoneyInput` is unchanged for a field with its own label and UGX badge. A typed
+  "." does nothing, the same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather
+  than silently run into the whole number (review round 2, finding 1), filtered on `beforeinput`, not `keydown`
+  (review round 2, finding 2): an Android soft keyboard (Gboard and others) reports every keydown as
+  `key: "Unidentified"`, so a keydown-based filter never sees it, while `beforeinput` still carries the real character,
+  physical keyboard or a phone's alike; a paste or a drop is let through untouched for `moneyDigits` to normalise, dot
+  and all. The Sell screen's selling price, Edit this sale's price, and every other UGX amount box in retail (Buy stock
+  and restock, Add many, quick add, expenses, savings, banking, credit limits and payments on account, price lists,
+  landed costs, supplier bills, credit notes and payments, orders, withdrawals) and the platform's add-on and plan
+  prices now use it; a lending, setup-helper or business amount in a tenant's or a business's own currency (which may
+  take cents the shared input does not yet group) is deferred to a currency-aware version, as is the sale form's cash
+  received (`readReceived` in `sale-change-state.ts` reads the raw typed text to tell a negative, a decimal and a
+  non-numeric entry apart, which the shared input strips before it is seen, and whose Sell-screen file stays minimal
+  while #1018, #1019 and #1022 are in flight) and a stock count's pack boxes (`ui.tsx`, an integer count the issue also
+  asks to group, deferred to its own small per-row component), each named with its reason in `design-guard.test.ts`'s
+  `MONEY_INPUT_ALLOWLIST`, exactly `MONEY_INPUT_ALLOWLIST_CEILING` lines, as rule 27's own ceiling already holds
+  `PICKER_ALLOWLIST` to. The design-guard rule 28 (`docs/ui-rules.md`) fails a raw input or a label-less `Field` over a
+  money word, whatever its keypad or type (review round 2, finding 3: a numeric keypad was dropped as a gate, since a
+  raw text box or a `type="number"` box is exactly as unconverted as one already wearing a keypad), found either in the
+  tag's own attributes or in a `<label htmlFor>` naming the same id (so an id that does not itself say money, such as
+  `paid-${order.id}`, is still caught through its label), bar a type a money box never is (a date, a checkbox, a radio
+  and the like), which excludes a date field whose id merely kept a money word from an old refactor and a checkbox
+  whose handler passes an amount as a plain argument. Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level `type`
+  helper, including one with no keydown at all, for the Android case), `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`,
+  `entry-warnings.dom.test.tsx`, `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `design-guard.test.ts`. The owner
+  rule is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
 
 ## Reading order
 
