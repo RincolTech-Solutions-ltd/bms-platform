@@ -57,8 +57,13 @@ commit time as well.
    the one-a-minute rule), so a reload that cannot happen never flashes it. A reload held back by that rule alone is tried again
    after the minute, five times at most (a phone clock set back can keep the minute from ending), then at the next safe moment;
    where reloads cannot be counted it is never tried, and a storage that takes the peek but not the claim (it forgets, or is
-   full) shows the toast once and is then treated as one that cannot count. A write that never ends stops holding the reload
-   back after two minutes.
+   full) shows the toast once and is then treated as one that cannot count. A write that never ends (a hung request on a weak
+   network) stops holding every future safe moment back after two minutes, but never becomes a safe moment of its own: it
+   would be a fourth, unlisted one, reloading mid-tap exactly as #1031 complained of, so it only clears the way for whichever
+   of the three comes next (the idle clock keeps running on its own throughout). An idle moment found unsafe re-arms the same
+   clock rather than going quiet until the next touch; Update now gives a short word ("Finish or clear the sale first.") rather
+   than nothing when it cannot go ahead yet, and the notice falls back over an already-showing preload-error notice (next
+   bullet) so a worker taking over while a screen could not open is never left unannounced.
 3. **Force it for breaking changes.** The API reads `BMS_MIN_CLIENT_BUILD`, empty by default, the commit time (UTC
    `YYYYMMDDHHMMSS`) of the oldest web build it serves; any other value stops the API at start. The app sends
    `Bms-Client-Build: <sha tag>; built=<commit time>` on every request. A request under `/api/` whose build time is before the
@@ -77,7 +82,8 @@ commit time as well.
    file a deploy already replaced, `vite:preloadError` in `main.tsx` and the router's `RouteError`) no longer reloads by itself
    while something is unsaved: it shows the plain "This screen could not open." notice with its own Load the page again button
    instead, through the one `AutoUpdateLayer` that draws every covering state, so there is one place in the app for all of them.
-   The button still claims the one-a-minute rule. With nothing unsaved it reloads at once, as before. The drafts kept for forms
+   The button still claims the one-a-minute rule, and says so rather than doing nothing when a reload just ran and the claim is
+   refused. With nothing unsaved it reloads at once, as before. The drafts kept for forms
    (`usePersistedDraft`, #1013, ADR-137) already come back on any of these reloads; this amendment changes only when the reload
    happens, never the kept draft itself.
 

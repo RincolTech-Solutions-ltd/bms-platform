@@ -39,6 +39,10 @@ export const UPDATING_TOAST = 'Updating the app…';
 export const IDLE_MS = 3 * 60_000;
 export const NOTICE_WORDS = 'A new version is ready. It starts when you are not busy.';
 export const PRELOAD_ERROR_WORDS = 'This screen could not open.';
+/** Shown briefly over a notice when its one button does nothing, so it never reads as broken (review of #1031). */
+export const NOTICE_BUSY_HINT = 'Finish or clear the sale first.';
+export const PRELOAD_RETRY_HINT = 'Just updated a moment ago. Try again shortly.';
+const HINT_MS = 3_000;
 
 export interface UpdaterDeps {
   /** This app's build; empty turns the comparison off. */
@@ -124,9 +128,20 @@ export function createUpdater(deps: UpdaterDeps) {
     });
     return true;
   };
-  /** Tried at every safe moment: the visibilitychange either way, the idle clock, and the notice's Update now button. */
-  const trySoon = () => {
-    if (ready && safe()) apply();
+  /**
+   * Tried at every safe moment: the visibilitychange either way, the idle clock, and the notice's Update now button.
+   * 'unsafe' covers both "not safe yet" and a refused claim (a reload just ran, so it retries itself within the minute):
+   * a caller that wants to say something to the person (the button) only needs to know it did not go ahead.
+   */
+  const trySoon = (): 'applied' | 'unsafe' => {
+    if (!ready) return 'unsafe';
+    if (!safe()) {
+      // An idle moment that turns out unsafe (a field keeping focus, a draft) must not go quiet for good: nothing else
+      // would look again until the next touch, key or scroll (review of #1031), so this re-arms the same clock.
+      deps.armIdleTimer(trySoon, IDLE_MS);
+      return 'unsafe';
+    }
+    return apply() ? 'applied' : 'unsafe';
   };
 
   return {
@@ -150,18 +165,14 @@ export function createUpdater(deps: UpdaterDeps) {
     writeStarted() {
       writes++;
     },
-    // An ordinary finished save never tries the update again by itself (#1031): that would just move "restarts under his
-    // hands" from a screen change to right after Save. The next safe moment (idle, visibility, Update now) picks it up.
+    /**
+     * No write, however it ends, tries the update again by itself (review of #1031): that is a fourth, unlisted safe
+     * moment, and a sale whose POST is still hanging on a weak network would abandon the request the moment
+     * WRITE_HOLD_MS force-ends it, mid-tap, exactly what #1031 asked to stop. This only unblocks `safe()` for whichever
+     * of the three safe moments comes next (the idle clock keeps running on its own meanwhile); it is never itself one.
+     */
     writeEnded() {
       writes = Math.max(0, writes - 1);
-    },
-    /**
-     * A write the api client force-ended after WRITE_HOLD_MS because it never answered (review of #579): nothing else would
-     * wake a held update once a hung write finally clears, so this is the one case that tries again on its own.
-     */
-    writeStuckEnded() {
-      writes = Math.max(0, writes - 1);
-      trySoon();
     },
     get ready() {
       return ready;
@@ -177,16 +188,27 @@ export function createUpdater(deps: UpdaterDeps) {
 // full screen when the server says it is too old, and the plain notice when a screen's own file could not load (#1031).
 type Shown =
   | { kind: 'none' }
-  | { kind: 'notice' }
+  | { kind: 'notice'; hint?: string }
   | { kind: 'toast' }
   | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck' }
-  | { kind: 'preload-error' };
+  | { kind: 'preload-error'; hint?: string };
 let shown: Shown = { kind: 'none' };
 const watchers = new Set<() => void>();
 const show = (next: Shown) => {
   shown = next;
   watchers.forEach((w) => w());
 };
+let hintHandle: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Flashes `text` over the notice or preload-error pill for a few seconds when its one button did nothing, so a tap never
+ * reads as a broken button; only while that same notice is still the one showing, and only ever a flash, not a second one.
+ */
+function flashHint(kind: 'notice' | 'preload-error', text: string): void {
+  if (shown.kind !== kind) return;
+  if (hintHandle !== undefined) clearTimeout(hintHandle);
+  show({ kind, hint: text });
+  hintHandle = setTimeout(() => shown.kind === kind && show({ kind }), HINT_MS);
+}
 
 const isTyping = () => {
   const el = typeof document === 'undefined' ? null : document.activeElement;
@@ -215,7 +237,9 @@ export const updater = createUpdater({
   hide: () => shown.kind === 'toast' && show({ kind: 'notice' }),
   later: (fn, ms) => void setTimeout(fn, ms),
   now: () => Date.now(),
-  notify: () => shown.kind === 'none' && show({ kind: 'notice' }),
+  // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
+  // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
+  notify: () => shown.kind !== 'forced' && show({ kind: 'notice' }),
   armIdleTimer: (fn, ms) => {
     if (idleHandle !== undefined) clearTimeout(idleHandle);
     idleHandle = setTimeout(fn, ms);
@@ -288,12 +312,24 @@ export function AutoUpdateLayer() {
   );
   if (now.kind === 'toast') return <Toast message={UPDATING_TOAST} tone="info" />;
   if (now.kind === 'notice') {
-    return <Toast message={NOTICE_WORDS} tone="info" action={{ label: 'Update now', run: () => updater.trySoon() }} />;
+    return (
+      <Toast
+        message={now.hint ?? NOTICE_WORDS}
+        tone="info"
+        action={{ label: 'Update now', run: () => updater.trySoon() !== 'applied' && flashHint('notice', NOTICE_BUSY_HINT) }}
+      />
+    );
   }
   if (now.kind === 'preload-error') {
     // The button still goes through the one-reload-a-minute claim (#543): reloads from several tabs at once stay rare.
     // Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine, not a fault.
-    return <Toast message={PRELOAD_ERROR_WORDS} tone="info" action={{ label: 'Load the page again', run: () => void reloadOnce() }} />;
+    return (
+      <Toast
+        message={now.hint ?? PRELOAD_ERROR_WORDS}
+        tone="info"
+        action={{ label: 'Load the page again', run: () => void (reloadOnce() || flashHint('preload-error', PRELOAD_RETRY_HINT)) }}
+      />
+    );
   }
   if (now.kind !== 'forced') return null;
   return (

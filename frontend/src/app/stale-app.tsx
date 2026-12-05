@@ -133,7 +133,10 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
  */
 export function RouteError({ error }: ErrorComponentProps) {
   const stale = isStaleAppError(error);
-  const unsaved = stale && hasUnsavedWork();
+  // Frozen at the first render, like offline and reloading below (review of #1031): read live, clearing the cart while
+  // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
+  // it (rule 32).
+  const [unsaved] = useState(() => stale && hasUnsavedWork());
   // The decision is made once, at the first render; the reload itself runs after rendering.
   const [offline, setOffline] = useState(() => stale && isOffline());
   const [reloading] = useState(() => stale && !unsaved && !offline && claimReload());

@@ -179,25 +179,18 @@ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
   const send = api[method] as (...args: unknown[]) => Promise<unknown>;
   (api as unknown as Record<string, unknown>)[method] = async (...args: unknown[]) => {
     let held = true;
-    // An ordinary end never tries the update again by itself; the forced end does (review of #579), since it is the one
-    // case nothing else would wake.
-    const releaseNormally = () => {
+    const release = () => {
       if (!held) return;
       held = false;
       updater.writeEnded();
     };
-    const releaseStuck = () => {
-      if (!held) return;
-      held = false;
-      updater.writeStuckEnded();
-    };
     updater.writeStarted();
-    const expiry = setTimeout(releaseStuck, WRITE_HOLD_MS);
+    const expiry = setTimeout(release, WRITE_HOLD_MS);
     try {
       return await send(...args);
     } finally {
       clearTimeout(expiry);
-      releaseNormally();
+      release();
     }
   };
 }

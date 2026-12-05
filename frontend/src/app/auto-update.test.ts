@@ -214,21 +214,24 @@ describe('the three safe moments apply it, never a screen change', () => {
     expect(reloads).toEqual([undefined]);
   });
 
-  it('an ordinary finished save never applies the update by itself: that would just move the restart from a screen change to right after Save', () => {
+  it('no write ending, however it ends, ever applies the update by itself: that would be a fourth, unlisted safe moment (review of #1031)', () => {
     const { updater, reloads } = setUp();
     updater.workerChanged();
     updater.writeStarted();
-    // writeEnded alone, with no safe moment of its own in between, must not reload: only writeStuckEnded (a write the api
-    // client gave up waiting for) does that.
+    // writeEnded alone, with no safe moment of its own in between (not even the forced end of a write the api client gave
+    // up waiting for, review of #579), must never reload: only the next idle, visibility or Update now tap does.
     updater.writeEnded();
     expect(reloads).toEqual([]);
   });
 
-  it('a write the api client force-ends after it never answered applies the update by itself, since nothing else would wake it', () => {
-    const { updater, reloads } = setUp();
+  it('a write that never answered only unblocks the next safe moment; it does not become one itself', () => {
+    const { updater, reloads, fireIdle } = setUp();
     updater.workerChanged();
     updater.writeStarted();
-    updater.writeStuckEnded();
+    updater.writeEnded();
+    expect(reloads).toEqual([]);
+    // The idle clock, armed independently by workerChanged, still fires on its own and now finds nothing in the way.
+    fireIdle();
     expect(reloads).toEqual([undefined]);
   });
 

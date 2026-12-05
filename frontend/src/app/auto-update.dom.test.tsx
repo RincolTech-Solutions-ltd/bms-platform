@@ -133,8 +133,9 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('Update now does nothing while a money form holds a draft: the notice stays, nothing reloads', async () => {
-    const { AutoUpdateLayer, updater } = await import('./auto-update');
+  it('Update now while a money form holds a draft never reloads, and says why instead of reading as broken (review of #1031)', async () => {
+    vi.useFakeTimers();
+    const { AutoUpdateLayer, NOTICE_WORDS, NOTICE_BUSY_HINT, updater } = await import('./auto-update');
     const { usePersistedDraft } = await import('../areas/staff/retail/idempotency');
     let form: ReturnType<typeof usePersistedDraft<{ lines: string[] }>> | undefined;
     function Cart() {
@@ -151,7 +152,39 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     act(() => updater.workerChanged());
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
     expect(screen.queryByText('Updating the app…')).toBeNull();
-    expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
+    expect(screen.queryByText(NOTICE_WORDS)).toBeNull();
+    expect(screen.getByText(NOTICE_BUSY_HINT)).toBeTruthy();
+    // The hint is only a flash: the usual words come back on their own, and the button still works once safe.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(screen.getByText(NOTICE_WORDS)).toBeTruthy();
+    // The same tap goes ahead once the draft is gone: the button was never broken, only waiting (rule 32's own toast,
+    // shown the moment the claim is taken, well before the reload itself runs).
+    act(() => form?.setDraft({ lines: [] }));
+    act(() => screen.getByRole('button', { name: 'Update now' }).click());
+    expect(screen.getByText('Updating the app…')).toBeTruthy();
+  });
+
+  it("notify falls back to the notice over a preload-error already up, so a worker taking over is never announced to no one (review of #1031)", async () => {
+    const { AutoUpdateLayer, NOTICE_WORDS, PRELOAD_ERROR_WORDS, reportPreloadError, updater } = await import('./auto-update');
+    render(<AutoUpdateLayer />);
+    act(() => reportPreloadError());
+    expect(screen.getByText(PRELOAD_ERROR_WORDS)).toBeTruthy();
+    act(() => updater.workerChanged());
+    expect(screen.queryByText(PRELOAD_ERROR_WORDS)).toBeNull();
+    expect(screen.getByText(NOTICE_WORDS)).toBeTruthy();
+  });
+
+  it('the preload-error button says so instead of doing nothing when the claim is already taken (review of #1031)', async () => {
+    const { AutoUpdateLayer, PRELOAD_ERROR_WORDS, PRELOAD_RETRY_HINT, reportPreloadError } = await import('./auto-update');
+    const { claimReload } = await import('./stale-app');
+    claimReload(); // takes the one-reload-a-minute slot, as a reload moments ago would have
+    render(<AutoUpdateLayer />);
+    act(() => reportPreloadError());
+    act(() => screen.getByRole('button', { name: 'Load the page again' }).click());
+    expect(screen.queryByText(PRELOAD_ERROR_WORDS)).toBeNull();
+    expect(screen.getByText(PRELOAD_RETRY_HINT)).toBeTruthy();
   });
 
   it('3 minutes with no touch, key or scroll applies it by itself, once startAutoUpdate wires the idle clock', async () => {
@@ -284,8 +317,8 @@ describe('a save on its way (review of #579)', () => {
   });
 });
 
-describe('a save that never ends (second review of #579)', () => {
-  it('stops holding the update back after two minutes', async () => {
+describe('a save that never ends (second review of #579, revised for #1031)', () => {
+  it('stops blocking every future safe moment after two minutes, without becoming a safe moment of its own', async () => {
     vi.useFakeTimers();
     const Base = globalThis.Request;
     vi.stubGlobal('Request', class extends Base {
@@ -304,15 +337,14 @@ describe('a save that never ends (second review of #579)', () => {
     act(() => updater.workerChanged());
     expect(screen.queryByText('Updating the app…')).toBeNull();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(WRITE_HOLD_MS - 1);
-    });
-    expect(updater.writing).toBe(1);
-    expect(screen.queryByText('Updating the app…')).toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(WRITE_HOLD_MS);
     });
     expect(updater.writing).toBe(0);
-    // Released, the held update goes ahead by itself.
+    // The hang abandoning mid-tap, on a weak network, is exactly the #1031 complaint moved to a fourth trigger: the write
+    // force-ending must not itself reload, however long it was held.
+    expect(screen.queryByText('Updating the app…')).toBeNull();
+    // Only the next real safe moment, whenever it comes, finds nothing in the way any more and applies it.
+    act(() => updater.trySoon());
     expect(screen.getByText('Updating the app…')).toBeTruthy();
   });
 });
