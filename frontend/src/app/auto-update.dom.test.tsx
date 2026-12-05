@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -425,8 +425,9 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
 
   it('main.tsx reloads at once with nothing unsaved, but reports it instead with something unsaved', () => {
     // main.tsx has no test of its own (it runs registerSW on import); this reads its wiring as "the plugin leaves the reload
-    // to the app" above already does for onNeedReload.
-    const source = readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8');
+    // to the app" above already does for onNeedReload. import.meta.url does not resolve to a real file under the jsdom
+    // environment's Vite transform, so this reads relative to the package root like SuccessScreen.dom.test.tsx does.
+    const source = readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8');
     expect(source).toMatch(/if \(hasUnsavedWork\(\)\) \{[\s\S]*?reportPreloadError\(\)/);
     expect(source).toMatch(/if \(reloadOnce\(\)\) event\.preventDefault\(\)/);
   });
