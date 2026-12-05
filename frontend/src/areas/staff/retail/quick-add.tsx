@@ -9,6 +9,7 @@ import { WORDS, plural } from '../../../app/glossary';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
 import { Segmented } from '../../../app/ui/Segmented';
 import { parseMinor } from '../../../components/money';
@@ -484,10 +485,7 @@ export function QuickAddForm({ initialName = '', onSell }: {
             error={paying && !costMinor ? `Type what you paid for one, in ${RETAIL_CURRENCY}.` : costMinor === null ? `Type what you pay for one, in ${RETAIL_CURRENCY}, or leave it empty.` : null}
             showError={showErrors}
             hint={sellMinor !== null && costMinor !== null && costMinor > 0 && sellMinor <= costMinor ? `This is not below the selling price, ${money(sellMinor)}.` : costMinor === 0 ? NO_COST_HINT : undefined}
-            inputMode="numeric"
-            value={cost}
-            onChange={(e) => setCost(e.target.value)}
-            autoComplete="off"
+            control={(props) => <MoneyAmountInput {...props} value={cost} onChange={setCost} autoComplete="off" />}
           />
         </UsualLevel>
       )}
@@ -498,10 +496,7 @@ export function QuickAddForm({ initialName = '', onSell }: {
           required
           error={sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null}
           showError={showErrors}
-          inputMode="numeric"
-          value={sell}
-          onChange={(e) => setSell(e.target.value)}
-          autoComplete="off"
+          control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
         />
       </UsualLevel>
       {mayCount ? (

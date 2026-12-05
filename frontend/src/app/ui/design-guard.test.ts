@@ -1238,3 +1238,78 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
     expect(Object.keys(FIXED_RUN_TIME).length).toBe(FIXED_RUN_TIME_SIZE);
   });
 });
+
+// Rule 28 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
+// principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
+// (both in `app/ui/MoneyInput.tsx`): neither a raw `<input>` nor a `<Field>` drawn without a `control` (which falls
+// back to Field's own plain, ungrouped input) may carry a numeric or decimal keypad over a name that reads as money.
+// A quantity, a term, a count, a day or a code is not money and is not found. The offenders that existed when the
+// rule was made are named below, each with why: most are a lending, onboarding or billing amount in the tenant's or
+// the business's own currency, which may take cents (KES, TZS, USD), and the shared input groups UGX whole
+// shillings only until it learns the other currencies' exponents; two are a field whose id merely contains a money
+// word though it holds a quantity. The list may only shrink.
+// JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
+const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit)\b/i;
+const MONEY_KEYPAD = /inputMode=(?:"numeric"|'numeric'|"decimal"|'decimal')/;
+
+/** Every raw `<input>` or label-less `Field` of `source` with a numeric or decimal keypad that names an amount, as a key in the order found. */
+export function moneyFields(source: string): string[] {
+  const numbered = (tagName: string, tags: string[]) => {
+    let n = 0;
+    return tags.filter((tag) => MONEY_KEYPAD.test(tag) && MONEY_WORD.test(tag)).map(() => `${tagName} #${++n}`);
+  };
+  return [
+    ...numbered('input', tagsOf(source, 'input')),
+    ...numbered('Field', tagsOf(source, 'Field').filter((tag) => !/\bcontrol=/.test(tag))),
+  ];
+}
+
+// Each left field is a real amount (never a false alarm the rule already passes over): the reason says the tenant or
+// business currency it is in, so a reviewer can tell it from the two below whose id only sounds like money.
+export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
+  'areas/platform/business.tsx input #1': 'what a business paid, in the business\'s own currency (business.currency), which may have cents',
+  'areas/staff/lending/actions.tsx input #1': 'a loan repayment, in the loan\'s own currency (loan.currency), which may have cents',
+  'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents',
+  'areas/staff/lending/existing-loans.tsx input #1': 'a payment on an imported loan, in the loan\'s own currency, which may have cents',
+  'areas/staff/lending/existing-loans.tsx input #2': 'the principal of an imported loan (Amount lent), in the loan\'s own currency, which may have cents',
+  'areas/staff/lending/investment-new.tsx input #1': 'an investment amount, in the product\'s own currency, which may have cents',
+  'areas/staff/lending/savings-forms.tsx input #1': 'a savings deposit or withdrawal, in the account\'s own currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #1': 'the lowest balance that earns interest, in the tenant currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #2': 'the first deposit a savings product asks for, in the tenant currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #3': 'the balance a savings product always keeps, in the tenant currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #4': 'the fee a savings product charges per withdrawal, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #1': 'an item\'s selling price typed from a paper list, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #2': 'an item\'s buying price typed from a paper list, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #3': 'a loan\'s amount lent, typed from a paper register, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #4': 'a loan\'s total to repay, typed from a paper register, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #5': 'one of a loan\'s past payments, typed from a paper register, in the tenant currency, which may have cents',
+  // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
+  'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
+  'areas/platform/plans.tsx input #1': 'price-annual is "Months charged for a year", a month count, not an amount',
+};
+
+describe('design guard, one money input for every amount (issue #1021)', () => {
+  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
+  const found = (file: string) => moneyFields(readFileSync(join(SRC, file), 'utf8')).map((key) => `${file} ${key}`);
+
+  it('finds a raw input or a label-less Field with a numeric or decimal keypad over a money word, and passes a quantity or a grouped one', () => {
+    expect(moneyFields('<input id="pay-amount" inputMode="numeric" value={v} onChange={f} />')).toEqual(['input #1']);
+    expect(moneyFields('<input id="qty-0" inputMode="decimal" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input id="price-amount" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" value={v} onChange={f} />')).toEqual(['Field #1']);
+    expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" control={(p) => <MoneyAmountInput {...p} />} />')).toEqual([]);
+    expect(moneyFields('<MoneyAmountInput id="price-sell" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input id="el-term" inputMode="numeric" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input id="a" inputMode="numeric" value={v} /><input id="b-amount" inputMode="numeric" value={v} />')).toEqual(['input #1']);
+  });
+
+  it.each(sources)('%s uses the shared money input for every amount with a numeric or decimal keypad', (file) => {
+    expect(unlisted(found(file), MONEY_INPUT_ALLOWLIST)).toEqual([]);
+  });
+
+  it('keeps every listed field in use (a converted one leaves the list) and gives each a reason', () => {
+    const all = sources.flatMap(found);
+    expect(stale(all, MONEY_INPUT_ALLOWLIST), 'listed but no longer found: remove these lines').toEqual([]);
+    for (const [key, why] of Object.entries(MONEY_INPUT_ALLOWLIST)) expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(15);
+  });
+});

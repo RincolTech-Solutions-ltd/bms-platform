@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { RETAIL_CURRENCY, businessToday, retail, type Product, type VariantLine } from '../../../api/retail';
 import { MAX_VARIANTS, planVariants, repeatedCodes, splitOptions, variantKey, variantLabel, type PlannedVariant } from '../../../api/retail-variants';
 import { parseMinor } from '../../../components/money';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import { duplicateReasonOf, existingOf } from './catalogue-names';
 import { CategoryPicker } from './category-picker';
@@ -152,12 +153,12 @@ export function VariantPreview({ rows, profit, onEdit, codesKnown = true }: { ro
               {profit && (
                 <div>
                   <label htmlFor={`${id}-cost`}>Buying price ({RETAIL_CURRENCY})</label>
-                  <input id={`${id}-cost`} inputMode="numeric" value={r.costText} autoComplete="off" onChange={(e) => onEdit(r, { costText: e.target.value })} aria-label={`Buying price of ${label}`} aria-invalid={parseMinor(r.costText, RETAIL_CURRENCY) === null} />
+                  <MoneyAmountInput id={`${id}-cost`} value={r.costText} autoComplete="off" onChange={(v) => onEdit(r, { costText: v })} aria-label={`Buying price of ${label}`} aria-invalid={parseMinor(r.costText, RETAIL_CURRENCY) === null} />
                 </div>
               )}
               <div>
                 <label htmlFor={`${id}-sell`}>Selling price ({RETAIL_CURRENCY})</label>
-                <input id={`${id}-sell`} inputMode="numeric" value={r.sellText} autoComplete="off" onChange={(e) => onEdit(r, { sellText: e.target.value })} aria-label={`Selling price of ${label}`} aria-invalid={parseMinor(r.sellText, RETAIL_CURRENCY) === null} />
+                <MoneyAmountInput id={`${id}-sell`} value={r.sellText} autoComplete="off" onChange={(v) => onEdit(r, { sellText: v })} aria-label={`Selling price of ${label}`} aria-invalid={parseMinor(r.sellText, RETAIL_CURRENCY) === null} />
               </div>
             </div>
           </li>
@@ -246,12 +247,12 @@ export function NewFamilyPage() {
           {profit && (
             <>
               <label htmlFor="sizes-item-cost">Buying price ({RETAIL_CURRENCY})</label>
-              <input id="sizes-item-cost" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} autoComplete="off" aria-invalid={costMinor === null} />
+              <MoneyAmountInput id="sizes-item-cost" value={cost} onChange={setCost} autoComplete="off" aria-invalid={costMinor === null} />
               <Hint>What you pay the supplier for one. Leave 0 if you do not know it yet; buying stock sets it.</Hint>
             </>
           )}
           <label htmlFor="sizes-item-sell">Selling price ({RETAIL_CURRENCY})</label>
-          <input id="sizes-item-sell" inputMode="numeric" value={sell} onChange={(e) => setSell(e.target.value)} autoComplete="off" aria-invalid={sell.trim() !== '' && sellMinor === null} />
+          <MoneyAmountInput id="sizes-item-sell" value={sell} onChange={setSell} autoComplete="off" aria-invalid={sell.trim() !== '' && sellMinor === null} />
           <Hint>Every size and colour starts at these prices. Change any of them in the list below, for example when a bigger size costs more.</Hint>
         </div>
         <div data-tour="sizes-options">

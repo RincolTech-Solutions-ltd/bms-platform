@@ -23,6 +23,7 @@ import { NoAccess } from '../../../app/ui/EmptyState';
 import { showDate } from './maths';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
@@ -71,7 +72,7 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
           }}
         >
           <label htmlFor="credit-limit">Credit limit (leave empty for no limit)</label>
-          <input id="credit-limit" inputMode="numeric" value={form.limit} onChange={(e) => setForm({ ...form, limit: e.target.value })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id="credit-limit" value={form.limit} onChange={(v) => setForm({ ...form, limit: v })} aria-invalid={problem !== null} />
           <label htmlFor="credit-terms">Payment terms in days (leave empty for none)</label>
           <input id="credit-terms" inputMode="numeric" value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} aria-invalid={problem !== null} />
           <Hint full>A credit sale to this buyer is refused above the limit unless someone who may override gives a reason. The terms set the date a sale falls due.</Hint>
@@ -139,7 +140,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
           </>
           )}
           <label htmlFor="pay-amount">Amount received</label>
-          <input id="pay-amount" inputMode="numeric" value={form.amount} onChange={(e) => onChange({ ...form, amount: e.target.value })} />
+          <MoneyAmountInput id="pay-amount" value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} />
           <label htmlFor="pay-method">Paid by</label>
           <select id="pay-method" value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PaymentForm['method'] })}>
             {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
@@ -164,7 +165,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
               {payable.map((s) => (
                 <div key={s.sale_id}>
                   <label htmlFor={`alloc-${s.sale_id}`}>{s.sale_no}, {showDate(s.sale_date)}, owes {money(s.balance_minor ?? 0)}</label>
-                  <input id={`alloc-${s.sale_id}`} inputMode="numeric" value={rowOf(s.sale_id ?? '').text} onChange={(e) => setRow(s.sale_id ?? '', e.target.value)} />
+                  <MoneyAmountInput id={`alloc-${s.sale_id}`} value={rowOf(s.sale_id ?? '').text} onChange={(v) => setRow(s.sale_id ?? '', v)} />
                 </div>
               ))}
             </div>

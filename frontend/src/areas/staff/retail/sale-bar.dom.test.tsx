@@ -198,3 +198,28 @@ describe('the sale screen stylesheet', () => {
     expect(retail.match(/\.count-badge \{[^}]*\}/)?.[0]).not.toMatch(/animation/);
   });
 });
+
+// JUSTIFICATION-A3: issue #1021 point 5 asks for a DOM test on the Sell screen of the live grouping and the stored integer.
+describe('the selling price field (issue #1021)', () => {
+  it('groups the price as it is typed, in the one money format, and keeps the plain integer for the line total', async () => {
+    open();
+    await addItem('Test Bulb 9W');
+    const price = document.getElementById('price-0') as HTMLInputElement;
+    expect(price.value).toBe('6,000');
+    fireEvent.change(price, { target: { value: '30000' } });
+    expect(price.value).toBe('30,000');
+    expect(screen.getByText('Line total UGX 30,000')).toBeTruthy();
+    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 30,000');
+  });
+
+  it('accepts a pasted amount with commas or a currency prefix, down to the plain digits it means', async () => {
+    open();
+    await addItem('Test Bulb 9W');
+    const price = document.getElementById('price-0') as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '30,000' } });
+    expect(price.value).toBe('30,000');
+    fireEvent.change(price, { target: { value: 'UGX 45,000' } });
+    expect(price.value).toBe('45,000');
+    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 45,000');
+  });
+});

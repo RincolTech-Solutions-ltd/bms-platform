@@ -158,8 +158,8 @@ describe('Buy stock: add an item that is not in the list', () => {
     expect(createProduct.mock.calls[0]?.[0]).toEqual({ description: 'Test bulb 12W', category_id: 'c1', unit_id: 'u1', sell_minor: 9000, cost_minor: 6000 });
     expect(screen.queryByRole('group', { name: 'Add a new item' })).toBeNull();
     const branch = mockMe('admin').branches?.[0]?.id ?? '';
-    expect((document.getElementById('cost-0') as HTMLInputElement).value).toBe('6000');
-    expect((document.getElementById('sell-0') as HTMLInputElement).value).toBe('9000');
+    expect((document.getElementById('cost-0') as HTMLInputElement).value).toBe('6,000');
+    expect((document.getElementById('sell-0') as HTMLInputElement).value).toBe('9,000');
     expect((document.getElementById(`q-0-${branch}`) as HTMLInputElement).value).toBe('12');
   });
 
@@ -175,8 +175,8 @@ describe('Buy stock: add an item that is not in the list', () => {
     fireEvent.click(within(warning).getByRole('button', { name: 'Use this item' }));
     await waitFor(() => expect(document.getElementById('cost-0')).not.toBeNull());
     expect(createProduct).not.toHaveBeenCalled();
-    expect((document.getElementById('sell-0') as HTMLInputElement).value).toBe('8500');
-    expect((document.getElementById('cost-0') as HTMLInputElement).value).toBe('6000');
+    expect((document.getElementById('sell-0') as HTMLInputElement).value).toBe('8,500');
+    expect((document.getElementById('cost-0') as HTMLInputElement).value).toBe('6,000');
   });
 
   it('warns inline about a similar name, and saves only when told it is a different item', async () => {
