@@ -7875,8 +7875,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    // JUSTIFICATION-A3: generated file; hand-added to mirror the new openapi.json path (issue #1022) since
-    // openapi-typescript cannot run in this environment; a real `make openapi` run will replace this exactly.
     "/api/v1/retail/sales/price-floor-check": {
         parameters: {
             query?: never;
@@ -8268,8 +8266,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    // JUSTIFICATION-A3: generated file; hand-added to mirror the new openapi.json path (issue #1022) since
-    // openapi-typescript cannot run in this environment; a real `make openapi` run will replace this exactly.
     "/api/v1/retail/settings/profit-bands": {
         parameters: {
             query?: never;
@@ -18906,8 +18902,6 @@ export interface components {
             position?: number;
             size?: string;
         };
-        // JUSTIFICATION-A3: generated file; hand-added to mirror the new openapi.json schemas (issue #1022) since
-        // openapi-typescript cannot run in this environment; a real `make openapi` run will replace this exactly.
         /** @description Issue #1022: from a cost per piece, the minimum profit per piece the business asks for */
         RetailProfitBand: {
             /**
@@ -37321,8 +37315,6 @@ export interface operations {
             };
         };
     };
-    // JUSTIFICATION-A3: generated file; hand-added to mirror the new openapi.json path (issue #1022) since
-    // openapi-typescript cannot run in this environment; a real `make openapi` run will replace this exactly.
     checkRetailPriceFloor: {
         parameters: {
             query?: never;
@@ -38070,8 +38062,6 @@ export interface operations {
             };
         };
     };
-    // JUSTIFICATION-A3: generated file; hand-added to mirror the new openapi.json path (issue #1022) since
-    // openapi-typescript cannot run in this environment; a real `make openapi` run will replace this exactly.
     getRetailProfitBands: {
         parameters: {
             query?: never;
