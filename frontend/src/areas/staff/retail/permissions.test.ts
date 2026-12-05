@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { mockMe } from '../../../api/retail-mock';
 import { staffMenu } from '../menu';
 import { moneyLinks } from '../tabs';
-import { SCREENS, canOpenAccount, canSeeProfit, canUse, holdsAt, savesAsSalesStaff, screensFor, showRetail } from './permissions';
+import {
+  HOME_GROUPS, MONEY_SCREENS, SCREENS, WHOLESALE_SCREENS, canOpenAccount, canSeeProfit, canUse, holdsAt, homeGroupOf, savesAsSalesStaff, screensFor, showRetail,
+} from './permissions';
 
 describe('retail permission gating', () => {
   const sales = mockMe('sales');
@@ -121,7 +123,7 @@ describe('the shop rows of the staff menu', () => {
       ['money', ['Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances']],
       ['wholesale', []],
       ['lending', []],
-      ['business', ['Reports', 'Controls', 'Business set-up']],
+      ['business', ['Retail', 'Controls', 'Business set-up']],
     ]);
   });
 
@@ -133,21 +135,21 @@ describe('the shop rows of the staff menu', () => {
       ['money', ['Cash book', 'Expenses', 'Customers who owe', 'Savings and advances']],
       ['wholesale', []],
       ['lending', []],
-      ['business', ['Reports']],
+      ['business', ['Retail']],
     ]);
   });
 
   // Pages without a row of their own (Usage, Banking, Withdrawals, Advances, Customer accounts and the rest) stay one tap from the
-  // menu: Reports opens the Retail page, whose tiles are every shop page the session may use (ADR-086 decision 3).
-  it.each(['admin', 'cashier', 'sales'])('leaves no shop page out of reach for %s: a row of its own, or a tile behind Reports', (role) => {
+  // menu: Retail opens the Retail page, whose grouped rows are every shop page the session may use (ADR-086 decision 3, issue #1026).
+  it.each(['admin', 'cashier', 'sales'])('leaves no shop page out of reach for %s: a row of its own, or a row behind Retail', (role) => {
     const me = mockMe(role);
     const rows = staffMenu(me, { sells: true }).flatMap((g) => g.links.map((l) => l.to));
     expect(rows).toContain('/staff/retail');
-    const tiles = screensFor(me, { sells: true }).map((s) => s.path);
+    const homeRows = screensFor(me, { sells: true }).map((s) => s.path);
     const allowed = SCREENS.filter((s) => canUse(me, s.screen));
-    for (const s of allowed) expect(rows.includes(s.path) || tiles.includes(s.path), s.screen).toBe(true);
+    for (const s of allowed) expect(rows.includes(s.path) || homeRows.includes(s.path), s.screen).toBe(true);
     for (const screen of ['usage', 'banking', 'withdrawals', 'advances', 'customerAccounts'] as const) {
-      if (canUse(me, screen)) expect(tiles, screen).toContain(SCREENS.find((s) => s.screen === screen)?.path);
+      if (canUse(me, screen)) expect(homeRows, screen).toContain(SCREENS.find((s) => s.screen === screen)?.path);
     }
   });
 
@@ -160,7 +162,7 @@ describe('the shop rows of the staff menu', () => {
       ['money', ['Customers who owe']],
       ['wholesale', []],
       ['lending', []],
-      ['business', ['Reports']],
+      ['business', ['Retail']],
     ]);
   });
 });
@@ -193,5 +195,26 @@ describe('customer accounts (issue #196)', () => {
     expect(canOpenAccount(caps(mockMe('sales'), true))).toBe(true);
     expect(canOpenAccount(caps(mockMe('sales'), false))).toBe(false);
     expect(canOpenAccount({ permissions: ['retail.stock.read'], module_capabilities: { retail: ['customer_accounts'] } })).toBe(false);
+  });
+});
+
+// JUSTIFICATION-A3: issue #1026's new grouping (homeGroupOf) is untested without this; no existing describe block covers it.
+// The Retail page's groups: every screen falls in exactly one group, or none for a wholesale screen (its own Wholesale
+// heading instead), and the Money group is always the same screens as MONEY_SCREENS, so the two stay in step.
+describe('the Retail home groups', () => {
+  it('gives every non-wholesale screen one of the named groups, and no group to a wholesale screen', () => {
+    for (const s of SCREENS) {
+      if (WHOLESALE_SCREENS.includes(s.screen)) {
+        expect(homeGroupOf(s.screen), s.screen).toBeUndefined();
+      } else {
+        expect(HOME_GROUPS.map((g) => g.id), s.screen).toContain(homeGroupOf(s.screen));
+      }
+    }
+  });
+
+  it('puts the same screens under Money here as the phone\'s Money tab lists', () => {
+    for (const screen of MONEY_SCREENS) {
+      if (!WHOLESALE_SCREENS.includes(screen)) expect(homeGroupOf(screen), screen).toBe('money');
+    }
   });
 });

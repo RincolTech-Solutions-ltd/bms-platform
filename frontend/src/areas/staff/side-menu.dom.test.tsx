@@ -148,7 +148,7 @@ const RETAIL_ONLY: [string, string[]][] = [
   ['Today', ['Sell', 'Orders']],
   ['Stock', ['My stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories']],
   ['Money', ['Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances']],
-  ['Business', ['Reports', 'Controls', 'Business set-up']],
+  ['Business', ['Retail', 'Controls', 'Business set-up']],
 ];
 
 describe('the groups and their order (issue #564)', () => {
@@ -179,17 +179,17 @@ describe('the groups and their order (issue #564)', () => {
     expect(groupsOf(sidebar())).toEqual([...RETAIL_ONLY.slice(0, 4), ['Lending', ['Loans', 'Members']], RETAIL_ONLY[4]]);
     const headings = Array.from(sidebar().querySelectorAll('.side-menu-heading'));
     expect(new Set(headings.map((h) => h.tagName + h.className)).size).toBe(1);
-    // No headed Shop or Lending section that folds, and no nested Retail group: the menu of #471 is gone.
+    // No headed Shop or Lending section that folds: the nested Retail group of #471 is gone (the flat Business row of
+    // issue #1026, named Retail, is a plain link, not that fold).
     expect(within(sidebar()).queryByRole('button', { name: 'Shop' })).toBeNull();
-    expect(within(sidebar()).queryByRole('link', { name: 'Retail' })).toBeNull();
   });
 
-  it('lists Controls under Business for a holder of retail.controls.read, current on its page and Reports not (issue #357)', () => {
+  it('lists Controls under Business for a holder of retail.controls.read, current on its page and Retail not (issue #357)', () => {
     widthIs(false);
     show(admin, { at: '/staff/retail/controls' });
     const business = within(sidebar()).getByRole('group', { name: 'Business' });
     expect(within(business).getByRole('link', { name: 'Controls' }).getAttribute('aria-current')).toBe('page');
-    expect(within(business).getByRole('link', { name: 'Reports' }).getAttribute('aria-current')).toBeNull();
+    expect(within(business).getByRole('link', { name: 'Retail' }).getAttribute('aria-current')).toBeNull();
     cleanup();
     const seller = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.controls.read') } as unknown as Me;
     show(seller);
@@ -295,11 +295,11 @@ describe('the menu follows the permissions', () => {
   const cases: { role: string; me: Me; has: string[]; lacks: string[] }[] = [
     { role: 'collateral only', me: session(['lending.collateral.read'], ['lending']), has: ['Collateral'], lacks: ['Members', 'Sell', 'Business set-up'] },
     { role: 'members and collateral', me: session(['lending.members.read', 'lending.collateral.read'], ['lending']), has: ['Members'], lacks: ['Collateral'] },
-    { role: 'settings manager', me: session(['core.settings.manage'], []), has: ['Business set-up'], lacks: ['Reports', 'Members'] },
+    { role: 'settings manager', me: session(['core.settings.manage'], []), has: ['Business set-up'], lacks: ['Retail', 'Members'] },
     { role: 'no settings', me: session(['core.approvals.read'], []), has: ['Approvals'], lacks: ['Business set-up'] },
-    { role: 'retail seller', me: { ...mockMe('sales'), tours: TOURS_OFF } as unknown as Me, has: ['Sell', 'My stock', 'Reports'], lacks: ['Business set-up', 'Buy stock', 'Cash book', 'Members'] },
+    { role: 'retail seller', me: { ...mockMe('sales'), tours: TOURS_OFF } as unknown as Me, has: ['Sell', 'My stock', 'Retail'], lacks: ['Business set-up', 'Buy stock', 'Cash book', 'Members'] },
     { role: 'retail admin', me: admin, has: ['Sell', 'Buy stock', 'Cash book', 'Business set-up'], lacks: ['Collateral', 'Loans'] },
-    { role: 'retail switched off', me: { ...admin, modules: ['lending'] } as Me, has: ['Business set-up'], lacks: ['Sell', 'My stock', 'Reports'] },
+    { role: 'retail switched off', me: { ...admin, modules: ['lending'] } as Me, has: ['Business set-up'], lacks: ['Sell', 'My stock', 'Retail'] },
   ];
 
   it.each(cases)('$role', ({ me, has, lacks }) => {
@@ -341,7 +341,7 @@ describe('the current page', () => {
     ['/staff/retail/stock', 'My stock'],
     ['/staff/retail/catalogue/products', 'Items and categories'],
     ['/staff/retail/sale', 'Sell'],
-    ['/staff/retail', 'Reports'],
+    ['/staff/retail', 'Retail'],
     ['/staff/notifications', 'Notifications'],
   ])('marks one row current on %s: %s', (at, label) => {
     show(admin, { at });

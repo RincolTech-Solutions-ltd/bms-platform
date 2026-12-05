@@ -1,7 +1,7 @@
 import type { Me } from '../api/client';
 import { showSavings } from '../areas/staff/lending/savings-permissions';
 import { showReceivePayments } from '../areas/staff/payments/state';
-import { MONEY_SCREENS, canUse, showRetail } from '../areas/staff/retail/permissions';
+import { MONEY_SCREENS, SCREENS, canUse, showRetail } from '../areas/staff/retail/permissions';
 import type { Tour, TourStep } from './model';
 import { APPLICATION_TOURS } from './tours-applications';
 import { CUSTOMER_TOURS, KYC_SENTENCE } from './tours-customers';
@@ -122,11 +122,17 @@ const search: TourStep = {
 /**
  * The names of the tabs before More this session gets, by the checks of staffTabs (areas/staff/tabs.tsx), read here without loading
  * the staff area, which loads the tour host. Sell counts as it would where the session sells. tours.test.tsx proves the two agree.
+ * Retail (issue #1026, in Buy's old place) shows for anyone who may use any retail screen at all.
  */
 export function tabNamesFor(me: Me): string[] {
   const retail = showRetail(me);
   const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showSavings(me) || showReceivePayments(me);
-  const names: (string | false)[] = [retail && canUse(me, 'sale') && 'Sell', retail && canUse(me, 'stock') && 'My stock', retail && canUse(me, 'restock') && 'Buy', money && 'Money'];
+  const names: (string | false)[] = [
+    retail && canUse(me, 'sale') && 'Sell',
+    retail && canUse(me, 'stock') && 'My stock',
+    retail && SCREENS.some((s) => canUse(me, s.screen)) && 'Retail',
+    money && 'Money',
+  ];
   return names.filter((n): n is string => n !== false);
 }
 
@@ -192,7 +198,8 @@ export const adminWelcome: Tour = {
   // Version 30 says the old app's words: Mark as paid and Delete this sale (issue #830).
   // Version 31 says on the members step that a member is checked only once the ID photo is added too (issue #155).
   // Version 32 adds Edit this sale to the fix a sale step (issue #1010): a wrong price or quantity is corrected on the same date.
-  version: 32,
+  // Version 33 says Retail instead of Buy on the bottom tabs step (issue #1026).
+  version: 33,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -467,7 +474,8 @@ export const retailSales: Tour = {
   // Version 25 adds the Refresh step: the button beside Search in the top bar again, taken out of the menu (issue #631).
   // Version 26 says Mark as paid, the old app's words (issue #830).
   // Version 27 words the Save step for Open WhatsApp chat and Save PDF (issue #993).
-  version: 27,
+  // Version 28 says Retail instead of Buy on the menu step and the bottom tabs step (issue #1026).
+  version: 28,
   title: 'Selling tour',
   audience: isSeller,
   autoStart: true,
@@ -626,7 +634,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'The menu',
-      body: 'Sell and Orders are under Today in the menu, and your stock pages under Stock. On a phone, the menu button at the top left opens it. The tabs at the bottom hold Sell, My stock, Buy and Money.',
+      body: 'Sell and Orders are under Today in the menu, and your stock pages under Stock. On a phone, the menu button at the top left opens it. The tabs at the bottom hold Sell, My stock, Retail and Money.',
     },
     search,
     refresh,
@@ -652,7 +660,8 @@ export const staffWelcome: Tour = {
   // Version 14 words the Help and feedback step for How do I...? (issue #598).
   // Version 15 adds the Refresh step: the button beside Search in the top bar again, taken out of the menu (issue #631).
   // Version 16 says on the Members step that a member is checked only once the ID photo is added too (issue #155).
-  version: 16,
+  // Version 17 says Retail instead of Buy on the bottom tabs step (issue #1026).
+  version: 17,
   title: 'Welcome tour',
   audience: (me) => !isTenantAdmin(me) && !isSeller(me),
   autoStart: true,
@@ -1185,7 +1194,8 @@ export const notificationsPage: Tour = {
 export const moneyPage: Tour = {
   id: 'page-money',
   // Version 2 names only the tabs the person has (issue #544).
-  version: 2,
+  // Version 3 says Retail instead of Buy among the tabs to go back to (issue #1026).
+  version: 3,
   title: 'This page: money',
   audience: () => true,
   autoStart: false,

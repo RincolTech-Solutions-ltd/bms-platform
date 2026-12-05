@@ -85,7 +85,7 @@ afterEach(() => {
 describe('the bottom tabs on a phone (issue #539)', () => {
   it('shows the five tabs in order for an owner, as links in one labelled navigation, beside the menu button and no sidebar', () => {
     show(admin);
-    expect(tabNames()).toEqual(['Sell', 'My stock', 'Buy', 'Money', 'More']);
+    expect(tabNames()).toEqual(['Sell', 'My stock', 'Retail', 'Money', 'More']);
     expect(bar().tagName).toBe('NAV');
     // The grouped menu's drawer opens from the top left on a phone too (issue #564); the tabs stay as they are.
     expect(screen.getByRole('button', { name: 'Menu' })).toBeTruthy();
@@ -95,7 +95,7 @@ describe('the bottom tabs on a phone (issue #539)', () => {
 
   it('goes to each tab page on a tap', async () => {
     const { router } = show(admin);
-    const paths: Record<string, string> = { Sell: '/staff/retail/sale', 'My stock': '/staff/retail/stock', Buy: '/staff/retail/restock', Money: '/staff/money', More: '/staff/more' };
+    const paths: Record<string, string> = { Sell: '/staff/retail/sale', 'My stock': '/staff/retail/stock', Retail: '/staff/retail', Money: '/staff/money', More: '/staff/more' };
     for (const [name, path] of Object.entries(paths)) {
       fireEvent.click(within(bar()).getByRole('link', { name: new RegExp(`^${name}`) }));
       await waitFor(() => expect(router.history.location.pathname).toBe(path));
@@ -132,9 +132,9 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     expect(tabNames()).toEqual(['More']);
   });
 
-  it('follows the permissions: a seller has no Buy, and Money only for who owes them', () => {
+  it('follows the permissions: a seller still gets Retail (every shop screen they may use), and Money only for who owes them', () => {
     show(seller);
-    expect(tabNames()).toEqual(['Sell', 'My stock', 'Money', 'More']);
+    expect(tabNames()).toEqual(['Sell', 'My stock', 'Retail', 'Money', 'More']);
     expect(moneyLinks(seller).map((l) => l.label)).toEqual(['Customers who owe', 'Credit control']);
   });
 
@@ -379,12 +379,13 @@ describe('the bottom tabs on a phone (issue #539)', () => {
 });
 
 describe('the tabs and their pages, read from /me (issue #539)', () => {
-  it('names the current tab by the path, a page under it included', () => {
+  it('names the current tab by the path, a page under it included, Retail the catch-all for a shop page no other tab names', () => {
     const tabs = staffTabs(admin, { sells: true });
     expect(currentTab(tabs, '/staff/retail/sale')).toBe('sell');
-    expect(currentTab(tabs, '/staff/retail/restocks/abc')).toBe('buy');
+    expect(currentTab(tabs, '/staff/retail/restocks/abc')).toBe('retail');
     expect(currentTab(tabs, '/staff/more')).toBe('more');
-    expect(currentTab(tabs, '/staff/retail/sales')).toBeUndefined();
+    expect(currentTab(tabs, '/staff/retail/sales')).toBe('retail');
+    expect(currentTab(tabs, '/staff/retail/banking')).toBe('money');
   });
 
   it('lists only the money pages the session may use, the capability ones only while switched on', () => {
@@ -439,7 +440,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     cleanup();
     page(seller, <MorePage />, signOut);
     const links = within(screen.getByRole('list', { name: 'Areas' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.textContent);
-    expect(links).toContain('Reports');
+    expect(links).toContain('Retail');
     expect(links).not.toContain('Business set-up');
     expect(links).not.toContain('Staff');
   });

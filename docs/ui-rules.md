@@ -196,3 +196,11 @@ back to what opened it.
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
 
+## The bottom tab bar and its Retail catch-all (issue #1026)
+
+31. The phone's bottom tab bar holds at most five tabs, each drawn only while the session may use it: Sell, My stock,
+    Retail, Money and More, in that order, More always last and always there (D29, D31). A page that would need a sixth tab
+    is a row of an existing one instead of a tab of its own: Retail (in Buy's old place) opens every shop page the session
+    may use in one list, grouped like the staff menu (Sell and sales, Stock, Buying, Money, Reports, Controls) as plain
+    headed rows, `Card` and `RowList` of `ListRow` (title and hint, no icon), never a tile grid.
+

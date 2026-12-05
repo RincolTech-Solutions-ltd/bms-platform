@@ -11,16 +11,17 @@ import { showSavings } from './lending/savings-permissions';
 import { HELP_FEATURE, staffAreas } from './menu';
 import { showReceivePayments } from './payments/state';
 import { useSells } from './retail/nav';
-import { MONEY_SCREENS, SCREENS, canUse, showRetail, type RetailScreen } from './retail/permissions';
+import { MONEY_SCREENS, SCREENS, canUse, screensFor, showRetail, type RetailScreen } from './retail/permissions';
 
-// The bottom tabs on a phone (issue #539, decisions D29 and D31): the five daily jobs, Sell, My stock, Buy, Money and More, each an
-// icon above its label. Below 720px they replace the side menu's drawer; from 720px the sidebar stays and there are no tabs. A tab
-// whose module or capability is off, or whose pages the session may not use, is not drawn; More is always there and lists the
-// staff areas the session may open (menu.tsx). The bar is fixed to the bottom, takes the iPhone's home indicator inset, and sets
-// the class has-tab-bar and its measured height on the root while it shows, so a sticky action bar (the sale's total, a save bar)
-// sits on top of it and never under it (navigation.css). While the soft keyboard is up the bar steps aside.
+// The bottom tabs on a phone (issue #539, decisions D29 and D31; the Retail tab replaces Buy, issue #1026): the five daily jobs,
+// Sell, My stock, Retail, Money and More, each an icon above its label. Below 720px they replace the side menu's drawer; from
+// 720px the sidebar stays and there are no tabs. A tab whose module or capability is off, or whose pages the session may not use,
+// is not drawn; More is always there and lists the staff areas the session may open (menu.tsx). The bar is fixed to the bottom,
+// takes the iPhone's home indicator inset, and sets the class has-tab-bar and its measured height on the root while it shows, so
+// a sticky action bar (the sale's total, a save bar) sits on top of it and never under it (navigation.css). While the soft
+// keyboard is up the bar steps aside.
 
-export type TabId = 'sell' | 'stock' | 'buy' | 'money' | 'more';
+export type TabId = 'sell' | 'stock' | 'retail' | 'money' | 'more';
 
 export interface Tab {
   id: TabId;
@@ -67,12 +68,14 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       icon: icons.stock,
       paths: [pathOf('stock'), pathOf('stocktake'), '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories'],
     },
-    showRetail(me) && canUse(me, 'restock') && {
-      id: 'buy',
-      to: pathOf('restock'),
-      label: 'Buy',
-      icon: icons.restock,
-      paths: [pathOf('restock'), '/staff/retail/restocks', pathOf('purchaseOrders'), pathOf('goodsReceived')],
+    // Retail takes the place of Buy (issue #1026): it opens the Retail page, every shop screen the session may use in one
+    // grouped list, Buy among them as the first row of Buying. Shown for anyone who may use a retail screen at all.
+    showRetail(me) && screensFor(me, { sells }).length > 0 && {
+      id: 'retail',
+      to: '/staff/retail',
+      label: 'Retail',
+      icon: icons.retail,
+      paths: ['/staff/retail'],
     },
     money.length > 0 && { id: 'money', to: '/staff/money', label: 'Money', icon: icons.coins, paths: ['/staff/money', ...money.map((m) => m.to)] },
     { id: 'more', to: '/staff/more', label: 'More', icon: icons.menu, paths: ['/staff/more'] },
@@ -82,9 +85,18 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
 
 const under = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
-/** The tab current on `pathname`, if any: Home and the pages only More lists have none. */
+/**
+ * The tab current on `pathname`, if any: Home and the pages only More lists have none. The longest matching path wins, so
+ * the Retail tab's broad '/staff/retail' never steals a page Sell, My stock or Money names more specifically.
+ */
 export function currentTab(tabs: Tab[], pathname: string): TabId | undefined {
-  return tabs.find((t) => t.paths.some((p) => under(pathname, p)))?.id;
+  let best: { id: TabId; path: string } | undefined;
+  for (const t of tabs) {
+    for (const p of t.paths) {
+      if (under(pathname, p) && (!best || p.length > best.path.length)) best = { id: t.id, path: p };
+    }
+  }
+  return best?.id;
 }
 
 // The fields that bring up the keyboard. A select is left out: its picker is not the keyboard, and focus stays on it after a choice.

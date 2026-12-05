@@ -423,3 +423,36 @@ export const CATALOGUE_LINKS: { screen: RetailScreen; path: string; label: strin
 export function screensFor(me: Pick<Me, 'permissions' | 'module_capabilities'>, opts: { sells?: boolean } = {}) {
   return SCREENS.filter((s) => canUse(me, s.screen) && (opts.sells !== false || s.screen !== 'sale'));
 }
+
+// JUSTIFICATION-A3: issue #1026 needs one new piece of data (which group of the Retail page a screen sits under); no
+// existing list carries it, so this is the smallest addition that does.
+export type RetailHomeGroupId = 'sell' | 'stock' | 'buying' | 'money' | 'reports' | 'controls';
+
+export const HOME_GROUPS: { id: RetailHomeGroupId; label: string }[] = [
+  { id: 'sell', label: 'Sell and sales' },
+  { id: 'stock', label: 'Stock' },
+  { id: 'buying', label: 'Buying' },
+  { id: 'money', label: 'Money' },
+  { id: 'reports', label: 'Reports' },
+  { id: 'controls', label: 'Controls' },
+];
+
+const HOME_GROUP: Partial<Record<RetailScreen, RetailHomeGroupId>> = {
+  sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell',
+  stock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', stockByLocation: 'stock', transfers: 'stock',
+  inTransit: 'stock', valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
+  restock: 'buying', supplierPayments: 'buying',
+  profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
+  controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
+};
+
+/**
+ * The group of the Retail page (and the phone's Retail tab) `screen` sits under, grouped like the shop's own menu (issue
+ * #1026). The Money group is the same screens as MONEY_SCREENS, so the two never drift apart; a screen of
+ * WHOLESALE_SCREENS has none here (it keeps its own Wholesale heading instead); anything else falls back to Controls.
+ */
+export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined {
+  if (WHOLESALE_SCREENS.includes(screen)) return undefined;
+  if (MONEY_SCREENS.includes(screen)) return 'money';
+  return HOME_GROUP[screen] ?? 'controls';
+}
