@@ -23,6 +23,14 @@ export interface FloorChecks {
   /** Per line, by position: true clears the floor, false fails it, null while unknown (not yet asked, still checking, or the check could not be reached, spec step 3). */
   ok: (boolean | null)[];
   checking: boolean;
+  /**
+   * Per line, by position: true when this line is actually meant to be checked (the branch is known, the hook is
+   * enabled, and the line itself is complete). A caller deciding whether a below_cost holder may go ahead without
+   * asking once more reads this alongside `ok`: a line with nothing to ask (false here) is never a reason to ask,
+   * but an askable line whose `ok` came back null (the check failed or was rate limited, not merely still settling)
+   * is not the same as a line the check cleared, so it must not be let through as silently as one.
+   */
+  askable: boolean[];
 }
 
 const noneYet = (lines: unknown[]): (boolean | null)[] => lines.map(() => null);
@@ -57,8 +65,8 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
       };
     }),
   });
-  const askable = gate && lines.some((l) => l !== null);
-  if (!askable) return { ok: noneYet(lines), checking: false };
+  const askablePerLine = lines.map((l) => gate && l !== null);
+  if (!askablePerLine.some(Boolean)) return { ok: noneYet(lines), checking: false, askable: askablePerLine };
   const checking = settledJson !== asked || queries.some((q) => q.isFetching);
-  return { ok: checking ? noneYet(lines) : queries.map((q) => q.data ?? null), checking };
+  return { ok: checking ? noneYet(lines) : queries.map((q) => q.data ?? null), checking, askable: askablePerLine };
 }

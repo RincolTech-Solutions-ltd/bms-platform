@@ -58,7 +58,7 @@ describe('minimum profit bands (issue #1022)', () => {
     fireEvent.change(screen.getByLabelText(/Band 2: cost from/), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText(/Band 2: minimum profit/), { target: { value: '2000' } });
     expect(screen.getByRole('alert').textContent).toBe('Two bands start at the same cost. Each band must start at its own cost.');
-    expect((screen.getByRole('button', { name: 'Save profit bands' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Save profit bands' }).getAttribute('data-not-ready')).toBe('true');
   });
 
   it('refuses a table that does not start at 0', async () => {

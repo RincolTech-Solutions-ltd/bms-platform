@@ -20,7 +20,7 @@ import { Problem, money } from './ui';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
-export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorChecking, mayBelowCost, onChange, onSubmit, onCancel }: {
+export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, mayBelowCost, onChange, onSubmit, onCancel }: {
   sale: Sale;
   form: EditForm;
   today: string;
@@ -28,6 +28,8 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
   error?: unknown;
   /** Issue #1022: the live check's answer per line; false means it fails the minimum profit floor. */
   floorOk?: (boolean | null)[];
+  /** Issue #1022: which lines the check is actually asking about, by position; see {@link ../price-floor-state}'s FloorChecks. */
+  floorAskable?: boolean[];
   /** Issue #1022: the debounced check has not yet settled on the current prices; for a below_cost holder this blocks Save
    * the same as a failed line, so they cannot tap Save inside the debounce window and skip the confirm it would have asked
    * for (the server would otherwise accept a below-floor price from them silently). A non-holder needs no such wait: the
@@ -40,6 +42,9 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
   onCancel: () => void;
 }) {
   const floorBadCount = (floorOk ?? []).filter((ok) => ok === false).length;
+  // Issue #1022: a below_cost holder must confirm once more for an askable line the check could not clear, not only
+  // one it clearly failed: a rate-limited or unreachable answer (null, settled) is never a reason to go ahead silently.
+  const floorUnresolvedCount = (floorOk ?? []).filter((ok, i) => floorAskable?.[i] && ok !== true).length;
   const floorProblem = mayBelowCost && floorChecking
     ? 'Checking the selling price...'
     : !mayBelowCost && floorBadCount > 0
@@ -59,7 +64,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
       onSubmit={(e) => {
         e.preventDefault();
         if (problem !== null || busy) return;
-        if (floorBadCount > 0 && mayBelowCost && !confirmBelowFloor) {
+        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor) {
           setConfirmBelowFloor(true);
           return;
         }
@@ -132,8 +137,10 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   const saleId = sale.id ?? '';
   const { key, draft, setDraft, discard } = usePersistedDraft<EditForm>(`sale-edit:${me.user_id ?? ''}:${saleId}`, blankEdit(sale));
   // Issue #1022: the live floor check, one question per line, at the branch the sale belongs to; called unconditionally,
-  // before the early returns below, so this component's hook order never changes between renders.
-  const floorChecks = useFloorChecks(sale.branch_id ?? '', floorCheckLines(draft, sale), true);
+  // before the early returns below, so this component's hook order never changes between renders. Enabled only while
+  // the form is actually open: a list of sales otherwise mounts one of these per row, which would ask the live check
+  // (and spend its rate limit, issue #1025 review) for every sale a manager merely scrolls past.
+  const floorChecks = useFloorChecks(sale.branch_id ?? '', floorCheckLines(draft, sale), open);
   const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, sale.branch_id);
   const sending = useRef(false);
   const send = useMutation({
@@ -161,6 +168,7 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
       busy={send.isPending}
       error={editFailureWords(send.error)}
       floorOk={floorChecks.ok}
+      floorAskable={floorChecks.askable}
       floorChecking={floorChecks.checking}
       mayBelowCost={mayBelowCost}
       onChange={setDraft}

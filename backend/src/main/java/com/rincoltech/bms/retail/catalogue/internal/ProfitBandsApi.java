@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
@@ -37,5 +38,5 @@ final class ProfitBandsApi {
             int version) {}
 
     @Schema(name = "RetailProfitBandsUpdate", description = "The whole table, replacing what was saved")
-    record BandsUpdate(@Valid List<@Valid Band> bands) {}
+    record BandsUpdate(@Valid @Size(max = 50) List<@Valid @NotNull Band> bands) {}
 }

@@ -295,6 +295,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   );
   const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, branchId);
   const floorBadCount = floorChecks.ok.filter((ok) => ok === false).length;
+  // Issue #1022: a below_cost holder must confirm once more for an askable line the check could not clear, not only
+  // one it clearly failed: a rate-limited or unreachable answer (null, settled) is never a reason to go ahead silently.
+  const floorUnresolvedCount = floorChecks.ok.filter((ok, i) => floorChecks.askable[i] && ok !== true).length;
   // Customer accounts on: a credit sale names a buyer from the list; the buyer's terms date it when no date is typed.
   const accountsOn = capabilityOn(me, 'retail', CUSTOMER_ACCOUNTS);
   const buyerRow = (customers.data ?? []).find((c) => c.id === draft.customerId);
@@ -743,8 +746,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       onSubmit={(e) => {
         e.preventDefault();
         if (save.isPending || keep.isPending || (problem && !draft.sent)) return;
-        // Issue #1022: a holder of retail.price.below_cost is not blocked, but still taps once more to go ahead.
-        if (floorBadCount > 0 && mayBelowCost && !confirmBelowFloor) {
+        // Issue #1022: a holder of retail.price.below_cost is not blocked, but still taps once more to go ahead,
+        // for a line the check failed to clear or could not resolve at all (floorUnresolvedCount), never silently.
+        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor) {
           setConfirmBelowFloor(true);
           return;
         }

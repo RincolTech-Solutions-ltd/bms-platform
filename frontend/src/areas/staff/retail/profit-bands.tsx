@@ -113,7 +113,7 @@ export function ProfitBandsForm({ bands, busy, error, onSave }: {
         </p>
       )}
       <Problem error={error} />
-      <BusyButton type="submit" className="rt-primary" busy={busy === true} disabled={problem != null || !dirty}>
+      <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem != null} disabled={!dirty}>
         Save profit bands
       </BusyButton>
     </form>

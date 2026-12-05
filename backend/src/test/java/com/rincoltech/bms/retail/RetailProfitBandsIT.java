@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -265,5 +266,12 @@ class RetailProfitBandsIT extends IntegrationTest {
 
         // Nothing was saved: the table is still empty and the version unmoved.
         assertThat(readBands().getBody().get("bands")).isEmpty();
+    }
+
+    @Test
+    void aNullBandIsRefusedAsAFieldProblemNeverA500() {
+        String etag = readBands().getHeaders().getETag();
+        ResponseEntity<JsonNode> result = saveBands(Arrays.asList((Map<String, Object>) null), etag);
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 }
