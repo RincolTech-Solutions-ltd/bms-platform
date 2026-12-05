@@ -78,13 +78,16 @@ describe('cash book totals at 412px (#816)', () => {
     expect(shopB).toContain('UGX 4,000');
     expect(shopB).toContain('Spent in 1 expense');
 
-    // Shop A, down through its year and month (one each, so a plain nth(1) reaches them) to its categories: the long
-    // name and the large total this test is for are rows there, not drilled into any further.
+    // Shop A, down through its year and month (one each, so the first real row reaches them) to its categories: the
+    // long name and the large total this test is for are rows there, not drilled into any further. The level just
+    // chosen also draws an .rt-group-head, a bare div above the real rows (not inside an .rt-group row the way All
+    // and every real choice are), so a plain nth(1) would land on that div's own next sibling, the screen's own All,
+    // instead of its one real row; scoping to rows inside .rt-group skips that div at every level.
     await open(page.locator('.rt-group-head', { hasText: 'Test Branch A' }));
     await visit();
-    await open(page.locator('.rt-group-head').nth(1));
+    await open(page.locator('.rt-group .rt-group-head').nth(1));
     await visit();
-    await open(page.locator('.rt-group-head').nth(1));
+    await open(page.locator('.rt-group .rt-group-head').nth(1));
     await visit();
 
     expect(heads.length).toBeGreaterThanOrEqual(4);
