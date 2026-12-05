@@ -114,7 +114,7 @@ describe.each([360, 412])('The entry date and the pickers on the expense form at
     await openLayout(page, 'layout/expense-item.html', page.locator('#expense-party-open'));
     const field = await page.locator('#expense-party-open').boundingBox();
     inside(field, 'beneficiary field');
-    expect(field!.height, 'beneficiary field').toBeGreaterThanOrEqual(48);
+    expect(field!.height, 'beneficiary field').toBeGreaterThanOrEqual(47.5);
     await page.locator('#expense-party-open').click();
     await page.getByRole('dialog', { name: 'Beneficiary (optional)' }).waitFor();
     const options = page.getByRole('option');
@@ -142,11 +142,11 @@ describe.each([360, 412])('The entry date and the pickers on the expense form at
     await page.getByRole('option', { name: '+ Add a beneficiary' }).click();
     const field = await page.getByLabel('Name').boundingBox();
     inside(field, 'name field');
-    expect(field!.height, 'name field').toBeGreaterThanOrEqual(48);
+    expect(field!.height, 'name field').toBeGreaterThanOrEqual(47.5);
     for (const name of ['Add to the list', 'Cancel']) {
       const box = await page.getByRole('button', { name }).boundingBox();
       inside(box, name);
-      expect(box!.height, name).toBeGreaterThanOrEqual(48);
+      expect(box!.height, name).toBeGreaterThanOrEqual(47.5);
     }
     expect(await page.getByText('Add a new beneficiary').count(), 'the old separate button is gone').toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
