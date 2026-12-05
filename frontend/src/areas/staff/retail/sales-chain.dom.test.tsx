@@ -341,7 +341,9 @@ describe('the default chain', () => {
     const itemSearch = screen.getByLabelText('Item (type part of its name or code)');
     fireEvent.change(itemSearch, { target: { value: 'Cable' } });
     fireEvent.keyDown(itemSearch, { key: 'Enter' });
-    fireEvent.change(await screen.findByLabelText('Choose the item'), { target: { value: 'p1' } });
+    // Waits for the resolved option itself, not just the select, since it is empty until the product search answers.
+    const option = await screen.findByRole('option', { name: 'Test Product Cable 2m (C-1)' });
+    fireEvent.change(option.closest('select') as HTMLSelectElement, { target: { value: 'p1' } });
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^All UGX/));
