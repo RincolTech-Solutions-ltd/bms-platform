@@ -1,4 +1,4 @@
-# ADR-139: One level at a time for every dated record list, with All at every level
+# ADR-140: One level at a time for every dated record list, with All at every level
 
 ## Status
 

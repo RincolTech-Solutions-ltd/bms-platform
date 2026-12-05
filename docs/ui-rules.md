@@ -163,17 +163,6 @@ back to what opened it.
     the rows behind it is link coloured with a chevron. No navigation is an underlined word.
 24. A help text is one line (`Hint`); the rest is behind its info button or in Help. A warning or a consequence that changes
     what the person does next is never cut (`Hint full`, or a `Note`).
-28. A dated record list grouped by a chain of levels (shop, year, month, day and the rest: Sales, Savings, Expenses, the rest
-    of the cash book, Purchases, Stock and Usage) draws one level at a time, never a group opening onto its siblings still on
-    the page (ADR-139, issue #1019): the first screen lists the top level's groups only, choosing one replaces the screen with
-    the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto (only what
-    was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's own Back going
-    up exactly one level the same way. An All row is always the first row of a level, AppSheet's own flow: where a level has
-    one above it, All reads that level's own already-summed figure; only the first screen, with none above it, sums the groups
-    already asked for, and only once every page of them is in hand, showing no total rather than an undercounted one. The
-    place is remembered per person, with a Start again link back to the top where that place is not where a list already
-    opens on arrival (the cash book's own newest-first start, issue #816). One shared engine, `drill-ui.tsx`, built into
-    `ListChain` and `SalesChain`.
 
 ## Empty lists on a form (issue #619)
 
@@ -206,4 +195,24 @@ back to what opened it.
     design guard fails a new `<select>` over a run-time list, a `<datalist>`, a `SelectField` over a run-time list or a
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
+28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a list) shows
+    the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the two would
+    disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the rows beside
+    it, not state of its own, so it survives exactly what they survive (a re-render, a navigation away and back). Where the
+    rows beside it change what leads (credit, profit), the row reuses their own figures component rather than drawing its
+    own copy. It is offered only where its total and its rows are both whole, or both the same narrowed share: never above
+    a group reached under a filter that changes what is summed below it (a category or an item above a day, where the
+    total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
+    sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
+29. A dated record list grouped by a chain of levels (shop, year, month, day and the rest: Sales, Savings, Expenses, the rest
+    of the cash book, Purchases, Stock and Usage) draws one level at a time, never a group opening onto its siblings still on
+    the page (ADR-140, issue #1019): the first screen lists the top level's groups only, choosing one replaces the screen with
+    the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto (only what
+    was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's own Back going
+    up exactly one level the same way. An All row is always the first row of a level, AppSheet's own flow: where a level has
+    one above it, All reads that level's own already-summed figure; only the first screen, with none above it, sums the groups
+    already asked for, and only once every page of them is in hand, showing no total rather than an undercounted one. The
+    place is remembered per person, with a Start again link back to the top where that place is not where a list already
+    opens on arrival (the cash book's own newest-first start, issue #816). One shared engine, `drill-ui.tsx`, built into
+    `ListChain` and `SalesChain`.
 

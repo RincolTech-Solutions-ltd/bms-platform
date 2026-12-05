@@ -85,6 +85,7 @@ afterEach(() => {
   summary.mockReset();
   listSales.mockReset();
   getSale.mockReset();
+  vi.unstubAllGlobals();
 });
 
 describe('the default chain, one level at a time', () => {
@@ -283,6 +284,68 @@ describe('the default chain, one level at a time', () => {
     // Back from the All row's lines returns to the categories, not the day before it.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await head(/^Test Category Cables /)).toBeTruthy();
+  });
+
+  // JUSTIFICATION-A3: proves the fix of the review's must-fix 1 (shared OpenGroups, not a state of All's own): a
+  // toggle of the sibling category row, which remounts nothing of All's, must never close or lose it.
+  it('keeps All open through whatever the category beside it does, since both share the same open state', async () => {
+    writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
+    listSales.mockImplementation(async () => ({
+      items: [sale('one', 'Test Buyer One', { lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
+    }));
+    show(<AllSales />);
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    const all = await head(/^All UGX/);
+    fireEvent.click(all);
+    await screen.findByText(/^Day total /);
+    const category = await head(/^Test Category Cables /);
+    fireEvent.click(category);
+    fireEvent.click(category);
+    expect((await head(/^All UGX/)).getAttribute('aria-expanded')).toBe('true');
+    expect(await screen.findByText(/^Day total /)).toBeTruthy();
+    // The crumb above the day shuts everything under it, All included, exactly as it shuts the categories.
+    const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
+    fireEvent.click(trail.getByRole('button', { name: '2026' }));
+    expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: the nice-to-have of a phone-width fixture the review asked for, done in jsdom (no Playwright
+  // fixture exists for this screen) by forcing useIsPhone's own media query, the same way other dom tests here do.
+  it('stacks quantity, price, time and payment under the item name on a phone, with no Qty, Time or Paid by column', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
+    listSales.mockImplementation(async () => ({
+      items: [sale('one', 'Test Buyer One', {
+        created_at: '2026-10-19T13:05:00Z', payment_method: 'cash', total_minor: 6000,
+        lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }],
+      })],
+    }));
+    show(<AllSales />);
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^All UGX/));
+    const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
+    // Item (with the stacked hints) and Total only: Qty, Unit price, Time and Paid by fold into the item cell on a phone.
+    expect(row.querySelectorAll('td')).toHaveLength(2);
+    expect(row.textContent).toContain('2 at UGX 3,000');
+    expect(row.textContent).toContain('16:05');
+    expect(row.textContent).toContain('Cash');
+    expect(row.textContent).toContain('UGX 6,000');
+    expect(screen.queryByRole('columnheader', { name: 'Qty' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Time' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Paid by' })).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: proves the must-fix of the review's fourth pass (ADR-139 decision 5): above a day reached under
+  // a category, the day's own total is that category's share, so the list's every line would not sum to it.
+  it('never offers All above a day reached under a category, where the day total is only that category\'s share', async () => {
+    writeChain(chainUser(me), 'all', ['category', 'day', 'seller']);
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Category Cables /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    await head(/^Test Seller One /);
+    expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
   });
 
   it('the last level before the sales passes the person and the category to the list', async () => {

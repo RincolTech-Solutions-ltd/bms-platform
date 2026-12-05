@@ -351,17 +351,26 @@ const SUMMARY_STATUS = 'completed' as const;
  * total, not a separate figure); this screen's own test lists a discounted sale to prove it.
  */
 function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>; group: SalesSummaryGroup }) {
-  const { query, items, saved } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
+  const { query, items } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
   const offline = useReportOffline();
   const phone = useIsPhone();
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
+  // A day's lines are read whole (ADR-139): Day total is the group's own figure, so every page is in before the
+  // lines show, or they would sum to less than it while a later page is still on its way.
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
+  const more = hasNextPage && !isFetchNextPageError;
   const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).map((line) => ({ sale, line })));
   return (
     <>
-      {query.isPending && <p className="loading">Loading</p>}
+      {(query.isPending || more) && <p className="loading">Loading</p>}
       <Problem error={shownError(query)} />
-      {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
-      {query.data && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
+      {(shownError(query) || isFetchNextPageError) && (
+        <button type="button" onClick={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())}>Try again</button>
+      )}
+      {query.data && !more && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
         <>
           <p className="rt-group-note">Day total {money(group.total_minor ?? 0)}</p>
           <SaleLinesTable
@@ -374,7 +383,6 @@ function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQu
           />
         </>
       ))}
-      {!offline && !saved && <More query={query} />}
     </>
   );
 }
