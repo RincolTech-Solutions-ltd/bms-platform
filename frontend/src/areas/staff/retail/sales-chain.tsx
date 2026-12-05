@@ -192,7 +192,7 @@ function SalesUnder({ sel, renderSales }: { sel: Selection; renderSales: (sel: S
 /** The level just chosen above this one, carried down exactly one level so its one-line summary (issue #1019: "the
  * current choice summarised in one line with the total") is drawn once, right above whatever it opens onto, not once
  * per ancestor stacked down the screen; `levelTotal` is a Paid by group's share of the level it was chosen from. */
-interface Above { level: ChainLevel; group: SalesSummaryGroup; sel: Selection; levelTotal?: number }
+interface Above { level: ChainLevel; group: SalesSummaryGroup; sel: Selection; levelTotal?: number; key: string }
 
 /** The real group open under `parent` at `level`, never the All row (ADR-139 decision 5): All lives in the same shared
  * open state as every other row here, so a sibling's toggle is never what decides whether All is still open, and
@@ -228,11 +228,14 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   const allOpen = !dayScoped && view.open.has(pathKey(parent, level, ALL_KEY));
   // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
   const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
+  // The level just chosen is always showing its own content right below (there is nowhere else for it to be, one
+  // screen at a time), so its own row says so with aria-expanded, the same as every other row here; tapping it goes
+  // back up past it, exactly like the breadcrumb crumb just above it or the back arrow when nothing is open deeper.
   const summary = above && (
-    <div className="rt-group-head">
+    <button type="button" className="rt-group-head" aria-expanded="true" onClick={() => view.shut(above.key)}>
       <span className="rt-group-title">{titleOf(above.level, above.group)}</span>{' '}
       <Figures group={above.group} credit={credit} lines={overLines(above.level, above.sel)} levelTotal={above.levelTotal} profitView={profitView} />
-    </div>
+    </button>
   );
   // A day's All row opens onto every line sold that day (issue #1018); anywhere else (or a day already scoped to a
   // category or an item) All skips this level's grouping and shows the sales directly (the chain's own "Show the
@@ -264,7 +267,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
       );
     }
     if (last) return <>{summary}<SalesUnder sel={here} renderSales={renderSales} /></>;
-    return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel, levelTotal } : undefined} {...shared} />;
+    return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel, levelTotal, key: path } : undefined} {...shared} />;
   }
 
   const error = shownError(query);
