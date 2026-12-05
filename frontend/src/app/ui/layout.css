@@ -45,6 +45,11 @@
   max-width: var(--content-width);
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--space-7);
+  /* theme.css's app-shell is a flex column (the Powered-by footer's sticky-to-bottom rule on a short page) and
+   * never gives this, its one flexible child, a min-width of its own, so a wide enough row inside it (a cash
+   * book's own All row, summed across two shops) could keep the whole shell from narrowing to the phone no
+   * matter how long content wraps: min-width: 0 is what lets a flex item shrink past its own content's width. */
+  min-width: 0;
 }
 
 .app-footer {

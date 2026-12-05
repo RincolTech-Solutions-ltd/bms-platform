@@ -127,11 +127,14 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
   /** The words for a level with nothing in it. */
   nothing: string;
   /**
-   * The All row's own figures (issue #1019), summed over the groups this level already asked for (`hasMore` says
-   * whether another page is still to come, so a total is only shown once it is complete); a kind that gives none just
+   * The All row's own figures (issue #1019; ADR-140 decision 2): the level just chosen above this one (`above`),
+   * the server's own total for everything under it, when there is one (the first screen has none); a group counted
+   * at more than one of this level's own rows (a restock of two categories, for instance) would otherwise be summed
+   * once per row it appears under instead of once. `items`/`hasMore` are only there for a kind with no such parent
+   * to fall back on summing this level's own page (complete once `hasMore` is false); a kind that gives neither just
    * shows the word All with no total, rather than a second query only for it.
    */
-  allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean) => ReactNode;
+  allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean, above?: G) => ReactNode;
 }
 
 interface Shared<L extends string, G extends TreeGroup> {
@@ -236,16 +239,17 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   return (
     <>
       {summary}
-      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} />
+      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} />
     </>
   );
 }
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker<L extends string, G extends TreeGroup>({ index, level, items, sel, parent, query, offersRows, kind, view }: {
+function LevelPicker<L extends string, G extends TreeGroup>({ index, level, items, sel, parent, query, offersRows, kind, view, above }: {
   index: number;
   level: L;
+  above?: G;
   items: G[];
   sel: ListSelection;
   parent: string;
@@ -260,7 +264,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ index, level, item
   const all = offersRows?.(index) ?? true;
   return (
     <>
-      {level === 'day' && <DayShortcuts onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
+      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
       {items.length > 1 && (
         <SearchBox id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
       )}
@@ -272,7 +276,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ index, level, item
             <li className="rt-group">
               <button type="button" className="rt-group-head" onClick={() => view.toggle(pathOf(parent, level, ALL_KEY), 'All')}>
                 <span className="rt-group-title">All</span>{' '}
-                {kind.allFigures?.(items, sel, query.hasNextPage ?? false)}
+                {kind.allFigures?.(items, sel, query.hasNextPage ?? false, above)}
               </button>
             </li>
           )}

@@ -4,7 +4,7 @@
 
 Accepted (issue #1019, the owner's ask of 5 Dec 2026, with AppSheet screen recordings). Frontend only: no migration, no API
 change, no permission added. Builds on the chain of levels of issue #341 (Sales) and issue #350 (Stock, Purchases, Savings,
-Expenses and the rest of the cash book), and keeps the All row of issue #1018 (PR #1020, still open) as the day level's own
+Expenses and the rest of the cash book), and keeps the All row of issue #1018 (PR #1020, merged) as the day level's own
 richer case. The same kind of decision as ADR-086 and ADR-138: one shared behaviour for every screen of a kind, instead of each
 screen finding its own way.
 

@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -38,20 +38,33 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
     return remembered.size > 0 ? { open: remembered, remembered: true } : { open: new Map<string, string>(), remembered: false };
   });
   const [open, setOpen] = useState<OpenGroups>(initial.open);
-  const persists = initialOpen === undefined;
-  useEffect(() => { if (persists) writeDrillPath(user, list, open); }, [persists, user, list, open]);
+  // A handback (issue #933) starts unremembered, since it is the sale page's own place, not this screen's; the very
+  // next choice made here is this screen's own again, so from then on it is remembered exactly as a fresh visit's
+  // would be (a refresh after drilling somewhere else must land there, not back on the handback's own day).
+  const persists = useRef(initialOpen === undefined);
+  useEffect(() => { if (persists.current) writeDrillPath(user, list, open); }, [user, list, open]);
   return {
     chain,
     setChain: (next: ChainLevel[]) => {
       setChainState(next);
       writeChain(user, list, next);
       setOpen(new Map());
-      if (persists) clearDrillPath(user, list);
+      if (persists.current) clearDrillPath(user, list);
+      persists.current = true;
     },
     open,
-    toggle: (key: string, label: string) => setOpen((o) => toggleGroup(o, key, label)),
-    shut: (key: string) => setOpen((o) => shutGroup(o, key)),
-    shutAll: () => setOpen(new Map()),
+    toggle: (key: string, label: string) => {
+      persists.current = true;
+      setOpen((o) => toggleGroup(o, key, label));
+    },
+    shut: (key: string) => {
+      persists.current = true;
+      setOpen((o) => shutGroup(o, key));
+    },
+    shutAll: () => {
+      persists.current = true;
+      setOpen(new Map());
+    },
     remembered: initial.remembered,
   };
 }
@@ -290,7 +303,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     ) : (
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} credit={credit} view={view}
-        levelTotal={levelTotal} profitView={profitView} above={above?.group} allOpen={allOpen} hideAll={dayScoped}
+        levelTotal={levelTotal} profitView={profitView} above={above} allOpen={allOpen} hideAll={dayScoped}
       />
     );
 
@@ -330,9 +343,10 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
   view: ChainView;
   levelTotal?: number;
   profitView?: boolean;
-  /** The group just chosen above this level (issue #1019): All's own total and count, when there is one, since it is
-   * the server's own figure for everything under the choices made so far, not a re-sum of this level's own page. */
-  above?: SalesSummaryGroup;
+  /** The level just chosen above this one (issue #1019): All's own figures, when there is one, are its own
+   * server-summed group, drawn through the same Figures every other header here uses, not a bare total and count of
+   * its own (ADR-139 review: Credit's still-unpaid and the profit view's own lead were lost without it). */
+  above?: Above;
   /** Whether All is open right now (ADR-139 decision 5): a sibling group can be open at the same time, both sharing
    * this level's one open state, so All's own row says so on its own button rather than by replacing this list. */
   allOpen: boolean;
@@ -344,11 +358,11 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
   const title = (g: SalesSummaryGroup) => titleOf(level, g);
   const shown = filterByTitle(items, title, search.term);
   const allComplete = above !== undefined || !query.hasNextPage;
-  const allTotal = above ? (above.total_minor ?? 0) : items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
-  const allCount = above ? (above.sales_count ?? 0) : items.reduce((sum, g) => sum + (g.sales_count ?? 0), 0);
+  const allTotal = above ? (above.group.total_minor ?? 0) : items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
+  const allCount = above ? (above.group.sales_count ?? 0) : items.reduce((sum, g) => sum + (g.sales_count ?? 0), 0);
   return (
     <>
-      {level === 'day' && <DayShortcuts onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
+      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
       {items.length > 1 && (
         <SearchBox id={`sales-search-${level}`} label={`Search the ${LEVEL_PLURALS[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
       )}
@@ -361,14 +375,20 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
               <button type="button" className="rt-group-head" aria-expanded={allOpen} onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), 'All')}>
                 <span className="rt-group-title">All</span>{' '}
                 {/* The total is the group just chosen above (the day's own header figure, for instance), the one the
-                    server already summed for everything under it; with none above (the first screen), it is only shown
-                    once every page of this level is in hand, so it is never a part read as the whole (the same rule the
-                    shop rail and the Paid by share already follow). */}
+                    server already summed for everything under it, drawn through Figures exactly as that group's own
+                    summary line is (so Credit's still-unpaid and the profit view's own lead are never lost just
+                    because this is All, not a real choice); with none above (the first screen), it is only shown
+                    once every page of this level is in hand, so it is never a part read as the whole (the same rule
+                    the shop rail and the Paid by share already follow). */}
                 {allComplete && (
-                  <>
-                    <span className="rt-group-total">{money(allTotal)}</span>{' '}
-                    <span className="rt-group-meta">{salesWord(allCount)}</span>
-                  </>
+                  above
+                    ? <Figures group={above.group} credit={credit} lines={overLines(above.level, above.sel)} levelTotal={above.levelTotal} profitView={profitView} />
+                    : (
+                      <>
+                        <span className="rt-group-total">{money(allTotal)}</span>{' '}
+                        <span className="rt-group-meta">{salesWord(allCount)}</span>
+                      </>
+                    )
                 )}
               </button>
             </li>

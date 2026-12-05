@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch } from '../../../app/ui/useLiveSearch';
+import { periodTitle } from './sales-grouped-state';
 
 // The one drill-down shared by Sales, Savings, Expenses and Purchases (issue #1019): the owner's complaint was that the
 // grouped lists put every year and month on the page at once, open or not. AppSheet's own flow shows one level at a time,
@@ -114,11 +115,16 @@ if (typeof window !== 'undefined') {
  * so it is never read as needing a second one on top of it.
  */
 export function useDrillHistory(depth: number, onBack: () => void): void {
-  const last = useRef(depth);
-  // How many steps this screen has pushed of its own since it mounted: a view already opened several levels deep on
-  // arrival (the cash book's own startOpen) pushed none of them, so collapsing back past where it started must never
-  // call back() for levels it never pushed, or it leaves the page entirely (there is nothing further back of ours to
-  // return to; issue #1019 review, the All records crumb once took the whole phone out of the app this way).
+  // Starts at 0, never at the depth handed in on the first render: a view already opened several levels deep on
+  // arrival (the cash book's own startOpen, or a remembered path) pushed none of those levels yet, so the very first
+  // effect run below pushes all of them at once, the same as if each had been clicked open in turn. Without this, a
+  // real phone Back press on such a screen had nothing of this screen's own to go back through and left it entirely
+  // (issue #1019 review); with it, the same press goes up exactly one level, as everywhere else.
+  const last = useRef(0);
+  // How many steps this screen has pushed of its own since it mounted, so collapsing back past where it started
+  // (several breadcrumb levels at once, Start again) never calls back() more times than that, or it leaves the page
+  // entirely once there is nothing further of this screen's own left to return through (issue #1019 review, the All
+  // records crumb once took the whole phone out of the app this way).
   const pushed = useRef(0);
   useEffect(() => {
     const delta = depth - last.current;
@@ -194,14 +200,20 @@ export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, startAga
 }
 
 /** Today and Yesterday at the top of the day level (issue #1019): the two shortcuts AppSheet does not have, each opening
- * straight onto that day as if its own row had been tapped. */
-export function DayShortcuts({ onPick }: { onPick: (day: string, label: string) => void }) {
+ * straight onto that day as if its own row had been tapped. The breadcrumb (and the remembered place, read back on a
+ * different day) is given the day's own date, never the word "Today" or "Yesterday": a path remembered from
+ * yesterday's Today must still read as yesterday's date once today has moved on, not as today's. Offered only where
+ * the day actually falls inside what was chosen above (a year or a month): outside it, the two would narrow to a
+ * range that ends before it starts, under a crumb naming a day the list was never really showing. */
+export function DayShortcuts({ from, to, onPick }: { from?: string; to?: string; onPick: (day: string, label: string) => void }) {
   const today = businessToday();
   const yesterday = daysBefore(today, 1);
+  const inRange = (day: string) => (!from || day >= from) && (!to || day <= to);
+  if (!inRange(today) && !inRange(yesterday)) return null;
   return (
     <div className="rt-amounts-controls">
-      <button type="button" onClick={() => onPick(today, 'Today')}>Today</button>
-      <button type="button" onClick={() => onPick(yesterday, 'Yesterday')}>Yesterday</button>
+      {inRange(today) && <button type="button" onClick={() => onPick(today, periodTitle('day', today))}>Today</button>}
+      {inRange(yesterday) && <button type="button" onClick={() => onPick(yesterday, periodTitle('day', yesterday))}>Yesterday</button>}
     </div>
   );
 }

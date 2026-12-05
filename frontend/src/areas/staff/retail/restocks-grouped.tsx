@@ -32,7 +32,21 @@ const kindFor = (status: 'all' | 'posted' | 'voided'): TreeKind<PurchaseLevel, P
     </>
   ),
   nothing: 'No purchases here.',
-  allFigures: (items, _sel, hasMore) => {
+  // ADR-140 decision 2: the level just chosen above this one already has its own server-summed total for
+  // everything under it; a restock of more than one category would otherwise be counted once per category row it
+  // appears under instead of once, were this level's own rows summed again here.
+  allFigures: (items, _sel, hasMore, above) => {
+    if (above) {
+      return (
+        <>
+          {above.total_minor !== undefined && <><span className="rt-group-total">{money(above.total_minor)}</span>{' '}</>}
+          <span className="rt-group-meta">
+            {restocksWord(above.purchases_count ?? 0)}
+            {(above.voided_count ?? 0) > 0 && <>, {above.voided_count} voided (not counted)</>}
+          </span>
+        </>
+      );
+    }
     if (hasMore || items.some((g) => g.total_minor === undefined)) return null;
     const total = items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
     const count = items.reduce((sum, g) => sum + (g.purchases_count ?? 0), 0);
