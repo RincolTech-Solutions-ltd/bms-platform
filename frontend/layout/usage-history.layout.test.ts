@@ -98,8 +98,10 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/usage-history.html?font=${font}&grouped=1${seller ? '&seller=1' : ''}`, page.locator('.rt-group-head').first());
 
+    // The level just chosen draws its own header in the same class but outside any .rt-group row (it replaced the
+    // list of choices, not a choice within it), so it carries no border or gradient of its own to check here.
     const readHeads = () => page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.rt-group-head')].map((h) => {
+      [...document.querySelectorAll<HTMLElement>('.rt-group-head')].filter((h) => h.closest('.rt-group')).map((h) => {
         const box = h.getBoundingClientRect();
         const group = getComputedStyle(h.closest('.rt-group') as HTMLElement);
         return {

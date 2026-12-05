@@ -23,8 +23,10 @@ describe('cash book totals at 412px (#816)', () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-head').first());
 
+    // The level just chosen draws its own header in the same class but outside any .rt-group row (it replaced the
+    // list of choices, not a choice within it), so it carries no border or gradient of its own to check here.
     const readHeads = () => page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.rt-group-head')].map((h) => {
+      [...document.querySelectorAll<HTMLElement>('.rt-group-head')].filter((h) => h.closest('.rt-group')).map((h) => {
         const box = h.getBoundingClientRect();
         const group = getComputedStyle(h.closest('.rt-group') as HTMLElement);
         return {
