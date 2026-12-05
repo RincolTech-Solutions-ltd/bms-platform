@@ -19,11 +19,13 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    `UGX 30,000` alike, and hands back the same plain digit string a screen already stored. A typed `.` does nothing, the
    same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather than silently run into the
    whole number (review round 2, finding 1: the first cut rejected only the `.` itself, so the digits typed right after it
-   still ran on as more whole shillings one keystroke later). The filter runs on `beforeinput`, not `keydown` (review round
-   2, finding 2): an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a
-   keydown-based filter never sees what was typed, while `beforeinput` still carries the real character, on a physical
-   keyboard or a phone's alike; a paste or a drop is let through untouched here, for `moneyDigits` to normalise, dot and
-   all. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the `Field`
+   still ran on as more whole shillings one keystroke later). The filter runs on the input's own native `beforeinput`,
+   added by hand with `addEventListener` rather than through React's `onBeforeInput` (which some browsers still reach by
+   replaying `keypress`, `textInput` and `compositionend`, never the real event itself), not `keydown` (review round 2,
+   finding 2): an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a
+   keydown-based filter never sees what was typed, while the native `beforeinput` still carries the real character, on a
+   physical keyboard or a phone's alike; a paste or a drop is let through untouched here, for `moneyDigits` to normalise,
+   dot and all. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the `Field`
    wrapper and the UGX badge around it.
 2. **Every amount with a numeric or decimal keypad in UGX uses it.** The Sell screen's line price, Edit this sale, and every
    other UGX amount box in retail and the platform's own add-on and plan prices.

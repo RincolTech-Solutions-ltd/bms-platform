@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { formatMinor } from '../../components/money';
 import { Field } from './Field';
 
@@ -64,28 +64,36 @@ export function MoneyAmountInput({ value, onChange, className, ...rest }: {
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
   const [text, setText] = useState(grouped(moneyDigits(value)));
   const shown = moneyDigits(text) === moneyDigits(value) ? text : grouped(moneyDigits(value));
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // A keystroke is only ever a digit (#1021; review round 2, findings 1 and 2), filtered on `beforeinput`, not
-  // `keydown`: an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a
-  // keydown-based check never sees it, while `beforeinput` still carries the real character about to land, on a
+  // A keystroke is only ever a digit (#1021; review round 2, findings 1 and 2), filtered on the element's own
+  // native `beforeinput`, added by hand rather than through React's `onBeforeInput` (which some browsers still
+  // reach by replaying `keypress`/`textInput`/`compositionend`, not the real event an Android soft keyboard gives):
+  // an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a keydown-based
+  // check never sees it, while the native `beforeinput` still carries the real character about to land, on a
   // physical keyboard or a phone's alike. A paste or a drop (`insertFromPaste`, `insertFromDrop`) is let through
   // untouched here, so moneyDigits below can still normalise it, dot and all ("12,500.00" pasted keeps the 12,500
   // before it). Typing a "." does nothing, the same as a typed letter, and once one is attempted every digit typed
   // after it is swallowed too, cents dropped rather than silently run into the whole number, until a real edit
   // goes through and clears the block.
   const blockedRef = useRef(false);
-  const beforeInput = (e: FormEvent<HTMLInputElement>) => {
-    const native = e.nativeEvent as InputEvent;
-    if (native.inputType === 'insertFromPaste' || native.inputType === 'insertFromDrop') return;
-    const data = native.data;
-    if (data == null) return; // a deletion: nothing to filter
-    if (!/^\d+$/.test(data)) {
-      e.preventDefault();
-      if (data.includes('.')) blockedRef.current = true;
-      return;
-    }
-    if (blockedRef.current) e.preventDefault();
-  };
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onBeforeInput = (e: InputEvent) => {
+      if (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') return;
+      const data = e.data;
+      if (data == null) return; // a deletion: nothing to filter
+      if (!/^\d+$/.test(data)) {
+        e.preventDefault();
+        if (data.includes('.')) blockedRef.current = true;
+        return;
+      }
+      if (blockedRef.current) e.preventDefault();
+    };
+    el.addEventListener('beforeinput', onBeforeInput);
+    return () => el.removeEventListener('beforeinput', onBeforeInput);
+  }, []);
 
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     blockedRef.current = false;
@@ -102,12 +110,12 @@ export function MoneyAmountInput({ value, onChange, className, ...rest }: {
   return (
     <input
       {...rest}
+      ref={inputRef}
       className={className ? `money-amount-input ${className}` : 'money-amount-input'}
       inputMode="numeric"
       autoComplete="off"
       enterKeyHint="done"
       value={shown}
-      onBeforeInput={beforeInput}
       onChange={change}
     />
   );
