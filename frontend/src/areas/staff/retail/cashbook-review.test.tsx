@@ -35,12 +35,12 @@ describe('a saved panel belongs to its shop (review C1)', () => {
 
 describe('adding a party (review C2)', () => {
   const picker = (kinds: Parameters<typeof addableKinds>[1], role: 'sales' | 'admin') =>
-    page(role, <PartyPicker id="p" label="Who" parties={[]} kinds={[...kinds] as never} value="" onChange={noop} noneLabel="None" addLabel="Add a new one" />);
+    page(role, <PartyPicker id="p" label="Who" parties={[]} kinds={[...kinds] as never} value="" onChange={noop} thing="party" noneLabel="None" />);
 
   it('offers a shop user the add button for a beneficiary but not for an owner, staff or related party', () => {
-    expect(picker(['other'], 'sales')).toContain('Add a new one');
-    expect(picker(['owner', 'staff', 'related_entity'], 'sales')).not.toContain('Add a new one');
-    expect(picker(['owner', 'staff', 'related_entity'], 'admin')).toContain('Add a new one');
+    expect(picker(['other'], 'sales')).toContain('Add a party');
+    expect(picker(['owner', 'staff', 'related_entity'], 'sales')).not.toContain('Add a party');
+    expect(picker(['owner', 'staff', 'related_entity'], 'admin')).toContain('Add a party');
   });
 
   it('keeps only the kinds the session may create', () => {

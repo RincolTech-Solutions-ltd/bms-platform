@@ -94,9 +94,12 @@ describe('expense form', () => {
     expect(out).not.toContain('Fuel');
     expect(out).not.toContain('expense-explanation');
     expect(out).not.toContain('Closed category');
-    for (const id of ['expense-date', 'expense-category', 'expense-item-off', 'expense-party', 'expense-amount']) expect(out).toContain(`for="${id}"`);
-    expect(out).toContain('Add a new beneficiary');
-    expect(out).toContain('Test Vendor 01');
+    for (const id of ['expense-date', 'expense-category', 'expense-item-off', 'expense-amount']) expect(out).toContain(`for="${id}"`);
+    // Issue #1030: the Beneficiary field is the shared data picker (closed on first render, so it shows its placeholder,
+    // never the old separate "Add a new beneficiary" button or the parties as native <option>s).
+    expect(out).toContain('for="expense-party-open"');
+    expect(out).toContain('No beneficiary');
+    expect(out).not.toContain('Add a new beneficiary');
   });
 
   it('shows only the items of the chosen category', () => {
@@ -138,6 +141,17 @@ describe('expense records, report and lists', () => {
     const cashier = page('cashier', <ExpenseRecords />, client);
     expect(cashier).not.toContain('>Delete<');
     expect(cashier).not.toContain('>Edit<');
+  });
+
+  it('still names the beneficiary of an old expense once that beneficiary is switched off (issue #1030)', () => {
+    // The server reads party_name by the expense's own party_id, never filtered to active parties (CashbookRepository
+    // EXPENSE_SELECT); a party switched off still holds its row and its name, so an old expense keeps showing who it
+    // was for even once the picker's own list (which IS filtered to active parties) leaves that party off.
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], [rows[0]!]);
+    client.setQueryData(['retail', 'cash-parties'], []);
+    const out = page('admin', <ExpenseRecords />, client);
+    expect(out).toContain('Transport / Fuel, for Test Vendor 01');
   });
 
   it('shows totals and counts by group', () => {

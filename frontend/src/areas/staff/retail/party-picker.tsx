@@ -1,15 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { retail, type CashParty, type CashPartyKind } from '../../../api/retail';
 import { useStaff } from '../context';
 import { addableKinds } from './permissions';
 import { Problem } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DataPicker } from '../../../app/ui/DataPicker';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { addChoice, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
+import { Segmented } from '../../../app/ui/Segmented';
+import { plural } from '../../../app/glossary';
 
-// One list of cash parties serves beneficiaries and advance parties (FR-RET-17). The picker offers the
-// active parties of the allowed kinds and lets a permitted user add one on the spot. Adding is not a
-// money move, so it needs no idempotency key; a name already in the list is refused in plain words.
+// One list of cash parties serves beneficiaries and advance parties (FR-RET-17). Issue #1030, ADR-138: the picker is the
+// shared data picker (DataPicker over ItemCombobox), the same as the Item field: every active party of the allowed kinds A
+// to Z, typed filters at once, and "+ Add a <thing>" at the end for whoever may add one, in the shared add sheet
+// (useAddInPlace). Adding is not a money move, so it needs no idempotency key. A party switched off since is not offered on
+// a new entry, but one already chosen (an old expense's beneficiary, say) stays listed so the field still names it.
 
 export const KIND_LABELS: Record<string, string> = {
   owner: 'Owner', staff: 'Staff member', related_entity: 'Related company', supplier: 'Supplier', other: 'Other',
@@ -19,11 +25,39 @@ export function useCashParties() {
   return useQuery({ queryKey: ['retail', 'cash-parties'], queryFn: () => retail.listCashParties() });
 }
 
-export function PartyPicker({ id, label, parties, loading = false, load, kinds, listed, value, onChange, noneLabel, addLabel, optional = false }: {
+/** The add sheet's fields: a name, and, with more than one kind to choose from, which kind (a short fixed list: a Segmented). */
+function AddParty({ id, addable, onAdded, onCancel }: {
+  id: string;
+  addable: CashPartyKind[];
+  onAdded: (row: CashParty) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<CashPartyKind>(addable[0] ?? 'other');
+  const add = useMutation({ mutationFn: () => retail.createCashParty({ name: name.trim(), kind }), onSuccess: onAdded });
+  return (
+    <div className="cp-add">
+      <label htmlFor={`${id}-add-name`}>Name</label>
+      <input id={`${id}-add-name`} value={name} maxLength={120} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
+      {addable.length > 1 && (
+        <Segmented label="Who is this?" options={addable.map((k) => ({ value: k, label: KIND_LABELS[k] ?? k }))} value={kind} onChange={setKind} />
+      )}
+      <Problem error={add.error} />
+      <div className="cluster">
+        <BusyButton type="button" busy={add.isPending} disabled={name.trim() === ''} onClick={() => add.mutate()}>
+          Add to the list
+        </BusyButton>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+export function PartyPicker({ id, label, parties, loading = false, load, kinds, listed, value, onChange, thing, things, noneLabel, optional = false }: {
   id: string;
   label: string;
   parties: CashParty[];
-  /** The list is not known yet (on its way, or its read failed): the select shows, never the empty line. */
+  /** The list is not known yet (on its way, or its read failed): the picker shows, never the empty line. */
   loading?: boolean;
   /** The read of the parties: a failed one says so with Try again (EmptyChoice). */
   load?: { isError: boolean; refetch: () => unknown };
@@ -33,78 +67,64 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
   listed?: CashPartyKind[];
   value: string;
   onChange: (partyId: string) => void;
+  /** The party in plain words, for the add row ("+ Add a beneficiary") and the add sheet's title. */
+  thing: string;
+  /** Its plural, for the empty list ("No beneficiaries yet."); the ordinary plural of `thing` when left out. */
+  things?: string;
   noneLabel: string;
-  addLabel: string;
   optional?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
   const { me } = useStaff();
   // Only the kinds the session may create: a shop user adds beneficiaries, never an owner, staff or related party.
   const addable = addableKinds(me, kinds);
-  const [kind, setKind] = useState<CashPartyKind>(addable[0] ?? 'other');
-  const nameId = useId();
-  const kindId = useId();
-  const add = useMutation({
-    mutationFn: () => retail.createCashParty({ name: name.trim(), kind }),
-    onSuccess: (party) => {
-      void queryClient.invalidateQueries({ queryKey: ['retail', 'cash-parties'] });
-      onChange(party.id ?? '');
-      setAdding(false);
-      setName('');
-    },
-    meta: { success: (party: { name?: string }) => (party.name ? `${party.name} added` : 'Added to the list') },
+  // Issue #1030: a party switched off since is hidden from a new entry, but one already chosen (editing an old
+  // record) stays offered, so the field still names it instead of showing nothing chosen.
+  const offered = parties.filter((p) => (p.active !== false || p.id === value) && (!listed || listed.includes(p.kind as CashPartyKind)));
+  const toChoice = (p: CashParty) => ({ value: p.id ?? '', label: p.name ?? '' });
+  // A party just added is chosen before the screen's own list has read it again (as the category and item pickers do).
+  const [kept, setKept] = useState<Picked | null>(null);
+  const options = kept && !offered.some((p) => p.id === kept.value) ? [...offered.map(toChoice), kept] : offered.map(toChoice);
+  const add = useAddInPlace({
+    thing,
+    onAdded: (row) => { setKept(row); onChange(row.value); },
+    form: (done, cancel) => (
+      <AddParty
+        id={id}
+        addable={addable}
+        onCancel={cancel}
+        onAdded={(row) => {
+          void queryClient.invalidateQueries({ queryKey: ['retail', 'cash-parties'] });
+          done({ value: row.id ?? '', label: row.name ?? '' });
+        }}
+      />
+    ),
   });
-  const choices = parties.filter((p) => p.active !== false && (!listed || listed.includes(p.kind as CashPartyKind)));
+  const addOption = addable.length > 0 ? { label: addChoice(thing), onAdd: add.open } : undefined;
+  if (load?.isError || (!loading && offered.length === 0 && !optional)) {
+    return (
+      <>
+        <EmptyChoice id={id} label={label} load={load} text={`No ${things ?? plural(thing)} yet.`} ask="Ask the owner to add them first."
+          add={addable.length > 0 ? { label: addChoice(thing), onClick: add.open } : null} />
+        {add.sheet}
+      </>
+    );
+  }
   return (
     <>
-      {!adding && (load?.isError || (!loading && choices.length === 0)) && (
-        <EmptyChoice id={id} label={label} load={load} text="Nobody in this list yet." ask="Ask the owner to add them first."
-          add={addable.length > 0 ? { label: addLabel, onClick: () => { setAdding(true); add.reset(); } } : null} />
-      )}
-      {!adding && !load?.isError && (loading || choices.length > 0) && (
-        <>
-          <label htmlFor={id}>{label}</label>
-          <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-required={!optional}>
-            <option value="">{noneLabel}</option>
-            {choices.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          {addable.length > 0 && (
-            <button type="button" className="btn-sm" onClick={() => { setAdding(true); add.reset(); }}>
-              {addLabel}
-            </button>
-          )}
-        </>
-      )}
-      {adding && (
-        <fieldset>
-          <legend>{addLabel}</legend>
-          <label htmlFor={nameId}>Name</label>
-          <input id={nameId} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-          {addable.length > 1 && (
-            <>
-              <label htmlFor={kindId}>Who is this?</label>
-              {/* empty: drawn only with two kinds or more to choose from. */}
-              <select id={kindId} value={kind} onChange={(e) => setKind(e.target.value as CashPartyKind)}>
-                {addable.map((k) => (
-                  <option key={k} value={k}>{KIND_LABELS[k] ?? k}</option>
-                ))}
-              </select>
-            </>
-          )}
-          <Problem error={add.error} />
-          <div className="cluster">
-            <BusyButton type="button" className="btn-sm" busy={add.isPending} disabled={name.trim() === ''} onClick={() => add.mutate()}>
-              Add to the list
-            </BusyButton>
-
-            <button type="button" className="btn-sm" onClick={() => setAdding(false)}>Cancel</button>
-          </div>
-        </fieldset>
-      )}
+      <DataPicker
+        id={id}
+        label={label}
+        noun={{ one: thing, many: things ?? plural(thing) }}
+        options={loading ? undefined : options}
+        value={value}
+        onChange={onChange}
+        placeholder={noneLabel}
+        blank={optional ? noneLabel : undefined}
+        required={!optional}
+        add={addOption}
+      />
+      {add.sheet}
     </>
   );
 }
