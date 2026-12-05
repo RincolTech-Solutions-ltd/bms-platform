@@ -46,10 +46,11 @@ can make the same three mistakes.
    share, summed over the matching lines (`overLines`), while the sales list still returns a matching sale's every
    line; the two would then disagree. The All row is drawn only when no category or item sits above the day
    (`!here.categoryId && !here.itemId` in `GroupRow`); the plain day-first chain the issue asked for never reaches
-   this guard. The screen's own item search (`filter.productId`) and the Paid by level narrow which sales qualify the
-   same way on the summary and the list, but never flip `overLines`, so the day's total under either stays the whole
-   sum of the matching sales and the row stays offered, its lines still summing to that narrowed total (pinned down by
-   a test of each). A later change that made either narrow by line instead (as `categoryId` and `itemId` already do)
+   this guard. The screen's own item search (`filter.productId`), the Paid by level and every other screen filter
+   (buyer, owing, a chosen branch) narrow which sales qualify the same way on the summary and the list, but never flip
+   `overLines`, so the day's total under any of them stays the whole sum of the matching sales and the row stays
+   offered, its lines still summing to that narrowed total (pinned down by a test of the item search and of Paid by).
+   A later change that made one of them narrow by line instead (as `categoryId` and `itemId` already do)
    must extend this guard to cover it too, or the two will disagree the same way.
 
 ## Consequences
