@@ -8,8 +8,8 @@ only: no migration, no endpoint, no permission added.
 
 ## Context
 
-On the phone the bottom tabs are Sell, My stock, Buy, Money and More (ADR-086's decisions D29 and D31 keep the bar at five
-tabs). The shop's own screens, sales records, stock, buying, savings, expenses, banking, reports, sit one tap down inside
+On the phone the bottom tabs are Sell, My stock, Buy, Money and More (issue #539's decisions D29 and D31 keep the bar at
+five tabs). The shop's own screens, sales records, stock, buying, savings, expenses, banking, reports, sit one tap down inside
 Money and More, or behind the side menu's Business row, named Reports even though the page it opens (`/staff/retail`,
 `RetailHome`) already lists every shop screen the session may use, as one tile per screen. Hatibu could not find a single
 place that showed him everything his shop could do, the way the AppSheet menu he moved from had (View sales data, Expense
@@ -27,7 +27,7 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    active state; but `Tab.exact` (as `MenuItemLink` already guards Home with it) is not just a guard against some future
    reading of that state, it is needed today: TanStack's `Link` sets `aria-current="page"` itself on its own, non-exact
    active match, the same attribute `currentTab()` sets, and without `exact: true` the two disagreed and both tabs
-   carried it at once (caught in review, fixed before this ADR's first merge attempt).
+   carried it at once.
 2. **The Retail page lists every shop screen as a plain, grouped list**, not a tile grid: `Card` and `RowList` of
    `ListRow` (title and one-line hint, no icon), under headings that match how the staff menu already groups a shop
    (`staffMenu`, `frontend/src/areas/staff/menu.tsx`): Sell and sales, Stock, Buying, Money, Reports, Controls
