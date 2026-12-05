@@ -16,6 +16,9 @@ const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLEl
 vi.setConfig({ testTimeout: 20000 });
 
 const editSale = vi.fn();
+// Issue #1022: the live floor check is a separate route, mocked on its own so a test controls exactly which line fails.
+// Resolves ok:true by default (the common case), so a test that does not care about the floor sees no message.
+const checkPriceFloor = vi.fn().mockResolvedValue({ ok: true });
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
@@ -24,7 +27,7 @@ vi.mock('@tanstack/react-router', async (original) => {
 
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
-  return { ...real, retail: { editSale: (...a: unknown[]) => editSale(...a) } };
+  return { ...real, retail: { editSale: (...a: unknown[]) => editSale(...a), checkPriceFloor: (...a: unknown[]) => checkPriceFloor(...a) } };
 });
 
 const { RetailError } = await import('../../../api/retail');
@@ -36,6 +39,7 @@ const { DoneToast, doneToasts } = await import('./toast');
 afterEach(() => {
   cleanup();
   editSale.mockReset();
+  checkPriceFloor.mockReset().mockResolvedValue({ ok: true });
   sessionStorage.clear();
 });
 
@@ -241,6 +245,58 @@ describe('saving the correction', () => {
     fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
     fireEvent.click(save());
     await waitFor(() => expect(screen.getByText("One of the prices is not above the item's buying price. Raise the price.")).toBeTruthy());
+  });
+});
+
+// JUSTIFICATION-A3: a new describe block of issue #1022's own tests, independent of the existing ones in this file.
+describe('the minimum profit floor (issue #1022)', () => {
+  const belowCostHolder = {
+    ...admin,
+    permissions: [...(admin.permissions ?? []), 'retail.price.below_cost'],
+    permission_scopes: { ...admin.permission_scopes, 'retail.price.below_cost': { all_branches: true, branch_ids: [] } },
+  };
+
+  it('shows the message under the price, never the cost, and blocks Save for someone without the permission', async () => {
+    checkPriceFloor.mockResolvedValue({ ok: false });
+    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '100' } });
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    await waitFor(() => expect(checkPriceFloor).toHaveBeenCalled(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByTestId('edit-price-floor-0').textContent).toBe('The selling price is too low. It must be above the buying price.'));
+    expect(ready(save())).toBe(false);
+    fireEvent.submit(screen.getByRole('form', { name: 'Edit this sale' }));
+    expect(editSale).not.toHaveBeenCalled();
+    const asked = checkPriceFloor.mock.calls[0]![0] as Record<string, unknown>;
+    expect(asked).toMatchObject({ product_id: 'p1', price_minor: 100 });
+    expect(JSON.stringify(asked)).not.toMatch(/cost/);
+  });
+
+  it('a holder of retail.price.below_cost sees the same message but confirms once more before it is sent', async () => {
+    checkPriceFloor.mockResolvedValue({ ok: false });
+    editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002' });
+    screenOf(belowCostHolder, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '100' } });
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    await waitFor(() => expect(screen.getByTestId('edit-price-floor-0')).toBeTruthy());
+    expect(ready(save())).toBe(true);
+    fireEvent.click(save());
+    expect(editSale).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('edit-confirm-below-floor')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Sell below the buying price anyway' }));
+    await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows no message when the check cannot be reached, as an offline clash already behaves', async () => {
+    checkPriceFloor.mockRejectedValue(new Error('network down'));
+    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '100' } });
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    await waitFor(() => expect(checkPriceFloor).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('edit-price-floor-0')).toBeNull();
   });
 });
 

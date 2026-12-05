@@ -1,15 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { retail, type Sale } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import {
-  EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, lineTotal, newTotal, type EditForm, type EditMethod,
+  EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm, type EditMethod,
 } from './edit-sale-state';
 import { usePersistedDraft } from './idempotency';
-import { SALE_VOID, holdsAt } from './permissions';
+import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
+import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
 import { Problem, money } from './ui';
 
@@ -20,28 +21,55 @@ import { Problem, money } from './ui';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
-export function EditSaleFormView({ sale, form, today, busy, error, onChange, onSubmit, onCancel }: {
+export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, mayBelowCost, onChange, onSubmit, onCancel }: {
   sale: Sale;
   form: EditForm;
   today: string;
   busy?: boolean;
   error?: unknown;
+  /** Issue #1022: the live check's answer per line; false means it fails the minimum profit floor. */
+  floorOk?: (boolean | null)[];
+  /** Issue #1022: which lines the check is actually asking about, by position; see {@link ../price-floor-state}'s FloorChecks. */
+  floorAskable?: boolean[];
+  /** Issue #1022: the debounced check has not yet settled on the current prices; for a below_cost holder this blocks Save
+   * the same as a failed line, so they cannot tap Save inside the debounce window and skip the confirm it would have asked
+   * for (the server would otherwise accept a below-floor price from them silently). A non-holder needs no such wait: the
+   * server already refuses a below-floor price from them either way. */
+  floorChecking?: boolean;
+  /** Issue #1022: retail.price.below_cost at the sale's branch; still needs one more confirm, never silently bypassed. */
+  mayBelowCost?: boolean;
   onChange: (form: EditForm) => void;
   onSubmit: () => void;
   onCancel: () => void;
 }) {
-  const problem = editProblem(form, sale);
+  const floorBadCount = (floorOk ?? []).filter((ok) => ok === false).length;
+  // Issue #1022: a below_cost holder must confirm once more for an askable line the check could not clear, not only
+  // one it clearly failed: a rate-limited or unreachable answer (null, settled) is never a reason to go ahead silently.
+  const floorUnresolvedCount = (floorOk ?? []).filter((ok, i) => floorAskable?.[i] && ok !== true).length;
+  const floorProblem = mayBelowCost && floorChecking
+    ? 'Checking the selling price...'
+    : !mayBelowCost && floorBadCount > 0
+      ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
+      : null;
+  const problem = floorProblem ?? editProblem(form, sale);
   const total = newTotal(form);
   const was = sale.total_minor ?? 0;
   const difference = total === null ? null : total - was;
   const id = `edit-${sale.id ?? ''}`;
+  const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
+  useEffect(() => setConfirmBelowFloor(false), [JSON.stringify(floorOk)]);
   return (
     <form
       className="stack"
       aria-label="Edit this sale"
       onSubmit={(e) => {
         e.preventDefault();
-        if (problem === null && !busy) onSubmit();
+        if (problem !== null || busy) return;
+        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor) {
+          setConfirmBelowFloor(true);
+          return;
+        }
+        onSubmit();
       }}
     >
       <h3>Edit this sale</h3>
@@ -50,13 +78,15 @@ export function EditSaleFormView({ sale, form, today, busy, error, onChange, onS
       {form.lines.map((line, i) => {
         const source = sale.lines?.[i];
         const lineSum = lineTotal(line);
+        const floorBelow = floorOk?.[i] === false;
         return (
           <fieldset key={line.lineNo} className="stack" data-testid={`edit-line-${line.lineNo}`}>
             <legend>{source?.description ?? `Line ${line.lineNo}`}{source?.sale_unit ? ` (${source.sale_unit})` : ''}</legend>
             <label htmlFor={`${id}-qty-${line.lineNo}`}>Quantity</label>
             <input id={`${id}-qty-${line.lineNo}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, qty: e.target.value } : l)) })} />
             <label htmlFor={`${id}-price-${line.lineNo}`}>Selling price</label>
-            <MoneyAmountInput id={`${id}-price-${line.lineNo}`} value={line.price} onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })} />
+            <MoneyAmountInput id={`${id}-price-${line.lineNo}`} value={line.price} aria-invalid={floorBelow} onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })} />
+            {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
             <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total {lineSum === null ? '' : money(lineSum)}</p>
           </fieldset>
         );
@@ -78,10 +108,20 @@ export function EditSaleFormView({ sale, form, today, busy, error, onChange, onS
       </p>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
-      <p className="cluster">
-        <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save the corrected sale</BusyButton>
-        <button type="button" /* busy-exempt: keep waits for the edit */ className="btn-ghost" disabled={busy} onClick={onCancel}>Keep the sale as it is</button>
-      </p>
+      {confirmBelowFloor ? (
+        <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">
+          <p>{floorBadCount > 0 ? PRICE_FLOOR_MESSAGE : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
+          <div className="cluster">
+            <BusyButton type="submit" className="btn-danger" busy={busy === true}>{PRICE_FLOOR_CONFIRM}</BusyButton>
+            <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <p className="cluster">
+          <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>Save the corrected sale</BusyButton>
+          <button type="button" /* busy-exempt: keep waits for the edit */ className="btn-ghost" disabled={busy} onClick={onCancel}>Keep the sale as it is</button>
+        </p>
+      )}
     </form>
   );
 }
@@ -97,6 +137,12 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   const [open, setOpen] = useState(false);
   const saleId = sale.id ?? '';
   const { key, draft, setDraft, discard } = usePersistedDraft<EditForm>(`sale-edit:${me.user_id ?? ''}:${saleId}`, blankEdit(sale));
+  // Issue #1022: the live floor check, one question per line, at the branch the sale belongs to; called unconditionally,
+  // before the early returns below, so this component's hook order never changes between renders. Enabled only while
+  // the form is actually open: a list of sales otherwise mounts one of these per row, which would ask the live check
+  // (and spend its rate limit, issue #1025 review) for every sale a manager merely scrolls past.
+  const floorChecks = useFloorChecks(sale.branch_id ?? '', floorCheckLines(draft, sale), open);
+  const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, sale.branch_id);
   const sending = useRef(false);
   const send = useMutation({
     mutationFn: () => retail.editSale(saleId, buildEditRequest(draft, sale), key),
@@ -122,6 +168,10 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
       today={today}
       busy={send.isPending}
       error={editFailureWords(send.error)}
+      floorOk={floorChecks.ok}
+      floorAskable={floorChecks.askable}
+      floorChecking={floorChecks.checking}
+      mayBelowCost={mayBelowCost}
       onChange={setDraft}
       onSubmit={() => {
         if (sending.current) return;

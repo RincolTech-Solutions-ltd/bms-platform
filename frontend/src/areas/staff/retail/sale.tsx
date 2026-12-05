@@ -24,7 +24,8 @@ import { EmptyState } from '../../../components/states';
 import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, StockWarning, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
-import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
+import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
+import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
 import { exceededBy, isLimitRefusal, limitWords, termsWords } from './account-state';
 import { SaleDocuments } from './documents-ui';
 import { ShareReceipt, useShareReady } from './receipt-share';
@@ -143,7 +144,7 @@ export function SaleBar({ children }: { children: ReactNode }) {
  * One line of the sale being made. The unit choice is drawn only while the tenant has the units capability
  * (`unitsOn`) and the item has active pack sizes; otherwise the line is exactly what it was before packs.
  */
-export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh, slide = false, warnStock = false, notes, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
+export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh, slide = false, warnStock = false, notes, floorBelow = false, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
   /** Issue #815, Record sale: Out of stock or Only N left under the item's name, from the stock read when it was picked. */
   warnStock?: boolean;
   /** Set on the line just added or topped up, a new number each time: it flashes once (Hillary, 23 Oct 2026). */
@@ -164,6 +165,8 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
   offlinePrice?: { canType: boolean };
   /** Issue #353: the entry warnings of this line, shown under its quantity and price. */
   notes?: ReactNode;
+  /** Issue #1022: the live check says this line is below the minimum profit floor; never carries the cost. */
+  floorBelow?: boolean;
   onQty: (v: string) => void;
   onPrice: (v: string) => void;
   onUnit: (unitId: string) => void;
@@ -198,7 +201,8 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
         <Stepper id={`qty-${i}`} label={`Quantity (${unitWords(pack?.unit ?? line.product.unit ?? '')})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || hint !== null} />
         <div>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={f === null} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
+          <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={f === null || floorBelow} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
+          {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
         </div>
       </div>
       {notes}
@@ -279,6 +283,22 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
   const shown: Draft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  // Issue #1022: the live floor check, debounced, one question per line at the price the sale would actually charge
+  // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
+  const floorChecks = useFloorChecks(
+    branchId,
+    shown.lines.map((l) => {
+      const f = lineFigures(l);
+      const pack = chosenPack(l.product, l.unitId);
+      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null);
+    }),
+    !offlineMode,
+  );
+  const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, branchId);
+  const floorBadCount = floorChecks.ok.filter((ok) => ok === false).length;
+  // Issue #1022: a below_cost holder must confirm once more for an askable line the check could not clear, not only
+  // one it clearly failed: a rate-limited or unreachable answer (null, settled) is never a reason to go ahead silently.
+  const floorUnresolvedCount = floorChecks.ok.filter((ok, i) => floorChecks.askable[i] && ok !== true).length;
   // Customer accounts on: a credit sale names a buyer from the list; the buyer's terms date it when no date is typed.
   const accountsOn = capabilityOn(me, 'retail', CUSTOMER_ACCOUNTS);
   const buyerRow = (customers.data ?? []).find((c) => c.id === draft.customerId);
@@ -619,7 +639,21 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   };
 
   const total = draftTotal(shown.lines);
-  const problem = (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId)) : draftProblem(shown, pricing, accounts)) ?? receivedProblem(draft.method, total, received);
+  // Issue #1022: without the permission, a line below the floor blocks the sale and the button's press goes to it
+  // (the price field is marked aria-invalid above); with the permission, it does not block, but needs one more
+  // confirm first (below), reset whenever which lines fail changes. A holder is also blocked while the debounced
+  // check is still settling (every ok is null then): the server would accept a below-floor price from a holder
+  // silently, so letting Record sale through inside that window would skip the required confirm unnoticed. A
+  // non-holder needs no such wait: the server already refuses a below-floor price from them either way.
+  const floorProblem = mayBelowCost && floorChecks.checking
+    ? 'Checking the selling price...'
+    : !mayBelowCost && floorBadCount > 0
+      ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
+      : null;
+  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId)) : draftProblem(shown, pricing, accounts)) ?? receivedProblem(draft.method, total, received);
+  const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
+  const floorOkKey = JSON.stringify(floorChecks.ok);
+  useEffect(() => setConfirmBelowFloor(false), [floorOkKey]);
   // A sale whose request got no answer may or may not be recorded: the form is locked, and kept to send later or sent again,
   // it is the same request under the same client sale id, recorded once either way (ADR-067 decision 5).
   const locked = offline !== null && draft.sent !== undefined;
@@ -713,6 +747,12 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       onSubmit={(e) => {
         e.preventDefault();
         if (save.isPending || keep.isPending || (problem && !draft.sent)) return;
+        // Issue #1022: a holder of retail.price.below_cost is not blocked, but still taps once more to go ahead,
+        // for a line the check failed to clear or could not resolve at all (floorUnresolvedCount), never silently.
+        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor) {
+          setConfirmBelowFloor(true);
+          return;
+        }
         // A credit sale whose answer was lost is never kept on the phone: it is only tried again (ADR-067 decision 1).
         if (offlineMode && mayKeepOnPhone(draft.sent)) {
           keep.mutate();
@@ -788,6 +828,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           onUnit={(unitId) => setUnit(i, unitId)}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
           notes={entry.notes(`${l.product.id}-${i}`)}
+          floorBelow={floorChecks.ok[i] === false}
         />
       ))}
 
@@ -953,6 +994,16 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       )}
       {keep.error && <p role="alert" className="alert alert-danger">This phone could not keep the sale: {keep.error.message}</p>}
       <ReceiptPhotoChoice id="sale-receipt" file={receipt} onChange={setReceipt} />
+      {confirmBelowFloor && (
+        <div role="alert" className="alert alert-warning" data-testid="confirm-below-floor">
+          <p>{floorBadCount > 0 ? PRICE_FLOOR_MESSAGE : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
+          <div className="cluster">
+            <BusyButton type="submit" className="btn-danger" busy={save.isPending || keep.isPending}>{PRICE_FLOOR_CONFIRM}</BusyButton>
+            <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {!confirmBelowFloor && (
       <SaleBar>
         <BusyButton type="submit" className="rt-primary sale-bar-action" busy={save.isPending || keep.isPending} notReady={problem !== null && !locked} data-tour="sale-save">
           {offlineMode && mayKeepOnPhone(draft.sent) ? 'Save on this phone' : lost ? 'Try again' : (
@@ -963,6 +1014,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           )}
         </BusyButton>
       </SaleBar>
+      )}
       {draft.lines.length > 0 && !save.isPending && !confirmClear && (
         <button type="button" onClick={() => (draft.sent ? setConfirmClear(true) : clear())}>
           Clear this sale

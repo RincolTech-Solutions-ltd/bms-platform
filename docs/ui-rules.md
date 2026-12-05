@@ -205,9 +205,18 @@ back to what opened it.
     total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
     sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
 
+## A field error that needs a round trip (issue #1022)
+
+31. A field whose error needs a round trip to judge (the Sell and Edit this sale selling price, against the owner's minimum
+    profit bands) shows it live instead of waiting for blur: debounced about 300ms after the last key, under the field as
+    any other error. Nothing shows while the answer is still settling, and nothing at all offline or when the round trip
+    cannot be reached, same as any other blocking rule the device cannot ask. Where a permission lets someone go ahead
+    anyway, the send button still never blocks them outright, but they confirm once more in words that say what they are
+    about to do, never silently: the permission removes the refusal, not the second look.
+
 ## Money (issue #1021)
 
-30. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
+32. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
     UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
     both in `app/ui/MoneyInput.tsx` (ADR-141). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
     the same digit once the separators move, accepts a paste, a drop or any other multi-character insert of "30000",
