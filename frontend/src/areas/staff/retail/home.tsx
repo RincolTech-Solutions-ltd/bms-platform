@@ -25,7 +25,7 @@ export function RetailHome() {
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
-      <div className="page-header">
+      <div className="page-header" data-tour="retail-tiles">
         <div>
           <h1>Retail</h1>
           <p>Every shop page, grouped the way your shop works.</p>
@@ -33,7 +33,7 @@ export function RetailHome() {
       </div>
       {all.length === 0 && <NoAccess what="any retail pages" />}
       {screens.length > 0 && (
-        <div data-tour="retail-tiles">
+        <div>
           {HOME_GROUPS.map((group) => {
             const rows = screens.filter((s) => homeGroupOf(s.screen) === group.id);
             if (rows.length === 0) return null;

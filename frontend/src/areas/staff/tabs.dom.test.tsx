@@ -15,6 +15,7 @@ import { TourProvider, useTour } from '../../tour/host';
 import type { Tour } from '../../tour/model';
 import { StaffContext } from './context';
 import { homeSummaryKey } from './home-cards';
+import { SCREENS, needsOf } from './retail/permissions';
 import { StaffBar, StaffSideNav } from './route';
 import { MoneyPage, MorePage } from './tab-pages';
 import { StaffTabBar, currentTab, moneyLinks, staffTabs } from './tabs';
@@ -143,6 +144,11 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     expect(tabNames()).toEqual(['More']);
   });
 
+  // Every permission any retail screen needs, held at once: if a future change ever grew a sixth tab id, this is the
+  // fixture most likely to draw it, so "at most five" stays a real check rather than one only five possible ids could
+  // ever satisfy anyway.
+  const wholeShop = { ...admin, permissions: [...new Set([...(admin.permissions ?? []), ...SCREENS.flatMap((s) => needsOf(s.screen))])] } as Me;
+
   // Issue #1026's acceptance list, named directly rather than read off another test's exact-order check: the bar never
   // grows past five tabs, and a session with no retail module draws no Retail tab (More still holds everything else).
   it.each([
@@ -150,11 +156,19 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     ['a seller', seller],
     ['a lending officer with no retail', officer],
     ['a storekeeper', { ...admin, permissions: ['retail.stock.read', 'retail.purchase.create'] } as Me],
+    ['every retail permission at once', wholeShop],
   ])('draws at most five tabs for %s, and no Retail tab without the retail module', (_who, me) => {
     show(me);
     expect(tabNames().length).toBeLessThanOrEqual(5);
     expect(tabNames()).toContain('More');
     if (!(me.modules ?? []).includes('retail')) expect(tabNames()).not.toContain('Retail');
+  });
+
+  it('shows Retail alongside Money and More for a buyer with neither Sell nor My stock', () => {
+    show({ ...admin, permissions: ['retail.purchase.create'] } as Me);
+    expect(tabNames()).not.toContain('Sell');
+    expect(tabNames()).not.toContain('My stock');
+    expect(tabNames()).toEqual(['Retail', 'More']);
   });
 
   it('follows the permissions: a seller still gets Retail (every shop screen they may use), and Money only for who owes them', () => {

@@ -504,6 +504,13 @@ describe('the bottom tabs step', () => {
     const saleOnly = { user_id: 'u-2', full_name: 'Test Seller 03', kind: 'staff', permissions: ['retail.sale.create'], modules: ['retail'], branches: [] } as unknown as Me;
     expect(tabNamesFor(saleOnly)).toEqual(['Sell', 'Retail']);
   });
+
+  // Issue #1026 renamed the tab id 'buy' to 'retail' (tabs.tsx: data-tour={`tab-${t.id}`}), so a step still aimed at the
+  // old anchor would spotlight nothing on a phone. No tour step should name it.
+  it('points no tour step at the removed tab-buy anchor', () => {
+    const targets = TOURS.flatMap((t) => t.steps).map((s) => s.target);
+    expect(targets).not.toContain('tab-buy');
+  });
 });
 
 // useSells without branch roles: may the session sell at all.

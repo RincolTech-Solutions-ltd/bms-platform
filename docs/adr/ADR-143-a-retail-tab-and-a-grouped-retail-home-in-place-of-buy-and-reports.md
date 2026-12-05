@@ -63,7 +63,9 @@ notice, since there is now visibly no Reports row at all rather than one that qu
 backs `homeGroupOf`: TypeScript refuses to compile without an entry for it, so there is no silent default group;
 `MONEY_SCREENS` and `WHOLESALE_SCREENS` are still read first and decide first, so a screen of either keeps its own entry
 here for completeness only. The Retail page's own tour anchors (`retail-tiles`, `retail-${screen}`,
-`retail-wholesale-tiles`) are unchanged in name, only in the markup under them, so no other tour needed touching.
+`retail-wholesale-tiles`) are unchanged in name, only in the markup under them, so no other tour needed touching;
+`retail-tiles` sits on the page header rather than wrapping the whole list of groups, so its step's spotlight stays a
+fixed size instead of growing with however many groups a session's permissions fill in.
 `tabNamesFor` has no branch roles read, so it already named Sell for a session holding only `retail.sale.create` even
 where every branch turns out to be a store and the real bar shows neither Sell nor Retail; this is the same known
 approximation as before issue #1026, now pinned for both tabs in `tours.test.tsx`.
