@@ -25,8 +25,11 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    finding 2): an Android soft keyboard (Gboard and others) reports every keydown as `key: "Unidentified"`, so a
    keydown-based filter never sees what was typed, while the native `beforeinput` still carries the real character, on a
    physical keyboard or a phone's alike; a paste or a drop is let through untouched here, for `moneyDigits` to normalise,
-   dot and all. `MoneyInput` is unchanged for a field with its own label; it is now built on `MoneyAmountInput` with the `Field`
-   wrapper and the UGX badge around it.
+   dot and all. A composing keyboard can still send a `beforeinput` that is not cancelable, so a `.` can land despite the
+   listener; the same block re-arms once that is seen committed, rather than clearing (review round 3, finding 2), and
+   clears on blur, so stepping away mid-attempt and back never leaves a later keystroke swallowed with nothing on screen
+   to explain why (review round 3, finding 3). `MoneyInput` is unchanged for a field with its own label; it is now built
+   on `MoneyAmountInput` with the `Field` wrapper and the UGX badge around it.
 2. **Every amount with a numeric or decimal keypad in UGX uses it.** The Sell screen's line price, Edit this sale, and every
    other UGX amount box in retail and the platform's own add-on and plan prices.
 3. **A currency-variable amount is deferred.** Retail is UGX only (`RETAIL_CURRENCY`), but a lending, onboarding or billing
@@ -39,20 +42,27 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    value, not dropped), which reaches the caret math (`nextCaret`), the paste normaliser (`moneyDigits`) and every one of
    their tests, not only the fields that would newly convert; doing that safely, for currencies this app has never shown
    cents on before, is its own change, reviewed on its own, not folded into a round of fixes to the UGX-only version.
-4. **The guard fails a new offender.** Rule 30 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>` or a
-   `Field` drawn without a `control` (so it falls back to Field's own plain input) over a word that reads as money (price,
-   amount, cost, total, limit, balance, principal, fee, deposit, collected), whatever its keypad or type, found either in
-   the tag's own attributes or in a `<label htmlFor>` naming the same id (review round 2, finding 3: a numeric or decimal
-   keypad was first required to match, so a raw text box or a `type="number"` box, never wearing one, passed unseen; a
-   type a money box never is, a date, a checkbox, a radio and the like, is excluded instead, so a date field whose id
-   merely kept a money word from an old refactor is not mistaken for one). The offenders on 5 Dec 2026 are an allowlist,
-   `MONEY_INPUT_ALLOWLIST`, each entry naming why: most a currency-variable amount (point 3), a few a free-text reason
-   for a price change (not an amount itself, found only once the keypad was dropped as a gate), two a field whose id
+4. **The guard fails a new offender.** Rule 30 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>`, a
+   `Field` drawn without a `control` (so it falls back to Field's own plain input), or a `Field` whose `control` still draws
+   a raw `<input>` of its own (review round 3, finding 7: a `control` used to exempt a `Field` outright, so one that merely
+   wrapped a raw input in its own render prop passed unseen; its body is now read, brace depth kept past its own `{...p}`),
+   over a word that reads as money (price, amount, cost, total, limit, balance, principal, fee, deposit, collected),
+   whatever its keypad or type, found either in the tag's own attributes or in a `<label htmlFor>` naming the same id
+   (review round 2, finding 3: a numeric or decimal keypad was first required to match, so a raw text box or a
+   `type="number"` box, never wearing one, passed unseen; a type a money box never is, a date, a checkbox, a radio and the
+   like, is excluded instead, so a date field whose id merely kept a money word from an old refactor is not mistaken for
+   one), bar a `maxLength` well past `MoneyAmountInput`'s own digit cap, which is free text (a reason, a note), not an
+   amount, whatever word its own label or id uses (review round 3, finding 6: the keypad-dropped match caught three such
+   reason fields, structurally excluded now rather than named one by one). The offenders on 5 Dec 2026 are an allowlist,
+   `MONEY_INPUT_ALLOWLIST`, each entry naming why: most a currency-variable amount (point 3), two a field whose id
    merely contains a money word though it holds a quantity, one the Sell form's cash received (its own validation reads the
    raw typed text to tell a negative, a decimal and a non-numeric entry apart, which the shared input would strip before the
    field ever saw it). The allowlist may only shrink: a converted field leaves it, and `MONEY_INPUT_ALLOWLIST_CEILING` pins
    its size exactly, as `PICKER_ALLOWLIST_CEILING` already holds rule 27 to, so a line cannot be added without a reviewer
-   seeing the constant move.
+   seeing the constant move; review round 3, finding 6 also asks the ceiling be checked against a recorded baseline (the
+   merge-base count) rather than a constant the author edits in the same diff, so a PR cannot raise it and add a line
+   unseen. That is a real gap, but it is rule 27's gap too, made the same way for the same reason (issue #1008); changing
+   the enforcement mechanism for both is its own cross-cutting change, not one folded into this issue.
 5. **Not changed.** A quantity (a count, a term, a day) stays a plain number or the kit's `Stepper`; an integer count of
    1,000 or more grouping too (the stock count's pack boxes, `ui.tsx`) is deferred to its own pull request, since the
    ladder-counted rows need a small per-row grouping component of their own, not a hurried fit into this one.
@@ -65,7 +75,9 @@ stored value malformed.
 
 **Worse:** a currency-variable screen (lending, the setup helper, platform billing) still shows a bare number until its own
 follow-up lands; the guard's money-word match is a text heuristic, not a type check, so a field renamed away from every money
-word and relabelled without one could still miss it, same as rule 27's list-name heuristic.
+word and relabelled without one could still miss it, same as rule 27's list-name heuristic; the free-text exclusion is a
+`maxLength` heuristic too, so a genuine amount box someone gives a needlessly long `maxLength` would wrongly pass unseen,
+same shape of risk as the money-word match itself.
 
 **Watch for:** the guard keys a line by the file, the tag kind (`input` or `Field`) and its position among matching tags in
 that file, so a reformat that changes how many money-worded tags precede it makes a listed line stale and the real one

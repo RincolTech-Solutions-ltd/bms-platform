@@ -183,6 +183,42 @@ describe('MoneyAmountInput, the bare grouped input (#1021)', () => {
     expect(field.value).toBe('500');
   });
 
+  // JUSTIFICATION-A3: review round 3, finding 2: a composing keyboard can send a beforeinput that is not
+  // cancelable, so the "." sometimes lands despite the native listener's preventDefault; `fireEvent.change` here
+  // sets the value directly, the same as such a composition would, bypassing beforeinput entirely.
+  it('re-arms the block from a committed "." even where beforeinput could not stop it', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    for (const k of '125') type(field, k);
+    expect(field.value).toBe('125');
+    fireEvent.change(field, { target: { value: '125.' } });
+    expect(field.value).toBe('125');
+    expect(lastBare).toBe('125');
+    // Blocked from the committed dot, the same as if beforeinput had caught it: digits typed next are swallowed.
+    expect(type(field, '0')).toBe(true);
+    expect(type(field, '0')).toBe(true);
+    expect(field.value).toBe('125');
+    expect(lastBare).toBe('125');
+  });
+
+  // JUSTIFICATION-A3: review round 3, finding 3: the block used to outlive the field entirely (never cleared by
+  // blur, focus or a moved caret), so stepping away to another field and back left the very next keystroke
+  // swallowed with nothing on screen to explain why.
+  it('clears the block on blur, so a later keystroke is never swallowed with no visible cause', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    for (const k of '125') type(field, k);
+    expect(type(field, '.')).toBe(true);
+    expect(type(field, '0')).toBe(true);
+    fireEvent.blur(field);
+    field.focus();
+    expect(type(field, '0')).toBe(false);
+    expect(field.value).toBe('1,250');
+    expect(lastBare).toBe('1250');
+  });
+
   it('rejects a typed letter or comma the same way, without blocking the digit typed right after it', () => {
     render(<Bare start="40" />);
     const field = bare();

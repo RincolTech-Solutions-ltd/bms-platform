@@ -1057,7 +1057,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (review round 2, finding 2): an Android soft keyboard (Gboard and others) reports every keydown as
   `key: "Unidentified"`, so a keydown-based filter never sees it, while `beforeinput` still carries the real character,
   physical keyboard or a phone's alike; a paste or a drop is let through untouched for `moneyDigits` to normalise, dot
-  and all. The Sell screen's selling price, Edit this sale's price, and every other UGX amount box in retail (Buy stock
+  and all. A composing keyboard can still send a non-cancelable `beforeinput`, so a "." can land despite the listener;
+  the block re-arms once that is seen committed rather than clearing (review round 3, finding 2), and clears on blur so
+  stepping away mid-attempt and back never leaves a keystroke swallowed with nothing on screen to explain why (review
+  round 3, finding 3). The Sell screen's selling price, Edit this sale's price, and every other UGX amount box in retail (Buy stock
   and restock, Add many, quick add, expenses, savings, banking, credit limits and payments on account, price lists,
   landed costs, supplier bills, credit notes and payments, orders, withdrawals) and the platform's add-on and plan
   prices now use it; a lending, setup-helper or business amount in a tenant's or a business's own currency (which may
@@ -1072,11 +1075,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   raw text box or a `type="number"` box is exactly as unconverted as one already wearing a keypad), found either in the
   tag's own attributes or in a `<label htmlFor>` naming the same id (so an id that does not itself say money, such as
   `paid-${order.id}`, is still caught through its label), bar a type a money box never is (a date, a checkbox, a radio
-  and the like), which excludes a date field whose id merely kept a money word from an old refactor and a checkbox
-  whose handler passes an amount as a plain argument. Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level `type`
-  helper, including one with no keydown at all, for the Android case), `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`,
-  `entry-warnings.dom.test.tsx`, `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `design-guard.test.ts`. The owner
-  rule is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
+  and the like) or a `maxLength` well past an amount's own digit cap (review round 3, finding 6: a free-text reason a
+  price changed, not an amount, is excluded structurally now rather than named one by one), which excludes a date field
+  whose id merely kept a money word from an old refactor and a checkbox whose handler passes an amount as a plain
+  argument. A `Field` whose `control` still draws a raw `<input>` of its own fails too (review round 3, finding 7:
+  `control` used to exempt a `Field` outright). Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level `type` helper,
+  including one with no keydown at all for the Android case, and one for the non-cancelable composition case),
+  `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `entry-warnings.dom.test.tsx`, `scan.dom.test.tsx`,
+  `new-item-here.dom.test.tsx`, `design-guard.test.ts`. The owner rule is also carried in
+  `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
 
 ## Reading order
 

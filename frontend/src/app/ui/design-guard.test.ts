@@ -1241,16 +1241,17 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 
 // Rule 30 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
 // principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
-// (both in `app/ui/MoneyInput.tsx`): neither a raw `<input>` nor a `<Field>` drawn without a `control` (which falls
-// back to Field's own plain, ungrouped input) may carry a name that reads as money, whatever its own keypad or
-// type, or none at all: a raw text box and a `type="number"` box are exactly as unconverted as one already wearing
-// a numeric keypad. A date, a checkbox, a radio and the other kinds a money box never is are excluded outright, so
-// an id or a label that merely contains a money word (a date's own id, a checkbox whose handler takes an amount as
-// a plain argument) is not mistaken for one. A quantity, a term, a count, a day or a code is not money and is not
-// found. The offenders that existed when the rule was made are named below, each with why: most are a lending,
-// onboarding or billing amount in the tenant's or the business's own currency, which may take cents (KES, TZS,
-// USD), and the shared input groups UGX whole shillings only until it learns the other currencies' exponents; a
-// few are a free-text reason for a price or cost change, not an amount itself; two are a field whose id merely
+// (both in `app/ui/MoneyInput.tsx`): a raw `<input>`, a `Field` drawn without a `control` (which falls back to
+// Field's own plain, ungrouped input), or one whose `control` still draws a raw `<input>` of its own, may not carry
+// a name that reads as money, whatever its own keypad or type, or none at all, or how long a free text it takes: a
+// raw text box and a `type="number"` box are exactly as unconverted as one already wearing a numeric keypad. A
+// date, a checkbox, a radio and the other kinds a money box never is are excluded outright, and so is a `maxLength`
+// well past an amount's own digit cap (a reason, a note), so an id or a label that merely contains a money word (a
+// date's own id, a checkbox whose handler takes an amount as a plain argument, a reason a price changed) is not
+// mistaken for one. A quantity, a term, a count, a day or a code is not money and is not found. The offenders that
+// existed when the rule was made are named below, each with why: most are a lending, onboarding or billing amount
+// in the tenant's or the business's own currency, which may take cents (KES, TZS, USD), and the shared input groups
+// UGX whole shillings only until it learns the other currencies' exponents; two are a field whose id merely
 // contains a money word though it holds a quantity. The list may only shrink.
 // JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
 // Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
@@ -1258,9 +1259,16 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // Review round 2, finding 3: a numeric or decimal keypad was required to match, so a raw text box or a
 // `type="number"` box over a money word, never wearing one, passed the guard unseen. Dropped the keypad as a gate;
 // a date, a checkbox and the other types a money box never is are excluded instead, which the broader match needs.
+// Review round 3, finding 6: that broader match caught three free-text "reason the price changed" fields, which no
+// amount box needs 300 characters of room for; a `maxLength` well past MoneyAmountInput's own MAX_DIGITS (15) excludes
+// free text structurally, rather than naming each one. Review round 3, finding 7: a `Field` with `control` no longer
+// passes outright; its control body is read for a raw `<input>` still drawn there, over the Field's own money word.
 const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit|collected)\b/i;
 const NOT_AN_AMOUNT_TYPE = /\btype=(?:"(?:checkbox|radio|date|hidden|file|color|range)"|'(?:checkbox|radio|date|hidden|file|color|range)')/;
 const LABEL_FOR = /<label\b[^>]*\bhtmlFor=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})[^>]*>([\s\S]*?)<\/label>/g;
+// No amount a person types needs more room than MoneyAmountInput's own safe-integer cap (15 digits); a maxLength well
+// past that is free text (a reason, a note), not an amount, whatever word its label or id happens to use.
+const FREE_TEXT = /\bmaxLength=\{(\d+)\}/;
 
 /** The `htmlFor` targets of `source` whose own label words name an amount, each normalised (its whitespace removed) so it
  * compares equal to the same expression written as a tag's `id`. */
@@ -1279,19 +1287,49 @@ function tagIdTarget(tag: string): string {
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/\s+/g, '');
 }
 
-/** Every raw `<input>` or label-less `Field` of `source` that names an amount, in its own attributes or in a
- * `<label htmlFor>` naming the same id, bar a type a money box never is (a date, a checkbox, a radio and the
- * like), as a key in the order found. */
+/** A tag's own `control={...}` value, brace-depth aware so a nested `{...p}` does not end it early; `null` when the
+ * tag carries no `control` (so it falls back to Field's own plain, ungrouped input, matched on its own attributes). */
+function controlBody(tag: string): string | null {
+  const marker = 'control={';
+  const start = tag.indexOf(marker);
+  if (start < 0) return null;
+  const bodyStart = start + marker.length;
+  let depth = 1;
+  for (let i = bodyStart; i < tag.length; i++) {
+    if (tag[i] === '{') depth++;
+    else if (tag[i] === '}') { depth--; if (depth === 0) return tag.slice(bodyStart, i); }
+  }
+  return tag.slice(bodyStart);
+}
+
+// A generous margin over MoneyAmountInput's own MAX_DIGITS (15): a maxLength this long is a reason or a note, never
+// an amount, whatever money word sits in its own label or id.
+const MAX_FIELD_LENGTH = 20;
+
+/** Every raw `<input>` or `Field` of `source` that names an amount, in its own attributes or in a `<label htmlFor>`
+ * naming the same id, bar a type a money box never is (a date, a checkbox, a radio and the like) or free text (a
+ * `maxLength` past MoneyAmountInput's own digit cap): a label-less `Field` on its own attributes, one with a
+ * `control` on whether that control still draws a raw `<input>` rather than the shared component. A key in the
+ * order found. */
 export function moneyFields(source: string): string[] {
   const moneyLabels = moneyLabelTargets(source);
-  const names = (tag: string) => (MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag))) && !NOT_AN_AMOUNT_TYPE.test(tag);
-  const numbered = (tagName: string, tags: string[]) => {
+  const named = (tag: string) => (MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag))) && !NOT_AN_AMOUNT_TYPE.test(tag);
+  const notFreeText = (tag: string) => {
+    const maxLength = Number(FREE_TEXT.exec(tag)?.[1] ?? 0);
+    return maxLength === 0 || maxLength <= MAX_FIELD_LENGTH;
+  };
+  const inputOffender = (tag: string) => named(tag) && notFreeText(tag);
+  const fieldOffender = (tag: string) => {
+    const body = controlBody(tag);
+    return body === null ? named(tag) && notFreeText(tag) : named(tag) && /<input\b/.test(body);
+  };
+  const numbered = (tagName: string, tags: string[], offender: (tag: string) => boolean) => {
     let n = 0;
-    return tags.filter(names).map(() => `${tagName} #${++n}`);
+    return tags.filter(offender).map(() => `${tagName} #${++n}`);
   };
   return [
-    ...numbered('input', tagsOf(source, 'input')),
-    ...numbered('Field', tagsOf(source, 'Field').filter((tag) => !/\bcontrol=/.test(tag))),
+    ...numbered('input', tagsOf(source, 'input'), inputOffender),
+    ...numbered('Field', tagsOf(source, 'Field'), fieldOffender),
   ];
 }
 
@@ -1334,16 +1372,10 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // decimal keypad, just like the other lending amounts above, so this is the same currency-variable risk, missed
   // by the first audit).
   'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents',
-  // Review round 2, finding 3: these three are the reason typed for a price change (sale.tsx, order.tsx) or a
-  // catalogue price edit (catalogue-products.tsx), free text, not an amount; each found only once the keypad gate
-  // was dropped, since none of them ever wore one.
-  'areas/staff/retail/sale.tsx input #1': 'the reason a sale line\'s price was changed, free text, not an amount',
-  'areas/staff/retail/order.tsx input #1': 'the reason an order\'s price was changed, free text, not an amount',
-  'areas/staff/retail/catalogue-products.tsx input #1': 'the reason an item\'s price was changed, free text, not an amount',
 };
 
 /** The lines MONEY_INPUT_ALLOWLIST holds, exactly: a conversion lowers it, a reviewer sees any pull request that raises it. */
-export const MONEY_INPUT_ALLOWLIST_CEILING = 27;
+export const MONEY_INPUT_ALLOWLIST_CEILING = 24;
 
 describe('design guard, one money input for every amount (issue #1021)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
@@ -1362,7 +1394,14 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     expect(moneyFields('<input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked, entry.amount)} />')).toEqual([]);
     expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" value={v} onChange={f} />')).toEqual(['Field #1']);
     expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" control={(p) => <MoneyAmountInput {...p} />} />')).toEqual([]);
+    // Review round 3, finding 7: a control that still draws a raw <input> is found, brace depth kept past its own
+    // {...p} so the control value is not cut short there.
+    expect(moneyFields('<Field label="Price" control={(p) => <input {...p} />} />')).toEqual(['Field #1']);
     expect(moneyFields('<MoneyAmountInput id="price-sell" value={v} onChange={f} />')).toEqual([]);
+    // Review round 3, finding 6: a maxLength well past an amount's own digit cap is free text, such as the reason a
+    // price changed, not an amount, whatever its label or id says.
+    expect(moneyFields('<input id="price-reason" maxLength={300} value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<Field label="Why a price changed" maxLength={300} value={v} onChange={f} />')).toEqual([]);
     expect(moneyFields('<input id="el-term" inputMode="numeric" value={v} onChange={f} />')).toEqual([]);
     expect(moneyFields('<input id="a" inputMode="numeric" value={v} /><input id="b-amount" inputMode="numeric" value={v} />')).toEqual(['input #1']);
     // Review finding 6: an id that does not itself say money is still found through its own <label>.

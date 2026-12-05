@@ -215,14 +215,18 @@ back to what opened it.
     does nothing, the same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather than
     run into the whole number, filtered on `beforeinput` rather than `keydown` so an Android soft keyboard, which reports
     every keydown as `key: "Unidentified"`, is filtered the same as a physical keyboard; a paste or a drop is let through
-    untouched, for the normaliser to see the dot. The design guard fails a raw `<input>` or a `Field` drawn without a
-    `control` (which falls back to Field's own plain, ungrouped input) over a money word (price, amount, cost, total,
-    limit, balance, principal, fee, deposit, collected), whatever its keypad or type, found either in the tag's own
-    attributes or in a `<label htmlFor>` naming the same id, so a field whose own id does not say money is still caught
-    through its label; a type a money box never is (a date, a checkbox, a radio and the like) is excluded, so a date
-    field whose id merely kept a money word from an old refactor is not mistaken for one. The fields that had one are in
-    `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or billing amount in a currency that may take cents,
-    which the shared input does not yet group; a few a free-text reason for a price change, not an amount itself),
-    exactly `MONEY_INPUT_ALLOWLIST_CEILING` lines, as rule 27's `PICKER_ALLOWLIST_CEILING` already holds its own list
-    to, and the list only shrinks.
+    untouched, for the normaliser to see the dot. A dot that still lands despite that filter (a composing keyboard can
+    send a `beforeinput` that is not cancelable) re-arms the same block once it is seen committed, rather than clearing
+    it; the block itself clears on blur, so stepping away mid-attempt and back never leaves a later keystroke swallowed
+    with nothing on screen to explain why. The design guard fails a raw `<input>`, a `Field` drawn without a
+    `control` (which falls back to Field's own plain, ungrouped input), or one whose `control` still draws a raw
+    `<input>` of its own, over a money word (price, amount, cost, total, limit, balance, principal, fee, deposit,
+    collected), whatever its keypad or type, found either in the tag's own attributes or in a `<label htmlFor>`
+    naming the same id, so a field whose own id does not say money is still caught through its label; a type a
+    money box never is (a date, a checkbox, a radio and the like) is excluded, and so is a `maxLength` well past an
+    amount's own digit cap (a reason, a note), so a date field whose id merely kept a money word from an old
+    refactor, or the reason a price changed, is not mistaken for one. The fields that had one are in
+    `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or billing amount in a currency that may take
+    cents, which the shared input does not yet group), exactly `MONEY_INPUT_ALLOWLIST_CEILING` lines, as rule 27's
+    `PICKER_ALLOWLIST_CEILING` already holds its own list to, and the list only shrinks.
 

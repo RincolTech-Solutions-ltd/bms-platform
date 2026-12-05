@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { formatMinor } from '../../components/money';
 import { Field } from './Field';
 
@@ -58,7 +58,7 @@ export function nextCaret(raw: string, caret: number): number {
  * cursor after the same digit once the separators move, opens the numeric keypad, and drops in anywhere a screen already
  * has its own label (pass the rest of an `<input>`'s props, such as `id`, `aria-invalid` and `readOnly`, straight through).
  */
-export function MoneyAmountInput({ value, onChange, className, ...rest }: {
+export function MoneyAmountInput({ value, onChange, className, onBlur, ...rest }: {
   value: string;
   onChange: (digits: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
@@ -95,9 +95,15 @@ export function MoneyAmountInput({ value, onChange, className, ...rest }: {
     return () => el.removeEventListener('beforeinput', onBeforeInput);
   }, []);
 
+  // Review round 3, finding 2: a composing keyboard can send a `beforeinput` that is not cancelable
+  // (`insertCompositionText`), so the native listener above cannot always stop a "." before it lands; detected the
+  // same way once it does, straight from what was actually committed, so it still re-arms the block (cents still
+  // dropped, not run into the whole number) rather than the dot silently clearing it. Review round 3, finding 3:
+  // the block is cleared on blur too, so stepping away mid-attempt (to another field, and back) never leaves a
+  // later keystroke swallowed with no visible cause.
   const change = (e: ChangeEvent<HTMLInputElement>) => {
-    blockedRef.current = false;
     const input = e.target;
+    blockedRef.current = input.value.includes('.');
     const digits = moneyDigits(input.value);
     const at = nextCaret(input.value, input.selectionStart ?? input.value.length);
     setText(grouped(digits));
@@ -105,6 +111,11 @@ export function MoneyAmountInput({ value, onChange, className, ...rest }: {
     requestAnimationFrame(() => {
       if (document.activeElement === input) input.setSelectionRange(at, at);
     });
+  };
+
+  const blur = (e: FocusEvent<HTMLInputElement>) => {
+    blockedRef.current = false;
+    onBlur?.(e);
   };
 
   return (
@@ -117,6 +128,7 @@ export function MoneyAmountInput({ value, onChange, className, ...rest }: {
       enterKeyHint="done"
       value={shown}
       onChange={change}
+      onBlur={blur}
     />
   );
 }
