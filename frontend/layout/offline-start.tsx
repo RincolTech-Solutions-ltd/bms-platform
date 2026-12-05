@@ -57,7 +57,7 @@ function App() {
   const profileBase = me.data ?? offlineMe ?? undefined;
   const active = useActiveBranch(profileBase, refreshFailedOffline());
   const { label, patient } = usePatientLabel(restoring || !profileBase || !active.ready);
-  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
+  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined, token);
   const profile = profileBase ?? patientProfile ?? undefined;
   const ready = active.ready || (patient && profile !== undefined);
   if ((restoring || !profile || !ready) && !(patient && profile !== undefined)) return <BrandLoader label={label} />;

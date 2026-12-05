@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
@@ -9,7 +10,7 @@ import { router as appRouter } from '../../app/router';
 import { saveBranch } from '../../auth/branch';
 import { endMainEntry, markLogoutPending, openMainAddress, setAccessToken } from '../../auth/session';
 import { storedOrDefaultBranch } from './branch-picker';
-import { PATIENT_LOADING_MS, usePatientFallbackProfile, usePatientLabel } from './route';
+import { PATIENT_LOADING_MS, usePatientFallbackProfile, usePatientLabel, useSessionRestore } from './route';
 
 // Issue #1032's must-fix: a refresh that itself succeeded, with the profile read or the stock read still hanging
 // past the patient backstop, must go on with what this phone already has, not only relabel the loader forever.
@@ -34,9 +35,9 @@ afterEach(() => {
   setAccessToken(null);
 });
 
-function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
+function Harness({ blocked, have, token = null }: { blocked: boolean; have: boolean; token?: string | null }) {
   const { label, patient } = usePatientLabel(blocked);
-  const fallback = usePatientFallbackProfile(patient, have);
+  const fallback = usePatientFallbackProfile(patient, have, token);
   return <div data-testid="state">{JSON.stringify({ label, patient, fallback: fallback?.user_id ?? null })}</div>;
 }
 
@@ -117,6 +118,20 @@ describe('the patient backstop goes on with what is saved, not only a new label 
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
     expect(state().fallback).toBeNull();
   });
+
+  // Review of this PR: a late, abandoned rotation (ADR-146 decision 1) can still land under a different person's
+  // cookie after the fallback was already accepted with no live token at all; it must drop, not keep showing it.
+  it("re-checks once a live token arrives, dropping a fallback that is no longer that person's", async () => {
+    vi.useFakeTimers();
+    saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
+    const { rerender } = render(<Harness blocked have={false} token={null} />);
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
+    expect(state().fallback).toBe('00000000-0000-4000-8000-00000000000a');
+    setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000b'));
+    rerender(<Harness blocked have={false} token={tokenFor('00000000-0000-4000-8000-00000000000b')} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(state().fallback).toBeNull();
+  });
 });
 
 describe('the branch to go on with once patient and the stock read still has not answered (issue #1032)', () => {
@@ -129,6 +144,37 @@ describe('the branch to go on with once patient and the stock read still has not
 
   it('is the same best guess initialBranch already makes with no stock information, with none stored', () => {
     expect(storedOrDefaultBranch(me)).toBe(me.default_branch_id);
+  });
+});
+
+function RestoreHarness({ token, seed }: { token: string | null; seed: Me | null }) {
+  const { offlineMe, setOfflineMe } = useSessionRestore(token, true, async () => undefined);
+  // mock=true: the hook's own restore effect never touches offlineMe, isolating the token-mismatch effect under test.
+  useEffect(() => {
+    setOfflineMe(seed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <div data-testid="restore-state">{offlineMe?.user_id ?? 'null'}</div>;
+}
+
+describe('a late, abandoned rotation never leaves offlineMe under a token that is no longer its own (issue #1032)', () => {
+  it('drops a stale offlineMe once a live token for a different person arrives', () => {
+    const seed = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' } as Me;
+    const { rerender } = render(<RestoreHarness token={null} seed={seed} />);
+    expect(screen.getByTestId('restore-state').textContent).toBe('00000000-0000-4000-8000-00000000000a');
+    const tokenB = tokenFor('00000000-0000-4000-8000-00000000000b');
+    setAccessToken(tokenB);
+    rerender(<RestoreHarness token={tokenB} seed={seed} />);
+    expect(screen.getByTestId('restore-state').textContent).toBe('null');
+  });
+
+  it('keeps offlineMe once the live token is its own person', () => {
+    const seed = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' } as Me;
+    const { rerender } = render(<RestoreHarness token={null} seed={seed} />);
+    const tokenA = tokenFor('00000000-0000-4000-8000-00000000000a');
+    setAccessToken(tokenA);
+    rerender(<RestoreHarness token={tokenA} seed={seed} />);
+    expect(screen.getByTestId('restore-state').textContent).toBe('00000000-0000-4000-8000-00000000000a');
   });
 });
 

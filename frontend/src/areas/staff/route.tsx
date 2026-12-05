@@ -102,9 +102,11 @@ export function usePatientLabel(blocked: boolean): { label: string; patient: boo
  * device's last person is not the one now signing in), and never while an offline sign-out is still ending its
  * session (`logoutPending`, ADR-067 decision 9): the saved profile may be stale, or may belong to whoever just
  * signed out, while the app is meant to stay on sign-in until that has finished. Null once a real profile arrives
- * (patient clears, or `have` turns true), the device saved none, or either check above refuses it.
+ * (patient clears, or `have` turns true), the device saved none, or either check above refuses it. `token` is read
+ * only to re-run this past a late, abandoned rotation (ADR-146 decision 1) landing under a different person's
+ * cookie than whatever is standing in; the check itself still always asks `signedInUser()` fresh.
  */
-export function usePatientFallbackProfile(patient: boolean, have: boolean): Me | null {
+export function usePatientFallbackProfile(patient: boolean, have: boolean, token: string | null): Me | null {
   const [fallback, setFallback] = useState<Me | null>(null);
   useEffect(() => {
     if (!patient || have) {
@@ -120,7 +122,7 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean): Me |
     return () => {
       live = false;
     };
-  }, [patient, have]);
+  }, [patient, have, token]);
   return fallback;
 }
 
@@ -148,6 +150,12 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
       if (!ok && !saved) void navigate({ to: '/sign-in' });
     });
   }, [token, navigate, mock]);
+  // Issue #1032 review: the refresh this offline profile stood in for is abandoned, never aborted (ADR-146 decision
+  // 1), so it can still land later under a different person's cookie than whoever `offlineMe` is. Drop a stale one
+  // rather than keep showing it, and the sales or reads it would send, under a token that is no longer its own.
+  useEffect(() => {
+    if (token !== null && offlineMe && signedInUser() !== offlineMe.user_id) setOfflineMe(null);
+  }, [token, offlineMe]);
   return { restoring, offlineMe, setOfflineMe };
 }
 
@@ -180,7 +188,7 @@ function StaffLayout() {
   // Issue #1032 must-fix: past the patient backstop, go on with what is already on this phone instead of only
   // relabelling the loader, whatever is still not answering once a refresh that itself succeeded leaves a profile
   // read or a stock read hanging past its own deadline (never only a refresh that failed outright).
-  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
+  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined, token);
   const profileNow = profileBase ?? patientProfile ?? undefined;
   const branch = active.branch ?? (patient && profileNow ? storedOrDefaultBranch(profileNow) : null);
   const ready = active.ready || (patient && profileNow !== undefined);
