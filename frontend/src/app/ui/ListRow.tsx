@@ -30,7 +30,7 @@ export function RowList({ label, children }: { label?: string; children: ReactNo
   );
 }
 
-export function ListRow({ title, meta, amount, to, onClick, chevron = to !== undefined || onClick !== undefined }: {
+export function ListRow({ title, meta, amount, to, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
   title: ReactNode;
   /** The one muted line: a date and a buyer, a stock count, a role. */
   meta?: ReactNode;
@@ -40,6 +40,8 @@ export function ListRow({ title, meta, amount, to, onClick, chevron = to !== und
   onClick?: () => void;
   /** Shown by default when the row opens something. */
   chevron?: boolean;
+  /** The spotlight tour anchor of a row that is itself a step's target (a hub page's list, as a tile's own `tour`). */
+  tour?: string;
 }) {
   const body = (
     <>
@@ -54,15 +56,15 @@ export function ListRow({ title, meta, amount, to, onClick, chevron = to !== und
   return (
     <li>
       {to !== undefined ? (
-        <Link className="list-row" to={to as never}>
+        <Link className="list-row" to={to as never} data-tour={tour}>
           {body}
         </Link>
       ) : onClick ? (
-        <button type="button" className="list-row" onClick={onClick}>
+        <button type="button" className="list-row" onClick={onClick} data-tour={tour}>
           {body}
         </button>
       ) : (
-        <div className="list-row">{body}</div>
+        <div className="list-row" data-tour={tour}>{body}</div>
       )}
     </li>
   );

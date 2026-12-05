@@ -7,7 +7,8 @@ Proposed (owner decisions D38 and D44 of 25 Oct 2026, issue #564; the owner appr
 folds to its icons and the retail shortcuts as a group of at most five under Retail) and issue #471 (the headed, foldable Shop and
 Lending sections, FR-UXN-04). Keeps the bottom tabs of issue #539 (FR-UXN-08) as they are, and the Home cards and More page of
 ADR-072, which still head their parts by module. Frontend only: no migration, no API change, no permission added. Amended by ADR-132
-(issue #969): which layout the business's main address opens.
+(issue #969): which layout the business's main address opens. Amended by ADR-143 (issue #1026): decision 3's Business row,
+Reports, is renamed Retail.
 
 ## Context
 

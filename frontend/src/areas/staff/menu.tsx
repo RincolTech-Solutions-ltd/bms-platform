@@ -141,8 +141,9 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       id: 'business',
       label: 'Business',
       links: [
+        // Issue #1026: the Retail page lists every shop screen, Reports among them, so the row that opens it is named Retail.
         retail
-          ? { to: '/staff/retail', label: 'Reports', icon: icons.reports, exact: true, tour: 'nav-retail', section: 'shop' }
+          ? { to: '/staff/retail', label: 'Retail', icon: icons.retail, exact: true, tour: 'nav-retail', section: 'shop' }
           : lendingReports && { to: '/staff/reports', label: 'Reports', icon: icons.reports, count: reportsOff },
         // The Controls page (issue #357, ADR-047, ADR-087): what deserves a second look, for holders of retail.controls.read.
         shopRow(me, 'Controls', 'controls', ['controls']),

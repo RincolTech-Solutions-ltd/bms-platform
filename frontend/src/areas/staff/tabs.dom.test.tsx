@@ -15,11 +15,12 @@ import { TourProvider, useTour } from '../../tour/host';
 import type { Tour } from '../../tour/model';
 import { StaffContext } from './context';
 import { homeSummaryKey } from './home-cards';
+import { SCREENS, needsOf } from './retail/permissions';
 import { StaffBar, StaffSideNav } from './route';
 import { MoneyPage, MorePage } from './tab-pages';
 import { StaffTabBar, currentTab, moneyLinks, staffTabs } from './tabs';
 
-// The bottom tabs on a phone (issue #539): Sell, My stock, Buy, Money and More, the ones the session may use, with the current one
+// The bottom tabs on a phone (issue #539): Sell, My stock, Retail, Money and More, the ones the session may use, with the current one
 // marked for the eye and for a screen reader, a badge only for items low on stock, no tabs from 720px, no menu button below it, and
 // the root's has-tab-bar class while they show so the sticky action bars sit on top of them. Every name and figure is invented.
 
@@ -85,7 +86,7 @@ afterEach(() => {
 describe('the bottom tabs on a phone (issue #539)', () => {
   it('shows the five tabs in order for an owner, as links in one labelled navigation, beside the menu button and no sidebar', () => {
     show(admin);
-    expect(tabNames()).toEqual(['Sell', 'My stock', 'Buy', 'Money', 'More']);
+    expect(tabNames()).toEqual(['Sell', 'My stock', 'Retail', 'Money', 'More']);
     expect(bar().tagName).toBe('NAV');
     // The grouped menu's drawer opens from the top left on a phone too (issue #564); the tabs stay as they are.
     expect(screen.getByRole('button', { name: 'Menu' })).toBeTruthy();
@@ -95,7 +96,7 @@ describe('the bottom tabs on a phone (issue #539)', () => {
 
   it('goes to each tab page on a tap', async () => {
     const { router } = show(admin);
-    const paths: Record<string, string> = { Sell: '/staff/retail/sale', 'My stock': '/staff/retail/stock', Buy: '/staff/retail/restock', Money: '/staff/money', More: '/staff/more' };
+    const paths: Record<string, string> = { Sell: '/staff/retail/sale', 'My stock': '/staff/retail/stock', Retail: '/staff/retail', Money: '/staff/money', More: '/staff/more' };
     for (const [name, path] of Object.entries(paths)) {
       fireEvent.click(within(bar()).getByRole('link', { name: new RegExp(`^${name}`) }));
       await waitFor(() => expect(router.history.location.pathname).toBe(path));
@@ -112,6 +113,17 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     cleanup();
     show(admin);
     expect(current()).toEqual([]);
+  });
+
+  // Issue #1026: a page under /staff/retail no other tab names is still Retail's, aria-current and all, even though its
+  // own router match stays exact (Tab.exact) so TanStack's own active state never fires there. aria-current is the only
+  // thing the CSS keys on (design-guard.test.ts), so this is what a screen reader and the highlight both follow.
+  it.each(['/staff/retail/sales', '/staff/retail/controls'])('marks Retail current on %s, a page none of the other tabs name', (at) => {
+    show(admin, { at });
+    const retail = within(bar()).getByRole('link', { name: /^Retail/ });
+    expect(retail.getAttribute('aria-current')).toBe('page');
+    const others = within(bar()).getAllByRole('link').filter((a) => a !== retail);
+    for (const a of others) expect(a.getAttribute('aria-current'), a.querySelector('.tab-label')?.textContent ?? '').toBeNull();
   });
 
   it('reaches every tab with Tab, in order, each a plain link a keyboard opens with Enter', () => {
@@ -132,9 +144,36 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     expect(tabNames()).toEqual(['More']);
   });
 
-  it('follows the permissions: a seller has no Buy, and Money only for who owes them', () => {
+  // Every permission any retail screen needs, held at once: if a future change ever grew a sixth tab id, this is the
+  // fixture most likely to draw it, so "at most five" stays a real check rather than one only five possible ids could
+  // ever satisfy anyway.
+  const wholeShop = { ...admin, permissions: [...new Set([...(admin.permissions ?? []), ...SCREENS.flatMap((s) => needsOf(s.screen))])] } as Me;
+
+  // Issue #1026's acceptance list, named directly rather than read off another test's exact-order check: the bar never
+  // grows past five tabs, and a session with no retail module draws no Retail tab (More still holds everything else).
+  it.each([
+    ['an owner', admin],
+    ['a seller', seller],
+    ['a lending officer with no retail', officer],
+    ['a storekeeper', { ...admin, permissions: ['retail.stock.read', 'retail.purchase.create'] } as Me],
+    ['every retail permission at once', wholeShop],
+  ])('draws at most five tabs for %s, and no Retail tab without the retail module', (_who, me) => {
+    show(me);
+    expect(tabNames().length).toBeLessThanOrEqual(5);
+    expect(tabNames()).toContain('More');
+    if (!(me.modules ?? []).includes('retail')) expect(tabNames()).not.toContain('Retail');
+  });
+
+  it('shows Retail alongside Money and More for a buyer with neither Sell nor My stock', () => {
+    show({ ...admin, permissions: ['retail.purchase.create'] } as Me);
+    expect(tabNames()).not.toContain('Sell');
+    expect(tabNames()).not.toContain('My stock');
+    expect(tabNames()).toEqual(['Retail', 'More']);
+  });
+
+  it('follows the permissions: a seller still gets Retail (every shop screen they may use), and Money only for who owes them', () => {
     show(seller);
-    expect(tabNames()).toEqual(['Sell', 'My stock', 'Money', 'More']);
+    expect(tabNames()).toEqual(['Sell', 'My stock', 'Retail', 'Money', 'More']);
     expect(moneyLinks(seller).map((l) => l.label)).toEqual(['Customers who owe', 'Credit control']);
   });
 
@@ -379,12 +418,13 @@ describe('the bottom tabs on a phone (issue #539)', () => {
 });
 
 describe('the tabs and their pages, read from /me (issue #539)', () => {
-  it('names the current tab by the path, a page under it included', () => {
+  it('names the current tab by the path, a page under it included, Retail the catch-all for a shop page no other tab names', () => {
     const tabs = staffTabs(admin, { sells: true });
     expect(currentTab(tabs, '/staff/retail/sale')).toBe('sell');
-    expect(currentTab(tabs, '/staff/retail/restocks/abc')).toBe('buy');
+    expect(currentTab(tabs, '/staff/retail/restocks/abc')).toBe('retail');
     expect(currentTab(tabs, '/staff/more')).toBe('more');
-    expect(currentTab(tabs, '/staff/retail/sales')).toBeUndefined();
+    expect(currentTab(tabs, '/staff/retail/sales')).toBe('retail');
+    expect(currentTab(tabs, '/staff/retail/banking')).toBe('money');
   });
 
   it('lists only the money pages the session may use, the capability ones only while switched on', () => {
@@ -439,7 +479,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     cleanup();
     page(seller, <MorePage />, signOut);
     const links = within(screen.getByRole('list', { name: 'Areas' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.textContent);
-    expect(links).toContain('Reports');
+    expect(links).toContain('Retail');
     expect(links).not.toContain('Business set-up');
     expect(links).not.toContain('Staff');
   });
