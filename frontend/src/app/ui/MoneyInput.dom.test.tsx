@@ -234,6 +234,21 @@ describe('MoneyAmountInput, the bare grouped input (#1021)', () => {
     expect(lastBare).toBe('125000');
   });
 
+  // JUSTIFICATION-A3: review round 5, finding 1: Gboard's clipboard chip, autofill and voice input commit a whole
+  // amount as a plain insertText of more than one character, not insertFromPaste; rejecting every non-digit single
+  // character used to reject these whole too, breaking the issue's own paste requirement on the keyboard it names.
+  it('lets a multi-character insertText through untouched too, the same as a paste, and never blocks after it', () => {
+    render(<Bare />);
+    const field = bare();
+    field.focus();
+    expect(type(field, '30,000', 'insertText')).toBe(false);
+    expect(field.value).toBe('30,000');
+    expect(lastBare).toBe('30000');
+    expect(type(field, '0')).toBe(false);
+    expect(field.value).toBe('300,000');
+    expect(lastBare).toBe('300000');
+  });
+
   // JUSTIFICATION-A3: review round 4, finding M2: only blur and a dot-free change used to clear the block, so moving
   // the caret by hand (a tap to reposition it, or an arrow key) while still blocked left the next keystroke
   // swallowed with nothing on screen to say why.
@@ -256,6 +271,17 @@ describe('MoneyAmountInput, the bare grouped input (#1021)', () => {
     fireEvent.keyDown(field2, { key: 'ArrowLeft' });
     expect(type(field2, '0')).toBe(false);
     expect(field2.value).toBe('1,250');
+
+    // Review round 4's nice-to-have: a select-all moves the caret to both ends of the field at once.
+    cleanup();
+    render(<Bare />);
+    const field3 = bare();
+    field3.focus();
+    for (const k of '125') type(field3, k);
+    expect(type(field3, '.')).toBe(true);
+    fireEvent.keyDown(field3, { key: 'a', ctrlKey: true });
+    expect(type(field3, '0')).toBe(false);
+    expect(field3.value).toBe('1,250');
   });
 
   it('rejects a typed letter or comma the same way, without blocking the digit typed right after it', () => {

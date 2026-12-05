@@ -1262,29 +1262,32 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // Review round 2, finding 3: a numeric or decimal keypad was required to match, so a raw text box or a
 // `type="number"` box over a money word, never wearing one, passed the guard unseen. Dropped the keypad as a gate;
 // a date, a checkbox and the other types a money box never is are excluded instead, which the broader match needs.
-// Review round 3, finding 6: that broader match caught three free-text "reason the price changed" fields, which no
-// amount box needs 300 characters of room for; a `maxLength` well past MoneyAmountInput's own MAX_DIGITS (15) excludes
-// free text structurally, rather than naming each one. Review round 3, finding 7: a `Field` with `control` no longer
-// passes outright; its control body is read for a raw `<input>` still drawn there, over the Field's own money word.
+// Review round 3, finding 6: that broader match caught three free-text "reason the price changed" fields; review
+// round 5, finding 5: excluding free text on a `maxLength` alone (as that fix first did) is a loophole a money box
+// could be given by accident, unlisted and uncapped by the ceiling, so a long `maxLength` excludes a field only
+// together with a word that says it is a reason or a note, never on its own. Review round 3, finding 7: a `Field`
+// with `control` no longer passes outright; its control body is read for a raw `<input>` still drawn there, over
+// the Field's own money word.
 const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit|collected)\b/i;
+const REASON_WORD = /\b(?:reason|why|note)\b/i;
 const NOT_AN_AMOUNT_TYPE = /\btype=(?:"(?:checkbox|radio|date|hidden|file|color|range)"|'(?:checkbox|radio|date|hidden|file|color|range)')/;
 const LABEL_FOR = /<label\b[^>]*\bhtmlFor=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})[^>]*>([\s\S]*?)<\/label>/g;
-// No amount a person types needs more room than MoneyAmountInput's own safe-integer cap (15 digits); a maxLength well
-// past that is free text (a reason, a note), not an amount, whatever word its label or id happens to use.
+// A maxLength this long holds more than any amount needs (MoneyAmountInput's own safe-integer cap is 15 digits),
+// but only a reason or a note needs it; paired with REASON_WORD below, never alone.
 const FREE_TEXT = /\bmaxLength=\{(\d+)\}/;
 
-/** The `htmlFor` targets of `source` whose own label words name an amount, each normalised (its whitespace removed) so it
- * compares equal to the same expression written as a tag's `id`. */
-function moneyLabelTargets(source: string): Set<string> {
+/** The `htmlFor` targets of `source` whose own label words match `word`, each normalised (its whitespace removed) so
+ * it compares equal to the same expression written as a tag's `id`. */
+function labelTargets(source: string, word: RegExp): Set<string> {
   const targets = new Set<string>();
   for (const m of source.matchAll(LABEL_FOR)) {
     const target = (m[1] ?? m[2] ?? m[3] ?? '').replace(/\s+/g, '');
-    if (target && MONEY_WORD.test(m[4] ?? '')) targets.add(target);
+    if (target && word.test(m[4] ?? '')) targets.add(target);
   }
   return targets;
 }
 
-/** A tag's own `id` attribute, normalised the same way as `moneyLabelTargets`'s targets; '' when it has none. */
+/** A tag's own `id` attribute, normalised the same way as `labelTargets`'s targets; '' when it has none. */
 function tagIdTarget(tag: string): string {
   const m = /\bid=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})/.exec(tag);
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/\s+/g, '');
@@ -1305,21 +1308,24 @@ function controlBody(tag: string): string | null {
   return tag.slice(bodyStart);
 }
 
-// A generous margin over MoneyAmountInput's own MAX_DIGITS (15): a maxLength this long is a reason or a note, never
-// an amount, whatever money word sits in its own label or id.
+// A generous margin over MoneyAmountInput's own MAX_DIGITS (15): a maxLength this long, on a field also worded as a
+// reason or a note, is free text, never an amount, whatever money word sits in its own label or id; the length
+// alone proves nothing, so it is never read without that word too.
 const MAX_FIELD_LENGTH = 20;
 
 /** Every raw `<input>` or `Field` of `source` that names an amount, in its own attributes or in a `<label htmlFor>`
  * naming the same id, bar a type a money box never is (a date, a checkbox, a radio and the like) or free text (a
- * `maxLength` past MoneyAmountInput's own digit cap): a label-less `Field` on its own attributes, one with a
- * `control` on whether that control still draws a raw `<input>` rather than the shared component. A key in the
- * order found. */
+ * `maxLength` past MoneyAmountInput's own digit cap, together with a word that says it is a reason or a note, never
+ * the length alone): a label-less `Field` on its own attributes, one with a `control` on whether that control still
+ * draws a raw `<input>` rather than the shared component. A key in the order found. */
 export function moneyFields(source: string): string[] {
-  const moneyLabels = moneyLabelTargets(source);
+  const moneyLabels = labelTargets(source, MONEY_WORD);
+  const reasonLabels = labelTargets(source, REASON_WORD);
   const named = (tag: string) => (MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag))) && !NOT_AN_AMOUNT_TYPE.test(tag);
   const notFreeText = (tag: string) => {
     const maxLength = Number(FREE_TEXT.exec(tag)?.[1] ?? 0);
-    return maxLength === 0 || maxLength <= MAX_FIELD_LENGTH;
+    if (maxLength === 0 || maxLength <= MAX_FIELD_LENGTH) return true;
+    return !(REASON_WORD.test(tag) || reasonLabels.has(tagIdTarget(tag)));
   };
   const inputOffender = (tag: string) => named(tag) && notFreeText(tag);
   const fieldOffender = (tag: string) => {
@@ -1405,10 +1411,13 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     // {...p} so the control value is not cut short there.
     expect(moneyFields('<Field label="Price" control={(p) => <input {...p} />} />')).toEqual(['Field #1']);
     expect(moneyFields('<MoneyAmountInput id="price-sell" value={v} onChange={f} />')).toEqual([]);
-    // Review round 3, finding 6: a maxLength well past an amount's own digit cap is free text, such as the reason a
-    // price changed, not an amount, whatever its label or id says.
+    // Review round 3, finding 6: a maxLength well past an amount's own digit cap, together with a word that says the
+    // field is a reason or a note, is free text, not an amount, whatever its label or id otherwise says.
     expect(moneyFields('<input id="price-reason" maxLength={300} value={v} onChange={f} />')).toEqual([]);
     expect(moneyFields('<Field label="Why a price changed" maxLength={300} value={v} onChange={f} />')).toEqual([]);
+    // Review round 5, finding 5: the maxLength alone proved nothing, so a money box given a long one by accident,
+    // with no word to say it is a reason or a note, is still found.
+    expect(moneyFields('<input id="sale-amount" maxLength={50} value={v} onChange={f} />')).toEqual(['input #1']);
     expect(moneyFields('<input id="el-term" inputMode="numeric" value={v} onChange={f} />')).toEqual([]);
     expect(moneyFields('<input id="a" inputMode="numeric" value={v} /><input id="b-amount" inputMode="numeric" value={v} />')).toEqual(['input #1']);
     // Review finding 6: an id that does not itself say money is still found through its own <label>.
