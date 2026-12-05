@@ -154,13 +154,15 @@ export function RouteError({ error }: ErrorComponentProps) {
     else if (reloading) void loadFreshApp();
     else if (!stale) console.error('Screen error', error);
   }, [unsaved, reloading, stale, error]);
-  // Back online, the waiting app updates by itself, as the offline message promises.
+  // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
+  // (review of #1031), since this screen renders nothing itself then and the person never agreed to the reload the
+  // offline message was promising in the first place.
   useEffect(() => {
-    if (!offline) return;
+    if (!offline || unsaved) return;
     const back = () => void loadFreshApp();
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
-  }, [offline]);
+  }, [offline, unsaved]);
   if (unsaved) return null;
   if (reloading || getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
   return (

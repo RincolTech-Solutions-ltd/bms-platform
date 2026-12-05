@@ -41,6 +41,7 @@ export const NOTICE_WORDS = 'A new version is ready. It starts when you are not 
 export const PRELOAD_ERROR_WORDS = 'This screen could not open.';
 /** Shown briefly over a notice when its one button does nothing, so it never reads as broken (review of #1031). */
 export const NOTICE_BUSY_HINT = 'Finish or clear the sale first.';
+export const NOTICE_LATER_HINT = 'It will start in a moment.';
 export const PRELOAD_RETRY_HINT = 'Just updated a moment ago. Try again shortly.';
 const HINT_MS = 3_000;
 
@@ -130,18 +131,20 @@ export function createUpdater(deps: UpdaterDeps) {
   };
   /**
    * Tried at every safe moment: the visibilitychange either way, the idle clock, and the notice's Update now button.
-   * 'unsafe' covers both "not safe yet" and a refused claim (a reload just ran, so it retries itself within the minute):
-   * a caller that wants to say something to the person (the button) only needs to know it did not go ahead.
+   * 'busy' is "not safe yet" (something unsaved, typed or on its way), for a caller that wants to say so; 'later' is
+   * every other reason it did not go ahead (offline, a refused claim that retries itself within the minute), where
+   * telling the person to finish a sale they do not have would be wrong (review of #1031). Either way the idle clock
+   * is re-armed, since nothing else would look again until the next touch, key or scroll.
    */
-  const trySoon = (): 'applied' | 'unsafe' => {
-    if (!ready) return 'unsafe';
+  const trySoon = (): 'applied' | 'busy' | 'later' => {
+    if (!ready) return 'later';
     if (!safe()) {
-      // An idle moment that turns out unsafe (a field keeping focus, a draft) must not go quiet for good: nothing else
-      // would look again until the next touch, key or scroll (review of #1031), so this re-arms the same clock.
       deps.armIdleTimer(trySoon, IDLE_MS);
-      return 'unsafe';
+      return 'busy';
     }
-    return apply() ? 'applied' : 'unsafe';
+    if (apply()) return 'applied';
+    deps.armIdleTimer(trySoon, IDLE_MS);
+    return 'later';
   };
 
   return {
@@ -316,7 +319,14 @@ export function AutoUpdateLayer() {
       <Toast
         message={now.hint ?? NOTICE_WORDS}
         tone="info"
-        action={{ label: 'Update now', run: () => updater.trySoon() !== 'applied' && flashHint('notice', NOTICE_BUSY_HINT) }}
+        action={{
+          label: 'Update now',
+          run: () => {
+            const result = updater.trySoon();
+            if (result === 'busy') flashHint('notice', NOTICE_BUSY_HINT);
+            else if (result === 'later') flashHint('notice', NOTICE_LATER_HINT);
+          },
+        }}
       />
     );
   }

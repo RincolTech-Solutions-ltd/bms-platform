@@ -16,6 +16,7 @@ function setOnline(value: boolean) {
 // which import.meta.url resolution reads through) refuse once it is not a real Location any more. vi.unstubAllGlobals() does
 // not undo Object.defineProperty, so this restores the real one after every test instead.
 const REAL_LOCATION = Object.getOwnPropertyDescriptor(window, 'location')!;
+const REAL_VISIBILITY_STATE = Object.getOwnPropertyDescriptor(document, 'visibilityState');
 
 beforeEach(() => {
   vi.resetModules();
@@ -31,6 +32,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   Object.defineProperty(window, 'location', REAL_LOCATION);
+  // review of #1031: a test that redefines document.visibilityState (the hidden/shown test) must not leave it stuck for
+  // every test after it, the same leak the location restore above already guards against.
+  if (REAL_VISIBILITY_STATE) Object.defineProperty(document, 'visibilityState', REAL_VISIBILITY_STATE);
 });
 
 describe('the app is too old for the server (426 app_too_old)', () => {
@@ -99,12 +103,17 @@ describe('the app is too old for the server (426 app_too_old)', () => {
 // JUSTIFICATION-A3: #1031 replaces the single "reloads at once" case with three distinct safe moments (idle, visibility, the
 // notice's own button) that the issue asks to be tested one by one, plus the persistent notice itself; this is that test group.
 describe('the notice that a new version is ready, and the three safe moments (#1031)', () => {
-  it('shows the notice once the worker takes over, not the toast: the worker taking over is not itself a safe moment', async () => {
+  it('shows the notice once the worker takes over, not the toast, and it stays well past an ordinary toast\'s 4 seconds (rule 32: persistent, not a toast that times out)', async () => {
+    vi.useFakeTimers();
     const { AutoUpdateLayer, updater } = await import('./auto-update');
     render(<AutoUpdateLayer />);
     act(() => updater.workerChanged());
     expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Update now' })).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
   });
 
   it('the dark toast "Updating the app…" still shows right before it reloads, once a safe moment comes', async () => {
@@ -164,6 +173,17 @@ describe('the notice that a new version is ready, and the three safe moments (#1
     act(() => form?.setDraft({ lines: [] }));
     act(() => screen.getByRole('button', { name: 'Update now' }).click());
     expect(screen.getByText('Updating the app…')).toBeTruthy();
+  });
+
+  it('Update now says a neutral word, not the sale hint, when nothing is unsaved but a reload already ran (review of #1031)', async () => {
+    const { AutoUpdateLayer, NOTICE_BUSY_HINT, NOTICE_LATER_HINT, updater } = await import('./auto-update');
+    const { claimReload } = await import('./stale-app');
+    claimReload(); // takes the one-reload-a-minute slot, as a reload moments ago would have
+    render(<AutoUpdateLayer />);
+    act(() => updater.workerChanged());
+    act(() => screen.getByRole('button', { name: 'Update now' }).click());
+    expect(screen.getByText(NOTICE_LATER_HINT)).toBeTruthy();
+    expect(screen.queryByText(NOTICE_BUSY_HINT)).toBeNull();
   });
 
   it("notify falls back to the notice over a preload-error already up, so a worker taking over is never announced to no one (review of #1031)", async () => {
@@ -502,5 +522,27 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     });
     expect(screen.getByText('Getting the new version of the app… This can take a minute on a phone.')).toBeTruthy();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  // JUSTIFICATION-A3: review of #1031 found a real gap (the offline-then-online listener was never gated on unsaved work,
+  // same as the render path already is), so this is the smallest test proving the fix rather than a new mechanism.
+  it('RouteError never reloads when the network returns while something is unsaved, even though it rendered nothing to say so', async () => {
+    setOnline(false);
+    const { RouteError } = await import('./stale-app');
+    const { setUnsavedWork } = await import('./unsaved-work');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    setUnsavedWork('test-route-error-offline', true);
+    try {
+      render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+      setOnline(true);
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      setUnsavedWork('test-route-error-offline', false);
+    }
   });
 });

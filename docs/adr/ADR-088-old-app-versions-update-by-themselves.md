@@ -39,8 +39,9 @@ commit time as well.
    so do the tab becoming visible, the network coming back and a timer every 15 minutes, at most once a minute and never
    offline. A development build has no build id and compares nothing.
 2. **Wait for a safe moment (rewritten by #1031).** `registerSW` gets `onNeedReload`, so the plugin no longer reloads by itself.
-   Once the new worker has taken over, a quiet notice says so ("A new version is ready. It starts when you are not busy.", tone
-   neutral, docs/ui-rules.md rule 32) with an Update now button, and stays up until the update applies. The update applies only
+   Once the new worker has taken over, a quiet notice says so ("A new version is ready. It starts when you are not busy.", the
+   shared `Toast`'s info tone, never a coloured dialog, docs/ui-rules.md rule 32) with an Update now button, and stays up until
+   the update applies. The update applies only
    at one of three safe moments, never merely because the worker took over and never at a move between screens any more (that
    was decision 2's old second bullet, and is exactly what #1031 asked to stop):
    - the tab is hidden, or is shown again after being hidden (`visibilitychange`, either transition counts);
@@ -60,10 +61,12 @@ commit time as well.
    full) shows the toast once and is then treated as one that cannot count. A write that never ends (a hung request on a weak
    network) stops holding every future safe moment back after two minutes, but never becomes a safe moment of its own: it
    would be a fourth, unlisted one, reloading mid-tap exactly as #1031 complained of, so it only clears the way for whichever
-   of the three comes next (the idle clock keeps running on its own throughout). An idle moment found unsafe re-arms the same
-   clock rather than going quiet until the next touch; Update now gives a short word ("Finish or clear the sale first.") rather
-   than nothing when it cannot go ahead yet, and the notice falls back over an already-showing preload-error notice (next
-   bullet) so a worker taking over while a screen could not open is never left unannounced.
+   of the three comes next (the idle clock keeps running on its own throughout). An idle moment, or an Update now tap, found
+   unsafe or otherwise unable to go ahead (offline, a reload already claimed) re-arms the same clock rather than going quiet
+   until the next touch, and gives a short word rather than nothing: "Finish or clear the sale first." only while something is
+   genuinely unsafe (unsaved, typed or on its way), "It will start in a moment." for every other reason, so the person is never
+   told to finish a sale they do not have. The notice falls back over an already-showing preload-error notice (next bullet) so
+   a worker taking over while a screen could not open is never left unannounced.
 3. **Force it for breaking changes.** The API reads `BMS_MIN_CLIENT_BUILD`, empty by default, the commit time (UTC
    `YYYYMMDDHHMMSS`) of the oldest web build it serves; any other value stops the API at start. The app sends
    `Bms-Client-Build: <sha tag>; built=<commit time>` on every request. A request under `/api/` whose build time is before the
@@ -83,7 +86,10 @@ commit time as well.
    while something is unsaved: it shows the plain "This screen could not open." notice with its own Load the page again button
    instead, through the one `AutoUpdateLayer` that draws every covering state, so there is one place in the app for all of them.
    The button still claims the one-a-minute rule, and says so rather than doing nothing when a reload just ran and the claim is
-   refused. With nothing unsaved it reloads at once, as before. The drafts kept for forms
+   refused. With nothing unsaved it reloads at once, as before. `RouteError`'s own offline message and its "back online, update
+   by itself" listener are gated the same way: with something unsaved the screen draws nothing (the notice already covers it),
+   so the network returning must not reload it behind the person's back either, the same rule the render path already gets
+   right. The drafts kept for forms
    (`usePersistedDraft`, #1013, ADR-137) already come back on any of these reloads; this amendment changes only when the reload
    happens, never the kept draft itself.
 
