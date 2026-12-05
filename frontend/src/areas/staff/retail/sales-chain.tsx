@@ -188,8 +188,13 @@ const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
 // day's own header button and body reused so it keeps the 48px touch target and the keyboard and back behaviour the
 // categories have; a day with no renderDayLines (a chain the screen does not wire it for) draws exactly as before.
 // It opens and closes through the chain's shared OpenGroups under a reserved path key, so phone Back closes it and
-// returning from an item link leaves it open, exactly like a category row.
-function AllDayRow({ group, sel, path, view, renderLines }: { group: SalesSummaryGroup; sel: Selection; path: string; view: ChainView; renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode }) {
+// returning from an item link leaves it open, exactly like a category row. It draws Figures itself (ADR-139, rule 28
+// of docs/ui-rules.md), so a Credit sales All row says what is still owed and a profit-view All row leads with profit,
+// exactly as the day's own header does beside it, never a total or a count of its own.
+function AllDayRow({ group, sel, path, view, credit, profitView, renderLines }: {
+  group: SalesSummaryGroup; sel: Selection; path: string; view: ChainView; credit: boolean; profitView?: boolean;
+  renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode;
+}) {
   const allPath = pathKey(path, 'all', '');
   const isOpen = view.open.has(allPath);
   const bodyId = `group-${allPath.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -197,8 +202,7 @@ function AllDayRow({ group, sel, path, view, renderLines }: { group: SalesSummar
     <div className="rt-group">
       <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => view.toggle(allPath, 'All')}>
         <span className="rt-group-title">All</span>{' '}
-        <span className="rt-group-total">{money(group.total_minor ?? 0)}</span>{' '}
-        <span className="rt-group-meta">{salesWord(group.sales_count ?? 0)}</span>
+        <Figures group={group} credit={credit} lines={false} profitView={profitView} />
       </button>
       {isOpen && <div className="rt-group-body" id={bodyId}>{renderLines(sel, group)}</div>}
     </div>
@@ -230,7 +234,7 @@ function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: S
             <SalesUnder sel={here} renderSales={renderSales} />
           ) : (
             <>
-              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} path={path} view={view} renderLines={renderDayLines} />}
+              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} path={path} view={view} credit={credit} profitView={profitView} renderLines={renderDayLines} />}
               <LevelList index={index + 1} sel={here} parent={path} {...shared} />
               {offersSales(chain, index) && <SalesButton day={level === 'day'} sel={here} renderSales={renderSales} />}
             </>

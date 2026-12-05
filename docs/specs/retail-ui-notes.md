@@ -2201,26 +2201,32 @@ left after expenses and the rate, or why nothing is suggested (with a link, See 
 that day), or that no sales are recorded yet. Only for a caller with profit access, from the suggestion response (`savings_rate_bp`),
 never recomputed on the phone. The Amount to save box is unchanged. Tests: `savings-explain.dom.test.tsx`, `layout/savings-why.layout.test.ts`.
 
-## An All row above a day's categories (issue #1018)
+## An All row above a day's categories (issue #1018, ADR-139)
 
 The owner asked for the old AppSheet's All row back: on All sales and Credit sales, opening a day shows only the categories
 below it, with no way to see every item sold that day in one list, the way "View sales Data by cash" did.
 
 - **The row.** The first row inside an opened day, above its categories, in the same look as a category row (48px, one border
-  all round): All, the day's own total and sale count, the same figures the day's own header shows, never recomputed from the
-  lines below. It opens and closes like a category row (the same keyboard and back behaviour) and does not wait on the
-  categories to load, since it draws from the day's own group.
+  all round): All, drawing the day's own `Figures` (ADR-139), the same component the day's own header uses, so a Credit sales
+  All row says what is still owed and a profit-view All row leads with profit, exactly as the header beside it does, never a
+  total or count of its own. It opens and closes through the chain's shared open state under a reserved path key, not state of
+  its own, so a sibling category's own toggle, or a navigation away and back, never closes or loses it, exactly as a category
+  row survives both. It does not wait on the categories to load, since it draws from the day's own group.
 - **What it opens onto.** Every line sold that day, across every sale, newest sale first: the item (linking to its stock, as
-  everywhere else), the quantity and unit price in the unit it was sold in, the line amount, the time (the business's own clock,
-  never the device's) and how it was paid. A voided sale's lines are left out, the same rule the day total already uses. The day
-  total is shown again above the lines, from the day's own figures, so it reads the same whether a sale list is still loading
-  more pages or not. On a phone the quantity, price, time and way of paying sit under the item name instead of their own narrow
-  columns, as the opened sale's own item table already does.
+  everywhere else, through the opened sale's own line table, `SaleLinesTable`, shared so the two never drift), the quantity and
+  unit price in the unit it was sold in, the line amount, the time (the business's own clock, never the device's) and how it was
+  paid. A voided sale's lines are left out, the same rule the day total already uses (the summary always counts
+  `status = 'completed'`, never a filter, so the lines are asked for the same status, a constant the two share rather than each
+  naming it). The day total is shown again above the lines, from the day's own figures; the lines are read whole, every page in
+  before they show (ADR-139), so they always sum to exactly that total, never less while a later page is still on its way. On a
+  phone the quantity, price, time and way of paying sit under the item name instead of their own narrow columns, as the opened
+  sale's own item table already does.
 - **No second data path.** The lines come from the existing sales list (`GET /retail/sales`, which already carries each sale's
   lines in one statement for a page, issue #107) with the day's own filters and `status=completed`, the same request "Show the
   sales of this day" already made; nothing new was added to the API.
 - **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups (`AllDayRow`,
   wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
   where Day is the last level chosen, is unchanged (there is nothing below a day to put it above).
-- **Files.** `sales-chain.tsx` (`AllDayRow`), `sales.tsx` (`DayLines`), `sales-grouped-state.ts` (`saleTime`); test
-  `sales-chain.dom.test.tsx`.
+- **Files.** `sales-chain.tsx` (`AllDayRow`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
+  (`saleTime`); tests `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`,
+  `docs/ui-rules.md` rule 28, `docs/sdd/03-functional-requirements.md` FR-RET-98.
