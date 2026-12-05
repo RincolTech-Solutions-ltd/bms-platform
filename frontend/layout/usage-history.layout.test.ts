@@ -130,10 +130,14 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
       totals = totals.concat(await readTotals());
       words = words.concat(await page.locator('.rt-group-head').allTextContents());
       if (level === 3) break;
-      const handle = await rowAt(level).elementHandle();
-      if (!handle) throw new Error(`expected a real row at level ${level}`);
-      await handle.click();
-      await handle.waitForElementState('hidden');
+      // A handle's own waitForElementState('hidden') throws instead of resolving when the click already removed it
+      // by the time this runs (the state update is local, no network to await); a fresh locator for the row's own
+      // words, waited for detached, succeeds whichever side of that race this lands on.
+      const row = rowAt(level);
+      const label = (await row.textContent())?.trim();
+      await row.click();
+      if (label) await page.locator('.rt-group-head', { hasText: label }).first().waitFor({ state: 'detached' });
+      await page.waitForTimeout(100);
     }
 
     expect(heads.length).toBeGreaterThanOrEqual(4);
