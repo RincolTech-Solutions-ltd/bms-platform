@@ -288,6 +288,37 @@ describe('the default chain', () => {
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
   });
 
+  // JUSTIFICATION-A3: the same guard, the other level it names (issue #1018 review): an Item above Day is exactly
+  // the categoryId case, under the one check the code already makes for both.
+  it('never offers All above a day reached under an item either', async () => {
+    writeChain(chainUser(me), 'all', ['item', 'day', 'seller']);
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Product Cable 2m /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    await head(/^Test Seller One /);
+    expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: proves the must-fix of the review's fifth pass: a later page that fails must never leave a
+  // partial list of lines showing under the day's full total.
+  it('never shows a partial list of lines under the full Day total while a later page is stuck', async () => {
+    writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
+    listSales.mockImplementation(async (q: { cursor?: string }) => {
+      if (q.cursor) throw new Error('network');
+      return {
+        items: [sale('one', 'Test Buyer One', { lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }] })],
+        next_cursor: 'page2',
+      };
+    });
+    show(<AllSales />);
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^All UGX/));
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText(/^Day total /)).toBeNull();
+    expect(screen.queryByText('Test Product Cable 2m')).toBeNull();
+  });
+
   it('the last level before the sales passes the person and the category to the list', async () => {
     writeChain(chainUser(me), 'all', ['seller', 'category']);
     show(<AllSales />);

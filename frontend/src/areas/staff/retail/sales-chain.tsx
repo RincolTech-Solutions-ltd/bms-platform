@@ -185,11 +185,14 @@ const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
   level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, group.key ?? '') : (group.label ?? group.key ?? '');
 
 // JUSTIFICATION-A3: AllDayRow is the one small component the All row above a day's categories needs (issue #1018), the
-// day's own header button and body reused so it keeps the 48px touch target and the keyboard and back behaviour the
-// categories have; a day with no renderDayLines (a chain the screen does not wire it for) draws exactly as before.
-// It opens and closes through the chain's shared OpenGroups under a reserved path key, so phone Back closes it and
-// returning from an item link leaves it open, exactly like a category row. It draws Figures itself (ADR-139, rule 28
-// of docs/ui-rules.md), so a Credit sales All row says what is still owed and a profit-view All row leads with profit,
+// day's own header button and body reused so it keeps the 48px touch target the categories have; a day with no
+// renderDayLines (a chain the screen does not wire it for) draws exactly as before.
+// It opens and closes through the chain's shared OpenGroups under a reserved path key, not a state of its own, so it
+// survives exactly what a category row survives: a sibling row's own toggle, and the breadcrumb shutting what is
+// inside the day (both proved in sales-chain.dom.test.tsx). Neither it nor a category row pushes a browser history
+// entry of its own (that is the whole chain's own limit, not something this row changes), so there is no literal
+// phone Back to test beyond what the breadcrumb test already covers. It draws Figures itself (ADR-139, rule 28 of
+// docs/ui-rules.md), so a Credit sales All row says what is still owed and a profit-view All row leads with profit,
 // exactly as the day's own header does beside it, never a total or a count of its own.
 function AllDayRow({ group, sel, path, view, credit, profitView, renderLines }: {
   group: SalesSummaryGroup; sel: Selection; path: string; view: ChainView; credit: boolean; profitView?: boolean;
