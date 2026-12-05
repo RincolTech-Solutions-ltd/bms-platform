@@ -8,6 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { chainUser, writeChain } from './sales-chain-state';
 
 // All sales opens a sale at its own address (issue #933, ticket 1, rule 2 of docs/ui/ux-rules.md): /staff/retail/sales/<id>,
 // so the address is the record and can be shared. Back to the list finds the same groups open and the same search typed,
@@ -70,6 +71,10 @@ const buyerBox = () => screen.getByLabelText('Buyer, phone or sale number') as H
 
 beforeEach(() => {
   localStorage.clear();
+  // Issue #1019: this test is about the sale page's own address and Back behaviour, not the category breakdown, so
+  // the chain stops at day (the levels this fixture actually mocks); day is then the last level, and choosing it
+  // opens straight onto the sales (the same shape the old "Show the sales of this day" button used to reach).
+  writeChain(chainUser(me), 'all', ['branch', 'year', 'month', 'seller', 'day']);
   summary.mockImplementation(async (q) => {
     const chain = q.chain ?? [q.level];
     const next = chain[chain.indexOf(q.level) + 1];
@@ -87,7 +92,6 @@ async function openTheDay() {
   fireEvent.click(await head(/^October 2026 /));
   fireEvent.click(await head(/^Test Seller One /));
   fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
-  fireEvent.click(await screen.findByRole('button', { name: 'Show the sales of this day' }));
 }
 
 /** The sale page as its route draws it, with its own way back. */
