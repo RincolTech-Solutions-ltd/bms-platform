@@ -152,6 +152,9 @@ export function createUpdater(deps: UpdaterDeps) {
     },
     writeEnded() {
       writes = Math.max(0, writes - 1);
+      // A write that never ends is force-ended by the api client after WRITE_HOLD_MS (review of #579): nothing else would
+      // wake a held update once it clears, so it is tried again here rather than waiting for the next safe moment.
+      trySoon();
     },
     get ready() {
       return ready;

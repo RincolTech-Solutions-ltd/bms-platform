@@ -12,6 +12,11 @@ function setOnline(value: boolean) {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, value });
 }
 
+// A test that stubs window.location (to spy on reload) replaces the whole object, which jsdom's internals (document.baseURI,
+// which import.meta.url resolution reads through) refuse once it is not a real Location any more. vi.unstubAllGlobals() does
+// not undo Object.defineProperty, so this restores the real one after every test instead.
+const REAL_LOCATION = Object.getOwnPropertyDescriptor(window, 'location')!;
+
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv('VITE_BMS_BUILD', 'sha-old0001');
@@ -25,6 +30,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  Object.defineProperty(window, 'location', REAL_LOCATION);
 });
 
 describe('the app is too old for the server (426 app_too_old)', () => {
