@@ -12,6 +12,8 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.EditRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentList;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.PaymentResult;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.PriceFloorCheckRequest;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.PriceFloorCheckResult;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Resolution;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.ResolveRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Sale;
@@ -295,6 +297,15 @@ class SalesController {
             operationId = "resolveRetailPrices")
     Resolution resolve(@Valid @RequestBody ResolveRequest request) {
         return service.resolve(request);
+    }
+
+    @PostMapping("/sales/price-floor-check")
+    @RequiresPermission("retail.sale.create")
+    @Operation(
+            summary = "Yes or no only: does this line clear the minimum profit floor? Never the cost (issue #1022)",
+            operationId = "checkRetailPriceFloor")
+    PriceFloorCheckResult checkPriceFloor(@Valid @RequestBody PriceFloorCheckRequest request) {
+        return service.checkPriceFloor(request);
     }
 
     @GetMapping("/customers/{customer_id}/balance")

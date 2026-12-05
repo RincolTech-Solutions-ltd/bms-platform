@@ -27,6 +27,16 @@ public interface RetailPricing {
      */
     Optional<ListedPrice> price(UUID priceListId, UUID productId, UUID unitId, BigDecimal qty, LocalDate on);
 
+    /**
+     * The minimum price per piece for a cost per piece (issue #1022, ADR-020 decision 5 as amended): the owner's
+     * cost plus the minimum profit of the band that cost falls in, or null while the tenant has set no band. Null
+     * means the caller keeps today's rule (a price strictly above cost, at whatever level it compares: a unit price
+     * or a pack's whole line); a value means the caller refuses a price below it and allows the exact floor. The
+     * one floor function every caller reads: the sale rule, the live yes/no check and the price list below_cost
+     * flag. Never reveals the cost or the band to a caller who may not read it; the caller does that filtering.
+     */
+    Long profitFloorMinor(long costMinor);
+
     /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
     record PriceListRef(UUID id, String name, boolean strict, boolean active) {}
 

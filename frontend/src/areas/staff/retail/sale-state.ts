@@ -111,7 +111,14 @@ export function lineFigures(line: DraftLine): { qtyMilli: number; priceMinor: nu
   return { qtyMilli, priceMinor, totalMinor: lineTotalMinor(priceMinor, qtyMilli) };
 }
 
-/** An early refusal for one line, in plain words, or null: more than the branch holds, or a price not above cost. */
+/**
+ * An early refusal for one line, in plain words, or null: more than the branch holds, a quantity that does not
+ * convert to the item's own unit, or (for a user holding retail.profit.read, who the form was given the cost for) a
+ * price not above it. Issue #1022: this plain "above cost" check is only a fast first opinion where the cost happens
+ * to be in hand; the owner's minimum profit bands are what the server (and the debounced live check, {@link
+ * ../price-floor-state}) actually judge the price against, so a price that clears this hint can still be refused a
+ * moment later once that check settles.
+ */
 export function lineHint(line: DraftLine): string | null {
   const f = lineFigures(line);
   if (f === null) return null;
