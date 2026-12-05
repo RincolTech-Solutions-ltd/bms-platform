@@ -62,6 +62,12 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
         },
         enabled: gate && line !== null,
         retry: false,
+        // The query key already encodes the line's own content, so there is nothing to invalidate by time or by
+        // the tab regaining focus: without this, switching tabs on a multi-line sale re-asks every line, spending
+        // the shared rate limit on lines nobody touched, and the brief refetch (isFetching) flips ok to null for a
+        // moment, which could nudge a below_cost holder's confirm panel for no reason.
+        staleTime: Infinity,
+        refetchOnWindowFocus: false,
       };
     }),
   });

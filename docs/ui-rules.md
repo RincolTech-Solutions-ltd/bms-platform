@@ -45,12 +45,6 @@ back to what opened it.
     most fields are required may mark the few optional ones "(optional)" instead, never both styles on one form. The
     asterisk is the one allowed use of red on a normal screen. The send button stays enabled and takes the person to the
     first missing field. The kit's `Field` does all of this, and the lending forms (`form-fields.tsx`) follow it.
-    A field whose error needs a round trip to judge (issue #1022, the Sell and Edit this sale selling price) shows it
-    live instead, debounced about 300ms after the last key, under the field as any other error; nothing shows while the
-    answer is still settling, and nothing at all offline or when the round trip cannot be reached, same as any other
-    blocking rule the device cannot ask. Where a permission lets someone go ahead anyway, the send button still never
-    blocks them outright, but they confirm once more in words that say what they are about to do, never silently: the
-    permission removes the refusal, not the second look.
 11. Amounts open the numeric keypad (`inputmode="numeric"`), quantities use steppers, and a choice of 2 to 5 options is a
     segmented control.
 12. Touch targets are at least 48 by 48px. On a phone two targets stand at least 8px apart (`--tap-gap`) and the screen's main
@@ -201,4 +195,13 @@ back to what opened it.
     design guard fails a new `<select>` over a run-time list, a `<datalist>`, a `SelectField` over a run-time list or a
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
+
+## A field error that needs a round trip (issue #1022)
+
+31. A field whose error needs a round trip to judge (the Sell and Edit this sale selling price, against the owner's minimum
+    profit bands) shows it live instead of waiting for blur: debounced about 300ms after the last key, under the field as
+    any other error. Nothing shows while the answer is still settling, and nothing at all offline or when the round trip
+    cannot be reached, same as any other blocking rule the device cannot ask. Where a permission lets someone go ahead
+    anyway, the send button still never blocks them outright, but they confirm once more in words that say what they are
+    about to do, never silently: the permission removes the refusal, not the second look.
 
