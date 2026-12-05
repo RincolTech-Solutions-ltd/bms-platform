@@ -1238,3 +1238,152 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
     expect(Object.keys(FIXED_RUN_TIME).length).toBe(FIXED_RUN_TIME_SIZE);
   });
 });
+
+// Rule 30 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
+// principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
+// (both in `app/ui/MoneyInput.tsx`): neither a raw `<input>` nor a `<Field>` drawn without a `control` (which falls
+// back to Field's own plain, ungrouped input) may carry a name that reads as money, whatever its own keypad or
+// type, or none at all: a raw text box and a `type="number"` box are exactly as unconverted as one already wearing
+// a numeric keypad. A date, a checkbox, a radio and the other kinds a money box never is are excluded outright, so
+// an id or a label that merely contains a money word (a date's own id, a checkbox whose handler takes an amount as
+// a plain argument) is not mistaken for one. A quantity, a term, a count, a day or a code is not money and is not
+// found. The offenders that existed when the rule was made are named below, each with why: most are a lending,
+// onboarding or billing amount in the tenant's or the business's own currency, which may take cents (KES, TZS,
+// USD), and the shared input groups UGX whole shillings only until it learns the other currencies' exponents; a
+// few are a free-text reason for a price or cost change, not an amount itself; two are a field whose id merely
+// contains a money word though it holds a quantity. The list may only shrink.
+// JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
+// Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
+// same target is read too, not only the input's own attributes.
+// Review round 2, finding 3: a numeric or decimal keypad was required to match, so a raw text box or a
+// `type="number"` box over a money word, never wearing one, passed the guard unseen. Dropped the keypad as a gate;
+// a date, a checkbox and the other types a money box never is are excluded instead, which the broader match needs.
+const MONEY_WORD = /\b(?:price|amount|cost|total|limit|balance|principal|fee|deposit|collected)\b/i;
+const NOT_AN_AMOUNT_TYPE = /\btype=(?:"(?:checkbox|radio|date|hidden|file|color|range)"|'(?:checkbox|radio|date|hidden|file|color|range)')/;
+const LABEL_FOR = /<label\b[^>]*\bhtmlFor=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})[^>]*>([\s\S]*?)<\/label>/g;
+
+/** The `htmlFor` targets of `source` whose own label words name an amount, each normalised (its whitespace removed) so it
+ * compares equal to the same expression written as a tag's `id`. */
+function moneyLabelTargets(source: string): Set<string> {
+  const targets = new Set<string>();
+  for (const m of source.matchAll(LABEL_FOR)) {
+    const target = (m[1] ?? m[2] ?? m[3] ?? '').replace(/\s+/g, '');
+    if (target && MONEY_WORD.test(m[4] ?? '')) targets.add(target);
+  }
+  return targets;
+}
+
+/** A tag's own `id` attribute, normalised the same way as `moneyLabelTargets`'s targets; '' when it has none. */
+function tagIdTarget(tag: string): string {
+  const m = /\bid=(?:"([^"]*)"|'([^']*)'|\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\})/.exec(tag);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').replace(/\s+/g, '');
+}
+
+/** Every raw `<input>` or label-less `Field` of `source` that names an amount, in its own attributes or in a
+ * `<label htmlFor>` naming the same id, bar a type a money box never is (a date, a checkbox, a radio and the
+ * like), as a key in the order found. */
+export function moneyFields(source: string): string[] {
+  const moneyLabels = moneyLabelTargets(source);
+  const names = (tag: string) => (MONEY_WORD.test(tag) || moneyLabels.has(tagIdTarget(tag))) && !NOT_AN_AMOUNT_TYPE.test(tag);
+  const numbered = (tagName: string, tags: string[]) => {
+    let n = 0;
+    return tags.filter(names).map(() => `${tagName} #${++n}`);
+  };
+  return [
+    ...numbered('input', tagsOf(source, 'input')),
+    ...numbered('Field', tagsOf(source, 'Field').filter((tag) => !/\bcontrol=/.test(tag))),
+  ];
+}
+
+// Each left field is a real amount (never a false alarm the rule already passes over): the reason says the tenant or
+// business currency it is in, so a reviewer can tell it from the two below whose id only sounds like money.
+export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
+  'areas/platform/business.tsx input #1': 'what a business paid, in the business\'s own currency (business.currency), which may have cents',
+  'areas/staff/lending/actions.tsx input #1': 'a loan repayment, in the loan\'s own currency (loan.currency), which may have cents',
+  'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents',
+  'areas/staff/lending/existing-loans.tsx input #1': 'a payment on an imported loan, in the loan\'s own currency, which may have cents',
+  'areas/staff/lending/existing-loans.tsx input #2': 'the principal of an imported loan (Amount lent), in the loan\'s own currency, which may have cents',
+  // Found only once a <label> is read too (review finding 6): "agreedTotal" in its own id has no word boundary before
+  // "Total", but its label does say "Amount".
+  'areas/staff/lending/existing-loans.tsx input #3': 'what the borrower agreed to repay on an imported loan, in the loan\'s own currency, which may have cents',
+  'areas/staff/lending/investment-new.tsx input #1': 'an investment amount, in the product\'s own currency, which may have cents',
+  'areas/staff/lending/savings-forms.tsx input #1': 'a savings deposit or withdrawal, in the account\'s own currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #1': 'the lowest balance that earns interest, in the tenant currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #2': 'the first deposit a savings product asks for, in the tenant currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #3': 'the balance a savings product always keeps, in the tenant currency, which may have cents',
+  'areas/staff/lending/savings-products.tsx Field #4': 'the fee a savings product charges per withdrawal, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #1': 'an item\'s selling price typed from a paper list, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #2': 'an item\'s buying price typed from a paper list, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #3': 'a loan\'s amount lent, typed from a paper register, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #4': 'a loan\'s total to repay, typed from a paper register, in the tenant currency, which may have cents',
+  'areas/staff/setup-helper/setup-helper.tsx Field #5': 'one of a loan\'s past payments, typed from a paper register, in the tenant currency, which may have cents',
+  // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
+  'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
+  'areas/platform/plans.tsx input #1': 'price-annual is "Months charged for a year", a month count, not an amount',
+  // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an amount.
+  'areas/staff/retail/ui.tsx input #1': 'the loose pieces of a count with a ladder; "-total" in aria-describedby names the counted total, a quantity',
+  'areas/staff/retail/ui.tsx input #2': 'the loose pieces of a plain pack count; "-total" in aria-describedby names the counted total, a quantity',
+  // readReceived (sale-change-state.ts) classifies a negative, a decimal or non-numeric raw text into its own words
+  // ("cannot be negative", "whole shillings only"); the shared input strips all of that before the field ever sees it.
+  'areas/staff/retail/sale-change.tsx input #1': 'amount received needs the raw typed text to tell a negative, a decimal and non-numeric apart',
+  // Review finding 2: this is the same currency-variable risk as the other lending amounts above, caught only once
+  // "collected" was added to MONEY_WORD; left exactly as they are, in the loan's own currency, until the shared
+  // input is currency-aware.
+  'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents',
+  // Review round 2, finding 3: found only once the keypad was dropped as a gate (it already wore a numeric or
+  // decimal keypad, just like the other lending amounts above, so this is the same currency-variable risk, missed
+  // by the first audit).
+  'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents',
+  // Review round 2, finding 3: these three are the reason typed for a price change (sale.tsx, order.tsx) or a
+  // catalogue price edit (catalogue-products.tsx), free text, not an amount; each found only once the keypad gate
+  // was dropped, since none of them ever wore one.
+  'areas/staff/retail/sale.tsx input #1': 'the reason a sale line\'s price was changed, free text, not an amount',
+  'areas/staff/retail/order.tsx input #1': 'the reason an order\'s price was changed, free text, not an amount',
+  'areas/staff/retail/catalogue-products.tsx input #1': 'the reason an item\'s price was changed, free text, not an amount',
+};
+
+/** The lines MONEY_INPUT_ALLOWLIST holds, exactly: a conversion lowers it, a reviewer sees any pull request that raises it. */
+export const MONEY_INPUT_ALLOWLIST_CEILING = 27;
+
+describe('design guard, one money input for every amount (issue #1021)', () => {
+  const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
+  const found = (file: string) => moneyFields(code(file)).map((key) => `${file} ${key}`);
+
+  it('finds a raw input or a label-less Field over a money word, whatever its keypad or type, and passes a quantity or a grouped one', () => {
+    expect(moneyFields('<input id="pay-amount" inputMode="numeric" value={v} onChange={f} />')).toEqual(['input #1']);
+    expect(moneyFields('<input id="qty-0" inputMode="decimal" value={v} onChange={f} />')).toEqual([]);
+    // Review round 2, finding 3: a raw box over a money word is found whether or not it wears a numeric keypad,
+    // and a type="number" box is exactly as unconverted.
+    expect(moneyFields('<input id="price-amount" value={v} onChange={f} />')).toEqual(['input #1']);
+    expect(moneyFields('<input id="price-amount" type="number" value={v} onChange={f} />')).toEqual(['input #1']);
+    // A date, a checkbox and the other types a money box never is are excluded, even over a money word: a date's own
+    // id kept from an old refactor, or a checkbox whose onChange merely passes an amount as a plain argument.
+    expect(moneyFields('<input id="price-from" type="date" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked, entry.amount)} />')).toEqual([]);
+    expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" value={v} onChange={f} />')).toEqual(['Field #1']);
+    expect(moneyFields('<Field id="sp-fee" label="Fee per withdrawal" inputMode="decimal" control={(p) => <MoneyAmountInput {...p} />} />')).toEqual([]);
+    expect(moneyFields('<MoneyAmountInput id="price-sell" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input id="el-term" inputMode="numeric" value={v} onChange={f} />')).toEqual([]);
+    expect(moneyFields('<input id="a" inputMode="numeric" value={v} /><input id="b-amount" inputMode="numeric" value={v} />')).toEqual(['input #1']);
+    // Review finding 6: an id that does not itself say money is still found through its own <label>.
+    expect(moneyFields('<label htmlFor={`paid-${o.id}`}>Amount paid now</label><input id={`paid-${o.id}`} inputMode="numeric" value={v} onChange={f} />')).toEqual(['input #1']);
+    expect(moneyFields('<label htmlFor="other-amount">Amount</label><input id="qty-0" inputMode="decimal" value={v} onChange={f} />')).toEqual([]);
+  });
+
+  it.each(sources)('%s uses the shared money input for every amount, whatever its keypad or type', (file) => {
+    expect(unlisted(found(file), MONEY_INPUT_ALLOWLIST)).toEqual([]);
+  });
+
+  it('keeps every listed field in use (a converted one leaves the list) and gives each a reason', () => {
+    const all = sources.flatMap(found);
+    expect(stale(all, MONEY_INPUT_ALLOWLIST), 'listed but no longer found: remove these lines').toEqual([]);
+    for (const [key, why] of Object.entries(MONEY_INPUT_ALLOWLIST)) expect(why.trim().length, `${key} gives no reason`).toBeGreaterThan(15);
+  });
+
+  // Review finding 5: exact, not "at most", as PICKER_ALLOWLIST_CEILING already holds rule 27 to. A pull request that
+  // converts a field removes its line and lowers this; one that adds a line without converting anything has to raise
+  // it, which a reviewer sees, rather than slipping past a bare "no new unlisted offender" check.
+  it('holds exactly as many listed fields as the constant says: a conversion lowers it, nothing adds one unseen', () => {
+    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(MONEY_INPUT_ALLOWLIST_CEILING);
+  });
+});

@@ -76,7 +76,7 @@ describe('Banking for the Till role and the savings switch (#814)', () => {
     expect(screen.queryByText(/Stock bought with cash/)).toBeNull();
     expect(screen.queryByText(/Profit/)).toBeNull();
     const amount = screen.getByLabelText('Amount banked') as HTMLInputElement;
-    expect(amount.value).toBe('120000');
+    expect(amount.value).toBe('120,000');
     fireEvent.click(screen.getByRole('button', { name: 'Save banking' }));
     await waitFor(() => expect(api.createBanking).toHaveBeenCalledTimes(1));
     expect(api.createBanking.mock.calls[0]?.[0]).toMatchObject({ branch_id: branch, amount_minor: 120000 });
@@ -89,7 +89,7 @@ describe('Banking for the Till role and the savings switch (#814)', () => {
     expect(screen.queryByText('Savings set aside')).toBeNull();
     expect(screen.queryByText('Expected to bank')).toBeNull();
     expect(screen.queryByText(/Stock bought with cash/)).toBeNull();
-    expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('140000');
+    expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('140,000');
   });
 
   it('when the savings are more than the cash expected shows 0 and says so in plain words, matching the filled amount (#847)', async () => {
@@ -117,6 +117,6 @@ describe('Banking for the Till role and the savings switch (#814)', () => {
     await screen.findByText('Savings set aside');
     expect(row('Expected to bank')).toContain('UGX 130,000');
     expect(screen.queryByText(/Stock bought with cash/)).toBeNull();
-    expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('120000');
+    expect((screen.getByLabelText('Amount banked') as HTMLInputElement).value).toBe('120,000');
   });
 });

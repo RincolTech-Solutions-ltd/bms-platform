@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Link, createLazyRoute, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { businessToday, businessZone, retail, type Product } from '../../../api/retail';
 import { retailOrders, type Order } from '../../../api/retail-orders';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -71,7 +72,7 @@ function ChangeDetails({ order }: { order: Order }) {
       <label htmlFor="change-date">Delivery day</label>
       <input id="change-date" type="date" min={businessToday()} value={date} onChange={(e) => setDate(e.target.value)} />
       <label htmlFor="change-fee">Delivery fee</label>
-      <input id="change-fee" inputMode="numeric" value={fee} onChange={(e) => setFee(e.target.value)} />
+      <MoneyAmountInput id="change-fee" value={fee} onChange={setFee} />
       <label htmlFor="change-notes">Notes</label>
       <input id="change-notes" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
       <p className="hint">To change the items, use Change the items.</p>

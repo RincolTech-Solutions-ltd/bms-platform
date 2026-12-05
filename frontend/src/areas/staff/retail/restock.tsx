@@ -21,6 +21,7 @@ import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenP
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { WORDS, howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { NewItemHere, type AddedItem } from './new-item-here';
 import { RowChevron } from '../../../app/ui/ListRow';
@@ -532,9 +533,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               </div>
             )}
             <div className="rt-row">
-              <Field id={`cost-${i}`} required inputMode="numeric" label={`${WORDS.buyingPrice} each${pack ? ` (per ${unitWord(pack.unit)})` : ''}`} value={l.cost} onChange={(e) => patch(i, { cost: e.target.value })} />
-              <Field id={`sell-${i}`} required={canPrice} inputMode="numeric" label={`${WORDS.sellingPrice} each${pack ? ` (per ${unitWord(l.product.unit)})` : ''}`} value={l.sell} disabled={!canPrice}
-                hint={canPrice ? undefined : 'Only the owner changes selling prices.'} onChange={(e) => patch(i, { sell: e.target.value })} />
+              <Field id={`cost-${i}`} required label={`${WORDS.buyingPrice} each${pack ? ` (per ${unitWord(pack.unit)})` : ''}`}
+                control={(props) => <MoneyAmountInput {...props} value={l.cost} onChange={(v) => patch(i, { cost: v })} />} />
+              <Field id={`sell-${i}`} required={canPrice} label={`${WORDS.sellingPrice} each${pack ? ` (per ${unitWord(l.product.unit)})` : ''}`}
+                hint={canPrice ? undefined : 'Only the owner changes selling prices.'}
+                control={(props) => <MoneyAmountInput {...props} value={l.sell} onChange={(v) => patch(i, { sell: v })} disabled={!canPrice} />} />
             </div>
             <fieldset>
               <legend>Quantity bought per branch ({unitWords(pack?.unit ?? l.product.unit)})</legend>

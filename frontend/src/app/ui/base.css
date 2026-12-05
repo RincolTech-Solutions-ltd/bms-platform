@@ -161,6 +161,12 @@ hr {
   font-variant-numeric: tabular-nums;
 }
 
+/* The bare MoneyAmountInput (#1021), dropped into a screen's own markup with no .money-input wrapper: the same tabular
+   figures as every other amount, whatever field it sits inside. */
+.money-amount-input {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Reduced motion (docs/ui-rules.md rule 13): the tokens go to zero and a press no longer shrinks, and anything that still animates
    ends at once. */
 @media (prefers-reduced-motion: reduce) {

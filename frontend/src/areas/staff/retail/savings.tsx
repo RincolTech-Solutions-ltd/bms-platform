@@ -16,6 +16,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 
 // Daily savings (FR-RET-18 to FR-RET-20): per shop per day. The server suggests half the day's profit; a
@@ -178,11 +179,10 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
                 </div>
               )}
               <label htmlFor="savings-amount">Amount to save (optional, leave blank to save the suggestion)</label>
-              <input
+              <MoneyAmountInput
                 id="savings-amount"
-                inputMode="numeric"
                 value={draft.amount}
-                onChange={(e) => update({ amount: e.target.value })}
+                onChange={(v) => update({ amount: v })}
                 onBlur={() => setTouched(true)}
                 aria-invalid={showProblem}
                 aria-describedby={showProblem ? 'savings-amount-problem' : undefined}

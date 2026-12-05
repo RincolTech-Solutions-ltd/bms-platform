@@ -196,3 +196,24 @@ back to what opened it.
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
 
+## Money (issue #1021)
+
+30. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
+    UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
+    both in `app/ui/MoneyInput.tsx` (ADR-141). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
+    the same digit once the separators move, accepts a paste of "30000", "30,000" or "UGX 30,000" alike, and hands back
+    the plain digit string a screen stores, exactly as before; a quantity stays a plain number or a `Stepper`. A typed "."
+    does nothing, the same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather than
+    run into the whole number, filtered on `beforeinput` rather than `keydown` so an Android soft keyboard, which reports
+    every keydown as `key: "Unidentified"`, is filtered the same as a physical keyboard; a paste or a drop is let through
+    untouched, for the normaliser to see the dot. The design guard fails a raw `<input>` or a `Field` drawn without a
+    `control` (which falls back to Field's own plain, ungrouped input) over a money word (price, amount, cost, total,
+    limit, balance, principal, fee, deposit, collected), whatever its keypad or type, found either in the tag's own
+    attributes or in a `<label htmlFor>` naming the same id, so a field whose own id does not say money is still caught
+    through its label; a type a money box never is (a date, a checkbox, a radio and the like) is excluded, so a date
+    field whose id merely kept a money word from an old refactor is not mistaken for one. The fields that had one are in
+    `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or billing amount in a currency that may take cents,
+    which the shared input does not yet group; a few a free-text reason for a price change, not an amount itself),
+    exactly `MONEY_INPUT_ALLOWLIST_CEILING` lines, as rule 27's `PICKER_ALLOWLIST_CEILING` already holds its own list
+    to, and the list only shrinks.
+

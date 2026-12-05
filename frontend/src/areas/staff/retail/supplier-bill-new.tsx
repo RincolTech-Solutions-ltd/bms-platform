@@ -13,6 +13,7 @@ import {
 import { SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { Gate, Problem, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { DateField } from '../../../app/ui/DateField';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -83,7 +84,7 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
           </div>
           <div>
             <label htmlFor={`bp-${index}`}>Supplier&apos;s price for one {line.unit} of {line.description}</label>
-            <input id={`bp-${index}`} inputMode="numeric" value={line.price} onChange={(e) => onChange({ ...line, price: e.target.value })} aria-invalid={problem !== null} />
+            <MoneyAmountInput id={`bp-${index}`} value={line.price} onChange={(v) => onChange({ ...line, price: v })} aria-invalid={problem !== null} />
           </div>
         </div>
       )}
@@ -129,7 +130,7 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
         <DateField id="bill-date" label="Invoice date" value={form.billDate} onChange={(v) => onChange({ ...form, billDate: v })} />
         <DateField id="bill-due" label="Due on" value={form.dueDate} onChange={(v) => onChange({ ...form, dueDate: v })} />
         <label htmlFor="bill-total">Invoice total, as printed</label>
-        <input id="bill-total" inputMode="numeric" value={form.total} onChange={(e) => onChange({ ...form, total: e.target.value })} />
+        <MoneyAmountInput id="bill-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       </div>
       {ticked(form).length > 0 && <p className="hint" data-testid="bill-lines-total">The lines you ticked come to {money(billLinesTotal(form))}.</p>}
       {checking && <p className="hint" role="status">Checking against the goods received</p>}
