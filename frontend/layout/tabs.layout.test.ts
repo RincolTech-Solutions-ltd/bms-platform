@@ -51,8 +51,8 @@ describe.each([360, 412])('the bottom tabs at %ipx wide', (width) => {
     it.each([12, 120])('keeps a badge of %i off the next tab and off its own label', async (low) => {
       const page = await open(width, font, low);
       const badge = await box(page, '.tab-badge');
-      const buy = page.locator('nav.tab-bar li').nth(2);
-      for (const part of ['.tab-icon', '.tab-label']) expect(overlap(badge, (await buy.locator(part).boundingBox()) as Box), `Buy ${part}`).toBe(false);
+      const retail = page.locator('nav.tab-bar li').nth(2);
+      for (const part of ['.tab-icon', '.tab-label']) expect(overlap(badge, (await retail.locator(part).boundingBox()) as Box), `Retail ${part}`).toBe(false);
       expect(overlap(badge, await box(page, 'nav.tab-bar li:nth-child(2) .tab-label'))).toBe(false);
       const bar = await box(page, 'nav.tab-bar');
       expect(badge.y).toBeGreaterThanOrEqual(bar.y);

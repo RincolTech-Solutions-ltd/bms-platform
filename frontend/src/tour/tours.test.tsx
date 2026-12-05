@@ -486,15 +486,30 @@ describe('the bottom tabs step', () => {
   const wordsOf = (tourId: string, me: Me) => stepsFor(TOURS.find((t) => t.id === tourId) as Tour, me).find((s) => s.id === 'tabs')?.body;
 
   it('words the step for the tabs the person has', () => {
-    expect(wordsOf('admin-welcome', mockMe('admin'))).toBe('On a phone, the bar at the bottom holds Sell, My stock, Buy and Money. More has everything else, and Sign out.');
-    expect(wordsOf('retail-sales', mockMe('sales'))).toBe('On a phone, the bar at the bottom holds Sell, My stock and Money. More has everything else, and Sign out.');
+    expect(wordsOf('admin-welcome', mockMe('admin'))).toBe('On a phone, the bar at the bottom holds Sell, My stock, Retail and Money. More has everything else, and Sign out.');
+    expect(wordsOf('retail-sales', mockMe('sales'))).toBe('On a phone, the bar at the bottom holds Sell, My stock, Retail and Money. More has everything else, and Sign out.');
     expect(wordsOf('staff-welcome', lending(['lending.loans.read', 'lending.savings.read']))).toBe('On a phone, the bar at the bottom holds Money. More has everything else, and Sign out.');
     expect(wordsOf('staff-welcome', lending(['lending.loans.read']))).toBe('On a phone, the bar at the bottom holds More: every page your role allows, and Sign out.');
   });
 
   it('on the Money page names the other tabs to go back to, and none a lending-only session lacks', () => {
-    expect(wordsOf('page-money', mockMe('admin'))).toBe('Money is one of the tabs at the bottom. Tap Sell, My stock or Buy to get back to the daily jobs.');
+    expect(wordsOf('page-money', mockMe('admin'))).toBe('Money is one of the tabs at the bottom. Tap Sell, My stock or Retail to get back to the daily jobs.');
     expect(wordsOf('page-money', lending(['lending.savings.read']))).toBe('Money is one of the tabs at the bottom. More has everything else.');
+  });
+
+  // tabNamesFor has no branch roles read (it runs before the staff area loads), so a session that may record a sale is
+  // named Sell and Retail even where every branch it covers turns out to be a store, where the real bar would show
+  // neither: the same known approximation as before issue #1026, now for a second tab.
+  it('still names Sell and Retail for a sale-only session, even though the real bar may show neither once branch roles say every branch is a store', () => {
+    const saleOnly = { user_id: 'u-2', full_name: 'Test Seller 03', kind: 'staff', permissions: ['retail.sale.create'], modules: ['retail'], branches: [] } as unknown as Me;
+    expect(tabNamesFor(saleOnly)).toEqual(['Sell', 'Retail']);
+  });
+
+  // Issue #1026 renamed the tab id 'buy' to 'retail' (tabs.tsx: data-tour={`tab-${t.id}`}), so a step still aimed at the
+  // old anchor would spotlight nothing on a phone. No tour step should name it.
+  it('points no tour step at the removed tab-buy anchor', () => {
+    const targets = TOURS.flatMap((t) => t.steps).map((s) => s.target);
+    expect(targets).not.toContain('tab-buy');
   });
 });
 

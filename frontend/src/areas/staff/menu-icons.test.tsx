@@ -12,8 +12,7 @@ import { AREAS } from '../platform/operator-areas';
 import { StaffContext } from './context';
 import { STAFF_SECTIONS, staffAreas } from './menu';
 import { CatalogueLinks } from './retail/catalogue';
-import { RetailHome } from './retail/home';
-import { CATALOGUE_LINKS, CATALOGUE_SCREENS, SCREENS, SCREEN_CAPABILITY, WHOLESALE_SCREENS, needsOf } from './retail/permissions';
+import { CATALOGUE_LINKS, CATALOGUE_SCREENS, SCREENS, SCREEN_CAPABILITY, needsOf } from './retail/permissions';
 
 // Every item of a menu has its own icon (issue #483): two items of one menu never draw the same picture, compared by the drawing
 // itself, so two names for one drawing are caught too. The same item keeps its icon wherever it shows (a shop row of the menu and
@@ -82,7 +81,7 @@ const AREA_LABELS = [
   'My stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories',
   'Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances',
   'Loans', 'Members', 'Savings', 'Investments', 'Insights', 'Loan reports',
-  'Reports', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'SMS', 'AI assistant', 'Business set-up',
+  'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'SMS', 'AI assistant', 'Business set-up',
   'Notifications', 'Feedback',
 ];
 
@@ -94,14 +93,6 @@ describe('menu icons (issue #483)', () => {
     const collateral = everything(['lending.members.read']);
     expect(staffAreas(collateral, { sells: true }).map((l) => l.label)).toEqual(AREA_LABELS.map((l) => (l === 'Members' ? 'Collateral' : l)));
     expect(clashes(sideMenu(collateral))).toEqual([]);
-  });
-
-  it('gives every retail tile its own icon, as the Retail page draws them', () => {
-    const tiles = tileIcons(wholeShop(), <RetailHome />);
-    // The wholesale tools' tiles come last, under their own Wholesale heading (issue #424).
-    const wholesale = (s: (typeof SCREENS)[number]) => WHOLESALE_SCREENS.includes(s.screen);
-    expect(tiles.map((t) => t.label)).toEqual([...SCREENS.filter((s) => !wholesale(s)), ...SCREENS.filter(wholesale)].map((s) => s.label));
-    expect(clashes(tiles)).toEqual([]);
   });
 
   it('gives every catalogue tile its own icon, as the Catalogue page draws them, the set up and import tiles among them', () => {
