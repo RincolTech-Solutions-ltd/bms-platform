@@ -157,24 +157,29 @@ describe('the default chain, one level at a time', () => {
     expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
     expect(nav.getByText('October 2026').getAttribute('aria-current')).toBe('page');
 
-    // The back arrow goes up exactly one level: from the months of 2026 back to the years of Gayaza.
+    // The back arrow goes up exactly one level: undoing October reopens the months of 2026, with the shop and year
+    // still chosen (the undone level's own row is a choice again, not gone).
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
-    expect(await head(/^2026 /)).toBeTruthy();
+    expect(await head(/^October 2026 /)).toBeTruthy();
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(3);
 
+    // Undoing the year the same way reopens the years of Gayaza, with the shop still chosen.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
-    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(await head(/^2026 /)).toBeTruthy();
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
 
-    // A crumb jumps straight back to its own level, closing everything under it in one step.
+    // Undoing the shop the same way reopens the shops, with nothing chosen and so no breadcrumb left to show.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+
+    // A crumb jumps straight to what it opened onto, closing only what was chosen under it.
     fireEvent.click(await head(/^Test Branch Wampewo /));
     fireEvent.click(await head(/^2026 /));
     const trail2 = within(await trail());
     fireEvent.click(trail2.getByRole('button', { name: 'Test Branch Wampewo' }));
-    expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
-    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
-    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    expect(await head(/^2026 /)).toBeTruthy();
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('goes up one level on the phone or browser Back press, the same as the screen arrow', async () => {

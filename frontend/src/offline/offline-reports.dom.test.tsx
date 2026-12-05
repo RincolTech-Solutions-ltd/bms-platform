@@ -472,8 +472,12 @@ describe('the reports with no internet (#976)', () => {
       if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);
-      // Expand all is only offered with more than one amount group; the day's one group is expanded by its own header.
-      else fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
+      else {
+        // Expand all is only offered with more than one amount group; the day's one group may already be open by
+        // itself (12 or fewer groups start open), so only a still-collapsed one needs its own header clicked.
+        const bucket = await screen.findByRole('button', { name: notAllRow(/1 sale/) });
+        if (bucket.getAttribute('aria-expanded') === 'false') fireEvent.click(bucket);
+      }
     };
     const store = memoryStore();
     const first = newClient();

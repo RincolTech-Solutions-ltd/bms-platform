@@ -166,11 +166,9 @@ export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, startAga
           <li><button type="button" className="btn-link" onClick={onRoot}>{rootLabel}</button></li>
           {crumbs.map((c, i) => {
             const next = crumbs[i + 1];
-            // Tapping a crumb undoes its own choice (issue #1019), landing back on the siblings it was chosen from,
-            // not on its own children (that is what tapping into it again, from that list, is for).
             return (
               <li key={c.key}>
-                {next ? <button type="button" className="btn-link" onClick={() => onJump(c.key)}>{c.label}</button> : <span aria-current="page">{c.label}</span>}
+                {next ? <button type="button" className="btn-link" onClick={() => onJump(next.key)}>{c.label}</button> : <span aria-current="page">{c.label}</span>}
               </li>
             );
           })}
