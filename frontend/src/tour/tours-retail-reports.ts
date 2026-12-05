@@ -23,13 +23,14 @@ export const retailHomePage: Tour = {
   id: 'page-retail-home',
   // Version 4 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 5 says buying price for cost (issue #680).
-  version: 5,
+  // Version 6 words the first step for the grouped list, not a grid of buttons (issue #1026).
+  version: 6,
   title: 'This page: Retail',
   audience: (me) => (me.permissions ?? []).some((p) => p.startsWith('retail.')),
   autoStart: false,
   page: '/staff/retail',
   steps: [
-    retail({ id: 'tiles', target: 'retail-tiles', title: 'One button for each job', body: 'Tap a button to open that page. You only see the pages you may use.' }),
+    retail({ id: 'tiles', target: 'retail-tiles', title: 'Every page in one list', body: 'Tap a row to open that page. You only see the pages you may use, grouped the way your shop works.' }),
     retail({ id: 'sale', target: 'retail-sale', needs: [SELL], optional: true, title: 'Record a sale', body: 'Tap here when a customer pays. Pick the items, then save the sale.' }),
     retail({ id: 'restock', target: 'retail-restock', needs: [RESTOCK], optional: true, title: 'Buy stock', body: 'Tap here when new goods arrive. Stock goes up and the buying price is saved.' }),
     retail({ id: 'stock', target: 'retail-stock', needs: [STOCK_READ], optional: true, title: 'Check your stock', body: 'Tap here to see how much of each item you hold, shop by shop.' }),
