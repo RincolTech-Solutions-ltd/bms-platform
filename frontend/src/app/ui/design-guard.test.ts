@@ -1295,6 +1295,9 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   'areas/staff/lending/collect.tsx input #1': 'a payment link amount, in the loan\'s own currency, which may have cents',
   'areas/staff/lending/existing-loans.tsx input #1': 'a payment on an imported loan, in the loan\'s own currency, which may have cents',
   'areas/staff/lending/existing-loans.tsx input #2': 'the principal of an imported loan (Amount lent), in the loan\'s own currency, which may have cents',
+  // Found only once a <label> is read too (review finding 6): "agreedTotal" in its own id has no word boundary before
+  // "Total", but its label does say "Amount".
+  'areas/staff/lending/existing-loans.tsx input #3': 'what the borrower agreed to repay on an imported loan, in the loan\'s own currency, which may have cents',
   'areas/staff/lending/investment-new.tsx input #1': 'an investment amount, in the product\'s own currency, which may have cents',
   'areas/staff/lending/savings-forms.tsx input #1': 'a savings deposit or withdrawal, in the account\'s own currency, which may have cents',
   'areas/staff/lending/savings-products.tsx Field #1': 'the lowest balance that earns interest, in the tenant currency, which may have cents',
@@ -1322,7 +1325,7 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
 };
 
 /** The lines MONEY_INPUT_ALLOWLIST holds, exactly: a conversion lowers it, a reviewer sees any pull request that raises it. */
-export const MONEY_INPUT_ALLOWLIST_CEILING = 22;
+export const MONEY_INPUT_ALLOWLIST_CEILING = 23;
 
 describe('design guard, one money input for every amount (issue #1021)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/MoneyInput.tsx');
