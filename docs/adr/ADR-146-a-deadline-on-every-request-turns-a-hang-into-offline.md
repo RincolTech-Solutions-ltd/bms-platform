@@ -51,14 +51,13 @@ Three ways were weighed:
    convergence (about 6 seconds by itself); a plain request has no such retry, so two separate ones in a row are
    asked for instead. Only the one Connectivity a mounted `OfflineProvider` has started hears either channel
    (`registerLiveConnectivity`); before anything is mounted, or once it is stopped, a deadline miss changes nothing.
-3. **Start-up never waits past its own deadline.** `refreshSession()` (`frontend/src/auth/session.ts`) takes the same
-   `REQUEST_DEADLINE_MS` (it reuses the `deadline()` helper `endPendingLogout` already had), so a start-up on a
-   connection that never answers reads as `refreshFailedOffline()` within 6 seconds, exactly as an actual network
-   failure already did, and falls back to the saved profile and the offline banner (ADR-067 decision 9) instead of
-   waiting on the loader. The restore itself (`useSessionRestore` in `route.tsx`) keeps a further, independent
-   backstop: past `PATIENT_LOADING_MS` (8 seconds) still restoring, the loading screen's own label turns to "No
-   internet. Opening what is saved on this phone.", so the wait is patient but never silent and never unbounded, in
-   case anything past the refresh itself (reading the saved profile from the device) is ever slow.
+3. **Start-up never waits past its own deadline.** `refreshSession()` (`frontend/src/auth/session.ts`) races the same
+   `REQUEST_DEADLINE_MS` against its own shared, never-aborted request (a bespoke `setTimeout`, not the `deadline()`
+   helper `endPendingLogout` keeps, which does abort: aborting the rotation itself would risk the very reuse the
+   function's own comment warns against), so a start-up on a connection that never answers reads as
+   `refreshFailedOffline()` within 6 seconds, exactly as an actual network failure already did, and falls back to the
+   saved profile and the offline banner (ADR-067 decision 9) instead of waiting on the loader. A late rotation still
+   stores its token, and a second caller before it settles shares the one real rotation rather than starting another.
 4. **Reads pause, as ADR-116 already has them do.** A read past its deadline is the dropped connection the read
    cache's `followConnectivity` and `quietable` already expect (issue #763): it is quieted rather than shown as an
    error, and the kept figures (or the loading state, with nothing kept) stay on screen until the connection answers
@@ -73,6 +72,21 @@ Three ways were weighed:
    already found out instead: `browserConnectivity` takes it as a parameter, and `browserServices` passes
    `refreshFailedOffline` (`frontend/src/auth/session.ts`). The ping still runs as before, to confirm it and to
    notice the connection coming back.
+6. **The patient backstop goes on, not only relabels, whatever is still not answering.** `usePatientLabel` turns
+   patient past `PATIENT_LOADING_MS` (8 seconds) over the *whole* gate (`restoring`, the profile, `useActiveBranch`'s
+   stock read behind `ready`, and `useMainEntry`'s own routing behind `opening`; `frontend/src/areas/staff/route.tsx`
+   and `branch-picker.tsx`), not only the session restore's own first step: the loading screen's own label turns to
+   "No internet. Opening what is saved on this phone.". Decision 3's own `refreshFailedOffline()` only covers a
+   refresh that itself failed; a refresh that *succeeded*, with a later `fetchMe` or the stock read still hanging
+   past its own deadline, never reaches it, and the patient label alone left the screen blocked behind it regardless.
+   Once patient, `usePatientFallbackProfile` asks `lastProfile()` again for whichever profile this device last saved
+   (null while there is already one, or none was ever saved) and `storedOrDefaultBranch` gives `useActiveBranch`'s
+   own best guess with no stock information, the same guess a skipped stock read already makes; `StaffLayout`'s gate
+   then goes on once patient and some profile is known (live, decision 3's own fallback, or this one), whatever of
+   `restoring`, `ready` or `opening` is still not true, since each of those is itself only ever cleared by a live,
+   non-fallback profile arriving. `useMainEntry` itself (the installed app's or the main address's own routing) is
+   left to the live profile, since it is never what this fallback needs to go on with; it still runs its redirect
+   once that profile does arrive, a little later than the screen it no longer holds back.
 
 ## Consequences
 

@@ -60,7 +60,7 @@ function App() {
   const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
   const profile = profileBase ?? patientProfile ?? undefined;
   const ready = active.ready || (patient && profile !== undefined);
-  if (restoring || !profile || !ready) return <BrandLoader label={label} />;
+  if ((restoring || !profile || !ready) && !(patient && profile !== undefined)) return <BrandLoader label={label} />;
   return <Screens me={profile} signedIn={me.data !== undefined} />;
 }
 

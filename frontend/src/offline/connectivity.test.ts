@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createConnectivity, noteRequestAnswered, noteRequestTimedOut } from './connectivity';
 
 // A request's own deadline feeds the same connectivity the health ping does (issue #1032, ADR-146): two deadline
-// misses in a row, on a read through the API client or on the session refresh, say offline the same way two slow
-// pings in a row already do (catalogue.test.ts), and any answer, early or late, says online again at once. The ping's
-// own "one slow ping is pinged again at once" stays covered there; these are only the new request-driven calls.
+// misses in a row through the API client say offline the same way two slow pings in a row already do
+// (catalogue.test.ts), each kept as its own separate count, and any answer, early or late, says online again at
+// once. The session refresh keeps its own fallback (session.test.ts) rather than calling into this bridge. The
+// ping's own "one slow ping is pinged again at once" stays covered there; these are only the new request-driven
+// calls.
 
 /** A connectivity whose own ping always answers at once (so `start()`'s own check() settles on a later microtask and
  * never flips the state within these tests' synchronous assertions): only `noteRequestTimedOut` and

@@ -66,13 +66,14 @@ export function answerWithin<T>(asked: Promise<T>, ms: number): Promise<T> {
   return Promise.race([asked, late]).finally(() => clearTimeout(timer));
 }
 
-// JUSTIFICATION-A3: issue #1032 needs the deadline constants and the miss/hit bridge the API client and the session
-// refresh call into, beside the ping's own two-miss rule they now share; there is no smaller existing hook for it.
-// A deadline on every request the app makes: the API client and the session refresh give every request this long
-// before treating it as the same as a dropped connection offline. A read and the start-up session refresh keep
-// REQUEST_DEADLINE_MS; an upload and a sale being sent, and every other write, keep the longer WRITE_DEADLINE_MS,
-// since the real fetch is only abandoned at its deadline, never aborted (its late answer may still be the one that
-// was recorded, as a sale's own race already assumes, decision 14).
+// JUSTIFICATION-A3: issue #1032 needs the deadline constants and the miss/hit bridge the API client calls into,
+// beside the ping's own two-miss rule kept as its own separate count; there is no smaller existing hook for it.
+// A deadline on every request the app makes: the API client gives every request this long before treating it as the
+// same as a dropped connection offline, and the session refresh races its own copy of the same number
+// (frontend/src/auth/session.ts) rather than calling into the bridge below, since it shares one request between
+// callers and never aborts it. A read keeps REQUEST_DEADLINE_MS; an upload and a sale being sent, and every other
+// write, keep the longer WRITE_DEADLINE_MS, since the real fetch is only abandoned at its deadline, never aborted
+// (its late answer may still be the one that was recorded, as a sale's own race already assumes, decision 14).
 export const REQUEST_DEADLINE_MS = 6_000;
 export const WRITE_DEADLINE_MS = 30_000;
 
@@ -88,8 +89,10 @@ function registerLiveConnectivity(handlers: LiveConnectivity | null): void {
   live = handlers;
 }
 
-/** A request through the API client, or the session refresh, passed its deadline with no answer: counted beside the
- * health ping's own misses, so two in a row say offline whichever channel they came from. */
+/** A request through the API client passed its deadline with no answer: counted beside, not combined with, the
+ * health ping's own misses (each channel keeps its own count), so two such requests in a row say offline the same
+ * way two slow pings already do. The session refresh never calls this: it keeps its own fallback (ADR-146 decision
+ * 3), not this bridge. */
 export function noteRequestTimedOut(): void {
   live?.miss();
 }

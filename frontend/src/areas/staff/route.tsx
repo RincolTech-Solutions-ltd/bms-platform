@@ -213,7 +213,10 @@ function StaffLayout() {
     void navigate({ to: '/staff/setup', replace: true });
   }, [pathname, settings.data, navigate, entry.routed]);
 
-  if (restoring || !profileNow || !ready || opening) {
+  // Issue #1032 must-fix: once patient, go on regardless of what is still not answering, `restoring` (a stalled
+  // `lastProfile()` read) and `opening` (a stuck `useMainEntry`, which only ever clears on a live profile) included,
+  // never only `profileNow` and `ready`; the saved branch's layout can still be switched to by hand once it is open.
+  if ((restoring || !profileNow || !ready || opening) && !(patient && profileNow !== undefined)) {
     return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader label={loadingLabel} />;
   }
 

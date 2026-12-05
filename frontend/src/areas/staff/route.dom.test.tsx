@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../../api/client';
+import { api, type Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
+import { router as appRouter } from '../../app/router';
 import { saveBranch } from '../../auth/branch';
+import { endMainEntry, openMainAddress, setAccessToken } from '../../auth/session';
 import { storedOrDefaultBranch } from './branch-picker';
 import { PATIENT_LOADING_MS, usePatientFallbackProfile, usePatientLabel } from './route';
 
@@ -23,8 +27,11 @@ vi.mock('../../offline/offline-context', async (original) => ({
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   saved.profile = null;
   window.localStorage.clear();
+  endMainEntry();
+  setAccessToken(null);
 });
 
 function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
@@ -86,5 +93,41 @@ describe('the branch to go on with once patient and the stock read still has not
 
   it('is the same best guess initialBranch already makes with no stock information, with none stored', () => {
     expect(storedOrDefaultBranch(me)).toBe(me.default_branch_id);
+  });
+});
+
+// JUSTIFICATION-A3: the review's own M1 scenario (opening stuck on a hung /me past the patient backstop) is only
+// provable by mounting the real StaffLayout gate through the real router, the smallest harness for that being
+// sign-out-offline.dom.test.tsx's own proven pattern; nothing smaller already covers `opening`.
+describe('the real StaffLayout gate gets past opening too, not only profileNow and ready (issue #1032)', () => {
+  // modules: ['lending'], never 'retail', so worksOffline(me) is false and mounting never starts the real
+  // browserServices (IndexedDB, connectivity) this test has no need of (sign-out-offline.dom.test.tsx's own pattern).
+  const stuck: Me = {
+    user_id: '00000000-0000-4000-8000-0000000000c1',
+    full_name: 'Test Seller 02',
+    kind: 'staff',
+    permissions: [],
+    modules: ['lending'],
+    branches: [],
+    tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+  } as unknown as Me;
+
+  it('opens on the saved profile even with a main-address opening still stuck on a hung /me', async () => {
+    vi.useFakeTimers();
+    saved.profile = stuck;
+    setAccessToken('test-token-1032');
+    // Sets mainEntryPending() true before StaffLayout's useMainEntry reads it on mount, the same as the shop's own
+    // main address does (ADR-132): opening then only ever clears once useMainEntry sees a live, non-fallback profile.
+    void openMainAddress(async () => undefined);
+    vi.spyOn(api, 'GET').mockImplementation((() => new Promise(() => undefined)) as never);
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
+    expect(screen.queryByText('Could not load your profile.')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Menu for / })).toBeTruthy();
   });
 });
