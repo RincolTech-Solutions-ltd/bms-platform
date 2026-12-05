@@ -86,8 +86,10 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
 /**
  * Rotates the refresh cookie and stores the new access token. Concurrent callers share one
  * request: two rotations of the same token would look like reuse and revoke the session.
- * A hang is the same as no answer at all (issue #1032): the call is given REQUEST_DEADLINE_MS,
- * so a start-up on a connection that never answers still falls back to the saved profile.
+ * A hang is the same as no answer at all (issue #1032): the caller is given up on after
+ * REQUEST_DEADLINE_MS, but the real request is never aborted, only abandoned, so a late
+ * rotation can still land and store its token (ADR-146 decision 1); aborting it here would risk
+ * the very reuse the comment above warns about, the new cookie lost with the request that set it.
  */
 export function refreshSession(): Promise<boolean> {
   // The person signed out offline: their cookie never restores a session (ADR-067 decision 9).
@@ -96,8 +98,7 @@ export function refreshSession(): Promise<boolean> {
     return Promise.resolve(false);
   }
   if (!inFlight) {
-    const limit = deadline(REQUEST_DEADLINE_MS);
-    inFlight = fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders(), signal: limit.controller.signal })
+    inFlight = fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders() })
       .then(async (response) => {
         unreachable = false;
         if (!response.ok) {
@@ -113,11 +114,20 @@ export function refreshSession(): Promise<boolean> {
         return false;
       })
       .finally(() => {
-        limit.clear();
         inFlight = null;
       });
   }
-  return inFlight;
+  const real = inFlight;
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      unreachable = true;
+      resolve(false);
+    }, REQUEST_DEADLINE_MS);
+    void real.then((ok) => {
+      clearTimeout(timer);
+      resolve(ok);
+    });
+  });
 }
 
 const LOGOUT_PENDING = 'bms.logout_pending';

@@ -67,22 +67,40 @@ export function useBusinessZone(zone: string | undefined | null): void {
 // A tenant admin who has not dismissed the set-up checklist lands on it once per page load.
 let setupShown = false;
 
-/** After this long still restoring, the loading screen says plainly that it is opening what is saved (issue #1032):
- * a patient but finite end, never an unbroken spinner, for the rare case something past the refresh is still slow. */
+/** After this long still blocked, the loading screen says plainly that it is opening what is saved (issue #1032): a
+ * patient but finite end, never an unbroken spinner, whatever is still holding the screen back. */
 export const PATIENT_LOADING_MS = 8_000;
 export const PATIENT_LOADING_LABEL = 'No internet. Opening what is saved on this phone.';
+
+/**
+ * The loading screen's own label, turned patient but finite once `blocked` has held for PATIENT_LOADING_MS straight
+ * (issue #1032): never an unbroken spinner, whatever is still blocking the screen, not only the session restore's own
+ * first step. Back to plain "Loading" the moment `blocked` clears, so a later, different block starts patient again
+ * from zero. Shared with the offline-start layout fixture, so the same code is what the Playwright test runs.
+ */
+export function usePatientLabel(blocked: boolean): string {
+  const [label, setLabel] = useState('Loading');
+  useEffect(() => {
+    if (!blocked) {
+      setLabel('Loading');
+      return;
+    }
+    const timer = window.setTimeout(() => setLabel(PATIENT_LOADING_LABEL), PATIENT_LOADING_MS);
+    return () => window.clearTimeout(timer);
+  }, [blocked]);
+  return label;
+}
 
 /**
  * Restores the session from the refresh cookie at start-up (ADR-067): a saved session opens the real profile; none, or
  * a refresh refused for any reason but offline, goes to sign-in; offline (`refreshFailedOffline`, which a refresh past
  * its own REQUEST_DEADLINE_MS counts as too, issue #1032) opens the last saved profile instead, with no network wait
- * past that deadline. Shared with the offline-start layout fixture, so the same code is what the Playwright test runs.
+ * past that deadline.
  */
-export function useSessionRestore(token: string | null, mock: boolean, navigate: (options: { to: '/sign-in' }) => Promise<void>): { restoring: boolean; offlineMe: Me | null; setOfflineMe: (me: Me | null) => void; label: string } {
+export function useSessionRestore(token: string | null, mock: boolean, navigate: (options: { to: '/sign-in' }) => Promise<void>): { restoring: boolean; offlineMe: Me | null; setOfflineMe: (me: Me | null) => void } {
   const [restoring, setRestoring] = useState(token === null && !mock);
   // ADR-067: opened with no network, the last person's saved profile lets them sell; the session is restored when online.
   const [offlineMe, setOfflineMe] = useState<Me | null>(null);
-  const [label, setLabel] = useState('Loading');
   useEffect(() => {
     if (token !== null || mock) return;
     if (logoutPending()) {
@@ -90,24 +108,14 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
       void endPendingLogout().then(() => navigate({ to: '/sign-in' }));
       return;
     }
-    let settled = false;
-    const patient = window.setTimeout(() => {
-      if (!settled) setLabel(PATIENT_LOADING_LABEL);
-    }, PATIENT_LOADING_MS);
     void refreshSession().then(async (ok) => {
       const saved = !ok && refreshFailedOffline() ? await lastProfile() : null;
-      settled = true;
-      window.clearTimeout(patient);
       setOfflineMe(saved);
       setRestoring(false);
       if (!ok && !saved) void navigate({ to: '/sign-in' });
     });
-    return () => {
-      settled = true;
-      window.clearTimeout(patient);
-    };
   }, [token, navigate, mock]);
-  return { restoring, offlineMe, setOfflineMe, label };
+  return { restoring, offlineMe, setOfflineMe };
 }
 
 function StaffLayout() {
@@ -116,7 +124,7 @@ function StaffLayout() {
   const token = useAccessToken();
   // VITE_RETAIL_MOCK=1: a fake session so the retail screens run without a backend.
   const mock = retailMockEnabled();
-  const { restoring, offlineMe, setOfflineMe, label: restoringLabel } = useSessionRestore(token, mock, navigate);
+  const { restoring, offlineMe, setOfflineMe } = useSessionRestore(token, mock, navigate);
   const [askSignOut, setAskSignOut] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -128,7 +136,9 @@ function StaffLayout() {
   });
   const profileNow = me.data ?? offlineMe ?? undefined;
   useBusinessZone(profileNow?.tenant_timezone);
-  const active = useActiveBranch(profileNow);
+  // Issue #1032: the saved profile is standing in because the last refresh missed its own deadline, so the stock
+  // read that would otherwise decide the branch is skipped, not waited on, the same way.
+  const active = useActiveBranch(profileNow, refreshFailedOffline());
   const { branch, ready } = active;
   const { choose, toast: switchToast } = useBranchSwitch(profileNow, branch, active.choose);
   // One address per shop (issue #969, ADR-132): opened by the main address, the shell first opens the person's layout.
@@ -166,8 +176,11 @@ function StaffLayout() {
     void navigate({ to: '/staff/setup', replace: true });
   }, [pathname, settings.data, navigate, entry.routed]);
 
+  // Issue #1032: the patient backstop covers the whole gate, not only the session restore's own first step, since a
+  // cold start on a connection that never answers can also hang on the stock read behind `ready` (branch-picker.tsx).
+  const loadingLabel = usePatientLabel(restoring || !profileNow || !ready || opening);
   if (restoring || !profileNow || !ready || opening) {
-    return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader label={restoring ? restoringLabel : 'Loading'} />;
+    return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader label={loadingLabel} />;
   }
 
   const profile = profileNow;

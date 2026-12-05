@@ -47,22 +47,13 @@ describe('session restore on reload', () => {
 
   // JUSTIFICATION-A3: issue #1032's one new behaviour here, a hang that must give up by REQUEST_DEADLINE_MS, needs
   // fake timers to assert the exact boundary; there is no smaller way to prove a deadline than timing it.
-  // AbortSignal.timeout schedules natively, outside the fake clock, so it is stood in for with the plain setTimeout
-  // the fake clock does control (deadline()'s own fallback for an engine without AbortSignal.timeout).
   // A start-up on a connection that never answers must not wait forever on the refresh cookie.
   it('gives up after REQUEST_DEADLINE_MS and reads as offline, never signing the person out', async () => {
     vi.useFakeTimers();
-    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms);
-      return controller.signal;
-    });
     try {
       setAccessToken('stale');
-      // The stub must itself honour the abort signal fetch() always would, or nothing ever rejects it.
-      vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation timed out.', 'TimeoutError')));
-      })));
+      // Never settles on its own: the real request is abandoned at the deadline, not aborted (ADR-146 decision 1).
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
       let settled = false;
       const call = refreshSession().then((ok) => {
         settled = true;
@@ -77,7 +68,49 @@ describe('session restore on reload', () => {
       // Unlike an actual refusal (401), a hang keeps the token in memory so the saved profile can still be shown.
       expect(getAccessToken()).toBe('stale');
     } finally {
-      timeoutSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  // Issue #1032 (ADR-146 decision 1): aborting the real request here would risk the very reuse the module's own
+  // comment warns about if the server had already rotated the cookie, so a late answer is still used.
+  it('a late success past the deadline still stores the token, never aborted away', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFetch!: (r: Response) => void;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve))));
+      const call = refreshSession();
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+      expect(await call).toBe(false);
+      expect(refreshFailedOffline()).toBe(true);
+      resolveFetch(await answer(200, { access_token: 'late-token' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getAccessToken()).toBe('late-token');
+      expect(refreshFailedOffline()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A second caller while the first rotation is still on its way shares it rather than starting a new one, even
+  // past its own deadline: two rotations of the same cookie would look like reuse (issue #1032, ADR-146).
+  it('a second caller past its own deadline still shares the one real rotation, never starting another', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFetch!: (r: Response) => void;
+      const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve)));
+      vi.stubGlobal('fetch', fetchMock);
+      const first = refreshSession();
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS / 2);
+      const second = refreshSession();
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+      expect(await first).toBe(false);
+      expect(await second).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      resolveFetch(await answer(200, { access_token: 'shared-token' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getAccessToken()).toBe('shared-token');
+    } finally {
       vi.useRealTimers();
     }
   });

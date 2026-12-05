@@ -11,12 +11,17 @@ import { useToast } from './retail/toast';
 // stored choice gets it back; anyone else starts on a branch that trades rather than an empty head
 // office, which needs one stock read, so the staff area waits for it before showing a screen.
 
-/** The branches holding stock, for a session that may read stock; shared with the retail screens. */
-export function useStockedBranches(me: Me | undefined) {
+/**
+ * The branches holding stock, for a session that may read stock; shared with the retail screens. `skip` (issue
+ * #1032) never asks at all: the caller already knows the connection is not answering (the session refresh just
+ * missed its own deadline), so a read that would almost certainly sit through its own deadline too is not worth
+ * starting; the next render with a working connection asks again.
+ */
+export function useStockedBranches(me: Me | undefined, skip = false) {
   return useQuery({
     queryKey: ['retail', 'stocked-branches'],
     queryFn: () => retail.stockedBranches(),
-    enabled: (me?.permissions ?? []).includes('retail.stock.read'),
+    enabled: !skip && (me?.permissions ?? []).includes('retail.stock.read'),
     staleTime: 60_000,
     retry: 1,
   });
@@ -60,15 +65,23 @@ export function useBranchSwitch(me: Me | undefined, branch: string | null, choos
   return { choose: switchTo, toast };
 }
 
-/** The active branch, a way to choose it (remembered per tenant and user; false when a screen holds the branch), and whether it is known yet. */
-export function useActiveBranch(me: Me | undefined): { branch: string | null; choose: (selection: string) => boolean; ready: boolean } {
+/**
+ * The active branch, a way to choose it (remembered per tenant and user; false when a screen holds the branch), and
+ * whether it is known yet. `skipStockRead` (issue #1032): the caller already knows the connection is not answering
+ * (the saved profile is standing in because the session refresh just missed its own deadline), so the stock read
+ * that would decide the branch is not even asked for; a cold start must open on the saved profile within seconds,
+ * never wait on a read that would almost certainly also sit through its own deadline.
+ */
+export function useActiveBranch(me: Me | undefined, skipStockRead = false): { branch: string | null; choose: (selection: string) => boolean; ready: boolean } {
   const [branch, setBranch] = useState<string | null>(null);
   const shown = useRef(branch);
   shown.current = branch;
   const [ready, setReady] = useState(false);
-  const stocked = useStockedBranches(me);
-  // Waits for the stock read only while it is on its way (a failure or no stock read starts as before).
-  const waiting = (me?.permissions ?? []).includes('retail.stock.read') && stocked.isPending;
+  const stocked = useStockedBranches(me, skipStockRead);
+  // Waits for the stock read only while it is actually on its way (a failure, no stock read or skipping it starts as
+  // before); paused (offline, or a hung request past its own deadline) is not "on its way" either, since a paused
+  // read may never be tried again on its own (only once the app is online).
+  const waiting = !skipStockRead && (me?.permissions ?? []).includes('retail.stock.read') && stocked.isPending && stocked.fetchStatus !== 'paused';
   // Issue #664: a change of branch a hold kept waiting is tried again once the hold lifts.
   const [retry, setRetry] = useState(0);
   const held = useRef(false);

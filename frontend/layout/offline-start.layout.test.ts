@@ -22,6 +22,13 @@ afterAll(async () => {
 const me = mockMe('sales');
 const today = new Date().toISOString().slice(0, 10);
 const RECEIPT = 'OFF-1032';
+const BUDGET_MS = 10_000;
+
+/** How much of BUDGET_MS is left since `started`, for a chain of waitFor calls to share one overall deadline.
+ * Playwright reads a timeout of 0 as "never", so at least 1ms once the budget is spent: an instant failure, never a hang. */
+function budgetLeft(started: number): () => number {
+  return () => Math.max(1, BUDGET_MS - (Date.now() - started));
+}
 
 /** Opens the fixture once online, which saves the profile, the catalogue and the sale below to this device, then
  * returns the page for the test to reopen under whatever network condition it chooses. */
@@ -57,9 +64,10 @@ describe('a cold start after one online visit (issue #1032)', () => {
     // this harness), with just the backend calls rejecting.
     await page.route('**/api/v1/**', (route) => route.abort('internetdisconnected'));
     const started = Date.now();
+    const left = budgetLeft(started);
     await page.reload();
-    await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });
-    await page.getByText(RECEIPT).waitFor({ timeout: 10000 });
+    await page.getByTestId('sell-screen').waitFor({ timeout: left() });
+    await page.getByText(RECEIPT).waitFor({ timeout: left() });
     console.log(`offline reopen: reached Sell and the saved Sales list in ${Date.now() - started}ms`);
     expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
     await page.close();
@@ -73,12 +81,14 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.route('**/api/v1/**', () => {});
     await page.route('**/healthz', () => {});
     const started = Date.now();
+    const left = budgetLeft(started);
     await page.reload();
-    await page.getByTestId('sell-screen').waitFor({ timeout: 10000 });
-    await page.getByText(RECEIPT).waitFor({ timeout: 10000 });
+    await page.getByTestId('sell-screen').waitFor({ timeout: left() });
+    await page.getByText(RECEIPT).waitFor({ timeout: left() });
     console.log(`black hole reopen: reached Sell and the saved Sales list in ${Date.now() - started}ms`);
     expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
-    await page.locator('.offline-banner').waitFor({ timeout: 30000 });
+    // The same 10 second budget as reaching the screens: a two-miss rule slow enough to miss it is a regression.
+    await page.locator('.offline-banner').waitFor({ timeout: left() });
     expect(await page.locator('.offline-banner').innerText()).toContain('You are offline');
     console.log(`black hole reopen: the offline banner showed at ${Date.now() - started}ms`);
     await page.close();

@@ -2,9 +2,10 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, fetchMe, type Me } from '../src/api/client';
-import { useSessionRestore } from '../src/areas/staff/route';
+import { useActiveBranch } from '../src/areas/staff/branch-picker';
+import { usePatientLabel, useSessionRestore } from '../src/areas/staff/route';
 import { OfflineBanner } from '../src/areas/staff/top-bar';
-import { getAccessToken, subscribe } from '../src/auth/session';
+import { getAccessToken, refreshFailedOffline, subscribe } from '../src/auth/session';
 import { BrandLoader } from '../src/components/states';
 import { browserServices, OfflineProvider, useOfflineSupport } from '../src/offline/offline-context';
 import '../src/app/theme.css';
@@ -12,10 +13,15 @@ import '../src/app/ui/index.css';
 
 // The page offline-start.layout.test.ts opens in a real browser (issue #1032): a cold start after one earlier online
 // visit, with the network then either offline or a black hole (navigator.onLine true, every request left
-// unanswered). The real useSessionRestore (areas/staff/route.tsx), useOfflineSupport and OfflineBanner run exactly as
-// the staff shell does; a bare Sell heading and a plain Sales list stand in for the real screens, enough to prove the
-// app opens on the saved profile and the saved reads within seconds, and shows the offline banner. Every id is
-// invented (api/retail-mock.ts). window.wentToSignIn marks a wrong fallback to sign-in, which the test asserts never happens.
+// unanswered). The real useSessionRestore, usePatientLabel (areas/staff/route.tsx), useActiveBranch
+// (branch-picker.tsx), useOfflineSupport and OfflineBanner run exactly as the staff shell does, blocking the screen
+// the same way (restoring, the profile, ready): a bare Sell heading and a plain Sales list stand in for the real
+// screens, enough to prove the app opens on the saved profile and the saved reads within seconds, and shows the
+// offline banner. `opening` (layout-choice.ts, useMainEntry) is left out: it only ever starts true from
+// openMainAddress() or the installed app's own start-up (startedFromApp(), gated on pathname === '/staff'), neither
+// of which this fixture's own address triggers, so it is always false here too, exactly as the real shell's gate
+// also leaves it, with no router needed to prove that. Every id is invented (api/retail-mock.ts). window.wentToSignIn
+// marks a wrong fallback to sign-in, which the test asserts never happens.
 
 const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
 
@@ -45,11 +51,14 @@ function Screens({ me, signedIn }: { me: Me; signedIn: boolean }) {
 function App() {
   const token = useSyncExternalStore(subscribe, getAccessToken);
   const me = useQuery({ queryKey: ['me', token], queryFn: () => fetchMe(), enabled: token !== null });
-  const { restoring, offlineMe, label } = useSessionRestore(token, false, async () => {
+  const { restoring, offlineMe } = useSessionRestore(token, false, async () => {
     (window as unknown as { wentToSignIn?: boolean }).wentToSignIn = true;
   });
   const profile = me.data ?? offlineMe ?? undefined;
-  if (restoring || !profile) return <BrandLoader label={restoring ? label : 'Loading'} />;
+  const { ready } = useActiveBranch(profile, refreshFailedOffline());
+  const blocked = restoring || !profile || !ready;
+  const label = usePatientLabel(blocked);
+  if (blocked || !profile) return <BrandLoader label={label} />;
   return <Screens me={profile} signedIn={me.data !== undefined} />;
 }
 
