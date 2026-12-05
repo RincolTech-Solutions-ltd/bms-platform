@@ -207,9 +207,9 @@ back to what opened it.
 
 ## Money (issue #1021)
 
-28. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
+30. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
     UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
-    both in `app/ui/MoneyInput.tsx` (ADR-139). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
+    both in `app/ui/MoneyInput.tsx` (ADR-141). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
     the same digit once the separators move, accepts a paste of "30000", "30,000" or "UGX 30,000" alike, and hands back
     the plain digit string a screen stores, exactly as before; a quantity stays a plain number or a `Stepper`. A typed "."
     does nothing, the same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather than

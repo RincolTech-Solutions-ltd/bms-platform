@@ -1,4 +1,4 @@
-# ADR-139: One money input that groups as typed
+# ADR-141: One money input that groups as typed
 
 ## Status
 
@@ -39,7 +39,7 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    value, not dropped), which reaches the caret math (`nextCaret`), the paste normaliser (`moneyDigits`) and every one of
    their tests, not only the fields that would newly convert; doing that safely, for currencies this app has never shown
    cents on before, is its own change, reviewed on its own, not folded into a round of fixes to the UGX-only version.
-4. **The guard fails a new offender.** Rule 28 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>` or a
+4. **The guard fails a new offender.** Rule 30 of `frontend/src/app/ui/design-guard.test.ts` fails CI on a raw `<input>` or a
    `Field` drawn without a `control` (so it falls back to Field's own plain input) over a word that reads as money (price,
    amount, cost, total, limit, balance, principal, fee, deposit, collected), whatever its keypad or type, found either in
    the tag's own attributes or in a `<label htmlFor>` naming the same id (review round 2, finding 3: a numeric or decimal
@@ -70,6 +70,6 @@ word and relabelled without one could still miss it, same as rule 27's list-name
 **Watch for:** the guard keys a line by the file, the tag kind (`input` or `Field`) and its position among matching tags in
 that file, so a reformat that changes how many money-worded tags precede it makes a listed line stale and the real one
 "new": fix it by renaming the line's number, never by adding one; a second offender of one kind in a file is `#2`, by
-position; the ceiling is exact, as rule 27's is, and a reviewer sees it move. Rule 28 reads a `<label htmlFor>` only when its
+position; the ceiling is exact, as rule 27's is, and a reviewer sees it move. Rule 30 reads a `<label htmlFor>` only when its
 target (the literal string or the exact expression text) matches a tag's own `id` attribute exactly: a label and its field
 written with the same expression (`` `paid-${order.id}` `` on both) are linked, a mismatched one is not, which review catches.

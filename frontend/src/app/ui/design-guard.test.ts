@@ -1239,7 +1239,7 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
   });
 });
 
-// Rule 28 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
+// Rule 30 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
 // principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
 // (both in `app/ui/MoneyInput.tsx`): neither a raw `<input>` nor a `<Field>` drawn without a `control` (which falls
 // back to Field's own plain, ungrouped input) may carry a name that reads as money, whatever its own keypad or

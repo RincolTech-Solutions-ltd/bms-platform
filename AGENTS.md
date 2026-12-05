@@ -1047,7 +1047,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   movements the paged list shows; `cost_minor` only with `retail.profit.read` in every branch covered, counts and the
   quantity at item level for everyone. Tests: `RetailUsageSummaryIT`, `cash-totals.dom.test.tsx`, `usage-grouped.dom.test.tsx`,
   `layout/cash-totals.layout.test.ts`, `layout/usage-history.layout.test.ts`.
-- **Built (every amount box groups as it is typed, issue #1021, ADR-139):** PWA only, no migration, no API change.
+- **Built (every amount box groups as it is typed, issue #1021, ADR-141):** PWA only, no migration, no API change.
   `MoneyAmountInput` (`app/ui/MoneyInput.tsx`) is the bare grouped amount input behind `MoneyInput` (#520): it groups the
   digits live (3 -> 30 -> 300 -> 3,000 -> 30,000), keeps the cursor after the same digit once the separators move
   (`nextCaret`), takes a paste of "30000", "30,000" or "UGX 30,000" alike (`moneyDigits`), and hands back the same plain
@@ -1067,7 +1067,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   while #1018, #1019 and #1022 are in flight) and a stock count's pack boxes (`ui.tsx`, an integer count the issue also
   asks to group, deferred to its own small per-row component), each named with its reason in `design-guard.test.ts`'s
   `MONEY_INPUT_ALLOWLIST`, exactly `MONEY_INPUT_ALLOWLIST_CEILING` lines, as rule 27's own ceiling already holds
-  `PICKER_ALLOWLIST` to. The design-guard rule 28 (`docs/ui-rules.md`) fails a raw input or a label-less `Field` over a
+  `PICKER_ALLOWLIST` to. The design-guard rule 30 (`docs/ui-rules.md`) fails a raw input or a label-less `Field` over a
   money word, whatever its keypad or type (review round 2, finding 3: a numeric keypad was dropped as a gate, since a
   raw text box or a `type="number"` box is exactly as unconverted as one already wearing a keypad), found either in the
   tag's own attributes or in a `<label htmlFor>` naming the same id (so an id that does not itself say money, such as
