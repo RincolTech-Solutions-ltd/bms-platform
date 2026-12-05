@@ -8,8 +8,10 @@ import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
 // The Retail landing page (issue #1026): a plain list of every shop screen the session may use, grouped like the shop's own
-// menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS). The wholesale tools' pages keep their own
-// Wholesale heading after the groups (issue #424), the same words as the menu's Wholesale group.
+// menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
+// seller's own sales) follows it, so the list is what a tap on the Retail tab shows without scrolling, the owner's figures
+// included. The wholesale tools' pages keep their own Wholesale heading after the groups (issue #424), the same words as
+// the menu's Wholesale group.
 
 export function RetailHome() {
   const { me } = useStaff();
@@ -21,8 +23,6 @@ export function RetailHome() {
   // permissions. A seller who sees only their own figures gets their own sales instead.
   const dashboard = showRetail(me) && canUse(me, 'salesHistory') && holds(me, ALL_SELLERS);
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
-  // The owner reads the figures first; a seller starts from the grouped list (Record a sale) and finds them below.
-  const ownerFirst = canUse(me, 'profit');
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
       <div className="page-header">
@@ -31,7 +31,6 @@ export function RetailHome() {
           <p>Every shop page, grouped the way your shop works.</p>
         </div>
       </div>
-      {dashboard && ownerFirst && <RetailDashboard />}
       {all.length === 0 && <NoAccess what="any retail pages" />}
       {screens.length > 0 && (
         <div data-tour="retail-tiles">
@@ -62,7 +61,7 @@ export function RetailHome() {
           </Card>
         </section>
       )}
-      {dashboard && !ownerFirst && <RetailDashboard />}
+      {dashboard && <RetailDashboard />}
       {ownSales && <OwnSales />}
     </main>
   );

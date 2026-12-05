@@ -1,7 +1,7 @@
 import type { Me } from '../api/client';
 import { showSavings } from '../areas/staff/lending/savings-permissions';
 import { showReceivePayments } from '../areas/staff/payments/state';
-import { MONEY_SCREENS, SCREENS, canUse, showRetail } from '../areas/staff/retail/permissions';
+import { MONEY_SCREENS, canUse, screensFor, showRetail } from '../areas/staff/retail/permissions';
 import type { Tour, TourStep } from './model';
 import { APPLICATION_TOURS } from './tours-applications';
 import { CUSTOMER_TOURS, KYC_SENTENCE } from './tours-customers';
@@ -131,7 +131,7 @@ export function tabNamesFor(me: Me): string[] {
   const names: (string | false)[] = [
     retail && canUse(me, 'sale') && 'Sell',
     retail && canUse(me, 'stock') && 'My stock',
-    retail && SCREENS.some((s) => canUse(me, s.screen)) && 'Retail',
+    retail && screensFor(me).length > 0 && 'Retail',
     money && 'Money',
   ];
   return names.filter((n): n is string => n !== false);

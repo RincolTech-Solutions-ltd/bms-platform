@@ -14,7 +14,8 @@ import { HOME_GROUPS, WHOLESALE_SCREENS, screensFor } from './permissions';
 // still the first row a buyer finds, and a session with no purchasing or controls permission sees neither group at
 // all, never an empty one. Fabricated names only.
 
-vi.mock('./dashboard', () => ({ RetailDashboard: () => null }));
+// A marker, not null, so a test can tell the dashboard's place among the groups, not only that it renders.
+vi.mock('./dashboard', () => ({ RetailDashboard: () => <div data-testid="dashboard-marker" /> }));
 vi.mock('./own-sales', () => ({ OwnSales: () => null }));
 
 afterEach(cleanup);
@@ -60,6 +61,13 @@ describe('the Retail page groups (issue #1026)', () => {
     for (const label of ['Buying', 'Controls']) expect(screen.queryByRole('list', { name: label })).toBeNull();
     expect(screen.getByRole('list', { name: 'Sell and sales' })).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Stock' })).toBeTruthy();
+  });
+
+  it('puts the grouped list before the owner\'s dashboard, so a tap on Retail shows the list without scrolling past figures', () => {
+    show(admin);
+    const sellAndSales = screen.getByRole('list', { name: 'Sell and sales' });
+    const dashboard = screen.getByTestId('dashboard-marker');
+    expect(sellAndSales.compareDocumentPosition(dashboard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('renders every non-wholesale screen the administrator may use exactly once, under one of the named headings', () => {

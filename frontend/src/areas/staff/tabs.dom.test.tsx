@@ -143,6 +143,20 @@ describe('the bottom tabs on a phone (issue #539)', () => {
     expect(tabNames()).toEqual(['More']);
   });
 
+  // Issue #1026's acceptance list, named directly rather than read off another test's exact-order check: the bar never
+  // grows past five tabs, and a session with no retail module draws no Retail tab (More still holds everything else).
+  it.each([
+    ['an owner', admin],
+    ['a seller', seller],
+    ['a lending officer with no retail', officer],
+    ['a storekeeper', { ...admin, permissions: ['retail.stock.read', 'retail.purchase.create'] } as Me],
+  ])('draws at most five tabs for %s, and no Retail tab without the retail module', (_who, me) => {
+    show(me);
+    expect(tabNames().length).toBeLessThanOrEqual(5);
+    expect(tabNames()).toContain('More');
+    if (!(me.modules ?? []).includes('retail')) expect(tabNames()).not.toContain('Retail');
+  });
+
   it('follows the permissions: a seller still gets Retail (every shop screen they may use), and Money only for who owes them', () => {
     show(seller);
     expect(tabNames()).toEqual(['Sell', 'My stock', 'Retail', 'Money', 'More']);

@@ -146,9 +146,10 @@ The inline `<style>` element the screens used to render (`RetailStyles`) is gone
 (`style-src 'self'`) refused it, so on a server the screens had no styles at all. `RetailStyles` stays as
 a no-op export.
 
-- The retail home (issue #1026, ADR-143) shows the owner's figures, then every shop screen the session may use as a plain
-  list (`Card` and `RowList` of `ListRow`: title and one-line hint, no icon, no tile grid), grouped like the staff menu:
-  Sell and sales, Stock, Buying, Money, Reports, Controls (`HOME_GROUPS`, `homeGroupOf` in `retail/permissions.ts`). The
+- The retail home (issue #1026, ADR-143) shows every shop screen the session may use as a plain list first (`Card` and
+  `RowList` of `ListRow`: title and one-line hint, no icon, no tile grid), grouped like the staff menu: Sell and sales,
+  Stock, Buying, Money, Reports, Controls (`HOME_GROUPS`, `homeGroupOf` in `retail/permissions.ts`), then the owner's
+  dashboard (or a seller's own sales): a tap on the Retail tab shows the list without scrolling past figures first. The
   wholesale tools' screens keep their own Wholesale heading after the groups, unchanged (issue #424). The catalogue tiles
   (`TILE_ICONS`) are unaffected: Catalogue is still a tile grid of its own, one level down.
 - The staff menu lists the shop's pages in groups (issue #564, ADR-086): Today (Sell, Orders with the open count),

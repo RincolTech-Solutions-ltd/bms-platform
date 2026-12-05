@@ -21,8 +21,8 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    most. Retail shows for anyone who may use any retail screen at all (`showRetail` and a non-empty `screensFor`), not only
    a holder of the restock permission as Buy was. It opens `/staff/retail`; Buy stock is still one tap away, as the first
    row of the Retail page's Buying group. Its `to`, `/staff/retail`, is a parent of every retail page, so it is also the
-   tab `aria-current` marks on a retail page none of the other tabs name (Controls, Business set-up's retail screens and
-   the rest), where before issue #1026 no tab was current at all. The app's own highlight CSS keys only on the
+   tab `aria-current` marks on a retail page none of the other tabs name (`/staff/retail/sales`, `/staff/retail/controls`
+   and the rest), where before issue #1026 no tab was current at all. The app's own highlight CSS keys only on the
    `aria-current` `currentTab()` sets (`.tab[aria-current='page']`, `design-guard.test.ts`), never on the router's own
    active state; but `Tab.exact` (as `MenuItemLink` already guards Home with it) is not just a guard against some future
    reading of that state, it is needed today: TanStack's `Link` sets `aria-current="page"` itself on its own, non-exact
@@ -35,7 +35,10 @@ records, Add new stock, Low stock items, Stock valuation and so on, each named a
    and decides first: a screen of it keeps its own Wholesale heading after the groups, unchanged (issue #424), whatever
    `HOME_GROUP` says for it. Of what is left, the Money group is exactly the screens of `MONEY_SCREENS`, the same list
    the phone's Money tab already reads, so the two can never drift apart. This is the same screen list `SCREENS` and the
-   same `canUse` gate as before (ADR-086 decision 2): a new screen needs no second list to keep in step.
+   same `canUse` gate as before (ADR-086 decision 2): a new screen needs no second list to keep in step. The list comes
+   before the owner's dashboard (or a seller's own sales), not after: a tap on the Retail tab, Hatibu's included, finds
+   the list without scrolling past figures first, which the dashboard's own `rt-wide` page stays wide enough for either
+   way.
 3. **The side menu's Business row is renamed Retail** (it was Reports, `frontend/src/areas/staff/menu.tsx`): the icon
    becomes the existing, until now unused, shopping bag icon (`icons.retail`), matched on the new Retail tab. A business
    with lending only, and no shop, keeps a Reports row pointed at `/staff/reports`, unchanged.
@@ -51,7 +54,10 @@ the way the staff menu already groups it); Buy stock stays one tap away; the tab
 
 **Worse:** a very small shop (one or two usable screens) now sees a short, headed list where it once saw a short grid of
 tiles; the Retail tab and the Retail page's groups must be read together to see the full picture of what changed, since
-neither alone tells the whole story.
+neither alone tells the whole story. A business with both shop and lending, and a lending reports permission, had no row
+literally named Reports even before this PR, the Business row having always opened the shop's page first (`retail ?
+... : lendingReports && ...`, `menu.tsx`); renaming that row from Reports to Retail only makes the absence easier to
+notice, since there is now visibly no Reports row at all rather than one that quietly meant something else.
 
 **Watch for:** a new retail screen must be added to `HOME_GROUP`, the full `Record<RetailScreen, RetailHomeGroupId>` that
 backs `homeGroupOf`: TypeScript refuses to compile without an entry for it, so there is no silent default group;
