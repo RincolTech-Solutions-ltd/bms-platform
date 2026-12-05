@@ -196,3 +196,16 @@ back to what opened it.
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
 
+## The app never restarts under a person's hands (issue #1031)
+
+32. An app-wide notice that something is waiting (a new version, or a screen that could not open) is one neutral, persistent
+    `Toast` (rule 15's info tone, never a coloured or blocking dialog) with at most one button, built once in
+    `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
+    ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
+    button, Update now; the update itself never applies at a move between screens, only when the tab is hidden or shown again,
+    when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
+    now is tapped, each gated the same way a save never is interrupted (rule 7, "writes are optimistic" stays true throughout:
+    nothing started is ever lost to an update). "This screen could not open." with its own Load the page again button replaces
+    the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
+    or mid-form never reloads without asking.
+

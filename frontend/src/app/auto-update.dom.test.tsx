@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// #576, ADR-088: the toast before the app reloads by itself, the full screen when the API answers 426 app_too_old, and the
-// unsaved-work registry that a money form's draft fills. Builds are invented.
+// #576, ADR-088 (amended by #1031): the quiet notice once an update is ready, the toast right before it reloads by itself, the
+// full screen when the API answers 426 app_too_old, the plain notice when a screen file could not load with something
+// unsaved, and the unsaved-work registry that a money form's draft fills. Builds are invented.
 
 function setOnline(value: boolean) {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, value });
@@ -87,15 +90,119 @@ describe('the app is too old for the server (426 app_too_old)', () => {
   });
 });
 
-describe('the app reloads by itself', () => {
-  it('shows the dark toast "Updating the app…" first', async () => {
+// JUSTIFICATION-A3: #1031 replaces the single "reloads at once" case with three distinct safe moments (idle, visibility, the
+// notice's own button) that the issue asks to be tested one by one, plus the persistent notice itself; this is that test group.
+describe('the notice that a new version is ready, and the three safe moments (#1031)', () => {
+  it('shows the notice once the worker takes over, not the toast: the worker taking over is not itself a safe moment', async () => {
+    const { AutoUpdateLayer, updater } = await import('./auto-update');
+    render(<AutoUpdateLayer />);
+    act(() => updater.workerChanged());
+    expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update now' })).toBeTruthy();
+  });
+
+  it('the dark toast "Updating the app…" still shows right before it reloads, once a safe moment comes', async () => {
     vi.useFakeTimers();
     const { AutoUpdateLayer, updater } = await import('./auto-update');
     render(<AutoUpdateLayer />);
     act(() => updater.workerChanged());
+    act(() => updater.trySoon());
     const toast = screen.getByRole('status');
     expect(toast.textContent).toBe('Updating the app…');
     expect(toast.className).toContain('toast');
+  });
+
+  it('Update now applies it at once when nothing is unsaved, typed or on its way', async () => {
+    vi.useFakeTimers();
+    const { AutoUpdateLayer, updater } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<AutoUpdateLayer />);
+    act(() => updater.workerChanged());
+    act(() => screen.getByRole('button', { name: 'Update now' }).click());
+    expect(screen.getByRole('status').textContent).toBe('Updating the app…');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('Update now does nothing while a money form holds a draft: the notice stays, nothing reloads', async () => {
+    const { AutoUpdateLayer, updater } = await import('./auto-update');
+    const { usePersistedDraft } = await import('../areas/staff/retail/idempotency');
+    let form: ReturnType<typeof usePersistedDraft<{ lines: string[] }>> | undefined;
+    function Cart() {
+      form = usePersistedDraft('test-notice-cart', { lines: [] as string[] });
+      return null;
+    }
+    render(
+      <>
+        <AutoUpdateLayer />
+        <Cart />
+      </>,
+    );
+    act(() => form?.setDraft({ lines: ['Test Item 01'] }));
+    act(() => updater.workerChanged());
+    act(() => screen.getByRole('button', { name: 'Update now' }).click());
+    expect(screen.queryByText('Updating the app…')).toBeNull();
+    expect(screen.getByText('A new version is ready. It starts when you are not busy.')).toBeTruthy();
+  });
+
+  it('3 minutes with no touch, key or scroll applies it by itself, once startAutoUpdate wires the idle clock', async () => {
+    vi.useFakeTimers();
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    mod.startAutoUpdate();
+    act(() => mod.updater.workerChanged());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(mod.IDLE_MS + 1_200);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a touch resets the idle clock: it never fires 3 minutes after the worker took over, only 3 minutes after the last touch', async () => {
+    vi.useFakeTimers();
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    mod.startAutoUpdate();
+    act(() => mod.updater.workerChanged());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(mod.IDLE_MS - 10_000);
+    });
+    document.dispatchEvent(new Event('touchstart'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(mod.IDLE_MS - 10_000);
+    });
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000 + 1_200);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the tab hidden, or shown again, applies it (startAutoUpdate wires both to the same safe check)', async () => {
+    vi.useFakeTimers();
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    mod.startAutoUpdate();
+    act(() => mod.updater.workerChanged());
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('startAutoUpdate takes no router any more: a move between screens has no hook left to reload through', async () => {
+    const mod = await import('./auto-update');
+    expect((mod.startAutoUpdate as (...args: unknown[]) => void).length).toBe(0);
   });
 });
 
@@ -277,5 +384,71 @@ describe('a money form kept on screen after finish (second review of #579)', () 
     expect(sessionStorage.getItem('retail-draft:test-cart-4')).toBeNull();
     view.unmount();
     expect(hasUnsavedWork()).toBe(false);
+  });
+});
+
+// JUSTIFICATION-A3: #1031's build item 3 (the preload-error path keeps what the person typed) needs its own cases: the main.tsx
+// window listener (reportPreloadError and its notice), and the router's own RouteError, each with and without unsaved work.
+describe('a screen file could not load, with something unsaved (#1031)', () => {
+  it('reportPreloadError shows the plain notice and its button instead of reloading by itself', async () => {
+    const { AutoUpdateLayer, reportPreloadError } = await import('./auto-update');
+    render(<AutoUpdateLayer />);
+    act(() => reportPreloadError());
+    expect(screen.getByText('This screen could not open.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+  });
+
+  it('its button still goes through the one-reload-a-minute claim (#543)', async () => {
+    const { AutoUpdateLayer, reportPreloadError } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<AutoUpdateLayer />);
+    act(() => reportPreloadError());
+    await act(async () => {
+      screen.getByRole('button', { name: 'Load the page again' }).click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    // Claimed a moment ago: a second tap inside the minute does nothing more.
+    await act(async () => {
+      screen.getByRole('button', { name: 'Load the page again' }).click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('main.tsx reloads at once with nothing unsaved, but reports it instead with something unsaved', () => {
+    // main.tsx has no test of its own (it runs registerSW on import); this reads its wiring as "the plugin leaves the reload
+    // to the app" above already does for onNeedReload.
+    const source = readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8');
+    expect(source).toMatch(/if \(hasUnsavedWork\(\)\) \{[\s\S]*?reportPreloadError\(\)/);
+    expect(source).toMatch(/if \(reloadOnce\(\)\) event\.preventDefault\(\)/);
+  });
+
+  it("RouteError never auto-reloads a stale screen while something is unsaved: it reads as 'this screen could not open', with the button", async () => {
+    const { RouteError } = await import('./stale-app');
+    const { setUnsavedWork } = await import('./unsaved-work');
+    // Set before the first render: RouteError decides whether to reload itself once, on mount.
+    setUnsavedWork('test-route-error', true);
+    try {
+      render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+      expect(screen.getByText('This screen could not open.')).toBeTruthy();
+      expect(screen.queryByText('Getting the new version of the app… This can take a minute on a phone.')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    } finally {
+      setUnsavedWork('test-route-error', false);
+    }
+  });
+
+  it('RouteError still reloads a stale screen by itself with nothing unsaved, as before #1031', async () => {
+    const { RouteError } = await import('./stale-app');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    await act(async () => {
+      render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByText('Getting the new version of the app… This can take a minute on a phone.')).toBeTruthy();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });

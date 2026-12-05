@@ -194,6 +194,12 @@ that left the live build more than 14 days ago, then copies that build's `/asset
 failure or a timeout is a warning, never a failed deploy or rollback. The volume is not backed up; losing it costs
 a reload on an old copy, not data.
 
+Issue #1031 (ADR-088 amended, FR-RET-102) asked again for an old build's own screen files to stay servable for at least 7
+days after a deploy, so a running old app never needs an emergency reload to open its next screen; the 14 days above already
+cover that, and `deploy/tests/keep-assets-test.sh` already proves both properties (both builds' assets served after a deploy,
+and no unbounded growth), so nothing here changed for that issue. What did change is when the app itself applies a new
+version once it has one (never at a screen change any more): see ADR-088 and FR-RET-102.
+
 During a deploy a new `api` or `web` container starts beside the old one and the old one stops
 only once the new one's health check passes (`/readyz` for the api, a `wget` of `/` every 5
 seconds for web), ADR-083. Before the new web starts, its own hashed files are copied into

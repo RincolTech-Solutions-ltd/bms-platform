@@ -282,6 +282,19 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   opened sale (`edit-sale.tsx`, `edit-sale-state.ts`), "Replaced by" and "Replaces" on the sale, the welcome tour's fix a sale step (version 32).
   Tests: `RetailSaleEditIT` (a banked day is not rewritten, no backdate permission needed, the seller kept, the price override kept, the credit limit,
   the imported and written-off refusals, the three constraints validated), `RetailSalesKeyPerPersonIT`, `IdempotencyCallersTest`, `edit-sale-state.test.ts`, `edit-sale.dom.test.tsx`, `layout/edit-sale.layout.test.ts`.
+- **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-102; the HATS
+  owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
+  applies an update at a move between screens: once a new worker has taken over, a quiet persistent notice, "A new version is
+  ready. It starts when you are not busy." (`docs/ui-rules.md` rule 32), stays up with an Update now button until the update
+  applies at one of three safe moments, each gated by the existing unsaved-work, write-in-flight and typing checks: the tab
+  hidden or shown again (`visibilitychange`, either way), 3 minutes with no touch, key or scroll (`IDLE_MS`, reset by touch,
+  key, scroll, pointer and mouse events on `document`), or the notice's own button. `startAutoUpdate` no longer subscribes to
+  the router at all. The emergency reload of a screen file a deploy already replaced (`vite:preloadError` in `main.tsx`, and
+  `RouteError` in `frontend/src/app/stale-app.tsx`) reloads by itself only when nothing on the screen is unsaved; with
+  something unsaved it shows "This screen could not open." with its own button, still through the one-reload-a-minute claim,
+  and the kept drafts (ADR-137) come back on it as before. The old build's own screen files staying servable after a deploy,
+  the issue's other ask, was already built (ADR-078, issue #525); `deploy/tests/keep-assets-test.sh` is unchanged and still
+  passes. Tests: `auto-update.test.ts`, `auto-update.dom.test.tsx`, `layout/app-update-notice.layout.test.ts`.
 - **Built (fee and interest waivers, issue #265, the second half of FR-ARR-04; the owner's decision D50 of 26 Oct 2026, https://github.com/RincolTech-Solutions-ltd/bms-platform/issues/265#issuecomment-6410874637):** migration `V107` (directly after `V106`, #596; it adds the unique key `(tenant_id, loan_id, id)` on `lending_schedule_items` for the waiver's composite foreign key):
   `lending_item_waivers` (tenant-owned, forced RLS, append-only: one dated row per waiver of all or part of a schedule item's
   `fee` or `interest`, with the reason, the approval request, the maker and the checker as composite foreign keys) and the

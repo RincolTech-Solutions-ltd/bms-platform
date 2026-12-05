@@ -1,5 +1,6 @@
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { hasUnsavedWork } from './unsaved-work';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -122,12 +123,18 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
   return true;
 }
 
-/** The router's error screen: a stale app reloads itself; anything else says so in plain words. */
+/**
+ * The router's error screen: a stale app reloads itself; anything else says so in plain words. With something unsaved on the
+ * page (#1031) a stale app never reloads by itself either: the drafts kept for forms come back on a reload, but a reload no
+ * one asked for would still interrupt whatever was being typed or sent, so it reads the same as any other screen that could
+ * not open, with its own button.
+ */
 export function RouteError({ error }: ErrorComponentProps) {
   const stale = isStaleAppError(error);
+  const unsaved = stale && hasUnsavedWork();
   // The decision is made once, at the first render; the reload itself runs after rendering.
   const [offline, setOffline] = useState(() => stale && isOffline());
-  const [reloading] = useState(() => stale && !offline && claimReload());
+  const [reloading] = useState(() => stale && !unsaved && !offline && claimReload());
   // While the new app downloads the page must not be reloaded again, so a tap shows progress instead of the button.
   const [getting, setGetting] = useState(false);
   const load = () => {
@@ -150,8 +157,8 @@ export function RouteError({ error }: ErrorComponentProps) {
   }, [offline]);
   if (reloading || getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
   return (
-    <div role="alert" className={stale ? 'alert alert-info' : 'alert alert-danger'}>
-      <p>{offline ? OFFLINE_MESSAGE : stale ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
+    <div role="alert" className={stale && !unsaved ? 'alert alert-info' : 'alert alert-danger'}>
+      <p>{offline ? OFFLINE_MESSAGE : stale && !unsaved ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
       <button type="button" className="btn btn-primary" onClick={load}>
         Load the page again
       </button>
