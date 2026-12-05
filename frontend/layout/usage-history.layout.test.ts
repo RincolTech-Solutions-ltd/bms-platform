@@ -130,15 +130,13 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
       totals = totals.concat(await readTotals());
       words = words.concat(await page.locator('.rt-group-head').allTextContents());
       if (level === 3) break;
-      // A handle's own waitForElementState('hidden') throws instead of resolving when the click already removed it
-      // by the time this runs (the state update is local, no network to await); a fresh locator for the row's own
-      // words, waited for detached, succeeds whichever side of that race this lands on (scoped to button, never the
-      // bare div the level just chosen draws for itself, which repeats the very row's own words and so would never
-      // look gone by that class alone).
+      // Waiting for the row's own words to go stays unreliable here (a sibling row, or the level just chosen's own
+      // header, can read close enough to still match): the breadcrumb names exactly the group just chosen, by this
+      // same title alone, so waiting for that crumb to appear is the one direct sign the choice actually landed.
       const row = rowAt(level);
-      const label = (await row.textContent())?.trim();
+      const title = await row.locator('.rt-group-title').textContent();
       await row.click();
-      if (label) await page.locator('button', { hasText: label }).first().waitFor({ state: 'detached' });
+      if (title) await page.getByRole('navigation', { name: 'Where you are' }).getByText(title, { exact: true }).waitFor();
       await page.waitForTimeout(300);
     }
 
