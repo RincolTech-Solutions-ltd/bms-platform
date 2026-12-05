@@ -187,17 +187,20 @@ const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
 // JUSTIFICATION-A3: AllDayRow is the one small component the All row above a day's categories needs (issue #1018), the
 // day's own header button and body reused so it keeps the 48px touch target and the keyboard and back behaviour the
 // categories have; a day with no renderDayLines (a chain the screen does not wire it for) draws exactly as before.
-function AllDayRow({ group, sel, renderLines }: { group: SalesSummaryGroup; sel: Selection; renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const bodyId = `all-${sel.from ?? ''}-${sel.branchId ?? ''}-${sel.sellerId ?? ''}-${sel.paymentMethod ?? ''}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+// It opens and closes through the chain's shared OpenGroups under a reserved path key, so phone Back closes it and
+// returning from an item link leaves it open, exactly like a category row.
+function AllDayRow({ group, sel, path, view, renderLines }: { group: SalesSummaryGroup; sel: Selection; path: string; view: ChainView; renderLines: (sel: Selection, group: SalesSummaryGroup) => ReactNode }) {
+  const allPath = pathKey(path, 'all', '');
+  const isOpen = view.open.has(allPath);
+  const bodyId = `group-${allPath.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
   return (
     <div className="rt-group">
-      <button type="button" className="rt-group-head" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => view.toggle(allPath, 'All')}>
         <span className="rt-group-title">All</span>{' '}
         <span className="rt-group-total">{money(group.total_minor ?? 0)}</span>{' '}
         <span className="rt-group-meta">{salesWord(group.sales_count ?? 0)}</span>
       </button>
-      {open && <div className="rt-group-body" id={bodyId}>{renderLines(sel, group)}</div>}
+      {isOpen && <div className="rt-group-body" id={bodyId}>{renderLines(sel, group)}</div>}
     </div>
   );
 }
@@ -227,7 +230,7 @@ function GroupRow({ index, level, group, sel, parent, levelTotal, ...shared }: S
             <SalesUnder sel={here} renderSales={renderSales} />
           ) : (
             <>
-              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} renderLines={renderDayLines} />}
+              {level === 'day' && renderDayLines && <AllDayRow group={group} sel={here} path={path} view={view} renderLines={renderDayLines} />}
               <LevelList index={index + 1} sel={here} parent={path} {...shared} />
               {offersSales(chain, index) && <SalesButton day={level === 'day'} sel={here} renderSales={renderSales} />}
             </>

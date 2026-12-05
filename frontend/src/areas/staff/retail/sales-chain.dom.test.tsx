@@ -167,26 +167,41 @@ describe('the default chain', () => {
   });
 
   // JUSTIFICATION-A3: one new test case for the one new row (issue #1018); it reuses the existing chain, mocks and head() helper.
-  it('shows an All row first inside an opened day, with every line and the day total (issue #1018)', async () => {
+  it('shows an All row first inside an opened day, with every line and the day total, a voided sale and a discounted line excluded or reconciled (issue #1018)', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day', 'category']);
-    listSales.mockImplementation(async () => ({
-      items: [
-        sale('one', 'Test Buyer One', {
-          created_at: '2026-10-19T13:05:00Z', payment_method: 'cash', total_minor: 6000,
-          lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }],
-        }),
-        sale('two', 'Test Buyer Two', {
-          created_at: '2026-10-19T09:00:00Z', payment_method: 'mobile_money', total_minor: 3000,
-          lines: [{ id: 'l2', line_no: 1, product_id: 'p2', description: 'Test Product Charger', qty: '1', unit_price_minor: 3000, line_total_minor: 3000 }],
-        }),
-      ],
-    }));
+    // Two completed sales (the day group below says so: sales_count 2, not the voided sale too) and one voided sale,
+    // asked for with every other request this screen makes (review of #1018): only the server's listSales mock,
+    // keyed on the status it was sent, decides whether the voided one comes back.
+    const completed = [
+      sale('one', 'Test Buyer One', {
+        created_at: '2026-10-19T13:05:00Z', payment_method: 'cash', total_minor: 6000,
+        lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '2', unit_price_minor: 3000, line_total_minor: 6000 }],
+      }),
+      // A discounted line (one of two on this sale): the resolved price was 2,500 and the line was overridden to
+      // 2,000, so its own line_total_minor (2,000) is what is summed, and the sale's total_minor (3,000) is the sum
+      // of both its lines, never a separate discount figure (the invariant DayLines relies on).
+      sale('two', 'Test Buyer Two', {
+        created_at: '2026-10-19T09:00:00Z', payment_method: 'mobile_money', total_minor: 3000,
+        lines: [
+          { id: 'l2', line_no: 1, product_id: 'p2', description: 'Test Product Charger', qty: '1', unit_price_minor: 2000, line_total_minor: 2000, price: { source: 'override', resolved_unit_price_minor: 2500, override_reason: 'Loyal customer discount' } },
+          { id: 'l3', line_no: 2, product_id: 'p3', description: 'Test Product Cable 1m', qty: '1', unit_price_minor: 1000, line_total_minor: 1000 },
+        ],
+      }),
+    ];
+    const voided = sale('three', 'Test Buyer Three', { status: 'voided', payment_method: 'cash', total_minor: 50_000, lines: [{ id: 'l4', line_no: 1, product_id: 'p4', description: 'Test Product Voided Item', qty: '1', unit_price_minor: 50_000, line_total_minor: 50_000 }] });
+    listSales.mockImplementation(async (q: { status?: string }) => ({ items: q.status === 'completed' ? completed : [...completed, voided] }));
+    // The day group's own sales_count is 2 (what the server's summary rule actually counts, status = 'completed'
+    // always): the mock no longer claims 3 while only 2 come back, which is the bug the review of #1018 found.
+    summary.mockImplementation(async (q) => (
+      q.level === 'day' ? { ...(await answer(q)), items: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', sales_count: 2, total_minor: 9000, voided_count: 1 })] } : answer(q)
+    ));
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     const all = await head(/^All UGX/);
     expect(all.textContent).toContain('UGX 9,000');
-    expect(all.textContent).toContain('3 sales');
+    // The day total's own 2 sales (sales_count), never the voided one too (voided_count is shown apart, not added).
+    expect(all.textContent).toContain('2 sales');
     await head(/^Test Category Cables /);
     const buttons = screen.getAllByRole('button');
     const allIndex = buttons.findIndex((b) => /^All UGX/.test(b.textContent ?? ''));
@@ -199,7 +214,14 @@ describe('the default chain', () => {
     const cableRow = screen.getByText('Test Product Cable 2m').closest('tr') as HTMLElement;
     expect(cableRow.textContent).toContain('UGX 6,000');
     const chargerRow = screen.getByText('Test Product Charger').closest('tr') as HTMLElement;
-    expect(chargerRow.textContent).toContain('UGX 3,000');
+    expect(chargerRow.textContent).toContain('UGX 2,000');
+    const cable1mRow = screen.getByText('Test Product Cable 1m').closest('tr') as HTMLElement;
+    expect(cable1mRow.textContent).toContain('UGX 1,000');
+    // The voided sale's line is excluded, from the lines and from the total it would otherwise have inflated.
+    expect(screen.queryByText('Test Product Voided Item')).toBeNull();
+    // The three listed lines (two sales, the discounted one included) sum to exactly the Day total shown above.
+    const lineTotal = (r: HTMLElement) => Number([...(r.textContent?.matchAll(/UGX ([\d,]+)/g) ?? [])].at(-1)?.[1].replace(/,/g, ''));
+    expect([cableRow, chargerRow, cable1mRow].reduce((sum, r) => sum + lineTotal(r), 0)).toBe(9000);
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
   });
 
