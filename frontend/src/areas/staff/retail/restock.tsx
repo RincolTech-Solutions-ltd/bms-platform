@@ -587,7 +587,9 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         error={tried ? supplierProblem : null}
         showError={tried}
         loading={suppliers.data === undefined}
-        load={suppliers}
+        // Offline a refetch fails while the phone still holds the list it kept (read-cache.ts): the kept list is offered, so a
+        // delivery kept on the phone can still name its supplier (issue #1045); only a list never read says it could not load.
+        load={{ isError: suppliers.isError && suppliers.data === undefined, refetch: suppliers.refetch }}
         empty="No suppliers yet."
         ask="Ask the owner to add a supplier first."
         form={(done, cancel) => (
