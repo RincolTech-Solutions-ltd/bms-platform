@@ -87,13 +87,25 @@ Three ways were weighed:
    non-fallback profile arriving. `useMainEntry` itself (the installed app's or the main address's own routing) is
    left to the live profile, since it is never what this fallback needs to go on with; it still runs its redirect
    once that profile does arrive, a little later than the screen it no longer holds back.
+7. **Only a start-up or a reconnect reads the whole app as offline on its own deadline.** `refreshSession(startup)`
+   (`frontend/src/auth/session.ts`) only sets `refreshFailedOffline()` true from its own deadline timer when the
+   caller passes `startup: true`: `useSessionRestore`, the back-online reconnect handler in `StaffLayout`,
+   `landing.tsx`'s own main-address check and `platform/route.tsx`'s session restore, each about the session's own
+   identity. A mid-session 401 retry (`client.ts`'s interceptor, `lending-forms.ts`, `feedback.ts`,
+   `sync-engine.ts`'s outbox sync) calls it with no argument: it is about one unrelated request on an otherwise
+   working connection, and its own deadline passing must not flip `useActiveBranch`'s skipped stock read or a newly
+   started `Connectivity`'s `knownOffline` for a link that is merely slow. A real rejected fetch (not just a
+   caller's own patience) still sets it regardless of who asked, since that is a genuine failure of the one shared
+   request every caller races against.
 
 ## Consequences
 
 **Better:** Hatibu's case (mobile data off, a Chrome tab, "connected" yet unreachable) now opens on the saved profile
 and the saved figures within seconds, as AppSheet did, with the offline banner up, and a cash sale can still be built
-from the catalogue a first online visit saved and kept on the phone, proven by a real-browser test that drives the
-real `StaffLayout` gate to the real Sell screen and back a cash sale into its own outbox from a cold start; the same
+from the catalogue a first online visit saved and kept on the phone, proven by a real-browser test that reassembles
+the gate from the same hook functions `StaffLayout` itself calls and reaches the real Sell screen, recording a cash
+sale into its own outbox from a cold start (the literal `StaffLayout` component's own gate, `opening` included, is
+proven separately, by `route.dom.test.tsx` mounting it through the real router in a fast jsdom test); the same
 deadline fix covers every screen, not only Sell, since it sits in the one API client every screen uses.
 
 **Worse:** a request that is simply slow, not dropped, past 6 or 30 seconds is indistinguishable from an offline one

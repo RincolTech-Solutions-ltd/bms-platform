@@ -57,7 +57,7 @@ describe('session restore on reload', () => {
       let resolveFetch!: (r: Response) => void;
       vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve))));
       let settled = false;
-      const call = refreshSession().then((ok) => {
+      const call = refreshSession(true).then((ok) => {
         settled = true;
         return ok;
       });
@@ -83,7 +83,7 @@ describe('session restore on reload', () => {
     try {
       let resolveFetch!: (r: Response) => void;
       vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve))));
-      const call = refreshSession();
+      const call = refreshSession(true);
       await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
       expect(await call).toBe(false);
       expect(refreshFailedOffline()).toBe(true);
@@ -104,9 +104,9 @@ describe('session restore on reload', () => {
       let resolveFetch!: (r: Response) => void;
       const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve)));
       vi.stubGlobal('fetch', fetchMock);
-      const first = refreshSession();
+      const first = refreshSession(true);
       await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS / 2);
-      const second = refreshSession();
+      const second = refreshSession(true);
       await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
       expect(await first).toBe(false);
       expect(await second).toBe(false);
@@ -114,6 +114,27 @@ describe('session restore on reload', () => {
       resolveFetch(await answer(200, { access_token: 'shared-token' }));
       await vi.advanceTimersByTimeAsync(0);
       expect(getAccessToken()).toBe('shared-token');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Issue #1032 review: a mid-session 401 retry (client.ts, lending-forms.ts, feedback.ts, sync-engine.ts) calls
+  // refreshSession() with no argument, about one unrelated request rather than the session's own identity; its own
+  // deadline passing must never read the whole app as offline for a link that is merely slow, only start-up (and a
+  // reconnect restoring the session) does that.
+  it('a mid-session retry past its own deadline never marks the whole app offline', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFetch!: (r: Response) => void;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve))));
+      const call = refreshSession();
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+      expect(await call).toBe(false);
+      expect(refreshFailedOffline()).toBe(false);
+      resolveFetch(await answer(200, { access_token: 'late-mid-session-token' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getAccessToken()).toBe('late-mid-session-token');
     } finally {
       vi.useRealTimers();
     }

@@ -90,8 +90,15 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
  * REQUEST_DEADLINE_MS, but the real request is never aborted, only abandoned, so a late
  * rotation can still land and store its token (ADR-146 decision 1); aborting it here would risk
  * the very reuse the comment above warns about, the new cookie lost with the request that set it.
+ * `startup` (issue #1032 review) says whether the whole app's own offline state
+ * (`refreshFailedOffline`) is at stake here: a start-up or a reconnect restoring the session
+ * itself. A mid-session 401 retry (`client.ts`, `lending-forms.ts`, `feedback.ts`,
+ * `sync-engine.ts`) is about one unrelated request, not about the session's own identity: its own
+ * deadline passing must not read the whole app as offline for a link that is merely slow, while
+ * an actual rejected fetch (a real failure, not just this caller's own patience) still does,
+ * whoever asked.
  */
-export function refreshSession(): Promise<boolean> {
+export function refreshSession(startup = false): Promise<boolean> {
   // The person signed out offline: their cookie never restores a session (ADR-067 decision 9).
   if (logoutPending()) {
     unreachable = false;
@@ -120,7 +127,7 @@ export function refreshSession(): Promise<boolean> {
   const real = inFlight;
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
-      unreachable = true;
+      if (startup) unreachable = true;
       resolve(false);
     }, REQUEST_DEADLINE_MS);
     void real.then((ok) => {

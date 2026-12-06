@@ -144,7 +144,7 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
       void endPendingLogout().then(() => navigate({ to: '/sign-in' }));
       return;
     }
-    void refreshSession().then(async (ok) => {
+    void refreshSession(true).then(async (ok) => {
       const saved = !ok && refreshFailedOffline() ? await lastProfile() : null;
       setOfflineMe(saved);
       setRestoring(false);
@@ -201,7 +201,7 @@ function StaffLayout() {
     if (!offline || !offlineMe || token !== null) return;
     return offline.connectivity.subscribe(() => {
       if (!offline.connectivity.online()) return;
-      void refreshSession().then((ok) => {
+      void refreshSession(true).then((ok) => {
         if (ok) setOfflineMe(null);
         else if (!refreshFailedOffline()) void navigate({ to: '/sign-in' });
       });
