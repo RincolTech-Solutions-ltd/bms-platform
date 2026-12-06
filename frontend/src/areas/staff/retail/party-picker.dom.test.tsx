@@ -31,12 +31,12 @@ const PARTIES: CashParty[] = [
   { id: 'p3', name: 'Test Old Beneficiary', kind: 'other', active: false },
 ];
 
-function Harness({ value: start = '', optional = true, parties = PARTIES }: { value?: string; optional?: boolean; parties?: CashParty[] }) {
+function Harness({ value: start = '', optional = true, parties = PARTIES, load }: { value?: string; optional?: boolean; parties?: CashParty[]; load?: { isError: boolean; refetch: () => unknown } }) {
   const [value, setValue] = useState(start);
   return (
     <>
       <PartyPicker id="t-party" label="Beneficiary" parties={parties} kinds={['other']} value={value} onChange={setValue}
-        thing="beneficiary" noneLabel="No beneficiary" optional={optional} />
+        thing="beneficiary" noneLabel="No beneficiary" optional={optional} load={load} />
       <output data-testid="value">{value}</output>
     </>
   );
@@ -143,6 +143,20 @@ describe('the beneficiary picker (issue #1030)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
     await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('new1'));
     expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Gamma Traders');
+  });
+
+  it('a required field with nothing offered shows the party just added, not the empty line, even if the refetch fails', async () => {
+    createCashParty.mockResolvedValue({ id: 'new1', name: 'Test Owner 01', kind: 'other', active: true });
+    open(<Harness optional={false} parties={[]} load={{ isError: true, refetch: () => undefined }} />);
+    expect(screen.getByTestId(/t-party-empty/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Add a beneficiary/ }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test Owner 01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
+    await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('new1'));
+    // The choice shows at once, even though load still answers isError (the refetch after the add failed too): the
+    // field never falls back to "No beneficiaries yet." once something is actually chosen.
+    expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Test Owner 01');
+    expect(screen.queryByTestId(/t-party-empty/)).toBeNull();
   });
 
   it('adds a beneficiary from the end of the list, in the shared sheet, and chooses it at once', async () => {

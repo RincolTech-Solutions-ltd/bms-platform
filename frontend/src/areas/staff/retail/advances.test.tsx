@@ -35,8 +35,9 @@ describe('advance form', () => {
     for (const id of ['advance-party-open', 'advance-taken-by-open']) expect(out).toContain(`for="${id}"`);
     expect(out).toContain('Choose who it is for');
     expect(out).toContain('Not recorded');
-    // Owners, staff and related companies only, never a supplier: party-picker.dom.test.tsx covers the opened list.
-    expect(out).not.toContain('Add a new person or company');
+    // Owners, staff and related companies only, never a supplier, and no second, separate add button: both are only ever
+    // visible once the picker is open, so advances-form.dom.test.tsx and party-picker.dom.test.tsx prove them, not this
+    // closed, static render.
   });
 });
 

@@ -2285,7 +2285,9 @@ is left off the list a new entry offers, but one already chosen stays listed wha
 since it would collide with the blank row's own empty value. An expense record, an advance record and the
 outstanding-advances-by-party report read `party_name` by the record's own `party_id` (`CashbookRepository` joins
 `retail_cash_parties` without filtering to active ones), so a beneficiary switched off since keeps showing on every expense or
-advance it was ever recorded against, old or new, even though the picker's own list leaves it out for a new one.
+advance it was ever recorded against, old or new, even though the picker's own list leaves it out for a new one. This reads the
+party's current name, not a copy taken at the time: switching a party off must stay `active = false`, never a delete or a rename
+of its row, or every old record naming it would show something else (or nothing).
 
 The 137 names the owner's operator is switching off on 5 Dec 2026 (a "clean sheet", done on the data, not by this pull request)
 leave the picker open on "No beneficiary" and the add row alone until new ones are added; the Beneficiary field never shows an

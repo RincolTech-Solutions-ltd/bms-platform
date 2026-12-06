@@ -192,7 +192,8 @@ class RetailCashbookExpensesIT extends IntegrationTest {
         // The picker only offers an active beneficiary, but an expense already recorded against one keeps its name
         // once that beneficiary is switched off: EXPENSE_SELECT joins retail_cash_parties by party_id with no active
         // filter, so the row (switched off, not deleted) still answers party_name.
-        UUID party = cb.party("Test Vendor 09", "supplier");
+        // "other" is the only kind the Beneficiary field offers (expenses.tsx), the HATS clean-sheet case.
+        UUID party = cb.party("Test Old Beneficiary 09", "other");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", hq);
         body.put("category_id", rent);
@@ -207,7 +208,7 @@ class RetailCashbookExpensesIT extends IntegrationTest {
                 .update();
 
         JsonNode expense = expenseById(cb.get("/expenses", CASHBOOK_SALES).getBody(), id);
-        assertThat(expense.get("party_name").asString()).isEqualTo("Test Vendor 09");
+        assertThat(expense.get("party_name").asString()).isEqualTo("Test Old Beneficiary 09");
         // The flag the picker's own list reads to leave it off a new entry (ADR-138, FR-RET-102).
         JsonNode listed = partyById(cb.get("/cash-parties", CASHBOOK_SALES).getBody(), party);
         assertThat(listed.get("active").asBoolean()).isFalse();

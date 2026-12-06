@@ -110,7 +110,9 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
     ),
   });
   const addOption = addable.length > 0 ? { label: addChoice(thing), onAdd: add.open } : undefined;
-  if (load?.isError || (!loading && offered.length === 0 && !optional)) {
+  // Issue #1030's review: a required field with nothing offered yet but a party just chosen (kept, before the refetch lands,
+  // or one the refetch never confirmed) must show that choice, not the empty line, however the read of the list answered.
+  if (options.length === 0 && !optional && (load?.isError || !loading)) {
     return (
       <>
         <EmptyChoice id={id} label={label} load={load} text={`No ${things ?? plural(thing)} yet.`} ask="Ask the owner to add them first."

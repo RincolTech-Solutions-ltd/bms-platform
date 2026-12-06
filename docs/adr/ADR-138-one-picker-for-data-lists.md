@@ -60,8 +60,11 @@ rest of that area, by the owner's direct ask for the Expenses Beneficiary field 
 `PartyPicker` moves onto `DataPicker` exactly as decision 1 describes, with its own add sheet (`useAddInPlace`, the name and, with
 more than one kind to add, a `Segmented` of them, a short fixed list that stays off the guard by decision 2) in place of the
 native select and the separate "Add a new beneficiary" button. A party switched off is left off the list a new entry offers, but
-one already chosen stays listed, so editing an old record (or the record itself, which keeps its own copy of the name) still names
-it. This is the one `records` area pull request this ADR is amended for, rather than a new ADR number, since it is the decision
+one already chosen stays listed, so editing an old record still names it; a record already saved shows the same name, by reading
+the party's current name through its party_id (`CashbookRepository`'s joins are never filtered to active parties) rather than any
+copy of the name made at the time. Switching off never deletes the row: the clean sheet below is `active = false`, not a purge,
+and must stay that way, since a purge or rename would change what every old record shows. This is the one `records` area pull
+request this ADR is amended for, rather than a new ADR number, since it is the decision
 already made here, not a new one; the rest of the `records` area (customer, unit, supplier, category pickers beyond the one already
 converted) still follows in its own pull request. The guard's `PICKER_ALLOWLIST` loses the two `party-picker.tsx` lines and its
 ceiling moves from 48 to 46.
