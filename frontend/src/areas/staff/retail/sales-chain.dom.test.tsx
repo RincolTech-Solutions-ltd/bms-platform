@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
+import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
@@ -81,6 +81,11 @@ const levelTitles = (holding: string) => levelTitlesOf([...document.querySelecto
 
 beforeEach(() => {
   localStorage.clear();
+  // useDrillHistory now reads window.history.state directly (review of 3c64ecf, must-fix 1) to tell a mount that
+  // lands back on one of its own tagged entries from a genuinely fresh one; jsdom's history is not reset between
+  // tests in this file the way localStorage is, so a tag an earlier test left current would otherwise leak into
+  // whichever test runs next and misread it as a restore.
+  window.history.replaceState(null, '');
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer One')] }));
   getSale.mockImplementation(async () => sale('one', 'Test Buyer One'));
@@ -281,6 +286,45 @@ describe('the default chain, one level at a time', () => {
       else delete (performance as { getEntriesByType?: unknown }).getEntriesByType;
       window.history.replaceState(null, '');
     }
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 8536cd6, must-fix M1): an in-app remount, no reload at all.
+  it('adopts an already-tagged entry on a plain in-app remount too, not only a genuine reload (review of 8536cd6)', async () => {
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
+      ['/branch:b1', 'Test Branch Gayaza'],
+      ['/branch:b1/year:2026', '2026'],
+    ]));
+    // The entry current is the drill's own, left from a previous mount of this same screen (a sale's address handed
+    // back to, or leaving through the menu and returning the same way): no actual reload, so the Navigation Timing
+    // entry this screen used to gate on says nothing of the kind.
+    window.history.replaceState({ drill: true, n: 777777 }, '');
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    try {
+      show(<AllSales />);
+      expect(await head(/^October 2026 /)).toBeTruthy();
+      expect(pushSpy).not.toHaveBeenCalled();
+      fireEvent(window, new Event('popstate'));
+      expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+      expect(await head(/^2026 /)).toBeTruthy();
+    } finally {
+      pushSpy.mockRestore();
+      window.history.replaceState(null, '');
+    }
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 8536cd6, must-fix M2): the remembered place expires.
+  it('clears the remembered place once the business day has moved on, but keeps it on the same day (review of 8536cd6)', async () => {
+    const path = [['/branch:b1', 'Test Branch Gayaza'], ['/branch:b1/year:2026', '2026']];
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify({ day: '2020-01-01', path }));
+    show(<AllSales />);
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(await head(/^Test Branch Wampewo /)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    cleanup();
+
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify({ day: businessToday(), path }));
+    show(<AllSales />);
+    expect(await head(/^October 2026 /)).toBeTruthy();
   });
 
   it('offers Today and Yesterday at the top of the day level only, where the day they name falls in the chosen month', async () => {

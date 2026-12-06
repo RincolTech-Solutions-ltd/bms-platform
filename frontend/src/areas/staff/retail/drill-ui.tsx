@@ -51,19 +51,34 @@ export function pathFollowsChain<L extends string>(open: DrillOpen, chain: reado
 
 const drillStoreKey = (user: string, list: string) => `bms.drillPath.${list}.${user}`;
 
+/** What is actually written: the path, stamped with the business day it was left on (issue #1019 review, FR-RET-99 and
+ * ADR-140 decision 4: the next business day clears the remembered place), so a read past that day does not need its
+ * own guess at why the path no longer fits; a bare array is the shape an earlier round wrote with no day at all, read
+ * back as today's own rather than discarded as malformed. */
+interface StoredDrillPath {
+  day: string;
+  path: [string, string][];
+}
+
 /**
- * The drilled-down place this person left a list at (issue #1019): a refresh or reopening returns to it, so long as it
- * still matches the chain in use (CashList's own "open the newest on arrival" start wins instead where the list offers
- * one, since that already answers "where the app restores place"); otherwise the person starts at the top, the years.
+ * The drilled-down place this person left a list at (issue #1019): a refresh or reopening returns to it on the same
+ * business day, so long as it still matches the chain in use (CashList's own "open the newest on arrival" start wins
+ * instead where the list offers one, since that already answers "where the app restores place"); otherwise, or once
+ * the business day has moved on, the person starts at the top, the years.
  */
 export function readDrillPath<L extends string>(user: string, list: string, chain: readonly L[]): Map<string, string> {
   try {
     const raw = localStorage.getItem(drillStoreKey(user, list));
     if (!raw) return new Map();
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Map();
+    const { day, path } = Array.isArray(parsed)
+      ? { day: businessToday(), path: parsed }
+      : parsed && typeof parsed === 'object' && 'day' in parsed && 'path' in parsed
+        ? (parsed as StoredDrillPath)
+        : { day: '', path: [] };
+    if (day !== businessToday() || !Array.isArray(path)) return new Map();
     const open = new Map<string, string>();
-    for (const entry of parsed) {
+    for (const entry of path) {
       if (Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && typeof entry[1] === 'string') open.set(entry[0], entry[1]);
     }
     return pathFollowsChain(open, chain) ? open : new Map();
@@ -78,7 +93,8 @@ export function writeDrillPath(user: string, list: string, open: DrillOpen): voi
       localStorage.removeItem(drillStoreKey(user, list));
       return;
     }
-    localStorage.setItem(drillStoreKey(user, list), JSON.stringify([...open.entries()]));
+    const stored: StoredDrillPath = { day: businessToday(), path: [...open.entries()] };
+    localStorage.setItem(drillStoreKey(user, list), JSON.stringify(stored));
   } catch {
     // A private window or blocked storage: the place lasts until the page is left.
   }
@@ -117,15 +133,14 @@ let drillSeq = 0;
  * so it is never read as needing a second one on top of it.
  */
 export function useDrillHistory(depth: number, onBack: () => void): void {
-  // A reload keeps the browser's own history (issue #1019 review): if this load really is one (the Navigation Timing
-  // entry says so, never guessed from history.state alone, which a second mount in the same document, a test among
-  // them, could also leave looking like ours) and the entry already current is tagged as ours, it is left over from
-  // before the reload, and the depth just restored from the remembered place already matches it; starting last and
-  // the tags at depth, not 0, means the first effect below finds nothing new to push, rather than pushing depth more
-  // entries on top of the ones already there.
-  const reloaded = typeof performance !== 'undefined'
-    && (performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
-  const restoredState = reloaded && typeof window !== 'undefined' ? (window.history.state as { drill?: boolean; n?: number } | null) : null;
+  // The entry already current keeps whatever we tagged it with across anything that leaves it in place and brings
+  // this component back to mount again over it: a true reload, or an in-app remount that lands back on it without
+  // one (a sale's own address handed back to by the phone's Back, leaving through the menu and returning the same
+  // way, issue #1019 review: the earlier reload-only check pushed a fresh stack on top of the one already there
+  // every time this happened without an actual reload, and once the tab was ever reloaded even once, the same stale
+  // check kept reading every later remount as "restored" whether or not it really landed back on a tagged entry).
+  // Guessed from nothing but the entry's own tag, never from a cached "was this page ever reloaded" flag.
+  const restoredState = typeof window !== 'undefined' ? (window.history.state as { drill?: boolean; n?: number } | null) : null;
   const restored = restoredState?.drill === true;
   // Starts at 0 unless restored: a view opened several levels deep on arrival with a fresh entry below it (the cash
   // book's own startOpen, or a remembered path reached by navigating in, not by reloading) pushed none of those
