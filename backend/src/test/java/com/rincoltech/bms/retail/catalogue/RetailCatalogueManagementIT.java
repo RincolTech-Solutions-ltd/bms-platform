@@ -488,7 +488,10 @@ class RetailCatalogueManagementIT extends IntegrationTest {
                 .param(t.tenantId())
                 .query(String.class)
                 .single();
-        assertThat(audited).doesNotContain("7777").doesNotContain("cost");
+        // A bare substring check can land inside a random id instead of the cost figure (a category or unit UUID
+        // that happens to end in "7777"); the boundary keeps it to the figure itself, the same pattern RetailSalesIT
+        // and LoanFixtures already use for this.
+        assertThat(audited).doesNotContainPattern("\\b7777\\b").doesNotContain("cost");
     }
 
     @Test
