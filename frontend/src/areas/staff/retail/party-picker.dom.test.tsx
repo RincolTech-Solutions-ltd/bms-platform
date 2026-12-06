@@ -24,6 +24,7 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { PartyPicker } = await import('./party-picker');
+const { DoneToast, doneToasts } = await import('./toast');
 
 const PARTIES: CashParty[] = [
   { id: 'p1', name: 'Beta Hardware', kind: 'other', active: true },
@@ -214,7 +215,8 @@ describe('adding a name that is switched off (issue #1039)', () => {
   it('offers to switch the same party back on and chooses it, for whoever may manage the lists', async () => {
     createCashParty.mockRejectedValueOnce(switchedOff(true));
     createCashParty.mockResolvedValueOnce({ id: 'p3', name: 'Test Old Beneficiary', kind: 'other', active: true });
-    open(<Harness />);
+    // The app's own success toast is mounted, so its words for a switch (not "added") are the ones the person sees.
+    open(<><Harness /><DoneToast /></>, mockMe('admin'), new QueryClient({ defaultOptions: { queries: { retry: false } }, mutationCache: doneToasts() }));
     typeAndAdd('  test old BENEFICIARY ');
     await waitFor(() => expect(screen.getByTestId('t-party-switched-off')).toBeTruthy());
     expect(screen.getByTestId('t-party-switched-off').textContent).toContain('Test Old Beneficiary is already in the list, but switched off.');
@@ -224,6 +226,18 @@ describe('adding a name that is switched off (issue #1039)', () => {
     // The same record (p3), so every old expense keeps its link to it; never a new party.
     await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('p3'));
     expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Test Old Beneficiary');
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toContain('Test Old Beneficiary switched back on'));
+  });
+
+  it('chooses the party when another manager switched it on a moment earlier, instead of showing a refusal', async () => {
+    createCashParty.mockRejectedValueOnce(switchedOff(true));
+    createCashParty.mockRejectedValueOnce(new RetailError('There is already someone with that name in the list.', 409, 'duplicate_party', { code: 'duplicate_party' }));
+    open(<Harness />);
+    typeAndAdd('Test Old Beneficiary');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch on and choose' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Switch on and choose' }));
+    await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('p3'));
+    expect(screen.queryByText('There is already someone with that name in the list.')).toBeNull();
   });
 
   it('tells someone who may not manage the lists who can, and offers no switch', async () => {
@@ -231,7 +245,8 @@ describe('adding a name that is switched off (issue #1039)', () => {
     open(<Harness />, mockMe('sales'));
     typeAndAdd('Test Old Beneficiary');
     await waitFor(() => expect(screen.getByTestId('t-party-switched-off')).toBeTruthy());
-    expect(screen.getByText(/Ask the owner to add this name here/)).toBeTruthy();
+    expect(screen.getByText('Only the owner can switch it back on. Ask the owner, or choose another name.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add to the list' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Switch on and choose' })).toBeNull();
     expect(createCashParty).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('value').textContent).toBe('');

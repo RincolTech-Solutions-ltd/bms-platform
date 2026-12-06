@@ -42,7 +42,16 @@ function AddParty({ id, addable, onAdded, onCancel }: {
   const add = useMutation({
     mutationFn: (switchOn: boolean) => retail.createCashParty({ name: name.trim(), kind, ...(switchOn ? { switch_on: true } : {}) }),
     onSuccess: onAdded,
-    onError: (e) => setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined),
+    onError: (e, switchOn) => {
+      // Two managers pressing Switch on at once (the review of #1040): the second finds the party on already and is
+      // answered duplicate_party, but the party it asked for is now usable, so it is chosen as if this switch had won.
+      const id = off?.existing_id;
+      if (switchOn && e instanceof RetailError && e.code === 'duplicate_party' && typeof id === 'string') {
+        onAdded({ id, name: typeof off?.existing_name === 'string' ? off.existing_name : name.trim(), kind, active: true });
+        return;
+      }
+      setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
+    },
     meta: { success: (party: CashParty, switchOn: boolean) => (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list') },
   });
   const edited = () => { setOff(undefined); add.reset(); };
@@ -65,7 +74,7 @@ function AddParty({ id, addable, onAdded, onCancel }: {
               <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
             </div>
           ) : (
-            <p className="hint">Ask the owner to add this name here: it switches back on, with its old expenses.</p>
+            <p className="hint">Only the owner can switch it back on. Ask the owner, or choose another name.</p>
           )}
         </div>
       ) : (

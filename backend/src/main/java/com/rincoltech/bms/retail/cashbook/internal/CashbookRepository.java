@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -250,11 +251,19 @@ class CashbookRepository {
                 .optional();
     }
 
-    /** The party of this kind whose name matches, ignoring case and the spaces around it; an active one first. */
-    Optional<PartyRow> partyNamed(String kind, String name) {
+    /**
+     * The party of one of these kinds whose name matches, ignoring case and the spaces around it; an active one first,
+     * then the oldest; only a switched-off one when {@code switchedOffOnly}. A plain scan of the tenant's parties of
+     * those kinds, since {@code lower(btrim(name))} is not the unique index's {@code lower(name)}: fine at hundreds of
+     * rows.
+     */
+    Optional<PartyRow> partyNamed(Collection<String> kinds, String name, boolean switchedOffOnly) {
         return jdbc.sql("SELECT id, name, contact, kind, active, created_at FROM retail_cash_parties"
-                        + " WHERE kind = ? AND lower(btrim(name)) = lower(?) ORDER BY active DESC, created_at LIMIT 1")
-                .params(kind, name)
+                        + " WHERE kind IN (:kinds) AND lower(btrim(name)) = lower(:name)"
+                        + (switchedOffOnly ? " AND NOT active" : "")
+                        + " ORDER BY active DESC, created_at LIMIT 1")
+                .param("kinds", kinds)
+                .param("name", name)
                 .query((rs, n) -> party(rs))
                 .optional();
     }

@@ -297,7 +297,11 @@ class SetupService {
                     "Adding an owner, staff or related party needs permission to manage expenses.");
         }
         String name = r.name().trim();
-        var same = repo.partyNamed(r.kind(), name);
+        // The same kind first (active or not); else a switched-off party of a sibling kind (supplier and other for a
+        // beneficiary, owner, staff and related company for an advance), so a name retired under another kind is still
+        // offered back rather than split into a second party (ADR-147 decision 1, the review of #1040).
+        var same = repo.partyNamed(List.of(r.kind()), name, false)
+                .or(() -> repo.partyNamed(siblingKinds(r.kind()), name, true));
         if (same.isPresent()) {
             return existing(same.get(), Boolean.TRUE.equals(r.switchOn()));
         }
@@ -318,6 +322,13 @@ class SetupService {
      * party_switched_off naming it, so the add sheet can offer it back; with switch_on, someone who may manage the lists
      * (retail.expense.manage) switches that same row back on, so every old expense and advance keeps its link to it.
      */
+    /** The kinds one party field lists together: the advance kinds, or the beneficiary kinds (supplier and other). */
+    static Set<String> siblingKinds(String kind) {
+        return AdvanceService.ADVANCE_PARTY_KINDS.contains(kind)
+                ? AdvanceService.ADVANCE_PARTY_KINDS
+                : Set.of("supplier", "other");
+    }
+
     private AddedParty existing(PartyRow same, boolean switchOn) {
         if (same.active()) {
             throw duplicate("duplicate_party", "A party of this kind with this name exists already.");
@@ -330,7 +341,15 @@ class SetupService {
                     "Switched off",
                     same.name() + " is in the list but switched off.",
                     List.of(),
-                    Map.of("existing_id", same.id(), "existing_name", same.name(), "may_switch_on", manage));
+                    Map.of(
+                            "existing_id",
+                            same.id(),
+                            "existing_name",
+                            same.name(),
+                            "existing_kind",
+                            same.kind(),
+                            "may_switch_on",
+                            manage));
         }
         if (!manage) {
             throw new ApiException(
