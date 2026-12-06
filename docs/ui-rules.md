@@ -312,7 +312,7 @@ back to what opened it.
     phone's day or drops it in silence.
 ## Add an item under the lines (issue #1048)
 
-Rule 35 is left free: open pull requests #1043 and #1044 both add a rule 34, and one of them takes 35 when they merge.
+Rule 35 is left free: open pull request #1044 also adds a rule 34 (taken by #1043 above), so it takes 35 when it merges.
 
 36. A screen with an item search above its lines (Sell, Buy stock, Count stock, Move stock and the rest, FR-RET-109) draws the
     shared `AddItemBelow` (`frontend/src/app/ui/ItemCombobox.tsx`) directly under its last line: "Add an item" with a plus, a
