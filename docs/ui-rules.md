@@ -242,7 +242,7 @@ back to what opened it.
 
 ## Money (issue #1021)
 
-32. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
+33. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
     UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
     both in `app/ui/MoneyInput.tsx` (ADR-141). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
     the same digit once the separators move, accepts a paste, a drop or any other multi-character insert of "30000",

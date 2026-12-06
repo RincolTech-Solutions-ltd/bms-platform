@@ -1131,11 +1131,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   point appears (a part pack keeps its own digits, review verdict on head 793a6e2 must-fix 2, head fadcf20 must-fix
   2 for the pack and carton boxes). Only the two loose-pieces boxes are named in `MONEY_INPUT_ALLOWLIST` (found
   through their own `aria-describedby`, naming "...-total"): the pack, carton and plain count boxes carry no money
-  word at all, so rule 32 never finds them and they need no entry (review verdict on head fadcf20, must-fix 2: an
+  word at all, so rule 33 never finds them and they need no entry (review verdict on head fadcf20, must-fix 2: an
   earlier round of this body wrongly said all of them stayed listed). Each listed field is named with its reason in
   `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at exactly 26 lines by the literal count in one test, not
   an editable constant a pull request could bump in the same diff as adding a line (review round 5, finding 5 / the
-  owner's scope decision). The design-guard rule 32
+  owner's scope decision). The design-guard rule 33 (renumbered from 32 after merging main's own #1031, "An app-wide
+  notice...", which took 32 first)
   (`docs/ui-rules.md`) fails a raw input, a label-less `Field`, or a `Field` whose `control` still draws a raw `<input>`
   of its own (review round 3, finding 7), over a money word, whatever its keypad or type (review round 2, finding 3: a
   numeric keypad was dropped as a gate), found either in the tag's own attributes or in a `<label htmlFor>` naming the

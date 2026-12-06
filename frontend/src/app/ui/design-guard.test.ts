@@ -1237,7 +1237,7 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
   });
 });
 
-// Rule 32 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
+// Rule 33 (issue #1021): every amount a person types (a price, a cost, an amount, a total, a limit, a balance, a
 // principal, a fee or a deposit) is the shared grouped money input, `MoneyInput` or its bare `MoneyAmountInput`
 // (both in `app/ui/MoneyInput.tsx`): a raw `<input>`, a `Field` drawn without a `control` (which falls back to
 // Field's own plain, ungrouped input), or one whose `control` still draws a raw `<input>` of its own, may not carry
