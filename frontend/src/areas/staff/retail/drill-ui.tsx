@@ -108,7 +108,7 @@ export function clearDrillPath(user: string, list: string): void {
   }
 }
 
-/** Popstate replies caused by our own history.back() calls below, so the real Back press is never confused with them (the
+/** Popstate replies caused by our own history.go() traversals below, so the real Back press is never confused with them (the
  * same counting pattern as the item picker's full height screen, ItemCombobox.tsx). */
 let drillBacksPending = 0;
 let drillOwnBack = false;
@@ -188,10 +188,12 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
         pushed.current -= backs;
         if (backs > 0) {
           ownTags.current.splice(ownTags.current.length - backs, backs);
-          drillBacksPending += backs;
+          // One traversal of all the steps at once (issue #1019 review): several back() calls in a row can be merged
+          // by the browser into one, and each would answer with a popstate of its own to count; go(-n) answers once.
+          drillBacksPending += 1;
           clearTimeout(drillBacksExpire);
           drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
-          for (let i = 0; i < backs; i++) window.history.back();
+          window.history.go(-backs);
         }
       }
     }
@@ -218,7 +220,9 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
       if (ownTags.current.length > 0 && ownTags.current.at(-1) === -1) {
         drillSeq += 1;
         ownTags.current[ownTags.current.length - 1] = drillSeq;
-        window.history.replaceState({ drill: true, n: drillSeq, d: ownTags.current.length }, '');
+        // Keeps whatever else the entry already carries (the router's own state), adding only the drill's tag.
+        const current = (window.history.state ?? {}) as Record<string, unknown>;
+        window.history.replaceState({ ...current, drill: true, n: drillSeq, d: ownTags.current.length }, '');
       }
       realPop.current = true;
       onBack();

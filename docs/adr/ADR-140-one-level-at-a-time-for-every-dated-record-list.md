@@ -45,6 +45,12 @@ The chain itself, the request it drives and the branch, permission and sort rule
    once (a category or an item, which can share a record with another of the same kind); only the first screen, with no level
    above it to ask, sums the groups already asked for, and only once every page of them is in hand, showing no total rather
    than an undercounted one (review of #1018).
+   The one exception is any level below a category or an item filter (a category or an item chosen anywhere above it, rule
+   28, review of #1019): every figure there is only that category's or item's share, while All would open onto whole
+   sales, whole restocks or whole records that include it, so the rows listed would add up to more than the total shown;
+   no All is offered there at all (`filtered` in `LevelList`, `list-chain.tsx` and `sales-chain.tsx`). Purchases also
+   offers All only at the levels where its restocks can be listed (`offersRestocks`: a day, any level of a chain with no
+   day, and the level just above a last Item).
 3. **One shared engine, two thin call sites.** `list-chain.tsx` (`ListChain`, used by Savings, Expenses, the rest of the cash
    book, Purchases, Stock and Usage) and `sales-chain.tsx` (`SalesChain`, Sales only, whose figures, profit view and Paid by
    share are too particular to fold into the generic tree) now draw to the same rules: full screen per level, the breadcrumb

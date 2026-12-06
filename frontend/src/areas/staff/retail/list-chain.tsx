@@ -208,19 +208,20 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   const level = chain[index] as L;
   const { query, items, local } = useLevel(shared, level, sel);
   const last = index === chain.length - 1;
-  const chosenKey = openChildKey(view.open, parent, level);
   // A level was chosen immediately above this one whenever this is not the chain's first screen (known from the
   // chain's own static shape, not from whether its group has loaded); `above` itself still only carries that group
   // once the figures are actually in hand, which a page not yet fetched, or a query still pending after a refresh,
   // can leave undefined for a group that really was chosen there (issue #1019 review).
   const aboveMissing = index > 0 && above === undefined;
-  // ADR-139/rule 28, the same restriction Sales already keeps (issue #1019 review): right above a day, the day's
-  // own total is only a category's or an item's share once one of them was chosen before the day was, so no All
-  // here could honestly sum to it, and none is offered at all. Read off the chain's own shape and this level's own
-  // sel, not above.sel (which the same missing-group gap above can leave unreadable): choosing a day never itself
-  // sets categoryId or itemId, so they already carry forward unchanged from whatever the day was reached under.
-  const aboveLevel = index > 0 ? chain[index - 1] : undefined;
-  const dayScoped = aboveLevel === 'day' && (sel.categoryId !== undefined || sel.itemId !== undefined);
+  // ADR-139/rule 28 (issue #1019 review): once a category or an item was chosen anywhere above, every figure below
+  // is only that category's or item's share, while the rows All opens onto are whole restocks (or whole records)
+  // that include it, so no All here could honestly match its rows, and none is offered at all, at any level below
+  // that choice. Read off this level's own sel (choosing any later level never clears categoryId or itemId), not
+  // above.sel, which a group not loaded yet can leave unreadable.
+  const filtered = sel.categoryId !== undefined || sel.itemId !== undefined;
+  // An All remembered open from before this rule (an old stored path) is read as nothing chosen here.
+  const openKey = openChildKey(view.open, parent, level);
+  const chosenKey = filtered && openKey === ALL_KEY ? undefined : openKey;
   const summary = above && (
     <div className="rt-group-head">
       <span className="rt-group-title">{kind.title(above.level, above.group)}</span>{' '}
@@ -255,7 +256,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   return (
     <>
       {summary}
-      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} aboveMissing={aboveMissing} hideAll={dayScoped} />
+      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} aboveMissing={aboveMissing} hideAll={filtered} />
     </>
   );
 }
@@ -277,8 +278,9 @@ function LevelPicker<L extends string, G extends TreeGroup>({ index, level, item
   offersRows?: (index: number) => boolean;
   kind: TreeKind<L, G>;
   view: ListViewState<L>;
-  /** Right above a day already scoped to a category or an item: its own total is only that share, which no All
-   * here could honestly sum to, so none is offered (ADR-139/rule 28, issue #1019 review). */
+  /** Below a level reached under a category or an item filter: every figure here is only that share, while All
+   * would open onto whole restocks or records that include it, so none is offered (ADR-139/rule 28, issue #1019
+   * review). */
   hideAll?: boolean;
 }) {
   const search = useLiveSearch();

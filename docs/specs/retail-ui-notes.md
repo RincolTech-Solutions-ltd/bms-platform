@@ -2351,7 +2351,10 @@ grouping engine (Stock, Usage).
   this level's own pages are in hand, or whether this level's own groups could count a record more than once, a category or an
   item which can share one with another of the same kind); only the first screen, with no level above it to ask, sums the
   groups already asked for, and only once every page of them is in hand, showing no total rather than an undercounted one
-  (review of #1018). On a day that opens onto categories (issue #1018), All still opens onto every line sold that day, item by
+  (review of #1018). The exception is any level below a category or an item filter (a category or an item chosen anywhere
+  above it, rule 28): its figures are only that share while All would list whole sales or whole restocks that include it,
+  so no All is offered there; Purchases also offers All only where restocks can be listed (`offersRestocks`). On a day
+  that opens onto categories (issue #1018), All still opens onto every line sold that day, item by
   item; this is unchanged, the richer All a day level alone offers.
 - **Breadcrumb, back arrow, phone and browser Back.** The breadcrumb above the groups (All sales, the shop, 2026, June) is
   unchanged in what it shows and in a crumb jumping to what it opened onto, only what was chosen under it closing, the crumb's

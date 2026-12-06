@@ -352,4 +352,23 @@ describe('the past restocks, one level at a time', () => {
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
   });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 2e0289a, must-fix): rule 28 below any category, not only a day.
+  it('never offers All at the supplier level below a chosen category, where its total would only be the category\'s share (review of 2e0289a)', async () => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      const next = q.chain[q.chain.indexOf(q.level) + 1];
+      const items =
+        q.level === 'category' ? [{ key: 'c1', label: 'Test Category Cables', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
+        q.level === 'supplier' ? [supplier()] : [];
+      return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
+    });
+    // A supplier level right before a last Item level offers All on its own shape (offersRestocks), but under Cables
+    // its total would be Cables' share while All lists whole restocks that include Cables.
+    writeChainOf(user, 'restocks', ['category', 'supplier', 'item']);
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/Test Category Cables/));
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
+  });
 });

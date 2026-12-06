@@ -255,11 +255,12 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     expect(await head(/^October 2026 /)).toBeTruthy();
-    const backSpy = vi.spyOn(window.history, 'back');
+    const goSpy = vi.spyOn(window.history, 'go');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await head(/^2026 /)).toBeTruthy();
-    expect(backSpy).toHaveBeenCalledTimes(1);
-    backSpy.mockRestore();
+    expect(goSpy).toHaveBeenCalledTimes(1);
+    expect(goSpy).toHaveBeenCalledWith(-1);
+    goSpy.mockRestore();
   });
 
   // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 3): a reload keeps the browser's history.
@@ -323,7 +324,7 @@ describe('the default chain, one level at a time', () => {
     // own depth always equalled whatever this mount opens at, which is not true here).
     window.history.replaceState({ drill: true, n: 900001, d: 1 }, '');
     const pushSpy = vi.spyOn(window.history, 'pushState');
-    const backSpy = vi.spyOn(window.history, 'back');
+    const goSpy = vi.spyOn(window.history, 'go');
     try {
       show(<AllSales />);
       expect(await head(/^Test Seller One /)).toBeTruthy();
@@ -332,10 +333,12 @@ describe('the default chain, one level at a time', () => {
       // the two just pushed), never the 5 a stale assumption of "the tag's depth is always this mount's own" would
       // have called for here, which would have walked the app out past its own real entries.
       fireEvent.click(screen.getByRole('button', { name: 'All sales' }));
-      expect(backSpy).toHaveBeenCalledTimes(3);
+      // One traversal of all three steps at once (review of 2e0289a), never three back() calls in a row.
+      expect(goSpy).toHaveBeenCalledTimes(1);
+      expect(goSpy).toHaveBeenCalledWith(-3);
     } finally {
       pushSpy.mockRestore();
-      backSpy.mockRestore();
+      goSpy.mockRestore();
       window.history.replaceState(null, '');
     }
   });
@@ -346,16 +349,17 @@ describe('the default chain, one level at a time', () => {
     // it): this mount opens at the very top, depth 0, while the entry already current still remembers two levels
     // from before that happened.
     window.history.replaceState({ drill: true, n: 900002, d: 2 }, '');
-    const backSpy = vi.spyOn(window.history, 'back');
+    const goSpy = vi.spyOn(window.history, 'go');
     try {
       show(<AllSales />);
       expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
       expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
       // The two stale levels are walked off the real stack at once, on arrival, rather than left for two later
       // phone Back presses to spend doing nothing each (the review's "dead Back press" symptom).
-      expect(backSpy).toHaveBeenCalledTimes(2);
+      expect(goSpy).toHaveBeenCalledTimes(1);
+      expect(goSpy).toHaveBeenCalledWith(-2);
     } finally {
-      backSpy.mockRestore();
+      goSpy.mockRestore();
       window.history.replaceState(null, '');
     }
   });
@@ -581,6 +585,15 @@ describe('the default chain, one level at a time', () => {
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
   });
 
+  // JUSTIFICATION-A3: one test for the one guard (review of 2e0289a, must-fix): rule 28 below a category at any level.
+  it('never offers All at a level below a chosen category that is not a day, where its figures are only the category\'s share', async () => {
+    writeChain(chainUser(me), 'all', ['category', 'seller', 'day']);
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Category Cables /));
+    expect(await head(/^Test Seller One /)).toBeTruthy();
+    expect(levelTitles('Test Seller One')).not.toContain('All');
+  });
+
   // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1, scenario A): a day not in hand.
   it('never offers All above a remembered day reached under a category, even while that day\'s own group is not in hand (review of 3c64ecf)', async () => {
     writeChain(chainUser(me), 'all', ['category', 'day', 'item']);
@@ -751,16 +764,16 @@ describe('a chain without a Day level, or ending in Item, can still reach a sale
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: 'b1', sellerId: 'u1', from: '2026-10-01' }));
   });
 
-  it('offers the All row above a last Item, and an Item row opens its sales, saying they are whole sales', async () => {
+  // JUSTIFICATION-A3: the review of 2e0289a's must-fix (rule 28): below a chosen category the figures are its share while
+  // All would list whole sales, so this test now locks in that no All is offered there, at a level that is not a day.
+  it('offers no All row below a chosen category on a chain ending in Item, and an Item row opens its sales, saying they are whole sales', async () => {
     writeChain(chainUser(me), 'all', ['year', 'day', 'category', 'item']);
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^Test Category Cables /));
-    fireEvent.click(await head(/^All /));
-    await screen.findByText('Test Buyer One');
-    expect(screen.getByText('Whole sales that include this category.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^Test Product Cable 2m /)).toBeTruthy();
+    expect(levelTitles('Test Product Cable 2m')).not.toContain('All');
 
     fireEvent.click(await head(/^Test Product Cable 2m /));
     await screen.findByText('Test Buyer One');
