@@ -131,10 +131,11 @@ commit time as well.
 
 - `BMS_MIN_CLIENT_BUILD` set before the new web build is live: every app would be told to update into the same old build. The
   one-reload-a-minute rule stops a loop, but set it only once the release's web container serves (`docs/runbooks/deploy.md`).
-- A field with real typed text in it for the whole 3 minutes, with the tab never hidden and nobody tapping Update now, waits
-  for whichever of the three safe moments comes first; there is no longer a move-between-screens fallback to catch it sooner.
-  This is by design (the text must not be lost), not a gap: a field kept focused with nothing typed into it never waits at
-  all, since `typing()` reads the field's own content, not merely whether it holds the focus.
+- A field with real typed text in it blocks all three safe moments alike, not just the idle one, until the text is saved,
+  cleared, or the field loses focus; only then does the next of the three apply it (there is no longer a
+  move-between-screens fallback to catch it sooner). This is by design (the text must not be lost), not a gap: a field kept
+  focused with nothing typed into it never blocks anything, since `typing()` reads the field's own content, not merely
+  whether it holds the focus.
 - The idle clock is armed only once a new worker is ready, and only reset by `touchstart`, `keydown`, `scroll`, `pointerdown`
   and `mousedown` on `document`; an input the app gains later that counts as activity through none of these would need adding
   to that list.
@@ -160,8 +161,11 @@ commit time as well.
   `RouteError`'s own render in that swap, the two could read different answers for the same failure. Worth an
   integration test driving an actual lazy-import failure from a dirty screen if this becomes a reported problem; not
   reproduced or fixed here.
-
-## Related ADRs
+- `main.tsx`'s `vite:preloadError` handler checks only `hasUnsavedWork()`, not whether a focused field carries typed
+  text: a form with neither registered is the one case the auto-update path itself already admits is not covered
+  (two bullets up), and the same gap exists here. Narrower still than that case, since a navigation or prefetch
+  failure usually follows a tap that already moved focus away from whatever was typed. Left as is rather than
+  exporting `isTyping` into `main.tsx` for a case this narrow; revisit if it is ever reported as a real loss.
 
 - ADR-009, amended here: the one service worker now updates a running app.
 - ADR-050: why the service worker is never unregistered.
