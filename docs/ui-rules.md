@@ -101,7 +101,12 @@ back to what opened it.
 
 ## Feedback
 
-14. A page load shows a skeleton, and nothing at all for under 1 second.
+14. A page load shows a skeleton, and nothing at all for under 1 second. A start-up still blocked by the network past 8
+    seconds turns patient but finite (issue #1032, ADR-146): the loading screen's label changes from "Loading" to plain
+    words saying what it is doing, "No internet. Opening what is saved on this phone.", never an unbroken spinner, and the app then opens what is saved on this phone
+    rather than wait any longer. It goes
+    back to "Loading" as soon as what was blocking it clears, so a later, different block starts patient again from zero
+    (`usePatientLabel`, `frontend/src/areas/staff/route.tsx`).
 15. Toasts are dark and neutral, at the bottom, with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
     a blocking dialog. Sign-in and the invitation page say an error in an error toast as well as in their error line (issue
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
@@ -237,4 +242,19 @@ back to what opened it.
     is a row of an existing one instead of a tab of its own: Retail (in Buy's old place) opens every shop page the session
     may use in one list, grouped like the staff menu (Sell and sales, Stock, Buying, Money, Reports, Controls) as plain
     headed rows, `Card` and `RowList` of `ListRow` (title and hint, no icon), never a tile grid.
+
+## The app never restarts under a person's hands (issue #1031)
+
+32. An app-wide notice that something is waiting (a new version, or a screen that could not open) is one neutral, persistent
+    `Toast` (rule 15's info tone, never a coloured or blocking dialog) with at most one button, built once in
+    `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
+    ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
+    button, Update now; the update itself never applies at a move between screens, only when the tab is hidden or shown again,
+    when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
+    now is tapped, each gated the same way a save never is interrupted (rule 7, "writes are optimistic" stays true throughout):
+    registered unsaved work (`useUnsavedWork`) and a focused field that actually carries typed text are never lost to an
+    update; a form that registers neither and whose focus has already moved elsewhere (a `<select>`, the background) is not
+    protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
+    the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
+    or mid-form never reloads without asking.
 

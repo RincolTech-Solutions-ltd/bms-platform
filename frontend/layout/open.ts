@@ -1,4 +1,4 @@
-import type { ConsoleMessage, Frame, Locator, Page, Request, Response } from 'playwright';
+import type { ConsoleMessage, Locator, Page, Request, Response } from 'playwright';
 import { inject } from 'vitest';
 
 // Opens a layout page and waits until it draws (issue #717). A page that throws, loses one of its modules or is reloaded under
@@ -55,28 +55,25 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
     report.push(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
     if (vital(r.request())) stop(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
   };
-  // framenavigated fires for a real reload or redirect (a fresh request for the document) and, just as often, for the
-  // page's own same-document history.pushState/replaceState calls (a drill-down seeding Back history for a view that
-  // arrived already several levels deep, for instance), which never touch the network and never lose any state. Only
-  // the first kind is the bug this guards against, so a framenavigated counts as a reload only once a document request
-  // of its own has been seen for it (requested before a frame can ever commit to it); a same-document navigation, with
-  // no request behind it, is left alone.
-  let awaitingDocument = false;
-  const onDocumentRequest = (r: Request) => {
-    if (r.frame() === page.mainFrame() && r.resourceType() === 'document') awaitingDocument = true;
-  };
+  // A new document, never a same-document history change: the app's own route tree (offline-start.html, issue #1032)
+  // builds its browser history on import, whose replaceState Playwright also reports as a frame navigation, but
+  // never as a request; the drill-down's own same-document history.pushState, seeding Back history for a view that
+  // arrived already several levels deep, is the same case (issue #1019 review). Counting the main frame's own
+  // navigation requests (the initial `goto`, then a real reload, whichever document it lands on) still catches a
+  // reload that starts, and tears down its own document, before that document's first paint: a request fires the
+  // moment the reload begins, not once the document it interrupts would have settled.
   let loads = 0;
-  const onNavigated = (frame: Frame) => {
-    if (frame !== page.mainFrame() || !awaitingDocument) return;
-    awaitingDocument = false;
-    if (++loads > 1) stop('the page was reloaded while it loaded');
+  const onRequest = (r: Request) => {
+    // redirectedFrom() is set on every hop after a navigation's own first request, so a redirect chain (none of
+    // these pages issue one today) still counts as the one navigation it is, not one load per hop.
+    const isNewNavigation = r.resourceType() === 'document' && r.isNavigationRequest() && r.frame() === page.mainFrame() && r.redirectedFrom() === null;
+    if (isNewNavigation && ++loads > 1) stop('the page was reloaded while it loaded');
   };
   page.on('console', onConsole);
   page.on('pageerror', onError);
-  page.on('request', onDocumentRequest);
   page.on('requestfailed', onFailed);
   page.on('response', onResponse);
-  page.on('framenavigated', onNavigated);
+  page.on('request', onRequest);
   failed.catch(() => {});
   try {
     await page.goto(`${inject('layoutBase')}${path}`);
@@ -87,10 +84,9 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
   } finally {
     page.off('console', onConsole);
     page.off('pageerror', onError);
-    page.off('request', onDocumentRequest);
     page.off('requestfailed', onFailed);
     page.off('response', onResponse);
-    page.off('framenavigated', onNavigated);
+    page.off('request', onRequest);
   }
   return page;
 }

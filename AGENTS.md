@@ -310,6 +310,27 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   pack line, an empty table, an overlapping or gapped table refused, the live check's shape the same for every permission, never a cost),
   `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, the floor tests added to `edit-sale.dom.test.tsx`, `layout/price-floor.layout.test.ts`,
   `layout/edit-sale-floor.layout.test.ts`, `layout/profit-bands.layout.test.ts`.
+- **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the HATS
+  owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
+  applies an update at a move between screens, nor from any other timer or unregistered event (a hung write's forced end, the
+  one-reload-a-minute retry): once a new worker has taken over, a quiet persistent notice, "A new version is ready. It starts
+  when you are not busy." (`docs/ui-rules.md` rule 32), stays up with an Update now button until the update applies at one of
+  three safe moments, each gated by the existing unsaved-work and write-in-flight checks and by `isTyping()`, which reads a
+  focused field's own content rather than merely whether it has the focus: the tab hidden or shown again (`visibilitychange`,
+  either way), 3 minutes with no touch, key or scroll (`IDLE_MS`, reset by touch, key, scroll, pointer and mouse events on
+  `document`), or the notice's own button, which says why it cannot go ahead yet instead of doing nothing. `startAutoUpdate`
+  no longer subscribes to the router at all. The emergency reload of a screen file a deploy already replaced
+  (`vite:preloadError` in `main.tsx`, and `RouteError` in `frontend/src/app/stale-app.tsx`, including its offline-then-online
+  path) reloads by itself only when nothing on the screen is unsaved; with something unsaved both call the one shared
+  `reportPreloadError`, which shows "This screen could not open." with its own button in the same notice as above (rule 32:
+  built once, never a second one of a screen's own), still through the one-reload-a-minute claim, and the kept drafts
+  (ADR-137) come back on it as before. The old build's own screen files staying servable after a deploy, the issue's other
+  ask, was already built (ADR-078, issue #525); `deploy/tests/keep-assets-test.sh` is unchanged and still passes, and already
+  runs in CI. The operations decision that merges now batch late at night outside shop hours is recorded in
+  `docs/runbooks/deploy.md`. Six rounds of independent review found genuine code bugs, all fixed; a seventh and eighth
+  round passed with none left; a ninth found a merge-introduced docs collision (a duplicate FR-RET-102 row and a
+  dropped ADR-088 heading), now fixed, and a tenth passed with none left. Tests: `auto-update.test.ts`,
+  `auto-update.dom.test.tsx`, `layout/app-update-notice.layout.test.ts`.
 - **Built (fee and interest waivers, issue #265, the second half of FR-ARR-04; the owner's decision D50 of 26 Oct 2026, https://github.com/RincolTech-Solutions-ltd/bms-platform/issues/265#issuecomment-6410874637):** migration `V107` (directly after `V106`, #596; it adds the unique key `(tenant_id, loan_id, id)` on `lending_schedule_items` for the waiver's composite foreign key):
   `lending_item_waivers` (tenant-owned, forced RLS, append-only: one dated row per waiver of all or part of a schedule item's
   `fee` or `interest`, with the reason, the approval request, the maker and the checker as composite foreign keys) and the
@@ -1075,6 +1096,37 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   movements the paged list shows; `cost_minor` only with `retail.profit.read` in every branch covered, counts and the
   quantity at item level for everyone. Tests: `RetailUsageSummaryIT`, `cash-totals.dom.test.tsx`, `usage-grouped.dom.test.tsx`,
   `layout/cash-totals.layout.test.ts`, `layout/usage-history.layout.test.ts`.
+- **Built (a request that hangs times out and the app opens on the saved data, issue #1032, ADR-146, FR-RET-104, for HATS):**
+  PWA only, no migration, no permission, no API change. The typed API client (`frontend/src/api/client.ts`) gives every request
+  a deadline (`REQUEST_DEADLINE_MS` 6 s for a read, `WRITE_DEADLINE_MS` 30 s for a write, both in `offline/connectivity.ts`): past
+  it the request is abandoned, never aborted, and reads exactly as a dropped connection (`markDropped`), so the offline paths of
+  ADR-067 and ADR-116 already written take over. `refreshSession()` (`auth/session.ts`) races the same 6 second deadline against
+  its own shared, never-aborted request, so a late rotation can still store its token and a second caller shares the one
+  rotation; a start-up on a connection that never answers (`navigator.onLine` true, nothing comes back, as the HATS owner's
+  Chrome tab showed) still falls back to the saved profile and the offline banner within seconds instead of an endless Loading.
+  `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient past 8 seconds ("No internet.
+  Opening what is saved on this phone."), covering the whole gate (the session restore, `useActiveBranch`'s stock read and
+  `useMainEntry`'s own routing alike); past it `usePatientFallbackProfile` and `storedOrDefaultBranch` (`branch-picker.tsx`) go
+  on with the saved profile and the stored branch rather than only relabel the loader, for the case a refresh that itself
+  succeeded still leaves a later read hanging. Two deadline misses in a row through the API client say offline the same way the
+  health ping's own two misses already do (ADR-067 decision 4), each channel keeping its own count rather than sharing one
+  (a slow write never counts); one answer from our own server (it carries `Bms-Build`) on either channel says online again
+  at once, and offline support starting only once a profile is known believes a request that already missed its deadline at once instead of asking its own ping to say so again from zero (ADR-146 decision
+  5). `usePatientFallbackProfile` only ever offers a profile this device saved that matches whoever holds the live token now
+  (or none at all), checked fresh on every render rather than only once some effect next happens to catch up, since a late,
+  abandoned rotation can land under a different person's cookie at any time; and never while an offline sign-out is still
+  ending its session (`logoutPending`), so a phone used by one person never shows another's data under a live token for
+  someone else; `useSessionRestore`'s own `offlineMe` carries the same inline guard. `refreshSession(startup)`: only a
+  start-up or a reconnect restoring the session itself (`useSessionRestore`, the back-online handler, `landing.tsx`,
+  `platform/route.tsx`) passes `true`; a mid-session 401 retry (`client.ts`, `lending-forms.ts`, `feedback.ts`,
+  `sync-engine.ts`) gets no deadline and waits for the rotation itself, so a slow rotation on a weak link is never read
+  as a refused session (the outbox stopping to ask for a sign-in). A read that fetches a file (`FILE_READ`) keeps the
+  30 second deadline and never counts toward the banner. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the literal
+  `StaffLayout` through the real router with `opening` stuck on a main-address open), `layout/offline-start.layout.test.ts`
+  (real browser, the app's own route tree, so the real `StaffLayout`, Sell and All sales screens): after one online visit,
+  offline and a black hole both reach Sell and All sales with its kept figures within 10 seconds, the black hole also showing
+  the offline banner inside that budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
+  the rest hangs opens through the 8 second backstop; a black hole with nothing saved reaches sign-in within 10 seconds.
 
 ## Reading order
 

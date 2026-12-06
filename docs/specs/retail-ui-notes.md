@@ -1869,7 +1869,10 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   Kept sales go when the same person signs in on that phone again.
 - **Opened with no network**, the app shows the last person signed in on this phone, with Record a sale and the outbox working;
   the screens a shop reads every day show the figures last loaded (below). Back online, the session is restored or the sign-in
-  page shows.
+  page shows. Since issue #1032 (ADR-146) start-up never waits more than 6 seconds on the network, whether the connection fails
+  at once or simply never answers (the phone's own "connected" dot can be wrong): past that it opens on the last person and the
+  figures last loaded, same as an actual failure. The Loading screen itself turns patient but finite past 8 seconds: "No
+  internet. Opening what is saved on this phone."
 - **Reading offline** (issue #763, ADR-116, NFR-OFF-09): Home and the Retail summary, All sales and Credit sales (the last 30
   days, and older credit sales still owing), Stock, Customers who owe, Customer accounts and ageing, Past usage and damage, and
   Download my data show what was last loaded on this phone for this person, read only. The one notice is the banner under the

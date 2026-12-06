@@ -139,7 +139,7 @@ export function TenantLandingLoader() {
       if (getAccessToken() !== null) return true;
       let threw = false;
       try {
-        if (await refreshSession()) return true;
+        if (await refreshSession(true)) return true;
       } catch {
         threw = true;
       }

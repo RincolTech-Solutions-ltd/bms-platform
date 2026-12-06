@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
+import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut } from '../offline/connectivity';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
 import type { components, paths } from './schema';
 
@@ -164,8 +165,49 @@ const appBuild: Middleware = {
   },
 };
 
+/** The reads that fetch a file rather than figures (ADR-146 decision 1): photos, receipt PDFs, CSVs, screenshots. */
+export const FILE_READ = /(\/pdf|\.csv|-photo|\/photos\/[^/]+|\/screenshot)$/;
+
+// JUSTIFICATION-A3: issue #1032 needs the client's own fetch replaced so every request carries a deadline; there is
+// no smaller existing hook in openapi-fetch's Middleware (onResponse and onError only fire once a call has settled).
+/**
+ * A deadline on every request (ADR-146): a read keeps REQUEST_DEADLINE_MS, a write (a sale sent, every
+ * other write) the longer WRITE_DEADLINE_MS. Past it the request reads exactly as a dropped connection
+ * (`markDropped`), which every offline path already expects; the real fetch is never aborted, only abandoned, since
+ * its late answer may still be the one that was recorded (ADR-067 decision 14). A request this page's own code
+ * aborted (a superseded search) is left as it is. The deadline covers the answer's headers, not its body: a server
+ * that sends headers and then stalls the body is not cut off here (ADR-146 "Watch for").
+ *
+ * Only a read counts toward the offline banner's two-miss rule: a slow write on a link that still answers reads is
+ * slow, not offline. Only an answer from our own server (it carries `Bms-Build`, ADR-088) says online again: a captive
+ * portal's page or a gateway's 502 while the API itself is out of reach must not undo the offline state.
+ */
+function withDeadline(real: typeof fetch): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const path = (input instanceof Request ? input.url : String(input)).split('?')[0] ?? '';
+    // A file (a photo, a receipt PDF, a CSV) is as slow as an upload on a weak link: it keeps the write's deadline and
+    // never counts toward the banner, so one large picture on 2G never fails at 6 seconds nor says offline.
+    const read = (method === 'GET' || method === 'HEAD') && !FILE_READ.test(path);
+    let timer!: ReturnType<typeof setTimeout>;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(markDropped(new TypeError('The server did not answer in time.'))), read ? REQUEST_DEADLINE_MS : WRITE_DEADLINE_MS);
+    });
+    try {
+      const response = await Promise.race([real(input, init), deadline]);
+      clearTimeout(timer);
+      if (response.headers.has('Bms-Build')) noteRequestAnswered();
+      return response;
+    } catch (e) {
+      clearTimeout(timer);
+      if (read && (e as { name?: string } | null)?.name !== 'AbortError') noteRequestTimedOut();
+      throw e;
+    }
+  };
+}
+
 export { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED };
-export const api = createClient<paths>({ baseUrl: '/' });
+export const api = createClient<paths>({ baseUrl: '/', fetch: withDeadline((...args) => fetch(...args)) });
 api.use(appBuild);
 api.use(auth);
 api.use(deployGap);
