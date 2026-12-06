@@ -138,7 +138,7 @@ function bodyOf(item: OutboxItem) {
 export function browserServices(): OfflineServices {
   return {
     store: deviceStore(),
-    connectivity: browserConnectivity(),
+    connectivity: browserConnectivity(refreshFailedOffline),
     host: window.location.host,
     now: () => new Date(),
     source: {

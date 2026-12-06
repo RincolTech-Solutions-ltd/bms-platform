@@ -26,7 +26,7 @@ function PortalLayout() {
   useEffect(() => {
     setSessionScope('platform');
     if (token !== null) return;
-    void refreshSession().then((ok) => {
+    void refreshSession(true).then((ok) => {
       setRestoring(false);
       if (!ok) void navigate({ to: '/platform/sign-in' });
     });

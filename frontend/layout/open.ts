@@ -1,4 +1,4 @@
-import type { ConsoleMessage, Frame, Locator, Page, Request, Response } from 'playwright';
+import type { ConsoleMessage, Locator, Page, Request, Response } from 'playwright';
 import { inject } from 'vitest';
 
 // Opens a layout page and waits until it draws (issue #717). A page that throws, loses one of its modules or is reloaded under
@@ -55,15 +55,24 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
     report.push(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
     if (vital(r.request())) stop(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
   };
+  // A new document, never a same-document history change: the app's own route tree (offline-start.html, issue #1032)
+  // builds its browser history on import, whose replaceState Playwright also reports as a frame navigation, but
+  // never as a request. Counting the main frame's own navigation requests (the initial `goto`, then a real reload,
+  // whichever document it lands on) still catches a reload that starts, and tears down its own document, before
+  // that document's first paint: a request fires the moment the reload begins, not once the document it interrupts
+  // would have settled.
   let loads = 0;
-  const onNavigated = (frame: Frame) => {
-    if (frame === page.mainFrame() && ++loads > 1) stop('the page was reloaded while it loaded');
+  const onRequest = (r: Request) => {
+    // redirectedFrom() is set on every hop after a navigation's own first request, so a redirect chain (none of
+    // these pages issue one today) still counts as the one navigation it is, not one load per hop.
+    const isNewNavigation = r.resourceType() === 'document' && r.isNavigationRequest() && r.frame() === page.mainFrame() && r.redirectedFrom() === null;
+    if (isNewNavigation && ++loads > 1) stop('the page was reloaded while it loaded');
   };
   page.on('console', onConsole);
   page.on('pageerror', onError);
   page.on('requestfailed', onFailed);
   page.on('response', onResponse);
-  page.on('framenavigated', onNavigated);
+  page.on('request', onRequest);
   failed.catch(() => {});
   try {
     await page.goto(`${inject('layoutBase')}${path}`);
@@ -76,7 +85,7 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
     page.off('pageerror', onError);
     page.off('requestfailed', onFailed);
     page.off('response', onResponse);
-    page.off('framenavigated', onNavigated);
+    page.off('request', onRequest);
   }
   return page;
 }
