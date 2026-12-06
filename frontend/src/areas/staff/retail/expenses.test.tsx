@@ -222,6 +222,11 @@ describe('expenses against the mock', () => {
     const again = (await mock.createCashParty({ name: 'test beneficiary 01', kind: 'other' }).catch((e: unknown) => e)) as RetailError;
     expect(again.code).toBe('duplicate_party');
     expect(again.message).toMatch(/already someone/);
+    // As the server (ADR-147): an active party of the name under another kind is no clash, and switch_on never turns an
+    // active duplicate into a pick.
+    expect((await mock.createCashParty({ name: 'Test Beneficiary 01', kind: 'supplier' })).kind).toBe('supplier');
+    const still = (await mock.createCashParty({ name: 'Test Beneficiary 01', kind: 'other', switch_on: true }).catch((e: unknown) => e)) as RetailError;
+    expect(still.code).toBe('duplicate_party');
   });
 
   it('changes a list only with the version it showed, and refuses a stale one', async () => {
