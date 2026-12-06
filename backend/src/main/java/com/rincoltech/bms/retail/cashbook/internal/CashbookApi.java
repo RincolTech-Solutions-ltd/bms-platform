@@ -94,7 +94,14 @@ final class CashbookApi {
             @Size(max = 100) String contact,
 
             @NotBlank @Schema(allowableValues = {"owner", "staff", "related_entity", "supplier", "other"})
-            String kind) {}
+            String kind,
+
+            @Schema(
+                    description =
+                            "Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched"
+                                    + " off, true switches that same party back on and answers it (200) instead of 409 party_switched_off;"
+                                    + " it needs retail.expense.manage. Ignored when no switched-off party has the name.")
+            Boolean switchOn) {}
 
     @Schema(name = "RetailCashVoidRequest")
     record VoidRequest(@NotBlank @Size(max = 300) String reason) {}

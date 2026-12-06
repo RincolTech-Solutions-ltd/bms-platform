@@ -94,6 +94,7 @@ describe('cash book refusals in plain words', () => {
     ['advance_has_repayments', 409, /repayments/i],
     ['version_conflict', 409, /changed by someone else/i],
     ['duplicate_party', 409, /already someone/i],
+    ['party_switched_off', 409, /switched off\. Only the owner can switch it back on/],
   ])('maps %s', (code, status, text) => {
     expect(retailMessage({ code, detail: 'internal 00000000-0000-4000-8000-000000000001' }, status)).toMatch(text);
   });

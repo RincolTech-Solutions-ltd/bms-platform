@@ -2345,6 +2345,30 @@ field's placeholder and label, an old expense still naming a switched-off benefi
 `expense-item.layout.test.ts` (the field and its list and add sheet at 360 and 412px wide in Chromium); the backend side
 (`RetailCashbookExpensesIT`, `RetailCashbookAdvancesIT`) proves the same for the records and the report.
 
+## A switched-off beneficiary typed again is offered back (issue #1039, HATS owner, ADR-147, FR-RET-105)
+
+After the clean sheet of 5 Dec 2026 switched off all 137 old beneficiaries, Hatibu typed "Shop" in the Beneficiary field's add
+sheet and was told "There is already someone with that name in the list", while the picker (active names only) could not find
+it. Now a name that matches a switched-off party of the same kind, case blind and trimmed, is answered by the server with 409
+`party_switched_off` (a party switched off under a sibling kind, a supplier "Shop" typed again as "other", counts too), and
+the add sheet (`AddParty` in `party-picker.tsx`) shows, in place of the red refusal, "Shop is already
+in the list, but switched off." For whoever may manage the expense lists (`retail.expense.manage`, the server's
+`may_switch_on`) it offers one button, "Switch on and choose", with Cancel beside it; it sends the same name with
+`switch_on: true`, the server switches that same party back on (same id, its name as it was), the field chooses it and the sheet
+closes as after an ordinary add, with the toast "Shop switched back on". Every old expense that named "Shop" still names it,
+since it is the same row. Anyone else (a seller who may add a beneficiary but not manage the lists) sees "Only the owner can
+switch it back on." and no switch button; Add to the list stays disabled until the
+name or the kind is changed, which clears the message. An active party of the name is still refused with the plain duplicate
+words. Advances' two party fields share the sheet and behave the same way. The issue's other option, a "Switched off" row in
+the picker itself, is not built (ADR-147 says why).
+
+Tests: `party-picker.dom.test.tsx` (adding a name that is switched off: the offer and the switch for a manager, the words and
+no switch for a seller, an active duplicate still refused, the toast, two managers switching at once),
+`advances-form.dom.test.tsx` (the same through the real AdvanceForm), `RetailCashbookExpensesIT`
+(`aSwitchedOffBeneficiaryIsOfferedBackAndSwitchedOnAsTheSameRecord`, `anActiveDuplicateIsStillRefusedEvenWithSwitchOn`,
+`aNameSwitchedOffUnderASiblingKindIsOfferedBackNotSplit`). If another manager switched the party on a moment earlier, the
+sheet simply chooses it.
+
 ## One level at a time for every dated record list (issue #1019, ADR-140)
 
 The owner (Hatibu, with AppSheet screen recordings) found the grouped lists of issues #341 and #350 crowded: opening a group

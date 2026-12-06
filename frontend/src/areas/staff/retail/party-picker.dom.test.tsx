@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import type { CashParty } from '../../../api/retail';
+import { RetailError, type CashParty } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 
@@ -24,6 +24,7 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { PartyPicker } = await import('./party-picker');
+const { DoneToast, doneToasts } = await import('./toast');
 
 const PARTIES: CashParty[] = [
   { id: 'p1', name: 'Beta Hardware', kind: 'other', active: true },
@@ -195,5 +196,69 @@ describe('the beneficiary picker (issue #1030)', () => {
     await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('new1'));
     expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Gamma Traders');
     expect(screen.queryByText('Add a new beneficiary')).toBeNull();
+  });
+});
+
+// Issue #1039, ADR-147, FR-RET-105: after the clean sheet, typing a switched-off name in the add sheet is not refused as
+// "already in the app" while the picker cannot find it: the sheet offers that same party back, switched on and chosen.
+describe('adding a name that is switched off (issue #1039)', () => {
+  const switchedOff = (may: boolean) => new RetailError('That name is already in the list, but switched off.', 409, 'party_switched_off', {
+    code: 'party_switched_off', existing_id: 'p3', existing_name: 'Test Old Beneficiary', may_switch_on: may,
+  });
+  const typeAndAdd = (typed: string) => {
+    openPicker();
+    fireEvent.click(screen.getByRole('option', { name: '+ Add a beneficiary' }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: typed } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
+  };
+
+  it('offers to switch the same party back on and chooses it, for whoever may manage the lists', async () => {
+    createCashParty.mockRejectedValueOnce(switchedOff(true));
+    createCashParty.mockResolvedValueOnce({ id: 'p3', name: 'Test Old Beneficiary', kind: 'other', active: true });
+    // The app's own success toast is mounted, so its words for a switch (not "added") are the ones the person sees.
+    open(<><Harness /><DoneToast /></>, mockMe('admin'), new QueryClient({ defaultOptions: { queries: { retry: false } }, mutationCache: doneToasts() }));
+    typeAndAdd('  test old BENEFICIARY ');
+    await waitFor(() => expect(screen.getByTestId('t-party-switched-off')).toBeTruthy());
+    expect(screen.getByTestId('t-party-switched-off').textContent).toContain('Test Old Beneficiary is already in the list, but switched off.');
+    expect(screen.queryByText(/already someone/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch on and choose' }));
+    await waitFor(() => expect(createCashParty).toHaveBeenLastCalledWith({ name: 'test old BENEFICIARY', kind: 'other', switch_on: true }));
+    // The same record (p3), so every old expense keeps its link to it; never a new party.
+    await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('p3'));
+    expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Test Old Beneficiary');
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toContain('Test Old Beneficiary switched back on'));
+  });
+
+  it('chooses the party when another manager switched it on a moment earlier, instead of showing a refusal', async () => {
+    createCashParty.mockRejectedValueOnce(switchedOff(true));
+    createCashParty.mockRejectedValueOnce(new RetailError('There is already someone with that name in the list.', 409, 'duplicate_party', { code: 'duplicate_party' }));
+    open(<Harness />);
+    typeAndAdd('Test Old Beneficiary');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch on and choose' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Switch on and choose' }));
+    await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('p3'));
+    expect(screen.queryByText('There is already someone with that name in the list.')).toBeNull();
+  });
+
+  it('tells someone who may not manage the lists who can, and offers no switch', async () => {
+    createCashParty.mockRejectedValueOnce(switchedOff(false));
+    open(<Harness />, mockMe('sales'));
+    typeAndAdd('Test Old Beneficiary');
+    await waitFor(() => expect(screen.getByTestId('t-party-switched-off')).toBeTruthy());
+    expect(screen.getByText('Only the owner can switch it back on.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add to the list' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Switch on and choose' })).toBeNull();
+    expect(createCashParty).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('value').textContent).toBe('');
+  });
+
+  it('still refuses an active duplicate in plain words, with no switch on offer', async () => {
+    createCashParty.mockRejectedValueOnce(new RetailError('There is already someone with that name in the list.', 409, 'duplicate_party', { code: 'duplicate_party' }));
+    open(<Harness />);
+    typeAndAdd('beta hardware');
+    await waitFor(() => expect(screen.getByText('There is already someone with that name in the list.')).toBeTruthy());
+    expect(screen.queryByTestId('t-party-switched-off')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Switch on and choose' })).toBeNull();
+    expect(screen.getByTestId('value').textContent).toBe('');
   });
 });

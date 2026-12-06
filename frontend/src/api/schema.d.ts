@@ -5493,7 +5493,7 @@ export interface paths {
         put?: never;
         /**
          * Add a beneficiary or advance party on the fly
-         * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied. Issue #1039, ADR-147: an active party of the kind and name is 409 duplicate_party; a switched-off one is 409 party_switched_off with existing_id, existing_name and may_switch_on, and with switch_on: true (retail.expense.manage, else 403 permission_denied) that same party is switched back on and answered with 200
          */
         post: operations["createRetailCashParty"];
         delete?: never;
@@ -15534,6 +15534,8 @@ export interface components {
             /** @enum {string} */
             kind: "owner" | "staff" | "related_entity" | "supplier" | "other";
             name: string;
+            /** @description Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched off, true switches that same party back on and answers it (200) instead of 409 party_switched_off; it needs retail.expense.manage. Ignored when no switched-off party has the name. */
+            switch_on?: boolean;
         };
         RetailCashVoidRequest: {
             reason: string;
