@@ -210,17 +210,18 @@ const SHOTS = {
   'buy-stock': {
     async mock(page) {
       await go(page, MOCK, '/staff/retail/restock');
-      await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Test Supplier 01' });
-      await shoot(page, 'buy-stock-1.webp', tour(page, 'restock-supplier'));
       await page.getByLabel('Find an item by name, code or category').first().fill('socket');
       await page.getByRole('option', { name: /Double socket/ }).first().click();
       await page.waitForTimeout(3500);
       await page.getByLabel(/^Cost each/).first().fill('8000');
       await page.getByLabel('Test Shop Ntinda (NTD)', { exact: true }).fill('24');
       await page.keyboard.press('Tab');
-      await shoot(page, 'buy-stock-2.webp', page.locator('.line-card').first());
+      await shoot(page, 'buy-stock-1.webp', page.locator('.line-card').first());
       await page.getByLabel('Cash', { exact: true }).check();
-      await shoot(page, 'buy-stock-3.webp', tour(page, 'restock-paid'));
+      await shoot(page, 'buy-stock-2.webp', tour(page, 'restock-paid'));
+      // Issue #1045: the supplier comes last, after the items, just before Save.
+      await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Test Supplier 01' });
+      await shoot(page, 'buy-stock-3.webp', tour(page, 'restock-supplier'));
     },
   },
   'fix-a-purchase': {

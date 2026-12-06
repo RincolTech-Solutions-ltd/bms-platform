@@ -52,10 +52,13 @@ function screenOf(me: ReturnType<typeof mockMe>, node: ReactElement) {
 
 const toastText = () => document.querySelector('.toast-success')?.textContent ?? null;
 
-/** A fabricated delivery of 4 of the first mock item at the first branch, saved through the mock. */
+/** The mock's first supplier: every delivery names one, so an edit opens with it chosen (issue #1045). */
+const SUPPLIER = 's0000000-0000-4000-8000-000000000001';
+
+/** A fabricated delivery of 4 of the first mock item at the first branch from the mock's first supplier, saved through the mock. */
 async function delivery(): Promise<Purchase> {
   const [item] = await retail.listProducts({});
-  return retail.createPurchase({ purchased_on: businessToday(), payment_method: 'cash', lines: [{ product_id: item?.id ?? '', cost_minor: 1000, qty_by_branch: [{ branch_id: branch, qty: '4' }] }] }, 'k-edit-delivery');
+  return retail.createPurchase({ supplier_id: SUPPLIER, purchased_on: businessToday(), payment_method: 'cash', lines: [{ product_id: item?.id ?? '', cost_minor: 1000, qty_by_branch: [{ branch_id: branch, qty: '4' }] }] }, 'k-edit-delivery');
 }
 
 describe('Edit a delivery (issue #830)', () => {
@@ -86,7 +89,7 @@ describe('Edit a delivery (issue #830)', () => {
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
     expect(await screen.findByText(new RegExp(`You are editing delivery ${purchase.purchase_no ?? ''}`))).toBeTruthy();
     fireEvent.change((await screen.findByDisplayValue('4')) as HTMLInputElement, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(edited).toHaveBeenCalledTimes(1));
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(replaceSpy.mock.calls[0]?.[0]).toBe(purchase.id);
@@ -110,7 +113,7 @@ describe('Edit a delivery (issue #830)', () => {
     const addSpy = vi.spyOn(retail, 'addReceiptPhoto');
     const edited = vi.fn();
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(addSpy).toHaveBeenCalledTimes(1));
     const made = await replaceSpy.mock.results[0]?.value;
     expect(addSpy.mock.calls[0]?.[0]).toBe('delivery');
@@ -126,7 +129,7 @@ describe('Edit a delivery (issue #830)', () => {
     await retail.updateProduct(item.id ?? '', item.version ?? 1, { active: false });
     const edited = vi.fn();
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/switched off/);
     expect(edited).not.toHaveBeenCalled();
     expect((await retail.getPurchase(purchase.id ?? '')).status).toBe('posted');
@@ -141,7 +144,7 @@ describe('Edit a delivery (issue #830)', () => {
     const saved = vi.fn();
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={saved} />);
     expect(await screen.findByText(/which you voided/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(edited).not.toHaveBeenCalled();
   });
