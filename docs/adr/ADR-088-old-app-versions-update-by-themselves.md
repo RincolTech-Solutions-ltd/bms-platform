@@ -45,8 +45,8 @@ commit time as well.
    at one of three safe moments, never merely because the worker took over and never at a move between screens any more (that
    was decision 2's old second bullet, and is exactly what #1031 asked to stop):
    - the tab is hidden, or is shown again after being hidden (`visibilitychange`, either transition counts);
-   - 3 minutes pass with no touch, key or scroll (`IDLE_MS`, reset by any of the three, `{ passive: true, capture: true }` on
-     `document`), so a screen left open and unattended still updates;
+   - 3 minutes pass with no touch, key or scroll (`IDLE_MS`, reset by `touchstart`, `keydown`, `scroll`, `pointerdown` and
+     `mousedown` on `document`, `{ passive: true, capture: true }`), so a screen left open and unattended still updates;
    - the person taps Update now on the notice.
    Every one of the three is gated by the same check as before: no screen holds unsaved work, no write (a POST, PUT, PATCH or
    DELETE through the API client, counted around the whole call so a call that throws still ends) is on its way, and no
