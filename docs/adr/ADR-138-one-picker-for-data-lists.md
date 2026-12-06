@@ -67,4 +67,5 @@ and must stay that way, since a purge or rename would change what every old reco
 request this ADR is amended for, rather than a new ADR number, since it is the decision
 already made here, not a new one; the rest of the `records` area (customer, unit, supplier, category pickers beyond the one already
 converted) still follows in its own pull request. The guard's `PICKER_ALLOWLIST` loses the two `party-picker.tsx` lines and its
-ceiling moves from 48 to 46.
+ceiling moves from 48 to 46. Since issue #1039 a switched-off party typed again in the add sheet is offered back, switched on
+as the same row, instead of being refused as a duplicate (ADR-147).

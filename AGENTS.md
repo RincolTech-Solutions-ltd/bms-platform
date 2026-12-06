@@ -1191,6 +1191,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `sale-change.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
   `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `stocktake.dom.test.tsx`, `design-guard.test.ts`. The owner rule
   is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
+<<<<<<< HEAD
 - **Built (no typed reasons when the Owner turns them off, issue #1042, ADR-148, FR-RET-106, for HATS):** no migration. The
   Owner-only setting `require_change_reasons` (default false for every business, HATS being the baseline; migration `V159`
   writes the explicit false for every retail business that held no value; audited, on `/settings` and `/me`; Business
@@ -1201,6 +1202,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 34).
   Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
   name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
+=======
+- **Built (a switched-off beneficiary typed again is offered back, issue #1039, ADR-147, FR-RET-105, for HATS):** no
+  migration, no new route or permission. `POST /retail/cash-parties` answers a name matching a switched-off party of the same
+  kind (case blind, trimmed) with 409 `party_switched_off` (`existing_id`, `existing_name`, `may_switch_on`) instead of
+  `duplicate_party`, which stays for an active match; with `switch_on: true` and `retail.expense.manage` (else 403) it switches
+  that same row back on and answers 200, so old expenses keep their link. The party picker's add sheet offers "Switch on and
+  choose" to whoever may, and tells anyone else to ask the owner. Tests: `RetailCashbookExpensesIT`,
+  `party-picker.dom.test.tsx`.
+>>>>>>> origin/main
 
 ## Reading order
 
