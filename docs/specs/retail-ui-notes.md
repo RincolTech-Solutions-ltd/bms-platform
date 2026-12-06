@@ -2281,8 +2281,9 @@ below it, with no way to see every item sold that day in one list, the way "View
   that match, and `GET /retail/sales` under the same filter returns those same whole sales, every line of each; the two agree
   for the same reason they agree with no filter at all (ADR-139 decision 5, proved for the item search and Paid by by a test
   of each). If a later change ever makes the item search, Paid by or another screen filter narrow the summary by line the way
-  Category or Item does, the guard in `LevelList` (`dayScoped`, read off the chain's own shape and the day's own `sel` rather
-  than a loaded group, issue #1019 review) must grow to cover it too, or All will show a total the listed lines do not sum to.
+  Category or Item does, the guard in `LevelList` (`filtered`, read off the level's own `sel` rather than a loaded group, and
+  already withholding All at any level reached under such a filter, not only a day, issue #1019 review) must grow to cover
+  it too, or All will show a total the listed lines do not sum to.
 - **Files.** `sales-chain.tsx` (`LevelList`'s `coexistAll`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
   (`saleTime`), `frontend/layout/sales-all-row.{tsx,html,layout.test.ts}` (the Playwright fixture); tests
   `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`, `docs/ui-rules.md` rule 28,
