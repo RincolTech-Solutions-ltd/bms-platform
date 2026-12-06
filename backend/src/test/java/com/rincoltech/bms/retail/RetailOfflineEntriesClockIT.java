@@ -527,10 +527,48 @@ class RetailOfflineEntriesClockIT extends IntegrationTest {
 
         // A banked day chosen offline is refused, as online, with nothing written.
         body.put("business_date", "2026-12-01");
+        long audited = entryAuditRows();
+        long savings = savingsRows();
         ResponseEntity<JsonNode> closed =
                 asThePhone("/savings", body, UUID.randomUUID().toString());
         assertThat(closed.getStatusCode()).as("%s", closed.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(closed.getBody().toString()).contains("day_closed");
+        JsonNode problem = closed.getBody().get("errors").get(0);
+        assertThat(problem.get("field").asString()).isEqualTo("business_date");
+        assertThat(problem.get("code").asString()).isEqualTo("day_closed");
+        assertThat(savingsRows()).isEqualTo(savings);
+        assertThat(entryAuditRows()).isEqualTo(audited);
+    }
+
+    long savingsRows() {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM retail_daily_savings WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+    }
+
+    /**
+     * Issue #1041, the lost online answer (lostBody): the expense with its chosen day was sent online and its answer never
+     * came; the phone sends the same body again under the same key, now with its offline block. It is the one expense, on
+     * the chosen day, recorded once.
+     */
+    @Test
+    void aChosenDaySentOnlineWhoseAnswerWasLostIsOneExpenseOnThatDay() {
+        UUID[] item = shopLiveFrom30NovWith1DecBanked();
+        Map<String, Object> online = expense(item, dec(30), null);
+        String key = UUID.randomUUID().toString();
+        ResponseEntity<JsonNode> first = asThePhone("/expenses", online, key);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
+        long before = expensesOf();
+        Map<String, Object> again = new LinkedHashMap<>(online);
+        again.put("offline", offline(MADE_6_DEC.plus(Duration.ofMinutes(14))));
+        ResponseEntity<JsonNode> replay = asThePhone("/expenses", again, key);
+        assertThat(replay.getStatusCode().is2xxSuccessful())
+                .as("%s", replay.getBody())
+                .isTrue();
+        assertThat(RetailTestSupport.id(replay)).isEqualTo(RetailTestSupport.id(first));
+        assertThat(replay.getBody().get("business_date").asString()).isEqualTo("2026-11-30");
+        assertThat(expensesOf()).isEqualTo(before);
     }
 
     /** The Owner turns "Salespeople can see and change the savings amount" on (ADR-115), as RetailSalesStaffSavingsIT does. */

@@ -91,10 +91,15 @@ describe('an answer from the server', () => {
     expect(failedCount([next])).toBe(1);
   });
 
-  it('refuses an entry whose chosen day is older than the 7 days in the words said once (issue #1041)', () => {
+  it('refuses a chosen day in the server words said once, a 403 or a 422 (issue #1041)', () => {
     const older = 'You can enter the last 7 days. An older day is the owner\'s to enter.';
     const answer = { code: 'date_not_today', detail: older, errors: [{ field: 'business_date', code: 'date_not_today', message: older }] };
     expect(classifyEntry(403, answer)).toEqual({ kind: 'refused', code: 'date_not_today', message: older });
+    // The 422 of a chosen day (ApiException.validation): the generic detail is left out, the field's words are said.
+    for (const [code, words] of [['day_closed', "That day's till is closed. Ask the owner to enter it."], ['before_first_live_day', "That day is before this shop's first day in the app."]]) {
+      const closed = { code: 'validation_failed', detail: 'One or more fields are invalid.', errors: [{ field: 'business_date', code, message: words }] };
+      expect(classifyEntry(422, closed)).toEqual({ kind: 'refused', code: 'validation_failed', message: words });
+    }
     const kept = applyOutcome(item('a', 1), classifyEntry(403, answer), T0);
     expect(kept.state).toBe('failed');
     expect(waiting([kept])).toHaveLength(1);

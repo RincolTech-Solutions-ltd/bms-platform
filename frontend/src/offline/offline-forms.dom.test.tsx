@@ -201,7 +201,7 @@ describe('a daily form with no network', () => {
   it('keeps the earlier day an expense was dated in the form, offline, and sends it with that day (issue #1041)', async () => {
     seed(`expense:${uid}:${branch}`, 'k-chosen', { date: yesterday, dateReason: '', categoryId: 'c1', itemId: 'i1', partyId: '', amount: '150000', explanation: '' });
     const api = server();
-    const offline = testOffline(admin, { online: false, deps: { send: api.send } });
+    const offline = testOffline(manager, { online: false, deps: { send: api.send } });
     mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
     expect(screen.getByTestId('offline-form-note')).toBeTruthy();
     expect((document.getElementById('expense-date') as HTMLInputElement).value).toBe(yesterday);
@@ -224,7 +224,7 @@ describe('a daily form with no network', () => {
 
   it('keeps the earlier day of savings offline, with that day\'s token kept on the phone (issue #1041)', async () => {
     seed(`savings:${uid}:${branch}`, 'k-chosen-savings', { date: yesterday, amount: '', reason: '', other: '' });
-    const offline = testOffline(admin, { online: false });
+    const offline = testOffline(manager, { online: false });
     mount(<SavingsForm branchId={branch} />, offline, (client) => client.setQueryData(['retail', 'savings-suggestion', branch, yesterday], { business_date: yesterday, suggestion_token: 'tok-yesterday', total_sold_minor: 0 }), manager);
     expect((document.getElementById('savings-date') as HTMLInputElement).value).toBe(yesterday);
     fireEvent.click(screen.getAllByRole('button', { name: 'Save savings' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
@@ -232,6 +232,19 @@ describe('a daily form with no network', () => {
     const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
     expect(body.business_date).toBe(yesterday);
     expect(body.suggestion_token).toBe('tok-yesterday');
+  });
+
+  it('sends a draft older than the 7 days as an entry of today, with the note under the box (issue #1041)', async () => {
+    const old = daysBefore(today, 10);
+    seed(`expense:${uid}:${branch}`, 'k-old', { date: old, dateReason: '', categoryId: 'c1', itemId: 'i1', partyId: '', amount: '150000', explanation: '' });
+    const offline = testOffline(manager, { online: false });
+    mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
+    expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(today\)$/);
+    expect(screen.getByText(new RegExp(`${showDate(old)} is not one of the last 7 days`))).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
+    await screen.findByTestId('kept-on-phone');
+    const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
+    expect(body.business_date).toBeUndefined();
   });
 
   it.each([
@@ -244,7 +257,7 @@ describe('a daily form with no network', () => {
     // The server's own bodies (ApiException: a 403 whose detail is its field's words, a 422 validation_failed with the field
     // problem), which RetailOfflineEntriesClockIT asserts field by field; classifyEntry says the field's words once.
     const answer = { status, body: { code: status === 403 ? code : 'validation_failed', detail: status === 403 ? words : 'One or more fields are invalid.', errors: [{ field: 'business_date', code, message: words }] } };
-    const offline = testOffline(admin, { online: false, deps: { send: async () => answer } });
+    const offline = testOffline(manager, { online: false, deps: { send: async () => answer } });
     mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
     fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');

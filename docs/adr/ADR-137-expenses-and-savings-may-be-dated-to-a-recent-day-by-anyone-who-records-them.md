@@ -97,6 +97,12 @@ The beneficiary picker of the expense form stays a plain list: the issue names t
 - ADR-130's grace after midnight stays for an undated save; an explicit recent day replaces it for the person who chooses a day.
 - Decision 8 lets a chosen day sit up to 14 days before the day an entry kept offline is sent (7 days back from a day made
   up to 7 days earlier); past that the entry itself is too old (`offline_entry_too_old`) for anyone but the owner.
+  `occurred_at` is the phone's word, trusted as ADR-067 decision 13 trusts it for every entry kept offline, so a crafted
+  request (no form needed) by someone who records expenses or savings can reach those 14 days, where before it could reach
+  7. It stays bounded by the first live day and a banked day, and is audited twice (`retail.entry.backdated` and
+  `retail.entry.recorded_offline`, with `occurred_at` and the day entered), so the owner can see it. The owner is asked to
+  confirm this with the ADR (review of #1043); the cap that closes it is that a chosen day older than 7 days before the day
+  it is sent needs the owner, which would refuse a day chosen offline and sent late.
 - `RetailOfflineEntriesClockIT` holds decision 8 (issue #1041 reproduced on its clock, the refusals with their status, field
   and no audit row, the owner's earlier day with and without its reason, a seller's chosen day of last month sent on the
   first, and an entry with no day chosen still dated by the phone); `offline-forms.dom.test.tsx`, `entries.test.ts` and `outbox.test.ts` hold its screens and
