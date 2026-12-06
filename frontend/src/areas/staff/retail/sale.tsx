@@ -833,7 +833,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         />
       ))}
       {/* Issue #1048: add the next item right here, without scrolling back up to the search. */}
-      <AddItemBelow picker="sale-search" lines={shown.lines.length} focus={(i) => `qty-${i}`} />
+      <AddItemBelow picker="sale-search" lines={shown.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
 
       {pricesOn && draft.method !== 'credit' && (
         <fieldset data-tour="sale-customer">

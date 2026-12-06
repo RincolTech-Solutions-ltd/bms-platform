@@ -576,8 +576,9 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           </div>
         );
       })}
-      {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for this branch. */}
-      <AddItemBelow picker="restock-search" lines={lines.length} focus={(i) => `q-${i}-${here ?? branches[0]?.id ?? ''}`} />
+      {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for the branch in use (with
+          none chosen at the top, the first branch's box, the first quantity box of the line). */}
+      <AddItemBelow picker="restock-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `q-${i}-${here ?? branches[0]?.id ?? ''}`} />
 
       <fieldset data-tour="restock-paid">
         <legend>{WORDS.paidHow}<span className="field-star" aria-hidden="true"> *</span></legend>

@@ -214,7 +214,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
         );
       })}
       {/* Issue #1048: the next item is added right here; an item in packs takes its packs first. */}
-      <AddItemBelow picker="transfer-search" lines={draft.lines.length} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
+      <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
       {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={(transferDate) => update({ transferDate })} onReason={(dateReason) => update({ dateReason })} />}
       <label htmlFor="transfer-note">Note (optional)</label>

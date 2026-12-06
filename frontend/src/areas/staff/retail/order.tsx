@@ -146,7 +146,7 @@ function ChangeItems({ order }: { order: Order }) {
             />
           ))}
           {/* Issue #1048: the next item is added right here. */}
-          <AddItemBelow picker="order-items-search" lines={shown.length} focus={(i) => `qty-${i}`} />
+          <AddItemBelow picker="order-items-search" lines={shown.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
           <p className="rt-total" aria-live="polite">Items {money(itemsTotal(shown))}, delivery {money(order.delivery_fee_minor ?? 0)}, total {money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0))}</p>
           <label htmlFor="items-reason">Why a price changed (needed only if you changed a price)</label>
           <input id="items-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />

@@ -304,12 +304,14 @@ back to what opened it.
     each ("cannot be negative", "whole shillings only", "numbers only") still reads the untouched raw text; it reuses
     the shared grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
 
-
 ## Add an item under the lines (issue #1048)
+
+Rule 35 is left free: open pull requests #1043 and #1044 both add a rule 34, and one of them takes 35 when they merge.
 
 36. A screen with an item search above its lines (Sell, Buy stock, Count stock, Move stock and the rest, FR-RET-109) draws the
     shared `AddItemBelow` (`frontend/src/app/ui/ItemCombobox.tsx`) directly under its last line: "Add an item" with a plus, a
     48px target, full width on a phone, never drawn while there are no lines (the search at the top is the start, and stays
     there). It opens the screen's own item picker through `openItemPicker` (ADR-149), never a second picker or a second list,
     and a pick that adds a line scrolls it into view with the cursor in its quantity box; Back leaves the page where it was with
-    the cursor on the button. A new screen of this kind passes its picker's id and the id of a line's quantity box.
+    the cursor on the button. A new screen of this kind passes its picker's id, the keys of its lines (so the line a pick added is
+    found wherever the screen puts it) and the id of a line's quantity box.

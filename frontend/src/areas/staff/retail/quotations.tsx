@@ -218,7 +218,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
         />
       ))}
       {/* Issue #1048: the next item is added right here. */}
-      <AddItemBelow picker="quote-search" lines={draft.lines.length} focus={(i) => `qty-${i}`} />
+      <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
       <p className="rt-total" aria-live="polite">Total {money(draftTotal(draft.lines))}</p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}

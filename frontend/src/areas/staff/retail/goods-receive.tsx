@@ -112,10 +112,10 @@ function LineCard({ line, index, order, onChange, onRemove }: {
   );
 }
 
-/** The whole form, controlled by the page so a draft survives a reload. `blind` means no order: the supplier is asked for, and items are picked. */
 /** The item picker of goods received without an order, which the Add an item button under its lines opens too (issue #1048). */
 const RECEIVE_PICKER = 'receive-search';
 
+/** The whole form, controlled by the page so a draft survives a reload. `blind` means no order: the supplier is asked for, and items are picked. */
 export function ReceiveFormView({ form, blind, order, suppliers, branches, picker, busy, error, onChange, onSubmit }: {
   form: ReceiveForm;
   blind: boolean;
@@ -163,7 +163,7 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
         ))}
       </ul>
       {/* Issue #1048: goods with no order take the next item right here, from the picker above. */}
-      {blind && picker && <AddItemBelow picker={RECEIVE_PICKER} lines={form.lines.length} focus={(i) => `rc-qty-${i}`} />}
+      {blind && picker && <AddItemBelow picker={RECEIVE_PICKER} lines={form.lines.map((l) => l.key)} focus={(i) => `rc-qty-${i}`} />}
       <p className="rt-total" aria-live="polite" data-testid="receive-total">Worth {money(receiveTotal(form.lines))}</p>
       {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />

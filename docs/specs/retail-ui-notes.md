@@ -2443,7 +2443,12 @@ the picked item heads Not counted yet with its count box focused, as from the se
 in packs), Damaged or used items, New order, an order's Change the items, New quotation, Barcode labels (the number of labels),
 Purchase order and Receive goods without an order. Sale edit and Returns have no item search, so no button.
 
+On a laptop the card starts empty; the box at the top keeps what was typed in it, drawn still while the card is open, and has it
+back afterwards. If a screen's picker were ever missing, the button scrolls to the search at the top instead of doing nothing.
+
 Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
-same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; a laptop's card),
-`layout/add-item-below.layout.test.ts` (20 lines at 360 and 412px: under the last line and before the payment, 48px, no
-sideways scroll, the 21st line in view with its quantity focused, Back leaves the page where it was).
+same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; hidden again once every
+line is removed; offline Sell; a scan after an add; a Buy stock draft kept and restored; the supplier never between the lines and
+the button; a laptop's card), `layout/add-item-below.layout.test.ts` (the real Record a sale and Buy stock with 20 lines at 360
+and 412px: under the last line and before the payment, 48px, no sideways scroll, the 21st line in view with its quantity focused
+and still in view with the keyboard up, Back leaves the page where it was).

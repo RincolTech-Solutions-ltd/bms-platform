@@ -309,7 +309,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         />
       ))}
       {/* Issue #1048: the next item is added right here. */}
-      <AddItemBelow picker="order-search" lines={draft.lines.length} focus={(i) => `qty-${i}`} />
+      <AddItemBelow picker="order-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
 
       <fieldset data-tour="order-delivery">
         <legend>Delivery</legend>

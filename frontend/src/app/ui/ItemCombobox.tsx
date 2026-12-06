@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
 import type { LiveSearch } from './useLiveSearch';
@@ -113,10 +113,47 @@ const OVERSCAN = 6;
  */
 export function ItemCombobox<T>(props: ItemComboboxProps<T>) {
   const phone = useIsPhone();
+  // While the card below is open: what the box at the top held when it opened (review of #1050).
+  const [held, setHeld] = useState<string | null>(null);
   if (props.fullScreen && (phone || props.modal)) return <ItemScreen {...props} />;
+  if (!props.fullScreen) return <Box {...props} />;
   // Issue #1048: on a wider screen the box stays as it was, and the Add an item button under a screen's lines opens this same
-  // picker as the card of a value picker (issue #1008), so the page under it does not scroll back up to the box.
-  return props.fullScreen ? <><Box {...props} /><ItemScreen {...props} modal detached /></> : <Box {...props} />;
+  // picker as the card of a value picker (issue #1008), so the page under it does not scroll back up to the box. The card types
+  // into the screen's one search, so while it is open the box at the top is drawn still, with what it held and no list: it never
+  // follows the card's words or opens a list behind it, and it gets its words back when the card closes.
+  return (
+    <>
+      {held === null ? <Box {...props} /> : <Box {...props} search={stillSearch(props.search, held)} results={undefined} fetching={false} error={undefined} />}
+      <ItemScreen {...props} modal detached onHold={setHeld} />
+    </>
+  );
+}
+
+const nothing = () => undefined;
+
+/** A search that shows `text` and does nothing: the box at the top while the card of issue #1048 is open. */
+function stillSearch(search: LiveSearch, text: string): LiveSearch {
+  return {
+    ...search, text, term: '', pending: false, tooShort: false, page: 1, setText: nothing, clear: nothing, flush: nothing, setPage: nothing,
+    inputProps: { ...search.inputProps, value: text, onChange: nothing, onKeyDown: nothing },
+  };
+}
+
+/**
+ * Issue #1048: which line of `after` is the one a pick added, by the keys of the lines before and after it (a key may repeat:
+ * an item twice in two packs). -1 when no line was added (an item already on the list, which only says so).
+ */
+export function addedLine(before: readonly string[], after: readonly string[]): number {
+  if (after.length <= before.length) return -1;
+  const left = new Map<string, number>();
+  for (const k of before) left.set(k, (left.get(k) ?? 0) + 1);
+  for (let i = 0; i < after.length; i++) {
+    const k = after[i] ?? '';
+    const n = left.get(k) ?? 0;
+    if (n === 0) return i;
+    left.set(k, n - 1);
+  }
+  return -1;
 }
 
 /** What the Add an item button under a screen's lines hands the picker it opens (issue #1048, ADR-149). */
@@ -148,24 +185,38 @@ export function openItemPicker(id: string, from: OpenFrom = {}): boolean {
  * with the cursor in its quantity box, `focus(index)` naming the box of the line at that index (the last); a screen that moves the
  * cursor itself leaves `focus` out. Nothing is drawn while there are no lines: the search box above is the start.
  */
-export function AddItemBelow({ picker, lines, focus }: { picker: string; lines: number; focus?: (index: number) => string }) {
+export function AddItemBelow({ picker, lines, focus }: { picker: string; lines: readonly string[]; focus?: (index: number) => string }) {
   const button = useRef<HTMLButtonElement>(null);
-  // The count of lines as last drawn, read when the picker closes: a pick and the close land in the same render.
-  const count = useRef(lines);
-  count.current = lines;
-  if (lines === 0) return null;
+  // The lines as last drawn, read when the picker closes: a pick and the close land in the same render.
+  const drawn = useRef(lines);
+  drawn.current = lines;
+  if (lines.length === 0) return null;
   const onClick = () => {
-    const before = count.current;
-    openItemPicker(picker, {
+    const before = drawn.current;
+    const opened = openItemPicker(picker, {
       returnTo: button.current,
       onClose: () => {
-        if (!focus || count.current <= before) return;
-        const box = document.getElementById(focus(count.current - 1));
+        // The line the pick added, wherever the screen put it: never just the last one (review of #1050).
+        const at = focus ? addedLine(before, drawn.current) : -1;
+        const box = at >= 0 && focus ? document.getElementById(focus(at)) : null;
         if (!box) return;
         box.scrollIntoView?.({ block: 'center' });
         box.focus({ preventScroll: true });
+        // The phone's keyboard opens after the focus and shrinks what can be seen: the box is brought back into view then.
+        const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+        if (vv) {
+          const again = () => { if (document.activeElement === box) box.scrollIntoView?.({ block: 'center' }); };
+          vv.addEventListener('resize', again);
+          setTimeout(() => vv.removeEventListener('resize', again), 2500);
+        }
       },
     });
+    if (opened) return;
+    // A picker that is not drawn (a screen whose picker id drifted): the search at the top is offered instead of nothing.
+    const top = document.getElementById(`${picker}-open`) ?? document.getElementById(picker);
+    top?.scrollIntoView?.({ block: 'start' });
+    top?.focus({ preventScroll: true });
+    if (import.meta.env.DEV) console.warn(`AddItemBelow: no item picker "${picker}" on this screen`);
   };
   return (
     <div className="add-item-below">
@@ -181,17 +232,27 @@ export function AddItemBelow({ picker, lines, focus }: { picker: string; lines: 
 function ItemScreen<T>(props: ItemComboboxProps<T> & {
   /** A wider screen's picker opened only by openItemPicker: no button of its own, as the box beside it is the way in. */
   detached?: boolean;
+  /** Detached only: told the words the box at the top held as the card opens, and null once it has closed. */
+  onHold?: (text: string | null) => void;
 }) {
-  const { id, label, search, onPick, detached = false } = props;
+  const { id, label, search, onPick, detached = false, onHold } = props;
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
   const from = useRef<OpenFrom | null>(null);
+  // Detached: what the box at the top held when the card opened, given back to it when the card closes.
+  const held = useRef('');
   // Where the screen is drawn: inside the Radix sheet or dialog the button stands in, else the page. A Radix modal turns off taps
   // and focus outside its own content and treats a tap there as outside, so a screen in the body would not take a tap (review of #997).
   const [host, setHost] = useState<HTMLElement | null>(null);
   const openScreen = (seed = '', by: OpenFrom | null = null) => {
     from.current = by;
+    if (detached) {
+      // The card starts empty; the box at the top keeps its own words, drawn still while the card is open.
+      held.current = search.text;
+      onHold?.(search.text);
+      search.clear();
+    }
     setHost((opener.current?.closest('[role="dialog"]') as HTMLElement | null) ?? document.body);
     if (seed !== '') search.setText(seed);
     props.onOpen?.();
@@ -208,18 +269,26 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
         if (by?.returnTo?.isConnected) by.returnTo.focus({ preventScroll: true });
         else if (!detached) opener.current?.focus();
       }
+      if (detached) {
+        const kept = held.current;
+        held.current = '';
+        onHold?.(null);
+        if (kept !== '') search.setText(kept);
+      }
       by?.onClose?.();
     }
     wasOpen.current = open;
   }, [open, detached]);
   // openItemPicker's way in, on the anchor below (the button, or a hidden mark on a wider screen).
+  const openLatest = useRef(openScreen);
+  openLatest.current = openScreen;
   useEffect(() => {
     const anchor = opener.current;
-    if (!anchor) return;
-    const on = (e: Event) => { if (!open) openScreen('', (e as CustomEvent<OpenFrom>).detail ?? {}); };
+    if (!anchor || open) return;
+    const on = (e: Event) => openLatest.current('', (e as CustomEvent<OpenFrom>).detail ?? {});
     anchor.addEventListener(OPEN_EVENT, on);
     return () => anchor.removeEventListener(OPEN_EVENT, on);
-  });
+  }, [open, detached]);
   // While the screen is open the page behind does not scroll, and the phone's Back gesture closes the screen, not the page.
   useEffect(() => {
     if (!open) return;
@@ -285,7 +354,12 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
         {props.modal && <div className="ip-backdrop" data-testid={`${id}-backdrop`} onClick={close} />}
         <div ref={panel} className={props.modal ? 'ip-screen ip-modal' : 'ip-screen'} role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
-          <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => { onPick(item); close(); }} onBack={close} />
+          <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => {
+            // Opened from under the lines (issue #1048): the add, the close and the move to the new line's quantity happen inside
+            // the tap itself, so a phone opens its keyboard for that box (iOS opens it only for a focus made during a tap).
+            if (from.current) flushSync(() => { onPick(item); close(); });
+            else { onPick(item); close(); }
+          }} onBack={close} />
         </div>
         </>,
         host,
@@ -386,8 +460,11 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const pick = (item: T) => {
     if (optionDisabled?.(item)) return;
     onPick(item);
-    search.clear();
     setActive(-1);
+    // The full screen picker has closed and emptied the search itself (and the card of issue #1048 has given the box at the top
+    // its words back), so only the box in the page is emptied for the next item.
+    if (screen) return;
+    search.clear();
     input.current?.focus();
     // After the focus, which opens the list: a pick closes it, and a tap on the box opens it again.
     if (listOnOpen) setOpen(false);

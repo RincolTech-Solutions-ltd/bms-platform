@@ -73,7 +73,7 @@ export function LabelsPage() {
         </div>
       ))}
       {/* Issue #1048: the next item is added right here. */}
-      <AddItemBelow picker="labels-search" lines={rows.length} focus={(i) => `labels-count-${i}`} />
+      <AddItemBelow picker="labels-search" lines={rows.map((r) => r.product.id ?? '')} focus={(i) => `labels-count-${i}`} />
       <Problem error={make.error} />
       <p className="hint label-hint" data-testid="label-stock">
         Print on A4 label sheets of 3 by 8 labels, each 70 by 37 mm, with no margin around the sheet. In the print dialog choose no

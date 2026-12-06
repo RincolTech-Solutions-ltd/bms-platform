@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import type { Order } from '../../../api/retail-orders';
+import { AddItemBelow, addedLine } from '../../../app/ui/ItemCombobox';
+import { OfflineProvider } from '../../../offline/offline-context';
+import { testOffline } from '../../../offline/test-kit';
 import { StaffContext } from '../context';
 import { LabelsPage } from './labels';
 import { OrderPage } from './order';
@@ -252,5 +255,117 @@ describe('Add an item on a laptop (issue #1048)', () => {
     expect(dialog.className).toContain('ip-modal');
     await pickInScreen(SOCKET);
     await waitFor(() => expect(document.activeElement?.id).toBe('qty-1'), WAIT);
+  });
+});
+
+describe('the line a pick added (review of #1050)', () => {
+  it('is found by the keys, wherever the screen put it, and none when no line was added', () => {
+    expect(addedLine(['a'], ['a', 'b'])).toBe(1);
+    expect(addedLine(['a', 'c'], ['b', 'a', 'c'])).toBe(0);
+    expect(addedLine(['a', 'a'], ['a', 'a', 'a'])).toBe(2);
+    expect(addedLine(['a', 'b'], ['a', 'b'])).toBe(-1);
+    expect(addedLine(['a', 'b'], ['a'])).toBe(-1);
+  });
+});
+
+describe('Add an item with no picker drawn (review of #1050)', () => {
+  it('offers the search at the top instead of doing nothing', () => {
+    render(<><input id="ghost-search" aria-label="Find" /><AddItemBelow picker="ghost-search" lines={['a']} /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add an item' }));
+    expect(document.activeElement?.id).toBe('ghost-search');
+  });
+});
+
+describe('Add an item and the rest of Sell (review of #1050)', () => {
+  it('goes away again once every line is removed', async () => {
+    open(<SaleForm branchId={BRANCH} />);
+    await pickFromTop('sale-search', BULB);
+    await found(() => addBelow('sale-search'), 'Add an item');
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${BULB}` }));
+    await waitFor(() => expect(addBelow('sale-search')).toBeNull());
+  });
+
+  it('opens the offline picker, from the copy on the phone, when the phone is offline', async () => {
+    const items = await retail.listProducts({ branchId: BRANCH });
+    const offline = testOffline(ADMIN, { online: false, catalogue: { pricesAsOf: new Date().toISOString(), products: { [BRANCH]: items }, customers: [] } });
+    if (!offline) throw new Error('an admin sells offline');
+    render(
+      <QueryClientProvider client={client()}>
+        <StaffContext.Provider value={{ me: ADMIN, branch: BRANCH }}>
+          <OfflineProvider value={offline}><SaleForm branchId={BRANCH} /></OfflineProvider>
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('offline-note', {}, WAIT);
+    await pickFromTop('sale-search', BULB);
+    fireEvent.click(await found(() => addBelow('sale-search'), 'Add an item'));
+    await pickInScreen(SOCKET);
+    await waitFor(() => expect(document.activeElement?.id).toBe('qty-1'), WAIT);
+  });
+
+  it('leaves the scan box working: a scan after an add tops up its line, and the button stays under the last line', async () => {
+    await retail.addBarcode(BULB_ID, { code: '4006381333931' });
+    open(<SaleForm branchId={BRANCH} />);
+    await pickFromTop('sale-search', BULB);
+    fireEvent.click(await found(() => addBelow('sale-search'), 'Add an item'));
+    await pickInScreen(SOCKET);
+    await waitFor(() => expect(document.activeElement?.id).toBe('qty-1'), WAIT);
+    const scan = await screen.findByLabelText('Scan here');
+    fireEvent.change(scan, { target: { value: '4006381333931' } });
+    fireEvent.keyDown(scan, { key: 'Enter' });
+    await waitFor(() => expect((document.getElementById('qty-0') as HTMLInputElement).value).toBe('2'), WAIT);
+    expect(document.getElementById('qty-2')).toBeNull();
+    expect(follows(document.getElementById('qty-1') as HTMLElement, addBelow('sale-search') as HTMLElement)).toBe(true);
+  });
+});
+
+describe('Add an item on Buy stock (review of #1050)', () => {
+  it('stands before the payment with nothing of the supplier between it and the last line', async () => {
+    open(<RestockForm />);
+    await pickFromTop('restock-search', BULB);
+    const add = await found(() => addBelow('restock-search'), 'Add an item');
+    const paid = document.querySelector('[data-tour="restock-paid"]') as HTMLElement;
+    expect(follows(add, paid)).toBe(true);
+    const supplier = document.querySelector('[data-tour="restock-supplier"]') as HTMLElement;
+    // The supplier is at the top today and last once issue #1045 lands: either way, never between the lines and the button.
+    expect(follows(document.getElementById(`q-0-${BRANCH}`) as HTMLElement, supplier) && follows(supplier, add)).toBe(false);
+  });
+
+  it('is back under the lines of a purchase kept as a draft, and still adds to it', async () => {
+    open(<RestockForm />);
+    await pickFromTop('restock-search', BULB);
+    fireEvent.click(await found(() => addBelow('restock-search'), 'Add an item'));
+    await pickInScreen(SOCKET);
+    await waitFor(() => expect(document.activeElement?.id).toBe(`q-1-${BRANCH}`), WAIT);
+    cleanup();
+    open(<RestockForm />);
+    const add = await found(() => addBelow('restock-search'), 'Add an item');
+    expect(follows(await found(() => document.getElementById(`q-1-${BRANCH}`), 'kept line 1'), add)).toBe(true);
+    fireEvent.click(add);
+    await pickInScreen('Single switch 1 gang');
+    await waitFor(() => expect(document.activeElement?.id).toBe(`q-2-${BRANCH}`), WAIT);
+  });
+});
+
+describe('Add an item on a laptop keeps the box at the top as it was (review of #1050)', () => {
+  it('neither follows the card\'s words nor opens a list, and has its own words back when the card closes', async () => {
+    phone(false);
+    open(<SaleForm branchId={BRANCH} />);
+    const top = (await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }, WAIT)) as HTMLInputElement;
+    fireEvent.change(top, { target: { value: BULB } });
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${escaped(BULB)}`) }, WAIT));
+    fireEvent.change(top, { target: { value: 'soc' } });
+    fireEvent.click(await found(() => addBelow('sale-search'), 'Add an item'));
+    const dialog = await screen.findByRole('dialog', {}, WAIT);
+    const card = within(dialog).getByRole('combobox') as HTMLInputElement;
+    expect(card.value).toBe('');
+    fireEvent.change(card, { target: { value: 'switch' } });
+    expect(top.value).toBe('soc');
+    expect(top.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(await within(dialog).findByRole('option', { name: /^Single switch 1 gang/ }, WAIT));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.id).toBe('qty-1'), WAIT);
+    expect(top.value).toBe('soc');
+    expect(document.getElementById('qty-2')).toBeNull();
   });
 });

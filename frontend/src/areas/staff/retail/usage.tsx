@@ -113,7 +113,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
         </div>
       ))}
       {/* Issue #1048: the next item is added right here. */}
-      <AddItemBelow picker="usage-search" lines={lines.length} focus={(i) => `uq-${i}`} />
+      <AddItemBelow picker="usage-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `uq-${i}`} />
       <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} />
       <Problem error={save.error} />
       <ActionBar>

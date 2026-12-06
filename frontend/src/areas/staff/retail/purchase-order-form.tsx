@@ -90,7 +90,7 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
         ))}
       </ul>
       {/* Issue #1048: the next item is added right here, with the picker above (useItemPicker). */}
-      <AddItemBelow picker={ITEM_PICKER} lines={form.lines.length} focus={(i) => `qty-${i}`} />
+      <AddItemBelow picker={ITEM_PICKER} lines={form.lines.map((l) => l.productId)} focus={(i) => `qty-${i}`} />
       <p className="rt-total" aria-live="polite" data-testid="order-total">Order total {money(orderTotal(form.lines))}</p>
       {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />

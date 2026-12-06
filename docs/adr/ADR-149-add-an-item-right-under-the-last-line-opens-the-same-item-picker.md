@@ -36,16 +36,23 @@ Three ways were weighed:
    not-found offers and the screen's own `onAdd` (duplicate checks, stock checks, the toast and the flash) are the ones the
    search uses; the scan box is unchanged. On a phone it is the full screen picker of ADR-135, with its history step, the keyboard
    handling and Back. On a wider screen the search box stays as it was, and the button opens the same picker as the card of a
-   value picker (ADR-138, issue #1008), so the page does not scroll back up to the box.
+   value picker (ADR-138, issue #1008), so the page does not scroll back up to the box. The card starts empty and types into the
+   screen's one search, so while it is open the box at the top is drawn still, with the words it held and no list, and it gets
+   them back when the card closes (review of #1050). A picker that is not on the page (an id that drifted) is never a dead button:
+   the search at the top is scrolled to and focused instead, with a warning in development.
 4. **Where the cursor goes.** A pick that adds a line scrolls that line into view with the cursor in its quantity box (each screen
-   names the box of a line; an item kept in packs takes its packs first). Count stock already moves the cursor to the picked
+   names the box of a line; an item kept in packs takes its packs first). The line is found by the keys of the lines before and
+   after the pick, never taken to be the last one, so a screen that sorts or merges its lines still focuses the right box. The
+   add, the close and the focus run inside the tap (`flushSync`), as iOS opens the keyboard only for a focus made during a tap,
+   and when the keyboard then shrinks what can be seen the box is scrolled into view again. Count stock already moves the cursor to the picked
    item's count and keeps doing so. A pick that adds no line (an item already on the sale, which says so) or Back leaves the cursor
    on the button without scrolling, so the page stays where it was.
 5. **Drafts and offline.** The button adds lines through the screen's own state, so a form kept on the phone (ADR-137 and the
    drafts of each screen) keeps them as before, and offline Sell opens its offline picker, which carries the same id.
-6. **Layout guard.** `layout/add-item-below.layout.test.ts` opens a sale of 20 lines at 360 and 412px: the button is under the
-   last line and before the payment, 48px, inside the screen with no sideways scroll; a pick adds the 21st line in view with the
-   cursor in its quantity and the page never goes back up; Back leaves the page where it was.
+6. **Layout guard.** `layout/add-item-below.layout.test.ts` opens the real Record a sale and Buy stock forms at 360 and 412px and
+   puts 20 lines on each through the picker and the button: the button is under the last line and before the payment, 48px,
+   inside the screen with no sideways scroll; a pick adds the 21st line in view with the cursor in its quantity, still in view
+   when the keyboard takes half the screen, and the page never goes back up; Back leaves the page where it was.
 
 ## Consequences
 
@@ -54,6 +61,7 @@ Three ways were weighed:
 **Worse:** "Add an item" also names the Items screen's button that makes a new catalogue item; the two never share a screen. On a laptop the picker opened from the button is a card, while the one at
 the top is a box with a list under it.
 
-**Watch for:** a new screen with an item search above its lines must draw `AddItemBelow` with its picker's id and its quantity box;
-a screen whose add is asynchronous (a line that arrives after a read) gets the button but not the cursor move, since the line is
-not there when the picker closes.
+**Watch for:** a new screen with an item search above its lines must draw `AddItemBelow` with its picker's id, the keys of its
+lines and its quantity box; a screen whose add is asynchronous (a line that arrives after a read) gets the button but not the
+cursor move, since the line is not there when the picker closes. The keyboard opening on iOS for that focus is not proven by a
+test: the layout guard runs Chromium, and no real iPhone was available.
