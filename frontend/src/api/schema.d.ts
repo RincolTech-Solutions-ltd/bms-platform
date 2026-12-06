@@ -13358,6 +13358,8 @@ export interface components {
             phone_e164?: string;
             /** @description True when the tenant has switched report runs on (setting reports_enabled, ADR-038); the PWA shows the Reports tab only then */
             reports_enabled?: boolean;
+            /** @description True only while the Owner asks for a reason when something changes (default false; ADR-148, issue #1042): otherwise the PWA shows a reason as an optional note */
+            require_change_reasons?: boolean;
             roles?: components["schemas"]["RoleAssignment"][];
             /** @description True while the Owner lets salespeople see and change the savings amount (ADR-115, issue #799): the PWA offers the Savings screen to a seller only then */
             salespeople_see_savings_amount?: boolean;
@@ -14861,7 +14863,8 @@ export interface components {
             paid_on?: string;
         };
         RetailAccountPaymentReverseRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Reversed' is kept (ADR-148) */
+            reason?: string;
         };
         RetailAdvance: {
             advance_no?: string;
@@ -15538,7 +15541,8 @@ export interface components {
             switch_on?: boolean;
         };
         RetailCashVoidRequest: {
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         RetailCategory: {
             active?: boolean;
@@ -17176,7 +17180,8 @@ export interface components {
             next_cursor?: string;
         };
         RetailGoodsReceiptReleaseRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Released' is kept (ADR-148) */
+            reason?: string;
         };
         RetailGoodsReceiptRequest: {
             /**
@@ -17204,7 +17209,8 @@ export interface components {
             supplier_id?: string;
         };
         RetailGoodsReceiptVoidRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description Present only with retail.sale.all_sellers in every branch the summary covers (ADR-055): everybody's money; and only when the summary covers two or more shops: one line per shop, most sales first */
         RetailHomeBranch: {
@@ -17622,7 +17628,8 @@ export interface components {
             total_minor: number;
         };
         RetailLandedCostVoidRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description One entry per branch of the report, in its order */
         RetailLocationBalance: {
@@ -18079,7 +18086,8 @@ export interface components {
             today?: string;
         };
         RetailOrderCancelRequest: {
-            reason: string;
+            /** @description At least 3 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description Orders cancelled, and why */
         RetailOrderCancellationsReport: {
@@ -18560,7 +18568,8 @@ export interface components {
         RetailPriceEditRequest: {
             /** Format: int64 */
             cost_minor?: number;
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Price changed' is kept (ADR-148) */
+            reason?: string;
             /** Format: int64 */
             sell_minor?: number;
         };
@@ -19107,7 +19116,8 @@ export interface components {
             version?: number;
         };
         RetailPurchaseOrderCancelRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148) */
+            reason?: string;
         };
         RetailPurchaseOrderLine: {
             /** @description The unit the item is counted in (piece), whatever unit the line was ordered in */
@@ -19237,7 +19247,8 @@ export interface components {
             supplier_id?: string;
         };
         RetailPurchaseVoidRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         RetailPurchasesSummary: {
             /** @description Every level group_by accepts */
@@ -19474,7 +19485,8 @@ export interface components {
             version?: number;
         };
         RetailQuotationCancelRequest: {
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148) */
+            reason?: string;
         };
         RetailQuotationConvertRequest: {
             credit_override_reason?: string;
@@ -19769,7 +19781,8 @@ export interface components {
             refund_method: string;
         };
         RetailReturnVoidRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description The sum of the balances of each role present in the report */
         RetailRoleQuantity: {
@@ -19922,7 +19935,8 @@ export interface components {
             lines: components["schemas"]["RetailSaleEditLine"][];
             /** @description The right way of paying, for a sale paid now; absent leaves it */
             payment_method?: string;
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Edited' is kept (ADR-148) */
+            reason?: string;
         };
         RetailSaleLine: {
             code?: string;
@@ -21272,7 +21286,8 @@ export interface components {
             variance_reason?: string;
         };
         RetailSupplierBillVoidRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         RetailSupplierCredit: {
             /** Format: uuid */
@@ -21420,7 +21435,8 @@ export interface components {
             kind: "goods" | "price";
             lines: components["schemas"]["RetailSupplierCreditLineRequest"][];
             note?: string;
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Credit given' is kept (ADR-148) */
+            reason?: string;
             /** @description The supplier's own credit note number; unique per supplier */
             supplier_ref: string;
             /**
@@ -21430,7 +21446,8 @@ export interface components {
             total_minor: number;
         };
         RetailSupplierCreditVoidRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description A restock from the supplier; it opens as the restock itself */
         RetailSupplierDelivery: {
@@ -21641,7 +21658,8 @@ export interface components {
             supplier_id: string;
         };
         RetailSupplierPaymentReverseRequest: {
-            reason: string;
+            /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Reversed' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description Every field but the name is optional (issue #820) */
         RetailSupplierRequest: {
@@ -21770,7 +21788,8 @@ export interface components {
             voided_by?: string;
         };
         RetailTransferCancelRequest: {
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148) */
+            reason?: string;
         };
         RetailTransferLine: {
             code?: string;
@@ -21841,7 +21860,8 @@ export interface components {
             transfer_date?: string;
         };
         RetailTransferVoidRequest: {
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         RetailTransfersInFlight: {
             /**
@@ -22002,7 +22022,8 @@ export interface components {
              */
             occurred_on?: string;
             offline?: components["schemas"]["RetailOfflineEntry"];
-            reason: string;
+            /** @description What happened; needed while the Owner asks for reasons, optional when require_change_reasons is off, and then 'Used' or 'Damaged' is kept (ADR-148) */
+            reason?: string;
         };
         RetailUsageSummary: {
             /** @description Every level group_by accepts: branch, month, category and item */
@@ -22070,7 +22091,8 @@ export interface components {
             used_count?: number;
         };
         RetailUsageUndoRequest: {
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Undone' is kept (ADR-148) */
+            reason?: string;
         };
         /** @description An entry undone (issue #818): the stock is back, the entry kept */
         RetailUsageUndone: {
@@ -22284,7 +22306,8 @@ export interface components {
             sizes?: string[];
         };
         RetailVoidRequest: {
-            reason: string;
+            /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
+            reason?: string;
         };
         RetailWithdrawal: {
             /** Format: int64 */
@@ -23374,6 +23397,8 @@ export interface components {
             receipt_footer?: string;
             /** @description True when the report runs are switched on for this tenant (default false; extras slice D1, ADR-038) */
             reports_enabled?: boolean;
+            /** @description Staff must type why they change a price, a sale or a record (default false: off, the reason is optional and the app keeps a fixed reason such as 'Price changed'; issue #1042, ADR-148) */
+            require_change_reasons?: boolean;
             /** @description Two-step sign-in is required of every staff user (FR-IAM-06, ADR-046) */
             require_mfa_all_staff?: boolean;
             /** @description Staff role keys whose holders must use two-step sign-in (ADR-046); empty when none is chosen */
@@ -23766,6 +23791,8 @@ export interface components {
             password?: string;
             receipt_footer?: string;
             reports_enabled?: boolean;
+            /** @description Ask staff to type a reason when they change a price, a sale or a record. Only the Owner sets it, 403 owner_only otherwise (issue #1042, ADR-148) */
+            require_change_reasons?: boolean;
             /** @description Require two-step sign-in of every staff user; the grace period applies (ADR-046) */
             require_mfa_all_staff?: boolean;
             /** @description Staff role keys whose holders must use two-step sign-in; an empty list clears the choice (ADR-046) */
