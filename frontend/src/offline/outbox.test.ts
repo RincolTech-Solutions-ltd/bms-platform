@@ -91,6 +91,15 @@ describe('an answer from the server', () => {
     expect(failedCount([next])).toBe(1);
   });
 
+  it('refuses an entry whose chosen day is older than the 7 days in the words said once (issue #1041)', () => {
+    const older = 'You can enter the last 7 days. An older day is the owner\'s to enter.';
+    const answer = { code: 'date_not_today', detail: older, errors: [{ field: 'business_date', code: 'date_not_today', message: older }] };
+    expect(classifyEntry(403, answer)).toEqual({ kind: 'refused', code: 'date_not_today', message: older });
+    const kept = applyOutcome(item('a', 1), classifyEntry(403, answer), T0);
+    expect(kept.state).toBe('failed');
+    expect(waiting([kept])).toHaveLength(1);
+  });
+
   it("holds a sale or an entry whose key another person's sign-in met, unchanged and never failed (issue #852)", () => {
     const other = { code: 'idempotency_key_other_user', detail: 'Someone else in this business already used this Idempotency-Key.' };
     expect(classify(422, other)).toEqual({ kind: 'held' });

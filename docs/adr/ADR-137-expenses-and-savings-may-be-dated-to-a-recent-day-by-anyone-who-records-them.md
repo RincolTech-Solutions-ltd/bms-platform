@@ -5,7 +5,8 @@
 Proposed (issue #1007, HATS owner request of 4 Dec 2026); it becomes Accepted on merge of the pull request that carries it, and
 the owner of the business is asked to confirm it, because it relaxes a rule the owner asked for in ADR-120. Amends ADR-120
 decision 2 and decision 5 for expenses and savings only, ADR-130 decision 3 (the form's day) and ADR-115 decision 8 (sales staff
-open days of this month). No migration, no new endpoint, no new permission.
+open days of this month). No migration, no new endpoint, no new permission. Decision 8 (issue #1041) amends ADR-067
+decision 13 for expenses and savings kept on the phone: an earlier day chosen in the form travels with the entry.
 
 ## Context
 
@@ -58,6 +59,27 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    letters and tapping a matching name, through the one `ItemCombobox` (ADR-135, ADR-136) given a list held on the screen
    (`ChoicePicker`): every name A to Z (capitals and accents ignored) when opened, the full screen on a phone with the whole list
    filtered as the person types, the box with the whole list under it on a wider screen.
+8. **A chosen day travels with an entry kept on the phone (issue #1041, amended 7 Dec 2026).** An expense saved from the
+   offline copy kept the phone's day, not the day its maker chose: ADR-067 decision 13 dated every entry kept offline by when
+   it was made and did not use a date sent with it, and the forms hid the Date box offline and left `business_date` out of
+   the body kept on the phone, so a manager who chose 30 Nov on 6 Dec had the expense saved on 6 Dec. Now, on Expenses and
+   Savings only: (a) the Date box shows offline too, with the same limits and line, the phone's day being today; (b) the body
+   kept on the phone keeps `business_date` (sent only for a day before today, as online) and `date_reason` when one was
+   typed, beside its `offline` block; (c) the server, given an `offline` block and a `business_date` earlier than the business
+   day the entry was made (`occurred_at`, judged first for a phone clock behind and for an age over 7 days, as ADR-067
+   decision 13 says), dates the entry that day and judges it by decisions 1 to 3 above, the 7 days counted back from the day
+   the entry was made (the form's today when it was saved, so a day the form offered is not refused only because the network
+   was down), the first live day and a banked day read when it is sent; (d) a refusal is answered like any other and the
+   outbox shows it on the entry ("Not recorded:" and the server's words, with Fix opening the form on that day), so nothing is
+   re-dated to the phone's day or dropped in silence; (e) the entry is audited both as a recent day
+   (`retail.entry.backdated`, "Recent day, no reason asked" or the reason typed) and as kept offline
+   (`retail.entry.recorded_offline`), and its `Idempotency-Key` still covers the request without the `offline` block; (f) a
+   `business_date` on or after the day made, or none, is no earlier day: the phone's day dates the entry, exactly as before.
+   An owner's earlier day with a reason keeps the rule of ADR-067 decision 13(c): it is judged as sent online. A seller's
+   savings through the sales staff route keep the month rule of decision 2 (422 `outside_this_month`). An expense dated so
+   that waits for an administrator (ADR-091) carries the chosen day and the recent-day reason in its approval, as one sent
+   online does, and is audited on approval as a recent day only. Banking, withdrawals, Buy stock, Move stock and usage are unchanged: no Date box offline, and any date sent
+   with an entry kept offline is not used.
 
 The beneficiary picker of the expense form stays a plain list: the issue names the category and the item.
 
@@ -70,5 +92,10 @@ The beneficiary picker of the expense form stays a plain list: the issue names t
 - A person with the till can still add a day the owner did not want entered: the guard is the banked day (close the day by banking
   it) and the first live day, not a permission. An owner who wants the old rule back can ask for a tenant setting; none is built here.
 - ADR-130's grace after midnight stays for an undated save; an explicit recent day replaces it for the person who chooses a day.
+- Decision 8 lets a chosen day sit up to 14 days before the day an entry kept offline is sent (7 days back from a day made
+  up to 7 days earlier); past that the entry itself is too old (`offline_entry_too_old`) for anyone but the owner.
+- `RetailOfflineEntriesClockIT` holds decision 8 (issue #1041 reproduced on its clock, the refusals, and an entry with no day
+  chosen still dated by the phone); `offline-forms.dom.test.tsx`, `entries.test.ts` and `outbox.test.ts` hold its screens and
+  outbox.
 - `RetailEntryDatesIT` and `RetailSalesStaffSavingsIT` hold the rule; `entry-date.dom.test.tsx`, `ChoicePicker.dom.test.tsx` and the
   layout checks `expense-item` and `savings-date` hold the screens.

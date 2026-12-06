@@ -74,10 +74,11 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // Issue #799: a seller without the till goes through the sales staff routes while the owner's switch is on.
   const salesStaff = savesAsSalesStaff(me);
   // The sales staff route has its own cache entry, so a till answer (or a 403) cached under one is never served for the other.
-  // Issue #812: offline, or when the network drops, the savings are kept on the phone with the suggestion's token. Offline the
-  // entry is dated today, so today's figures and token are used whatever day the draft held (review of #839).
+  // Issue #812: offline, or when the network drops, the savings are kept on the phone with the suggestion's token. Issue #1041:
+  // offline too they are for the day chosen in the date box, with that day's figures and token as kept on the phone, and the
+  // chosen day travels with them.
   const entries = useEntrySave();
-  const day = entries.offlineMode ? businessToday() : entry.day;
+  const day = entry.day;
   const suggestionKey = ['retail', 'savings-suggestion', branchId, day, ...(salesStaff ? [SALES_STAFF_KEY] : [])];
   const suggestion = useQuery({ queryKey: suggestionKey, queryFn: () => retail.savingsSuggestion({ branchId, date: day, salesStaff }) });
   const s = suggestion.data;
@@ -96,6 +97,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
       return entries.save(
         {
           kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body: plan.request, key, branchId,
+          ...(entry.earlier ? { detail: `for ${showDate(entry.day)}` } : {}),
           amountMinor: plan.request.amount_minor, fix: { to: '/staff/retail/savings', draftName: name, draft },
         },
         () => retail.createSavings(plan.request, key, { salesStaff }),
@@ -136,7 +138,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
-      {!entries.offlineMode && <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => { update({ date, ...EMPTY }); setTouched(false); }} onReason={(dateReason) => update({ dateReason })} />}
+      <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => { update({ date, ...EMPTY }); setTouched(false); }} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
       {suggestion.isError && <Problem error={suggestion.error} />}
       {suggestion.isPending && <p className="loading">Loading</p>}

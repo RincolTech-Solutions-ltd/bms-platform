@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../api/client';
 import type { Product } from '../api/retail';
 import { ENTRY_ANSWER_MS } from './connectivity';
 import { waiting, type OutboxItem } from './outbox';
@@ -37,7 +38,8 @@ vi.mock('../api/retail', async (original) => {
   };
 });
 
-const { businessToday, RetailError } = await import('../api/retail');
+const { businessToday, daysBefore, RetailError } = await import('../api/retail');
+const { showDate } = await import('../app/ui/PeriodPicker');
 const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
 const { ExpenseForm } = await import('../areas/staff/retail/expenses');
@@ -82,7 +84,7 @@ function server() {
   };
 }
 
-function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?: (client: QueryClient) => void) {
+function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?: (client: QueryClient) => void, me: Me = admin) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['retail', 'expense-categories', true], [
     { id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] },
@@ -92,7 +94,7 @@ function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?:
   prime?.(client);
   return render(
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me: admin, branch }}>
+      <StaffContext.Provider value={{ me, branch }}>
         <OfflineProvider value={offline}>{form}</OfflineProvider>
       </StaffContext.Provider>
     </QueryClientProvider>,
@@ -191,17 +193,73 @@ describe('a daily form with no network', () => {
     await waitFor(() => expect(screen.getByText('Sent. It is recorded.')).toBeTruthy());
   });
 
-  it('saves offline a draft left from an earlier day, with no date box to fix (second review of #839)', async () => {
-    const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-    seed(`expense:${uid}:${branch}`, 'k-old-draft', { date: yesterday, dateReason: '', categoryId: 'c1', itemId: 'i1', partyId: '', amount: '20000', explanation: '' });
-    const offline = testOffline(admin, { online: false });
-    mount(<ExpenseForm branchId={branch} />, offline);
+  // Issue #1041: an expense saved from the offline copy kept the phone's day, not the day its maker chose. The date box shows
+  // offline, the chosen day goes with the entry, and the server's refusal of it is shown on the entry, never a silent new day.
+  const manager: Me = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.entry.backdate') };
+  const yesterday = daysBefore(today, 1);
+
+  it('keeps the earlier day an expense was dated in the form, offline, and sends it with that day (issue #1041)', async () => {
+    seed(`expense:${uid}:${branch}`, 'k-chosen', { date: yesterday, dateReason: '', categoryId: 'c1', itemId: 'i1', partyId: '', amount: '150000', explanation: '' });
+    const api = server();
+    const offline = testOffline(admin, { online: false, deps: { send: api.send } });
+    mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
+    expect(screen.getByTestId('offline-form-note')).toBeTruthy();
+    expect((document.getElementById('expense-date') as HTMLInputElement).value).toBe(yesterday);
+    expect(screen.getByTestId('expense-date-for').textContent).toMatch(/\(yesterday\)$/);
     expect(screen.queryByLabelText(/Why an earlier date/)).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
-    const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
-    expect(body.business_date).toBeUndefined();
+    const [item] = offline?.engine.snapshot().items ?? [];
+    const body = item?.entry?.body as Record<string, unknown>;
+    expect(body.business_date).toBe(yesterday);
     expect(body.date_reason).toBeUndefined();
+    expect(item?.entry?.words).toContain(`for ${showDate(yesterday)}`);
+    expect(screen.getByTestId('kept-on-phone').textContent).toContain(`for ${showDate(yesterday)}`);
+    offline?.connectivity.set(true);
+    await act(async () => {
+      await offline?.engine.syncNow();
+    });
+    expect((api.sends[0]?.entry?.body as Record<string, unknown>).business_date).toBe(yesterday);
+  });
+
+  it('keeps the earlier day of savings offline, with that day\'s token kept on the phone (issue #1041)', async () => {
+    seed(`savings:${uid}:${branch}`, 'k-chosen-savings', { date: yesterday, amount: '', reason: '', other: '' });
+    const offline = testOffline(admin, { online: false });
+    mount(<SavingsForm branchId={branch} />, offline, (client) => client.setQueryData(['retail', 'savings-suggestion', branch, yesterday], { business_date: yesterday, suggestion_token: 'tok-yesterday', total_sold_minor: 0 }), manager);
+    expect((document.getElementById('savings-date') as HTMLInputElement).value).toBe(yesterday);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save savings' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    await screen.findByTestId('kept-on-phone');
+    const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
+    expect(body.business_date).toBe(yesterday);
+    expect(body.suggestion_token).toBe('tok-yesterday');
+  });
+
+  it.each([
+    ['date_not_today', 403, "You can enter the last 7 days. An older day is the owner's to enter."],
+    ['day_closed', 422, "That day's till is closed. Ask the owner to enter it."],
+    ['before_first_live_day', 422, "That day is before this shop's first day in the app."],
+  ])('shows the server\'s refusal of a chosen day (%s) on the entry when the outbox is sent, with Fix (issue #1041)', async (code, status, words) => {
+    const { EntryState } = await import('./entry-state');
+    seed(`expense:${uid}:${branch}`, 'k-refused', { date: yesterday, dateReason: '', categoryId: 'c1', itemId: 'i1', partyId: '', amount: '150000', explanation: '' });
+    const answer = { status, body: { code: status === 403 ? code : 'validation_failed', detail: status === 403 ? words : 'One or more fields are invalid.', errors: [{ field: 'business_date', code, message: words }] } };
+    const offline = testOffline(admin, { online: false, deps: { send: async () => answer } });
+    mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save expense' })[0] as HTMLButtonElement);
+    await screen.findByTestId('kept-on-phone');
+    cleanup();
+    offline?.connectivity.set(true);
+    await act(async () => {
+      await offline?.engine.syncNow();
+    });
+    const [refused] = offline?.engine.snapshot().items ?? [];
+    // Kept on the phone with the server's words, never dropped and never sent again on another day.
+    expect(refused?.state).toBe('failed');
+    expect((refused?.entry?.body as Record<string, unknown>).business_date).toBe(yesterday);
+    mount(<EntryState item={refused as OutboxItem} />, offline);
+    expect(screen.getByText(`Not recorded: ${words}`)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Fix' })).toBeTruthy();
+    // Fix opens the form on the day that was chosen.
+    expect(refused?.entry?.fix?.draft).toMatchObject({ date: yesterday });
   });
 
   it('says an edit of a saved expense needs the internet, and keeps nothing', async () => {

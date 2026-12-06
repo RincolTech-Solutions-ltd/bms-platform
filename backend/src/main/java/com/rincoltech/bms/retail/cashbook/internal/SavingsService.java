@@ -289,31 +289,37 @@ class SavingsService {
         // the form's day, which the token's mark proves, so the suggestion and the save share one business day.
         // Offline the form's day is chosen first (only the phone clock's skew checked), so the day used, not the
         // day made, is the one judged (review of #958).
-        Instant made = r.offline() != null ? r.offline().madeAt(support.now()) : null;
+        // Issue #1041: an earlier day the person chose in the form travels with savings kept offline: not dated by the
+        // phone, it is judged as online (ADR-137) below, counted back from the day they were made.
+        OfflineEntry phoneDated = r.offline() != null
+                        && r.businessDate() != null
+                        && support.chosenBefore(r.offline(), r.businessDate(), branch) != null
+                ? null
+                : r.offline();
+        Instant made = phoneDated != null ? phoneDated.madeAt(support.now()) : null;
         LocalDate madeOn = made != null ? support.dayOf(made) : null;
-        CashbookSupport.Shown shown = r.offline() != null
+        CashbookSupport.Shown shown = phoneDated != null
                 ? shownDay(branch, r, madeOn, made)
                 : r.businessDate() == null ? shownDay(branch, r, support.today(), support.now()) : null;
         LocalDate dated = shown != null
-                ? (r.offline() != null ? madeOn : support.today())
-                : r.offline() != null
-                        ? support.offlineDay(r.offline(), r.businessDate(), "business_date", branch)
+                ? (phoneDated != null ? madeOn : support.today())
+                : phoneDated != null
+                        ? support.offlineDay(phoneDated, r.businessDate(), "business_date", branch)
                         : businessDate(caller, r.businessDate(), "business_date");
         LocalDate date = shown != null ? shown.day() : dated;
         if (shown != null) {
-            requireOpenShownDay(caller, branch, date, dated, r.offline());
+            requireOpenShownDay(caller, branch, date, dated, phoneDated);
         }
         // ADR-120: an earlier day is the owner's, with a reason, on the till's route and on the sales staff's alike;
-        // not
-        // for savings kept offline, which the phone dated, nor for a form shown on its own day.
-        EntryDates.Backdate backdate = r.offline() != null || shown != null
+        // not for savings the phone dated, nor for a form shown on its own day.
+        EntryDates.Backdate backdate = phoneDated != null || shown != null
                 ? null
                 : support.recentEntryDate(
                                 date,
                                 "business_date",
                                 r.dateReason(),
                                 branch,
-                                null,
+                                r.offline(),
                                 () -> repo.firstLiveDay(branch),
                                 () -> repo.lockBranchDay(branch, date))
                         .backdate();
