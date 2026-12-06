@@ -31,12 +31,12 @@ const PARTIES: CashParty[] = [
   { id: 'p3', name: 'Test Old Beneficiary', kind: 'other', active: false },
 ];
 
-function Harness({ value: start = '', optional = true, parties = PARTIES, load }: { value?: string; optional?: boolean; parties?: CashParty[]; load?: { isError: boolean; refetch: () => unknown } }) {
+function Harness({ value: start = '', optional = true, parties = PARTIES }: { value?: string; optional?: boolean; parties?: CashParty[] }) {
   const [value, setValue] = useState(start);
   return (
     <>
       <PartyPicker id="t-party" label="Beneficiary" parties={parties} kinds={['other']} value={value} onChange={setValue}
-        thing="beneficiary" noneLabel="No beneficiary" optional={optional} load={load} />
+        thing="beneficiary" noneLabel="No beneficiary" optional={optional} />
       <output data-testid="value">{value}</output>
     </>
   );
@@ -146,17 +146,31 @@ describe('the beneficiary picker (issue #1030)', () => {
   });
 
   it('a required field with nothing offered shows the party just added, not the empty line, even if the refetch fails', async () => {
+    // The read starts fine (so the empty state offers Add, not Try again); its refetch after the add is what fails, which
+    // onChange stands in for here by flipping isError the moment a value is chosen, the same moment kept is set.
     createCashParty.mockResolvedValue({ id: 'new1', name: 'Test Owner 01', kind: 'other', active: true });
-    open(<Harness optional={false} parties={[]} load={{ isError: true, refetch: () => undefined }} />);
-    expect(screen.getByTestId(/t-party-empty/)).toBeTruthy();
+    function Required() {
+      const [value, setValue] = useState('');
+      const [isError, setIsError] = useState(false);
+      return (
+        <>
+          <PartyPicker id="t-party" label="Beneficiary" parties={[]} kinds={['other']} value={value}
+            onChange={(v) => { setValue(v); setIsError(true); }} thing="beneficiary" noneLabel="No beneficiary"
+            load={{ isError, refetch: () => undefined }} />
+          <output data-testid="value">{value}</output>
+        </>
+      );
+    }
+    open(<Required />);
+    expect(screen.getByTestId('t-party-empty')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Add a beneficiary/ }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Test Owner 01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
     await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('new1'));
-    // The choice shows at once, even though load still answers isError (the refetch after the add failed too): the
-    // field never falls back to "No beneficiaries yet." once something is actually chosen.
+    // The choice shows at once, even though load now answers isError (the refetch after the add failed): the field
+    // never falls back to "No beneficiaries yet." once something is actually chosen.
     expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Test Owner 01');
-    expect(screen.queryByTestId(/t-party-empty/)).toBeNull();
+    expect(screen.queryByTestId('t-party-empty')).toBeNull();
   });
 
   it('adds a beneficiary from the end of the list, in the shared sheet, and chooses it at once', async () => {
