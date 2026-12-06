@@ -3,13 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classify } from '../offline/outbox';
 import { memoryStore } from '../offline/store';
-import { clientBuildHeader, createUpdater, type UpdaterDeps } from './auto-update';
+import { clientBuildHeader, createUpdater, IDLE_MS, type UpdaterDeps } from './auto-update';
 import { claimReload, reloadClaimState } from './stale-app';
 import { setUnsavedWork } from './unsaved-work';
 
-// #576, ADR-088: a phone on an old app updates by itself. It finds out from the server's build, reloads only at a safe moment
-// (never under a cart, a typed form, a save on its way or typing), turns the next move between screens into a full load, keeps
-// #543's one reload a minute and no reload offline, and leaves the offline sales outbox alone. Builds and times are invented.
+// #576 and #1031, ADR-088 (amended): a phone on an old app updates by itself, but never under the person's hands. It finds out
+// from the server's build, shows a quiet notice the moment it is ready, and applies only at one of three safe moments: the
+// tab hidden or shown again (a visibilitychange, either way), 3 minutes with no touch, key or scroll (and nothing unsaved,
+// typed or on its way to the server), or the notice's own Update now button, every one of them run through the one `trySoon`
+// and gated by the same `safe` check. It is never applied at a move between screens any more: that used to reload mid-tap and
+// is why #1031 was raised. It still keeps #543's one reload a minute, no reload offline, and leaves the offline sales outbox
+// alone. Builds and times are invented.
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -18,26 +22,41 @@ const memory = () => {
 
 function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memory()) {
   let clock = 1_000_000;
-  const reloads: (string | undefined)[] = [];
+  const reloads: undefined[] = [];
   const update = vi.fn(async () => undefined);
   const state = { online: true, typing: false };
   const hidden: number[] = [];
-  const later: { fn: () => void; ms: number }[] = [];
+  const notified: number[] = [];
+  // The idle clock: only the latest arming counts, the way a real clearTimeout-then-setTimeout would; armed counts how often.
+  let idle: { fn: () => void; ms: number } | undefined;
+  let armed = 0;
   const updater = createUpdater({
     build: 'sha-old0001',
     update,
-    reload: (href) => void reloads.push(href),
+    reload: () => void reloads.push(undefined),
     claim: () => claimReload(clock, storage),
     claimState: () => reloadClaimState(clock, storage),
     online: () => state.online,
     typing: () => state.typing,
     announce: (then) => then(),
     hide: () => void hidden.push(clock),
-    later: (fn, ms) => void later.push({ fn, ms }),
     now: () => clock,
+    notify: () => void notified.push(clock),
+    armIdleTimer: (fn, ms) => void ((idle = { fn, ms }), armed++),
     ...patch,
   });
-  return { updater, update, reloads, state, hidden, later, tick: (ms: number) => void (clock += ms) };
+  return {
+    updater,
+    update,
+    reloads,
+    state,
+    hidden,
+    notified,
+    tick: (ms: number) => void (clock += ms),
+    fireIdle: () => idle?.fn(),
+    idleMs: () => idle?.ms,
+    armedCount: () => armed,
+  };
 }
 
 afterEach(() => {
@@ -85,83 +104,161 @@ describe('finding out about a new build', () => {
   });
 });
 
-describe('applying it at a safe moment', () => {
-  it('reloads at once when the new worker takes over and nothing is unsaved', () => {
-    const { updater, reloads } = setUp();
+describe('the notice, once a new worker takes over (#1031)', () => {
+  it('shows the notice and arms the 3-minute idle clock, but reloads nothing yet', () => {
+    const { updater, notified, idleMs, reloads } = setUp();
     updater.workerChanged();
+    expect(notified).toHaveLength(1);
+    expect(idleMs()).toBe(IDLE_MS);
+    expect(reloads).toEqual([]);
+  });
+
+  it('never shows the notice twice, nor rearms the clock, for a second workerChanged', () => {
+    const { updater, notified } = setUp();
+    updater.workerChanged();
+    updater.workerChanged();
+    expect(notified).toHaveLength(1);
+  });
+
+  it('a touch, a key or a scroll restarts the idle clock while it waits', () => {
+    const { updater, idleMs, armedCount } = setUp();
+    updater.workerChanged();
+    expect(armedCount()).toBe(1);
+    updater.activity();
+    updater.activity();
+    expect(armedCount()).toBe(3);
+    expect(idleMs()).toBe(IDLE_MS);
+  });
+
+  it('activity before a new worker is ready arms no clock', () => {
+    const { updater, idleMs } = setUp();
+    updater.activity();
+    expect(idleMs()).toBeUndefined();
+  });
+});
+
+describe('the three safe moments apply it, never a screen change', () => {
+  it('the idle clock, once it fires with nothing unsaved, typed or on its way, applies it', () => {
+    const { updater, reloads, fireIdle } = setUp();
+    updater.workerChanged();
+    fireIdle();
     expect(reloads).toEqual([undefined]);
   });
 
-  it('waits while a cart is on Sell, and reloads when it is sold or cleared', () => {
+  it('a visibilitychange, either way, is wired to the same trySoon, so it applies too', () => {
+    // The browser wiring (startAutoUpdate) calls trySoon on hidden and on visible again alike; at this level that is trySoon.
     const { updater, reloads } = setUp();
-    setUnsavedWork('cart', true);
     updater.workerChanged();
-    expect(reloads).toEqual([]);
-    setUnsavedWork('cart', false);
     updater.trySoon();
     expect(reloads).toEqual([undefined]);
   });
 
-  it('waits while a form has typed changes, while someone types, and while a save is on its way', () => {
-    const { updater, reloads, state } = setUp();
-    setUnsavedWork('form', true);
+  it('Update now (the notice button) is the same trySoon, so it applies too, when safe', () => {
+    const { updater, reloads } = setUp();
     updater.workerChanged();
-    setUnsavedWork('form', false);
+    updater.trySoon();
+    expect(reloads).toEqual([undefined]);
+  });
+
+  it('offers no way to apply it from a move between screens any more', () => {
+    const { updater } = setUp();
+    expect((updater as unknown as Record<string, unknown>).beforeNavigate).toBeUndefined();
+  });
+
+  it('never subscribes to the router: a screen change can never become a reload', () => {
+    const source = readFileSync(fileURLToPath(new URL('./auto-update.tsx', import.meta.url)), 'utf8');
+    expect(source).not.toMatch(/onBeforeNavigate/);
+    expect(readFileSync(fileURLToPath(new URL('../main.tsx', import.meta.url)), 'utf8')).toMatch(/startAutoUpdate\(\)/);
+  });
+
+  it.each([
+    ['a cart is open on Sell', (set: boolean) => setUnsavedWork('cart', set)],
+    ['a form has typed changes', (set: boolean) => setUnsavedWork('form', set)],
+  ])('every safe moment waits while %s, and applies once it clears', (_what, setDirty) => {
+    const { updater, reloads, fireIdle } = setUp();
+    updater.workerChanged();
+    setDirty(true);
+    fireIdle();
+    expect(reloads).toEqual([]);
+    updater.trySoon();
+    expect(reloads).toEqual([]);
+    setDirty(false);
+    fireIdle();
+    expect(reloads).toEqual([undefined]);
+  });
+
+  it('every safe moment waits while someone types, and applies once typing stops', () => {
+    const { updater, reloads, state, fireIdle } = setUp();
+    updater.workerChanged();
     state.typing = true;
+    fireIdle();
     updater.trySoon();
     expect(reloads).toEqual([]);
     state.typing = false;
+    updater.trySoon();
+    expect(reloads).toEqual([undefined]);
+  });
+
+  it('every safe moment waits while a save is on its way, and applies once it ends', () => {
+    const { updater, reloads, fireIdle } = setUp();
+    updater.workerChanged();
     updater.writeStarted();
+    fireIdle();
     updater.trySoon();
     expect(reloads).toEqual([]);
     updater.writeEnded();
+    updater.trySoon();
     expect(reloads).toEqual([undefined]);
   });
 
-  it('turns the next move between screens into a full load of the target, also with a cart open', () => {
+  it('no write ending, however it ends, ever applies the update by itself: that would be a fourth, unlisted safe moment (review of #1031)', () => {
     const { updater, reloads } = setUp();
-    setUnsavedWork('cart', true);
     updater.workerChanged();
-    expect(updater.beforeNavigate('/staff/retail/sales?branch=b1')).toBe(true);
-    expect(reloads).toEqual(['/staff/retail/sales?branch=b1']);
+    updater.writeStarted();
+    // writeEnded alone, with no safe moment of its own in between (not even the forced end of a write the api client gave
+    // up waiting for, review of #579), must never reload: only the next idle, visibility or Update now tap does.
+    updater.writeEnded();
+    expect(reloads).toEqual([]);
   });
 
-  it('does not load anew on a move while a save is on its way, nor before a new worker took over', () => {
-    const { updater, reloads } = setUp();
-    expect(updater.beforeNavigate('/staff')).toBe(false);
+  it('a write that never answered only unblocks the next safe moment; it does not become one itself', () => {
+    const { updater, reloads, fireIdle } = setUp();
     updater.workerChanged();
+    updater.writeStarted();
+    updater.writeEnded();
+    expect(reloads).toEqual([]);
+    // The idle clock, armed independently by workerChanged, still fires on its own and now finds nothing in the way.
+    fireIdle();
     expect(reloads).toEqual([undefined]);
-    const busy = setUp();
-    busy.updater.writeStarted();
-    busy.updater.workerChanged();
-    expect(busy.updater.beforeNavigate('/staff')).toBe(false);
-    expect(busy.reloads).toEqual([]);
   });
 
   it('shows the toast before it reloads', () => {
     const order: string[] = [];
     const { updater } = setUp({ announce: (then) => (order.push('toast'), then()), reload: () => void order.push('reload') });
     updater.workerChanged();
+    updater.trySoon();
     expect(order).toEqual(['toast', 'reload']);
   });
 });
 
-describe('the moment the toast shows (review of #579)', () => {
+describe('the moment the toast shows (review of #579, still true after #1031)', () => {
   /** An announce that holds the reload until `fire` is called, as the 1.2 s toast does. */
   const held = () => {
     const pending: (() => void)[] = [];
     return { announce: (then: () => void) => void pending.push(then), fire: () => pending.splice(0).forEach((f) => f()) };
   };
 
-  it('checks again when the toast is over: a save tapped meanwhile calls the reload off, and it comes once the save is done', () => {
+  it('checks again when the toast is over: a save tapped meanwhile calls the reload off, and the next safe moment picks it up again', () => {
     const toast = held();
     const { updater, reloads, hidden } = setUp({ announce: toast.announce });
     updater.workerChanged();
+    updater.trySoon();
     updater.writeStarted();
     toast.fire();
     expect(reloads).toEqual([]);
     expect(hidden).toHaveLength(1);
     updater.writeEnded();
+    updater.trySoon();
     toast.fire();
     expect(reloads).toEqual([undefined]);
   });
@@ -170,23 +267,20 @@ describe('the moment the toast shows (review of #579)', () => {
     const toast = held();
     const { updater, reloads } = setUp({ announce: toast.announce });
     updater.workerChanged();
+    updater.trySoon();
     setUnsavedWork('cart', true);
     toast.fire();
     expect(reloads).toEqual([]);
   });
 
-  it('a move between screens does not load anew when the person starts a save or types on the new screen meanwhile', () => {
+  it('typing starting while the toast shows (hidden or not) calls the reload off too, never losing a keystroke to the hide moment (review of #1031)', () => {
     const toast = held();
     const { updater, reloads, state } = setUp({ announce: toast.announce });
-    setUnsavedWork('cart', true);
     updater.workerChanged();
-    expect(updater.beforeNavigate('/staff/retail/stock')).toBe(true);
-    updater.writeStarted();
+    updater.trySoon();
+    state.typing = true;
     toast.fire();
     expect(reloads).toEqual([]);
-    updater.writeEnded();
-    state.typing = true;
-    expect(updater.beforeNavigate('/staff/retail')).toBe(false);
   });
 
   it('claims the one reload of the minute only when it really reloads', () => {
@@ -194,6 +288,7 @@ describe('the moment the toast shows (review of #579)', () => {
     const toast = held();
     const { updater, reloads } = setUp({ announce: toast.announce }, storage);
     updater.workerChanged();
+    updater.trySoon();
     setUnsavedWork('form', true);
     toast.fire();
     setUnsavedWork('form', false);
@@ -202,62 +297,57 @@ describe('the moment the toast shows (review of #579)', () => {
     expect(reloads).toEqual([undefined]);
   });
 
-  it('a reload held back by the one-a-minute rule is tried again after the minute, without waiting for another event', () => {
+  it('a reload held back by the one-a-minute rule never retries itself blindly once the minute is up; only the next genuine safe moment does (review of #1031)', () => {
     const storage = memory();
     claimReload(1_000_000 - 10_000, storage);
-    const { updater, reloads, later, tick } = setUp({}, storage);
+    const { updater, reloads, tick } = setUp({}, storage);
     updater.workerChanged();
+    updater.trySoon();
     expect(reloads).toEqual([]);
-    expect(later.map((l) => l.ms)).toEqual([60_000]);
+    // There is no hidden 60-second timer any more (review of #1031): that was a fourth, unlisted safe moment, applying
+    // the instant the minute happened to be up, whatever the person was doing right then. Time passing alone does nothing.
     tick(60_000);
-    later.shift()?.fn();
+    expect(reloads).toEqual([]);
+    // Only the next real safe moment (here, another trySoon) does, and by then the minute really is over.
+    updater.trySoon();
     expect(reloads).toEqual([undefined]);
   });
 
-  /** Runs every retry the updater schedules, as the timers would, until none is left (or a bound is hit). */
-  const drain = (later: { fn: () => void }[]) => {
-    let runs = 0;
-    while (later.length > 0 && runs < 100) {
-      later.shift()?.fn();
-      runs++;
-    }
-    return runs;
-  };
-
-  it('never flashes the toast while the minute is not over, and stops trying after a few times (a clock set back)', () => {
+  it('never flashes the toast while the minute is not over, however many safe moments try (a clock set back)', () => {
     const storage = memory();
     // The last reload is in the future for this clock, as after the phone set its clock back: the minute does not end.
     claimReload(1_000_000 + 3_600_000, storage);
     let toasts = 0;
-    const { updater, reloads, later } = setUp({ announce: (then) => (toasts++, then()) }, storage);
+    const { updater, reloads } = setUp({ announce: (then) => (toasts++, then()) }, storage);
     updater.workerChanged();
-    expect(drain(later)).toBe(5);
+    for (let i = 0; i < 5; i++) updater.trySoon();
     expect(toasts).toBe(0);
     expect(reloads).toEqual([]);
   });
 
-  it('after the capped retries, the next view or move tries again: one toast for the one real attempt', () => {
+  it('once the clock is right again, the next safe moment applies it: one toast for the one real attempt', () => {
     const storage = memory();
     claimReload(1_000_000 + 3_600_000, storage);
     let toasts = 0;
-    const { updater, reloads, later, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage);
+    const { updater, reloads, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage);
     updater.workerChanged();
-    drain(later);
+    updater.trySoon();
     expect(toasts).toBe(0);
     // The clock is right again and the minute is long over; the tab comes back into view.
     tick(3_700_000);
     updater.trySoon();
     expect(toasts).toBe(1);
     expect(reloads).toEqual([undefined]);
-    expect(drain(later)).toBe(0);
   });
 
-  it('when the reloads cannot be counted: no toast, no retry, however long it runs', () => {
+  it('when the reloads cannot be counted: no toast, however long it runs', () => {
     let toasts = 0;
-    const { updater, reloads, later } = setUp({ announce: (then) => (toasts++, then()) }, null);
+    const { updater, reloads, tick } = setUp({ announce: (then) => (toasts++, then()) }, null);
     updater.workerChanged();
-    updater.beforeNavigate('/staff');
-    expect(drain(later)).toBe(0);
+    for (let i = 0; i < 3; i++) {
+      tick(120_000);
+      updater.trySoon();
+    }
     expect(toasts).toBe(0);
     expect(reloads).toEqual([]);
   });
@@ -275,9 +365,8 @@ describe('the moment the toast shows (review of #579)', () => {
     ],
   ])('a storage that %s shows the toast once and never again, whatever wakes the update', (_, storage) => {
     let toasts = 0;
-    const { updater, reloads, later, hidden, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage as unknown as Storage);
+    const { updater, reloads, hidden, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage as unknown as Storage);
     updater.workerChanged();
-    expect(drain(later)).toBe(0);
     for (let i = 0; i < 3; i++) {
       tick(120_000);
       updater.trySoon();
@@ -285,24 +374,11 @@ describe('the moment the toast shows (review of #579)', () => {
       updater.writeEnded();
       setUnsavedWork('form', true);
       setUnsavedWork('form', false);
-      updater.beforeNavigate('/staff/retail');
       updater.check();
     }
-    expect(drain(later)).toBe(0);
     expect(toasts).toBe(1);
     expect(hidden).toHaveLength(1);
     expect(reloads).toEqual([]);
-  });
-
-  it('a second move while the toast shows takes the full load to where the person went last', () => {
-    const toast = held();
-    const { updater, reloads } = setUp({ announce: toast.announce });
-    setUnsavedWork('cart', true);
-    updater.workerChanged();
-    updater.beforeNavigate('/staff/retail/stock');
-    updater.beforeNavigate('/staff/retail/sales');
-    toast.fire();
-    expect(reloads).toEqual(['/staff/retail/sales']);
   });
 });
 
@@ -311,8 +387,12 @@ describe('no reload loop (#543)', () => {
     const storage = memory();
     const reloads: unknown[] = [];
     const deps = { reload: () => void reloads.push(1) };
-    setUp(deps, storage).updater.workerChanged();
-    setUp(deps, storage).updater.workerChanged();
+    const first = setUp(deps, storage);
+    first.updater.workerChanged();
+    first.updater.trySoon();
+    const second = setUp(deps, storage);
+    second.updater.workerChanged();
+    second.updater.trySoon();
     expect(reloads).toHaveLength(1);
   });
 
@@ -320,6 +400,7 @@ describe('no reload loop (#543)', () => {
     const { updater, reloads, state } = setUp();
     state.online = false;
     updater.workerChanged();
+    updater.trySoon();
     expect(reloads).toEqual([]);
     state.online = true;
     updater.trySoon();
@@ -329,7 +410,7 @@ describe('no reload loop (#543)', () => {
   it('never reloads when the reloads cannot be counted', () => {
     const { updater, reloads } = setUp({}, null);
     updater.workerChanged();
-    updater.beforeNavigate('/staff');
+    updater.trySoon();
     expect(reloads).toEqual([]);
   });
 });
@@ -348,6 +429,7 @@ describe('the offline sales outbox', () => {
     const { updater, reloads } = setUp();
     updater.serverBuild('sha-new0002');
     updater.workerChanged();
+    updater.trySoon();
     expect(reloads).toHaveLength(1);
     expect(deleteDatabase).not.toHaveBeenCalled();
     expect(deleteCache).not.toHaveBeenCalled();
