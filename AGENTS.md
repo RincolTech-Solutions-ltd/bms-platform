@@ -1075,7 +1075,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   movements the paged list shows; `cost_minor` only with `retail.profit.read` in every branch covered, counts and the
   quantity at item level for everyone. Tests: `RetailUsageSummaryIT`, `cash-totals.dom.test.tsx`, `usage-grouped.dom.test.tsx`,
   `layout/cash-totals.layout.test.ts`, `layout/usage-history.layout.test.ts`.
-- **Built (a request that hangs times out and the app opens on the saved data, issue #1032, ADR-146, FR-RET-102, for HATS):**
+- **Built (a request that hangs times out and the app opens on the saved data, issue #1032, ADR-146, FR-RET-104, for HATS):**
   PWA only, no migration, no permission, no API change. The typed API client (`frontend/src/api/client.ts`) gives every request
   a deadline (`REQUEST_DEADLINE_MS` 6 s for a read, `WRITE_DEADLINE_MS` 30 s for a write, both in `offline/connectivity.ts`): past
   it the request is abandoned, never aborted, and reads exactly as a dropped connection (`markDropped`), so the offline paths of
