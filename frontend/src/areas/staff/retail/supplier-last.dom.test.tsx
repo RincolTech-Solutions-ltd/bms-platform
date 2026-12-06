@@ -118,7 +118,9 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     expect(create.mock.calls[0]?.[0]).toMatchObject({ supplier_id: SUPPLIER, lines: [expect.objectContaining({ qty_by_branch: [{ branch_id: branch, qty: '3.000' }] })] });
 
     // Saved, the form that stays on screen forgets that Save was pressed (review of #1046): with the supplier taken away again for
-    // the next purchase, nothing is said about it until Save is pressed again.
+    // the next purchase, nothing is said about it until Save is pressed again. The mock answers after a short delay: wait for the
+    // save to be over (the button no longer busy) before looking.
+    await waitFor(() => expect(saveButton().getAttribute('aria-busy')).toBeNull());
     await settle();
     fireEvent.change(supplier(), { target: { value: '' } });
     expect(supplier().value).toBe('');
