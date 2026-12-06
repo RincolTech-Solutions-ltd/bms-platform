@@ -19,7 +19,7 @@ const shared = vi.hoisted(() => {
 });
 
 import { createConnectivity, type Connectivity } from '../offline/connectivity';
-import { api, droppedConnection } from './client';
+import { FILE_READ, api, droppedConnection } from './client';
 
 // A deadline on every request (issue #1032, ADR-146): a read (and the session refresh, session.ts) keeps
 // REQUEST_DEADLINE_MS (6 s); a write keeps the longer WRITE_DEADLINE_MS (30 s). Past it the request reads exactly as
@@ -129,6 +129,30 @@ describe('a write past its 30 second deadline (issue #1032)', () => {
   });
 });
 
+describe('a file read (issue #1032 review)', () => {
+  it('a receipt PDF or a photo keeps the 30 second deadline and never counts toward the banner', async () => {
+    shared.impl = hangs;
+    for (const ask of [
+      () => api.GET('/api/v1/retail/sales/{sale_id}/receipt/pdf', { params: { path: { sale_id: 's1' } }, parseAs: 'blob' }).catch((e: unknown) => e),
+      () => api.GET('/api/v1/retail/photos/{photo_id}', { params: { path: { photo_id: 'p1' } }, parseAs: 'blob' }).catch((e: unknown) => e),
+    ]) {
+      const call = ask();
+      let settled = false;
+      void call.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+      expect(settled, 'not cut off at the read deadline').toBe(false);
+      await vi.advanceTimersByTimeAsync(WRITE_DEADLINE_MS - REQUEST_DEADLINE_MS);
+      expect(droppedConnection(await call)).toBe(true);
+    }
+    expect(connectivity.online()).toBe(true);
+  });
+
+  it('tells a file from figures by its address', () => {
+    for (const path of ['/api/v1/retail/sales/s1/receipt/pdf', '/api/v1/retail/photos/p1', '/api/v1/retail/sales/s1/receipt-photo', '/api/v1/imports/runs/r1/questions.csv', '/api/v1/feedback/f1/screenshot']) expect(FILE_READ.test(path), path).toBe(true);
+    for (const path of ['/api/v1/me', '/api/v1/retail/sales', '/api/v1/retail/photos', '/api/v1/retail/reports/home']) expect(FILE_READ.test(path), path).toBe(false);
+  });
+});
+
 describe('a slow write and the offline banner (issue #1032 review)', () => {
   it('never counts toward the two-miss rule: two writes past their deadline in a row leave the state online', async () => {
     shared.impl = hangs;
@@ -138,6 +162,29 @@ describe('a slow write and the offline banner (issue #1032 review)', () => {
       expect(droppedConnection(await call)).toBe(true);
     }
     expect(connectivity.online()).toBe(true);
+  });
+});
+
+describe('an expired token on a slow link (issue #1032 review)', () => {
+  it('the 401 retry waits for a rotation slower than 6 seconds and gets its answer, never the 401', async () => {
+    let refreshed!: (r: Response) => void;
+    shared.impl = (input) => {
+      const request = input as Request;
+      if (request.url.endsWith('/api/v1/auth/refresh')) return new Promise<Response>((resolve) => (refreshed = resolve));
+      if (request.headers.get('Authorization') === 'Bearer slow-but-fine') return Promise.resolve(json({ user_id: 'u1' }));
+      return Promise.resolve(new Response('{}', { status: 401, headers: { 'Bms-Build': 'sha-test1032' } }));
+    };
+    let settled = false;
+    const call = api.GET('/api/v1/me').then((r) => {
+      settled = true;
+      return r;
+    });
+    await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS + 1_000);
+    expect(settled, 'never handed back the 401 at the start-up deadline').toBe(false);
+    refreshed(json({ access_token: 'slow-but-fine' }));
+    const { data, error } = await call;
+    expect(error).toBeUndefined();
+    expect(data).toMatchObject({ user_id: 'u1' });
   });
 });
 

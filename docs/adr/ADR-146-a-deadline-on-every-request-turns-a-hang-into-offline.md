@@ -37,17 +37,20 @@ Three ways were weighed:
 ## Decision
 
 1. **A deadline on every request.** The typed API client (`frontend/src/api/client.ts`) passes a wrapped `fetch` to
-   `openapi-fetch`: a read (`GET`, `HEAD`) keeps `REQUEST_DEADLINE_MS` (6 seconds); every other method (an upload, a
+   `openapi-fetch`: a read (`GET`, `HEAD`) keeps `REQUEST_DEADLINE_MS` (6 seconds); every other method (a
    sale sent, every other write) keeps the longer `WRITE_DEADLINE_MS` (30 seconds). Both constants live in
    `frontend/src/offline/connectivity.ts`, beside the health ping's own `PING_TIMEOUT_MS`, since they feed the same
    state (decision 2). Past its deadline a request is abandoned, never aborted (its real answer is left to arrive or
    not; nothing further awaits it), and the call rejects with `markDropped(new TypeError(...))`, the same mark
-   `droppedConnection()` already recognises. A request this page's own code aborted (a superseded search, a query
+   `droppedConnection()` already recognises. A read that fetches a file (a photo, a receipt PDF, a CSV, `FILE_READ`
+   in `client.ts`) keeps the write's deadline, since it is as slow as an upload on a weak link. A file upload itself
+   goes through `postFile` (`lending-forms.ts`, an `XMLHttpRequest` for its progress bar), outside the typed client,
+   and keeps its own 120 second timeout. A request this page's own code aborted (a superseded search, a query
    React Query cancelled) is left exactly as it was: its `AbortError` is neither replaced nor counted.
-2. **The connectivity state follows real traffic too.** Two reads in a row that fail, whether past their own
-   deadline or rejected at once (`noteRequestTimedOut`), counted beside, not instead of, the health ping's own two
-   misses (ADR-067 decision 4), say offline the same way. A write's miss never counts: a slow upload on a link that
-   still answers reads is slow, not offline. One answer
+2. **The connectivity state follows real traffic too.** Two reads in a row that get no answer (`noteRequestTimedOut`:
+   past their deadline, or a fetch rejected at once, which is no answer either; never a file read),
+   counted beside, not instead of, the health ping's own two misses (ADR-067 decision 4), say offline the same way.
+   A write's miss never counts: a slow write on a link that still answers reads is slow, not offline. One answer
    from our own server (`noteRequestAnswered`, only for a response carrying `Bms-Build`, which the API sends on every
    response, ADR-088) says online again at once, with no need to wait for the next ping; a captive portal's page or a
    gateway's 502 while the API is out of reach carries no `Bms-Build` and changes nothing. An answer that lands after
@@ -126,13 +129,14 @@ until it is retried (there was no such distinction before this change either, on
 real fetch keeps the network busy until the browser itself gives up, exactly as a sale's own 8 second race already
 accepted (ADR-067 decision 14), now true of every request rather than only a sale's.
 
-**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today);
-a photo or file upload on a 2G link does not race this deadline at all (issue #1032 review), since every one of
-them (`postFile`, `lending-forms.ts`) goes by its own `XMLHttpRequest` with its own 120 second timeout, never through
-the typed API client this ADR wraps, so it is `postFile`'s own timeout, not `WRITE_DEADLINE_MS`, that could duplicate
-one on a retry (every upload endpoint still takes an `Idempotency-Key` for that); a read that is legitimately slow (a report
-on a large business, an export) now always fails at 6 seconds and, twice in a row, says offline, so a slow read route
-needs its own deadline before it is added; the deadline covers the answer's headers, not its body, so a server or
+**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today),
+or a file larger than a 2G link fetches in 30 seconds; a photo or file upload on a 2G link does not race this deadline
+at all (issue #1032 review), since every one of them (`postFile`, `lending-forms.ts`) goes by its own `XMLHttpRequest`
+with its own 120 second timeout, never through the typed API client this ADR wraps; a read of figures that is
+legitimately slow (a report on a large business) now fails at 6 seconds and, with React Query's one retry, can say
+offline on a working link: today the file reads have their own deadline (`FILE_READ`) and the data download is a link
+the server prepares, not a read, but a report route measured slower than 6 seconds needs its own entry before it
+ships; the deadline covers the answer's headers, not its body, so a server or
 proxy that sends headers and then stalls the body is not cut off by it;
 the ping's own roughly 6 second convergence and the deadline's own two-miss convergence running independently, which
 can flip the banner at a slightly different moment than either alone would; a caller that passes its own

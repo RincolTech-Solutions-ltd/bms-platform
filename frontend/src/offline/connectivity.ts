@@ -71,7 +71,7 @@ export function answerWithin<T>(asked: Promise<T>, ms: number): Promise<T> {
 // A deadline on every request the app makes: the API client gives every request this long before treating it as the
 // same as a dropped connection offline, and the session refresh races its own copy of the same number
 // (frontend/src/auth/session.ts) rather than calling into the bridge below, since it shares one request between
-// callers and never aborts it. A read keeps REQUEST_DEADLINE_MS; an upload and a sale being sent, and every other
+// callers and never aborts it. A read keeps REQUEST_DEADLINE_MS; a file read, a sale being sent and every other
 // write, keep the longer WRITE_DEADLINE_MS, since the real fetch is only abandoned at its deadline, never aborted
 // (its late answer may still be the one that was recorded, as a sale's own race already assumes, decision 14).
 export const REQUEST_DEADLINE_MS = 6_000;
@@ -89,7 +89,7 @@ function registerLiveConnectivity(handlers: LiveConnectivity | null): void {
   live = handlers;
 }
 
-/** A read through the API client passed its deadline with no answer (a write's miss never counts: a slow upload is
+/** A read through the API client passed its deadline with no answer (a write's or a file read's miss never counts: slow is
  * slow, not offline): counted beside, not combined with, the
  * health ping's own misses (each channel keeps its own count), so two such requests in a row say offline the same
  * way two slow pings already do. The session refresh never calls this: it keeps its own fallback (ADR-146 decision

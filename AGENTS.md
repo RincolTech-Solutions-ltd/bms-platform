@@ -1119,8 +1119,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   someone else; `useSessionRestore`'s own `offlineMe` carries the same inline guard. `refreshSession(startup)`: only a
   start-up or a reconnect restoring the session itself (`useSessionRestore`, the back-online handler, `landing.tsx`,
   `platform/route.tsx`) passes `true`; a mid-session 401 retry (`client.ts`, `lending-forms.ts`, `feedback.ts`,
-  `sync-engine.ts`) does not, so its own deadline passing never reads the whole app as offline for a link that is merely
-  slow. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the literal
+  `sync-engine.ts`) gets no deadline and waits for the rotation itself, so a slow rotation on a weak link is never read
+  as a refused session (the outbox stopping to ask for a sign-in). A read that fetches a file (`FILE_READ`) keeps the
+  30 second deadline and never counts toward the banner. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the literal
   `StaffLayout` through the real router with `opening` stuck on a main-address open), `layout/offline-start.layout.test.ts`
   (real browser, the app's own route tree, so the real `StaffLayout`, Sell and All sales screens): after one online visit,
   offline and a black hole both reach Sell and All sales with its kept figures within 10 seconds, the black hole also showing

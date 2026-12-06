@@ -344,14 +344,16 @@ Gateway callbacks use the provider's transaction reference as the idempotency ke
 (FR-PAY-03).
 
 A deadline on every request (issue #1032, ADR-146): the PWA's API client gives every request it sends a deadline, 6
-seconds for a read, 30 seconds for an upload and for a sale or any other write; the real request is only abandoned at
+seconds for a read, 30 seconds for a file read (a photo, a receipt PDF, a CSV) and for a sale or any other write (a
+file upload goes through `postFile` outside the client and keeps its own 120 second timeout); the real request is only abandoned at
 its deadline, never aborted, since its late answer may still be the one a key replays (ADR-067 decision 14). Past the
 deadline the request reads exactly as a dropped connection (`markDropped`, `droppedConnection` in `client.ts`), the
 same mark the deploy-gap words above already check for, so a hang is never shown as an endless wait. The session
-refresh at start-up (`refreshSession()`, `auth/session.ts`) races the same 6 second deadline against its own request
+refresh at start-up or on reconnect (`refreshSession(true)`, `auth/session.ts`) races the same 6 second deadline against its own request
 rather than passing it to the client, since a late rotation must still store its token the way a key replay does; a
-second caller before it settles shares the one real rotation rather than starting another. Two read deadline misses in
-a row through the client say offline the same way the health ping's own two misses already do (NFR-OFF-08), the two
+second caller before it settles shares the one real rotation rather than starting another. A mid-session 401 retry
+has no such deadline: it waits for the rotation itself, since false there means "sign in again". Two reads in a row with no
+answer (past their deadline, or rejected at once) through the client say offline the same way the health ping's own two misses already do (NFR-OFF-08), the two
 kept as separate counts rather than shared (a slow write never counts); one answer from our own server, which carries
 `Bms-Build` on every response (ADR-088), says online again at once, while a captive portal's page or a gateway's 502
 does not. The deadline covers the answer's headers, not its body, so a server that
