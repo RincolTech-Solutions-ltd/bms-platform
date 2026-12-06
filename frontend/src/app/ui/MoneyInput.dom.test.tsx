@@ -362,6 +362,12 @@ describe('groupDigitRuns and nextCaretKept, grouping a value with its own sign o
   it('groups the whole part of a decimal, the point and cents kept', () => {
     expect(groupDigitRuns('20000.50')).toBe('20,000.50');
   });
+  // Review verdict on head a8d990a, should-fix 2: a digit run grouped on both sides of the point turned
+  // "20000.5000" into "20,000.5,000"; everything from the point onward is never grouped, the same as groupedCount.
+  it('never groups a run after the point, however many digits it holds', () => {
+    expect(groupDigitRuns('20000.5000')).toBe('20,000.5000');
+    expect(groupDigitRuns('1.2345')).toBe('1.2345');
+  });
   it('groups a very long digit run', () => {
     expect(groupDigitRuns('99999999999999999999')).toBe('99,999,999,999,999,999,999');
   });

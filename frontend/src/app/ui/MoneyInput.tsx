@@ -55,13 +55,18 @@ export function nextCaret(raw: string, caret: number): number {
 // JUSTIFICATION-A3: the review verdict on head 793a6e2 (must-fix 1 and 2) needs the same grouping-with-caret shape
 // above, reused by sale-change.tsx and the ui.tsx/stocktake count fields rather than a second copy of it.
 /**
- * Groups every run of digits in `text` by thousands, leaving a sign, a point, a letter or anything else exactly where
- * it was ("-5000" becomes "-5,000", "20000.50" becomes "20,000.50"): for a value `moneyDigits` cannot be used on
- * (one still carrying its own sign or point, review round 9) because grouping it is still owed even while it reads
- * as invalid money or a plain count.
+ * Groups every run of digits before the first point in `text` by thousands, leaving a sign, a letter or anything
+ * else exactly where it was ("-5000" becomes "-5,000", "20000.50" becomes "20,000.50"): for a value `moneyDigits`
+ * cannot be used on (one still carrying its own sign or point, review round 9) because grouping it is still owed
+ * even while it reads as invalid money or a plain count. Everything from the first point onward (the cents, a part
+ * pack) is left untouched, never grouped, the same as `groupedCount` once a point is typed (review verdict on head
+ * a8d990a, should-fix 2: grouping a run after the point too turned "20000.5000" into "20,000.5,000").
  */
 export function groupDigitRuns(text: string): string {
-  return text.replace(/\d+/g, (run) => run.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  const dot = text.indexOf('.');
+  const whole = dot === -1 ? text : text.slice(0, dot);
+  const rest = dot === -1 ? '' : text.slice(dot);
+  return whole.replace(/\d+/g, (run) => run.replace(/\B(?=(\d{3})+(?!\d))/g, ',')) + rest;
 }
 
 /**
