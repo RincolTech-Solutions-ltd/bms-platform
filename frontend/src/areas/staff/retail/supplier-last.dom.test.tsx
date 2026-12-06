@@ -116,6 +116,30 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).toMatchObject({ supplier_id: SUPPLIER, lines: [expect.objectContaining({ qty_by_branch: [{ branch_id: branch, qty: '3.000' }] })] });
+
+    // Saved, the form that stays on screen forgets that Save was pressed (review of #1046): with the supplier taken away again for
+    // the next purchase, nothing is said about it until Save is pressed again.
+    await settle();
+    fireEvent.change(supplier(), { target: { value: '' } });
+    expect(supplier().value).toBe('');
+    expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
+    expect(supplier().getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('after Clear this purchase starts again with no message, even when Save had asked for the supplier', async () => {
+    open();
+    await pickItem(ITEM);
+    fireEvent.change(document.getElementById(`q-0-${branch}`) as HTMLInputElement, { target: { value: '3' } });
+    await suppliersRead();
+    fireEvent.click(saveButton());
+    await settle();
+    expect(screen.getByText(CHOOSE_SUPPLIER)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear this purchase' }));
+    await waitFor(() => expect(document.querySelectorAll('.line-card')).toHaveLength(0));
+    await pickItem(ITEM);
+    expect(document.querySelectorAll('.line-card')).toHaveLength(1);
+    expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
+    expect(supplier().getAttribute('aria-invalid')).toBe('false');
   });
 
   it('on Enter in a field shows the message, focuses the field and scrolls to it, as a press of Save does', async () => {

@@ -439,7 +439,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     <form
       onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
       // Issue #1045: a press of Save, or Enter in a field of this form (never of the add sheet over it), shows what is missing.
-      onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-tour="restock-save"]')) setTried(true); }}
+      onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-restock-save]')) setTried(true); }}
       onSubmitCapture={(e) => { if (e.target === e.currentTarget) setTried(true); }}
     >
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="delivery" />}
@@ -619,9 +619,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       </div>
       <Problem error={save.error} />
       {/* Issue #1045 (review of #1046): Save carries the live total cost, as Record sale does (docs/ui-rules.md rule 6), so it is in
-          view when the supplier, the last field, is chosen. The bar has the sale's look. */}
+          view when the supplier, the last field, is chosen; a delivery that cost nothing (free samples) shows no amount. The bar has
+          the sale's look. data-restock-save is what the form's press capture looks for, never the tour anchor beside it. */}
       <ActionBar className="sale-bar">
-        <BusyButton type="submit" className="rt-primary sale-bar-action" data-tour="restock-save" busy={save.isPending} notReady={blocked}>
+        <BusyButton type="submit" className="rt-primary sale-bar-action" data-tour="restock-save" data-restock-save="" busy={save.isPending} notReady={blocked}>
           <span>{replaces ? 'Save changes' : 'Save the purchase'}</span>
           {restockTotal(lines) > 0 && <> <span className="sale-bar-amount">{money(restockTotal(lines))}</span></>}
         </BusyButton>
