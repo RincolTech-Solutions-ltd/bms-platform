@@ -245,7 +245,7 @@ describe('adding a name that is switched off (issue #1039)', () => {
     open(<Harness />, mockMe('sales'));
     typeAndAdd('Test Old Beneficiary');
     await waitFor(() => expect(screen.getByTestId('t-party-switched-off')).toBeTruthy());
-    expect(screen.getByText('Only the owner can switch it back on. Ask the owner, or choose another name.')).toBeTruthy();
+    expect(screen.getByText('Only the owner can switch it back on.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add to the list' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Switch on and choose' })).toBeNull();
     expect(createCashParty).toHaveBeenCalledTimes(1);

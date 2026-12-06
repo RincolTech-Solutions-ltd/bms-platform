@@ -2346,7 +2346,7 @@ in the list, but switched off." For whoever may manage the expense lists (`retai
 `switch_on: true`, the server switches that same party back on (same id, its name as it was), the field chooses it and the sheet
 closes as after an ordinary add, with the toast "Shop switched back on". Every old expense that named "Shop" still names it,
 since it is the same row. Anyone else (a seller who may add a beneficiary but not manage the lists) sees "Only the owner can
-switch it back on. Ask the owner, or choose another name." and no switch button; Add to the list stays disabled until the
+switch it back on." and no switch button; Add to the list stays disabled until the
 name or the kind is changed, which clears the message. An active party of the name is still refused with the plain duplicate
 words. Advances' two party fields share the sheet and behave the same way. The issue's other option, a "Switched off" row in
 the picker itself, is not built (ADR-147 says why).

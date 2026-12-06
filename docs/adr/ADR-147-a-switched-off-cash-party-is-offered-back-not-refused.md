@@ -53,7 +53,7 @@ Three ways were weighed:
    `party_switched_off` replaces the refusal with "<name> is already in the list, but switched off." and, for a caller the
    server says may switch it on, one button, "Switch on and choose", which sends the same name with `switch_on: true`, chooses
    the returned party in the field and closes the sheet, as an ordinary add does; the toast says "<name> switched back on".
-   For anyone else the sheet says only the owner can switch it back on, to ask the owner or choose another name, and Add
+   For anyone else the sheet says only the owner can switch it back on, and Add
    to the list stays off until the name or kind is changed. Editing the name or the
    kind clears the offer. If another manager switched the same party on a moment earlier, the request finds it active and
    is answered `duplicate_party`; the sheet then chooses the party it offered (`existing_id`) instead of showing a refusal,

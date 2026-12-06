@@ -74,7 +74,7 @@ function AddParty({ id, addable, onAdded, onCancel }: {
               <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
             </div>
           ) : (
-            <p className="hint">Only the owner can switch it back on. Ask the owner, or choose another name.</p>
+            <p className="hint">Only the owner can switch it back on.</p>
           )}
         </div>
       ) : (
