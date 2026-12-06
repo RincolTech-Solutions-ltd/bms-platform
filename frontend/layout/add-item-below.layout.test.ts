@@ -118,7 +118,14 @@ describe.each(SCREENS.flatMap((s) => [360, 412].map((width) => ({ ...s, width })
     // The real form reads a little after the last line lands (prices, stock hints): measured once it is still. Where the button
     // stands on the screen is what the person sees; the scroll offset alone moves when content above loads (scroll anchoring).
     await page.waitForTimeout(1000);
+    // Where a person taps it: in the middle of the screen, clear of the sticky bar at the bottom of Record sale, so the tap
+    // itself moves nothing (a button under that bar makes the test's click scroll the page first).
+    await addButton(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await settle(addButton(page));
+    expect(await addButton(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === el;
+    })).toBe(true);
     const at = async () => [Math.round(((await addButton(page).boundingBox()) as Box).y), await scrollY(page)] as const;
     const [before, scrolledBefore] = await at();
     await addButton(page).click();
