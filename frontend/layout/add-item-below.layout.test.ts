@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // Add an item under the lines (issue #1048, FR-RET-109, ADR-149) on the real Record a sale and Buy stock forms, on a phone 360 and
 // 412 wide (review of #1050: the real screens, not a stand-in). 20 lines are put on through the picker and the button itself; the
@@ -115,7 +115,12 @@ describe.each(SCREENS.flatMap((s) => [360, 412].map((width) => ({ ...s, width })
 
   it('closes on Back without adding, the page where it was and the cursor on the button', async () => {
     const { page } = await open(s.width, s, 20);
-    const before = await scrollY(page);
+    // The real form reads a little after the last line lands (prices, stock hints): measured once it is still. Where the button
+    // stands on the screen is what the person sees; the scroll offset alone moves when content above loads (scroll anchoring).
+    await page.waitForTimeout(1000);
+    await settle(addButton(page));
+    const at = async () => [Math.round(((await addButton(page).boundingBox()) as Box).y), await scrollY(page)] as const;
+    const [before, scrolledBefore] = await at();
     await addButton(page).click();
     await page.locator('.ip-screen').getByRole('button', { name: 'Back' }).click();
     await page.locator('.ip-screen').waitFor({ state: 'detached' });
@@ -123,7 +128,9 @@ describe.each(SCREENS.flatMap((s) => [360, 412].map((width) => ({ ...s, width })
     await page.waitForFunction(() => document.activeElement?.textContent === 'Add an item');
     // The picker's own history step is taken off again; give it a moment, then the page has not moved.
     await page.waitForTimeout(300);
-    expect(Math.abs((await scrollY(page)) - before)).toBeLessThanOrEqual(1);
+    await settle(addButton(page));
+    const [after, scrolledAfter] = await at();
+    expect(Math.abs(after - before), `button at ${before} then ${after}; scrolled ${scrolledBefore} then ${scrolledAfter}`).toBeLessThanOrEqual(1);
     await page.close();
   }, 180000);
 });
