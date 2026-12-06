@@ -230,7 +230,11 @@ back to what opened it.
     the same digit once the separators move, accepts a paste, a drop or any other multi-character insert of "30000",
     "30,000" or "UGX 30,000" alike (a clipboard chip or voice input commits as a plain multi-character insert, not a
     paste, and is let through the same way), and hands back the plain digit string a screen stores, exactly as before;
-    a quantity stays a plain number or a `Stepper`. A single typed "." does nothing, the same as a typed letter, and
+    a quantity that may carry its own decimal point stays a plain number, a `Stepper`, or `groupedCount()` (a whole-
+    number count of 1,000 or more groups the same way, through `countChangeHandler()`, shown exactly as typed from the
+    moment a decimal point appears, never grouped, since grouping a fraction has no meaning the way a thousand does;
+    the stock count box in scan and the stock-take, and the loose-pieces count on `ui.tsx`'s `PacksAndPiecesFields`).
+    A single typed "." does nothing, the same as a typed letter, and
     every digit typed after it is swallowed too, cents dropped rather than run into the whole number, filtered on the
     field's own native `beforeinput` rather than `keydown` so an Android soft keyboard, which reports every keydown as
     `key: "Unidentified"`, is filtered the same as a physical keyboard. A dot that still lands despite that filter (a
@@ -249,8 +253,9 @@ back to what opened it.
     billing amount in a currency that may take cents, which the shared input does not yet group, moved to #1029);
     pinned at exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump
     in the same diff as adding a line, and the list only shrinks. The Sell form's cash received (`sale-change.tsx`)
-    is the one exception: it groups the same way whenever the typed text reads as a plain whole number, but a typed
-    "-", "." or letter shows through unmodified instead of being swallowed, so `readReceived`'s own plain-words error
-    for each ("cannot be negative", "whole shillings only", "numbers only") stays reachable; it reuses the shared
-    grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
+    is the one exception: it groups the same way whenever the typed text reads as a plain whole number, and groups a
+    typed "-", "." or letter's own digit runs too, its sign, its point and the letter kept exactly where they were
+    (through `groupDigitRuns()`/`nextCaretKept()`, never swallowed), so `readReceived`'s own plain-words error for
+    each ("cannot be negative", "whole shillings only", "numbers only") still reads the untouched raw text; it reuses
+    the shared grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
 

@@ -5,6 +5,7 @@ import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
 import type { Me } from '../../../api/client';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
@@ -533,8 +534,8 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
           ))}
           <span className="count-part">
             <label id={`${id}-label`} htmlFor={id}>{plural(unit)}</label>
-            <input id={id} inputMode="decimal" value={pieces} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
-              aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={(e) => onPieces(e.target.value)} onBlur={leaveAll}
+            <input id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
+              aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(onPieces)} onBlur={leaveAll}
               onKeyDown={onPiecesKeyDown} />
           </span>
           {after}
@@ -557,8 +558,8 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
         </span>
         <span className="count-part">
           <label id={`${id}-label`} htmlFor={id}>{plural(unit)}</label>
-          <input id={id} inputMode="decimal" value={pieces} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
-            aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={(e) => onPieces(e.target.value)} onBlur={leave(`${id}-packs`)}
+          <input id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
+            aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(onPieces)} onBlur={leave(`${id}-packs`)}
             onKeyDown={onPiecesKeyDown} />
         </span>
         {after}

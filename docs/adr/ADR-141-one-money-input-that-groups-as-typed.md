@@ -50,9 +50,11 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    `readReceived` (`sale-change-state.ts`) must still see a typed `-`, `.` or letter whole, to give its own plain-words
    error for each ("cannot be negative", "whole shillings only", "numbers only"); the component's own keystroke rejection
    would make that text unreachable. The field groups live exactly like every other amount box whenever what is typed
-   reads as a plain whole number, and shows the raw text unmodified otherwise, so readReceived's own validation keeps
-   working exactly as before (owner's scope decision on #1021, 5 Dec 2026: this screen converts in this pull request,
-   not deferred to a follow-up).
+   reads as a plain whole number; an entry that reads as invalid (a negative, a decimal or a non-numeric one) groups its
+   own digit runs too, through `groupDigitRuns()`/`nextCaretKept()`, its sign, its point and any letter kept exactly
+   where they were ("-5,000", "20,000.50"), so money is never shown as a bare run of digits either way, and
+   readReceived's own validation still reads the untouched raw text (review verdict on head 793a6e2, must-fix 1: the
+   earlier cut left an invalid entry bare, which the pinned tests then caught in place rather than proving).
 3. **A currency-variable amount is tracked in #1029, not converted here.** Retail is UGX only (`RETAIL_CURRENCY`), but a
    lending, onboarding or billing amount is in the tenant's or the business's own currency (`loan.currency`,
    `account.currency`, `business.currency`), and an add-on or a plan's monthly price is in a tenant's own currency too,
@@ -82,17 +84,28 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    `MONEY_INPUT_ALLOWLIST`, 26 entries in four groups, each naming why: 21 a currency-variable amount, tracked in #1029
    (point 3); 2 a field whose id merely contains a money word though it holds a quantity (a month count, a quantity
    break); 2 a stock count's running total (`ui.tsx`, found through its own `aria-describedby`, naming "...-total"),
-   which also holds a quantity, not an amount (issue point 2's own ask, to group an integer count of 1,000 or more, is
-   still open for these two, to its own small per-row component); 1 the Sell form's cash received, converted (point 2),
+   which also holds a quantity, not an amount, and groups an integer count of 1,000 or more the same as an amount while
+   it reads as a whole number, through the shared `groupedCount()`/`countChangeHandler()` (issue point 2, review
+   verdict on head 793a6e2, must-fix 2); 1 the Sell form's cash received, converted (point 2),
    still a raw `<input>` so still found, since it reuses the shared grouping and caret logic directly rather than the
    full component. The allowlist may only shrink: a converted field leaves it, pinned at exactly 26 by the literal
    count in one test (`expect(...).toBe(26)`), not a named, exported constant a pull request could edit in the same
    diff as adding a line (the owner's scope decision on #1021, 5 Dec 2026, review round 5, finding 5's other half: a
    constant invites being treated as a budget to spend; a bare literal in the one test that checks it does not, and a
    line added without lowering that literal fails outright, no reviewer needed to notice a second number move).
-5. **Not changed.** A quantity (a count, a term, a day) stays a plain number or the kit's `Stepper`; an integer count of
-   1,000 or more grouping too (the stock count's pack boxes, `ui.tsx`) is deferred to its own pull request, since the
-   ladder-counted rows need a small per-row grouping component of their own, not a hurried fit into this one.
+5. **Not changed.** A quantity (a count, a term, a day) stays a plain number or the kit's `Stepper`; a quantity that may
+   carry its own decimal point (a part pack, a sale line's own quantity) is shown exactly as typed from the moment a
+   point appears, never grouped, since grouping a fraction has no meaning the way grouping a whole number does.
+6. **The display guard (issue point 3) is a text heuristic, not a parser, and says so rather than over-reaching.**
+   `design-guard.test.ts`'s standing check flags a bare `_minor`-named value as a JSX text child, `.toLocaleString()`
+   called on one, and a bare `String(...)` around one (review verdict on head 793a6e2, should-fix 4: the first cut
+   caught only the plain identifier, so either of the other two slipped through with no currency handling at all).
+   It does not flag a chain that ends in any other call (`{n.someOtherCall()}`): telling a real formatter from a
+   non-money transform needs either a maintained list of formatter names, which this guard's design deliberately
+   avoids (the same reason rule 32's own money-word match is a word list, not a function registry), or a real parser,
+   neither of which is a sound blind addition. It also does not flag a bare display under a non-`_minor` name
+   (`{total}`): a plain identifier carries no signal that it is money rather than an ordinary count, so flagging
+   every short JSX identifier would be mostly false alarms, not a working guard. Both gaps are accepted, not hidden.
 
 ## Consequences
 

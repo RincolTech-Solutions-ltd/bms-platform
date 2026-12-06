@@ -52,6 +52,60 @@ export function nextCaret(raw: string, caret: number): number {
   return caretAfter(grouped(moneyDigits(raw)), digitsBefore);
 }
 
+// JUSTIFICATION-A3: the review verdict on head 793a6e2 (must-fix 1 and 2) needs the same grouping-with-caret shape
+// above, reused by sale-change.tsx and the ui.tsx/stocktake count fields rather than a second copy of it.
+/**
+ * Groups every run of digits in `text` by thousands, leaving a sign, a point, a letter or anything else exactly where
+ * it was ("-5000" becomes "-5,000", "20000.50" becomes "20,000.50"): for a value `moneyDigits` cannot be used on
+ * (one still carrying its own sign or point, review round 9) because grouping it is still owed even while it reads
+ * as invalid money or a plain count.
+ */
+export function groupDigitRuns(text: string): string {
+  return text.replace(/\d+/g, (run) => run.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+}
+
+/**
+ * The caret to put back after `groupDigitRuns` (or `groupedCount` below) changes how many commas sit in the text,
+ * the same idea as `nextCaret` but counting every character that is not a comma, since the value here may carry a
+ * sign, a point or a letter rather than only digits: `raw` is the field's value right after the edit, `caret` where
+ * it left the cursor in that same `raw`, `shown` the freshly grouped text to place the caret into.
+ */
+export function nextCaretKept(raw: string, caret: number, shown: string): number {
+  const kept = raw.slice(0, caret).replace(/,/g, '').length;
+  let at = 0;
+  for (let seen = 0; at < shown.length && seen < kept; at++) if (shown[at] !== ',') seen++;
+  return at;
+}
+
+/**
+ * A typed count or quantity, never money (issue #1021 point 2): grouped by thousands the same as an amount while it
+ * reads as a whole number, shown exactly as typed from the moment a decimal point appears (a part pack keeps its own
+ * digits; `parseCount`/`parseQty` read at most three of them, and grouping a fraction has no meaning here).
+ */
+export function groupedCount(stored: string): string {
+  return stored.includes('.') ? stored : groupDigitRuns(stored);
+}
+
+/**
+ * The onChange for a typed count or quantity field shown through `groupedCount`: strips back out any comma the
+ * display added before `commit` ever sees it (so a field reading `parseCount`'s own digits-and-point text is never
+ * handed one with a comma in it), and keeps the caret after the same character once the separators move, the same
+ * way `MoneyAmountInput` does for an amount.
+ */
+export function countChangeHandler(commit: (digits: string) => void): (e: ChangeEvent<HTMLInputElement>) => void {
+  return (e) => {
+    const input = e.target;
+    const raw = input.value;
+    const v = raw.replace(/,/g, '');
+    commit(v);
+    if (v.includes('.')) return;
+    const at = nextCaretKept(raw, input.selectionStart ?? raw.length, groupDigitRuns(v));
+    requestAnimationFrame(() => {
+      if (document.activeElement === input) input.setSelectionRange(at, at);
+    });
+  };
+}
+
 /**
  * The bare grouped amount input (#1021) shared by every money field in the app: `value` is the plain digit string the
  * caller stores (empty for none), and `onChange` hands back the same, whatever was typed or pasted. Groups live, keeps the

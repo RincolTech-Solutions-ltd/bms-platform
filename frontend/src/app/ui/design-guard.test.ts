@@ -1381,15 +1381,17 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
   'areas/platform/plans.tsx input #2': 'price-annual is "Months charged for a year", a month count, not an amount',
   // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an
-  // amount. Grouping an integer count of 1,000 or more (issue #1021 point 2) is still open for these two fields; it
-  // needs its own small per-row component, since the ladder-counted rows hold local state per level, and is
-  // deferred to its own pull request, not a reason this guard would ever catch them for.
+  // amount. Groups an integer count of 1,000 or more the same as an amount (issue #1021 point 2, review verdict on
+  // head 793a6e2 must-fix 2), through the shared groupedCount()/countChangeHandler(), shown exactly as typed from
+  // the moment a decimal point appears (a part pack keeps its own digits); still a raw <input>, not the UGX-only
+  // MoneyAmountInput, so still found and still not money.
   'areas/staff/retail/ui.tsx input #1': 'the loose pieces of a count with a ladder; "-total" in aria-describedby names the counted total, a quantity',
   'areas/staff/retail/ui.tsx input #2': 'the loose pieces of a plain pack count; "-total" in aria-describedby names the counted total, a quantity',
-  // Converted (the owner's scope decision on #1021): groups live through the shared grouped() and nextCaret(), not
-  // the full MoneyAmountInput component, since readReceived (sale-change-state.ts) must still see the raw typed
-  // text, a leading "-" or "+", a decimal point and a letter included, to give its own plain-words error for each;
-  // the component's own keystroke rejection would make that text unreachable. Still a raw <input>, so still found.
+  // Converted (the owner's scope decision on #1021): groups live through the shared grouped()/nextCaret() (a valid
+  // whole number) and groupDigitRuns()/nextCaretKept() (an invalid entry, review verdict on head 793a6e2 must-fix
+  // 1), not the full MoneyAmountInput component, since readReceived (sale-change-state.ts) must still see the raw
+  // typed text, a leading "-" or "+", a decimal point and a letter included, to give its own plain-words error for
+  // each; the component's own keystroke rejection would make that text unreachable. Still a raw <input>, so still found.
   'areas/staff/retail/sale-change.tsx input #1': 'amount received groups live but keeps its own raw text for readReceived\'s own negative, decimal and non-numeric errors',
   'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents; moved to #1029',
   'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents; moved to #1029',
@@ -1479,22 +1481,40 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
   // ("minor={g.cost_minor}") or wrapping it in a call ("{money(x)}", "{moneyOrNone(x)}", "{invoiceSentence(x)}" and
   // the rest): the brace is only flagged when the nearest of `> = ( ) , { } [ ] : ;` before it, however much plain
   // text sits in between, is a `>` (the start of a JSX child), never an `=` (a prop), a `(` or `,` (a call's or an
-  // object literal's argument), a destructuring `{` or the like; a chain is still let through unflagged the moment
-  // it ends in a call rather than the bare value itself ("{n.toLocaleString()}"), the same gap as before, since a
-  // method called on a raw `_minor` value needs the same owner judgement as any other new display, not a guess at
-  // which call names count as a formatter.
+  // object literal's argument), a destructuring `{` or the like. Review verdict on head 793a6e2, should-fix 4: a
+  // chain ending in `.toLocaleString()` or wrapped in a bare `String(...)` is still a `_minor` value shown with no
+  // currency handling at all (no exponent, no symbol), so both are now flagged by name, the same way the bare
+  // identifier is; a chain ending in any other call ("{n.someOtherCall()}") is still let through unflagged, since
+  // telling a real formatter from a non-money transform needs either a maintained list of formatter names (which
+  // this guard's own design deliberately avoids) or a real parser, and a non-`_minor`-named bare display
+  // ("{total}") is not found at all: a plain identifier carries no signal that it is money rather than any other
+  // number, so flagging it blind would be mostly false alarms on ordinary counts, not a sound guard. Both gaps are
+  // named here rather than guessed at, per ADR-141 decision 6.
   const MINOR_IDENT = /\{\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*_minor)\s*\}/g;
+  const MINOR_LOCALE_STRING = /\{\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*_minor)\.toLocaleString\([^)]*\)\s*\}/g;
+  const MINOR_STRING_CALL = /\{\s*String\(\s*([A-Za-z0-9_$][A-Za-z0-9_$.?[\]]*_minor)\s*\)\s*\}/g;
   const BARE_MINOR_BOUNDARY = new Set('>=(),{}[]:;');
   /** The nearest of `BARE_MINOR_BOUNDARY` before `at` in `src`, or null when none comes before it. */
   function nearestBoundary(src: string, at: number): string | null {
     for (let i = at - 1; i >= 0; i--) if (BARE_MINOR_BOUNDARY.has(src[i] ?? '')) return src[i] ?? null;
     return null;
   }
+  /** Every `_minor` value `src` shows as a bare JSX child: the plain identifier, `.toLocaleString()` on it, or
+   * `String(...)` around it, none of which converts minor units into what a person should read. */
+  function bareMinorDisplays(src: string): string[] {
+    const atChildStart = (re: RegExp) => [...src.matchAll(re)].filter((m) => nearestBoundary(src, m.index ?? 0) === '>').map((m) => m[1] ?? '');
+    return [...atChildStart(MINOR_IDENT), ...atChildStart(MINOR_LOCALE_STRING), ...atChildStart(MINOR_STRING_CALL)];
+  }
   it('renders no _minor value as a bare JSX child, unwrapped by a formatter', () => {
+    expect(bareMinorDisplays('<p>{s.balance_minor}</p>')).toEqual(['s.balance_minor']);
+    expect(bareMinorDisplays('<p>{x_minor.toLocaleString()}</p>')).toEqual(['x_minor']);
+    expect(bareMinorDisplays('<p>{String(x_minor)}</p>')).toEqual(['x_minor']);
+    expect(bareMinorDisplays('<p>{money(x_minor)}</p>')).toEqual([]);
+    // Not a bare JSX child: a String(...) call built into a plain object literal's value, the same shape
+    // restock.tsx's own lineOf already uses; no lone "{String(" sits anywhere in it.
+    expect(bareMinorDisplays("const lineOf = (p) => ({ product: p, cost: p.cost_minor !== undefined ? String(p.cost_minor) : '' });")).toEqual([]);
     for (const file of sources) {
-      const src = code(file);
-      const bare = [...src.matchAll(MINOR_IDENT)].filter((m) => nearestBoundary(src, m.index ?? 0) === '>').map((m) => m[1] ?? '');
-      expect(bare, file).toEqual([]);
+      expect(bareMinorDisplays(code(file)), file).toEqual([]);
     }
   });
 });

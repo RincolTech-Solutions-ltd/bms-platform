@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MoneyAmountInput, MoneyInput, grouped, moneyDigits, nextCaret } from './MoneyInput';
+import { MoneyAmountInput, MoneyInput, countChangeHandler, grouped, groupDigitRuns, groupedCount, moneyDigits, nextCaret, nextCaretKept } from './MoneyInput';
 
 // JUSTIFICATION-A3: review round 2, finding 2: a keydown-based test cannot prove the fix, since an Android soft
 // keyboard never gives a real `key`; `type` fires the real `beforeinput` the component now reads, `data` and
@@ -350,5 +350,59 @@ describe('moneyDigits, what a paste or a keystroke means (#1021)', () => {
     expect(moneyDigits('00a55')).toBe('55');
     expect(moneyDigits('12,500.00')).toBe('12500');
     expect(moneyDigits('')).toBe('');
+  });
+});
+
+// JUSTIFICATION-A3: the review verdict on head 793a6e2 (must-fix 1 and 2) pins the four new pure functions
+// MoneyInput.tsx now exports for them; no existing describe block covers any of the four.
+describe('groupDigitRuns and nextCaretKept, grouping a value with its own sign or point (must-fix 1)', () => {
+  it('groups a negative amount, the sign kept', () => {
+    expect(groupDigitRuns('-5000')).toBe('-5,000');
+  });
+  it('groups the whole part of a decimal, the point and cents kept', () => {
+    expect(groupDigitRuns('20000.50')).toBe('20,000.50');
+  });
+  it('groups a very long digit run', () => {
+    expect(groupDigitRuns('99999999999999999999')).toBe('99,999,999,999,999,999,999');
+  });
+  it('leaves a letter in place and groups the digits around it', () => {
+    expect(groupDigitRuns('twenty')).toBe('twenty');
+    expect(groupDigitRuns('1500000a')).toBe('1,500,000a');
+  });
+  it('stays after the same digit typed just past a comma', () => {
+    // "-3,000" with the caret right after the comma; typing "0" there gives "-3,0000" with the caret at 4,
+    // shown as "-30,000"; the caret sits right after the typed 0, at 3, not swept past the comma that follows it.
+    expect(nextCaretKept('-3,0000', 4, '-30,000')).toBe(3);
+  });
+});
+
+describe('groupedCount and countChangeHandler, a typed count or quantity (issue #1021 point 2, must-fix 2)', () => {
+  it('groups a whole-number count of 1,000 or more, and leaves a smaller one alone', () => {
+    expect(groupedCount('1500')).toBe('1,500');
+    expect(groupedCount('256')).toBe('256');
+  });
+  it('shows a part pack exactly as typed, never grouped', () => {
+    expect(groupedCount('1500.5')).toBe('1500.5');
+    expect(groupedCount('12.250')).toBe('12.250');
+  });
+  it('stores the plain digits, a comma never reaching the stored value', () => {
+    function Harness() {
+      const [stored, setStored] = useState('');
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('count') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '1500' } });
+    expect(input.value).toBe('1,500');
+  });
+  it('stops grouping the moment a decimal point is typed, a part pack shown exactly as typed', () => {
+    function Harness() {
+      const [stored, setStored] = useState('');
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('count') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '1500.5' } });
+    expect(input.value).toBe('1500.5');
   });
 });

@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react';
 import { RETAIL_CURRENCY, type Sale, type SalePayment } from '../../../api/retail';
-import { grouped as groupDigits, nextCaret } from '../../../app/ui/MoneyInput';
+import { grouped as groupDigits, groupDigitRuns, nextCaret, nextCaretKept } from '../../../app/ui/MoneyInput';
 import { formatMinor } from '../../../components/money';
 import { NOTES, changeDue, readReceived, receivedProblem, takesCash } from './sale-change-state';
 
@@ -16,9 +16,10 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
   const problem = receivedProblem(method, total, text);
   // Grouped live as a whole number builds up (issue #1021), the same as every other amount box; readReceived
   // still needs the raw text to tell a negative, a decimal and a non-numeric entry apart (review #1021, #1029:
-  // the owner's own screen), so the field shows it exactly as typed while it reads as one of those, and only
-  // groups it once it reads as a plain whole number (`r.kind === 'ok'`), nothing shown for empty.
-  const shown = r.kind === 'ok' ? groupDigits(String(r.amount)) : r.kind === 'empty' ? '' : text;
+  // the owner's own screen), so the digit runs of one of those group too (the review verdict on head 793a6e2,
+  // must-fix 1: "-5,000", "20,000.50"), its own sign, point and letters kept exactly where they were; nothing
+  // shown for empty.
+  const shown = r.kind === 'ok' ? groupDigits(String(r.amount)) : r.kind === 'empty' ? '' : groupDigitRuns(text);
   // Review round 6, finding 2: typing past a grouped display ("3,000" then "0") stores the separator typed into
   // along with it ("3,0000"); readReceived already strips it the same as a pasted one, so it was never actually
   // misread, but the stored text is kept as the plain digits whenever it reads as a whole number regardless, so
@@ -28,12 +29,12 @@ export function ChangePanel({ method, total, text, onText }: { method: SalePayme
     const raw = input.value;
     const parsed = readReceived(raw);
     onText(parsed.kind === 'ok' ? String(parsed.amount) : raw);
-    if (parsed.kind === 'ok') {
-      const at = nextCaret(raw, input.selectionStart ?? raw.length);
-      requestAnimationFrame(() => {
-        if (document.activeElement === input) input.setSelectionRange(at, at);
-      });
-    }
+    if (parsed.kind === 'empty') return;
+    const caret = input.selectionStart ?? raw.length;
+    const at = parsed.kind === 'ok' ? nextCaret(raw, caret) : nextCaretKept(raw, caret, groupDigitRuns(raw));
+    requestAnimationFrame(() => {
+      if (document.activeElement === input) input.setSelectionRange(at, at);
+    });
   };
   return (
     <fieldset data-tour="sale-change" data-testid="sale-change">

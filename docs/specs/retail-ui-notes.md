@@ -2195,13 +2195,18 @@ route: My details is a sheet, and the Users page gains one action. The server ke
 - **Every amount box groups as it is typed (issue #1021, ADR-141).** The Sell screen's selling price and line price, Edit
   this sale, the Sell form's cash received, and every other UGX amount box in retail now show thousands separators live
   (3, 30, 300, 3,000) through the shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput`
-  (issue #520); a quantity stays a plain number or the kit's `Stepper`. A single typed "." does nothing, the same as a
+  (issue #520); a quantity that may carry its own decimal point stays a plain number or the kit's `Stepper`, and a
+  whole-number count of 1,000 or more (the stock count box in scan and the stock-take, the loose-pieces count on
+  `ui.tsx`'s `PacksAndPiecesFields`) groups the same way through `groupedCount()`/`countChangeHandler()`, shown exactly
+  as typed from the moment a decimal point appears. A single typed "." does nothing, the same as a
   letter, with every digit typed after it swallowed too, so cents are never silently run into the whole number, filtered
   on the field's own native `beforeinput` rather than `keydown` so an Android soft keyboard is caught the same as a
   physical one, re-arming from a committed "." a non-cancelable composition let through rather than a paste, and
   clearing on blur, a pointerdown or a caret-moving keydown. The sale form's cash received (`sale-change.tsx`) reuses the
   shared grouping and caret logic directly rather than the full component, since `readReceived` must still see a typed
-  "-", "." or letter to give its own plain-words error. Design-guard rule 32 holds every other money-worded box to it as
+  "-", "." or letter to give its own plain-words error; an entry that reads as invalid groups its own digit runs too,
+  through `groupDigitRuns()`/`nextCaretKept()`, the sign, the point and the letter kept exactly where they were.
+  Design-guard rule 32 holds every other money-worded box to it as
   an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 26 lines by the literal count in one
   test, not an editable constant); the owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable
   amount, including the platform's own add-on and plan prices (two of which were wrongly converted in an earlier

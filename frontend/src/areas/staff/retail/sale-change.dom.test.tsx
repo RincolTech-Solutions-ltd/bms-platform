@@ -103,31 +103,33 @@ describe('amount received on the sale form', () => {
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
   });
 
-  it('refuses a negative, a decimal and a non numeric entry, and a very large one', async () => {
+  it('refuses a negative, a decimal and a non numeric entry, and a very large one, each still grouped as typed', async () => {
     open();
     await addBoth();
     type('-5000');
     expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
-    expect(field().value).toBe('-5000');
+    expect(field().value).toBe('-5,000');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     type('20000.50');
     expect(screen.getByRole('alert').textContent).toMatch(/whole shillings/);
-    expect(field().value).toBe('20000.50');
+    expect(field().value).toBe('20,000.50');
     type('twenty');
     expect(screen.getByRole('alert').textContent).toMatch(/numbers only/);
     expect(field().value).toBe('twenty');
     type('99999999999999999999');
     expect(screen.getByRole('alert').textContent).toMatch(/too large/);
+    expect(field().value).toBe('99,999,999,999,999,999,999');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     type('1,000,000');
     expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 984,500');
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
   });
 
-  // JUSTIFICATION-A3: the owner's own scope decision on #1021 (5 Dec 2026): this field groups live like every
-  // other amount box, but keeps showing a negative, a decimal or a non-numeric entry exactly as typed (never
-  // grouped), since readReceived needs the raw text to give each its own plain-words error.
-  it('groups a valid amount live as it is typed, while still showing an invalid entry exactly as typed', async () => {
+  // JUSTIFICATION-A3: the owner's own scope decision on #1021, and the review verdict on head 793a6e2 (must-fix 1):
+  // this field groups live like every other amount box, and an invalid entry groups its own digit runs too, its
+  // sign and point kept exactly where they were, since readReceived still needs the raw text to give each its own
+  // plain-words error.
+  it('groups a valid amount live as it is typed, and groups an invalid entry\'s digits too, sign kept', async () => {
     open();
     await addBoth();
     for (const [typed, shown] of [['3', '3'], ['30', '30'], ['300', '300'], ['3000', '3,000'], ['30000', '30,000']] as const) {
@@ -135,7 +137,7 @@ describe('amount received on the sale form', () => {
       expect(field().value).toBe(shown);
     }
     type('-30000');
-    expect(field().value).toBe('-30000');
+    expect(field().value).toBe('-30,000');
     expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
   });
 

@@ -367,11 +367,13 @@ describe('FR-RET-68 typing in a quantity, price or count field is never a scan',
     return press('Enter', (clock = at + 8));
   }
 
-  // The sale price groups what is typed (#1021: "1,256"), unlike a plain quantity or count field ("1256").
+  // The sale price groups what is typed (#1021: "1,256"), the same as a stock count box of 1,000 or more now does
+  // (review verdict on head 793a6e2, must-fix 2); the sale's own quantity field stays ungrouped, since a part pack
+  // typed there keeps a decimal point `qty-0` reads with up to three places, not a grouped count.
   const FIELDS = {
     'the sale quantity': { get: async () => (await saleFields())[0], shown: '1256' },
     'the sale price': { get: async () => (await saleFields())[1], shown: '1,256' },
-    'a stock count box': { get: countField, shown: '1256' },
+    'a stock count box': { get: countField, shown: '1,256' },
   } as const;
 
   it.each(Object.keys(FIELDS) as (keyof typeof FIELDS)[])('keeps 1256 typed fast into %s with Enter, and looks nothing up', async (where) => {

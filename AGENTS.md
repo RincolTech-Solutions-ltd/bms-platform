@@ -1091,9 +1091,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   way (review round 4, finding M1), and clears on blur, a pointerdown or an arrow-key, Home, End, Page or select-all
   keydown, so stepping away or moving the caret by hand mid-attempt never leaves a keystroke swallowed with nothing on
   screen to explain why (review rounds 3 and 4). The Sell screen's selling price, Edit this sale's price, the Sell
-  form's cash received (`sale-change.tsx`, converted: it reuses the shared `grouped()` and `nextCaret()` directly, not
-  the full component, since `readReceived` in `sale-change-state.ts` must still see a typed "-", "." or letter to give
-  its own plain-words error, which the component's own keystroke rejection would make unreachable) and every other UGX
+  form's cash received (`sale-change.tsx`, converted: it reuses the shared `grouped()`/`nextCaret()` for a valid whole
+  number and `groupDigitRuns()`/`nextCaretKept()` for an invalid entry (its sign, point and letter kept exactly where
+  they were, review verdict on head 793a6e2 must-fix 1), not the full component, since `readReceived` in
+  `sale-change-state.ts` must still see a typed "-", "." or letter whole to give its own plain-words error, which the
+  component's own keystroke rejection would make unreachable) and every other UGX
   amount box in retail (Buy stock and restock, Add many, quick add, expenses, savings, banking, credit limits and
   payments on account, price lists, landed costs, supplier bills, credit notes and payments, orders, withdrawals) now
   use it. The owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable amount (a lending,
@@ -1102,8 +1104,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   monthly price, were wrongly converted in an earlier round of this pull request and are reverted, review round 6
   finding 1) to #1029, which adds a `currency` prop built on
   `EXPONENTS` and converts them, emptying the allowlist of them; none of them may use the UGX-only input meanwhile. A
-  stock count's pack boxes (`ui.tsx`, an integer count the issue also asks to group) stay deferred to their own small
-  per-row component. Each is named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at
+  stock count's pack boxes (`ui.tsx`'s `PacksAndPiecesFields`, and the stock count box in scan and the stock-take) now
+  group an integer count of 1,000 or more too, through the shared `groupedCount()`/`countChangeHandler()`, shown
+  exactly as typed from the moment a decimal point appears (a part pack keeps its own digits, review verdict on head
+  793a6e2 must-fix 2). Each is named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at
   exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump in the same
   diff as adding a line (review round 5, finding 5 / the owner's scope decision). The design-guard rule 32
   (`docs/ui-rules.md`) fails a raw input, a label-less `Field`, or a `Field` whose `control` still draws a raw `<input>`
@@ -1116,12 +1120,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   amount as a plain argument, and a free-text reason a price changed. A composed multi-character insert (an IME
   delivering "125." in one step) is never treated as a bulk insert the way a clipboard chip is (review round 6,
   finding 5), and a file named as moved to #1029 above may not draw `MoneyAmountInput` or `MoneyInput` at all, until
-  #1029 gives it a currency (review round 6, should-fix 4). Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level
+  #1029 gives it a currency (review round 6, should-fix 4). The display guard (issue point 3) also flags a bare
+  `_minor` value's `.toLocaleString()` or a bare `String(...)` around it as a JSX text child, not only the plain
+  identifier (review verdict on head 793a6e2, should-fix 4); it still cannot tell a real formatter from any other
+  call, or a non-`_minor`-named bare display, from a false alarm, named in ADR-141 decision 6 rather than guessed at.
+  Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level
   `type` helper, including cases with no keydown at all for the Android path, a non-cancelable composition commit, a
-  multi-character composition commit, a paste, a multi-character insert, a pointerdown, an arrow key and select-all),
+  multi-character composition commit, a paste, a multi-character insert, a pointerdown, an arrow key, select-all,
+  `groupDigitRuns`/`nextCaretKept` and `groupedCount`/`countChangeHandler`),
   `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `sale-change.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
-  `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `design-guard.test.ts`. The owner rule is also carried in
-  `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
+  `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `stocktake.dom.test.tsx`, `design-guard.test.ts`. The owner rule
+  is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
 
 ## Reading order
 
