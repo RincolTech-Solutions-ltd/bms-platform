@@ -91,11 +91,10 @@ Three ways were weighed:
 ## Consequences
 
 **Better:** Hatibu's case (mobile data off, a Chrome tab, "connected" yet unreachable) now opens on the saved profile
-and the saved figures within seconds, as AppSheet did, with the offline banner up, proven by a real-browser test of
-the start-up gate itself; the same fix covers every screen, not only Sell, since it sits in the one API client every
-screen uses. Recording a sale into the outbox from a cold start relies on the pre-existing ADR-067 outbox, unchanged
-here; this PR's own tests prove the gate opens in time, not that selling itself from a cold start still works (the
-Playwright fixture stands a bare heading in for the real Sell screen rather than driving it, open as of this PR).
+and the saved figures within seconds, as AppSheet did, with the offline banner up, and a cash sale can still be built
+from the catalogue a first online visit saved and kept on the phone, proven by a real-browser test that drives the
+real `StaffLayout` gate to the real Sell screen and back a cash sale into its own outbox from a cold start; the same
+deadline fix covers every screen, not only Sell, since it sits in the one API client every screen uses.
 
 **Worse:** a request that is simply slow, not dropped, past 6 or 30 seconds is indistinguishable from an offline one
 until it is retried (there was no such distinction before this change either, only no limit at all); the abandoned

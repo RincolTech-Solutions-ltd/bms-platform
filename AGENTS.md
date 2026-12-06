@@ -1092,13 +1092,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   answer on either channel says online again at once, and offline support starting only once a profile is known believes a
   request that already missed its deadline at once instead of asking its own ping to say so again from zero (ADR-146 decision
   5). `usePatientFallbackProfile` only ever offers a profile this device saved that matches whoever holds the live token now
-  (or none at all), and never while an offline sign-out is still ending its session (`logoutPending`), so a phone used by one
-  person never shows another's data under a live token for someone else. Tests: `connectivity.test.ts`, `deadline.test.ts`,
-  `session.test.ts`, `route.dom.test.tsx` (also mounts the real start-up gate with a hung profile read),
-  `layout/offline-start.layout.test.ts` (offline and a black hole, both reaching Sell and the saved Sales list within 10 seconds
-  of a first online visit, the black hole also showing the offline banner within that budget). Open: that layout fixture stands
-  a bare heading in for the real Sell screen and sales list rather than driving the real router, and does not record a cash
-  sale into the outbox from a cold start (brief item 3).
+  (or none at all, and re-checks on every token change, since a late, abandoned rotation can still land under a different
+  person's cookie), and never while an offline sign-out is still ending its session (`logoutPending`), so a phone used by one
+  person never shows another's data under a live token for someone else; `useSessionRestore`'s own `offlineMe` carries the
+  same guard. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the real
+  start-up gate with a hung profile read, and with `opening` stuck on a main-address open), `layout/offline-start.layout.test.ts`
+  (real browser): offline and a black hole both drive the real `StaffLayout` gate to the real Sell screen (`RecordSale`) and the
+  saved Sales list within 10 seconds of a first online visit, the black hole also showing the offline banner within that
+  budget, then build a cash sale from the item the first visit saved to this device and keep it on the phone (brief item 3),
+  proven by the real provisional receipt.
 
 ## Reading order
 
