@@ -32,6 +32,39 @@ const kindFor = (status: 'all' | 'posted' | 'voided'): TreeKind<PurchaseLevel, P
     </>
   ),
   nothing: 'No purchases here.',
+  // ADR-140 decision 2: the level just chosen above this one already has its own server-summed total for
+  // everything under it; a restock of more than one category would otherwise be counted once per category row it
+  // appears under instead of once, were this level's own rows summed again here.
+  allFigures: (items, _sel, hasMore, above, aboveMissing) => {
+    if (above) {
+      return (
+        <>
+          {above.total_minor !== undefined && <><span className="rt-group-total">{money(above.total_minor)}</span>{' '}</>}
+          <span className="rt-group-meta">
+            {restocksWord(above.purchases_count ?? 0)}
+            {(above.voided_count ?? 0) > 0 && <>, {above.voided_count} voided (not counted)</>}
+          </span>
+        </>
+      );
+    }
+    // A level really was chosen above this one, just not loaded yet (a page not yet fetched, or a query still
+    // pending after a refresh): summing this level's own rows instead would over or double count a restock the
+    // parent's own figure already counts once (ADR-140 decision 2, issue #1019 review), so the total is withheld.
+    if (aboveMissing) return null;
+    if (hasMore || items.some((g) => g.total_minor === undefined)) return null;
+    const total = items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
+    const count = items.reduce((sum, g) => sum + (g.purchases_count ?? 0), 0);
+    const voided = items.reduce((sum, g) => sum + (g.voided_count ?? 0), 0);
+    return (
+      <>
+        <span className="rt-group-total">{money(total)}</span>{' '}
+        <span className="rt-group-meta">
+          {restocksWord(count)}
+          {voided > 0 && <>, {voided} voided (not counted)</>}
+        </span>
+      </>
+    );
+  },
 });
 
 /** The restocks of an opened group, with the screen's own cards: a group of a category or an item lists whole restocks that include it. */

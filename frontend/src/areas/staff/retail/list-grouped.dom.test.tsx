@@ -4,6 +4,7 @@ import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AllBranchesStock, Purchase, PurchasesSummary, PurchasesSummaryGroup, PurchasesSummaryQuery, StockRow, StockSummary, StockSummaryGroup, StockSummaryQuery } from '../../../api/retail';
+import { businessToday, daysBefore } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
@@ -234,5 +235,140 @@ describe('the past restocks, grouped', () => {
     expect((asked?.from ?? '') >= '2026-01-01' && (asked?.to ?? '') <= '2026-12-31').toBe(true);
     await screen.findByText('RP00000001');
     expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 's1', from: asked?.from, to: asked?.to }));
+  });
+});
+
+// JUSTIFICATION-A3: issue #1019 asks for DOM coverage of the new drill-down on at least one list besides Sales; restocks
+// already shares ListChain, so this is new test coverage of real new behaviour (years only first, a year hiding its
+// siblings, the All row, the breadcrumb back arrow), not a wrapper around a small change.
+describe('the past restocks, one level at a time', () => {
+  const year2025 = year({ key: '2025', label: '2025', from: '2025-01-01', to: '2025-12-31', purchases_count: 1, voided_count: 0, total_minor: 9000 });
+  beforeEach(() => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      if (q.level === 'year') return { group_by: 'year', levels: q.chain, next_level: 'supplier', currency: 'UGX', has_more: false, items: [year(), year2025] };
+      return purchaseAnswer()(q);
+    });
+    listPurchases.mockResolvedValue({ items: [restock] });
+    writeChainOf(user, 'restocks', ['year', 'supplier']);
+  });
+
+  it('lists only the years first, with an All row, and no breadcrumb yet', async () => {
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    expect(await head(/^2026/)).toBeTruthy();
+    expect(await head(/^2025/)).toBeTruthy();
+    expect(await head(/^All/)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
+
+  it('choosing a year hides the other years and shows only its suppliers, with a breadcrumb back to them', async () => {
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    expect(screen.queryByRole('button', { name: /^2025/ })).toBeNull();
+    // "2026" now names a crumb and the chosen year's own summary line above the suppliers, not a button any more.
+    expect(screen.getAllByText('2026').some((el) => el.closest('.rt-group-head'))).toBe(true);
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
+    expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past purchases', '2026']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('button', { name: /Test Supplier 01/ })).toBeNull();
+    expect(await head(/^2025/)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
+
+  it('the All row shows the restocks directly, skipping the supplier grouping', async () => {
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^All/));
+    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    // The year is narrowed by the page's own dates (the same intersection the sibling test above checks), so only
+    // the absence of a supplierId says the supplier level was skipped, not the year's own full span.
+    const asked = listPurchases.mock.calls.at(-1)?.[0] as { from?: string; to?: string; supplierId?: string } | undefined;
+    expect(asked?.from?.slice(0, 4)).toBe('2026');
+    expect(asked?.to?.slice(0, 4)).toBe('2026');
+    expect(asked?.supplierId).toBeUndefined();
+  });
+
+  // JUSTIFICATION-A3: one new test case for the one new guard (review of f889154: allFigures contradicted ADR-140 decision 2).
+  it('the All row below a chosen year shows the year\'s own already-summed total, not a re-sum of its suppliers (review of f889154)', async () => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      if (q.level === 'year') return { group_by: 'year', levels: q.chain, next_level: 'supplier', currency: 'UGX', has_more: false, items: [year(), year2025] };
+      if (q.level === 'supplier') {
+        return {
+          group_by: 'supplier', levels: q.chain, currency: 'UGX', has_more: false,
+          items: [supplier({ total_minor: 9000, purchases_count: 1 }), supplier({ key: 's2', label: 'Test Supplier 02', total_minor: 6000, purchases_count: 1 })],
+        };
+      }
+      return purchaseAnswer()(q);
+    });
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    const all = await head(/^All/);
+    // The year's own figure (20,000, 2 purchases, 1 voided), never 15,000 / 2 summed from the two suppliers' own
+    // pages, which would double-count a restock spanning two of them or simply miss a later page not yet loaded.
+    expect(all.textContent).toContain('20,000');
+    expect(all.textContent).toContain('2 purchases');
+    expect(all.textContent).toContain('1 voided (not counted)');
+    expect(all.textContent).not.toContain('15,000');
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1): ADR-140 decision 2 with the parent missing.
+  it('withholds the All total below a remembered day whose own group is not in hand, never re-summing its suppliers (review of 3c64ecf)', async () => {
+    // A day inside the page's own range that is not among the days the server sends (a later page, or a query still
+    // pending after a refresh), so the day's own already-summed figure is not in hand.
+    // A supplier level followed by a last Item level offers All (offersRestocks).
+    writeChainOf(user, 'restocks', ['day', 'supplier', 'item']);
+    const day = daysBefore(businessToday(), 3);
+    localStorage.setItem(`bms.drillPath.restocks.${user}`, JSON.stringify([[`/day:${day}`, day]]));
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    const all = await head(/^All/);
+    expect(all.textContent).not.toMatch(/\d/);
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M2): ADR-139/rule 28 for Purchases too.
+  it('never offers All right below a day reached under a category, even where the chain would otherwise offer one there (review of b11847c)', async () => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      const next = q.chain[q.chain.indexOf(q.level) + 1];
+      const items =
+        q.level === 'category' ? [{ key: 'c1', label: 'Test Category Cables', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
+        q.level === 'day' ? [{ key: '2026-10-19', label: '2026-10-19', period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
+        q.level === 'supplier' ? [supplier()] : [];
+      return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
+    });
+    // A supplier level right before a last Item level offers All on its own shape (offersRestocks): with a category
+    // chosen before the day, its own total there would only be the category's share, which no All here could
+    // honestly sum to (ADR-139/rule 28, the same restriction Sales already keeps).
+    writeChainOf(user, 'restocks', ['category', 'day', 'supplier', 'item']);
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/Test Category Cables/));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026/));
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 2e0289a, must-fix): rule 28 below any category, not only a day.
+  it('never offers All at the supplier level below a chosen category, where its total would only be the category\'s share (review of 2e0289a)', async () => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      const next = q.chain[q.chain.indexOf(q.level) + 1];
+      const items =
+        q.level === 'category' ? [{ key: 'c1', label: 'Test Category Cables', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
+        q.level === 'supplier' ? [supplier()] : [];
+      return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
+    });
+    // A supplier level right before a last Item level offers All on its own shape (offersRestocks), but under Cables
+    // its total would be Cables' share while All lists whole restocks that include Cables.
+    writeChainOf(user, 'restocks', ['category', 'supplier', 'item']);
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/Test Category Cables/));
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
   });
 });

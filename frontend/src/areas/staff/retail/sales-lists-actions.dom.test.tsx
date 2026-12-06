@@ -93,6 +93,9 @@ async function openToday() {
 }
 
 beforeEach(() => {
+  // The remembered drill-down place (issue #1019) is real localStorage: without this, a day already opened by an
+  // earlier test in this file is found again here instead of the years this test means to open.
+  localStorage.clear();
   writeChain(chainUser(me), 'all', [...YEAR_MONTH_DAY]);
   writeChain(chainUser(me), 'credit', [...YEAR_MONTH_DAY]);
   summary.mockImplementation(async (q) => answer(q));

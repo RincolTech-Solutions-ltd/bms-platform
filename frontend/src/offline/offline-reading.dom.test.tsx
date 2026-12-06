@@ -90,6 +90,9 @@ beforeEach(() => {
   online = true;
   routes = {};
   serve();
+  // The remembered drill-down place (issue #1019) is real localStorage, so one test must never leave the next one a
+  // stale place to open on.
+  localStorage.clear();
 });
 
 afterEach(() => {

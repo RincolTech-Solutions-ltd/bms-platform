@@ -203,19 +203,34 @@ back to what opened it.
     design guard fails a new `<select>` over a run-time list, a `<datalist>`, a `SelectField` over a run-time list or a
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
-28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a list) shows
-    the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the two would
-    disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the rows beside
-    it, not state of its own, so it survives exactly what they survive (a re-render, a navigation away and back). Where the
-    rows beside it change what leads (credit, profit), the row reuses their own figures component rather than drawing its
-    own copy. It is offered only where its total and its rows are both whole, or both the same narrowed share: never above
-    a group reached under a filter that changes what is summed below it (a category or an item above a day, where the
-    total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
-    sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
+28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a
+    list) shows the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the
+    two would disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the
+    rows beside it, not state of its own, so it survives exactly what they survive (a re-render, a navigation away and
+    back). Where the rows beside it change what leads (credit, profit), the row reuses their own figures component rather
+    than drawing its own copy. It is offered only where its total and its rows are both whole, or both the same narrowed
+    share: never at any level below a category or an item filter (a category or an item chosen anywhere above it, a day or
+    any other level), where every total becomes that category's or item's share but the rows All opens onto (whole sales,
+    whole restocks, whole records that include it) would still be whole, so they would add up to more than the total shown.
+    The All row above a day's sales (issue #1018) is the first of these, built into the one-level-at-a-time engine of rule
+    29 below (`filtered`, `hideAll` and `coexistAll` in `LevelList`/`LevelPicker`, `sales-chain.tsx` and `list-chain.tsx`)
+    once issue #1019 replaced the day's own nested `AllDayRow` with it.
+29. A dated record list grouped by a chain of levels (shop, year, month, day and the rest: Sales, Savings, Expenses, the
+    rest of the cash book, Purchases, Stock and Usage) draws one level at a time, never a group opening onto its siblings
+    still on the page (ADR-140, issue #1019): the first screen lists the top level's groups only, choosing one replaces the
+    screen with the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto
+    (only what was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's
+    own Back going up exactly one level the same way. An All row is the first row of every level, AppSheet's own flow,
+    except below a category or an item filter (rule 28) and, on Purchases, at a level where restocks cannot be listed
+    (`offersRestocks`): where a level has one above it, All reads that level's own already-summed figure; only the first
+    screen, with none above it, sums the groups already asked for, and only once every page of them is in hand, showing no
+    total rather than an undercounted one. The place is remembered per person, with a Start again link back to the top where
+    that place is not where a list already opens on arrival (the cash book's own newest-first start, issue #816). One shared
+    engine, `drill-ui.tsx`, built into `ListChain` and `SalesChain`.
 
 ## A field error that needs a round trip (issue #1022)
 
-31. A field whose error needs a round trip to judge (the Sell and Edit this sale selling price, against the owner's minimum
+30. A field whose error needs a round trip to judge (the Sell and Edit this sale selling price, against the owner's minimum
     profit bands) shows it live instead of waiting for blur: debounced about 300ms after the last key, under the field as
     any other error. Nothing shows while the answer is still settling, and nothing at all offline or when the round trip
     cannot be reached, same as any other blocking rule the device cannot ask. Where a permission lets someone go ahead

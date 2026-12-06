@@ -20,7 +20,7 @@ afterAll(async () => {
 async function open(width: number): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height: 860 }, hasTouch: true, isMobile: true });
   await openLayout(page, 'layout/sales-all-row.html', page.locator('.rt-group-head').first());
-  await settle(page.locator('.rt-group-body'));
+  await settle(page.locator('table'));
   return page;
 }
 

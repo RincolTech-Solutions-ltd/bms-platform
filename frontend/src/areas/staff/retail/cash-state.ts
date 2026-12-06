@@ -184,6 +184,19 @@ export function cashGroups<T extends CashRowLike>(rows: T[], level: string, sel:
     });
 }
 
+/** The All row's own figures (issue #1019): every row under the selection so far, counted and summed the same way a
+ * group is, whatever level it stands in for. */
+export function allCashGroup<T extends CashRowLike>(rows: T[], sel: CashSelection, figures: CashFigures<T>): CashGroup {
+  const counted = rowsIn(rows, sel, figures).filter((r) => !r.voided);
+  const totalMinor = sumOf(counted, figures.amount);
+  const owedMinor = sumOf(counted, figures.owed);
+  const voidedCount = rowsIn(rows, sel, figures).length - counted.length;
+  return {
+    key: '', label: 'All', count: counted.length, voided: voidedCount, imported: counted.filter((r) => r.historical).length,
+    ...(totalMinor !== undefined ? { totalMinor } : {}), ...(owedMinor !== undefined ? { owedMinor } : {}),
+  };
+}
+
 /** "3 expenses" or "1 expense", from the singular the list uses ("expense", "banking record"). */
 export const recordsWord = (n: number, what: string) => (n === 1 ? `1 ${what}` : `${n} ${what}s`);
 

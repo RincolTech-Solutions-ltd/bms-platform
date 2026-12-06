@@ -24,6 +24,7 @@ import { useRootFigures } from './sales-grouped';
 import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
 import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type OpenGroups, type Selection } from './sales-chain-state';
+import { clearDrillPath } from './drill-ui';
 import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
@@ -520,7 +521,12 @@ export function AllSales() {
   const [kept] = useState(() => {
     const k = allSalesKept;
     // Never past the business day it was left on: a buyer search, the To date and the open groups are not kept over midnight.
-    return k && ((entry !== undefined && k.entry === entry) || k.adopt === true) && k.day === today && k.user === user && k.key === key && k.chain === JSON.stringify(readChain(user, 'all')) ? k : null;
+    const fresh = k !== null && ((entry !== undefined && k.entry === entry) || k.adopt === true) && k.day === today && k.user === user && k.key === key && k.chain === JSON.stringify(readChain(user, 'all'));
+    // A sale was opened from this list earlier in the session, but not in a way that keeps it (a new business day, a
+    // different entry, shop or chain): the remembered drill-down path (issue #1019) is cleared along with it, so a day
+    // that starts fresh, or a list reached another way, never finds a stale place to open on.
+    if (k !== null && !fresh) clearDrillPath(user, 'all');
+    return fresh ? k : null;
   });
   useEffect(() => { allSalesKept = null; }, []);
   // Empty to start with: every year shows, grouped by the chain the person chose, with nothing open (issues #328, #341).

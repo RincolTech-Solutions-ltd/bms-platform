@@ -1050,6 +1050,10 @@ screen: dup"), so a void always has a full reason.
 
 ## Sales grouped by a chain of levels (issue #341)
 
+Amended by issue #1019 ("One level at a time for every dated record list" below): a level no longer opens nested inside its own
+row with its siblings still on the page; the whole flow in this section (the chain, what each line shows, what it asks for) still
+holds, only how an opened level is drawn changed.
+
 The grouped lists of issue #328 open from the shop down to the items, the way the old spreadsheet app did: shop, year, month,
 salesperson, day, product category, item, with a summary on every line. The user chooses the order and the levels.
 
@@ -1162,6 +1166,10 @@ offers the same.
   in `retail.css`; tests `sales-amount-groups.test.ts`, `sales-amount-groups.dom.test.tsx`, `layout/sales-amounts.layout.test.ts`.
 
 ## Stock and past restocks grouped by a chain (issue #350)
+
+Amended by issue #1019 ("One level at a time for every dated record list" below): "what is open is kept in the screen" now means
+one level drawn at a time, an All row first, with a breadcrumb back to the others; the chain, its levels and what each line shows
+are unchanged.
 
 The Group by chain of the sales lists (issue #341) is offered on the Stock page and on Past restocks. Both stay as they were until
 the person chooses **Grouped** (a switch of two buttons, Flat list and Grouped, remembered per person and list in `localStorage`
@@ -2261,8 +2269,8 @@ below it, with no way to see every item sold that day in one list, the way "View
 - **No second data path.** The lines come from the existing sales list (`GET /retail/sales`, which already carries each sale's
   lines in one statement for a page, issue #107) with the day's own filters and `status=completed`, the same request "Show the
   sales of this day" already made; nothing new was added to the API.
-- **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups (`AllDayRow`,
-  wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
+- **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups
+  (`LevelList`'s `coexistAll`, wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
   where Day is the last level chosen, is unchanged (there is nothing below a day to put it above). Nor is it offered above a
   day reached under a category or an item (Category or Item placed above Day in the chosen chain, ADR-139 decision 5): there
   the day's own total is that category's or item's share of the day, summed over the matching lines
@@ -2273,9 +2281,9 @@ below it, with no way to see every item sold that day in one list, the way "View
   that match, and `GET /retail/sales` under the same filter returns those same whole sales, every line of each; the two agree
   for the same reason they agree with no filter at all (ADR-139 decision 5, proved for the item search and Paid by by a test
   of each). If a later change ever makes the item search, Paid by or another screen filter narrow the summary by line the way
-  Category or Item does, the guard in `GroupRow` (`!here.categoryId && !here.itemId`) must grow to cover it too, or All will
-  show a total the listed lines do not sum to.
-- **Files.** `sales-chain.tsx` (`AllDayRow`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
+  Category or Item does, the guard in `LevelList` (`dayScoped`, read off the chain's own shape and the day's own `sel` rather
+  than a loaded group, issue #1019 review) must grow to cover it too, or All will show a total the listed lines do not sum to.
+- **Files.** `sales-chain.tsx` (`LevelList`'s `coexistAll`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
   (`saleTime`), `frontend/layout/sales-all-row.{tsx,html,layout.test.ts}` (the Playwright fixture); tests
   `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`, `docs/ui-rules.md` rule 28,
   `docs/sdd/03-functional-requirements.md` FR-RET-98.
@@ -2325,3 +2333,68 @@ off), `advances-form.dom.test.tsx` (the real AdvanceForm's own listed kinds, not
 field's placeholder and label, an old expense still naming a switched-off beneficiary, including on the real edit form),
 `expense-item.layout.test.ts` (the field and its list and add sheet at 360 and 412px wide in Chromium); the backend side
 (`RetailCashbookExpensesIT`, `RetailCashbookAdvancesIT`) proves the same for the records and the report.
+
+## One level at a time for every dated record list (issue #1019, ADR-140)
+
+The owner (Hatibu, with AppSheet screen recordings) found the grouped lists of issues #341 and #350 crowded: opening a group
+nested its children in the same list, and the other years and months stayed on the page, open or not. AppSheet's own flow is a
+chain of full screens, one level at a time, each starting with an All row. This issue makes every dated record list behave that
+way: Sales (All sales, Credit sales), Savings, Expenses, Purchases (past restocks), and the other lists that share the same
+grouping engine (Stock, Usage).
+
+- **One level on screen.** The first screen lists the top level's groups only (years, or shops where the chain starts with the
+  shop); the other levels and groups are not drawn at all. Choosing a group replaces the whole screen with the next level's
+  groups, narrowed by what was chosen; going back shows the level before it again, not both at once.
+- **All, first, at every level.** The existing "Show the sales here" / "Show the restocks here" button (issue #341, #350: a
+  group that opens onto more groups can also show its rows on request) is now the first row of every level, worded "All". Where
+  a level has one above it, All reads that level's own already-summed figure (complete and exact regardless of how many of
+  this level's own pages are in hand, or whether this level's own groups could count a record more than once, a category or an
+  item which can share one with another of the same kind); only the first screen, with no level above it to ask, sums the
+  groups already asked for, and only once every page of them is in hand, showing no total rather than an undercounted one
+  (review of #1018). The exception is any level below a category or an item filter (a category or an item chosen anywhere
+  above it, rule 28): its figures are only that share while All would list whole sales or whole restocks that include it,
+  so no All is offered there; Purchases also offers All only where restocks can be listed (`offersRestocks`). On a day
+  that opens onto categories (issue #1018), All still opens onto every line sold that day, item by
+  item; this is unchanged, the richer All a day level alone offers.
+- **Breadcrumb, back arrow, phone and browser Back.** The breadcrumb above the groups (All sales, the shop, 2026, June) is
+  unchanged in what it shows and in a crumb jumping to what it opened onto, only what was chosen under it closing, the crumb's
+  own level staying chosen; it now also carries a back arrow that goes up exactly one level the same way, undoing only the
+  deepest choice, and the phone's own Back and the browser's do the same, through `window.history.pushState` and a counted
+  cleanup on a crumb or Start again, the same pattern the item picker's full height screen (`ItemCombobox.tsx`) already uses,
+  not a route of its own. A depth decrease a real phone or browser Back itself just made is never answered with a
+  `history.back()` of our own in reply, since the browser already took that step by itself (`useDrillHistory`'s own real-pop
+  flag, `drill-ui.tsx`); without this, two Back presses close together could lose the second one, the first one's own
+  catch-up step consuming it (review of #1019). Each pushed entry also carries its own tag, so a foreign push and pop round
+  tripping over us (the item picker's own full height screen, opened and closed from inside a drilled view) is told apart
+  from an actual step through our own entries by the tag it lands back on, not merely by whether it was one of our own
+  counted backs (review of #1019): without this, opening and closing that picker at any depth silently closed a level here
+  too. A reload keeps the browser's own history, so a restored depth recognises the entry already there as its own instead
+  of pushing fresh ones on top of it and duplicating every one still there (review of #1019).
+- **A search box per level.** Filters the groups already asked for by their own words (no second request), shown once a level
+  holds more than one group.
+- **Today and Yesterday.** Two extra rows at the top of a day level only, opening straight onto that day as if its own row had
+  been tapped, even before the server has sent it as a group; offered only where the day they name actually falls inside the
+  year or month already chosen above it, so a month that holds neither shows neither (review of #1019). The breadcrumb (and
+  the remembered place, read back on a different day) is given the day's own date, never the word "Today" or "Yesterday", so
+  a path remembered today still reads as today's date once a later day has moved on (review of #1019).
+- **The place is remembered per person.** A refresh or reopening a list returns to the same level, with a Start again link back
+  to the top. Savings, Expenses and the rest of the cash book already open on the newest records on arrival (issue #816); that
+  keeps doing so (it already answers "where the app restores place") and the newly remembered path is read only where a list has
+  no such start (Sales, Purchases, Stock, Usage). A changed Group by order discards an old remembered path rather than show it
+  somewhere it no longer fits. All sales' own handback of what was open when it opened a sale (issue #933) already starts fresh
+  past the business day it was left on or when All sales is reached some other way than its own See all sales; a handback that
+  does not continue now also clears the newly remembered path, or the stale place from before the sale was opened would
+  otherwise reappear in the handback's place (review of #1019).
+- **The current choice, one line.** Once a level is chosen, its own row (name and total) is drawn once, right above whatever it
+  opens onto; it is not drawn again at every level under it, the breadcrumb alone carrying the rest of the path.
+- **One engine, two call sites.** `drill-ui.tsx` holds what is shared (the breadcrumb and its back arrow and history wiring, the
+  All row's key, the per-level search, Today and Yesterday, the remembered path): `list-chain.tsx` (`ListChain`, Savings,
+  Expenses, the rest of the cash book, Purchases, Stock, Usage) and `sales-chain.tsx` (`SalesChain`, Sales) both draw to it, each
+  still fetching and drawing its own kind of group, since Sales' figures (profit, Paid by's share, credit) are too particular to
+  fold into the generic tree without either shape bending to fit the other. The Controls page (issue #357, #358) keeps its own
+  older nested view of the chain idea for a different reading (what deserves a second look) and is unchanged; see ADR-140.
+- **Not changed.** The chain of levels, their order, what each line's figures show, the permission, branch and sort rules behind
+  every request, and the data path: no new endpoint, no second query.
+- **Files.** `drill-ui.tsx` (new: the shared engine), `list-chain.tsx`, `sales-chain.tsx`, `cash-state.ts` (`allCashGroup`),
+  `cash-ui.tsx`, `restocks-grouped.tsx`. Tests: `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`,
+  `usage-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`.

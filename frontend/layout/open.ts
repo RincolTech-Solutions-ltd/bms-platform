@@ -57,10 +57,11 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
   };
   // A new document, never a same-document history change: the app's own route tree (offline-start.html, issue #1032)
   // builds its browser history on import, whose replaceState Playwright also reports as a frame navigation, but
-  // never as a request. Counting the main frame's own navigation requests (the initial `goto`, then a real reload,
-  // whichever document it lands on) still catches a reload that starts, and tears down its own document, before
-  // that document's first paint: a request fires the moment the reload begins, not once the document it interrupts
-  // would have settled.
+  // never as a request; the drill-down's own same-document history.pushState, seeding Back history for a view that
+  // arrived already several levels deep, is the same case (issue #1019 review). Counting the main frame's own
+  // navigation requests (the initial `goto`, then a real reload, whichever document it lands on) still catches a
+  // reload that starts, and tears down its own document, before that document's first paint: a request fires the
+  // moment the reload begins, not once the document it interrupts would have settled.
   let loads = 0;
   const onRequest = (r: Request) => {
     // redirectedFrom() is set on every hop after a navigation's own first request, so a redirect chain (none of

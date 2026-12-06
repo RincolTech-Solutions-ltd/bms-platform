@@ -35,6 +35,11 @@ const SCOPE = scopeOf('shop-one.example.test', me.user_id ?? '');
 const TODAY = businessToday();
 const SAVED = /^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./;
 
+// Issue #1019: with the chain's own All row now always there too, a count that also names the one real group (one
+// group only, so its own total and the All row's happen to match) is ambiguous by text alone; the day or amount
+// group itself never starts with "All".
+const notAllRow = (count: RegExp) => (name: string) => count.test(name) && !name.startsWith('All');
+
 let online = true;
 // A person with no offline support (who neither sells nor records a daily form): no copy is ever kept for them.
 let noSupport = false;
@@ -114,6 +119,9 @@ beforeEach(() => {
   noSupport = false;
   routes = {};
   serve();
+  // The remembered drill-down place (issue #1019) is real localStorage, so a test that throws before reaching its own
+  // cleanup must never leave the next one a stale place to open on.
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -345,7 +353,7 @@ describe('the reports with no internet (#976)', () => {
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
     show(first, <AllSales />, true);
     // Online: the day's group, opened, lists its sale.
-    fireEvent.click(await screen.findByRole('button', { name: /2 sales/ }));
+    fireEvent.click(await screen.findByRole('button', { name: notAllRow(/2 sales/) }));
     expect((await screen.findAllByRole('button', { name: /^Open the sale of/ })).length).toBe(1);
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[2] === 'summary') ?? false).toBe(true));
     keeper.stop();
@@ -353,13 +361,13 @@ describe('the reports with no internet (#976)', () => {
     expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object')).toBe(false);
     cleanup();
 
-    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved.
+    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved. The remembered
+    // place (issue #1019) already has it open from the first click, with nothing further to click here for it.
     online = false;
     onlineManager.setOnline(false);
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false);
-    fireEvent.click(await screen.findByRole('button', { name: /2 sales/ }));
     expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
     expect(screen.queryByText('Open it once with internet', { exact: false })).toBeNull();
     writeChain(chainUser(me), 'all', []);
@@ -457,11 +465,19 @@ describe('the reports with no internet (#976)', () => {
     const sale = { id: 's-8', sale_no: 'S-000108', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 70_000, paid_minor: 20_000, balance_minor: 50_000, lines: [] };
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, from: TODAY, to: TODAY, sales_count: 1, total_minor: 70_000 }], has_more: false };
     routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
-    const openGrouped = async () => {
+    // `fresh`: false the second time (issue #1019), when the remembered place has already opened the one day from the
+    // first call, with nothing left to click for that step.
+    const openGrouped = async (fresh = true) => {
       fireEvent.click(screen.getByLabelText('Group by amount'));
-      fireEvent.click(await screen.findByRole('button', { name: /1 sale/ }));
+      if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);
+      else {
+        // Expand all is only offered with more than one amount group; the day's one group may already be open by
+        // itself (12 or fewer groups start open), so only a still-collapsed one needs its own header clicked.
+        const bucket = await screen.findByRole('button', { name: notAllRow(/1 sale/) });
+        if (bucket.getAttribute('aria-expanded') === 'false') fireEvent.click(bucket);
+      }
     };
     const store = memoryStore();
     const first = newClient();
@@ -478,7 +494,7 @@ describe('the reports with no internet (#976)', () => {
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false);
-    await openGrouped();
+    await openGrouped(false);
     expect((await screen.findAllByText('still owes UGX 50,000', { exact: false })).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();

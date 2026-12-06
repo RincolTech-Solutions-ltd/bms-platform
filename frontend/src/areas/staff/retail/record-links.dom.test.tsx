@@ -39,6 +39,9 @@ const ITEM_3 = '00000000-0000-4000-8000-0000000b0003';
 
 beforeEach(() => {
   Object.assign(retail, createMockRetail());
+  // The remembered drill-down place (issue #1019) is real localStorage, so one test must never leave the next one a
+  // stale place to open on (the SAVED key below is a separate, narrower concern and stays its own afterEach).
+  localStorage.clear();
 });
 afterEach(() => {
   cleanup();
