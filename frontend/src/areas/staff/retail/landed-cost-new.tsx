@@ -3,6 +3,7 @@ import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateField } from '../../../app/ui/DateField';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { businessToday, retail, type GoodsReceipt, type LandedCostPreview } from '../../../api/retail';
@@ -68,7 +69,7 @@ function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; 
         </div>
         <div>
           <label htmlFor={`charge-amount-${index}`}>Amount of charge {index + 1}</label>
-          <input id={`charge-amount-${index}`} inputMode="numeric" value={charge.amount} onChange={(e) => onChange({ ...charge, amount: e.target.value })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`charge-amount-${index}`} value={charge.amount} onChange={(v) => onChange({ ...charge, amount: v })} aria-invalid={problem !== null} />
         </div>
       </div>
       <label htmlFor={`charge-what-${index}`}>What charge {index + 1} is for (optional)</label>
@@ -100,7 +101,7 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
       {line.ticked && method === 'manual' && (
         <>
           <label htmlFor={`la-${line.receiptLineId}`}>Share of {line.description}</label>
-          <input id={`la-${line.receiptLineId}`} inputMode="numeric" value={line.amount} onChange={(e) => onChange({ ...line, amount: e.target.value })} aria-invalid={problem !== null && touched} />
+          <MoneyAmountInput id={`la-${line.receiptLineId}`} value={line.amount} onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null && touched} />
         </>
       )}
       {problem && touched && <p role="alert" className="rt-flag">{problem}</p>}
@@ -142,7 +143,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       <p><button type="button" className="btn-sm" onClick={() => onChange({ ...form, charges: [...form.charges, blankCharge(newIdempotencyKey())] })}>Add a charge</button></p>
       <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to {money(charges)}.</p>
       <label htmlFor="landed-total">Invoice total, as printed</label>
-      <input id="landed-total" inputMode="numeric" value={form.total} onChange={(e) => onChange({ ...form, total: e.target.value })} />
+      <MoneyAmountInput id="landed-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       {typed !== null && typed !== charges && (
         <p role="alert" className="rt-flag" data-testid="landed-total-mismatch">The total you typed is not the sum of the charges. Check both against the invoice.</p>
       )}

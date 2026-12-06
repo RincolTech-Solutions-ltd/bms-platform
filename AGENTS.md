@@ -1127,6 +1127,70 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   offline and a black hole both reach Sell and All sales with its kept figures within 10 seconds, the black hole also showing
   the offline banner inside that budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
   the rest hangs opens through the 8 second backstop; a black hole with nothing saved reaches sign-in within 10 seconds.
+- **Built (every amount box groups as it is typed, issue #1021, ADR-141):** PWA only, no migration, no API change.
+  `MoneyAmountInput` (`app/ui/MoneyInput.tsx`) is the bare grouped amount input behind `MoneyInput` (#520): it groups the
+  digits live (3 -> 30 -> 300 -> 3,000 -> 30,000), keeps the cursor after the same digit once the separators move
+  (`nextCaret`), takes a paste, a drop or any other multi-character insert of "30000", "30,000" or "UGX 30,000" alike
+  (`moneyDigits`; a Gboard clipboard chip or voice input commits as a plain multi-character `insertText`, not
+  `insertFromPaste`, and is let through the same way, review round 5), and hands back the same plain digit string a
+  screen already stored; `MoneyInput` is unchanged for a field with its own label and UGX badge. A single typed "."
+  does nothing, the same as a typed letter, and every digit typed after it is swallowed too, cents dropped rather than
+  silently run into the whole number, filtered on the element's own native `beforeinput`, added by hand rather than
+  through React's `onBeforeInput`: an Android soft keyboard (Gboard and others) reports every keydown as
+  `key: "Unidentified"`, so a keydown-based filter never sees it, while the native `beforeinput` still carries the real
+  character. A composing keyboard can still send a non-cancelable `beforeinput`, so a "." can land despite the
+  listener; the block re-arms from the committed value itself, never from a paste or bulk insert normalised the same
+  way (review round 4, finding M1), and clears on blur, a pointerdown or an arrow-key, Home, End, Page or select-all
+  keydown, so stepping away or moving the caret by hand mid-attempt never leaves a keystroke swallowed with nothing on
+  screen to explain why (review rounds 3 and 4). The Sell screen's selling price, Edit this sale's price, the Sell
+  form's cash received (`sale-change.tsx`, converted: it reuses the shared `grouped()`/`nextCaret()` for a valid whole
+  number and `groupDigitRuns()`/`nextCaretKept()` for an invalid entry (its sign, point and letter kept exactly where
+  they were, review verdict on head 793a6e2 must-fix 1), not the full component, since `readReceived` in
+  `sale-change-state.ts` must still see a typed "-", "." or letter whole to give its own plain-words error, which the
+  component's own keystroke rejection would make unreachable) and every other UGX
+  amount box in retail (Buy stock and restock, Add many, quick add, expenses, savings, banking, credit limits and
+  payments on account, price lists, landed costs, supplier bills, credit notes and payments, orders, withdrawals) now
+  use it. The owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable amount (a lending,
+  setup-helper or business amount in a tenant's, loan's or business's own currency, and the platform's own add-on and
+  plan prices, each of which may take cents the shared input does not yet group; two of these, the add-on and a plan's
+  monthly price, were wrongly converted in an earlier round of this pull request and are reverted, review round 6
+  finding 1) to #1029, which adds a `currency` prop built on
+  `EXPONENTS` and converts them, emptying the allowlist of them; none of them may use the UGX-only input meanwhile. A
+  stock count's pack and carton boxes, its own loose-pieces box, and the plain stock count box in scan and the
+  stock-take (`ui.tsx`'s `PacksAndPiecesFields`, and `stocktake.tsx`) now group an integer count of 1,000 or more
+  too, through the shared `CountInput` (`groupedCount()`/`countChangeHandler()`), shown exactly as typed from the
+  moment a decimal point appears (a part pack keeps its own digits, review verdict on head 793a6e2 must-fix 2, head
+  fadcf20 must-fix 2 for the pack and carton boxes); a single typed "," is read as a "." on `CountInput`'s own
+  native `beforeinput`, never ambiguous with one of our own grouping separators the way an after-the-fact check of
+  the stored text still was (review verdict on head defec3d, must-fix 1). None of these boxes is a raw `<input>`
+  any more, so none is named in `MONEY_INPUT_ALLOWLIST`: the two loose-pieces boxes (found through their own
+  `aria-describedby`, naming "...-total") left the list the moment `CountInput` replaced their own raw `<input>`,
+  the same way any other conversion lowers the pin. Each still-listed field is named with its reason in
+  `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at exactly 24 lines by the literal count in one test, not
+  an editable constant a pull request could bump in the same diff as adding a line (review round 5, finding 5 / the
+  owner's scope decision). The design-guard rule 33 (renumbered from 32 after merging main's own #1031, "An app-wide
+  notice...", which took 32 first)
+  (`docs/ui-rules.md`) fails a raw input, a label-less `Field`, or a `Field` whose `control` still draws a raw `<input>`
+  of its own (review round 3, finding 7), over a money word, whatever its keypad or type (review round 2, finding 3: a
+  numeric keypad was dropped as a gate), found either in the tag's own attributes or in a `<label htmlFor>` naming the
+  same id (so an id that does not itself say money, such as `paid-${order.id}`, is still caught through its label), bar
+  a type a money box never is (a date, a checkbox, a radio and the like) or a `maxLength` well past an amount's own
+  digit cap together with a reason or note word (review round 5, finding 5: the length alone was a loophole), which
+  excludes a date field whose id merely kept a money word from an old refactor, a checkbox whose handler passes an
+  amount as a plain argument, and a free-text reason a price changed. A composed multi-character insert (an IME
+  delivering "125." in one step) is never treated as a bulk insert the way a clipboard chip is (review round 6,
+  finding 5), and a file named as moved to #1029 above may not draw `MoneyAmountInput` or `MoneyInput` at all, until
+  #1029 gives it a currency (review round 6, should-fix 4). The display guard (issue point 3) also flags a bare
+  `_minor` value's `.toLocaleString()` or a bare `String(...)` around it as a JSX text child, not only the plain
+  identifier (review verdict on head 793a6e2, should-fix 4); it still cannot tell a real formatter from any other
+  call, or a non-`_minor`-named bare display, from a false alarm, named in ADR-141 decision 6 rather than guessed at.
+  Tests: `MoneyInput.dom.test.tsx` (a `beforeinput`-level
+  `type` helper, including cases with no keydown at all for the Android path, a non-cancelable composition commit, a
+  multi-character composition commit, a paste, a multi-character insert, a pointerdown, an arrow key, select-all,
+  `groupDigitRuns`/`nextCaretKept` and `groupedCount`/`countChangeHandler`),
+  `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `sale-change.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
+  `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `stocktake.dom.test.tsx`, `design-guard.test.ts`. The owner rule
+  is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
 
 ## Reading order
 

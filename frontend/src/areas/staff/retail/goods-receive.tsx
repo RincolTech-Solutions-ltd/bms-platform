@@ -13,6 +13,7 @@ import {
   sizeDiffers, withReceiveUnit, type ReceiveForm, type ReceiveLineForm,
 } from './purchasing-state';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { useOrderBranches } from './purchase-order-form';
 import { BranchField, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
@@ -93,13 +94,13 @@ function LineCard({ line, index, order, onChange, onRemove }: {
         </div>
         <div>
           <label htmlFor={`rc-cost-${index}`}>Cost of one {line.unitLabel} of {line.description}</label>
-          <input id={`rc-cost-${index}`} inputMode="numeric" value={line.cost} onChange={(e) => onChange({ ...line, cost: e.target.value })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`rc-cost-${index}`} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} aria-invalid={problem !== null} />
         </div>
       </div>
       {canPrice && (
         <>
           <label htmlFor={`rc-sell-${index}`}>New selling price of {line.description}, per {line.baseUnit} (optional)</label>
-          <input id={`rc-sell-${index}`} inputMode="numeric" value={line.sell} placeholder="Leave blank to keep the price" onChange={(e) => onChange({ ...line, sell: e.target.value })} />
+          <MoneyAmountInput id={`rc-sell-${index}`} value={line.sell} placeholder="Leave blank to keep the price" onChange={(v) => onChange({ ...line, sell: v })} />
         </>
       )}
       {more && <p role="note" className="alert alert-warning">This is more than was ordered. It is allowed only up to the amount the business has set; if it is too much, the server will say so.</p>}

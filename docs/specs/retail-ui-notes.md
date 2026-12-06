@@ -2203,6 +2203,29 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   guard. `DataPicker` (`app/ui/DataPicker.tsx`) is the value field over `ItemCombobox`; the admin area (role, transfer
   ownership, plan, sender name) is converted, and the rest follow area by area (`picker-audit.md`).
 
+- **Every amount box groups as it is typed (issue #1021, ADR-141).** The Sell screen's selling price and line price, Edit
+  this sale, the Sell form's cash received, and every other UGX amount box in retail now show thousands separators live
+  (3, 30, 300, 3,000) through the shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput`
+  (issue #520); a quantity that may carry its own decimal point stays a plain number or the kit's `Stepper`, and a
+  whole-number count of 1,000 or more (the stock count box in scan and the stock-take, every pack, carton and loose-pieces count on
+  `ui.tsx`'s `PacksAndPiecesFields`) groups the same way through the shared `CountInput` (`groupedCount()`/
+  `countChangeHandler()`, never a raw `<input>` itself), shown exactly as typed from the moment a decimal point
+  appears, a single typed "," read as a "." on its own native `beforeinput`. A single typed "." does nothing, the same as a
+  letter, with every digit typed after it swallowed too, so cents are never silently run into the whole number, filtered
+  on the field's own native `beforeinput` rather than `keydown` so an Android soft keyboard is caught the same as a
+  physical one, re-arming from a committed "." a non-cancelable composition let through rather than a paste, and
+  clearing on blur, a pointerdown or a caret-moving keydown. The sale form's cash received (`sale-change.tsx`) reuses the
+  shared grouping and caret logic directly rather than the full component, since `readReceived` must still see a typed
+  "-", "." or letter to give its own plain-words error; an entry that reads as invalid groups its own digit runs too,
+  through `groupDigitRuns()`/`nextCaretKept()`, the sign, the point and the letter kept exactly where they were.
+  Design-guard rule 33 holds every other money-worded box to it as
+  an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 24 lines by the literal count in one
+  test, not an editable constant); the owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable
+  amount, including the platform's own add-on and plan prices (two of which were wrongly converted in an earlier
+  round of this pull request and are reverted), which may take cents the shared input does not yet group, to #1029,
+  which adds a `currency` prop and
+  converts them.
+
 ## Entering a recent day, and typing a category or item (issue #1007, ADR-137)
 
 On Expenses and Savings the Date is a 48px box (the shared date field) for everyone, limited to today and the 7 days before it for

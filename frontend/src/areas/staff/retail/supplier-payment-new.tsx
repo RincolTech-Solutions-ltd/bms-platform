@@ -13,6 +13,7 @@ import { BranchField, Star, SupplierField, useSuppliers, type SupplierOption } f
 import { showDate } from './transfers';
 import { Gate, Problem, Money, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { WORDS } from '../../../app/glossary';
 import { businessToday } from '../../../api/retail';
@@ -71,7 +72,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
           {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
         <label htmlFor="pay-amount">Amount paid<Star /></label>
-        <input id="pay-amount" inputMode="numeric" aria-required value={form.amount} onChange={(e) => onChange({ ...form, amount: e.target.value })} />
+        <MoneyAmountInput id="pay-amount" aria-required value={form.amount} onChange={(v) => onChange({ ...form, amount: v })} />
         <label htmlFor="pay-date">Date paid<Star /></label>
         <input id="pay-date" type="date" aria-required max={businessToday()} value={paidOnOf(form)} onChange={(e) => onChange({ ...form, paidOn: e.target.value === businessToday() ? '' : e.target.value, amounts: {} })} />
         <p className="hint">Today or an earlier day; it pays what was owed that day.</p>
@@ -102,7 +103,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
                 <label htmlFor={`amt-${itemKey(i)}`}>
                   Pay on {KIND_WORDS[i.kind ?? 'bill']} {i.number}{i.supplier_ref ? ` (invoice ${i.supplier_ref})` : ''}, due {showDate(i.due_date)}, {lateWords(i.days_past_due).toLowerCase()}, owed <Money minor={i.open_minor ?? 0} />
                 </label>
-                <input id={`amt-${itemKey(i)}`} inputMode="numeric" value={text} onChange={(e) => onChange({ ...form, amounts: { ...form.amounts, [itemKey(i)]: e.target.value } })} aria-invalid={bad !== null} />
+                <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={(v) => onChange({ ...form, amounts: { ...form.amounts, [itemKey(i)]: v } })} aria-invalid={bad !== null} />
                 {bad && <p role="alert" className="rt-flag num">{bad}</p>}
               </div>
             );

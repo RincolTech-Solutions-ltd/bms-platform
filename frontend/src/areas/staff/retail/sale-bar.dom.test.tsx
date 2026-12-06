@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Product } from '../../../api/retail';
+import type { Product, Sale } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { pickItem } from '../../../test-utils/item-picker';
@@ -17,10 +17,12 @@ vi.setConfig({ testTimeout: 20000 });
 const bulb: Product = { id: 'p1', code: 'P003', description: 'Test Bulb 9W', unit: 'piece', sell_minor: 6000, active: true, qty: '12.000' };
 const lamp: Product = { id: 'p2', code: 'P004', description: 'Test Lamp 15W', unit: 'piece', sell_minor: 39000, active: true, qty: '8.000' };
 const cable: Product = { id: 'p3', code: 'P005', description: 'Test Cable 2m', unit: 'piece', sell_minor: 2500, active: true, qty: '30.000' };
+// Addressable so a test can set what it resolves to and read what it was called with (review round 8, must-fix 5).
+const createSale = vi.fn();
 
 vi.mock('../../../api/retail', async (original) => ({
   ...(await original<typeof import('../../../api/retail')>()),
-  retail: { listProducts: () => Promise.resolve([bulb, lamp, cable]), listCustomers: () => Promise.resolve([]), createSale: vi.fn() },
+  retail: { listProducts: () => Promise.resolve([bulb, lamp, cable]), listCustomers: () => Promise.resolve([]), createSale: (...a: unknown[]) => createSale(...a) },
 }));
 
 const { RecordSale } = await import('./sale');
@@ -41,6 +43,7 @@ const addItem = (name: string) => pickItem(name);
 
 afterEach(() => {
   cleanup();
+  createSale.mockReset();
   sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -196,5 +199,59 @@ describe('the sale screen stylesheet', () => {
     // The pop is its own class, never on the badge itself, so a badge that mounts without an add stays still.
     expect(retail).toMatch(/\.count-pop \{\s*animation: rt-count-pop var\(--motion\) var\(--ease-out\);/);
     expect(retail.match(/\.count-badge \{[^}]*\}/)?.[0]).not.toMatch(/animation/);
+  });
+});
+
+// JUSTIFICATION-A3: issue #1021 point 5 asks for a DOM test on the Sell screen of the live grouping and the stored integer.
+describe('the selling price field (issue #1021)', () => {
+  it('groups the price as it is typed, key by key, in the one money format, and keeps the plain integer for the line total', async () => {
+    open();
+    await addItem('Test Bulb 9W');
+    const price = document.getElementById('price-0') as HTMLInputElement;
+    expect(price.value).toBe('6,000');
+    // Stepped one keystroke at a time rather than the whole value in one change (review round 7, should-fix 5), the
+    // same as MoneyAmountInput's own unit tests and sale-change.dom.test.tsx's key-by-key case: 3 -> 30 -> 300 -> 3,000
+    // -> 30,000. The line total and the sale bar's own total are read from the same `lineFigures(line)` call that
+    // `buildSaleRequest` uses for the request's own `unit_price_minor` (`sale-state.ts`), so a wrong stored digit here
+    // would show up as a wrong total too.
+    fireEvent.change(price, { target: { value: '' } });
+    expect(price.value).toBe('');
+    for (const [key, expected] of [['3', '3'], ['0', '30'], ['0', '300'], ['0', '3,000'], ['0', '30,000']] as const) {
+      fireEvent.change(price, { target: { value: price.value + key } });
+      expect(price.value).toBe(expected);
+    }
+    expect(screen.getByText('Line total UGX 30,000')).toBeTruthy();
+    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 30,000');
+  });
+
+  // Review round 8, must-fix 5: the line total is read from the same stored value the request sends, but that is an
+  // argument, not proof; this asserts the request body directly, the same way edit-sale.dom.test.tsx already does
+  // for its own changed price ("sends the gg2 case once...", `unit_price_minor: 25000`).
+  it('sends the digit-only stored price in the request body, not the grouped display text', async () => {
+    createSale.mockResolvedValue({
+      id: 's1', sale_no: 'RS00000021', branch_id: branch, sale_date: '2026-12-05', payment_method: 'cash', status: 'completed',
+      total_minor: 30000, paid_minor: 30000,
+      lines: [{ product_id: bulb.id, description: bulb.description, qty: '1.000', unit_price_minor: 30000, line_total_minor: 30000 }],
+    } satisfies Sale);
+    open();
+    await addItem('Test Bulb 9W');
+    const price = document.getElementById('price-0') as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '' } });
+    for (const key of ['3', '0', '0', '0', '0']) fireEvent.change(price, { target: { value: price.value + key } });
+    expect(price.value).toBe('30,000');
+    fireEvent.click(screen.getByRole('button', { name: /^Record sale/ }));
+    await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+    expect(createSale.mock.calls[0]?.[0].lines?.[0]).toMatchObject({ product_id: bulb.id, unit_price_minor: 30000 });
+  });
+
+  it('accepts a pasted amount with commas or a currency prefix, down to the plain digits it means', async () => {
+    open();
+    await addItem('Test Bulb 9W');
+    const price = document.getElementById('price-0') as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '30,000' } });
+    expect(price.value).toBe('30,000');
+    fireEvent.change(price, { target: { value: 'UGX 45,000' } });
+    expect(price.value).toBe('45,000');
+    expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 45,000');
   });
 });

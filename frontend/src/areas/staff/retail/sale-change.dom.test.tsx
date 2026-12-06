@@ -56,6 +56,9 @@ async function addBoth() {
 
 const field = () => screen.getByLabelText('Amount received (UGX)') as HTMLInputElement;
 const type = (v: string) => fireEvent.change(field(), { target: { value: v } });
+// A single key typed at the end of the field, as the browser would insert it into whatever is currently shown
+// (review round 6, finding 2: this is what lets a separator from the previous grouped display reach the next change).
+const press = (key: string) => fireEvent.change(field(), { target: { value: field().value + key } });
 const saveButton = () => screen.getByRole('button', { name: /^Record sale/ }) as HTMLButtonElement;
 const totalLine = () => document.querySelector('.rt-total-hero')?.textContent;
 const pay = (name: string) => fireEvent.click(screen.getByLabelText(name));
@@ -92,7 +95,7 @@ describe('amount received on the sale form', () => {
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     expect(screen.queryByTestId('change-due')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Exact' }));
-    expect(field().value).toBe('15500');
+    expect(field().value).toBe('15,500');
     expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 0');
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '20,000' }));
@@ -100,22 +103,74 @@ describe('amount received on the sale form', () => {
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
   });
 
-  it('refuses a negative, a decimal and a non numeric entry, and a very large one', async () => {
+  it('refuses a negative, a decimal and a non numeric entry, and a very large one, each still grouped as typed', async () => {
     open();
     await addBoth();
     type('-5000');
     expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    expect(field().value).toBe('-5,000');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     type('20000.50');
     expect(screen.getByRole('alert').textContent).toMatch(/whole shillings/);
+    expect(field().value).toBe('20,000.50');
     type('twenty');
     expect(screen.getByRole('alert').textContent).toMatch(/numbers only/);
+    expect(field().value).toBe('twenty');
     type('99999999999999999999');
     expect(screen.getByRole('alert').textContent).toMatch(/too large/);
+    expect(field().value).toBe('99,999,999,999,999,999,999');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     type('1,000,000');
     expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 984,500');
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: the owner's own scope decision on #1021, and the review verdict on head 793a6e2 (must-fix 1):
+  // this field groups live like every other amount box, and an invalid entry groups its own digit runs too, its
+  // sign and point kept exactly where they were, since readReceived still needs the raw text to give each its own
+  // plain-words error.
+  it('groups a valid amount live as it is typed, and groups an invalid entry\'s digits too, sign kept', async () => {
+    open();
+    await addBoth();
+    for (const [typed, shown] of [['3', '3'], ['30', '30'], ['300', '300'], ['3000', '3,000'], ['30000', '30,000']] as const) {
+      type(typed);
+      expect(field().value).toBe(shown);
+    }
+    type('-30000');
+    expect(field().value).toBe('-30,000');
+    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+  });
+
+  // JUSTIFICATION-A3: review verdict on head fcf6e33, must-fix 1: the test above sets the whole invalid value in
+  // one change, never typing or deleting a key past a comma an earlier render already grouped in, so it could not
+  // catch regrouping a comma run by comma run ("-1,0000" shown as "-1,0,000", a deleted digit left at "-30,00").
+  it('regroups correctly when a key is typed or deleted past a comma in an already-grouped invalid entry', async () => {
+    open();
+    await addBoth();
+    type('-1000');
+    expect(field().value).toBe('-1,000');
+    press('0');
+    expect(field().value).toBe('-10,000');
+    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    type('-30000');
+    expect(field().value).toBe('-30,000');
+    fireEvent.change(field(), { target: { value: field().value.slice(0, -1) } }); // backspace: "-30,000" -> "-30,00"
+    expect(field().value).toBe('-3,000');
+    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+  });
+
+  // JUSTIFICATION-A3: review round 6, finding 2: the test above sets each whole value directly, never typing a key
+  // into an already-grouped display, so it could not catch a key typed past a separator ("3,000" then "0", raw
+  // "3,0000"). This presses one key at a time onto whatever the field currently shows, proving the display groups
+  // correctly and the change due is still right once a real comma is in the way.
+  it('groups live key by key on the real field, a digit typed past a comma included', async () => {
+    open();
+    await addBoth();
+    for (const [key, shown] of [['3', '3'], ['0', '30'], ['0', '300'], ['0', '3,000'], ['0', '30,000']] as const) {
+      press(key);
+      expect(field().value).toBe(shown);
+    }
+    expect(screen.getByTestId('change-due').textContent).toBe('Change to giveUGX 14,500');
   });
 
   it('saves the sale at its total, keeps the amount out of the request, and shows received and change on the receipt', async () => {

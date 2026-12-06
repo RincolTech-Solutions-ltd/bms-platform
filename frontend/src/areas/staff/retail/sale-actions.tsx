@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
@@ -45,7 +46,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
     >
       <p className="hint">Still owes {money(owedMinor(sale))}.</p>
       <label htmlFor={`${id}-amount`}>Amount received</label>
-      <input id={`${id}-amount`} inputMode="numeric" value={shown.amount} readOnly={full} onChange={(e) => onChange({ ...form, amount: e.target.value })} />
+      <MoneyAmountInput id={`${id}-amount`} value={shown.amount} readOnly={full} onChange={(v) => onChange({ ...form, amount: v })} />
       <label htmlFor={`${id}-method`}>Paid by</label>
       <select id={`${id}-method`} value={form.method} onChange={(e) => onChange({ ...form, method: e.target.value as PayForm['method'] })}>
         {PAY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}

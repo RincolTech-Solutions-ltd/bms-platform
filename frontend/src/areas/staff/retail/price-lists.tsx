@@ -12,6 +12,7 @@ import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion }
 import { ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields } from '../../../app/ui/DateField';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
@@ -115,7 +116,7 @@ export function AddPriceForm({ today, busy, error, onSubmit, onCancel }: {
           <label htmlFor="price-min">From quantity (leave empty for any quantity)</label>
           <input id="price-min" inputMode="decimal" value={form.minQty} onChange={(e) => setForm({ ...form, minQty: e.target.value })} />
           <label htmlFor="price-amount">Price per unit</label>
-          <input id="price-amount" inputMode="numeric" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} aria-invalid={form.price !== '' && problem !== null} />
+          <MoneyAmountInput id="price-amount" value={form.price} onChange={(v) => setForm({ ...form, price: v })} aria-invalid={form.price !== '' && problem !== null} />
           <DateRangeFields
             id="price"
             from={form.validFrom}

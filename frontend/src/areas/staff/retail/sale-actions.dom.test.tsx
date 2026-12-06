@@ -143,7 +143,7 @@ describe('recording a payment', () => {
   it('starts with the balance and refuses an amount above it, nothing, or a date outside the sale and today', () => {
     screenOf(admin, <PaySaleAction sale={credit} today={today} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
-    expect(amount().value).toBe('10000');
+    expect(amount().value).toBe('10,000');
     expect(save().getAttribute('data-not-ready')).toBeNull();
     fireEvent.change(amount(), { target: { value: '10001' } });
     expect(save().getAttribute('data-not-ready')).toBe('true');
@@ -207,7 +207,7 @@ describe('recording a payment', () => {
     screenOf(admin, <PaySaleAction sale={unpaid} today={today} />);
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     expect(amount().readOnly).toBe(true);
-    expect(amount().value).toBe('12000');
+    expect(amount().value).toBe('12,000');
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'bank' } });
     fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
@@ -275,7 +275,7 @@ describe('recording a payment', () => {
         <StaffContext.Provider value={{ me: admin, branch }}><PaySaleAction sale={{ ...credit, paid_minor: 6000, balance_minor: 6000 }} today={today} /></StaffContext.Provider>
       </QueryClientProvider>,
     );
-    expect(amount().value).toBe('6000');
+    expect(amount().value).toBe('6,000');
   });
 
   it('reloads and says so when the sale can no longer take a payment', async () => {
@@ -317,7 +317,7 @@ describe('recording a payment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(sessionStorage.length).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
-    expect(amount().value).toBe('10000');
+    expect(amount().value).toBe('10,000');
     expect((screen.getByLabelText('Date received') as HTMLInputElement).value).toBe(today);
   });
 

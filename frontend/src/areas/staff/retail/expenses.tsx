@@ -3,6 +3,7 @@ import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem } from '../../../api/retail';
 import { useStaff } from '../context';
@@ -181,7 +182,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
       />
 
       <label htmlFor="expense-amount">Amount</label>
-      <input id="expense-amount" inputMode="numeric" value={draft.amount} onChange={(e) => update({ amount: e.target.value })} />
+      <MoneyAmountInput id="expense-amount" value={draft.amount} onChange={(v) => update({ amount: v })} />
 
       <ReceiptPhotoChoice id="expense-receipt" file={receipt} onChange={setReceipt} />
 
