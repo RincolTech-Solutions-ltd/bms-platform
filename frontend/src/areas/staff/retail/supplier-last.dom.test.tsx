@@ -4,12 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { businessToday, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
-import { pickData, pickItem } from '../../../test-utils/item-picker';
+import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { Again, CHOOSE_SUPPLIER, RestockForm } from './restock';
 
 // Buy stock with the supplier last (issue #1045, ADR-084 as amended, FR-RET-107): the items and their details come first and the
-// Supplier is the last field, right before Save, which carries the live total; the Supplier is the shared data picker (ADR-138);
+// Supplier is the last field, right before Save, which carries the live total (its move onto the shared data picker is #1049);
 // the form is begun with no supplier and says nothing about it until Save is pressed, when it shows "Choose the supplier." under
 // the field and takes the person there; the supplier chosen is kept in the draft and is never filled in from an earlier purchase;
 // Edit of a delivery that named none asks for one. The retail adapter is the fabricated mock.
@@ -47,11 +47,12 @@ function open(node = <RestockForm draftName="restock-supplier-last:test" />) {
   );
 }
 
-/** The Supplier field: the shared data picker's button (ADR-138). */
-const supplier = () => document.getElementById('supplier-open') as HTMLButtonElement;
+const supplier = () => document.getElementById('supplier') as HTMLSelectElement;
 const saveButton = () => screen.getByRole('button', { name: /^Save the purchase/ });
-/** The mock's suppliers have been read: the field is the picker, not the loading or empty state. */
-const suppliersRead = () => waitFor(() => expect(supplier()).toBeTruthy());
+/** The mock's suppliers have been read into the field. */
+const suppliersRead = () => screen.findByRole('option', { name: 'Test Supplier 01' });
+/** Chooses the mock's first supplier, as a person does in the select. */
+const chooseSupplier = () => fireEvent.change(supplier(), { target: { value: SUPPLIER } });
 /** The save button holds itself for two ticks after a press (BusyButton's double press guard); a person is slower than that. */
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 const before = (a: Element | null, b: Element | null) => Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -71,23 +72,12 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     for (const [a, b] of [[search, items], [items, line], [line, paid], [paid, total], [total, supplier()], [supplier(), save]] as const) expect(before(a, b)).toBe(true);
     // No field stands between the Supplier and Save: it is the last thing typed or chosen on the form.
     const form = save.closest('form') as HTMLFormElement;
-    const fields = [...form.querySelectorAll('input, select, textarea, [aria-haspopup="dialog"]')];
+    const fields = [...form.querySelectorAll('input, select, textarea')];
     expect(fields[fields.length - 1]).toBe(supplier());
     expect(supplier().closest('[data-tour="restock-supplier"]')?.nextElementSibling?.classList.contains('action-bar')).toBe(true);
     // Save carries the live total cost, as Record sale does (rule 6).
     expect(save.querySelector('.sale-bar-amount')?.textContent).toBe(total.querySelector('.num')?.textContent);
     expect(save.querySelector('.sale-bar-amount')?.textContent).toMatch(/^UGX [1-9]/);
-  });
-
-  it('is the shared data picker: every supplier to search, and + Add a supplier at the end', async () => {
-    open();
-    await suppliersRead();
-    fireEvent.click(supplier());
-    const box = await screen.findByRole('combobox', { name: 'Supplier' });
-    expect(box).toBeTruthy();
-    expect(await screen.findByRole('option', { name: /^Test Supplier 01$/ })).toBeTruthy();
-    const options = screen.getAllByRole('option');
-    expect(options[options.length - 1]?.textContent).toBe('+ Add a supplier');
   });
 
   it('lets the items go on with no supplier, and says nothing about it before Save', async () => {
@@ -96,9 +86,9 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     fireEvent.change(document.getElementById(`q-0-${branch}`) as HTMLInputElement, { target: { value: '3' } });
     await suppliersRead();
     // Never filled in from the last purchase: the form opens on no supplier, and the field is marked needed.
-    expect(supplier().textContent).toContain('Choose the supplier');
+    expect(supplier().value).toBe('');
     expect(supplier().getAttribute('aria-required')).toBe('true');
-    expect(supplier().getAttribute('aria-invalid')).toBeNull();
+    expect(supplier().getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
     expect(document.querySelectorAll('.line-card')).toHaveLength(1);
   });
@@ -120,7 +110,7 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     expect((document.getElementById(`q-0-${branch}`) as HTMLInputElement).value).toBe('3');
 
     // Chosen, the message goes and Save sends the purchase with it.
-    await pickData('Supplier', 'Test Supplier 01');
+    chooseSupplier();
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
     await settle();
     fireEvent.click(saveButton());
@@ -146,10 +136,11 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     const view = open(<RestockForm draftName="restock-supplier-last:draft" />);
     await pickItem(ITEM);
     await suppliersRead();
-    await pickData('Supplier', 'Test Supplier 01');
+    chooseSupplier();
     view.unmount();
     open(<RestockForm draftName="restock-supplier-last:draft" />);
-    await waitFor(() => expect(supplier()?.textContent).toContain('Test Supplier 01'));
+    await suppliersRead();
+    expect(supplier().value).toBe(SUPPLIER);
     expect(document.querySelectorAll('.line-card')).toHaveLength(1);
   });
 
@@ -163,7 +154,8 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     await settle();
     expect(replace).not.toHaveBeenCalled();
     expect(await screen.findByText(CHOOSE_SUPPLIER)).toBeTruthy();
-    await pickData('Supplier', 'Test Supplier 01');
+    await suppliersRead();
+    chooseSupplier();
     await settle();
     fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(edited).toHaveBeenCalledTimes(1));

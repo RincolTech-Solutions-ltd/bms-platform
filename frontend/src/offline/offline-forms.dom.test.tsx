@@ -202,13 +202,12 @@ describe('a daily form with no network', () => {
     // Nothing is kept without a supplier: the field says so and has the focus, and the line stays.
     expect(offline?.engine.snapshot().items).toEqual([]);
     expect(screen.getByText('Choose the supplier.')).toBeTruthy();
-    expect(document.activeElement?.id).toBe('supplier-open');
+    expect(document.activeElement?.id).toBe('supplier');
     expect(screen.getAllByText('Test Cable 1').length).toBeGreaterThan(0);
     // The list the phone kept is offered offline; a supplier cannot be added offline, so no add row.
-    fireEvent.click(document.getElementById('supplier-open') as HTMLButtonElement);
-    await screen.findByRole('option', { name: /^Test Supplier 01$/ });
-    expect(screen.queryByRole('option', { name: '+ Add a supplier' })).toBeNull();
-    fireEvent.click(screen.getByRole('option', { name: /^Test Supplier 01$/ }));
+    const select = document.getElementById('supplier') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.text)).toEqual(['Choose the supplier', 'Test Supplier 01']);
+    fireEvent.change(select, { target: { value: 's1' } });
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     fireEvent.click(save);
     await screen.findByTestId('kept-on-phone');
@@ -219,9 +218,9 @@ describe('a daily form with no network', () => {
 
     // Record another delivery: a fresh form that says nothing about the supplier until Save is pressed again (review of #1046).
     fireEvent.click(screen.getByRole('button', { name: 'Record another delivery' }));
-    await waitFor(() => expect(document.getElementById('supplier-open')).toBeTruthy());
+    await waitFor(() => expect(document.getElementById('supplier')).toBeTruthy());
     expect(screen.queryByText('Choose the supplier.')).toBeNull();
-    expect(document.getElementById('supplier-open')?.getAttribute('aria-invalid')).toBeNull();
+    expect(document.getElementById('supplier')?.getAttribute('aria-invalid')).toBe('false');
   });
 
   it('saves offline a draft left from an earlier day, with no date box to fix (second review of #839)', async () => {

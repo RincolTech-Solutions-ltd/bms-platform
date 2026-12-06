@@ -84,16 +84,16 @@ come at last after entering the product name and details". Asked whether a purch
 6. **The supplier is the last field of Buy stock.** The items come first (search, scan, Not in the list? Add it here, each line's
    buying price, selling price and quantity per branch), then Paid how and the total, then Supplier, then Save the purchase,
    which carries the live total cost as Record sale does (`docs/ui-rules.md` rule 6), so it is in view when the supplier is
-   chosen. Supplier is the shared data picker of ADR-138 (`DataPicker`: every supplier A to Z, typed filters, full screen on a
-   phone), with + Add a supplier (issue #688) as its last row through `useAddInPlace`; it moves ahead of the rest of ADR-138's
-   `records` area because the owner buys from many suppliers and the field is now needed. Edit and Buy again use the same form.
+   chosen. Supplier stays the select with + Add a supplier (issue #688) in this change; its move onto the shared data picker of
+   ADR-138 (every supplier A to Z, typed filters, full screen on a phone) is split out to issue #1049 by the driver's sign-off
+   of 7 Dec 2026. Edit and Buy again use the same form.
 7. **Every purchase saved on Buy stock names its supplier, asked only at Save.** Decision 2 asked for one only On credit; the
    screen now asks for one whatever the payment. The form opens with no supplier, never the one last used, and the field says
    nothing while the items are entered. A press of Save (or Enter in a field) with none chosen sends nothing, shows "Choose the
    supplier." under the field and scrolls to and focuses it; a line still missing a price or quantity is shown first, as the
    first missing field always is (`docs/ui-rules.md` rule 10). The draft keeps the supplier chosen, and a delivery kept on the
    phone carries it; after a save, or a delivery kept on the phone and Record another delivery, the form starts again with no
-   message. Offline the picker offers the list the phone kept and hides the add row. FR-RET-107.
+   message. Offline the field offers the list the phone kept and hides the add row. FR-RET-107.
 8. **The server is unchanged.** `supplier_id` stays optional on `POST /retail/purchases` and its replace; On credit without one is
    still 422. Quick add (ADR-101), the importer and older clients may still record a purchase with no supplier, and those keep
    their "No supplier" group in Past purchases. No migration, no endpoint, no permission.

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { businessToday, retail, type RetailApi } from '../../../api/retail';
 import { createMockRetail, mockEntryConfirmations, mockMe, setMockEntryNorms } from '../../../api/retail-mock';
 import { offendingWords } from '../../../app/glossary';
-import { pickData, pickItem } from '../../../test-utils/item-picker';
+import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { RestockForm } from './restock';
 import { SaleForm } from './sale';
@@ -87,7 +87,8 @@ const warning = (kind = 'quantity') => screen.queryByTestId(`entry-warning-${kin
 const press = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
 /** Buy stock names its supplier last, and needs one to save (issue #1045): the mock's first supplier. */
 async function chooseSupplier() {
-  await pickData('Supplier', 'Test Supplier 01');
+  await screen.findByRole('option', { name: 'Test Supplier 01' });
+  type('supplier', 's0000000-0000-4000-8000-000000000001');
 }
 
 /** The warning is a tinted note in plain words, with two 48px-class buttons, and the save button stays usable. */

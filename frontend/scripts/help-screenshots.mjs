@@ -220,8 +220,7 @@ const SHOTS = {
       await page.getByLabel('Cash', { exact: true }).check();
       await shoot(page, 'buy-stock-2.webp', tour(page, 'restock-paid'));
       // Issue #1045: the supplier comes last, after the items, just before Save.
-      await page.locator('#supplier-open').click();
-      await page.getByRole('option', { name: /^Test Supplier 01$/ }).click();
+      await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Test Supplier 01' });
       await shoot(page, 'buy-stock-3.webp', tour(page, 'restock-supplier'));
     },
   },

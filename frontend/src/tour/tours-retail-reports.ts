@@ -59,7 +59,7 @@ export const restockPage: Tour = {
     retail({ id: 'search', target: 'restock-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item you bought in the list under the box. Then fill in the buying price, the selling price and how many went to each branch.' }),
     retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item in the Scan box. It is added for the branch at the top, and a second scan adds one more.' }),
     retail({ id: 'paid', target: 'restock-paid', title: 'How you paid', body: 'Choose Cash, Mobile money, Bank or On credit. On credit means you pay the supplier later.' }),
-    retail({ id: 'supplier', target: 'restock-supplier', title: 'Who supplied it', body: 'Last, tap Supplier and pick who you bought from: type part of the name to find it, or add a new one with + Add a supplier. Every purchase needs one.' }),
+    retail({ id: 'supplier', target: 'restock-supplier', title: 'Who supplied it', body: 'Last, pick the supplier you bought from, or add a new one with + Add a supplier. Every purchase needs one.' }),
     retail({ id: 'save', target: 'restock-save', title: 'Save the purchase', body: 'Tap Save the purchase. Stock goes up, and the buying and selling price of each item change to what you typed. If a quantity or unit is unusual for an item, a note beside it asks you to Confirm or Change it first.' }),
   ],
 };

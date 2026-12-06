@@ -77,7 +77,7 @@ describe('Paid how on Buy stock', () => {
   it('marks the supplier needed, on credit as for cash, and asks for it only once Save is pressed (issue #1045)', () => {
     suppliers = [{ id: 's1', name: 'Test Supplier 01', active: true }];
     screenOf(<RestockForm initial={restockDraft('credit')} />);
-    expect(document.querySelector('label[for="supplier-open"] .field-star')).toBeTruthy();
+    expect(document.querySelector('label[for="supplier"] .field-star')).toBeTruthy();
     expect(screen.getByLabelText(/^Supplier/).getAttribute('aria-required')).toBe('true');
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
     const save = screen.getByRole('button', { name: /^Save the purchase/ });
@@ -102,7 +102,7 @@ describe('Paid how on Buy stock', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add supplier' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(createSupplier).toHaveBeenCalledWith({ name: 'Test Supplier 09' });
-    expect(document.getElementById('supplier-open')?.textContent).toContain('Test Supplier 09');
+    expect((screen.getByLabelText(/^Supplier/) as HTMLSelectElement).selectedOptions[0]?.text).toBe('Test Supplier 09');
     expect(screen.getByRole('button', { name: /^Save the purchase/ }).getAttribute('data-not-ready')).toBeNull();
     expect(screen.getByTestId('restock-total').querySelector('.num')?.textContent).toBe('UGX 5,000');
   });

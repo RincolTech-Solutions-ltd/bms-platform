@@ -20,9 +20,8 @@ afterAll(async () => {
 describe.each([360, 412])('the supplier last on Buy stock at %ipx (#1045)', (width) => {
   it('stands after the lines and right above Save, and on Save says what is missing in view', async () => {
     const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
-    await openLayout(page, 'layout/supplier-last.html', page.locator('#supplier-open'));
-    // The Supplier is the shared data picker (ADR-138): its field is a button that opens the list.
-    const supplier = page.locator('#supplier-open');
+    await openLayout(page, 'layout/supplier-last.html', page.locator('#supplier'));
+    const supplier = page.locator('#supplier');
     const save = page.getByRole('button', { name: 'Save the purchase' });
     await settle(supplier);
     expect(await page.getByText('Choose the supplier.').count()).toBe(0);
@@ -54,9 +53,8 @@ describe.each([360, 412])('the supplier last on Buy stock at %ipx (#1045)', (wid
     // Save carries the live total cost (rule 6), inside the phone.
     expect(await save.locator('.sale-bar-amount').textContent()).toMatch(/^UGX [1-9]/);
 
-    // Chosen from the full screen list, the message goes; a long name stays inside the field.
-    await supplier.click();
-    await page.getByRole('option', { name: /^Test Supplier 01 Wholesale/ }).click();
+    // Chosen, the message goes; a long name stays inside the field.
+    await supplier.selectOption('s1');
     await expect.poll(() => page.locator('#supplier-error').count()).toBe(0);
     const chosen = await supplier.boundingBox();
     expect(chosen!.x + chosen!.width, 'chosen field').toBeLessThanOrEqual(width);
