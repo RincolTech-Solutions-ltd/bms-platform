@@ -147,6 +147,9 @@ describe('what is sent', () => {
     ['Buy stock', () => <RestockForm />, 'bought-on', 'Save the purchase', 'purchased_on', 'createPurchase', async () => {
       await pickItem('LED bulb 9W screw');
       type(`q-0-${branch}`, '2');
+      // Issue #1045: the supplier comes last and is needed to save; the mock's first one.
+      await screen.findByRole('option', { name: 'Test Supplier 01' });
+      type('supplier', 's0000000-0000-4000-8000-000000000001');
     }],
     ['Move stock', () => <TransferForm fromBranchId={branch} />, 'transfer-date', 'Move stock', 'transfer_date', 'createTransfer', async () => {
       fireEvent.change(screen.getByLabelText('To branch'), { target: { value: OTHER } });

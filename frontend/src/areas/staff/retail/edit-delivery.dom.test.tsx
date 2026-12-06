@@ -52,10 +52,13 @@ function screenOf(me: ReturnType<typeof mockMe>, node: ReactElement) {
 
 const toastText = () => document.querySelector('.toast-success')?.textContent ?? null;
 
-/** A fabricated delivery of 4 of the first mock item at the first branch, saved through the mock. */
+/** The mock's first supplier: every delivery names one, so an edit opens with it chosen (issue #1045). */
+const SUPPLIER = 's0000000-0000-4000-8000-000000000001';
+
+/** A fabricated delivery of 4 of the first mock item at the first branch from the mock's first supplier, saved through the mock. */
 async function delivery(): Promise<Purchase> {
   const [item] = await retail.listProducts({});
-  return retail.createPurchase({ purchased_on: businessToday(), payment_method: 'cash', lines: [{ product_id: item?.id ?? '', cost_minor: 1000, qty_by_branch: [{ branch_id: branch, qty: '4' }] }] }, 'k-edit-delivery');
+  return retail.createPurchase({ supplier_id: SUPPLIER, purchased_on: businessToday(), payment_method: 'cash', lines: [{ product_id: item?.id ?? '', cost_minor: 1000, qty_by_branch: [{ branch_id: branch, qty: '4' }] }] }, 'k-edit-delivery');
 }
 
 describe('Edit a delivery (issue #830)', () => {

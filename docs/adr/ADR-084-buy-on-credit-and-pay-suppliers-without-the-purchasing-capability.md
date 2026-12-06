@@ -74,3 +74,33 @@ There is no back-date window, as for expenses (`CashbookSupport.businessDate` re
 **Watch for:** a banking and a back-dated cash payment of the same branch and day recorded at the same moment can each miss the other; a branch-day lock shared with the cash book would close it. A ledger period closed by an accountant refuses a payment dated inside it (the ledger's own rule), which the screen
 shows as the server's message. Unapplied supplier credits and a cash refund from a supplier stay deferred (issue #199). A PDF of the
 supplier statement, if owners ask for one, belongs with the documents capability like the customer statement's.
+
+## Amendment (issue #1045, HATS owner Hatibu, 7 Dec 2026): the supplier comes last and every purchase names one
+
+The owner buys many items from different suppliers and remembers the supplier best once the goods are entered: "let the supplier
+come at last after entering the product name and details". Asked whether a purchase may need a supplier per line, he answered
+"One": one supplier for the whole purchase, chosen at the end. A supplier per line is not built.
+
+6. **The supplier is the last field of Buy stock.** The items come first (search, scan, Not in the list? Add it here, each line's
+   buying price, selling price and quantity per branch), then Paid how and the total, then Supplier (the shared supplier picker
+   with + Add a supplier of issue #688), then Save the purchase. Edit and Buy again use the same form, so the same order.
+7. **Every purchase saved on Buy stock names its supplier, asked only at Save.** Decision 2 asked for one only On credit; the
+   screen now asks for one whatever the payment. The form opens with no supplier, never the one last used, and the field says
+   nothing while the items are entered. A press of Save (or Enter in a field) with none chosen sends nothing, shows "Choose the
+   supplier." under the field and scrolls to and focuses it; a line still missing a price or quantity is shown first, as the
+   first missing field always is (`docs/ui-rules.md` rule 10). The draft keeps the supplier chosen, and a delivery kept on the
+   phone carries it. FR-RET-107.
+8. **The server is unchanged.** `supplier_id` stays optional on `POST /retail/purchases` and its replace; On credit without one is
+   still 422. Quick add (ADR-101), the importer and older clients may still record a purchase with no supplier, and those keep
+   their "No supplier" group in Past purchases. No migration, no endpoint, no permission.
+
+**Better:** the person enters what they bought in the order they think of it; every purchase made on the screen says who sold it,
+so the supplier groups of Past purchases and the supplier's deliveries (ADR-125) fill in.
+
+**Worse:** a shop that never recorded suppliers must now choose or add one on each purchase; someone who may not add suppliers
+and finds the list empty is told to ask the owner, and cannot save until one exists. Edit of an old delivery with no supplier asks
+for one before it saves.
+
+**Watch for:** offline the supplier list is the copy the phone kept (`read-cache.ts`); a supplier cannot be added offline, so a
+new supplier is added once online. If owners ask for a supplier per line after all, that is a server change (one supplier per
+purchase today) and a new decision.

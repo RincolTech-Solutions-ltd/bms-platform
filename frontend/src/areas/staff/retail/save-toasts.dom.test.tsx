@@ -125,7 +125,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
   it('Buy stock says the purchase is saved, beside the purchase saved screen', async () => {
     api.createPurchase.mockResolvedValue({ id: 'r1', purchase_no: 'RP00000042', lines: [] });
     const saved = vi.fn();
-    const draft = { supplierId: '', purchasedOn: today, method: 'cash' as const, lines: [{ product: soap, cost: '1000', sell: '1500', qtyByBranch: { [branch]: '2' } }] };
+    const draft = { supplierId: 's1', purchasedOn: today, method: 'cash' as const, lines: [{ product: soap, cost: '1000', sell: '1500', qtyByBranch: { [branch]: '2' } }] };
     screenOf(<RestockForm draftName="restock-toast:test" initial={draft} onSaved={saved} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
     await toastSays('Purchase RP00000042 saved');

@@ -33,7 +33,7 @@ import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 
-// Restock (FR-RET-06): supplier, lines with cost, sell price and a quantity per branch. Saving sets
+// Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
 
 export interface RestockLine {
@@ -228,9 +228,15 @@ export const METHODS: { value: PurchasePayment; label: string }[] = [
   { value: 'credit', label: `${WORDS.onCredit} (owed to the supplier)` },
 ];
 
-/** On credit is owed to someone, so it needs a supplier chosen in the list (+ Add a supplier adds one there, issue #688). */
-export function creditNeedsSupplier(method: PurchasePayment, supplierId: string): string | null {
-  return method === 'credit' && supplierId === '' ? 'On credit needs a supplier. Choose one above, or + Add a supplier.' : null;
+/** What the Supplier field says when Save is pressed with none chosen (issue #1045). */
+export const CHOOSE_SUPPLIER = 'Choose the supplier.';
+
+/**
+ * Issue #1045 (ADR-084 amended): every purchase names its supplier, chosen last, after the items, so the form is begun with none
+ * and only a press of Save asks for one. Null once one is chosen.
+ */
+export function supplierMissing(supplierId: string): string | null {
+  return supplierId === '' ? CHOOSE_SUPPLIER : null;
 }
 
 /** What the restock form keeps with its key in this tab until saved or cleared (#77). */
@@ -306,6 +312,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
   const [receipt, setReceipt] = useState<File | null>(null);
+  // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
+  const [tried, setTried] = useState(false);
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
   const save = useMutation({
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved') },
@@ -405,7 +413,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #821: who reads profit at every branch on the form sees what it is worth; issue #967, the amount per branch the same.
   const worthShown = canProfit && into.every((b) => holdsAt(me, PROFIT, b));
   const problems = lines.map(restockLineProblem);
-  const supplierProblem = creditNeedsSupplier(method, supplierId);
+  const supplierProblem = supplierMissing(supplierId);
   const blocked = lines.length === 0 || problems.some((p) => p !== null) || supplierProblem !== null || dated.reasonMissing;
   // Issue #353: each line against the item's own purchases, said before saving, never blocking.
   const norms = useEntryNorms(lines.map((l) => l.product.id));
@@ -426,48 +434,16 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Record another delivery" />;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}>
+    <form
+      onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
+      // Issue #1045: a press of Save, or Enter in a field of this form (never of the add sheet over it), shows what is missing.
+      onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-tour="restock-save"]')) setTried(true); }}
+      onSubmitCapture={(e) => { if (e.target === e.currentTarget) setTried(true); }}
+    >
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="delivery" />}
       <Note>Saving a purchase changes the buying and selling price of every item below to the values you enter. The change is recorded in the price history.</Note>
       <FieldsNeededNote />
 
-      <div data-tour="restock-supplier">
-      {/* Issue #688: a supplier who is not in the list is added in a sheet over the form and chosen; the lines stay. */}
-      <PickerWithAdd
-        id="supplier"
-        label="Supplier"
-        thing="supplier"
-        placeholder="No supplier"
-        options={supplierOptions(suppliers.data ?? [], supplierId).map((s) => ({ value: s.id ?? '', label: s.active === false ? `${s.name ?? ''} (switched off)` : s.name ?? '' }))}
-        value={supplierId}
-        onChange={setSupplierId}
-        canAdd={canUse(me, 'suppliers')}
-        required={method === 'credit'}
-        loading={suppliers.data === undefined}
-        load={suppliers}
-        empty="No suppliers yet."
-        ask="Ask the owner to add a supplier first."
-        form={(done, cancel) => (
-          <AddByName
-            id="supplier-add"
-            onCancel={cancel}
-            add={{
-              label: 'Add a supplier',
-              name: 'Name of the new supplier',
-              send: 'Add supplier',
-              maxLength: 120,
-              create: (name) => retail.createSupplier({ name }),
-              onAdded: (s: Supplier) => {
-                queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((x) => x.id !== s.id), s]);
-                void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
-                show(`Added the supplier ${s.name ?? ''}.`, 'success');
-                done({ value: s.id ?? '', label: s.name ?? '' });
-              },
-            }}
-          />
-        )}
-      />
-      </div>
       {/* Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline. */}
       {!entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={setPurchasedOn} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       {again && dated.earlier && (
@@ -586,7 +562,6 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         ))}
         {method === 'credit' && <p className="hint">The supplier is owed this. Pay them later from Money, {WORDS.whatIOweSuppliers}.</p>}
       </fieldset>
-      {supplierProblem && <p role="alert" className="rt-flag" data-testid="credit-needs-supplier">{supplierProblem}</p>}
 
       {/* Issue #821: who reads profit at every branch on the form sees what the delivery should sell for; anyone else, the total cost as before. */}
       {worthShown ? (
@@ -595,13 +570,54 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         <p className="rt-total" aria-live="polite" data-testid="restock-total">Total cost <Money minor={restockTotal(lines)} /></p>
       )}
       <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} />
+      <div data-tour="restock-supplier">
+      {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed. */}
+      {/* Issue #688: a supplier who is not in the list is added in a sheet over the form and chosen; the lines stay. */}
+      <PickerWithAdd
+        id="supplier"
+        label="Supplier"
+        thing="supplier"
+        placeholder="Choose the supplier"
+        options={supplierOptions(suppliers.data ?? [], supplierId).map((s) => ({ value: s.id ?? '', label: s.active === false ? `${s.name ?? ''} (switched off)` : s.name ?? '' }))}
+        value={supplierId}
+        onChange={setSupplierId}
+        canAdd={canUse(me, 'suppliers')}
+        required
+        // Never on leaving the field, only once Save is pressed: the supplier is settled last.
+        error={tried ? supplierProblem : null}
+        showError={tried}
+        loading={suppliers.data === undefined}
+        load={suppliers}
+        empty="No suppliers yet."
+        ask="Ask the owner to add a supplier first."
+        form={(done, cancel) => (
+          <AddByName
+            id="supplier-add"
+            onCancel={cancel}
+            add={{
+              label: 'Add a supplier',
+              name: 'Name of the new supplier',
+              send: 'Add supplier',
+              maxLength: 120,
+              create: (name) => retail.createSupplier({ name }),
+              onAdded: (s: Supplier) => {
+                queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((x) => x.id !== s.id), s]);
+                void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
+                show(`Added the supplier ${s.name ?? ''}.`, 'success');
+                done({ value: s.id ?? '', label: s.name ?? '' });
+              },
+            }}
+          />
+        )}
+      />
+      </div>
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" data-tour="restock-save" busy={save.isPending} notReady={blocked}>{replaces ? 'Save changes' : 'Save the purchase'}</BusyButton>
       </ActionBar>
 
       {lines.length > 0 && !save.isPending && (
-        <button type="button" onClick={() => { discard(); setReceipt(null); save.reset(); }}>Clear this purchase</button>
+        <button type="button" onClick={() => { discard(); setReceipt(null); setTried(false); save.reset(); }}>Clear this purchase</button>
       )}
       {toast}
     </form>

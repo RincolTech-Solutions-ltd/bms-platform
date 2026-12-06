@@ -88,7 +88,8 @@ function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?:
     { id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] },
   ]);
   client.setQueryData(['retail', 'cash-parties'], []);
-  client.setQueryData(['retail', 'suppliers'], []);
+  // Buy stock's supplier list, as the phone keeps it for offline (read-cache.ts): every delivery names its supplier (issue #1045).
+  client.setQueryData(['retail', 'suppliers'], [{ id: 's1', name: 'Test Supplier 01', active: true, version: 1 }]);
   prime?.(client);
   return render(
     <QueryClientProvider client={client}>
@@ -131,14 +132,14 @@ const FORMS = [
   },
   {
     kind: 'purchase', save: /^Save/, path: '/api/v1/retail/purchases',
-    seed: () => seed(`restock:${uid}`, 'k-purchase', { supplierId: '', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] }),
+    seed: () => seed(`restock:${uid}`, 'k-purchase', { supplierId: 's1', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] }),
     form: () => <RestockForm />,
     dateField: undefined,
   },
   {
     // Buy again (third review of #839): Fix opens this form under its own draft name, on its purchase.
     kind: 'purchase', save: /^Save/, path: '/api/v1/retail/purchases',
-    seed: () => seed(`restock-again:${uid}:r1`, 'k-purchase', { supplierId: '', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] }),
+    seed: () => seed(`restock-again:${uid}:r1`, 'k-purchase', { supplierId: 's1', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] }),
     form: () => <RestockForm draftName={`restock-again:${uid}:r1`} fixSearch={{ again: 'r1' }} again />,
     dateField: undefined,
     fix: { draftName: `restock-again:${uid}:r1`, search: { again: 'r1' } },
@@ -189,6 +190,28 @@ describe('a daily form with no network', () => {
     expect(api.sends.map((s) => s.key)).toEqual([`k-${f.kind}`]);
     expect(api.recorded.size).toBe(1);
     await waitFor(() => expect(screen.getByText('Sent. It is recorded.')).toBeTruthy());
+  });
+
+  it('keeps a delivery on the phone only once its supplier, chosen last, is there (issue #1045)', async () => {
+    seed(`restock:${uid}`, 'k-supplier-last', { supplierId: '', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] });
+    const offline = testOffline(admin, { online: false });
+    mount(<RestockForm />, offline);
+    const save = screen.getAllByRole('button', { name: /^Save/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+    fireEvent.click(save);
+    await new Promise((r) => setTimeout(r, 50));
+    // Nothing is kept without a supplier: the field says so and has the focus, and the line stays.
+    expect(offline?.engine.snapshot().items).toEqual([]);
+    expect(screen.getByText('Choose the supplier.')).toBeTruthy();
+    expect(document.activeElement?.id).toBe('supplier');
+    expect(screen.getAllByText('Test Cable 1').length).toBeGreaterThan(0);
+    fireEvent.change(document.getElementById('supplier') as HTMLSelectElement, { target: { value: 's1' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    fireEvent.click(save);
+    await screen.findByTestId('kept-on-phone');
+    const [item] = offline?.engine.snapshot().items ?? [];
+    expect(item?.key).toBe('k-supplier-last');
+    expect((item?.entry?.body as Record<string, unknown>).supplier_id).toBe('s1');
+    expect(online).not.toHaveBeenCalled();
   });
 
   it('saves offline a draft left from an earlier day, with no date box to fix (second review of #839)', async () => {
@@ -280,7 +303,7 @@ describe('a daily form with no network', () => {
   });
 
   it('never keeps a delivery opened from Edit on the phone, even one voided already that Edit enters again', async () => {
-    seed(`restock-again:${uid}:r1`, 'k-edit', { supplierId: '', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] });
+    seed(`restock-again:${uid}:r1`, 'k-edit', { supplierId: 's1', purchasedOn: today, method: 'cash', lines: [{ product: cable, cost: '100', sell: '150', qtyByBranch: { [branch]: '5' } }] });
     const offline = testOffline(admin, { online: false });
     mount(<RestockForm draftName={`restock-again:${uid}:r1`} fixSearch={{ edit: 'r1' }} fromEdit again />, offline);
     expect(screen.getByTestId('edit-needs-internet')).toBeTruthy();

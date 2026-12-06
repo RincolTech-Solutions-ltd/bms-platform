@@ -252,7 +252,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/purchase-orders/new` | New purchase order | `page-purchase-order-new` v1 | meets: one form | meets | meets |
 | `/staff/retail/quick-add` | Quick add | `page-quick-add` v3 | meets: one form | meets: next steps open the item | meets |
 | `/staff/retail/quotations` | Quotations | `page-quotations` v1 | meets: paged | meets: the buyer opens the account (#936), each line's item, the branch and a converted quotation's sale | meets |
-| `/staff/retail/restock` | Buy stock | `page-restock` v6 | meets: one form | meets | meets |
+| `/staff/retail/restock` | Buy stock | `page-restock` v7 | meets: one form | meets | meets |
 | `/staff/retail/restocks` | Past purchases | `page-restocks` v3 | meets: grouped by a chain (#350) | meets: each item opens the item page (this change) | meets |
 | `/staff/retail/restocks/$purchaseId` | Purchase | `page-purchase` v1 | meets: one record | meets: each item opens the item page (this change) | meets |
 | `/staff/retail/returns` | Customer returns | `page-returns` v1 | meets: paged | meets: the buyer opens the account (#936), the sale and the branch | meets |

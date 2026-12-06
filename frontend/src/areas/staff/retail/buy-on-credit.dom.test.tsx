@@ -28,7 +28,7 @@ vi.mock('../../../api/retail', async (original) => {
 let suppliers: Record<string, unknown>[] = [];
 const createSupplier = vi.fn();
 
-const { METHODS, RestockForm, buildPurchase, creditNeedsSupplier, withoutTypedSupplier } = await import('./restock');
+const { CHOOSE_SUPPLIER, METHODS, RestockForm, buildPurchase, supplierMissing, withoutTypedSupplier } = await import('./restock');
 const { OwedList, PayablesReport } = await import('./supplier-payables');
 const { Money } = await import('./ui');
 const { moneyLinks } = await import('../tabs');
@@ -74,13 +74,16 @@ describe('Paid how on Buy stock', () => {
     expect(document.querySelector('.rt-total .num')?.textContent).toMatch(/^UGX /);
   });
 
-  it('asks for a supplier when it is on credit, and marks the supplier needed', () => {
+  it('marks the supplier needed, on credit as for cash, and asks for it only once Save is pressed (issue #1045)', () => {
     suppliers = [{ id: 's1', name: 'Test Supplier 01', active: true }];
     screenOf(<RestockForm initial={restockDraft('credit')} />);
-    expect(screen.getByTestId('credit-needs-supplier').textContent).toBe('On credit needs a supplier. Choose one above, or + Add a supplier.');
     expect(document.querySelector('label[for="supplier"] .field-star')).toBeTruthy();
     expect(screen.getByLabelText(/^Supplier/).getAttribute('aria-required')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Save the purchase' }).getAttribute('data-not-ready')).toBe('true');
+    expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
+    const save = screen.getByRole('button', { name: 'Save the purchase' });
+    expect(save.getAttribute('data-not-ready')).toBe('true');
+    fireEvent.click(save);
+    expect(screen.getByText(CHOOSE_SUPPLIER)).toBeTruthy();
     expect(screen.getByText(/Pay them later from Money, What I owe suppliers\./)).toBeTruthy();
   });
 
@@ -100,7 +103,7 @@ describe('Paid how on Buy stock', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(createSupplier).toHaveBeenCalledWith({ name: 'Test Supplier 09' });
     expect((screen.getByLabelText(/^Supplier/) as HTMLSelectElement).selectedOptions[0]?.text).toBe('Test Supplier 09');
-    expect(screen.queryByTestId('credit-needs-supplier')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save the purchase' }).getAttribute('data-not-ready')).toBeNull();
     expect(screen.getByTestId('restock-total').querySelector('.num')?.textContent).toBe('UGX 5,000');
   });
 
@@ -108,7 +111,6 @@ describe('Paid how on Buy stock', () => {
     const name = `retail-draft:restock:${owner.user_id ?? ''}`;
     sessionStorage.setItem(name, JSON.stringify({ key: 'k-old', draft: { ...restockDraft('credit'), newSupplier: 'Test Supplier 05' } }));
     screenOf(<RestockForm />);
-    expect(screen.getByTestId('credit-needs-supplier')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save the purchase' }).getAttribute('data-not-ready')).toBe('true');
     // The draft kept in the tab is written back without it.
     await waitFor(() => expect(JSON.parse(sessionStorage.getItem(name) ?? '{}').draft).not.toHaveProperty('newSupplier'));
@@ -124,9 +126,9 @@ describe('Paid how on Buy stock', () => {
     expect(total.querySelector('.num')?.textContent).toBe('UGX 5,000');
   });
 
-  it('needs no supplier for cash, mobile money or bank, and sends the method as chosen', () => {
-    for (const m of ['cash', 'mobile_money', 'bank'] as const) expect(creditNeedsSupplier(m, '')).toBeNull();
-    expect(creditNeedsSupplier('credit', 's1')).toBeNull();
+  it('needs a supplier whatever the payment (issue #1045), and sends the method as chosen', () => {
+    expect(supplierMissing('')).toBe('Choose the supplier.');
+    expect(supplierMissing('s1')).toBeNull();
     expect(buildPurchase({ supplierId: 's1', purchasedOn: '2026-10-08', method: 'mobile_money', lines: restockDraft('cash').lines }).payment_method).toBe('mobile_money');
   });
 });
