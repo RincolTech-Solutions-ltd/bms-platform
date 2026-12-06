@@ -15,6 +15,7 @@ import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } 
 import { showDate } from './transfers';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 
 // Cash banked (FR-RET-21 to FR-RET-23). The server works out what to expect: every caller sees "Cash
@@ -91,7 +92,7 @@ export function BankingForm({ branchId, onSaved }: { branchId: string; onSaved?:
       {expected.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
       {expected.data && <ExpectedFigures expected={expected.data} date={entry.day} />}
       <label htmlFor="banking-amount">Amount banked</label>
-      <input id="banking-amount" inputMode="numeric" value={shown} onChange={(e) => setDraft((d) => ({ ...d, amount: e.target.value }))} aria-invalid={shown.trim() !== '' && minor === null} />
+      <MoneyAmountInput id="banking-amount" value={shown} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} aria-invalid={shown.trim() !== '' && minor === null} />
       {shown.trim() !== '' && minor === null && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />

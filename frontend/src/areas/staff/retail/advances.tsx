@@ -17,6 +17,7 @@ import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } 
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -84,7 +85,7 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
         onChange={(takenById) => update({ takenById })} thing="person" things="people" noneLabel="Not recorded" optional
       />
       <label htmlFor="advance-principal">Amount advanced</label>
-      <input id="advance-principal" inputMode="numeric" value={draft.principal} onChange={(e) => update({ principal: e.target.value })} aria-invalid={draft.principal.trim() !== '' && minor === null} />
+      <MoneyAmountInput id="advance-principal" value={draft.principal} onChange={(v) => update({ principal: v })} aria-invalid={draft.principal.trim() !== '' && minor === null} />
       {draft.principal.trim() !== '' && minor === null && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
       <label htmlFor="advance-purpose">What is it for? (optional)</label>
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
@@ -150,7 +151,7 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
         ))}
       </fieldset>
       <label htmlFor="repay-amount">Amount repaid</label>
-      <input id="repay-amount" inputMode="numeric" value={draft.amount} onChange={(e) => update({ amount: e.target.value })} aria-invalid={draft.amount.trim() !== '' && problem !== null} />
+      <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} aria-invalid={draft.amount.trim() !== '' && problem !== null} />
       {advance && <p className="hint">Still owed on this advance: {money(advance.balance_minor ?? 0)}.</p>}
       {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag">{problem}</p>}
       <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />

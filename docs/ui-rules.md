@@ -245,3 +245,43 @@ back to what opened it.
     the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
     or mid-form never reloads without asking.
 
+## Money (issue #1021)
+
+33. Every amount a person types is the shared grouped money input, `MoneyInput` (a field of its own, with its label and the
+    UGX badge) or its bare `MoneyAmountInput` (dropped into a screen's own markup, such as the Sell screen's line price):
+    both in `app/ui/MoneyInput.tsx` (ADR-141). It groups the digits live (3 -> 30 -> 300 -> 3,000), keeps the cursor after
+    the same digit once the separators move, accepts a paste, a drop or any other multi-character insert of "30000",
+    "30,000" or "UGX 30,000" alike (a clipboard chip or voice input commits as a plain multi-character insert, not a
+    paste, and is let through the same way), and hands back the plain digit string a screen stores, exactly as before;
+    a quantity that may carry its own decimal point stays a plain number, a `Stepper`, or the bare `CountInput`
+    (`groupedCount()`/`countChangeHandler()`: a whole-number count of 1,000 or more groups the same way, shown
+    exactly as typed from the moment a decimal point appears, never grouped, since grouping a fraction has no
+    meaning the way a thousand does; a single typed "," is read as a "." on `CountInput`'s own native `beforeinput`,
+    since our own grouping never needs one typed and a locale's own decimal key may send one -- the stock count box
+    in scan and the stock-take, and every pack, carton and loose-pieces count on `ui.tsx`'s `PacksAndPiecesFields`,
+    a ladder's own per-level boxes included).
+    A single typed "." does nothing, the same as a typed letter, and
+    every digit typed after it is swallowed too, cents dropped rather than run into the whole number, filtered on the
+    field's own native `beforeinput` rather than `keydown` so an Android soft keyboard, which reports every keydown as
+    `key: "Unidentified"`, is filtered the same as a physical keyboard. A dot that still lands despite that filter (a
+    composing keyboard can send a `beforeinput` that is not cancelable) re-arms the same block once it is seen
+    committed, never a paste or bulk insert normalised the same way; the block clears on blur, a pointerdown or an
+    arrow-key, Home, End, Page or select-all keydown, so stepping away or moving the caret by hand mid-attempt never
+    leaves a later keystroke swallowed with nothing on screen to explain why. The design guard fails a raw `<input>`,
+    a `Field` drawn without a `control` (which falls back to Field's own plain, ungrouped input), or one whose
+    `control` still draws a raw `<input>` of its own, over a money word (price, amount, cost, total, limit, balance,
+    principal, fee, deposit, collected), whatever its keypad or type, found either in the tag's own attributes or in
+    a `<label htmlFor>` naming the same id, so a field whose own id does not say money is still caught through its
+    label; a type a money box never is (a date, a checkbox, a radio and the like) is excluded, and so is a
+    `maxLength` well past an amount's own digit cap together with a reason or note word, never the length alone, so
+    a date field whose id merely kept a money word from an old refactor, or the reason a price changed, is not
+    mistaken for one. The fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or
+    billing amount in a currency that may take cents, which the shared input does not yet group, moved to #1029);
+    pinned at exactly 24 lines by the literal count in one test, not an editable constant a pull request could bump
+    in the same diff as adding a line, and the list only shrinks. The Sell form's cash received (`sale-change.tsx`)
+    is the one exception: it groups the same way whenever the typed text reads as a plain whole number, and groups a
+    typed "-", "." or letter's own digit runs too, its sign, its point and the letter kept exactly where they were
+    (through `groupDigitRuns()`/`nextCaretKept()`, never swallowed), so `readReceived`'s own plain-words error for
+    each ("cannot be negative", "whole shillings only", "numbers only") still reads the untouched raw text; it reuses
+    the shared grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
+

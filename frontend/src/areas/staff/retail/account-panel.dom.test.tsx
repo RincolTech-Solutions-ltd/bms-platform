@@ -147,7 +147,7 @@ describe('setting the limit and the terms', () => {
     const saved = vi.fn();
     render(<AccountSummary account={account} canManage onSave={saved} />);
     fireEvent.click(screen.getByRole('button', { name: 'Change the limit and terms' }));
-    expect((screen.getByLabelText(/Credit limit/) as HTMLInputElement).value).toBe('5000');
+    expect((screen.getByLabelText(/Credit limit/) as HTMLInputElement).value).toBe('5,000');
     expect((screen.getByLabelText(/Payment terms/) as HTMLInputElement).value).toBe('30');
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     type(/Payment terms/, '400');

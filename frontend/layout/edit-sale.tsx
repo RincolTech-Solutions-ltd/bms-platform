@@ -12,8 +12,10 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page edit-sale.layout.test.ts lays out in a real browser (issue #1010): the Edit this sale form of a two line sale with long
-// item names and a long reason already typed, with a changed price so the review line and the Save button show. Nothing is fetched.
-// Every name and figure is invented.
+// item names and a long reason already typed, with a changed price so the review line and the Save button show. Line 2's typed
+// price is a nine-figure grouped amount (issue #1021 point 5, review round 8 must-fix 1), the same stress value sale-money.tsx
+// uses for the Sell screen, so Edit this sale is proven against the same width, not only the smaller figure #1010 first used.
+// Nothing is fetched. Every name and figure is invented.
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
@@ -31,7 +33,7 @@ const sale: Sale = {
     { id: 'l2', line_no: 2, product_id: 'p2', description: 'Test Carton of 24 bottles', qty: '48.000', sale_qty: '2.000', sale_unit: 'carton', sale_unit_id: 'u1', sale_unit_price_minor: 1214500, unit_price_minor: 50604, line_total_minor: 2429000 },
   ],
 };
-const form = { ...blankEdit(sale), reason: 'The price was typed wrong at the till and the buyer paid the real one', lines: [{ lineNo: 1, qty: '1', price: '25000' }, { lineNo: 2, qty: '2', price: '1214500' }] };
+const form = { ...blankEdit(sale), reason: 'The price was typed wrong at the till and the buyer paid the real one', lines: [{ lineNo: 1, qty: '1', price: '25000' }, { lineNo: 2, qty: '2', price: '123456700' }] };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 
 createRoot(document.getElementById('root') as HTMLElement).render(

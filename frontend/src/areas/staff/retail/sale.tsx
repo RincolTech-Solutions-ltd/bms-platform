@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SEARCH_DELAY_MS, createDebouncer } from '../../../app/ui/useLiveSearch';
 import { Stepper } from '../../../app/ui/Stepper';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken } from '../../../auth/session';
@@ -200,7 +201,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
         <Stepper id={`qty-${i}`} label={`Quantity (${unitWords(pack?.unit ?? line.product.unit ?? '')})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || hint !== null} />
         <div>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <input id={`price-${i}`} inputMode="numeric" value={line.price} onChange={(e) => onPrice(e.target.value)} aria-invalid={f === null || floorBelow} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
+          <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={f === null || floorBelow} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
           {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
         </div>
       </div>

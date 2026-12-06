@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { retail, type Sale } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import {
   EDIT_ALLOWED, EDIT_METHODS, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm, type EditMethod,
@@ -84,7 +85,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
             <label htmlFor={`${id}-qty-${line.lineNo}`}>Quantity</label>
             <input id={`${id}-qty-${line.lineNo}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, qty: e.target.value } : l)) })} />
             <label htmlFor={`${id}-price-${line.lineNo}`}>Selling price</label>
-            <input id={`${id}-price-${line.lineNo}`} inputMode="numeric" value={line.price} aria-invalid={floorBelow} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: e.target.value } : l)) })} />
+            <MoneyAmountInput id={`${id}-price-${line.lineNo}`} value={line.price} aria-invalid={floorBelow} onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })} />
             {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
             <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total {lineSum === null ? '' : money(lineSum)}</p>
           </fieldset>

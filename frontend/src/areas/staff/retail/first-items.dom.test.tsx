@@ -869,7 +869,7 @@ describe('a Sell search that finds nothing', () => {
     fireEvent.change(within(form()).getByLabelText(/^Selling price/), { target: { value: '45000' } });
     await search('Test duvet');
     expect(await screen.findByRole('option', { name: /Test duvet cover/ })).toBeTruthy();
-    expect((within(form()).getByLabelText(/^Selling price/) as HTMLInputElement).value).toBe('45000');
+    expect((within(form()).getByLabelText(/^Selling price/) as HTMLInputElement).value).toBe('45,000');
     expect((within(form()).getByLabelText(/^Description/) as HTMLInputElement).value).toBe('Test duvet cover');
   });
 

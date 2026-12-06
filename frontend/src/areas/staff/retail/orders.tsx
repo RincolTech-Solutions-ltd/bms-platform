@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { businessToday, retail, type Product } from '../../../api/retail';
 import { retailOrders, type Delivered, type Order, type OrderQuery, type OrderSource } from '../../../api/retail-orders';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
@@ -68,7 +69,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
       {(form.choice === 'part' || form.choice === 'account') && (
         <>
           <label htmlFor={`paid-${order.id}`}>{form.choice === 'part' ? 'Amount paid now (at least the delivery fee)' : 'Amount paid now for the items (optional)'}</label>
-          <input id={`paid-${order.id}`} inputMode="numeric" value={form.paidNow} onChange={(e) => setForm({ ...form, paidNow: e.target.value })} />
+          <MoneyAmountInput id={`paid-${order.id}`} value={form.paidNow} onChange={(v) => setForm({ ...form, paidNow: v })} />
         </>
       )}
       {later && (form.choice === 'part' || (form.choice === 'credit' && (order.delivery_fee_minor ?? 0) > 0) || (form.choice === 'account' && (feeOf(form.paidNow) ?? 0) > 0)) && (
@@ -314,7 +315,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <label htmlFor="order-date">Delivery day</label>
         <input id="order-date" type="date" min={today} value={draft.deliveryDate} onChange={(e) => update({ deliveryDate: e.target.value })} />
         <label htmlFor="order-fee">Delivery fee (paid when the goods arrive)</label>
-        <input id="order-fee" inputMode="numeric" value={draft.fee} onChange={(e) => update({ fee: e.target.value })} />
+        <MoneyAmountInput id="order-fee" value={draft.fee} onChange={(v) => update({ fee: v })} />
         <label htmlFor="order-notes">Notes (optional, for example the colour or the time)</label>
         <input id="order-notes" value={draft.notes} maxLength={500} onChange={(e) => update({ notes: e.target.value })} />
       </fieldset>

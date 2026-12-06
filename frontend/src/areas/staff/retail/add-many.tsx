@@ -7,6 +7,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Field } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EntryState } from '../../../offline/entry-state';
 import { OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import type { OutboxItem } from '../../../offline/outbox';
@@ -474,13 +475,9 @@ function RowCard({ row: r, index, check, group, categories, units, unitsLoad, pi
             className="am-num"
             label={`${WORDS.buyingPrice} (${RETAIL_CURRENCY})`}
             optional
-            inputMode="decimal"
-            autoComplete="off"
-            data-cell=""
-            value={r.cost}
             error={blank ? null : e.cost ?? null}
             showError={shown}
-            onChange={(ev) => onChange({ cost: ev.target.value })}
+            control={(props) => <MoneyAmountInput {...props} autoComplete="off" data-cell="" value={r.cost} onChange={(v) => onChange({ cost: v })} />}
           />
         )}
         {!r.addTo && (
@@ -489,14 +486,10 @@ function RowCard({ row: r, index, check, group, categories, units, unitsLoad, pi
             className="am-num"
             label={`${WORDS.sellingPrice} (${RETAIL_CURRENCY})`}
             required
-            inputMode="decimal"
-            autoComplete="off"
-            data-cell=""
-            value={r.sell}
             error={blank ? null : e.sell ?? null}
             showError={shown}
             hint={check.warning}
-            onChange={(ev) => onChange({ sell: ev.target.value })}
+            control={(props) => <MoneyAmountInput {...props} autoComplete="off" data-cell="" value={r.sell} onChange={(v) => onChange({ sell: v })} />}
           />
         )}
       </div>

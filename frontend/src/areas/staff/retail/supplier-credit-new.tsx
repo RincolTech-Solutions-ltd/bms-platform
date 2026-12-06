@@ -15,6 +15,7 @@ import { qtyString, showQty } from './maths';
 import { showDate } from './transfers';
 import { Gate, Problem, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
@@ -70,13 +71,13 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
           </div>
           <div>
             <label htmlFor={`cu-${index}`}>Credit for one {line.unit} of {line.description}</label>
-            <input id={`cu-${index}`} inputMode="numeric" value={line.unitCredit} onChange={(e) => onChange({ ...line, unitCredit: e.target.value })} aria-invalid={problem !== null} />
+            <MoneyAmountInput id={`cu-${index}`} value={line.unitCredit} onChange={(v) => onChange({ ...line, unitCredit: v })} aria-invalid={problem !== null} />
           </div>
         </div>
       ) : (
         <>
           <label htmlFor={`ca-${index}`}>Amount to take off {line.description}</label>
-          <input id={`ca-${index}`} inputMode="numeric" value={line.amount} placeholder="0" onChange={(e) => onChange({ ...line, amount: e.target.value })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`ca-${index}`} value={line.amount} placeholder="0" onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} />
         </>
       )}
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
@@ -134,7 +135,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <label htmlFor="credit-reason">Why is it given? (at least {MIN_REASON} characters)</label>
       <input id="credit-reason" value={form.reason} maxLength={300} onChange={(e) => onChange({ ...form, reason: e.target.value })} />
       <label htmlFor="credit-total">Credit total, as printed</label>
-      <input id="credit-total" inputMode="numeric" value={form.total} onChange={(e) => onChange({ ...form, total: e.target.value })} />
+      <MoneyAmountInput id="credit-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       <label htmlFor="credit-note">Note (optional)</label>
       <input id="credit-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       {problem && form.billId !== '' && used.length > 0 && <p role="alert" className="rt-flag" data-testid="credit-problem">{problem}</p>}
