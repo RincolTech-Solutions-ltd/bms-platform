@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../../../api/client';
 import { retail, type Product, type ResolvedLine } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { offlineProblem } from '../../../offline/catalogue';
@@ -28,7 +29,7 @@ const asking = { ...admin, require_change_reasons: true };
 const notAsking = { ...admin, require_change_reasons: false };
 const branch = admin.branches?.[0]?.id ?? '';
 
-const inStaff = (me: typeof admin, node: ReactElement) =>
+const inStaff = (me: Me, node: ReactElement) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <StaffContext.Provider value={{ me, branch }}>{node}</StaffContext.Provider>
@@ -86,7 +87,7 @@ describe('ReasonField', () => {
 });
 
 describe('a sale line sold at another price (the screen of issue #1042)', () => {
-  const card = (me: typeof admin) =>
+  const card = (me: Me) =>
     inStaff(me, <SaleLineCard line={typedLine} index={0} unitsOn={false} price={{ resolved, canOverride: true, listName: 'Retail' }} onQty={() => undefined} onPrice={() => undefined} onUnit={() => undefined} onReason={() => undefined} onReset={() => undefined} onRemove={() => undefined} />);
 
   it('asks why while the setting is on, and the sale waits for it', () => {
@@ -110,7 +111,7 @@ describe('a sale line sold at another price (the screen of issue #1042)', () => 
 
 describe('a list price change', () => {
   it('asked, Save waits for a reason; not asked, it does not', () => {
-    vi.spyOn(retail, 'priceHistory').mockResolvedValue({ items: [] });
+    vi.spyOn(retail, 'priceHistory').mockResolvedValue([]);
     inStaff(asking, <PriceForm product={pen} onSaved={() => undefined} onCancel={() => undefined} />);
     expect(screen.getByLabelText('Why is the price changing?')).toBeTruthy();
     cleanup();
