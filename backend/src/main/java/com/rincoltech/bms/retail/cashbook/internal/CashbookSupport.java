@@ -232,6 +232,22 @@ class CashbookSupport implements ClosedTills {
         if (made == null) {
             return entryDate(requested, field, reason, branch, offline);
         }
+        return chosenOffline(requested, made, field, reason, branch, offline, firstLive, lockDay);
+    }
+
+    /**
+     * Issue #1041: an entry kept offline dated by the earlier day its maker chose, {@code made} being the day it was made (from
+     * {@link #chosenBefore}), judged by ADR-137's rule with that day as the form's today.
+     */
+    Dated chosenOffline(
+            LocalDate requested,
+            LocalDate made,
+            String field,
+            String reason,
+            UUID branch,
+            OfflineEntry offline,
+            java.util.function.Supplier<LocalDate> firstLive,
+            Runnable lockDay) {
         Dated chosen = recentDay(businessDate(requested, field), made, field, reason, branch, firstLive, lockDay);
         return new Dated(chosen.date(), chosen.backdate(), offline);
     }

@@ -241,6 +241,8 @@ describe('a daily form with no network', () => {
   ])('shows the server\'s refusal of a chosen day (%s) on the entry when the outbox is sent, with Fix (issue #1041)', async (code, status, words) => {
     const { EntryState } = await import('./entry-state');
     seed(`expense:${uid}:${branch}`, 'k-refused', { date: yesterday, dateReason: '', categoryId: 'c1', itemId: 'i1', partyId: '', amount: '150000', explanation: '' });
+    // The server's own bodies (ApiException: a 403 whose detail is its field's words, a 422 validation_failed with the field
+    // problem), which RetailOfflineEntriesClockIT asserts field by field; classifyEntry says the field's words once.
     const answer = { status, body: { code: status === 403 ? code : 'validation_failed', detail: status === 403 ? words : 'One or more fields are invalid.', errors: [{ field: 'business_date', code, message: words }] } };
     const offline = testOffline(admin, { online: false, deps: { send: async () => answer } });
     mount(<ExpenseForm branchId={branch} />, offline, undefined, manager);

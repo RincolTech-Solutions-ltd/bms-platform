@@ -327,12 +327,26 @@ class RetailOfflineEntriesClockIT extends IntegrationTest {
      * the reason the shared helper adds to an earlier day (issue #1041 is about a chosen day sent without one).
      */
     ResponseEntity<JsonNode> asThePhone(String path, Map<String, Object> body, String key) {
+        return asThePhone(path, body, key, CASHIER_WITH_EXPENSES, hq.toString());
+    }
+
+    /** As above, as a caller holding {@code permissions} at {@code branches}. */
+    ResponseEntity<JsonNode> asThePhone(
+            String path, Map<String, Object> body, String key, String permissions, String branches) {
         return http.exchange(
                 RetailTestSupport.BASE + path,
                 HttpMethod.POST,
-                new HttpEntity<>(
-                        body, cb.api.headers(CASHIER_WITH_EXPENSES, hq.toString(), Map.of("Idempotency-Key", key))),
+                new HttpEntity<>(body, cb.api.headers(permissions, branches, Map.of("Idempotency-Key", key))),
                 JsonNode.class);
+    }
+
+    /** The audit rows of every entry's date (`retail.entry.*`) in this tenant. */
+    long entryAuditRows() {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action LIKE 'retail.entry.%'")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
     }
 
     long expensesOf() {
@@ -345,7 +359,8 @@ class RetailOfflineEntriesClockIT extends IntegrationTest {
 
     /**
      * Issue #1041, reproduced: a manager without the backdate permission chose 30 Nov on Expenses and the save was kept on the
-     * phone on 6 Dec. Sent from the outbox, it is dated 30 Nov, audited as a recent day and as kept offline; the same key
+     * phone on 6 Dec. The body is the one the phone sends both ways: kept offline (offlineBody) and sent again after a lost
+     * online answer (lostBody), a chosen day with no date_reason beside the offline block. Sent from the outbox, it is dated 30 Nov, audited as a recent day and as kept offline; the same key
      * sent again is the same expense; and sent two days later still, it is judged from the day it was made.
      */
     @Test
@@ -380,21 +395,93 @@ class RetailOfflineEntriesClockIT extends IntegrationTest {
     void aChosenDayKeptOfflineIsRefusedByTheOnlineRulesNeverRedated() {
         UUID[] item = shopLiveFrom30NovWith1DecBanked();
         long before = expensesOf();
-        Map<LocalDate, String> refused = new LinkedHashMap<>();
-        refused.put(dec(28), "date_not_today");
-        refused.put(dec(29), "before_first_live_day");
-        refused.put(dec(1), "day_closed");
-        refused.forEach((day, code) -> {
+        long audited = entryAuditRows();
+        Map<LocalDate, Map.Entry<HttpStatus, String>> refused = new LinkedHashMap<>();
+        refused.put(dec(28), Map.entry(HttpStatus.FORBIDDEN, "date_not_today"));
+        refused.put(dec(29), Map.entry(HttpStatus.UNPROCESSABLE_CONTENT, "before_first_live_day"));
+        refused.put(dec(1), Map.entry(HttpStatus.UNPROCESSABLE_CONTENT, "day_closed"));
+        refused.forEach((day, answer) -> {
             ResponseEntity<JsonNode> r = asThePhone(
                     "/expenses",
                     expense(item, day, MADE_6_DEC),
                     UUID.randomUUID().toString());
-            assertThat(r.getStatusCode().is4xxClientError())
-                    .as("%s %s", day, r.getBody())
-                    .isTrue();
-            assertThat(r.getBody().toString()).as("%s", day).contains(code);
+            assertThat(r.getStatusCode()).as("%s %s", day, r.getBody()).isEqualTo(answer.getKey());
+            // The body the outbox reads (outbox.ts classifyEntry): the problem on business_date, in the person's words.
+            JsonNode problem = r.getBody().get("errors").get(0);
+            assertThat(problem.get("field").asString()).as("%s", day).isEqualTo("business_date");
+            assertThat(problem.get("code").asString()).as("%s", day).isEqualTo(answer.getValue());
+            assertThat(problem.get("message").asString()).as("%s", day).isNotBlank();
         });
         assertThat(expensesOf()).isEqualTo(before);
+        assertThat(entryAuditRows()).isEqualTo(audited);
+    }
+
+    /**
+     * Issue #1041, the owner: an earlier day with a reason is judged as sent online (ADR-067 decision 13(c)), any day back; one
+     * without the reason the owner's form always asks is refused on date_reason, never dated by the phone instead.
+     */
+    @Test
+    void theOwnersEarlierDayKeptOfflineNeedsItsReasonAndIsKept() {
+        UUID[] item = shopLiveFrom30NovWith1DecBanked();
+        String owner = ALL;
+        ResponseEntity<JsonNode> noReason = asThePhone(
+                "/expenses",
+                expense(item, dec(25), MADE_6_DEC),
+                UUID.randomUUID().toString(),
+                owner,
+                "*");
+        assertThat(noReason.getStatusCode()).as("%s", noReason.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(noReason.getBody().get("errors").get(0).get("field").asString())
+                .isEqualTo("date_reason");
+        Map<String, Object> withReason = expense(item, dec(25), MADE_6_DEC);
+        withReason.put("date_reason", "Receipt found late");
+        ResponseEntity<JsonNode> kept =
+                asThePhone("/expenses", withReason, UUID.randomUUID().toString(), owner, "*");
+        assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(kept.getBody().get("business_date").asString()).isEqualTo("2026-11-25");
+    }
+
+    /**
+     * Issue #1041, review of #1043: a seller's savings for a day chosen on 30 Nov (28 Nov, a day of the month the form
+     * offered) and sent on 1 Dec are kept on 28 Nov: the month rule is the month of the day they were made. The same day
+     * sent online on 1 Dec stays outside this month.
+     */
+    @Test
+    void aSellersSavingsForAChosenDayOfLastMonthSentOnTheFirstAreKept() {
+        CLOCK.set(dec(28).atTime(12, 0).atZone(KAMPALA).toInstant());
+        UUID product = cb.api.product("TEST-1041-S", 1_000, 1_500);
+        cb.api.stockUp(hq, product, "50");
+        assertThat(cb.sale(hq, "cash", product, "10", dec(28)).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        theSwitch(true);
+        String sellerPerms = RetailTestSupport.SALES;
+        Instant made = dec(30).atTime(20, 0).atZone(KAMPALA).toInstant();
+        CLOCK.set(made);
+        ResponseEntity<JsonNode> s = new RetailTestSupport(http, t)
+                .call(
+                        HttpMethod.GET,
+                        "/savings/sales-staff/suggestion?branch_id=" + hq + "&date=2026-11-28",
+                        null,
+                        sellerPerms,
+                        hq.toString(),
+                        Map.of());
+        assertThat(s.getStatusCode()).as("%s", s.getBody()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("business_date", "2026-11-28");
+        body.put("suggestion_token", s.getBody().get("suggestion_token").asString());
+        body.put("offline", offline(made));
+
+        CLOCK.set(dec(1).atTime(8, 0).atZone(KAMPALA).toInstant());
+        Map<String, Object> online = new LinkedHashMap<>(body);
+        online.remove("offline");
+        ResponseEntity<JsonNode> refused =
+                asThePhone("/savings/sales-staff", online, UUID.randomUUID().toString(), sellerPerms, hq.toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("outside_this_month");
+        ResponseEntity<JsonNode> saved =
+                asThePhone("/savings/sales-staff", body, UUID.randomUUID().toString(), sellerPerms, hq.toString());
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(saved.getBody().get("business_date").asString()).isEqualTo("2026-11-28");
     }
 
     /** Issue #1041, the regression: an entry kept offline with no day chosen is still dated by the phone's day. */

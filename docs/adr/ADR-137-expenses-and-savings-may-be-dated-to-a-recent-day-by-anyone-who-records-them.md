@@ -76,7 +76,10 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    (`retail.entry.recorded_offline`), and its `Idempotency-Key` still covers the request without the `offline` block; (f) a
    `business_date` on or after the day made, or none, is no earlier day: the phone's day dates the entry, exactly as before.
    An owner's earlier day with a reason keeps the rule of ADR-067 decision 13(c): it is judged as sent online. A seller's
-   savings through the sales staff route keep the month rule of decision 2 (422 `outside_this_month`). An expense dated so
+   savings through the sales staff route keep the month rule of decision 2 (422 `outside_this_month`), judged against the
+   month of the day they were made, the month the form offered (review of #1043): 28 Nov chosen on 30 Nov and sent on 1 Dec
+   is kept on 28 Nov. A form kept open offline across midnight keeps the day it was opened for, as online (the consequence
+   below), so a draft of yesterday is sent as a chosen yesterday and said so on the form. An expense dated so
    that waits for an administrator (ADR-091) carries the chosen day and the recent-day reason in its approval, as one sent
    online does, and is audited on approval as a recent day only. Banking, withdrawals, Buy stock, Move stock and usage are unchanged: no Date box offline, and any date sent
    with an entry kept offline is not used.
@@ -94,8 +97,9 @@ The beneficiary picker of the expense form stays a plain list: the issue names t
 - ADR-130's grace after midnight stays for an undated save; an explicit recent day replaces it for the person who chooses a day.
 - Decision 8 lets a chosen day sit up to 14 days before the day an entry kept offline is sent (7 days back from a day made
   up to 7 days earlier); past that the entry itself is too old (`offline_entry_too_old`) for anyone but the owner.
-- `RetailOfflineEntriesClockIT` holds decision 8 (issue #1041 reproduced on its clock, the refusals, and an entry with no day
-  chosen still dated by the phone); `offline-forms.dom.test.tsx`, `entries.test.ts` and `outbox.test.ts` hold its screens and
+- `RetailOfflineEntriesClockIT` holds decision 8 (issue #1041 reproduced on its clock, the refusals with their status, field
+  and no audit row, the owner's earlier day with and without its reason, a seller's chosen day of last month sent on the
+  first, and an entry with no day chosen still dated by the phone); `offline-forms.dom.test.tsx`, `entries.test.ts` and `outbox.test.ts` hold its screens and
   outbox.
 - `RetailEntryDatesIT` and `RetailSalesStaffSavingsIT` hold the rule; `entry-date.dom.test.tsx`, `ChoicePicker.dom.test.tsx` and the
   layout checks `expense-item` and `savings-date` hold the screens.
