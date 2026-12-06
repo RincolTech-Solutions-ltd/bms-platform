@@ -498,7 +498,7 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         return current().salespeopleSeeSavingsAmount();
     }
 
-    /** ADR-148: on unless the Owner turned {@code require_change_reasons} off. */
+    /** ADR-148 as amended: off unless the Owner turned {@code require_change_reasons} on. */
     @Override
     @Transactional(readOnly = true)
     public boolean required() {
@@ -797,8 +797,10 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
                         : ((Number) s.get("financial_year_end_month")).intValue(),
                 // Issue #768: read by the retail cash book from the same key; off unless the owner turned it on.
                 Boolean.TRUE.equals(s.get("salespeople_see_savings_amount")),
-                // ADR-148: on unless the Owner turned it off, so every other business keeps today's behaviour.
-                !Boolean.FALSE.equals(s.get("require_change_reasons")),
+                // ADR-148 as amended (issue #1042): off unless the Owner turned it on; V159 wrote the explicit false
+                // for
+                // every retail business that held no value.
+                Boolean.TRUE.equals(s.get("require_change_reasons")),
                 version);
     }
 }

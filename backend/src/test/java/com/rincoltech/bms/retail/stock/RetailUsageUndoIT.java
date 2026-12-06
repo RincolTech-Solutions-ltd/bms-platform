@@ -65,6 +65,8 @@ class RetailUsageUndoIT extends IntegrationTest {
     void setUp() {
         clock.set(DAY_ONE);
         t = TestDatabase.tenant("retail-usage-undo", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         product = api.product("UU-1", 400, 700);

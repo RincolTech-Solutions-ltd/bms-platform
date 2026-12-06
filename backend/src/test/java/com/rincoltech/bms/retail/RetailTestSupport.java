@@ -46,6 +46,23 @@ public final class RetailTestSupport {
     private final TestDatabase.Fixture tenant;
     private final UUID userId = UUID.randomUUID();
 
+    /**
+     * ADR-148 as amended (issue #1042): a business asks for no typed reason unless its Owner turns {@code
+     * require_change_reasons} on. A test of the refusals of a missing reason turns it on first, as the Owner's tick would.
+     */
+    public static void askForReasons(TestDatabase.Fixture tenant) {
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO tenant_settings (id, tenant_id, settings)
+                        VALUES (?, ?, '{"require_change_reasons": true}'::jsonb)
+                        ON CONFLICT (tenant_id) DO UPDATE
+                           SET settings = tenant_settings.settings || '{"require_change_reasons": true}'::jsonb,
+                               version = tenant_settings.version + 1
+                        """)
+                .params(UUID.randomUUID(), tenant.tenantId())
+                .update();
+    }
+
     public RetailTestSupport(TestRestTemplate http, TestDatabase.Fixture tenant) {
         this.http = http;
         this.tenant = tenant;

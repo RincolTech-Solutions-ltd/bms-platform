@@ -233,7 +233,7 @@ final class UserApi {
 
             @Schema(
                     description =
-                            "False when the Owner turned off asking for a reason when something changes (ADR-148, issue #1042): the PWA then shows a reason as an optional note")
+                            "True only while the Owner asks for a reason when something changes (default false; ADR-148, issue #1042): otherwise the PWA shows a reason as an optional note")
             boolean requireChangeReasons) {}
 
     @Schema(name = "PlatformMe")

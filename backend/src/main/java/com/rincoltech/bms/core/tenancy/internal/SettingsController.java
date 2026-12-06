@@ -118,7 +118,7 @@ class SettingsController {
 
             @Schema(
                     description =
-                            "Staff must type why they change a price, a sale or a record (default true). Off, the reason is optional and the app keeps a fixed reason such as 'Price changed' (issue #1042, ADR-148)")
+                            "Staff must type why they change a price, a sale or a record (default false: off, the reason is optional and the app keeps a fixed reason such as 'Price changed'; issue #1042, ADR-148)")
             boolean requireChangeReasons,
 
             int version) {}

@@ -2404,7 +2404,7 @@ grouping engine (Stock, Usage).
 Hatibu, the HATS owner, asked on 7 Dec 2026 that nobody be asked to type why a price, a sale or a record changed: his example
 was Sell, a line of RPA USB T-C sold at another price, held by the red empty box "Why is the price changed? (at least 5
 characters)" beside Use the list price. Business set-up gains, for the Owner only, a Reasons for changes box with one tick,
-"Ask for a reason when something changes" (on by default), and one line under it on what turning it off does. Off, on every
+"Ask for a reason when something changes", unticked for every business (the owner's second decision: HATS is the baseline for every client), and one line under it on what it does. Off, on every
 screen that asked why (Sell's changed price, online and offline; the price form on an item; Edit this sale; the cash book's
 Void; the date's "Why an earlier date"; Usage and its undo; Move stock's undo and Take this back; the order's and the
 quotation's cancel; the customer order's changed price; Reverse on a customer account; the credit note's void; every

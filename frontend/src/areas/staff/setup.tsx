@@ -236,7 +236,7 @@ export function Setup() {
     });
   }
 
-  // ADR-148, issue #1042: on by default; off, staff are not asked to type why they change a price, a sale or a record, and the
+  // ADR-148 as amended, issue #1042: off by default for every business; off, staff are not asked to type why they change a price, a sale or a record, and the
   // app keeps a fixed reason. Only the Owner sees the switch (the server answers owner_only for anyone else). /me carries it, so
   // it is read again for the screens to follow at once.
   function setChangeReasons(on: boolean) {
@@ -447,7 +447,7 @@ export function Setup() {
           <fieldset id="change-reasons">
             <legend>Reasons for changes</legend>
             <label>
-              <input type="checkbox" checked={current.require_change_reasons !== false} disabled={busy}
+              <input type="checkbox" checked={current.require_change_reasons === true} disabled={busy}
                 aria-describedby="change-reasons-hint" onChange={(e) => setChangeReasons(e.target.checked)} />{' '}
               Ask for a reason when something changes
             </label>

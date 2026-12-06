@@ -47,6 +47,8 @@ class RetailOfflineSalesIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-offline", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         product = api.product("OFF-1", 1_500, 2_000);
     }

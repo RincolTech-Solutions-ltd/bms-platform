@@ -4,10 +4,13 @@
 
 Accepted (issue #1042, the HATS owner's request of 7 Dec 2026: "asking us to type reasons why there are changes in
 sell price, when setting the prices, when editing savings, sales, and everything in the app ... delays the process.
-Remove that field"). Made reversible as a per-business setting, on by default. Requirement FR-RET-106. Builds on
-ADR-062 (the Owner), ADR-115 (an Owner-only setting read by the retail screens), ADR-120 and ADR-137 (entry dates),
-ADR-044 (correcting mistakes) and ADR-047 (the Controls page). No migration (the setting is a key of
-`tenant_settings.settings`), no new endpoint, no new permission.
+Remove that field"). Made reversible as a per-business setting. Amended before merge by the owner's second decision of
+7 Dec 2026 (00:46 IST, recorded on #1042: "Make it uniform for even other clients who will use the app, remember we are
+using ours as the baseline"): the setting is **off by default for every business**, new and existing, and an Owner who wants
+typed reasons turns it on. Requirement FR-RET-106. Builds on ADR-062 (the Owner), ADR-115 (an Owner-only setting read by
+the retail screens), ADR-120 and ADR-137 (entry dates), ADR-044 (correcting mistakes) and ADR-047 (the Controls page).
+Migration `V159` writes the explicit `false` for every retail business that holds no value; no new endpoint, no new
+permission.
 
 ## Context
 
@@ -27,17 +30,23 @@ Three ways were weighed:
   Controls page could no longer group the changes by why. Refused.
 - **Make every reason optional for everyone.** Changes the behaviour of businesses that never asked for it, and a
   missing reason would leave a blank where Controls and exports group. Refused.
-- **One Owner-only setting, on by default; off, a reason is optional and a fixed reason is written when nothing is
-  typed.** Other businesses keep today's behaviour; HATS switches it off; the audit, the Controls page and the exports
-  still have a reason to group by; and it can be turned back on at any time. Chosen.
+- **One Owner-only setting; off, a reason is optional and a fixed reason is written when nothing is typed.** The audit,
+  the Controls page and the exports still have a reason to group by, and an Owner can turn typed reasons on at any time.
+  Chosen. It was first written on by default, so other businesses kept the old behaviour and only HATS switched it off;
+  the owner then asked that every client behave as HATS does (HATS is the baseline of the platform), so it is off by
+  default.
 
 ## Decision
 
-1. **The setting.** `require_change_reasons` (boolean) in the business settings, default `true` (absent means on).
+1. **The setting.** `require_change_reasons` (boolean) in the business settings, default `false` (absent means off).
+   Migration `V159` writes the explicit `false` for every retail business, not closed, that holds no value, and leaves a
+   business that already holds one (true or false) exactly as it is.
    Only the Owner changes it (403 `owner_only` otherwise, as ADR-115), through `PATCH /settings`; the change is
    audited as `core.settings.updated` with the before and after values. `GET /settings` and `/me` carry it
    (`require_change_reasons`), so the app knows whether to ask. In Business set-up the Owner sees "Ask for a reason
-   when something changes" with one plain sentence on what turning it off does.
+   when something changes" with one plain sentence on what it does; it is unticked until they tick it. The screens read `/me`, which the
+   server always sends; a profile without the field (one saved on a phone before this change) keeps asking until `/me`
+   is read again online.
 2. **One server rule, `ChangeReasons`.** A port of `core.tenancy` (implemented by the settings service) that every
    reason check calls. On: the reason is refused when missing or too short exactly as before (the same status, code
    and field). Off: whatever was typed is kept, however short; nothing typed keeps a fixed reason
@@ -72,15 +81,16 @@ Three ways were weighed:
 
 ## Consequences
 
-**Better:** a shop that does not want to explain every change sells and corrects without being stopped, at the till
-and offline. Every other business is unchanged. Controls, the audit and the exports keep a reason for every change,
-so the counts and the grouping still work, and the Owner can turn it back on at any time.
+**Better:** every shop sells and corrects without being stopped to explain, at the till and offline, the same for HATS
+and for every other business. Controls, the audit and the exports keep a reason for every change, so the counts and the
+grouping still work, and an Owner who wants typed reasons turns them on at any time.
 
-**Worse:** with the setting off, the Controls page shows fixed words where a typed story would have been; an Owner who
+**Worse:** a business that relied on typed reasons loses them at this deploy until its Owner ticks the setting; the
+release note says so. With the setting off, the Controls page shows fixed words where a typed story would have been; an Owner who
 reads Controls must ask the person, or turn the setting on. The API accepts a missing reason on these routes, so the
 OpenAPI contract no longer marks them required; the server, not the schema, now says when one is needed.
 
 **Watch for:** a new reason added to a screen or a route must go through `ChangeReasons` (and the screen's
-`useChangeReasons`), or HATS will be asked again. A reason that is in fact a rule (a control against fraud, a loss
+`useChangeReasons`), or every business will be asked again. A reason that is in fact a rule (a control against fraud, a loss
 decision) must say so here and stay required. If an Owner turns the setting on after records were made with it off,
 earlier fixed reasons stay as they are.

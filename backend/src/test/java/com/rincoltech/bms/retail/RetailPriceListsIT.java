@@ -62,6 +62,8 @@ class RetailPriceListsIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-price", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         pen = api.product("PL-PEN", 30, 100);
         ream = api.product("PL-REAM", 40, 50);

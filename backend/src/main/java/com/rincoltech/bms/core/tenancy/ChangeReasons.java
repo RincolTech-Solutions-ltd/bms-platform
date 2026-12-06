@@ -6,14 +6,14 @@ import java.util.List;
 
 /**
  * ADR-148 (issue #1042, FR-RET-106): whether this business asks for a typed reason when something changes. The Owner's
- * setting {@code require_change_reasons}, on by default. Off, a reason that was only a reason is no longer asked for: the
+ * setting {@code require_change_reasons}, off by default for every business (as amended: HATS is the baseline). Off, a reason that was only a reason is no longer asked for: the
  * service keeps what was typed, if anything, else a fixed reason of {@link Fixed}, so the audit, the Controls page and the
  * exports still group the change. Rules are never relaxed by it: permissions, the minimum profit, closed days, the
  * 7-day and first-live-day date rules and approvals stay as they are.
  */
 public interface ChangeReasons {
 
-    /** True unless the Owner turned {@code require_change_reasons} off. */
+    /** True only while the Owner has turned {@code require_change_reasons} on. */
     boolean required();
 
     /**

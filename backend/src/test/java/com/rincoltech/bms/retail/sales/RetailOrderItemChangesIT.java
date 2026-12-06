@@ -53,6 +53,8 @@ class RetailOrderItemChangesIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("orderitems", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         romper = api.product("OIC-ROMPER", 6_000, 10_000);
