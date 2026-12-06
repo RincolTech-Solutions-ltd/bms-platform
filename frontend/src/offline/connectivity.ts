@@ -170,8 +170,13 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.addListener('offline', () => set(false)));
       stops.push(deps.addListener('online', () => void check()));
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
-      registerLiveConnectivity({ miss, hit });
-      stops.push(() => registerLiveConnectivity(null));
+      const handlers = { miss, hit };
+      registerLiveConnectivity(handlers);
+      // Issue #1032 review: clears the one live Connectivity only if it is still this instance's own; a remount that
+      // started a newer one before this stop() ran must keep hearing real traffic, not go silently deaf.
+      stops.push(() => {
+        if (live === handlers) registerLiveConnectivity(null);
+      });
       if (deps.knownOffline?.()) set(false);
       void check();
     },

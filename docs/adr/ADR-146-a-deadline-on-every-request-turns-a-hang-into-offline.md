@@ -144,7 +144,9 @@ can flip the banner at a slightly different moment than either alone would; a ca
 dropped connection; a mid-session refresh (decision 7) has no deadline of its own, so if the refresh endpoint itself
 hangs rather than the request that found it expired, that one background rotation waits with it rather than giving
 up, since a timed-out `false` would read as a refusal to its caller (the request it was retrying stays failed either
-way, since nothing here aborts or replays it a second time).
+way, since nothing here aborts or replays it a second time); `FILE_READ`'s own `/photos/[^/]+$` matches any address
+under `/photos/`, so a future JSON read added there (not a photo itself) would silently keep the long deadline and
+sit outside the banner's two-miss count too, same as a real file read does.
 
 **Scope note:** the layout harness has no service worker, so the app's own files load from the test server in
 every case; a cold load of the shell itself with no network is the service worker's job (NFR-OFF-01), the same in an

@@ -165,8 +165,10 @@ const appBuild: Middleware = {
   },
 };
 
-/** The reads that fetch a file rather than figures (ADR-146 decision 1): photos, receipt PDFs, CSVs, screenshots. */
-export const FILE_READ = /(\/pdf|\.csv|-photo|\/photos\/[^/]+|\/screenshot)$/;
+/** The reads that fetch a file rather than figures (ADR-146 decision 1): photos, receipt PDFs, CSVs, a reconciliation
+ * text file, screenshots. Issue #1032 review: `.txt` added (the import reconciliation download had been left at the
+ * short deadline). */
+export const FILE_READ = /(\/pdf|\.csv|\.txt|-photo|\/photos\/[^/]+|\/screenshot)$/;
 
 // JUSTIFICATION-A3: issue #1032 needs the client's own fetch replaced so every request carries a deadline; there is
 // no smaller existing hook in openapi-fetch's Middleware (onResponse and onError only fire once a call has settled).
@@ -215,7 +217,9 @@ api.use(deployGap);
 // A save on its way holds back the app's own reload (ADR-088). It is counted around the whole call, retries included, and ends
 // however the call ends: a middleware that throws (a failed refresh, the deploy-gap words) would skip the middleware hooks.
 // A call that never ends (a phone link that hangs, no answer and no error) stops holding it back after WRITE_HOLD_MS, so one lost
-// request cannot keep the tab on the old app for good.
+// request cannot keep the tab on the old app for good. Since issue #1032 (ADR-146) every write this wraps already settles
+// by its own WRITE_DEADLINE_MS (30 seconds, well under this), so this backstop is not reached through `send` any more; it
+// stays only for a write that reaches `updater.writeStarted()` by some other path than the deadlined fetch below.
 export const WRITE_HOLD_MS = 2 * 60_000;
 for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
   const send = api[method] as (...args: unknown[]) => Promise<unknown>;

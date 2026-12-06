@@ -5,7 +5,7 @@ import { api } from '../../api/client';
 import { platformMe } from '../../api/onboarding';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { SideMenu, SideNav, useIsPhone } from '../../components/side-menu';
-import { getAccessToken, refreshSession, setAccessToken, setSessionScope, subscribe } from '../../auth/session';
+import { getAccessToken, refreshFailedOffline, refreshSession, setAccessToken, setSessionScope, subscribe } from '../../auth/session';
 import { TourProvider } from '../../tour/host';
 import { OPERATOR } from '../../tour/tours-operator';
 import { AREAS } from './operator-areas';
@@ -21,12 +21,20 @@ function PortalLayout() {
   const queryClient = useQueryClient();
   const token = useSyncExternalStore(subscribe, getAccessToken);
   const [restoring, setRestoring] = useState(token === null);
+  // Issue #1032 review: a refresh that merely timed out (`refreshFailedOffline`, ADR-146) is not a refusal, and the
+  // console has no saved profile to fall back to as the staff shell does, so it is never sent to sign-in on one;
+  // a genuine refusal (the server answers, and it is not ok) still does.
+  const [unreachable, setUnreachable] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setSessionScope('platform');
     if (token !== null) return;
     void refreshSession(true).then((ok) => {
+      if (!ok && refreshFailedOffline()) {
+        setUnreachable(true);
+        return;
+      }
       setRestoring(false);
       if (!ok) void navigate({ to: '/platform/sign-in' });
     });
@@ -47,6 +55,13 @@ function PortalLayout() {
   }
 
   if (restoring || !me.data) {
+    if (unreachable) {
+      return (
+        <p role="alert" className="alert alert-danger">
+          Could not reach the server. Check your connection and reload the page.
+        </p>
+      );
+    }
     return me.isError ? (
       <p role="alert" className="alert alert-danger">
         Could not load your profile. Sign in again.

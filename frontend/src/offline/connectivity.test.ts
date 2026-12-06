@@ -39,6 +39,23 @@ describe('a request past its deadline, beside the health ping (issue #1032)', ()
     expect(c.online()).toBe(false);
   });
 
+  // JUSTIFICATION-A3: a new scenario (two overlapping instances across a remount), not a tweak of the test above it.
+  it("a remount's newer live connectivity keeps hearing real traffic once the older one it replaced stops (issue #1032 review)", () => {
+    const older = withQuietPing();
+    older.start();
+    const newer = withQuietPing();
+    newer.start();
+    // The older instance stops after the newer one has already taken over; it must not clear the newer one's own hold.
+    older.stop();
+    try {
+      noteRequestTimedOut();
+      noteRequestTimedOut();
+      expect(newer.online()).toBe(false);
+    } finally {
+      newer.stop();
+    }
+  });
+
   it('is one miss alone: the state does not flip until a second one in a row', () => {
     const c = withQuietPing();
     c.start();

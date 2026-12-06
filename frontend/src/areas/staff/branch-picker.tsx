@@ -65,11 +65,17 @@ export function switchedTo(me: Me, selection: string): string {
   return `You are now in ${branchLabel((me.branches ?? []).find((b) => b.id === selection)) || 'that branch'}.`;
 }
 
-/** Issue #680: every change of branch, from the bar, the menu or a page, says where the person now is in the house toast. */
+/** Issue #680: every change of branch, from the bar, the menu or a page, says where the person now is in the house toast.
+ * Issue #1032 review: `choose` is `useActiveBranch`'s own, closed over whatever profile it was given (never the patient
+ * fallback, decision 6); `me` here is whichever profile is actually shown, so the pick is saved under it directly rather
+ * than trusting `choose` to have had one to save under at all. */
 export function useBranchSwitch(me: Me | undefined, branch: string | null, choose: (selection: string) => boolean): { choose: (selection: string) => void; toast: ReactNode } {
   const { show, toast } = useToast();
   const switchTo = (selection: string) => {
-    if (me && selection !== branch && choose(selection)) show(switchedTo(me, selection), 'info');
+    if (me && selection !== branch && choose(selection)) {
+      saveBranch(me.user_id ?? '', selection);
+      show(switchedTo(me, selection), 'info');
+    }
   };
   return { choose: switchTo, toast };
 }

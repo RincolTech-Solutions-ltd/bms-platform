@@ -18,6 +18,10 @@ sales staff routes, banking, withdrawals, deliveries in Buy stock, Move stock, u
 long as a sale does (8 seconds), with the time to save on a cheap phone on 3G measured. No migration. Edits of a saved entry
 (PR #832) and approval answers stay online only.
 
+Amended by ADR-146 (issue #1032): decision 4's own "Sync starts on the `online` event, on a successful health ping" is no
+longer the only way the app learns it is reachable again; a request through the typed API client that passes its own
+deadline, or answers inside it, feeds the same connectivity state too, kept as its own count beside the ping's.
+
 Amended by issue #844 (5 Nov 2026, the lead's decision 9 on the third review of #839): decision 14 below. A sale or daily
 entry sent online is written to the outbox at save, before its request goes, so an app closed or killed during the 8 second
 wait still has it on the phone. No migration.

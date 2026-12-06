@@ -148,7 +148,15 @@ describe('a file read (issue #1032 review)', () => {
   });
 
   it('tells a file from figures by its address', () => {
-    for (const path of ['/api/v1/retail/sales/s1/receipt/pdf', '/api/v1/retail/photos/p1', '/api/v1/retail/sales/s1/receipt-photo', '/api/v1/imports/runs/r1/questions.csv', '/api/v1/feedback/f1/screenshot']) expect(FILE_READ.test(path), path).toBe(true);
+    for (const path of [
+      '/api/v1/retail/sales/s1/receipt/pdf',
+      '/api/v1/retail/photos/p1',
+      '/api/v1/retail/sales/s1/receipt-photo',
+      '/api/v1/imports/runs/r1/questions.csv',
+      '/api/v1/imports/runs/r1/reconciliation.txt',
+      '/api/v1/feedback/f1/screenshot',
+    ])
+      expect(FILE_READ.test(path), path).toBe(true);
     for (const path of ['/api/v1/me', '/api/v1/retail/sales', '/api/v1/retail/photos', '/api/v1/retail/reports/home']) expect(FILE_READ.test(path), path).toBe(false);
   });
 });
