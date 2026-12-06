@@ -5,7 +5,7 @@ import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
+import { countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
 import type { Me } from '../../../api/client';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
@@ -523,11 +523,17 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
           {levels.map((l, i) => (
             <span className="count-part" key={l.unit}>
               <label id={`${boxId(i)}-label`} htmlFor={boxId(i)}>{plural(l.unit)}</label>
-              <input id={boxId(i)} inputMode="numeric" value={parts[i]} aria-labelledby={`${nameId} ${boxId(i)}-label`}
+              <input id={boxId(i)} inputMode="numeric" value={groupedCount(parts[i] ?? '')} aria-labelledby={`${nameId} ${boxId(i)}-label`}
                 aria-invalid={invalid || ((parts[i] ?? '').trim() !== '' && !/^\d+$/.test((parts[i] ?? '').trim()))}
                 onChange={(e) => {
-                  const next = parts.map((p, j) => (j === i ? e.target.value.replace(/\|/g, '') : p));
+                  const input = e.target;
+                  const raw = input.value.replace(/\|/g, '');
+                  const digits = countDigits(raw);
+                  const next = parts.map((p, j) => (j === i ? digits : p));
                   onPacks(next.every((p) => p.trim() === '') ? '' : next.join('|'));
+                  if (digits.includes('.')) return;
+                  const at = nextCaretKept(raw, input.selectionStart ?? raw.length, groupDigitRuns(digits));
+                  requestAnimationFrame(() => { if (document.activeElement === input) input.setSelectionRange(at, at); });
                 }} onBlur={leaveAll}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById(i + 1 < levels.length ? boxId(i + 1) : id)?.focus(); } }} />
             </span>
@@ -552,8 +558,8 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
       <div className="count-entry count-packs">
         <span className="count-part">
           <label id={`${id}-packs-label`} htmlFor={`${id}-packs`}>{plural(pack.unit)}</label>
-          <input id={`${id}-packs`} inputMode="numeric" value={packs} aria-labelledby={`${nameId} ${id}-packs-label`}
-            aria-invalid={invalid || (packs.trim() !== '' && !/^\d+$/.test(packs.trim()))} onChange={(e) => onPacks(e.target.value)} onBlur={leave(id)}
+          <input id={`${id}-packs`} inputMode="numeric" value={groupedCount(packs)} aria-labelledby={`${nameId} ${id}-packs-label`}
+            aria-invalid={invalid || (packs.trim() !== '' && !/^\d+$/.test(packs.trim()))} onChange={countChangeHandler(onPacks)} onBlur={leave(id)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById(id)?.focus(); } }} />
         </span>
         <span className="count-part">

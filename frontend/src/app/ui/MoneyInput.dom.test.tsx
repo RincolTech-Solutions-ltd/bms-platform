@@ -411,4 +411,31 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
     fireEvent.change(input, { target: { value: '1500.5' } });
     expect(input.value).toBe('1500.5');
   });
+  // JUSTIFICATION-A3: review verdict on head 51596da, must-fix 1, pins a real data-loss bug (a typed decimal comma
+  // silently read as a thousands separator); no existing test exercises a comma the person typed rather than one
+  // the display itself inserted.
+  // A soft keypad whose own decimal key types "," (some locales' do) must never be silently taken for a thousands
+  // separator and stripped into a different, 10x count.
+  it('never silently strips a typed decimal comma into a 10x count', () => {
+    function Harness() {
+      const [stored, setStored] = useState('');
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('count') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '2,5' } });
+    expect(input.value).toBe('2,5');
+    fireEvent.change(input, { target: { value: '1,5' } });
+    expect(input.value).toBe('1,5');
+  });
+  it('still strips a comma typed past an already-grouped display, read as a count of 15,000', () => {
+    function Harness() {
+      const [stored, setStored] = useState('');
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('count') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '1,5000' } });
+    expect(input.value).toBe('15,000');
+  });
 });

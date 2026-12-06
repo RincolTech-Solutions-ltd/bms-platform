@@ -2196,7 +2196,7 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   this sale, the Sell form's cash received, and every other UGX amount box in retail now show thousands separators live
   (3, 30, 300, 3,000) through the shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput`
   (issue #520); a quantity that may carry its own decimal point stays a plain number or the kit's `Stepper`, and a
-  whole-number count of 1,000 or more (the stock count box in scan and the stock-take, the loose-pieces count on
+  whole-number count of 1,000 or more (the stock count box in scan and the stock-take, every pack, carton and loose-pieces count on
   `ui.tsx`'s `PacksAndPiecesFields`) groups the same way through `groupedCount()`/`countChangeHandler()`, shown exactly
   as typed from the moment a decimal point appears. A single typed "." does nothing, the same as a
   letter, with every digit typed after it swallowed too, so cents are never silently run into the whole number, filtered

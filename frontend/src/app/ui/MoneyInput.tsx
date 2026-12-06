@@ -92,16 +92,37 @@ export function groupedCount(stored: string): string {
 }
 
 /**
- * The onChange for a typed count or quantity field shown through `groupedCount`: strips back out any comma the
- * display added before `commit` ever sees it (so a field reading `parseCount`'s own digits-and-point text is never
- * handed one with a comma in it), and keeps the caret after the same character once the separators move, the same
- * way `MoneyAmountInput` does for an amount.
+ * Whether every comma in `text` sits where `groupDigitRuns` itself would put one, a trailing segment of 3 or more
+ * digits (review verdict on head 51596da, must-fix 1): a soft keypad whose own decimal key types "," (some locales'
+ * do) never produces that shape, a single short segment after the comma instead ("2,5"), so it is never mistaken
+ * for one of our own thousands separators and silently stripped into a different, 10x count.
+ */
+function looksGrouped(text: string): boolean {
+  const dot = text.indexOf('.');
+  const parts = (dot === -1 ? text : text.slice(0, dot)).split(',');
+  return parts.every((p) => /^\d+$/.test(p)) && parts.slice(1).every((p) => p.length >= 3);
+}
+
+/**
+ * The digits to commit for a typed count or quantity, before any caret adjustment: a comma `looksGrouped` is our
+ * own display's, stripped back out before `parseCount`/`parseQty` ever see it; anything else (a typed decimal
+ * comma, a letter) reaches them exactly as typed, so it is flagged rather than silently accepted as a different
+ * number.
+ */
+export function countDigits(raw: string): string {
+  return looksGrouped(raw) ? raw.replace(/,/g, '') : raw;
+}
+
+/**
+ * The onChange for a typed count or quantity field shown through `groupedCount`: commits `countDigits` above, and
+ * keeps the caret after the same character once the separators move, the same way `MoneyAmountInput` does for an
+ * amount.
  */
 export function countChangeHandler(commit: (digits: string) => void): (e: ChangeEvent<HTMLInputElement>) => void {
   return (e) => {
     const input = e.target;
     const raw = input.value;
-    const v = raw.replace(/,/g, '');
+    const v = countDigits(raw);
     commit(v);
     if (v.includes('.')) return;
     const at = nextCaretKept(raw, input.selectionStart ?? raw.length, groupDigitRuns(v));

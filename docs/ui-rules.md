@@ -233,7 +233,8 @@ back to what opened it.
     a quantity that may carry its own decimal point stays a plain number, a `Stepper`, or `groupedCount()` (a whole-
     number count of 1,000 or more groups the same way, through `countChangeHandler()`, shown exactly as typed from the
     moment a decimal point appears, never grouped, since grouping a fraction has no meaning the way a thousand does;
-    the stock count box in scan and the stock-take, and the loose-pieces count on `ui.tsx`'s `PacksAndPiecesFields`).
+    the stock count box in scan and the stock-take, and every pack, carton and loose-pieces count on `ui.tsx`'s
+    `PacksAndPiecesFields`, a ladder's own per-level boxes included).
     A single typed "." does nothing, the same as a typed letter, and
     every digit typed after it is swallowed too, cents dropped rather than run into the whole number, filtered on the
     field's own native `beforeinput` rather than `keydown` so an Android soft keyboard, which reports every keydown as
