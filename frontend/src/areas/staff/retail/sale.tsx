@@ -19,6 +19,7 @@ import { usePersistedDraft } from './idempotency';
 import { bigDrop, parseQty, qtyString, showQty } from './maths';
 import { buildSaleRequest, defaultPrice, draftProblem, draftTotal, lineFigures, lineHint, newLine, oldestRead, resolveRequestOf, withUnit, type Accounts, type Draft, type DraftLine, type Pricing } from './sale-state';
 import { MIN_REASON, hasNoPrice, isOverride, pricedLines, receiptNote, reasonOk, sourceNote } from './price-state';
+import { ReasonField, useChangeReasons } from './change-reasons';
 import { chosenPack, enteredPriceMinor, enteredQty, quantityIn, sellingPacks, unitWord, unitWords } from './units-state';
 import { EmptyState } from '../../../components/states';
 import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, StockWarning, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
@@ -175,6 +176,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
   onRemove: () => void;
 }) {
   const i = index;
+  const asked = useChangeReasons();
   const f = lineFigures(line);
   const hint = lineHint(line);
   const packs = unitsOn ? sellingPacks(line.product) : [];
@@ -218,8 +220,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
       {changedOffline && !offlinePrice?.canType && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the price saved on this phone</button></p>}
       {(override || (changedOffline && offlinePrice?.canType)) && onReason && (
         <div>
-          <label htmlFor={`reason-${i}`}>Why is the price changed? (at least {MIN_REASON} characters)</label>
-          <input id={`reason-${i}`} value={line.reason ?? ''} maxLength={300} onChange={(e) => onReason(e.target.value)} aria-invalid={!reasonOk(line.reason)} />
+          <ReasonField id={`reason-${i}`} label={`Why is the price changed? (at least ${MIN_REASON} characters)`} value={line.reason ?? ''} onChange={onReason} asked={asked} invalid={!reasonOk(line.reason)} />
         </div>
       )}
       {line.typed && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the list price</button></p>}
@@ -645,12 +646,14 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // check is still settling (every ok is null then): the server would accept a below-floor price from a holder
   // silently, so letting Record sale through inside that window would skip the required confirm unnoticed. A
   // non-holder needs no such wait: the server already refuses a below-floor price from them either way.
+  // ADR-148: whether a changed price needs its reason, from the Owner's setting on /me.
+  const reasonsAsked = useChangeReasons();
   const floorProblem = mayBelowCost && floorChecks.checking
     ? 'Checking the selling price...'
     : !mayBelowCost && floorBadCount > 0
       ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
       : null;
-  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId)) : draftProblem(shown, pricing, accounts)) ?? receivedProblem(draft.method, total, received);
+  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   const floorOkKey = JSON.stringify(floorChecks.ok);
   useEffect(() => setConfirmBelowFloor(false), [floorOkKey]);

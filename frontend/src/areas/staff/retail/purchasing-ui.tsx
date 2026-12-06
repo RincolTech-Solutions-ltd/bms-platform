@@ -7,10 +7,11 @@ import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
 import { useOptionalStaff } from '../context';
 import { canUse } from './permissions';
 import { branchLabel } from '../../../auth/branch';
-import { MIN_REASON, reasonOf, reversalKeys } from './account-state';
+import { MIN_REASON, reversalKeys } from './account-state';
 import { newIdempotencyKey } from './idempotency';
 import { Problem } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 
 // Small pieces the purchasing screens share (ADR-033, issue #198): a cursor-paged list, the "why" panel every void, cancel and
 // reversal asks for, and the supplier and branch fields. They hold no purchasing rules; those are in purchasing-state.ts and
@@ -67,6 +68,7 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const asked = useChangeReasons();
   if (!open) return <p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p>;
   return (
     <form
@@ -74,16 +76,15 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
       aria-label={openLabel}
       onSubmit={(e) => {
         e.preventDefault();
-        const why = reasonOf(reason);
-        if (why && !busy) onSubmit(why);
+        const why = reasonToSend(asked, reason, MIN_REASON);
+        if (why !== null && !busy) onSubmit(why);
       }}
     >
-      <label htmlFor={fieldId}>{question} (at least {MIN_REASON} characters)</label>
-      <input id={fieldId} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+      <ReasonField id={fieldId} label={`${question} (at least ${MIN_REASON} characters)`} value={reason} onChange={setReason} asked={asked} />
       {hint && <p className="hint">{hint}</p>}
       <Problem error={error} />
       <p className="cluster">
-        <BusyButton type="submit" busy={busy === true} disabled={reasonOf(reason) === null}>{confirmLabel}</BusyButton>
+        <BusyButton type="submit" busy={busy === true} disabled={reasonToSend(asked, reason, MIN_REASON) === null}>{confirmLabel}</BusyButton>
 
         <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Back</button>
       </p>

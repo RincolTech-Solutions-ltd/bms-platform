@@ -2398,3 +2398,21 @@ grouping engine (Stock, Usage).
 - **Files.** `drill-ui.tsx` (new: the shared engine), `list-chain.tsx`, `sales-chain.tsx`, `cash-state.ts` (`allCashGroup`),
   `cash-ui.tsx`, `restocks-grouped.tsx`. Tests: `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`,
   `usage-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`.
+
+## No typed reasons when the Owner turns them off (issue #1042, ADR-148, FR-RET-106)
+
+Hatibu, the HATS owner, asked on 7 Dec 2026 that nobody be asked to type why a price, a sale or a record changed: his example
+was Sell, a line of RPA USB T-C sold at another price, held by the red empty box "Why is the price changed? (at least 5
+characters)" beside Use the list price. Business set-up gains, for the Owner only, a Reasons for changes box with one tick,
+"Ask for a reason when something changes" (on by default), and one line under it on what turning it off does. Off, on every
+screen that asked why (Sell's changed price, online and offline; the price form on an item; Edit this sale; the cash book's
+Void; the date's "Why an earlier date"; Usage and its undo; Move stock's undo and Take this back; the order's and the
+quotation's cancel; the customer order's changed price; Reverse on a customer account; the credit note's void; every
+purchasing Void, Cancel, Reverse and Release panel; the supplier invoice that differs; the supplier credit) the box is
+replaced by a small "Add a note" button that opens "Note (optional)"; the action is never held by an empty note, and the
+server writes "Sold at another price", "Price changed", "Edited", "Voided" and so on in its place. Use the list price, the
+price floor's red line and every permission line stay exactly as they were. Delete this sale already had an optional reason
+with a default and is unchanged. The bad-debt write-off, the offline discard and the duplicate item name keep their required
+words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
+chosen. Tests: `change-reasons.dom.test.tsx`.
+

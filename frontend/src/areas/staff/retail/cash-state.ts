@@ -27,9 +27,14 @@ export interface EntryDate {
   sent: { date: string; reason: string } | null;
   /** True when an earlier day asks why (the owner's, ADR-120); false for a recent day anyone may enter (ADR-137). */
   reasonAsked: boolean;
+  /** True when the Owner turned require_change_reasons off (ADR-148): the reason is an optional note. */
+  reasonOptional?: boolean;
   /** The oldest day this person may choose: 7 days back for a recent day, none for the owner. */
   oldest?: string;
 }
+
+/** The reason an owner's earlier day is sent with when nothing is typed and reasons are not asked for (ADR-148). */
+export const EARLIER_DATE = 'Earlier date';
 
 /** How many days back anyone who records an expense or savings may choose (ADR-137, issue #1007); the server holds the same. */
 export const RECENT_DAYS = 7;
@@ -39,14 +44,17 @@ export const RECENT_DAYS = 7;
  * the owner (`mayChoose`) keeps ADR-120's rule, any earlier day with a reason. The server also refuses a day whose cash was
  * banked and a day before the shop's first day in the app, which only it can know.
  */
-export function entryDate(mayChoose: boolean, chosen: string | undefined, reason: string | undefined, today: string, recent = false): EntryDate {
+export function entryDate(mayChoose: boolean, chosen: string | undefined, reason: string | undefined, today: string, recent = false, reasonsRequired = true): EntryDate {
   const oldest = recent && !mayChoose ? daysBefore(today, RECENT_DAYS) : undefined;
   const may = mayChoose || recent;
   const day = may && chosen && chosen <= today && (oldest === undefined || chosen >= oldest) ? chosen : today;
   const earlier = day < today;
   const why = (reason ?? '').trim();
   const reasonAsked = !(recent && !mayChoose);
-  return { mayChoose: may, day, earlier, reasonAsked, oldest, reasonMissing: earlier && reasonAsked && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: why } : null };
+  // ADR-148: with the Owner's require_change_reasons off the reason is a note, and nothing typed sends "Earlier date", so the
+  // server keeps the same words and an entry kept offline still names the day as chosen (ADR-067 decision 13).
+  const sentWhy = !reasonsRequired && reasonAsked && why === '' ? EARLIER_DATE : why;
+  return { mayChoose: may, day, earlier, reasonAsked, reasonOptional: !reasonsRequired, oldest, reasonMissing: earlier && reasonAsked && reasonsRequired && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: sentWhy } : null };
 }
 
 /** The request fields of an entry's date: the owner's earlier day under `field` with `date_reason`, else none. */

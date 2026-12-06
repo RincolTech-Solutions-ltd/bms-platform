@@ -300,3 +300,13 @@ back to what opened it.
     each ("cannot be negative", "whole shillings only", "numbers only") still reads the untouched raw text; it reuses
     the shared grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
 
+## A reason only when the Owner asks for one (issue #1042)
+
+34. A box that asks why something changed (a price, a sale, a void, a cancel, a reversal, an earlier date) is the shared
+    `ReasonField` (`frontend/src/areas/staff/retail/change-reasons.tsx`), and whether it is asked comes from one hook,
+    `useChangeReasons()`, which reads the Owner's `require_change_reasons` on `/me` (ADR-148). Asked, the box shows with its
+    question and the screen's own rule decides when the action is ready (rule 6). Not asked, the box is not drawn: one small
+    "Add a note" button opens it as "Note (optional)", nothing typed never holds the action, and the server keeps its fixed
+    reason. A box that is a rule rather than a reason (the bad-debt write-off, the second reason for discarding one's own
+    offline sale, the duplicate item name, an expense item's explanation) stays as it is and does not use `ReasonField`.
+

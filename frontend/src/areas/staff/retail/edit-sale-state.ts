@@ -118,19 +118,20 @@ export function editChanged(form: EditForm, sale: Pick<Sale, 'lines' | 'payment_
 }
 
 /** What stops the edit being saved, in plain words, or null. */
-export function editProblem(form: EditForm, sale: Pick<Sale, 'lines' | 'payment_method'>): string | null {
+export function editProblem(form: EditForm, sale: Pick<Sale, 'lines' | 'payment_method'>, reasonsAsked = true): string | null {
   for (const [i, line] of form.lines.entries()) {
     const name = sale.lines?.[i]?.description ?? `line ${i + 1}`;
     if (milli(line.qty) === null) return `Enter a quantity above zero for ${name}, with at most three decimals.`;
     if (parseMinor(line.price, RETAIL_CURRENCY) === null) return `Enter the price of ${name} as a whole amount.`;
   }
   if (!editChanged(form, sale)) return 'Change a price, a quantity or how it was paid first.';
-  if (reasonOf(form.reason) === null) return `Say why, in at least ${MIN_REASON} characters.`;
+  // ADR-148: with the Owner's require_change_reasons off the reason is a note; the server keeps "Edited" when it is empty.
+  if (reasonsAsked && reasonOf(form.reason) === null) return `Say why, in at least ${MIN_REASON} characters.`;
   return null;
 }
 
 /** The request as it is sent: every line by number, with only what differs from the sale; the way of paying when it changed. */
-export function buildEditRequest(form: EditForm, sale: Pick<Sale, 'lines' | 'payment_method'>): SaleEditRequest {
+export function buildEditRequest(form: EditForm, sale: Pick<Sale, 'lines' | 'payment_method'>, reasonsAsked = true): SaleEditRequest {
   const start = blankEdit(sale);
   const lines = form.lines.map((l, i) => {
     const was = start.lines[i];
@@ -141,7 +142,7 @@ export function buildEditRequest(form: EditForm, sale: Pick<Sale, 'lines' | 'pay
       ...(price !== null && price !== parseMinor(was?.price ?? '', RETAIL_CURRENCY) ? { unit_price_minor: price } : {}),
     };
   });
-  const reason = reasonOf(form.reason);
+  const reason = reasonOf(form.reason) ?? (reasonsAsked ? null : form.reason.trim());
   if (reason === null) throw new Error('reason too short');
   return { reason, lines, ...(form.method !== null && form.method !== start.method ? { payment_method: form.method } : {}) };
 }

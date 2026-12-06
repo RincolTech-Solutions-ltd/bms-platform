@@ -1191,6 +1191,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `sale-bar.dom.test.tsx`, `edit-sale.dom.test.tsx`, `sale-change.dom.test.tsx`, `entry-warnings.dom.test.tsx`,
   `scan.dom.test.tsx`, `new-item-here.dom.test.tsx`, `stocktake.dom.test.tsx`, `design-guard.test.ts`. The owner rule
   is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
+- **Built (no typed reasons when the Owner turns them off, issue #1042, ADR-148, FR-RET-106, for HATS):** no migration. The
+  Owner-only setting `require_change_reasons` (default true, audited, on `/settings` and `/me`; Business set-up "Ask for a
+  reason when something changes"). Every retail reason check goes through the port `core.tenancy.ChangeReasons`
+  (`keep`, `need`, the fixed reasons of `ChangeReasons.Fixed`): on, refused as before; off, a missing reason keeps a fixed one
+  in the same column, so Controls groups it. A new reason on a retail route must use it, and a new reason box on a screen the
+  shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 34).
+  Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
+  name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
 
 ## Reading order
 
@@ -1737,6 +1745,10 @@ Accepted (this list is the ADR index):
   time>, you are offline", never as live (online, until the server answers), read only (no payment, delete, write off,
   return or document on any sale), with a plain line when nothing is saved that never promises a copy that will not be kept;
   a person who only reads reports gets no copy yet (frontend `offline/saved-report.tsx`, no migration)
+- ADR-148 The Owner chooses whether a change needs a typed reason (Accepted, #1042, HATS owner): `require_change_reasons`,
+  on by default, Owner only; off, a reason that is only a reason is optional and the server keeps a fixed one
+  (`core.tenancy.ChangeReasons`) so the audit, Controls and exports still group the change; rules (permissions, minimum
+  profit, date rules, approvals) never change with it (no migration)
 
 Pending (cite only as "pending ADR-NNN"):
 

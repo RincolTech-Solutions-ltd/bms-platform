@@ -17,6 +17,7 @@ import { Gate, Problem, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
+import { ReasonField, useChangeReasons } from './change-reasons';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
 // whether goods are sent back or a price is adjusted, and type, line by line, how many are sent back (or how much is taken off), then
@@ -97,7 +98,8 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
   onSubmit: () => void;
   onOtherInvoice: () => void;
 }) {
-  const problem = creditProblem(form, bill?.open_minor);
+  const reasonsAsked = useChangeReasons();
+  const problem = creditProblem(form, bill?.open_minor, reasonsAsked);
   const used = usedLines(form);
   const setLine = (i: number, line: CreditLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
@@ -132,8 +134,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <input id="credit-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
       <label htmlFor="credit-date">Date of the credit note</label>
       <input id="credit-date" type="date" value={form.creditDate} onChange={(e) => onChange({ ...form, creditDate: e.target.value })} />
-      <label htmlFor="credit-reason">Why is it given? (at least {MIN_REASON} characters)</label>
-      <input id="credit-reason" value={form.reason} maxLength={300} onChange={(e) => onChange({ ...form, reason: e.target.value })} />
+      <ReasonField id="credit-reason" label={`Why is it given? (at least ${MIN_REASON} characters)`} value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <label htmlFor="credit-total">Credit total, as printed</label>
       <MoneyAmountInput id="credit-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       <label htmlFor="credit-note">Note (optional)</label>
