@@ -1198,7 +1198,7 @@ export function createMockRetail(): RetailApi {
       if (credit && (sale.paid_minor ?? 0) > 0) refuse(422, 'sale_has_payments', 'A credit sale with payments against it cannot be voided.');
       if (sale.write_off) refuse(409, 'sale_written_off', 'The unpaid part of this sale has been written off.');
       if (caps.value['returns'] === true && (await mock.listSaleReturns(saleId)).some((r) => r.status !== 'voided')) refuse(422, 'sale_has_returns', 'A sale with returns against it cannot be voided. Void its returns first.');
-      const reason = body.reason.trim();
+      const reason = (body.reason ?? '').trim();
       if (reason.length < 5) refuse(400, 'validation_failed', 'Give a reason of at least 5 characters.');
       if (sale.historical === true) refuse(422, 'sale_imported', 'A sale brought in from the old records cannot be edited.');
       if (mockWaiting('retail_sale_void', sale.total_minor ?? 0, nextId('apr'))) refuse(422, 'edit_needs_approval', 'Voiding a sale this size needs an administrator\'s approval, so it cannot be edited in one step. Void it and enter it again.');
