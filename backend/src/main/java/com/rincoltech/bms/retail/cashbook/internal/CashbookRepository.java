@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -250,11 +251,29 @@ class CashbookRepository {
                 .optional();
     }
 
-    boolean partyNameTaken(String kind, String name) {
-        return jdbc.sql("SELECT count(*) FROM retail_cash_parties WHERE kind = ? AND lower(name) = lower(?)")
-                        .params(kind, name)
-                        .query(Long.class)
-                        .single()
+    /**
+     * The party of one of these kinds whose name matches, ignoring case and the spaces around it; an active one first,
+     * then the oldest; only a switched-off one when {@code switchedOffOnly}. A plain scan of the tenant's parties of
+     * those kinds, since {@code lower(btrim(name))} is not the unique index's {@code lower(name)}: fine at hundreds of
+     * rows.
+     */
+    Optional<PartyRow> partyNamed(Collection<String> kinds, String name, boolean switchedOffOnly) {
+        return jdbc.sql("SELECT id, name, contact, kind, active, created_at FROM retail_cash_parties"
+                        + " WHERE kind IN (:kinds) AND lower(btrim(name)) = lower(:name)"
+                        + (switchedOffOnly ? " AND NOT active" : "")
+                        + " ORDER BY active DESC, created_at LIMIT 1")
+                .param("kinds", kinds)
+                .param("name", name)
+                .query((rs, n) -> party(rs))
+                .optional();
+    }
+
+    /** Issue #1039: the same row switched back on, so every old record keeps its link; false when it was on already. */
+    boolean switchPartyOn(UUID id) {
+        return jdbc.sql("UPDATE retail_cash_parties SET active = true, version = version + 1, updated_at = now()"
+                                + " WHERE id = ? AND NOT active")
+                        .param(id)
+                        .update()
                 > 0;
     }
 

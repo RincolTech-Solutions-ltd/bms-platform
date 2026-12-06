@@ -151,6 +151,7 @@ const BY_CODE: Record<string, string> = {
   category_inactive: 'That category is switched off. Choose another one.',
   duplicate_item: 'There is already an item with that name in this category.',
   duplicate_party: 'There is already someone with that name in the list.',
+  party_switched_off: 'That name is already in the list, but switched off. Only the owner can switch it back on.',
   account_not_expense: 'That account cannot be used for expenses.',
   party_kind_not_allowed: 'An advance can only be given to the owner, staff or a related company.',
   repayment_exceeds_balance: 'That repayment is more than the advance still owes.',
