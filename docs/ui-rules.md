@@ -59,7 +59,10 @@ back to what opened it.
     comes last in the markup, so it stands at the far right on a laptop and nearest the thumb on a phone. The staff top bar keeps 8px between its targets at every
     width; below 412px it takes two lines in the order of the page (the menu and the names, then the icon buttons at the
     right), so the business and branch names keep the minimum of #605. A bar the page scrolls under (the top bar, the bottom
-    tabs, a stuck ActionBar) keeps its targets 8px inside every edge that faces the page.
+    tabs, a stuck ActionBar) keeps its targets 8px inside every edge that faces the page. The 320px cap is for an action
+    (submit, cancel, a link); a field's own trigger (the category picker's button, the shared data picker's `ItemCombobox`
+    button, issue #1030) is a field, not an action, and keeps the width of its field like a select or an input would
+    (`layout/buttons.layout.test.ts`'s exemption list, which names each one so a reviewer sees it move, not a general escape).
     The one `PeriodPicker` of every date range keeps its four periods 8px apart and 48px, two by two on a phone and in one row
     from 720px, in plain CSS with no size containment so it never collapses beside other filters, and its Choose the days
     sheet stacks From above To, each the full width of the sheet (issue #971); `layout/period-picker.layout.test.ts` measures it

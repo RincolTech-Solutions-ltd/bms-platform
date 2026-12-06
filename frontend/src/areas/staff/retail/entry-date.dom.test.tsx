@@ -7,7 +7,7 @@ import type { Me } from '../../../api/client';
 import { businessToday, daysBefore, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { offendingWords } from '../../../app/glossary';
-import { pickChoice, pickItem } from '../../../test-utils/item-picker';
+import { pickChoice, pickData, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { AdvanceForm, RepaymentForm } from './advances';
 import { BankingForm } from './banking';
@@ -141,8 +141,7 @@ describe('what is sent', () => {
       type('banking-amount', '5000');
     }],
     ['advances', () => <AdvanceForm branchId={branch} />, 'advance-date', 'Save advance', 'business_date', 'createAdvance', async () => {
-      await screen.findAllByRole('option', { name: /Test Owner 01/ });
-      fireEvent.change(box('advance-party') as HTMLElement, { target: { value: 'a0000000-0000-4000-8000-000000000001' } });
+      await pickData('Who is the advance for?', 'Test Owner 01');
       type('advance-principal', '5000');
     }],
     ['Buy stock', () => <RestockForm />, 'bought-on', 'Save the purchase', 'purchased_on', 'createPurchase', async () => {
