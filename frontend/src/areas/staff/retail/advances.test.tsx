@@ -27,15 +27,17 @@ describe('advances gating', () => {
 });
 
 describe('advance form', () => {
-  it('labels every input and offers only owners, staff and related companies', () => {
+  it('labels every input, the party fields the shared picker (issue #1030), closed on first render', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'cash-parties'], parties);
     const out = page('admin', <AdvanceForm branchId={branch} />, client);
-    for (const id of ['advance-date', 'advance-party', 'advance-taken-by', 'advance-principal', 'advance-purpose']) expect(out).toContain(`for="${id}"`);
-    expect(out).toContain('Test Owner 01');
-    expect(out).toContain('Test Company 01');
-    expect(out).not.toContain('Test Vendor 01');
-    expect(out).toContain('Add a new person or company');
+    for (const id of ['advance-date', 'advance-principal', 'advance-purpose']) expect(out).toContain(`for="${id}"`);
+    for (const id of ['advance-party-open', 'advance-taken-by-open']) expect(out).toContain(`for="${id}"`);
+    expect(out).toContain('Choose who it is for');
+    expect(out).toContain('Not recorded');
+    // Owners, staff and related companies only, never a supplier, and no second, separate add button: both are only ever
+    // visible once the picker is open, so advances-form.dom.test.tsx and party-picker.dom.test.tsx prove them, not this
+    // closed, static render.
   });
 });
 

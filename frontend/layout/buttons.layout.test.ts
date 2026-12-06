@@ -326,7 +326,7 @@ describe.each(SCREENS)('the buttons of $screen (#825)', ({ screen, ready, main, 
     const all = await targets(page);
     expect(all.filter((t) => t.height < TAP - 0.5).map((t) => t.name)).toEqual([]);
     // Fields, rows, choice rows and the category headers are lines of a form or list, not buttons, so they keep its width.
-    const buttons = all.filter((t) => /^(?:button|a)\./.test(t.name) && !/^(?:a\.list-row|a\.link-row|button\.cat-head|button\.cp-trigger)/.test(t.name));
+    const buttons = all.filter((t) => /^(?:button|a)\./.test(t.name) && !/^(?:a\.list-row|a\.link-row|button\.cat-head|button\.cp-trigger|button\.ip-open)/.test(t.name));
     expect(buttons.filter((t) => t.width > MAX + 0.5).map((t) => `${t.name} ${Math.round(t.width)}px`)).toEqual([]);
     if (main) {
       const placed = await page.locator(main).first().evaluate((el) => {
