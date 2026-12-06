@@ -67,6 +67,8 @@ class RetailPurchaseVoidIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-pvoid", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         br2 = t.secondBranch();

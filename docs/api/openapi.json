@@ -8686,6 +8686,10 @@
             "description" : "True when the tenant has switched report runs on (setting reports_enabled, ADR-038); the PWA shows the Reports tab only then",
             "type" : "boolean"
           },
+          "require_change_reasons" : {
+            "description" : "True only while the Owner asks for a reason when something changes (default false; ADR-148, issue #1042): otherwise the PWA shows a reason as an optional note",
+            "type" : "boolean"
+          },
           "roles" : {
             "items" : {
               "$ref" : "#/components/schemas/RoleAssignment"
@@ -11936,12 +11940,12 @@
       "RetailAccountPaymentReverseRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Reversed' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailAdvance" : {
         "properties" : {
@@ -13312,12 +13316,12 @@
       "RetailCashVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailCategory" : {
         "properties" : {
@@ -16163,12 +16167,12 @@
       "RetailGoodsReceiptReleaseRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Released' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailGoodsReceiptRequest" : {
         "properties" : {
@@ -16220,12 +16224,12 @@
       "RetailGoodsReceiptVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailHomeBranch" : {
         "description" : "Present only with retail.sale.all_sellers in every branch the summary covers (ADR-055): everybody's money; and only when the summary covers two or more shops: one line per shop, most sales first",
@@ -16994,12 +16998,12 @@
       "RetailLandedCostVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailLocationBalance" : {
         "description" : "One entry per branch of the report, in its order",
@@ -17909,12 +17913,12 @@
       "RetailOrderCancelRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 3 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 3,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailOrderCancellationsReport" : {
         "description" : "Orders cancelled, and why",
@@ -18853,6 +18857,7 @@
             "type" : "integer"
           },
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Price changed' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -18863,8 +18868,7 @@
             "minimum" : 0,
             "type" : "integer"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailPriceFloorCheckRequest" : {
         "description" : "Issue #1022: the live check the Sell screen calls while a price is typed, debounced",
@@ -19886,12 +19890,12 @@
       "RetailPurchaseOrderCancelRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailPurchaseOrderLine" : {
         "properties" : {
@@ -20143,12 +20147,12 @@
       "RetailPurchaseVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailPurchasesSummary" : {
         "properties" : {
@@ -20569,12 +20573,12 @@
       "RetailQuotationCancelRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailQuotationConvertRequest" : {
         "properties" : {
@@ -21191,12 +21195,12 @@
       "RetailReturnVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailRoleQuantity" : {
         "description" : "The sum of the balances of each role present in the report",
@@ -21495,12 +21499,13 @@
             "type" : "string"
           },
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Edited' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
         },
-        "required" : [ "lines", "reason" ]
+        "required" : [ "lines" ]
       },
       "RetailSaleLine" : {
         "properties" : {
@@ -24014,12 +24019,12 @@
       "RetailSupplierBillVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailSupplierCredit" : {
         "properties" : {
@@ -24286,8 +24291,9 @@
             "type" : "string"
           },
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Credit given' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           },
           "supplier_ref" : {
@@ -24304,17 +24310,17 @@
             "type" : "integer"
           }
         },
-        "required" : [ "bill_id", "kind", "lines", "reason", "supplier_ref", "total_minor" ]
+        "required" : [ "bill_id", "kind", "lines", "supplier_ref", "total_minor" ]
       },
       "RetailSupplierCreditVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailSupplierDelivery" : {
         "description" : "A restock from the supplier; it opens as the restock itself",
@@ -24753,12 +24759,12 @@
       "RetailSupplierPaymentReverseRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Reversed' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailSupplierRequest" : {
         "description" : "Every field but the name is optional (issue #820)",
@@ -24996,12 +25002,12 @@
       "RetailTransferCancelRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailTransferLine" : {
         "properties" : {
@@ -25142,12 +25148,12 @@
       "RetailTransferVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailTransfersInFlight" : {
         "properties" : {
@@ -25458,12 +25464,13 @@
             "$ref" : "#/components/schemas/RetailOfflineEntry"
           },
           "reason" : {
+            "description" : "What happened; needed while the Owner asks for reasons, optional when require_change_reasons is off, and then 'Used' or 'Damaged' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
         },
-        "required" : [ "kind", "lines", "reason" ]
+        "required" : [ "kind", "lines" ]
       },
       "RetailUsageSummary" : {
         "properties" : {
@@ -25570,12 +25577,12 @@
       "RetailUsageUndoRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Undone' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailUsageUndone" : {
         "description" : "An entry undone (issue #818): the stock is back, the entry kept",
@@ -25902,12 +25909,12 @@
       "RetailVoidRequest" : {
         "properties" : {
           "reason" : {
+            "description" : "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "RetailWithdrawal" : {
         "properties" : {
@@ -28370,6 +28377,10 @@
             "description" : "True when the report runs are switched on for this tenant (default false; extras slice D1, ADR-038)",
             "type" : "boolean"
           },
+          "require_change_reasons" : {
+            "description" : "Staff must type why they change a price, a sale or a record (default false: off, the reason is optional and the app keeps a fixed reason such as 'Price changed'; issue #1042, ADR-148)",
+            "type" : "boolean"
+          },
           "require_mfa_all_staff" : {
             "description" : "Two-step sign-in is required of every staff user (FR-IAM-06, ADR-046)",
             "type" : "boolean"
@@ -29253,6 +29264,10 @@
             "type" : "string"
           },
           "reports_enabled" : {
+            "type" : "boolean"
+          },
+          "require_change_reasons" : {
+            "description" : "Ask staff to type a reason when they change a price, a sale or a record. Only the Owner sets it, 403 owner_only otherwise (issue #1042, ADR-148)",
             "type" : "boolean"
           },
           "require_mfa_all_staff" : {
