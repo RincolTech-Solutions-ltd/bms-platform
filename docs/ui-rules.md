@@ -201,6 +201,10 @@ back to what opened it.
     Since ADR-138 a record picker is drawn by the shared `ItemCombobox` (rule 27), and the add row moves with it: the same
     "+ Add a <thing>" through `useAddInPlace`, so the add sheet and its permission rule are unchanged. This guard keeps failing
     a hand-built select of records until the last one is converted; a picker that is not a select is not its business.
+    A name typed in the add sheet that matches a record switched off (case blind, trimmed) is never refused as "already in
+    the app" while the picker cannot show it: the sheet says it is in the list but switched off and, for whoever may manage
+    that list, offers "Switch on and choose", which switches the same record back on and chooses it; anyone else is told who
+    can (ADR-147, issue #1039, the cash party picker; ADR-118 decision 3 is the expense item's own form of this rule).
 27. A drop-down that chooses from data (items, categories, suppliers, customers, branches, units, products, people) is the shared
     picker, `ItemCombobox` (ADR-138), as a form field `DataPicker`: on open it shows every entry A to Z (name, case blind), typing filters, full screen on a
     phone. A short list the code fixes (a payment method, a status, a month) stays a segmented control or a plain select. The

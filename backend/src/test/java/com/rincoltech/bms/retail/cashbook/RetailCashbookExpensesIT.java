@@ -214,6 +214,152 @@ class RetailCashbookExpensesIT extends IntegrationTest {
         assertThat(listed.get("active").asBoolean()).isFalse();
     }
 
+    // Issue #1039, ADR-147, FR-RET-105. JUSTIFICATION-A3: the tests the issue asks for, not new mechanism.
+    @Test
+    void aSwitchedOffBeneficiaryIsOfferedBackAndSwitchedOnAsTheSameRecord() {
+        UUID party = cb.party("Test Shop 07", "other");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("category_id", rent);
+        body.put("item_id", rentItem);
+        body.put("amount_minor", 4_000);
+        body.put("party_id", party);
+        UUID expense = RetailTestSupport.id(cb.post("/expenses", body, CASHBOOK_ADMIN));
+        TestDatabase.owner()
+                .sql("UPDATE retail_cash_parties SET active = false WHERE id = ?")
+                .param(party)
+                .update();
+
+        // Typed again, in other case and with spaces around it: not the plain duplicate, but the switched-off one
+        // named.
+        ResponseEntity<JsonNode> offered =
+                cb.post("/cash-parties", Map.of("name", "  test SHOP 07 ", "kind", "other"), CASHBOOK_ADMIN);
+        assertThat(offered.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(offered.getBody().get("code").asString()).isEqualTo("party_switched_off");
+        assertThat(offered.getBody().get("existing_id").asString()).isEqualTo(party.toString());
+        assertThat(offered.getBody().get("existing_name").asString()).isEqualTo("Test Shop 07");
+        assertThat(offered.getBody().get("may_switch_on").asBoolean()).isTrue();
+
+        // A shop user who records but may not manage the lists is told so, and cannot switch it on.
+        ResponseEntity<JsonNode> shop =
+                cb.post("/cash-parties", Map.of("name", "Test Shop 07", "kind", "other"), CASHBOOK_SALES);
+        assertThat(shop.getBody().get("code").asString()).isEqualTo("party_switched_off");
+        assertThat(shop.getBody().get("may_switch_on").asBoolean()).isFalse();
+        ResponseEntity<JsonNode> refused = cb.post(
+                "/cash-parties", Map.of("name", "Test Shop 07", "kind", "other", "switch_on", true), CASHBOOK_SALES);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("permission_denied");
+        assertThat(partyById(cb.get("/cash-parties", CASHBOOK_SALES).getBody(), party)
+                        .get("active")
+                        .asBoolean())
+                .isFalse();
+        assertThat(switchedOnAudits(party)).isZero();
+
+        // Whoever manages the lists switches the same row back on (200, not a new party), and the old expense keeps it.
+        ResponseEntity<JsonNode> on = cb.post(
+                "/cash-parties", Map.of("name", "test shop 07", "kind", "other", "switch_on", true), CASHBOOK_ADMIN);
+        assertThat(on.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(on.getBody().get("id").asString()).isEqualTo(party.toString());
+        assertThat(on.getBody().get("name").asString()).isEqualTo("Test Shop 07");
+        assertThat(on.getBody().get("active").asBoolean()).isTrue();
+        // Listed as active again, so the picker offers it; still one row of that name, no second party.
+        assertThat(partyById(cb.get("/cash-parties", CASHBOOK_SALES).getBody(), party)
+                        .get("active")
+                        .asBoolean())
+                .isTrue();
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT count(*) FROM retail_cash_parties WHERE tenant_id = ? AND lower(name) = 'test shop 07'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        JsonNode old = expenseById(cb.get("/expenses", CASHBOOK_SALES).getBody(), expense);
+        assertThat(old.get("party_id").asString()).isEqualTo(party.toString());
+        assertThat(switchedOnAudits(party)).isEqualTo(1L);
+        Map<String, Object> audit = TestDatabase.owner()
+                .sql("SELECT data -> 'before' ->> 'active' AS before, data -> 'after' ->> 'active' AS after,"
+                        + " actor_user_id, actor_kind FROM audit_log"
+                        + " WHERE action = 'retail.cash_party.switched_on' AND entity_id = ?")
+                .param(party)
+                .query()
+                .singleRow();
+        assertThat(audit.get("before")).isEqualTo("false");
+        assertThat(audit.get("after")).isEqualTo("true");
+        assertThat(audit.get("actor_user_id")).isNotNull();
+        assertThat(audit.get("actor_kind")).isEqualTo("staff");
+    }
+
+    @Test
+    void aNameSwitchedOffUnderASiblingKindIsOfferedBackNotSplit() {
+        // Switched off as a supplier, typed again as "other" (the Beneficiary field's own kind): the same party is
+        // offered and switched on, never a second "Shop" the old expenses do not name.
+        UUID party = cb.party("Test Shop 10", "supplier");
+        TestDatabase.owner()
+                .sql("UPDATE retail_cash_parties SET active = false WHERE id = ?")
+                .param(party)
+                .update();
+        ResponseEntity<JsonNode> offered =
+                cb.post("/cash-parties", Map.of("name", "test shop 10", "kind", "other"), CASHBOOK_ADMIN);
+        assertThat(offered.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(offered.getBody().get("code").asString()).isEqualTo("party_switched_off");
+        assertThat(offered.getBody().get("existing_id").asString()).isEqualTo(party.toString());
+        assertThat(offered.getBody().get("existing_kind").asString()).isEqualTo("supplier");
+        ResponseEntity<JsonNode> on = cb.post(
+                "/cash-parties", Map.of("name", "test shop 10", "kind", "other", "switch_on", true), CASHBOOK_ADMIN);
+        assertThat(on.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(on.getBody().get("id").asString()).isEqualTo(party.toString());
+        assertThat(on.getBody().get("kind").asString()).isEqualTo("supplier");
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT count(*) FROM retail_cash_parties WHERE tenant_id = ? AND lower(name) = 'test shop 10'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        // An advance kind is not a beneficiary's sibling: a switched-off owner of the name does not block a
+        // beneficiary.
+        UUID owner = cb.party("Test Shop 11", "owner");
+        TestDatabase.owner()
+                .sql("UPDATE retail_cash_parties SET active = false WHERE id = ?")
+                .param(owner)
+                .update();
+        assertThat(cb.post("/cash-parties", Map.of("name", "Test Shop 11", "kind", "other"), CASHBOOK_ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+    }
+
+    static long switchedOnAudits(UUID party) {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM audit_log WHERE action = 'retail.cash_party.switched_on' AND entity_id = ?")
+                .param(party)
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void anActiveDuplicateIsStillRefusedEvenWithSwitchOn() {
+        UUID party = cb.party("Test Shop 08", "other");
+        for (Map<String, Object> again : java.util.List.<Map<String, Object>>of(
+                Map.of("name", "test shop 08", "kind", "other"),
+                Map.of("name", " TEST SHOP 08 ", "kind", "other", "switch_on", true))) {
+            ResponseEntity<JsonNode> refused = cb.post("/cash-parties", again, CASHBOOK_ADMIN);
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(refused.getBody().get("code").asString()).isEqualTo("duplicate_party");
+        }
+        // A name nobody has is added as before, switch_on or not.
+        assertThat(cb.post(
+                                "/cash-parties",
+                                Map.of("name", "Test Shop 09", "kind", "other", "switch_on", true),
+                                CASHBOOK_SALES)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(partyById(cb.get("/cash-parties", CASHBOOK_SALES).getBody(), party)
+                        .get("active")
+                        .asBoolean())
+                .isTrue();
+    }
+
     static JsonNode expenseById(JsonNode page, UUID id) {
         for (JsonNode e : page.get("items")) {
             if (e.get("id").asString().equals(id.toString())) {
