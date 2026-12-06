@@ -4,6 +4,7 @@ import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AllBranchesStock, Purchase, PurchasesSummary, PurchasesSummaryGroup, PurchasesSummaryQuery, StockRow, StockSummary, StockSummaryGroup, StockSummaryQuery } from '../../../api/retail';
+import { businessToday, daysBefore } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
@@ -313,5 +314,19 @@ describe('the past restocks, one level at a time', () => {
     expect(all.textContent).toContain('2 purchases');
     expect(all.textContent).toContain('1 voided (not counted)');
     expect(all.textContent).not.toContain('15,000');
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1): ADR-140 decision 2 with the parent missing.
+  it('withholds the All total below a remembered day whose own group is not in hand, never re-summing its suppliers (review of 3c64ecf)', async () => {
+    // A day inside the page's own range that is not among the days the server sends (a later page, or a query still
+    // pending after a refresh), so the day's own already-summed figure is not in hand.
+    writeChainOf(user, 'restocks', ['day', 'supplier']);
+    const day = daysBefore(businessToday(), 3);
+    localStorage.setItem(`bms.drillPath.restocks.${user}`, JSON.stringify([[`/day:${day}`, day]]));
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    const all = await head(/^All/);
+    expect(all.textContent).not.toMatch(/\d/);
   });
 });

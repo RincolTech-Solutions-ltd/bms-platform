@@ -220,6 +220,66 @@ describe('the default chain, one level at a time', () => {
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
   });
 
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 2): a foreign history round trip.
+  it('never shuts a level for a foreign push and pop over it, such as the item picker\'s own full height screen closing itself (review of 3c64ecf)', async () => {
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^2026 /));
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    // The picker pushes its own entry over ours and closes itself with history.back(): the popstate lands back on
+    // the one entry of ours already current, unchanged, which is not a step back through the drill at all.
+    const ours = window.history.state as unknown;
+    fireEvent(window, new PopStateEvent('popstate', { state: ours }));
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    expect(within(await trail()).getAllByRole('listitem')).toHaveLength(3);
+    // A real Back afterwards still goes up exactly one level.
+    fireEvent(window, new Event('popstate'));
+    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    expect(await head(/^2026 /)).toBeTruthy();
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 2): a stray Back with nothing of ours open.
+  it('ignores a stray Back at the top, so the next back arrow step still takes its own one history step (review of 3c64ecf)', async () => {
+    show(<AllSales />);
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    fireEvent(window, new Event('popstate'));
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^2026 /));
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await head(/^2026 /)).toBeTruthy();
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    backSpy.mockRestore();
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 3): a reload keeps the browser's history.
+  it('pushes no second copy of a remembered place\'s history after a reload, and Back still goes up one level (review of 3c64ecf)', async () => {
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
+      ['/branch:b1', 'Test Branch Gayaza'],
+      ['/branch:b1/year:2026', '2026'],
+    ]));
+    // The entry current after the reload is the drill's own, left from before it, and the load says it is a reload.
+    window.history.replaceState({ drill: true, n: 424242 }, '');
+    const original = Object.getOwnPropertyDescriptor(performance, 'getEntriesByType');
+    Object.defineProperty(performance, 'getEntriesByType', { configurable: true, writable: true, value: () => [{ type: 'reload' }] });
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    try {
+      show(<AllSales />);
+      expect(await head(/^October 2026 /)).toBeTruthy();
+      expect(pushSpy).not.toHaveBeenCalled();
+      fireEvent(window, new Event('popstate'));
+      expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+      expect(await head(/^2026 /)).toBeTruthy();
+    } finally {
+      pushSpy.mockRestore();
+      if (original) Object.defineProperty(performance, 'getEntriesByType', original);
+      else delete (performance as { getEntriesByType?: unknown }).getEntriesByType;
+      window.history.replaceState(null, '');
+    }
+  });
+
   it('offers Today and Yesterday at the top of the day level only, where the day they name falls in the chosen month', async () => {
     // Today itself (2026-10-19, a Monday) must fall inside the chosen October 2026 for the shortcuts to be offered at all.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -424,6 +484,30 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     await head(/^Test Seller One /);
     expect(screen.queryByRole('button', { name: /^All UGX/ })).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1, scenario A): a day not in hand.
+  it('never offers All above a remembered day reached under a category, even while that day\'s own group is not in hand (review of 3c64ecf)', async () => {
+    writeChain(chainUser(me), 'all', ['category', 'day', 'item']);
+    // 5 October is not among the days the server sends (a later page, or a query still pending after a refresh).
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
+      ['/category:c1', 'Test Category Cables'],
+      ['/category:c1/day:2026-10-05', 'Monday 5 October 2026'],
+    ]));
+    show(<AllSales />);
+    expect(await head(/^Test Product Cable 2m /)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^All/ }).filter((b) => !b.classList.contains('btn-link'))).toHaveLength(0);
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1, scenario B): no re-sum for a missing parent.
+  it('withholds the All total below a remembered day whose own group is not in hand, never summing the categories under it (review of 3c64ecf)', async () => {
+    writeChain(chainUser(me), 'all', ['day', 'category']);
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([['/day:2026-10-05', 'Monday 5 October 2026']]));
+    show(<AllSales />);
+    expect(await head(/^Test Category Cables /)).toBeTruthy();
+    const all = await head(/^All/);
+    // Summing "in 3 sales" across categories would over count a sale of two categories: no figure at all instead.
+    expect(all.textContent).not.toMatch(/\d/);
   });
 
   // JUSTIFICATION-A3: proves the sixth review's must-fix 8, pinned down per the seventh review's must-fix 2: Paid by
