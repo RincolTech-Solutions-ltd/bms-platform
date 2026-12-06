@@ -11,7 +11,7 @@ merge if needed.
 **Amended by issue #1031 (5 Dec 2026, HATS owner Hatibu):** decision 2's "at once when safe, otherwise at the next move between
 screens" still reloaded the app while a person tapped from one screen to the next, which read as the app restarting under his
 hands, made worse by about ten deploys to the shop's live system in one day. Decision 2 below is rewritten to apply the update
-only at one of three safe moments and never at a screen change; decisions 1 and 3 are unchanged. FR-RET-102
+only at one of three safe moments and never at a screen change; decisions 1 and 3 are unchanged. FR-RET-103
 (`docs/sdd/03-functional-requirements.md`) is the requirement this amendment satisfies. Issue #1031's other ask, that an old
 build's own screen files stay servable for a while after a deploy, was already met by ADR-078 and issue #525 (the `keep-assets`
 step of `deploy/deploy.sh`, `BMS_KEEP_ASSETS_DAYS` defaulting to 14 days, proven by `deploy/tests/keep-assets-test.sh`); nothing
@@ -166,6 +166,8 @@ commit time as well.
   (two bullets up), and the same gap exists here. Narrower still than that case, since a navigation or prefetch
   failure usually follows a tap that already moved focus away from whatever was typed. Left as is rather than
   exporting `isTyping` into `main.tsx` for a case this narrow; revisit if it is ever reported as a real loss.
+
+## Related ADRs
 
 - ADR-009, amended here: the one service worker now updates a running app.
 - ADR-050: why the service worker is never unregistered.
