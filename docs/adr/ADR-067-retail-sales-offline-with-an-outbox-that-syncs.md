@@ -12,6 +12,11 @@ and #318 after `V91`).
 Decision 13 is amended for savings by ADR-130 (issue #957): savings kept offline whose form was shown on the day before or
 after the day they were made, within a short grace of the midnight between (30 minutes by default), are for the form's day, judged by the same rules.
 
+Decision 13 is amended for expenses and savings by ADR-137 decision 8 (issue #1041, 7 Dec 2026): an earlier day chosen in
+the form travels with the entry kept on the phone and is judged by the recent day rules, counted back from the day it was
+made, instead of the phone's day; a refusal shows on the entry in the outbox. Banking, withdrawals, deliveries, stock moves and
+usage are unchanged.
+
 Amended by issue #812 (3 Nov 2026, the owner's feedback after comparing the old app screen by screen): decisions 12 and 13
 below. The same outbox, waiting count and online dot now carry the other daily forms (expenses, savings on the till's and the
 sales staff routes, banking, withdrawals, deliveries in Buy stock, Move stock, usage and damage), waiting for an answer as
@@ -226,9 +231,10 @@ left, the branch, the period, the person's roles.
     anyone else it is refused (422 `offline_entry_too_old`) with "Only the owner can save it on its own day. Fix it on the
     phone to save it as an entry of today." and nothing is recorded. A closed accounting period stays refused by the ledger
     (`period_closed`) as for an offline sale: retail has no daily close (decision 6). A date field sent with the entry is
-    not used: within the 7 days the person never chooses the day, the phone's clock does, so the backdate check of #831 does
+    not used (but an earlier day chosen on an expense or savings, ADR-137 decision 8): within the 7 days the person never
+    chooses the day, the phone's clock does, so the backdate check of #831 does
     not apply to it; past them it is the owner's. Within the 7 days a stock move or usage may land on a day already banked,
-    as an offline sale may; it shows in that day's records. Offline the forms show no date box. Buy stock's
+    as an offline sale may; it shows in that day's records. Offline the forms show no date box (but Expenses and Savings, ADR-137 decision 8). Buy stock's
     `purchased_on` is still required by its route and not used for such an entry. A banking's or withdrawal's time sent with
     it is not used either: the server sets it, which means the server judges it (the lead's decision on the third review of
     #839): the phone's `occurred_at`, a time ahead of the server made now and one behind refused, as above; a `banked_at`

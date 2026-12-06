@@ -216,7 +216,9 @@ export function classify(status: number, body: unknown): SendOutcome {
     return { kind: 'retry', message: b.detail ?? 'The server could not take it just now.', answered: status !== 0 && status !== 426 };
   }
   const fields = (b.errors ?? []).map((e) => e.message).filter(Boolean).join(' ');
-  return { kind: 'refused', code: b.code, message: [b.detail, fields].filter(Boolean).join(' ') || `Refused by the server (${status}).` };
+  // A refusal whose field says what its detail says (403 date_not_today, issue #1041) is said once.
+  const words = fields === b.detail ? [fields] : [b.detail, fields];
+  return { kind: 'refused', code: b.code, message: words.filter(Boolean).join(' ') || `Refused by the server (${status}).` };
 }
 
 /**

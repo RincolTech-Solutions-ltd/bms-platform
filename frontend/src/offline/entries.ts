@@ -35,10 +35,19 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
  */
 const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
 
-/** The body of an entry made offline: the form's body without its dates, with when it was made. */
-export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string): Record<string, unknown> {
+/**
+ * Issue #1041 (ADR-137): an expense or savings carries the earlier day its maker chose in the form (the form sends
+ * business_date only for a day before today), and its reason when one was typed, so the server judges that day by the
+ * recent day rules and never dates it by the phone instead.
+ */
+const CHOSEN_DAY_KINDS: EntryKind[] = ['expense', 'savings'];
+const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
+
+/** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
+export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
+  const keep = kind && CHOSEN_DAY_KINDS.includes(kind) ? CHOSEN_DAY_FIELDS : [];
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(body)) if (!DATE_FIELDS.includes(k)) out[k] = v;
+  for (const [k, v] of Object.entries(body)) if (!DATE_FIELDS.includes(k) || keep.includes(k)) out[k] = v;
   out.offline = { occurred_at: occurredAt, ...(onlineAsOf ? { online_as_of: onlineAsOf } : {}) };
   return out;
 }
@@ -84,7 +93,7 @@ export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlin
     entry: {
       kind: spec.kind,
       path: spec.path ?? ENTRY_PATHS[spec.kind],
-      body: spec.lost ? lostBody(spec.body, occurredAt, spec.onlineAsOf) : offlineBody(spec.body, occurredAt, spec.onlineAsOf),
+      body: spec.lost ? lostBody(spec.body, occurredAt, spec.onlineAsOf) : offlineBody(spec.body, occurredAt, spec.onlineAsOf, spec.kind),
       words: spec.detail ? `${name}, ${spec.detail}` : name,
       ...(spec.fix ? { fix: spec.fix } : {}),
       ...(spec.lost ? { lost: true } : {}),

@@ -59,8 +59,9 @@ describe('the daily forms kept on the phone at 412px (#812)', () => {
     await openLayout(page, 'layout/offline-forms.html?mode=offline', page.getByTestId('offline-form-note'));
     const note = await page.getByTestId('offline-form-note').boundingBox();
     expect(note && note.x >= 0 && note.x + note.width <= WIDTH).toBe(true);
-    // Offline the date is not asked: the entry is dated when it was made.
-    expect(await page.locator('#expense-date').count()).toBe(0);
+    // Issue #1041: offline the Expenses date box stays, so a chosen day travels with the entry; it fits the phone.
+    const date = await page.locator('#expense-date').boundingBox();
+    expect(date && date.x >= 0 && date.x + date.width <= WIDTH && date.height >= 48).toBe(true);
     await page.getByRole('button', { name: 'Save expense' }).click();
     await page.getByTestId('kept-on-phone').waitFor();
     expect(await page.getByTestId('kept-on-phone').textContent()).toContain('Waiting to be sent');
