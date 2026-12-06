@@ -532,7 +532,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         <div className="count-entry">
           <input id={`count-${id}`} inputMode="decimal" value={groupedCount(counts[id] ?? '')} placeholder="Counted"
             aria-invalid={(counts[id] ?? '').trim() !== '' && parseCount(counts[id] ?? '') === null}
-            onChange={countChangeHandler((v) => setCounts((c) => ({ ...c, [id]: v })))}
+            onChange={countChangeHandler(counts[id] ?? '', (v) => setCounts((c) => ({ ...c, [id]: v })))}
             onBlur={() => settle(id)}
             onKeyDown={enter} />
           {zero}

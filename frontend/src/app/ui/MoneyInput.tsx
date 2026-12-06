@@ -83,15 +83,6 @@ export function nextCaretKept(raw: string, caret: number, shown: string): number
 }
 
 /**
- * A typed count or quantity, never money (issue #1021 point 2): grouped by thousands the same as an amount while it
- * reads as a whole number, shown exactly as typed from the moment a decimal point appears (a part pack keeps its own
- * digits; `parseCount`/`parseQty` read at most three of them, and grouping a fraction has no meaning here).
- */
-export function groupedCount(stored: string): string {
-  return stored.includes('.') ? stored : groupDigitRuns(stored);
-}
-
-/**
  * Whether every comma in `text` sits where `groupDigitRuns` itself would put one, a trailing segment of 3 or more
  * digits (review verdict on head 51596da, must-fix 1): a soft keypad whose own decimal key types "," (some locales'
  * do) never produces that shape, a single short segment after the comma instead ("2,5"), so it is never mistaken
@@ -104,25 +95,44 @@ function looksGrouped(text: string): boolean {
 }
 
 /**
- * The digits to commit for a typed count or quantity, before any caret adjustment: a comma `looksGrouped` is our
- * own display's, stripped back out before `parseCount`/`parseQty` ever see it; anything else (a typed decimal
- * comma, a letter) reaches them exactly as typed, so it is flagged rather than silently accepted as a different
- * number.
+ * A typed count or quantity, never money (issue #1021 point 2): grouped by thousands the same as an amount while it
+ * reads as a whole number, shown exactly as typed from the moment a decimal point appears (a part pack keeps its own
+ * digits; `parseCount`/`parseQty` read at most three of them, and grouping a fraction has no meaning here). Review
+ * verdict on head fadcf20, should-fix 6: once a comma the person typed is already stored (`looksGrouped` false for
+ * it), it is shown exactly as stored, never regrouped around it ("12345,6" never becomes the more confusing
+ * "12,345,6"), since a comma in that shape can never be one of our own.
  */
-export function countDigits(raw: string): string {
+export function groupedCount(stored: string): string {
+  if (stored.includes('.')) return stored;
+  return looksGrouped(stored) ? groupDigitRuns(stored) : stored;
+}
+
+/**
+ * The digits to commit for a typed count or quantity, before any caret adjustment: a comma `looksGrouped` is our
+ * own display's, stripped back out before `parseCount`/`parseQty` ever see it, unless `previous` (the value already
+ * committed, before this edit) already holds a comma itself, in which case this one is never ours either, however
+ * it now looks: we only ever store a comma-free value when we strip one ourselves, so once a comma is in `previous`
+ * it can only be one the person typed, and every edit after it must keep reading that raw text whole (review
+ * verdict on head fadcf20, must-fix 1: typing "1", ",", "2", "5", "0" one key at a time on a keypad whose decimal
+ * key is "," reads as "1,2", "1,25", "1,250", each still correctly invalid; the last of those, 3 digits after the
+ * comma, is exactly the shape `looksGrouped` alone could not tell from a real thousands separator).
+ */
+export function countDigits(raw: string, previous: string): string {
+  if (previous.includes(',')) return raw;
   return looksGrouped(raw) ? raw.replace(/,/g, '') : raw;
 }
 
 /**
- * The onChange for a typed count or quantity field shown through `groupedCount`: commits `countDigits` above, and
- * keeps the caret after the same character once the separators move, the same way `MoneyAmountInput` does for an
- * amount.
+ * The onChange for a typed count or quantity field shown through `groupedCount`: commits `countDigits(raw,
+ * previous)` above (`previous` is the field's own current value, read by the caller, same as any other controlled
+ * field), and keeps the caret after the same character once the separators move, the same way `MoneyAmountInput`
+ * does for an amount.
  */
-export function countChangeHandler(commit: (digits: string) => void): (e: ChangeEvent<HTMLInputElement>) => void {
+export function countChangeHandler(previous: string, commit: (digits: string) => void): (e: ChangeEvent<HTMLInputElement>) => void {
   return (e) => {
     const input = e.target;
     const raw = input.value;
-    const v = countDigits(raw);
+    const v = countDigits(raw, previous);
     commit(v);
     if (v.includes('.')) return;
     const at = nextCaretKept(raw, input.selectionStart ?? raw.length, groupDigitRuns(v));

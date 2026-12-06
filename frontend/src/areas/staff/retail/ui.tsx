@@ -528,7 +528,7 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
                 onChange={(e) => {
                   const input = e.target;
                   const raw = input.value.replace(/\|/g, '');
-                  const digits = countDigits(raw);
+                  const digits = countDigits(raw, parts[i] ?? '');
                   const next = parts.map((p, j) => (j === i ? digits : p));
                   onPacks(next.every((p) => p.trim() === '') ? '' : next.join('|'));
                   if (digits.includes('.')) return;
@@ -541,7 +541,7 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
           <span className="count-part">
             <label id={`${id}-label`} htmlFor={id}>{plural(unit)}</label>
             <input id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
-              aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(onPieces)} onBlur={leaveAll}
+              aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(pieces, onPieces)} onBlur={leaveAll}
               onKeyDown={onPiecesKeyDown} />
           </span>
           {after}
@@ -559,13 +559,13 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
         <span className="count-part">
           <label id={`${id}-packs-label`} htmlFor={`${id}-packs`}>{plural(pack.unit)}</label>
           <input id={`${id}-packs`} inputMode="numeric" value={groupedCount(packs)} aria-labelledby={`${nameId} ${id}-packs-label`}
-            aria-invalid={invalid || (packs.trim() !== '' && !/^\d+$/.test(packs.trim()))} onChange={countChangeHandler(onPacks)} onBlur={leave(id)}
+            aria-invalid={invalid || (packs.trim() !== '' && !/^\d+$/.test(packs.trim()))} onChange={countChangeHandler(packs, onPacks)} onBlur={leave(id)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById(id)?.focus(); } }} />
         </span>
         <span className="count-part">
           <label id={`${id}-label`} htmlFor={id}>{plural(unit)}</label>
           <input id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
-            aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(onPieces)} onBlur={leave(`${id}-packs`)}
+            aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(pieces, onPieces)} onBlur={leave(`${id}-packs`)}
             onKeyDown={onPiecesKeyDown} />
         </span>
         {after}

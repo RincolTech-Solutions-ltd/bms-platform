@@ -1104,12 +1104,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   monthly price, were wrongly converted in an earlier round of this pull request and are reverted, review round 6
   finding 1) to #1029, which adds a `currency` prop built on
   `EXPONENTS` and converts them, emptying the allowlist of them; none of them may use the UGX-only input meanwhile. A
-  stock count's pack boxes (`ui.tsx`'s `PacksAndPiecesFields`, and the stock count box in scan and the stock-take) now
-  group an integer count of 1,000 or more too, through the shared `groupedCount()`/`countChangeHandler()`, shown
-  exactly as typed from the moment a decimal point appears (a part pack keeps its own digits, review verdict on head
-  793a6e2 must-fix 2). Each is named with its reason in `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at
-  exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump in the same
-  diff as adding a line (review round 5, finding 5 / the owner's scope decision). The design-guard rule 32
+  stock count's pack and carton boxes, its own loose-pieces box, and the plain stock count box in scan and the
+  stock-take (`ui.tsx`'s `PacksAndPiecesFields`, and `stocktake.tsx`) now group an integer count of 1,000 or more
+  too, through the shared `groupedCount()`/`countChangeHandler()`, shown exactly as typed from the moment a decimal
+  point appears (a part pack keeps its own digits, review verdict on head 793a6e2 must-fix 2, head fadcf20 must-fix
+  2 for the pack and carton boxes). Only the two loose-pieces boxes are named in `MONEY_INPUT_ALLOWLIST` (found
+  through their own `aria-describedby`, naming "...-total"): the pack, carton and plain count boxes carry no money
+  word at all, so rule 32 never finds them and they need no entry (review verdict on head fadcf20, must-fix 2: an
+  earlier round of this body wrongly said all of them stayed listed). Each listed field is named with its reason in
+  `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at exactly 26 lines by the literal count in one test, not
+  an editable constant a pull request could bump in the same diff as adding a line (review round 5, finding 5 / the
+  owner's scope decision). The design-guard rule 32
   (`docs/ui-rules.md`) fails a raw input, a label-less `Field`, or a `Field` whose `control` still draws a raw `<input>`
   of its own (review round 3, finding 7), over a money word, whatever its keypad or type (review round 2, finding 3: a
   numeric keypad was dropped as a gate), found either in the tag's own attributes or in a `<label htmlFor>` naming the

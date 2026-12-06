@@ -143,5 +143,5 @@ repository.
 |---|---|---|
 | NFR-ACC-01 | Staff and member areas meet WCAG 2.1 AA for contrast, keyboard use and labels. | Automated accessibility checks in CI; manual review per release. |
 | NFR-ACC-02 | English is the interface language in the MVP; all strings go through a translation layer so Luganda and Swahili can be added. SMS templates are per locale. | Lint rule forbids literal user-facing strings outside the translation files. |
-| NFR-ACC-03 | Amounts are shown with the currency's exponent and thousands separators (for example `UGX 1,200,000`); dates as `16 Apr 2026` in the UI and ISO in exports. | Formatting unit tests. |
+| NFR-ACC-03 | Amounts are shown with the currency's exponent and thousands separators (for example `UGX 1,200,000`); dates as `16 Apr 2026` in the UI and ISO in exports. Since issue #1021 (FR-UXN-15), an amount a person types groups the same way as it is typed, not only once displayed back. | Formatting unit tests; FR-UXN-15's own tests for the typed side. |
 | NFR-ACC-04 | The member area works on screens 360 px wide and up. | Playwright viewport test. |

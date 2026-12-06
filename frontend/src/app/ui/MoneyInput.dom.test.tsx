@@ -394,7 +394,7 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
   it('stores the plain digits, a comma never reaching the stored value', () => {
     function Harness() {
       const [stored, setStored] = useState('');
-      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
     }
     render(<Harness />);
     const input = screen.getByLabelText('count') as HTMLInputElement;
@@ -404,7 +404,7 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
   it('stops grouping the moment a decimal point is typed, a part pack shown exactly as typed', () => {
     function Harness() {
       const [stored, setStored] = useState('');
-      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
     }
     render(<Harness />);
     const input = screen.getByLabelText('count') as HTMLInputElement;
@@ -419,7 +419,7 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
   it('never silently strips a typed decimal comma into a 10x count', () => {
     function Harness() {
       const [stored, setStored] = useState('');
-      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
     }
     render(<Harness />);
     const input = screen.getByLabelText('count') as HTMLInputElement;
@@ -431,11 +431,32 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
   it('still strips a comma typed past an already-grouped display, read as a count of 15,000', () => {
     function Harness() {
       const [stored, setStored] = useState('');
-      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(setStored)} />;
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
     }
     render(<Harness />);
     const input = screen.getByLabelText('count') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '1,5000' } });
     expect(input.value).toBe('15,000');
+  });
+  // JUSTIFICATION-A3: review verdict on head fadcf20, must-fix 1: the two cases above never typed a comma then kept
+  // typing past it, the one shape looksGrouped alone cannot always tell from a real thousands separator (a decimal
+  // comma whose fraction reaches exactly 3 digits). Once a comma is ever committed, every later edit must read the
+  // raw text whole, since a stored comma can only ever be one the person typed.
+  it('stays invalid through every stage of typing a decimal comma number key by key', () => {
+    function Harness() {
+      const [stored, setStored] = useState('');
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('count') as HTMLInputElement;
+    for (const value of ['1', '1,', '1,2', '1,25', '1,250']) {
+      fireEvent.change(input, { target: { value } });
+      expect(input.value).toBe(value);
+    }
+  });
+  // Review verdict on head fadcf20, should-fix 6: a stored comma that is not ours (looksGrouped false for it) must
+  // never be regrouped around, which mixed our own separators into the person's own ("12345,6" to "12,345,6").
+  it('shows a stored comma exactly as stored, never mixed with our own grouping', () => {
+    expect(groupedCount('12345,6')).toBe('12345,6');
   });
 });
