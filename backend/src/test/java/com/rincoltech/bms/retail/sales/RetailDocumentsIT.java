@@ -707,6 +707,17 @@ class RetailDocumentsIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
+    /** FR-RET-106, ADR-148: with reasons off (the default) a quotation is cancelled with no words and keeps "Cancelled". */
+    @Test
+    void frRet106WithReasonsOffAQuotationIsCancelledWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode q = quote("2026-11-08", null, "quote-key-off").getBody();
+        ResponseEntity<JsonNode> cancelled =
+                api.post("/quotations/" + q.get("id").asString() + "/cancel", Map.of("reason", " "), DOCS);
+        assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody().get("cancel_reason").asString()).isEqualTo("Cancelled");
+    }
+
     /** A quotation is cancelled, not edited; it voids its document, and it cannot be converted after. */
     @Test
     void aCancelledQuotationIsVoidAndCannotBeConverted() {

@@ -241,6 +241,19 @@ class RetailPurchaseVoidIT extends IntegrationTest {
         assertThat(stockAt(hq)).isEqualByComparingTo("0");
     }
 
+    /** FR-RET-106, ADR-148: with reasons off (the default) a delivery is voided with no words and keeps "Voided". */
+    @Test
+    void frRet106WithReasonsOffADeliveryIsVoidedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        UUID id = UUID.fromString(buy("cash", TODAY, 1_200, 1_800, null, Map.of(hq, "3"))
+                .get("id")
+                .asString());
+        assertThat(voidIt(id, "", SALES, "*", key()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> voided = voidIt(id, "");
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+    }
+
     @Test
     void theRequestNeedsAKeyAReasonAndThePermission() {
         UUID id = UUID.fromString(buy("cash", TODAY, 1_200, 1_800, null, Map.of(hq, "3"))

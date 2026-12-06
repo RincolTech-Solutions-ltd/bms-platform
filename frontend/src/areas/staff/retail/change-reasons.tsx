@@ -2,13 +2,15 @@ import { useState, type ReactNode } from 'react';
 import { useOptionalStaff } from '../context';
 
 /**
- * ADR-148 as amended (issue #1042, FR-RET-106): whether this business asks for a typed reason when something changes. The
- * server always sends `require_change_reasons` on `/me`, false unless the Owner turned it on in Business set-up. A profile
- * without the field (one saved on the phone before this change, a mock, a view outside the staff layout) keeps asking, as every
- * screen did before, until `/me` is read again.
+ * ADR-148 as amended (issue #1042, FR-RET-106): whether this business asks for a typed reason when something changes. Off unless
+ * the Owner turned `require_change_reasons` on in Business set-up, as the server reads it: a profile without the field (one saved
+ * on the phone before this change) does not ask either, so a seller offline is never stopped by a box the server would not
+ * require. Outside the staff layout (a print view, a component drawn alone in a test) there is no business to read, and the
+ * box keeps asking as every screen did before.
  */
 export function useChangeReasons(): boolean {
-  return useOptionalStaff()?.me.require_change_reasons !== false;
+  const staff = useOptionalStaff();
+  return staff === null ? true : staff.me.require_change_reasons === true;
 }
 
 /** True when a typed reason is good enough: always when reasons are not asked for, else the screen's own rule. */

@@ -1198,7 +1198,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   that same row back on and answers 200, so old expenses keep their link. The party picker's add sheet offers "Switch on and
   choose" to whoever may, and tells anyone else to ask the owner. Tests: `RetailCashbookExpensesIT`,
   `party-picker.dom.test.tsx`.
-- **Built (no typed reasons when the Owner turns them off, issue #1042, ADR-148, FR-RET-106, for HATS):** no migration. The
+- **Built (no typed reasons unless the Owner turns them on, issue #1042, ADR-148, FR-RET-106, for HATS and every business):** The
   Owner-only setting `require_change_reasons` (default false for every business, HATS being the baseline; migration `V159`
   writes the explicit false for every retail business that held no value; audited, on `/settings` and `/me`; Business
   set-up "Ask for a reason when something changes"). A test of a missing reason's refusal turns it on first

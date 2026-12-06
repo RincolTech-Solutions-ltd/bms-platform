@@ -1111,6 +1111,20 @@ class RetailLandedCostIT extends LandedCostTestBase {
                 .isTrue();
     }
 
+    /** FR-RET-106, ADR-148: with reasons off (the default) a hold is released with no words, by whoever may as before. */
+    @Test
+    void frRet106WithReasonsOffAHoldIsReleasedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode held = receive(hq, product, "10", 100, true);
+        requireCosting(true);
+        UUID id = uuid(held, "id");
+        assertThat(keyed("/goods-receipts/" + id + "/release-hold", Map.of(), BUYER)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> released = keyed("/goods-receipts/" + id + "/release-hold", Map.of(), PAYER);
+        assertThat(released.getStatusCode()).as("%s", released.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
     @Test
     void aHoldIsReleasedByHandWithAReasonAndOnlyOnce() {
         JsonNode held = receive(hq, product, "10", 100, true);

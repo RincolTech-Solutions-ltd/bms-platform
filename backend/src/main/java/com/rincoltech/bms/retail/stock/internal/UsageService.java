@@ -151,12 +151,12 @@ class UsageService {
         String currency = tenant.profile().currency();
         long total = lines.stream().mapToLong(UsageLine::lineCostMinor).reduce(0, Math::addExact);
         String movementKind = r.kind().equals("used") ? "usage" : "damage";
-        // ADR-148: what happened, "Used" or "Damaged" when the Owner does not ask for a reason.
-        String reason = reasons.need(
-                r.reason(),
-                1,
-                r.kind().equals("used") ? ChangeReasons.Fixed.USED : ChangeReasons.Fixed.DAMAGED,
-                "reason");
+        // ADR-148: what happened, "Used" or "Damaged" when the Owner does not ask for a reason. An entry kept on the
+        // phone was
+        // judged when it was made, so it is never refused for a setting turned on while it waited.
+        ChangeReasons.Fixed fixed = r.kind().equals("used") ? ChangeReasons.Fixed.USED : ChangeReasons.Fixed.DAMAGED;
+        String reason =
+                r.offline() != null ? reasons.kept(r.reason(), fixed) : reasons.need(r.reason(), 1, fixed, "reason");
         List<Movement> movements = new ArrayList<>();
         List<UUID> lineIds = new ArrayList<>();
         for (UsageLine l : lines) {

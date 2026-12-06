@@ -586,6 +586,45 @@ class RetailCustomerAccountsIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.CREATED);
     }
 
+    /**
+     * FR-RET-106, ADR-148: with reasons off (the default) selling over the limit and reversing a payment need no words; the
+     * audit keeps the fixed reasons and the figures, and the override permission is still the rule.
+     */
+    @Test
+    void frRet106WithReasonsOffAnOverrideAndAReversalNeedNoWordsAndKeepTheFixedReasons() {
+        RetailTestSupport.reasonsOff(t);
+        UUID c = buyer("Test Buyer 31", 1_000L, null);
+        sold(hq, c, "10", "2026-01-05");
+        assertThat(code(creditSale(hq, c, "1", "2026-01-06", null, null, CLERK)))
+                .isEqualTo("credit_limit_exceeded");
+        ResponseEntity<JsonNode> over = creditSale(hq, c, "3", "2026-01-06", null, null, MANAGER);
+        assertThat(over.getStatusCode()).as("%s", over.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT data::text FROM audit_log WHERE tenant_id = ? AND action = 'retail.credit.limit_overridden'")
+                        .param(t.tenantId())
+                        .query(String.class)
+                        .list())
+                .anySatisfy(a ->
+                        assertThat(a).contains("Sold over the credit limit").contains("exceeded_by_minor"));
+
+        JsonNode receipt = pay(
+                        c,
+                        hq,
+                        500,
+                        "cash",
+                        null,
+                        "2026-03-01",
+                        MANAGER,
+                        "*",
+                        UUID.randomUUID().toString())
+                .getBody();
+        ResponseEntity<JsonNode> reversed =
+                reverse(c, UUID.fromString(receipt.get("id").asString()), " ", MANAGER);
+        assertThat(reversed.getStatusCode()).as("%s", reversed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(reversed.getBody().get("reverse_reason").asString()).isEqualTo("Reversed");
+    }
+
     @Test
     void anOverrideNeedsThePermissionAndAReasonAndIsAudited() {
         UUID c = buyer("Test Buyer 09", 1_000L, null);

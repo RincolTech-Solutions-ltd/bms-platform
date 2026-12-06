@@ -721,6 +721,30 @@ class RetailOfflineSalesIT extends IntegrationTest {
      * prices_as_of) stands, flagged price_changed when it changed since; a price typed by a holder of retail.price.override
      * with a reason stands with no clash; any other typed price is recorded as charged with a price_typed clash.
      */
+    /**
+     * FR-RET-106, ADR-148 (the screen of issue #1042): with reasons off (the default) a price typed offline by someone who may
+     * change prices needs no words and is not flagged; typed by someone who may not, it is still price_typed.
+     */
+    @Test
+    void frRet106WithReasonsOffAPriceTypedOfflineByAHolderIsNotFlagged() {
+        RetailTestSupport.reasonsOff(t);
+        api.stockUp(t.headOffice(), product, "5");
+        Instant at = Instant.now();
+        ResponseEntity<JsonNode> holder = api.postKeyed(
+                "/sales",
+                offlineSale(UUID.randomUUID(), at, "1", 1_700),
+                SALES + ",retail.price.override",
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(holder.getStatusCode()).as("%s", holder.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(clashKinds(holder.getBody())).isEmpty();
+        assertThat(holder.getBody().get("total_minor").asLong()).isEqualTo(1_700);
+        ResponseEntity<JsonNode> seller = send(
+                offlineSale(UUID.randomUUID(), at, "1", 1_700),
+                UUID.randomUUID().toString());
+        assertThat(clashKinds(seller.getBody())).containsExactly("price_typed");
+    }
+
     @Test
     void offlinePricesFollowTheOnlineRules() {
         api.stockUp(t.headOffice(), product, "20");

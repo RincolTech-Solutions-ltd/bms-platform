@@ -623,7 +623,10 @@ class ReturnsServicer {
     SaleReturn voidReturn(UUID returnId, String reasonRaw) {
         capabilities.require(RetailCapabilities.RETURNS);
         Principal principal = CurrentPrincipal.require();
-        String reason = reasons.need(reasonRaw, MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
+        // ADR-148: the reason was checked when the void was asked for (ReturnsService); an approval executed later
+        // keeps it
+        // whatever the setting is now.
+        String reason = reasons.kept(reasonRaw, ChangeReasons.Fixed.VOIDED);
         Row seen = repo.find(returnId, false)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);

@@ -93,4 +93,7 @@ OpenAPI contract no longer marks them required; the server, not the schema, now 
 **Watch for:** a new reason added to a screen or a route must go through `ChangeReasons` (and the screen's
 `useChangeReasons`), or every business will be asked again. A reason that is in fact a rule (a control against fraud, a loss
 decision) must say so here and stay required. If an Owner turns the setting on after records were made with it off,
-earlier fixed reasons stay as they are.
+earlier fixed reasons stay as they are; a reason checked once is never checked again (an approval executed later, an
+entry kept on a phone and sent later keep what they carry, `ChangeReasons.kept`), so turning the setting on strands
+nothing. The words of `ChangeReasons.Fixed` are stored values that Controls and the exports group by: they are never
+translated in place, and changing one is a data change that needs a migration of the rows that carry the old words.

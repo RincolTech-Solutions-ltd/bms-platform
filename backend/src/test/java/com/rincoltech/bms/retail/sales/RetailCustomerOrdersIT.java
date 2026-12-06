@@ -188,6 +188,16 @@ class RetailCustomerOrdersIT extends IntegrationTest {
     // ---- the steps -----------------------------------------------------------------------------------
 
     /** FR-RET-53, FR-RET-55, FR-RET-56: ordered, packed, out for delivery, delivered and paid in cash; the history says who did what, when. */
+    /** FR-RET-106, ADR-148: with reasons off (the default) an order is cancelled with no words and keeps "Cancelled". */
+    @Test
+    void frRet106WithReasonsOffAnOrderIsCancelledWithNoWords() {
+        api.stockUp(hq, product, "5");
+        UUID id = placed("1", 0);
+        ResponseEntity<JsonNode> cancelled = api.post("/orders/" + id + "/cancel", Map.of(), ORDERS);
+        assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody().get("cancel_reason").asString()).isEqualTo("Cancelled");
+    }
+
     @Test
     void anOrderMovesThroughEveryStepAndBecomesASale() {
         api.stockUp(hq, product, "10");

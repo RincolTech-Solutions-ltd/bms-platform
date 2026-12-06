@@ -63,6 +63,15 @@ public final class RetailTestSupport {
                 .update();
     }
 
+    /** The default again (ADR-148 as amended): no typed reason asked, for a test of the off path in a class that turned it on. */
+    public static void reasonsOff(TestDatabase.Fixture tenant) {
+        TestDatabase.owner()
+                .sql("UPDATE tenant_settings SET settings = settings || '{\"require_change_reasons\": false}'::jsonb,"
+                        + " version = version + 1 WHERE tenant_id = ?")
+                .param(tenant.tenantId())
+                .update();
+    }
+
     public RetailTestSupport(TestRestTemplate http, TestDatabase.Fixture tenant) {
         this.http = http;
         this.tenant = tenant;

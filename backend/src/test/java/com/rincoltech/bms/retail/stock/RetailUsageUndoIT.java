@@ -289,6 +289,25 @@ class RetailUsageUndoIT extends IntegrationTest {
                 .isZero();
     }
 
+    /** FR-RET-106, ADR-148: with reasons off (the default) an entry and its undo need no words and keep the fixed ones. */
+    @Test
+    void frRet106WithReasonsOffAUsageEntryAndItsUndoNeedNoWordsAndKeepTheFixedReasons() {
+        RetailTestSupport.reasonsOff(t);
+        ResponseEntity<JsonNode> made = api.postKeyed(
+                "/usage",
+                Map.of("branch_id", hq, "kind", "damaged", "lines", List.of(Map.of("product_id", product, "qty", "1"))),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(made.getBody().get("reason").asString()).isEqualTo("Damaged");
+        ResponseEntity<JsonNode> done = undo(RetailTestSupport.id(made), " ", ADMIN);
+        assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(done.getBody().get("reason").asString()).isEqualTo("Undone");
+        // Who may undo is unchanged.
+        assertThat(undo(usage("used", "1"), " ", SALES).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
     @Test
     void withoutThePermissionToVoidASaleTheUndoIs403AndNothingMoves() {
         UUID report = usage("used", "2");

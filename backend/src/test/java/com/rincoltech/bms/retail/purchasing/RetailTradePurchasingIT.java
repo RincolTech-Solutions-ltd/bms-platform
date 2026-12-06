@@ -641,6 +641,26 @@ class RetailTradePurchasingIT extends IntegrationTest {
         assertThat(order(id).get("status").asString()).isEqualTo("draft");
     }
 
+    /**
+     * FR-RET-106, ADR-148: with reasons off (the default) a purchase order is cancelled and a supplier payment reversed with
+     * no words, each keeping its fixed reason; who may do it is unchanged.
+     */
+    @Test
+    void frRet106WithReasonsOffAnOrderIsCancelledAndAPaymentReversedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        UUID id = uuid(sent(hq, orderLine(product, "10", 100)), "id");
+        ResponseEntity<JsonNode> cancelled =
+                keyed("/purchase-orders/" + id + "/cancel", Map.of("reason", "no"), BUYER, "*");
+        assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody().get("cancel_reason").asString()).isEqualTo("no");
+        billOf("INV-OFF", 1_000, "2026-11-07");
+        JsonNode p = paid(hq, "cash", 1_000);
+        ResponseEntity<JsonNode> reversed =
+                keyed("/supplier-payments/" + uuid(p, "id") + "/reverse", Map.of(), PAYER, "*");
+        assertThat(reversed.getStatusCode()).as("%s", reversed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(reversed.getBody().get("reverse_reason").asString()).isEqualTo("Reversed");
+    }
+
     @Test
     void anOrderIsCancelledWithAReasonAndItsReceiptsStand() {
         JsonNode o = sent(hq, orderLine(product, "10", 100));

@@ -372,6 +372,55 @@ class RetailOrderItemChangesIT extends IntegrationTest {
      * above that price; a line whose quantity changed and a new line are priced today; a typed price on a new line is an override
      * that needs the permission and a reason, and is kept as the override of the person who changed it.
      */
+    /**
+     * FR-RET-106, ADR-148: with reasons off (the default) a new line at a typed price needs no words and keeps "Sold at another
+     * price" with the list price beside it; the override permission is still the rule.
+     */
+    @Test
+    void frRet106WithReasonsOffAChangedPriceOnAnOrderNeedsNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        api.stockUp(hq, romper, "10");
+        api.stockUp(hq, cap, "10");
+        UUID id = placed(List.of(line(romper, "1")));
+        api.call(
+                HttpMethod.PUT,
+                "/settings/capabilities",
+                Map.of("price_lists", true),
+                "core.settings.manage",
+                "*",
+                Map.of(
+                        "If-Match",
+                        api.get("/settings/capabilities", "core.settings.manage")
+                                .getHeaders()
+                                .getETag()));
+        Map<String, Object> cheaper = line(cap, "1");
+        cheaper.put("unit_price_minor", 3_500);
+        ResponseEntity<JsonNode> denied = change(
+                id,
+                List.of(line(romper, "1"), cheaper),
+                ORDERS,
+                "*",
+                UUID.randomUUID().toString(),
+                etag(id));
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> allowed = change(
+                id,
+                List.of(line(romper, "1"), cheaper),
+                ORDERS + ",retail.price.override",
+                "*",
+                UUID.randomUUID().toString(),
+                etag(id));
+        assertThat(allowed.getStatusCode()).as("%s", allowed.getBody()).isEqualTo(HttpStatus.OK);
+        Map<String, Object> stored =
+                TestDatabase.owner().sql("""
+                        SELECT l.price_source, l.price_override_reason
+                          FROM retail_customer_order_lines l JOIN retail_customer_orders o ON o.id = l.order_id
+                         WHERE o.id = ? AND l.revision = o.items_revision AND l.product_id = ?
+                        """).params(id, cap).query().singleRow();
+        assertThat(stored.get("price_source")).isEqualTo("override");
+        assertThat(stored.get("price_override_reason")).isEqualTo("Sold at another price");
+    }
+
     @Test
     void keptLinesKeepTheAgreedPriceAndNewLinesArePricedToday() {
         api.stockUp(hq, romper, "10");

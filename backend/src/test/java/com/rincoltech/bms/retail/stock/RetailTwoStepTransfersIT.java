@@ -539,6 +539,26 @@ class RetailTwoStepTransfersIT extends IntegrationTest {
 
     // --------------------------------------------------------------------------------------- cancel
 
+    /** FR-RET-106, ADR-148: with reasons off (the default) a move is voided or cancelled with no words, each keeping its fixed reason. */
+    @Test
+    void frRet106WithReasonsOffAMoveIsVoidedOrCancelledWithNoWords() {
+        api.stockUp(t.headOffice(), product, "10");
+        UUID moved = dispatched("2");
+        ResponseEntity<JsonNode> voided = api.post("/transfers/" + moved + "/void", Map.of(), ADMIN);
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+        switchOn();
+        UUID id = dispatched("4");
+        ResponseEntity<JsonNode> cancelled = api.postKeyed(
+                "/transfers/" + id + "/cancel",
+                Map.of(),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody().get("void_reason").asString()).isEqualTo("Cancelled");
+    }
+
     /** Acceptance 4: cancel restores the source at the original cost and reverses its entry, once. */
     @Test
     void cancelRestoresTheSourceAndReversesItsEntry() {

@@ -964,8 +964,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           </p>
           {canOverride ? (
             <>
-              <label htmlFor="credit-reason">Why is this sale allowed? (at least 5 characters)</label>
-              <input id="credit-reason" value={draft.creditReason ?? ''} maxLength={300} onChange={(e) => update({ creditReason: e.target.value })} />
+              <ReasonField id="credit-reason" label="Why is this sale allowed? (at least 5 characters)" value={draft.creditReason ?? ''} onChange={(creditReason) => update({ creditReason })} asked={reasonsAsked} />
               <Hint full>Save the sale again to sell above the limit. The reason is kept with the sale.</Hint>
             </>
           ) : (

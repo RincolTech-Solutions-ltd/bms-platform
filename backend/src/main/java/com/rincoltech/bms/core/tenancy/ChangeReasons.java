@@ -47,6 +47,16 @@ public interface ChangeReasons {
         return kept;
     }
 
+    /**
+     * A reason checked once already: an approval being executed (its request was checked when it was asked for) or an entry
+     * kept on a phone and sent later (ADR-067 decision 13, judged by the setting as it was when the entry was made). What
+     * was typed, else the fixed reason, whatever the setting is now, so turning the setting on never strands either.
+     */
+    default String kept(String typed, Fixed fixed) {
+        String words = typed == null ? "" : typed.trim();
+        return words.isEmpty() ? fixed.words() : words;
+    }
+
     /** The fixed reasons written when nothing was typed; their words are what the Controls page groups by. */
     enum Fixed {
         PRICE_CHANGED("Price changed"),

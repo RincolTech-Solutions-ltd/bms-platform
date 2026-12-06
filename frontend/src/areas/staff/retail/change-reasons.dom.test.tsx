@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -10,6 +10,10 @@ import { offlineProblem } from '../../../offline/catalogue';
 import { StaffContext } from '../context';
 import { EARLIER_DATE, entryDate } from './cash-state';
 import { PriceForm } from './catalogue-products';
+import { VoidAction } from './cash-ui';
+import { blankCredit, creditProblem } from './credits-state';
+import { ReasonPanel } from './purchasing-ui';
+import { UndoFormView } from './usage-undo';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { editProblem } from './edit-sale-state';
 import { SaleLineCard } from './sale';
@@ -47,12 +51,18 @@ function Asked() {
 }
 
 describe('the setting on /me', () => {
-  it('is on unless the Owner turned it off, and on outside the staff layout', () => {
+  it('is off unless the Owner turned it on, also for a profile saved before the field existed', () => {
     inStaff(asking, <Asked />);
     expect(screen.getByTestId('asked').textContent).toBe('true');
     cleanup();
+    // The mock business opts in, as its mock routes still refuse a short reason.
     inStaff(mockMe('admin'), <Asked />);
     expect(screen.getByTestId('asked').textContent).toBe('true');
+    cleanup();
+    const saved = { ...mockMe('admin') } as Record<string, unknown>;
+    delete saved.require_change_reasons;
+    inStaff(saved as Me, <Asked />);
+    expect(screen.getByTestId('asked').textContent).toBe('false');
     cleanup();
     inStaff(notAsking, <Asked />);
     expect(screen.getByTestId('asked').textContent).toBe('false');
@@ -139,3 +149,57 @@ describe('an earlier date and a sale edit', () => {
     expect(editProblem(form, sale, false)).toBeNull();
   });
 });
+
+describe('the void, cancel and undo panels', () => {
+  it('the purchasing panel waits for five characters while asked, and sends an empty note when not', () => {
+    const sent: string[] = [];
+    const panel = (me: Me) => inStaff(me, <ReasonPanel openLabel="Void this invoice" question="Why is it voided?" confirmLabel="Void it" onSubmit={(r) => sent.push(r)} />);
+    panel(asking);
+    fireEvent.click(screen.getByRole('button', { name: 'Void this invoice' }));
+    expect(screen.getByLabelText('Why is it voided? (at least 5 characters)')).toBeTruthy();
+    fireEvent.submit(screen.getByRole('form', { name: 'Void this invoice' }));
+    expect(sent).toEqual([]);
+    cleanup();
+    panel(notAsking);
+    fireEvent.click(screen.getByRole('button', { name: 'Void this invoice' }));
+    expect(screen.queryByLabelText('Why is it voided? (at least 5 characters)')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a note' })).toBeTruthy();
+    fireEvent.submit(screen.getByRole('form', { name: 'Void this invoice' }));
+    expect(sent).toEqual(['']);
+  });
+
+  it('the cash book Void needs words while asked, and none when not', async () => {
+    const run = vi.fn().mockResolvedValue({});
+    inStaff(asking, <VoidAction what="expense" run={run} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Void' }));
+    expect(screen.getByLabelText('Why is this expense being voided?')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Confirm void' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    inStaff(notAsking, <VoidAction what="expense" run={run} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Void' }));
+    expect(screen.queryByLabelText('Why is this expense being voided?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm void' }));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(run.mock.calls[0]?.[0]).toBe('');
+  });
+
+  it('undoing a usage entry needs words while asked, and none when not', () => {
+    const undone: string[] = [];
+    inStaff(asking, <UndoFormView onUndo={(r) => undone.push(r)} onCancel={() => undefined} />);
+    expect(screen.getByLabelText('Why is this entry wrong?')).toBeTruthy();
+    fireEvent.submit(screen.getByRole('form', { name: 'Undo this entry' }));
+    expect(undone).toEqual([]);
+    cleanup();
+    inStaff(notAsking, <UndoFormView onUndo={(r) => undone.push(r)} onCancel={() => undefined} />);
+    expect(screen.queryByLabelText('Why is this entry wrong?')).toBeNull();
+    fireEvent.submit(screen.getByRole('form', { name: 'Undo this entry' }));
+    expect(undone).toEqual(['']);
+  });
+
+  it('a supplier credit asks why only while asked', () => {
+    const form = { ...blankCredit('2026-12-06', 'bill-1'), supplierRef: 'SC-01' };
+    expect(creditProblem(form, 1_000, true)).toMatch(/Say why/);
+    expect(creditProblem(form, 1_000, false) ?? '').not.toMatch(/Say why/);
+  });
+});
+

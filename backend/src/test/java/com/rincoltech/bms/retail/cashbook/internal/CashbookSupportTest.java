@@ -29,7 +29,7 @@ class CashbookSupportTest {
                 null,
                 dataKey,
                 java.time.Duration.ofMinutes(30),
-                null);
+                () -> false);
     }
 
     @Test

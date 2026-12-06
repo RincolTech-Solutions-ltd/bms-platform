@@ -71,6 +71,8 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
     branches: MOCK_BRANCHES,
     mfa_enabled: false,
     unused_recovery_codes: 8,
+    // ADR-148: the mock business asks for typed reasons, as its mock routes still refuse a short one; the server's default is off.
+    require_change_reasons: true,
     modules: ['retail'],
     // VITE_RETAIL_MOCK_CAPS lists switched-on capabilities for a dev run, so the menus and tiles of a wholesaler can be seen.
     ...(import.meta.env.VITE_RETAIL_MOCK_CAPS ? { module_capabilities: { retail: import.meta.env.VITE_RETAIL_MOCK_CAPS.split(',') } } : {}),
