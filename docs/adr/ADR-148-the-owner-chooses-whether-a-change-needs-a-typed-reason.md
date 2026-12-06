@@ -45,8 +45,9 @@ Three ways were weighed:
    audited as `core.settings.updated` with the before and after values. `GET /settings` and `/me` carry it
    (`require_change_reasons`), so the app knows whether to ask. In Business set-up the Owner sees "Ask for a reason
    when something changes" with one plain sentence on what it does; it is unticked until they tick it. The screens read `/me`, which the
-   server always sends; a profile without the field (one saved on a phone before this change) keeps asking until `/me`
-   is read again online.
+   server always sends; a profile without the field (one saved on a phone before this change) does not ask either, as
+   the server reads it. A refusal for want of a reason (a session that read `/me` before the Owner turned reasons on)
+   makes the app read `/me` again, so the box then shows as asked.
 2. **One server rule, `ChangeReasons`.** A port of `core.tenancy` (implemented by the settings service) that every
    reason check calls. On: the reason is refused when missing or too short exactly as before (the same status, code
    and field). Off: whatever was typed is kept, however short; nothing typed keeps a fixed reason
@@ -95,5 +96,7 @@ OpenAPI contract no longer marks them required; the server, not the schema, now 
 decision) must say so here and stay required. If an Owner turns the setting on after records were made with it off,
 earlier fixed reasons stay as they are; a reason checked once is never checked again (an approval executed later, an
 entry kept on a phone and sent later keep what they carry, `ChangeReasons.kept`), so turning the setting on strands
-nothing. The words of `ChangeReasons.Fixed` are stored values that Controls and the exports group by: they are never
+nothing. One exception, on purpose: a sale kept offline is never refused (ADR-067), so it is judged when it arrives,
+and one at a changed price with no note, made while reasons were off and sent after the Owner turned them on, is
+recorded as charged with a `price_typed` flag for the Owner to look at, as any unexplained price typed offline is. The words of `ChangeReasons.Fixed` are stored values that Controls and the exports group by: they are never
 translated in place, and changing one is a data change that needs a migration of the rows that carry the old words.

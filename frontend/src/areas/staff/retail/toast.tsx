@@ -134,8 +134,15 @@ export function sayDone(message: string, undo?: () => Promise<unknown>): void {
  * The query client's mutation cache: a mutation that succeeds says its `meta.success` in the app's DoneToast. The words are
  * built inside a try, because this runs inside the mutation: a throw here would turn a write the server took into an error.
  */
-export function doneToasts(): MutationCache {
+export function doneToasts(onError?: (error: unknown) => void): MutationCache {
   return new MutationCache({
+    onError: (error) => {
+      try {
+        onError?.(error);
+      } catch {
+        // Only a follow-up of a refusal already shown; never a second error.
+      }
+    },
     onSuccess: (data, variables, _context, mutation) => {
       const { success, undo } = mutation.meta ?? {};
       // Issue #812: an entry kept on the phone says so, never the words of one the server took.

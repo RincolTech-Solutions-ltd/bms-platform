@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { AutoUpdateLayer, reportPreloadError, setWorkerRegistration, startAutoUpdate, updater } from './app/auto-update';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
+import { refusedForReason } from './areas/staff/retail/change-reasons';
 import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
 import './app/theme.css';
@@ -13,7 +14,13 @@ import './app/ui/index.css';
 
 // A change is never held back to be sent later when the app is offline (NFR-OFF-04): it is sent at once and fails plainly. Reads
 // pause offline and show the figures kept on the phone (issue #763, ADR-116).
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 }, mutations: { networkMode: 'always' } }, mutationCache: doneToasts() });
+// ADR-148: a change refused for want of a reason means the Owner turned reasons on since /me was read; it is read again.
+const queryClient: QueryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1 }, mutations: { networkMode: 'always' } },
+  mutationCache: doneToasts((error) => {
+    if (refusedForReason(error)) void queryClient.invalidateQueries({ queryKey: ['me'] });
+  }),
+});
 
 // A new worker that has taken over replaces the old app at a safe moment, never by an immediate reload (#576, ADR-088): the
 // plugin's own answer to a new worker is location.reload(), which could land in the middle of a sale.

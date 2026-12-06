@@ -368,11 +368,6 @@ class RetailOrderItemChangesIT extends IntegrationTest {
     }
 
     /**
-     * A line left as it was keeps the price agreed, even after the price changed, the item was switched off or its cost rose
-     * above that price; a line whose quantity changed and a new line are priced today; a typed price on a new line is an override
-     * that needs the permission and a reason, and is kept as the override of the person who changed it.
-     */
-    /**
      * FR-RET-106, ADR-148: with reasons off (the default) a new line at a typed price needs no words and keeps "Sold at another
      * price" with the list price beside it; the override permission is still the rule.
      */
@@ -421,6 +416,11 @@ class RetailOrderItemChangesIT extends IntegrationTest {
         assertThat(stored.get("price_override_reason")).isEqualTo("Sold at another price");
     }
 
+    /**
+     * A line left as it was keeps the price agreed, even after the price changed, the item was switched off or its cost rose
+     * above that price; a line whose quantity changed and a new line are priced today; a typed price on a new line is an override
+     * that needs the permission and a reason, and is kept as the override of the person who changed it.
+     */
     @Test
     void keptLinesKeepTheAgreedPriceAndNewLinesArePricedToday() {
         api.stockUp(hq, romper, "10");

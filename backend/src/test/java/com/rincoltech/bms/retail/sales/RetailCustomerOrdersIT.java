@@ -187,7 +187,42 @@ class RetailCustomerOrdersIT extends IntegrationTest {
 
     // ---- the steps -----------------------------------------------------------------------------------
 
-    /** FR-RET-53, FR-RET-55, FR-RET-56: ordered, packed, out for delivery, delivered and paid in cash; the history says who did what, when. */
+    /**
+     * FR-RET-106, ADR-148: a new order at a typed price (price lists on) is accepted with no words while reasons are off and
+     * refused with override_reason_required once the Owner asks for them; cancelling it needs 3 characters only then.
+     */
+    @Test
+    void frRet106ANewOrderAtATypedPriceAndItsCancelNeedReasonsOnlyWhenAsked() {
+        api.stockUp(hq, product, "5");
+        capability("price_lists");
+        String mayChange = ORDERS + ",retail.price.override";
+        Map<String, Object> typed = line(product, "1");
+        typed.put("unit_price_minor", 9_000);
+        ResponseEntity<JsonNode> off = api.postKeyed(
+                "/orders",
+                body(hq, "phone", 0, List.of(typed)),
+                mayChange,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(off.getStatusCode()).as("%s", off.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID id = RetailTestSupport.id(off);
+
+        RetailTestSupport.askForReasons(t);
+        ResponseEntity<JsonNode> on = api.postKeyed(
+                "/orders",
+                body(hq, "phone", 0, List.of(typed)),
+                mayChange,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(on.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(on.getBody().get("code").asString()).isEqualTo("override_reason_required");
+        ResponseEntity<JsonNode> shortReason = api.post("/orders/" + id + "/cancel", Map.of("reason", "no"), ORDERS);
+        assertThat(shortReason.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(api.post("/orders/" + id + "/cancel", Map.of("reason", "Not needed"), ORDERS)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
     /** FR-RET-106, ADR-148: with reasons off (the default) an order is cancelled with no words and keeps "Cancelled". */
     @Test
     void frRet106WithReasonsOffAnOrderIsCancelledWithNoWords() {
@@ -198,6 +233,7 @@ class RetailCustomerOrdersIT extends IntegrationTest {
         assertThat(cancelled.getBody().get("cancel_reason").asString()).isEqualTo("Cancelled");
     }
 
+    /** FR-RET-53, FR-RET-55, FR-RET-56: ordered, packed, out for delivery, delivered and paid in cash; the history says who did what, when. */
     @Test
     void anOrderMovesThroughEveryStepAndBecomesASale() {
         api.stockUp(hq, product, "10");

@@ -931,6 +931,26 @@ class RetailTradePurchasingIT extends IntegrationTest {
                 .isEmpty();
     }
 
+    /**
+     * FR-RET-106, ADR-148 (rows 17 and 22): with reasons off (the default) an invoice above the tolerance is saved with no
+     * words and keeps "Invoice differs" with the variance, and is voided with no words; the match and its tolerance are
+     * judged as before, so the dry run still says a reason would be asked for while the Owner asks.
+     */
+    @Test
+    void frRet106WithReasonsOffAnInvoiceThatDiffersIsSavedAndVoidedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode r = blind(hq, product, "10", 100);
+        JsonNode rl = r.get("lines").get(0);
+        ResponseEntity<JsonNode> saved = billRaw("INV-VOFF", 1_100, "2026-11-07", null, List.of(bline(rl, "10", 110)));
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(saved.getBody().get("variance_minor").asLong()).isEqualTo(100);
+        assertThat(saved.getBody().get("variance_reason").asString()).isEqualTo("Invoice differs");
+        ResponseEntity<JsonNode> voided =
+                keyed("/supplier-bills/" + uuid(saved.getBody(), "id") + "/void", Map.of(), PAYER, "*");
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+    }
+
     @Test
     void aPriceDifferenceIsPostedToPurchasePriceVarianceAndAboveTheToleranceNeedsAReason() {
         JsonNode r = blind(hq, product, "10", 100);

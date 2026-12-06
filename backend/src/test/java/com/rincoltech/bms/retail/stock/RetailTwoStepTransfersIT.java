@@ -539,7 +539,10 @@ class RetailTwoStepTransfersIT extends IntegrationTest {
 
     // --------------------------------------------------------------------------------------- cancel
 
-    /** FR-RET-106, ADR-148: with reasons off (the default) a move is voided or cancelled with no words, each keeping its fixed reason. */
+    /**
+     * FR-RET-106, ADR-148: with reasons off (the default) a move is voided or cancelled with no words, each keeping its fixed
+     * reason; with them on, a blank reason is refused for both.
+     */
     @Test
     void frRet106WithReasonsOffAMoveIsVoidedOrCancelledWithNoWords() {
         api.stockUp(t.headOffice(), product, "10");
@@ -557,6 +560,24 @@ class RetailTwoStepTransfersIT extends IntegrationTest {
                 UUID.randomUUID().toString());
         assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(cancelled.getBody().get("void_reason").asString()).isEqualTo("Cancelled");
+
+        // On, as the Owner may choose: a blank reason is refused for both, and nothing moves.
+        RetailTestSupport.askForReasons(t);
+        UUID other = dispatched("1");
+        ResponseEntity<JsonNode> noCancel = api.postKeyed(
+                "/transfers/" + other + "/cancel",
+                Map.of("reason", " "),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(noCancel.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(noCancel.getBody().get("errors").get(0).get("field").asString())
+                .isEqualTo("reason");
+        receiveAll(other);
+        ResponseEntity<JsonNode> noVoid = api.post("/transfers/" + other + "/void", Map.of("reason", " "), ADMIN);
+        assertThat(noVoid.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(noVoid.getBody().get("errors").get(0).get("field").asString())
+                .isEqualTo("reason");
     }
 
     /** Acceptance 4: cancel restores the source at the original cost and reverses its entry, once. */

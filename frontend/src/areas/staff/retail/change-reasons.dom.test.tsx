@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
-import { retail, type Product, type ResolvedLine } from '../../../api/retail';
+import { RetailError, retail, type Product, type ResolvedLine } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { offlineProblem } from '../../../offline/catalogue';
 import { StaffContext } from '../context';
@@ -14,7 +14,7 @@ import { VoidAction } from './cash-ui';
 import { blankCredit, creditProblem } from './credits-state';
 import { ReasonPanel } from './purchasing-ui';
 import { UndoFormView } from './usage-undo';
-import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
+import { ReasonField, reasonToSend, refusedForReason, useChangeReasons } from './change-reasons';
 import { editProblem } from './edit-sale-state';
 import { SaleLineCard } from './sale';
 import { draftProblem, newLine, type Draft } from './sale-state';
@@ -200,6 +200,17 @@ describe('the void, cancel and undo panels', () => {
     const form = { ...blankCredit('2026-12-06', 'bill-1'), supplierRef: 'SC-01' };
     expect(creditProblem(form, 1_000, true)).toMatch(/Say why/);
     expect(creditProblem(form, 1_000, false) ?? '').not.toMatch(/Say why/);
+  });
+});
+
+describe('a refusal for want of a reason', () => {
+  it('is told from other refusals, so /me is read again after the Owner turns reasons on', () => {
+    expect(refusedForReason(new RetailError('x', 422, 'override_reason_required'))).toBe(true);
+    expect(refusedForReason(new RetailError('x', 422, 'validation_failed', { errors: [{ field: 'reason', code: 'invalid' }] }))).toBe(true);
+    expect(refusedForReason(new RetailError('x', 422, 'validation_failed', { errors: [{ field: 'date_reason', code: 'reason_required' }] }))).toBe(true);
+    expect(refusedForReason(new RetailError('x', 422, 'validation_failed', { errors: [{ field: 'qty', code: 'invalid' }] }))).toBe(false);
+    expect(refusedForReason(new RetailError('x', 422, 'price_below_cost'))).toBe(false);
+    expect(refusedForReason(new Error('offline'))).toBe(false);
   });
 });
 

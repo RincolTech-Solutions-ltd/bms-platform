@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { RetailError } from '../../../api/retail';
 import { useOptionalStaff } from '../context';
 
 /**
@@ -11,6 +12,20 @@ import { useOptionalStaff } from '../context';
 export function useChangeReasons(): boolean {
   const staff = useOptionalStaff();
   return staff === null ? true : staff.me.require_change_reasons === true;
+}
+
+/** The request fields that carry a reason governed by the setting (ADR-148). */
+const REASON_FIELDS = new Set(['reason', 'date_reason', 'variance_reason']);
+
+/**
+ * True when the server refused a change for want of a reason: the Owner has turned reasons on since this session read `/me`, so
+ * the app reads `/me` again and the box shows as asked (issue #1042 review). Any refusal naming a reason field counts.
+ */
+export function refusedForReason(error: unknown): boolean {
+  if (!(error instanceof RetailError)) return false;
+  if (error.code === 'override_reason_required' || error.code === 'variance_reason_required') return true;
+  const errors = error.problem?.errors;
+  return Array.isArray(errors) && errors.some((e) => typeof e === 'object' && e !== null && REASON_FIELDS.has(String((e as { field?: unknown }).field)));
 }
 
 /** True when a typed reason is good enough: always when reasons are not asked for, else the screen's own rule. */

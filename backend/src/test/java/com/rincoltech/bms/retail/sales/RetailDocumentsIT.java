@@ -707,6 +707,44 @@ class RetailDocumentsIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
+    /**
+     * FR-RET-106, ADR-148: a new quotation at a typed price (price lists on) is accepted with no words while reasons are off,
+     * and refused with override_reason_required once the Owner asks for them; the override permission is still the rule.
+     */
+    @Test
+    void frRet106ANewQuotationAtATypedPriceNeedsAReasonOnlyWhenAsked() {
+        capability("price_lists", true);
+        String mayChange = DOCS + ",retail.price.override";
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("product_id", product);
+        line.put("qty", "10");
+        line.put("unit_price_minor", 90L);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("buyer_name", "Test Buyer 01");
+        body.put("valid_until", "2026-11-20");
+        body.put("lines", List.of(line));
+        RetailTestSupport.reasonsOff(t);
+        assertThat(api.postKeyed(
+                                "/quotations",
+                                body,
+                                DOCS,
+                                "*",
+                                UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> off = api.postKeyed(
+                "/quotations", body, mayChange, "*", UUID.randomUUID().toString());
+        assertThat(off.getStatusCode()).as("%s", off.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(off.getBody().get("lines").get(0).get("unit_price_minor").asLong())
+                .isEqualTo(90);
+        RetailTestSupport.askForReasons(t);
+        ResponseEntity<JsonNode> on = api.postKeyed(
+                "/quotations", body, mayChange, "*", UUID.randomUUID().toString());
+        assertThat(on.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(on)).isEqualTo("override_reason_required");
+    }
+
     /** FR-RET-106, ADR-148: with reasons off (the default) a quotation is cancelled with no words and keeps "Cancelled". */
     @Test
     void frRet106WithReasonsOffAQuotationIsCancelledWithNoWords() {

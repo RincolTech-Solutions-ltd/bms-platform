@@ -717,11 +717,6 @@ class RetailOfflineSalesIT extends IntegrationTest {
     }
 
     /**
-     * Review fix 3, ADR-067 decision 11: offline sales follow the online price rules. The price the phone saved (in force at
-     * prices_as_of) stands, flagged price_changed when it changed since; a price typed by a holder of retail.price.override
-     * with a reason stands with no clash; any other typed price is recorded as charged with a price_typed clash.
-     */
-    /**
      * FR-RET-106, ADR-148 (the screen of issue #1042): with reasons off (the default) a price typed offline by someone who may
      * change prices needs no words and is not flagged; typed by someone who may not, it is still price_typed.
      */
@@ -745,6 +740,11 @@ class RetailOfflineSalesIT extends IntegrationTest {
         assertThat(clashKinds(seller.getBody())).containsExactly("price_typed");
     }
 
+    /**
+     * Review fix 3, ADR-067 decision 11: offline sales follow the online price rules. The price the phone saved (in force at
+     * prices_as_of) stands, flagged price_changed when it changed since; a price typed by a holder of retail.price.override
+     * with a reason stands with no clash; any other typed price is recorded as charged with a price_typed clash.
+     */
     @Test
     void offlinePricesFollowTheOnlineRules() {
         api.stockUp(t.headOffice(), product, "20");

@@ -135,6 +135,18 @@ class RetailChangeReasonsIT extends IntegrationTest {
                 JsonNode.class);
     }
 
+    /** The audit export (FR-AUD-04) of one action, as CSV: who, when and the before and after values of each change. */
+    String exported(String action) {
+        ResponseEntity<String> csv = http.exchange(
+                "/api/v1/audit-events/export",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("action", action), api.headers("core.audit.read,core.audit.export", "*", Map.of())),
+                String.class);
+        assertThat(csv.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return csv.getBody();
+    }
+
     static String code(ResponseEntity<JsonNode> r) {
         return r.getBody().get("code").asString();
     }
@@ -239,6 +251,10 @@ class RetailChangeReasonsIT extends IntegrationTest {
         assertThat(manual.get("old_sell_minor").asLong()).isEqualTo(100);
         assertThat(manual.get("new_sell_minor").asLong()).isEqualTo(120);
         assertThat(manual.get("by").asString()).isEqualTo(api.userId().toString());
+        // The audit export keeps who, when and the price before and after.
+        String csv = exported("retail.product.price_changed");
+        assertThat(csv).startsWith("id,created_at,actor_user_id");
+        assertThat(csv).contains(api.userId().toString()).contains("100").contains("120");
 
         reasonsOn();
         ResponseEntity<JsonNode> refused = api.editPrices(pen, Map.of("sell_minor", 130), RetailTestSupport.ADMIN);
@@ -259,6 +275,12 @@ class RetailChangeReasonsIT extends IntegrationTest {
         ResponseEntity<JsonNode> voided = api.post("/sales/" + first + "/void", Map.of(), RetailTestSupport.ADMIN);
         assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+        // The audit export keeps who, when, the status before and after and the fixed reason.
+        assertThat(exported("retail.sale.voided"))
+                .contains(api.userId().toString())
+                .contains(first.toString())
+                .contains("completed")
+                .contains("Voided");
         ResponseEntity<JsonNode> edited = api.postKeyed(
                 "/sales/" + second + "/edit",
                 newPrice,
