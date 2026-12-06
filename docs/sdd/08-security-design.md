@@ -703,6 +703,12 @@ Notes:
   tells the server, under `retail.sale.create`, which sales other people left queued on it (`/retail/offline-waiting`: ids,
   branch, total, time and seller only, never posted), which only holders of `retail.offline.resolve` read. The device keeps the
   catalogue and the outbox per business host and per person in IndexedDB and clears the catalogue on sign-out; lending data is never cached. Tests: `RetailOfflineSalesIT`.
+- Opening on the saved profile (issue #1032, ADR-146): when the network never answers, the staff shell may go on with the
+  profile this device last saved, but only while no live token belongs to someone else (the saved profile's `user_id` must equal
+  the signed-in person's whenever a token is held) and never while an offline sign-out is still ending its session
+  (`logoutPending`, ADR-067 decision 9). The check is made on every render, since an abandoned, late session refresh can land
+  under a different person's cookie at any time; it adds no permission and grants nothing the saved profile did not already
+  hold. Tests: `route.dom.test.tsx`.
 - Retail cash book (ADR-022, FR-RET-32, migration V34): the ten `retail.cashbook.*`,
   `retail.savings.*`, `retail.banking.record`, `retail.expense.*`, `retail.withdrawal.record` and
   `retail.advance.*` permissions are rows of the matrix above, seeded by the cash book migration.

@@ -101,7 +101,12 @@ back to what opened it.
 
 ## Feedback
 
-14. A page load shows a skeleton, and nothing at all for under 1 second.
+14. A page load shows a skeleton, and nothing at all for under 1 second. A start-up still blocked by the network past 8
+    seconds turns patient but finite (issue #1032, ADR-146): the loading screen's label changes from "Loading" to plain
+    words saying what it is doing, "No internet. Opening what is saved on this phone.", never an unbroken spinner, and the app then opens what is saved on this phone
+    rather than wait any longer. It goes
+    back to "Loading" as soon as what was blocking it clears, so a later, different block starts patient again from zero
+    (`usePatientLabel`, `frontend/src/areas/staff/route.tsx`).
 15. Toasts are dark and neutral, at the bottom, with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
     a blocking dialog. Sign-in and the invitation page say an error in an error toast as well as in their error line (issue
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows

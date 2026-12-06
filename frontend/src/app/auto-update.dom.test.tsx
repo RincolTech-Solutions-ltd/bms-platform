@@ -392,7 +392,11 @@ describe('a save on its way (review of #579)', () => {
 });
 
 describe('a save that never ends (second review of #579, revised for #1031)', () => {
-  it('stops blocking every future safe moment after two minutes, without becoming a safe moment of its own', async () => {
+  // Since issue #1032 (ADR-146) every write the client sends is abandoned at its own WRITE_DEADLINE_MS (30 s), well
+  // under WRITE_HOLD_MS (2 minutes): a write that never answers now settles, and so releases the hold, at the
+  // deadline, so WRITE_HOLD_MS itself is never reached through this client. It stays as a backstop for anything that
+  // calls writeStarted/writeEnded outside the deadlined fetch.
+  it('stops blocking every future safe moment at its own deadline, well under the two minute backstop, without becoming a safe moment of its own', async () => {
     vi.useFakeTimers();
     const Base = globalThis.Request;
     vi.stubGlobal('Request', class extends Base {
@@ -402,16 +406,23 @@ describe('a save that never ends (second review of #579, revised for #1031)', ()
     });
     vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
     const { api, WRITE_HOLD_MS } = await import('../api/client');
+    const { WRITE_DEADLINE_MS } = await import('../offline/connectivity');
     const { AutoUpdateLayer, updater } = await import('./auto-update');
+    expect(WRITE_DEADLINE_MS).toBeLessThan(WRITE_HOLD_MS);
     render(<AutoUpdateLayer />);
-    void api.POST('/api/v1/retail/sales', { body: {} as never });
+    void api.POST('/api/v1/retail/sales', { body: {} as never }).catch(() => undefined);
     await vi.advanceTimersByTimeAsync(0);
     expect(updater.writing).toBe(1);
     // The new worker took over while the save hangs: the update waits for it.
     act(() => updater.workerChanged());
     expect(screen.queryByText('Updating the app…')).toBeNull();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(WRITE_HOLD_MS);
+      await vi.advanceTimersByTimeAsync(WRITE_DEADLINE_MS - 1);
+    });
+    expect(updater.writing).toBe(1);
+    expect(screen.queryByText('Updating the app…')).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
     });
     expect(updater.writing).toBe(0);
     // The hang abandoning mid-tap, on a weak network, is exactly the #1031 complaint moved to a fourth trigger: the write
