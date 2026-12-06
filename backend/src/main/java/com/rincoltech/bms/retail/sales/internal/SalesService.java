@@ -237,7 +237,8 @@ class SalesService {
                 device ? null : r.occurredAt(),
                 device ? null : r.recordedOffline(),
                 device ? null : r.pricesAsOf(),
-                null);
+                null,
+                r.creditOverConfirmed());
     }
 
     /**
@@ -433,7 +434,8 @@ class SalesService {
                         account,
                         creditDelta == null ? total : Math.addExact(total, creditDelta),
                         branch,
-                        r.creditOverrideReason());
+                        r.creditOverrideReason(),
+                        Boolean.TRUE.equals(r.creditOverConfirmed()));
         UUID id = UUID.randomUUID();
         UUID by = principal.userId();
         String saleNo = "RS%08d".formatted(sequences.next("retail_sale_no"));
@@ -826,7 +828,10 @@ class SalesService {
                         throw ApiException.rule(
                                 "override_reason_required",
                                 "Give a reason of at least " + SalesPricing.MIN_REASON
-                                        + " characters for changing the price on line " + (i + 1) + ".");
+                                        + " characters for changing the price on line " + (i + 1) + ". Where the"
+                                        + " form has no box for it (a new order or quotation), keep the list price"
+                                        + " and change it on Sell, or the owner can stop asking for reasons in"
+                                        + " Business set-up.");
                     }
                     price = l.unitPriceMinor();
                     source = "override";

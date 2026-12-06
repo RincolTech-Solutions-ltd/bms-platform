@@ -33,7 +33,8 @@ const BY_CODE: Record<string, string> = {
   capability_not_enabled: 'This is not switched on for this business.',
   // Price lists (ADR-033, issue #195).
   no_price_in_list: 'The price list has no price for one of the items. Add the price to the list, or sell without that list.',
-  override_reason_required: 'Give a reason of at least 5 characters for changing a price.',
+  override_reason_required: 'Give a reason of at least 5 characters for changing a price. Where the form has no box for it (a new order or quotation), keep the list price and change it on Sell, or the owner can stop asking for reasons in Business set-up.',
+  credit_limit_confirm: 'This sale is over the buyer\'s limit. Sell anyway?',
   price_item_overlap: 'This list already has a price for that item, unit and quantity in those dates. End the old price first, or choose other dates.',
   price_item_closed: 'This price already has an end date.',
   duplicate_price_list: 'A price list with this name already exists.',

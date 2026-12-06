@@ -122,9 +122,20 @@ final class SalesApi {
                     description =
                             "ADR-122: where the phone was when the sale was made, also offline; optional, a sale is"
                                     + " never refused without it. Not part of the client sale id's fingerprint")
-            EntryLocations.Fix location) {
+            EntryLocations.Fix location,
 
-        /** A sale request of the server's own (a quotation or an order becoming a sale): no device fields. */
+            @Schema(
+                    description =
+                            "ADR-148: true confirms a credit sale above the buyer's limit with no reason typed, after 422"
+                                    + " credit_limit_confirm, while the Owner does not ask for reasons; it still needs"
+                                    + " retail.credit.override, and is ignored while reasons are asked for")
+            Boolean creditOverConfirmed) {
+
+        /**
+         * A sale request of the server's own (a quotation or an order becoming a sale, a sale edited): no device fields.
+         * It counts as confirmed over a credit limit (ADR-148): the person took that step on its own screen, which has
+         * no "Sell anyway" of its own; a reason is still needed while the Owner asks for reasons.
+         */
         SaleRequest(
                 UUID branchId,
                 LocalDate saleDate,
@@ -151,7 +162,8 @@ final class SalesApi {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    Boolean.TRUE);
         }
 
         boolean offline() {

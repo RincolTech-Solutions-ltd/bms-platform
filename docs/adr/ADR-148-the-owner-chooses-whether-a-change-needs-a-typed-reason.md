@@ -57,9 +57,12 @@ Three ways were weighed:
    Controls page groups them (it groups by the reason's words, ADR-047) and the audit and exports show them.
 3. **What it covers.** Every reason that is only a reason: the price override on a sale line, online and kept offline
    (with the setting off and nothing typed, an offline sale at another price by someone who may change prices is no
-   longer flagged `price_typed`), selling above the credit limit (the step stays: a save with nothing is refused once
-   with how far over the limit it goes, and the screen's second save confirms with "Sold over the credit limit", so no
-   one is ever over a limit without being told), a list price change, a sale deleted or edited, a
+   longer flagged `price_typed`), selling above the credit limit (the step stays, as one tap: a save with nothing typed is
+   refused with 422 `credit_limit_confirm` and how far over the limit it goes, the screen asks "Sell anyway?" with one
+   button, and the request sent again with `credit_over_confirmed: true` is kept as "Sold over the credit limit"; the
+   permission `retail.credit.override` still decides, and while reasons are asked for the tap stands in for nothing. A
+   sale the server builds itself, from an order delivered or a quotation turned into a sale, counts as confirmed, the
+   person having taken that step on its own screen), a list price change, a sale deleted or edited, a
    return voided, a payment on account reversed, a quotation and a customer order cancelled, a cash book record voided,
    the savings amount changed (already optional, now keeps the fixed reason), the owner's earlier date, a usage or
    damage entry and its undo, a transfer voided or cancelled, and in purchasing a restock, goods receipt, supplier

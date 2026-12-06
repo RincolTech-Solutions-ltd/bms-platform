@@ -39,6 +39,7 @@ class SaleRequestKeyTest {
                 occurredAt,
                 offline,
                 pricesAsOf,
+                null,
                 null);
     }
 
@@ -74,7 +75,8 @@ class SaleRequestKeyTest {
                 at,
                 false,
                 at,
-                where);
+                where,
+                null);
     }
 
     /** Issue #826, ADR-122: a request with no client sale id keeps every field under its key but where the phone was. */

@@ -587,8 +587,8 @@ class RetailCustomerAccountsIT extends IntegrationTest {
     }
 
     /**
-     * FR-RET-106, ADR-148: with reasons off (the default) selling over the limit needs no typed reason but still one confirm
-     * (the first save with nothing is refused, telling by how much; the screen's second save sends the fixed words), and
+     * FR-RET-106, ADR-148: with reasons off (the default) selling over the limit needs no typed reason but one tap (the first
+     * save is refused with 422 credit_limit_confirm and by how much; credit_over_confirmed then sells it), and
      * reversing a payment needs no words; the audit keeps the fixed reasons and the figures, and the override permission is
      * still the rule.
      */
@@ -601,11 +601,22 @@ class RetailCustomerAccountsIT extends IntegrationTest {
                 .isEqualTo("credit_limit_exceeded");
         ResponseEntity<JsonNode> told = creditSale(hq, c, "3", "2026-01-06", null, null, MANAGER);
         assertThat(told.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(code(told)).isEqualTo("override_reason_required");
+        assertThat(code(told)).isEqualTo("credit_limit_confirm");
         assertThat(told.getBody().get("exceeded_by_minor").asLong()).isPositive();
-        assertThat(told.getBody().get("detail").asString()).contains("Save it again to sell anyway");
-        ResponseEntity<JsonNode> over =
-                creditSale(hq, c, "3", "2026-01-06", null, "Sold over the credit limit", MANAGER);
+        assertThat(told.getBody().get("detail").asString()).contains("Sell anyway?");
+        Map<String, Object> confirmed = new LinkedHashMap<>();
+        confirmed.put("branch_id", hq);
+        confirmed.put("payment_method", "credit");
+        confirmed.put("customer_id", c);
+        confirmed.put("sale_date", "2026-01-06");
+        confirmed.put("credit_over_confirmed", true);
+        confirmed.put("lines", List.of(Map.of("product_id", product, "qty", "3")));
+        // Without the permission the tap changes nothing.
+        assertThat(code(api.postKeyed(
+                        "/sales", confirmed, CLERK, "*", UUID.randomUUID().toString())))
+                .isEqualTo("credit_limit_exceeded");
+        ResponseEntity<JsonNode> over = api.postKeyed(
+                "/sales", confirmed, MANAGER, "*", UUID.randomUUID().toString());
         assertThat(over.getStatusCode()).as("%s", over.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(TestDatabase.owner()
                         .sql(
@@ -648,6 +659,17 @@ class RetailCustomerAccountsIT extends IntegrationTest {
         assertThat(noReason.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(code(noReason)).isEqualTo("override_reason_required");
         assertThat(code(creditSale(hq, c, "1", "2026-01-06", null, "ok", MANAGER)))
+                .isEqualTo("override_reason_required");
+        // ADR-148: while the Owner asks for reasons, the one-tap confirm stands in for none.
+        Map<String, Object> tapped = new LinkedHashMap<>();
+        tapped.put("branch_id", hq);
+        tapped.put("payment_method", "credit");
+        tapped.put("customer_id", c);
+        tapped.put("sale_date", "2026-01-06");
+        tapped.put("credit_over_confirmed", true);
+        tapped.put("lines", List.of(Map.of("product_id", product, "qty", "1")));
+        assertThat(code(api.postKeyed(
+                        "/sales", tapped, MANAGER, "*", UUID.randomUUID().toString())))
                 .isEqualTo("override_reason_required");
         // With both it goes through, and the audit trail holds who, why and by how much.
         ResponseEntity<JsonNode> ok =

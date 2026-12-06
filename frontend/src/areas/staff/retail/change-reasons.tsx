@@ -14,12 +14,6 @@ export function useChangeReasons(): boolean {
   return staff === null ? true : staff.me.require_change_reasons === true;
 }
 
-/**
- * The words a sale over the buyer's credit limit is confirmed with when no reason is asked for (ADR-148): the server refuses
- * the first save with nothing typed, so the seller is told, and the second save sends these, as the server keeps them.
- */
-export const SOLD_OVER_LIMIT = 'Sold over the credit limit';
-
 /** The request fields that carry a reason governed by the setting (ADR-148). */
 const REASON_FIELDS = new Set(['reason', 'date_reason', 'variance_reason']);
 
