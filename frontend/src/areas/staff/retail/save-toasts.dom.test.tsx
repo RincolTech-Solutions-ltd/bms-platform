@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExpenseCategory, Product, SavingsSuggestion, StockRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
-import { pickChoice } from '../../../test-utils/item-picker';
+import { pickChoice, pickData } from '../../../test-utils/item-picker';
 
 // Issue #824: the owner wants a short toast after every save on the daily shop screens, which says in plain words what
 // happened and closes by itself: stock correction, Buy stock, Move stock, usage and damage, expenses, savings and banking.
@@ -227,7 +227,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
     const queries = client();
     queries.setQueryData(['retail', 'cash-parties'], [{ id: 'cp1', name: 'Test Staff 07', kind: 'staff', active: true }]);
     screenOf(<AdvanceForm branchId={branch} onSaved={() => undefined} />, queries);
-    fireEvent.change(screen.getByLabelText('Who is the advance for?'), { target: { value: 'cp1' } });
+    await pickData('Who is the advance for?', 'Test Staff 07');
     fireEvent.change(screen.getByLabelText('Amount advanced'), { target: { value: '15000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save advance' }));
     await toastSays('Advance of UGX 15,000 saved');

@@ -27,3 +27,15 @@ export async function pickChoice(label: string, name: string, typed?: string): P
   fireEvent.change(box, { target: { value: typed ?? name } });
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${escaped(name)}$`) }, WAIT));
 }
+
+/**
+ * For tests: choose a value from a `DataPicker` (issue #1008; a role, a plan, a beneficiary and the rest), which opens on a
+ * tap even on a laptop (`modal`), unlike ChoicePicker: taps the field's button, types the first letters in its box and taps
+ * the option. `typed` is what is typed when it is not the name.
+ */
+export async function pickData(label: string, name: string, typed?: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${escaped(label)}`) }, WAIT));
+  const box = (await screen.findByRole('combobox', { name: label }, WAIT)) as HTMLInputElement;
+  fireEvent.change(box, { target: { value: typed ?? name } });
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${escaped(name)}$`) }, WAIT));
+}

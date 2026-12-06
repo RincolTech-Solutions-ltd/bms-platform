@@ -94,9 +94,24 @@ describe('expense form', () => {
     expect(out).not.toContain('Fuel');
     expect(out).not.toContain('expense-explanation');
     expect(out).not.toContain('Closed category');
-    for (const id of ['expense-date', 'expense-category', 'expense-item-off', 'expense-party', 'expense-amount']) expect(out).toContain(`for="${id}"`);
-    expect(out).toContain('Add a new beneficiary');
-    expect(out).toContain('Test Vendor 01');
+    for (const id of ['expense-date', 'expense-category', 'expense-item-off', 'expense-amount']) expect(out).toContain(`for="${id}"`);
+    // Issue #1030: the Beneficiary field is the shared data picker (closed on first render, so it shows its placeholder,
+    // never the old separate "Add a new beneficiary" button or the parties as native <option>s).
+    expect(out).toContain('for="expense-party-open"');
+    expect(out).toContain('No beneficiary');
+    expect(out).not.toContain('Add a new beneficiary');
+  });
+
+  it('still shows the beneficiary of the expense being edited, even if that beneficiary is switched off since (issue #1030)', () => {
+    const client = clientWith();
+    client.setQueryData(['retail', 'cash-parties'], [{ id: 'p9', name: 'Test Old Beneficiary', kind: 'supplier', active: false }]);
+    const replaces: Expense = {
+      id: 'x9', branch_id: branch, business_date: today, category_id: 'c1', item_id: 'i1', party_id: 'p9',
+      party_name: 'Test Old Beneficiary', amount_minor: 3000, voided: false,
+    };
+    const out = page('admin', <ExpenseForm branchId={branch} replaces={replaces} />, client);
+    expect(out).toContain('for="expense-party-open"');
+    expect(out).toContain('Test Old Beneficiary');
   });
 
   it('shows only the items of the chosen category', () => {
@@ -138,6 +153,18 @@ describe('expense records, report and lists', () => {
     const cashier = page('cashier', <ExpenseRecords />, client);
     expect(cashier).not.toContain('>Delete<');
     expect(cashier).not.toContain('>Edit<');
+  });
+
+  it('still names the beneficiary of an old expense once that beneficiary is switched off (issue #1030)', () => {
+    // The row draws its own party_name, never a lookup of the parties query, so the switched-off entry in that list
+    // (which the picker itself leaves out, party-picker.dom.test.tsx) changes nothing here. The server side of this is
+    // RetailCashbookExpensesIT.aSwitchedOffBeneficiaryStillNamesTheExpenseItWasRecordedAgainst (EXPENSE_SELECT has no
+    // active filter), which this frontend test cannot exercise on its own.
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], [rows[0]!]);
+    client.setQueryData(['retail', 'cash-parties'], [{ id: 'p-vendor-01', name: 'Test Vendor 01', kind: 'supplier', active: false }]);
+    const out = page('admin', <ExpenseRecords />, client);
+    expect(out).toContain('Transport / Fuel, for Test Vendor 01');
   });
 
   it('shows totals and counts by group', () => {
