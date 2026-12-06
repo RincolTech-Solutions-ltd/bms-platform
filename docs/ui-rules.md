@@ -203,7 +203,9 @@ back to what opened it.
     own copy. It is offered only where its total and its rows are both whole, or both the same narrowed share: never above
     a group reached under a filter that changes what is summed below it (a category or an item above a day, where the
     total becomes that category's or item's share but the rows below would still be whole). The All row above a day's
-    sales (issue #1018, `AllDayRow` in `sales-chain.tsx`) is the first of these.
+    sales (issue #1018) is the first of these, built into the one-level-at-a-time engine of rule 29 below (`hideAll` and
+    `coexistAll` in `LevelList`/`LevelPicker`, `sales-chain.tsx`) once issue #1019 replaced the day's own nested
+    `AllDayRow` with it.
 29. A dated record list grouped by a chain of levels (shop, year, month, day and the rest: Sales, Savings, Expenses, the rest
     of the cash book, Purchases, Stock and Usage) draws one level at a time, never a group opening onto its siblings still on
     the page (ADR-140, issue #1019): the first screen lists the top level's groups only, choosing one replaces the screen with

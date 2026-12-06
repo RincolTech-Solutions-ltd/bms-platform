@@ -97,15 +97,17 @@ export function clearDrillPath(user: string, list: string): void {
 let drillBacksPending = 0;
 let drillOwnBack = false;
 let drillBacksExpire: ReturnType<typeof setTimeout> | undefined;
-/** True for the one depth change a real Back (the phone's or the browser's) is making right now: history already took
- * that step itself, so the effect below must not also take a catch-up step for it. */
-let drillRealPop = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     drillOwnBack = drillBacksPending > 0;
     if (drillOwnBack) drillBacksPending--;
   });
 }
+/** The next tag for a pushed entry of ours (module wide, so two never collide): lets a popstate be told apart from
+ * one that only round-trips over us (the item picker's own full height screen, pushed and popped again on top of
+ * ours, issue #1019 review) by comparing the entry it lands on to the one we last knew was ours, not merely "not one
+ * of our own counted backs" (drillOwnBack above answers only that, and stays false for a foreign pop entirely). */
+let drillSeq = 0;
 
 /**
  * Keeps the phone and browser history in step with how deep the drill-down is (issue #1019): going one level deeper
@@ -115,29 +117,51 @@ if (typeof window !== 'undefined') {
  * so it is never read as needing a second one on top of it.
  */
 export function useDrillHistory(depth: number, onBack: () => void): void {
-  // Starts at 0, never at the depth handed in on the first render: a view already opened several levels deep on
-  // arrival (the cash book's own startOpen, or a remembered path) pushed none of those levels yet, so the very first
-  // effect run below pushes all of them at once, the same as if each had been clicked open in turn. Without this, a
-  // real phone Back press on such a screen had nothing of this screen's own to go back through and left it entirely
-  // (issue #1019 review); with it, the same press goes up exactly one level, as everywhere else.
-  const last = useRef(0);
-  // How many steps this screen has pushed of its own since it mounted, so collapsing back past where it started
-  // (several breadcrumb levels at once, Start again) never calls back() more times than that, or it leaves the page
-  // entirely once there is nothing further of this screen's own left to return through (issue #1019 review, the All
-  // records crumb once took the whole phone out of the app this way).
-  const pushed = useRef(0);
+  // A reload keeps the browser's own history (issue #1019 review): if this load really is one (the Navigation Timing
+  // entry says so, never guessed from history.state alone, which a second mount in the same document, a test among
+  // them, could also leave looking like ours) and the entry already current is tagged as ours, it is left over from
+  // before the reload, and the depth just restored from the remembered place already matches it; starting last and
+  // the tags at depth, not 0, means the first effect below finds nothing new to push, rather than pushing depth more
+  // entries on top of the ones already there.
+  const reloaded = typeof performance !== 'undefined'
+    && (performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+  const restoredState = reloaded && typeof window !== 'undefined' ? (window.history.state as { drill?: boolean; n?: number } | null) : null;
+  const restored = restoredState?.drill === true;
+  // Starts at 0 unless restored: a view opened several levels deep on arrival with a fresh entry below it (the cash
+  // book's own startOpen, or a remembered path reached by navigating in, not by reloading) pushed none of those
+  // levels yet, so the very first effect run below pushes all of them at once, the same as if each had been clicked
+  // open in turn. Without this, a real phone Back press on such a screen had nothing of this screen's own to go back
+  // through and left it entirely (issue #1019 review); with it, the same press goes up exactly one level, as
+  // everywhere else.
+  const last = useRef(restored ? depth : 0);
+  // How many steps this screen has pushed of its own (or recognised as already pushed before a reload), so
+  // collapsing back past where it started (several breadcrumb levels at once, Start again) never calls back() more
+  // times than that, or it leaves the page entirely once there is nothing further of this screen's own left to
+  // return through (issue #1019 review, the All records crumb once took the whole phone out of the app this way).
+  const pushed = useRef(restored ? depth : 0);
+  // The tag of every entry of our own still on the stack, in order (the last is the one we are on right now). Only
+  // the current one is ever real after a restore (read straight off the live history state above, so it needs no
+  // guessing); a deeper one left over from before the reload is a placeholder until a real pop actually reaches it,
+  // which retags it for good (the real pop branch below).
+  const ownTags = useRef<number[]>(restored ? [...Array(Math.max(0, depth - 1)).fill(-1), restoredState?.n ?? -1] : []);
+  const realPop = useRef(false);
   useEffect(() => {
     const delta = depth - last.current;
     if (delta > 0) {
-      for (let i = 0; i < delta; i++) window.history.pushState({ drill: true }, '');
+      for (let i = 0; i < delta; i++) {
+        drillSeq += 1;
+        window.history.pushState({ drill: true, n: drillSeq }, '');
+        ownTags.current.push(drillSeq);
+      }
       pushed.current += delta;
     } else if (delta < 0) {
-      if (drillRealPop) {
+      if (realPop.current) {
         pushed.current = Math.max(0, pushed.current - 1);
       } else {
         const backs = Math.min(-delta, pushed.current);
         pushed.current -= backs;
         if (backs > 0) {
+          ownTags.current.splice(ownTags.current.length - backs, backs);
           drillBacksPending += backs;
           clearTimeout(drillBacksExpire);
           drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
@@ -145,14 +169,32 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
         }
       }
     }
-    drillRealPop = false;
+    realPop.current = false;
     last.current = depth;
   }, [depth]);
   // Every render, as useHashSection.ts does for the same reason: onBack must always be the latest closure.
   useEffect(() => {
-    const onPop = () => {
+    const onPop = (e: PopStateEvent) => {
       if (drillOwnBack) return;
-      drillRealPop = true;
+      // Nothing of our own open to go back through: a popstate here is never ours to answer (also what keeps a real
+      // Back at depth 0 from setting realPop with no depth effect ever left to run and clear it again, issue #1019
+      // review).
+      if (ownTags.current.length === 0) return;
+      const state = e.state as { drill?: boolean; n?: number } | null;
+      // A foreign push and pop (the item picker's own full height screen, opened and closed over us) lands back on
+      // the one entry of ours already current, unchanged, never a step away from it; only a different one (or none
+      // of ours at all) is a real step back through our own entries (issue #1019 review).
+      if (state?.drill && state.n === ownTags.current.at(-1)) return;
+      ownTags.current.pop();
+      // The new top is a placeholder only the first time a real pop ever reaches it (a restored entry from before a
+      // reload, never yet re-tagged): give it a real tag of its own now, so the next foreign round trip at this same
+      // level is told apart correctly too.
+      if (ownTags.current.length > 0 && ownTags.current.at(-1) === -1) {
+        drillSeq += 1;
+        ownTags.current[ownTags.current.length - 1] = drillSeq;
+        window.history.replaceState({ drill: true, n: drillSeq }, '');
+      }
+      realPop.current = true;
       onBack();
     };
     window.addEventListener('popstate', onPop);

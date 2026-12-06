@@ -31,8 +31,11 @@ The chain itself, the request it drives and the branch, permission and sort rule
    row as a choice again, and so does the phone's own Back and the browser's, through the same history steps the item picker's
    full height screen already uses (`ItemCombobox.tsx`), so no second way of wiring Back was invented. A depth decrease a real
    phone or browser Back itself just made is never answered with a `history.back()` of our own in reply, since the browser
-   already took that step by itself (`drill-ui.tsx`'s `drillRealPop`); without this, two Back presses close together could
-   lose the second one, the first one's own catch-up step consuming it (review of #1019).
+   already took that step by itself (`useDrillHistory`'s own real-pop flag, `drill-ui.tsx`); without this, two Back presses
+   close together could lose the second one, the first one's own catch-up step consuming it (review of #1019). Each pushed
+   entry carries its own tag, told apart from a foreign push and pop over us (the item picker's own full height screen) by
+   the tag it lands back on, and a reload's own surviving history is recognised rather than pushed over again (review of
+   #1019).
 2. **All is promoted to its own row, first, at every level.** The chain already let a group that opens onto more groups also
    show its rows on request (`offersRestocks`/`offersSales`, a button below the list); this is the same request, now the first
    row of the level instead of a button that only some levels and positions offered, matching the All row AppSheet shows at

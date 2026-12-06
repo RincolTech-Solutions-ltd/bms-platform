@@ -2243,8 +2243,8 @@ below it, with no way to see every item sold that day in one list, the way "View
 - **No second data path.** The lines come from the existing sales list (`GET /retail/sales`, which already carries each sale's
   lines in one statement for a page, issue #107) with the day's own filters and `status=completed`, the same request "Show the
   sales of this day" already made; nothing new was added to the API.
-- **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups (`AllDayRow`,
-  wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
+- **Where.** Any screen built on `sales-chain.tsx`'s chain of levels offers it on a day that opens onto more groups
+  (`LevelList`'s `coexistAll`, wired with `renderDayLines` on `SalesChain`); All sales and Credit sales both wire it. A chain without a Day level, or one
   where Day is the last level chosen, is unchanged (there is nothing below a day to put it above). Nor is it offered above a
   day reached under a category or an item (Category or Item placed above Day in the chosen chain, ADR-139 decision 5): there
   the day's own total is that category's or item's share of the day, summed over the matching lines
@@ -2255,9 +2255,9 @@ below it, with no way to see every item sold that day in one list, the way "View
   that match, and `GET /retail/sales` under the same filter returns those same whole sales, every line of each; the two agree
   for the same reason they agree with no filter at all (ADR-139 decision 5, proved for the item search and Paid by by a test
   of each). If a later change ever makes the item search, Paid by or another screen filter narrow the summary by line the way
-  Category or Item does, the guard in `GroupRow` (`!here.categoryId && !here.itemId`) must grow to cover it too, or All will
-  show a total the listed lines do not sum to.
-- **Files.** `sales-chain.tsx` (`AllDayRow`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
+  Category or Item does, the guard in `LevelList` (`dayScoped`, read off the chain's own shape and the day's own `sel` rather
+  than a loaded group, issue #1019 review) must grow to cover it too, or All will show a total the listed lines do not sum to.
+- **Files.** `sales-chain.tsx` (`LevelList`'s `coexistAll`, `Figures` reused), `sales.tsx` (`DayLines`, `SaleLinesTable`), `sales-grouped-state.ts`
   (`saleTime`), `frontend/layout/sales-all-row.{tsx,html,layout.test.ts}` (the Playwright fixture); tests
   `sales-chain.dom.test.tsx`, `sales-grouped-state.test.ts`. Docs: `docs/adr/ADR-139-...md`, `docs/ui-rules.md` rule 28,
   `docs/sdd/03-functional-requirements.md` FR-RET-98.
@@ -2303,13 +2303,21 @@ grouping engine (Stock, Usage).
   deepest choice, and the phone's own Back and the browser's do the same, through `window.history.pushState` and a counted
   cleanup on a crumb or Start again, the same pattern the item picker's full height screen (`ItemCombobox.tsx`) already uses,
   not a route of its own. A depth decrease a real phone or browser Back itself just made is never answered with a
-  `history.back()` of our own in reply, since the browser already took that step by itself (`drill-ui.tsx`'s `drillRealPop`);
-  without this, two Back presses close together could lose the second one, the first one's own catch-up step consuming it
-  (review of #1019).
+  `history.back()` of our own in reply, since the browser already took that step by itself (`useDrillHistory`'s own real-pop
+  flag, `drill-ui.tsx`); without this, two Back presses close together could lose the second one, the first one's own
+  catch-up step consuming it (review of #1019). Each pushed entry also carries its own tag, so a foreign push and pop round
+  tripping over us (the item picker's own full height screen, opened and closed from inside a drilled view) is told apart
+  from an actual step through our own entries by the tag it lands back on, not merely by whether it was one of our own
+  counted backs (review of #1019): without this, opening and closing that picker at any depth silently closed a level here
+  too. A reload keeps the browser's own history, so a restored depth recognises the entry already there as its own instead
+  of pushing fresh ones on top of it and duplicating every one still there (review of #1019).
 - **A search box per level.** Filters the groups already asked for by their own words (no second request), shown once a level
   holds more than one group.
 - **Today and Yesterday.** Two extra rows at the top of a day level only, opening straight onto that day as if its own row had
-  been tapped, even before the server has sent it as a group.
+  been tapped, even before the server has sent it as a group; offered only where the day they name actually falls inside the
+  year or month already chosen above it, so a month that holds neither shows neither (review of #1019). The breadcrumb (and
+  the remembered place, read back on a different day) is given the day's own date, never the word "Today" or "Yesterday", so
+  a path remembered today still reads as today's date once a later day has moved on (review of #1019).
 - **The place is remembered per person.** A refresh or reopening a list returns to the same level, with a Start again link back
   to the top. Savings, Expenses and the rest of the cash book already open on the newest records on arrival (issue #816); that
   keeps doing so (it already answers "where the app restores place") and the newly remembered path is read only where a list has

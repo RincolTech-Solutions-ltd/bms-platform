@@ -229,14 +229,25 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
   const last = index === chain.length - 1;
   const chosenKey = openRealChildKey(view.open, parent, level);
+  // A level was chosen immediately above this one whenever this is not the chain's first screen (known from the
+  // chain's own static shape, not from whether its group has loaded); `above` itself still only carries that group
+  // once the figures are actually in hand, which a page of the day level not yet fetched, or a query still pending
+  // after a refresh, can leave undefined for a day that really was chosen there (issue #1019 review: an All offered
+  // one level further down must never be left to a stale default just because of this).
+  const aboveLevel = index > 0 ? chain[index - 1] : undefined;
+  const aboveMissing = aboveLevel !== undefined && above === undefined;
   // ADR-139 decision 5: right above a day, the day's own total is only a category's or an item's share once one of
   // them was chosen before the day was, so no All here could honestly sum to it, and none is offered at all; a day
   // reached with neither chosen yet keeps its All, independent of whichever category or item is open beside it (both
   // share this same open state, so toggling one never closes or loses the other). Only the last level of the chain,
   // where there is nowhere further to drill into, offers this: a day followed by more than one level still drills
-  // through a chosen category or item exactly as every other level does, one screen at a time.
+  // through a chosen category or item exactly as every other level does, one screen at a time. Read off the chain's
+  // own shape and this level's own sel, not above.sel (which the same missing-group gap above leaves unreadable):
+  // sel.categoryId/itemId already carries forward unchanged from whatever the day itself was reached under, since
+  // choosing a day (selectGroup's default case) never sets either (issue #1019 review).
+  const dayAbove = aboveLevel === 'day';
+  const dayScoped = dayAbove && overLines('day', sel);
   const dayGroup = above?.level === 'day' ? above.group : undefined;
-  const dayScoped = above?.level === 'day' ? overLines('day', above.sel) : false;
   const coexistAll = dayGroup !== undefined && !dayScoped && last;
   const allOpen = !dayScoped && view.open.has(pathKey(parent, level, ALL_KEY));
   // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
@@ -304,6 +315,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} credit={credit} view={view}
         levelTotal={levelTotal} profitView={profitView} above={above} allOpen={allOpen} hideAll={dayScoped}
+        aboveMissing={aboveMissing}
       />
     );
 
@@ -333,7 +345,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView, above, allOpen, hideAll }: {
+function LevelPicker({ level, items, sel, parent, query, credit, view, levelTotal, profitView, above, allOpen, hideAll, aboveMissing }: {
   level: ChainLevel;
   items: SalesSummaryGroup[];
   sel: Selection;
@@ -353,11 +365,16 @@ function LevelPicker({ level, items, sel, parent, query, credit, view, levelTota
   /** Right above a day already scoped to a category or an item: its own total is only that share, which no All here
    * could honestly sum to, so none is offered. */
   hideAll?: boolean;
+  /** A level was chosen immediately above this one, but its group has not loaded yet (a page of it not yet fetched,
+   * or a query still pending after a refresh, issue #1019 review): summing this level's own rows instead would over
+   * or double count whatever the parent's own figure already counts once, so All's total is withheld, the same as a
+   * first screen's own incomplete pages, rather than shown wrong while it waits. */
+  aboveMissing?: boolean;
 }) {
   const search = useLiveSearch();
   const title = (g: SalesSummaryGroup) => titleOf(level, g);
   const shown = filterByTitle(items, title, search.term);
-  const allComplete = above !== undefined || !query.hasNextPage;
+  const allComplete = above !== undefined || (!aboveMissing && !query.hasNextPage);
   const allTotal = above ? (above.group.total_minor ?? 0) : items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0);
   const allCount = above ? (above.group.sales_count ?? 0) : items.reduce((sum, g) => sum + (g.sales_count ?? 0), 0);
   return (

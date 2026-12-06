@@ -132,9 +132,13 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
    * at more than one of this level's own rows (a restock of two categories, for instance) would otherwise be summed
    * once per row it appears under instead of once. `items`/`hasMore` are only there for a kind with no such parent
    * to fall back on summing this level's own page (complete once `hasMore` is false); a kind that gives neither just
-   * shows the word All with no total, rather than a second query only for it.
+   * shows the word All with no total, rather than a second query only for it. `aboveMissing` is true when a level was
+   * chosen immediately above this one but its group has not loaded yet (a page not yet fetched, or a query still
+   * pending after a refresh, issue #1019 review): summing this level's own rows then would over or double count
+   * what the parent's own figure already counts once, so a kind should withhold the total, the same as an
+   * incomplete first screen, rather than show it wrong while it waits.
    */
-  allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean, above?: G) => ReactNode;
+  allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean, above?: G, aboveMissing?: boolean) => ReactNode;
 }
 
 interface Shared<L extends string, G extends TreeGroup> {
@@ -205,6 +209,11 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   const { query, items, local } = useLevel(shared, level, sel);
   const last = index === chain.length - 1;
   const chosenKey = openChildKey(view.open, parent, level);
+  // A level was chosen immediately above this one whenever this is not the chain's first screen (known from the
+  // chain's own static shape, not from whether its group has loaded); `above` itself still only carries that group
+  // once the figures are actually in hand, which a page not yet fetched, or a query still pending after a refresh,
+  // can leave undefined for a group that really was chosen there (issue #1019 review).
+  const aboveMissing = index > 0 && above === undefined;
   const summary = above && (
     <div className="rt-group-head">
       <span className="rt-group-title">{kind.title(above.level, above.group)}</span>{' '}
@@ -239,17 +248,21 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   return (
     <>
       {summary}
-      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} />
+      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} aboveMissing={aboveMissing} />
     </>
   );
 }
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker<L extends string, G extends TreeGroup>({ index, level, items, sel, parent, query, offersRows, kind, view, above }: {
+function LevelPicker<L extends string, G extends TreeGroup>({ index, level, items, sel, parent, query, offersRows, kind, view, above, aboveMissing }: {
   index: number;
   level: L;
   above?: G;
+  /** A level was chosen immediately above this one, but its group has not loaded yet (issue #1019 review): passed
+   * on to `kind.allFigures` so it can withhold the total rather than sum this level's own rows and over or double
+   * count what the parent's own figure already counts once. */
+  aboveMissing?: boolean;
   items: G[];
   sel: ListSelection;
   parent: string;
@@ -276,7 +289,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ index, level, item
             <li className="rt-group">
               <button type="button" className="rt-group-head" onClick={() => view.toggle(pathOf(parent, level, ALL_KEY), 'All')}>
                 <span className="rt-group-title">All</span>{' '}
-                {kind.allFigures?.(items, sel, query.hasNextPage ?? false, above)}
+                {kind.allFigures?.(items, sel, query.hasNextPage ?? false, above, aboveMissing)}
               </button>
             </li>
           )}
