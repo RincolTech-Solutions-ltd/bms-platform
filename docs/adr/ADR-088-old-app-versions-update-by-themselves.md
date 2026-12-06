@@ -49,15 +49,19 @@ commit time as well.
      `document`), so a screen left open and unattended still updates;
    - the person taps Update now on the notice.
    Every one of the three is gated by the same check as before: no screen holds unsaved work, no write (a POST, PUT, PATCH or
-   DELETE through the API client, counted around the whole call so a call that throws still ends) is on its way, and no text
-   field has the focus. Unsaved work is the small registry of before (`frontend/src/app/unsaved-work.ts`); money forms and the
+   DELETE through the API client, counted around the whole call so a call that throws still ends) is on its way, and no
+   focused field actually carries typed text (a field that merely has the focus with nothing typed into it, see the next
+   paragraph, blocks nothing). Unsaved work is the small registry of before (`frontend/src/app/unsaved-work.ts`); money forms and the
    SMS wording editor register through it as before. A dark neutral toast, "Updating the app…", still shows for about a second
    right before the reload, once a safe moment has passed the check; if a save starts or someone begins typing while that second
    runs, the toast goes, the notice stays, and the reload waits for the next safe moment (nothing retries it mid-second any
    more, since a screen change can no longer be that retry). The toast shows only when the reload could be claimed (a peek at
-   the one-a-minute rule), so a reload that cannot happen never flashes it. A reload held back by that rule alone is tried again
-   after the minute, five times at most (a phone clock set back can keep the minute from ending), then at the next safe moment;
-   where reloads cannot be counted it is never tried, and a storage that takes the peek but not the claim (it forgets, or is
+   the one-a-minute rule), so a reload that cannot happen never flashes it. A reload held back by that rule never retries
+   itself blindly once the minute is up (review of #1031: that was a fourth, unlisted safe moment too, applying the instant
+   the minute happened to end, whatever the person was doing right then, exactly #1031's complaint moved one place over);
+   it only unblocks whichever of the three safe moments comes next, which finds the minute over by itself (a phone clock set
+   back, so the minute from its own view never ends, keeps re-arming the idle clock quietly rather than looping). Where
+   reloads cannot be counted it is never tried, and a storage that takes the peek but not the claim (it forgets, or is
    full) shows the toast once and is then treated as one that cannot count. A write that never ends (a hung request on a weak
    network) stops holding every future safe moment back after two minutes, but never becomes a safe moment of its own: it
    would be a fourth, unlisted one, reloading mid-tap exactly as #1031 complained of, so it only clears the way for whichever
@@ -72,7 +76,7 @@ commit time as well.
    quiet until the next touch, including when a save or typing starts during the toast's own second and calls the reload
    off (the same `safe` check runs again then, so typed text started during that second holds it back exactly as unsaved
    work does); it gives a short word rather than nothing: "Finish what you are doing first." only while something is
-   genuinely unsafe (unsaved, typed while idle, or on its way), "It will start in a moment." for every other reason, so the
+   genuinely unsafe (unsaved, typed, or on its way), "It will start in a moment." for every other reason, so the
    wording is never wrong about why. The notice falls back over an already-showing preload-error notice (next bullet) so
    a worker taking over while a screen could not open is never left unannounced.
 3. **Force it for breaking changes.** The API reads `BMS_MIN_CLIENT_BUILD`, empty by default, the commit time (UTC
@@ -150,6 +154,12 @@ commit time as well.
 - `startAutoUpdate`'s document listeners and `setInterval` are not torn down; a test importing the module again under
   `vi.resetModules()` leaves the old instance's listeners in place, inert in practice (the old `updater` stays at
   `applying = true` once a test moves on), but relying on that rather than a teardown is fragile under a future refactor.
+- An open question, raised by review and not yet confirmed either way: `main.tsx`'s `vite:preloadError` handler reads
+  `hasUnsavedWork()` while the failing screen is (most likely) still mounted, but `RouteError` reads it again once the
+  router has already swapped the route tree for the error boundary; if a screen's `useUnsavedWork` cleanup runs before
+  `RouteError`'s own render in that swap, the two could read different answers for the same failure. Worth an
+  integration test driving an actual lazy-import failure from a dirty screen if this becomes a reported problem; not
+  reproduced or fixed here.
 
 ## Related ADRs
 

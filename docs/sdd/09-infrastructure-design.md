@@ -197,8 +197,11 @@ a reload on an old copy, not data.
 Issue #1031 (ADR-088 amended, FR-RET-102) asked again for an old build's own screen files to stay servable for at least 7
 days after a deploy, so a running old app never needs an emergency reload to open its next screen; the 14 days above already
 cover that, and `deploy/tests/keep-assets-test.sh` already proves both properties (both builds' assets served after a deploy,
-and no unbounded growth), so nothing here changed for that issue. What did change is when the app itself applies a new
-version once it has one (never at a screen change any more): see ADR-088 and FR-RET-102.
+and no unbounded growth), so nothing here changed for that issue. The bound is by time, not a build count, so roughly ten
+deploys a day keeps on the order of 140 builds' worth of hashed files rather than the issue's alternative wording of 5; each
+build's assets are typically tens to a few hundred KB, so this is a few tens of MB at most on the volume, not a capacity
+concern, and still bounded (never unbounded growth), which is what the test actually proves. What did change is when the app
+itself applies a new version once it has one (never at a screen change any more): see ADR-088 and FR-RET-102.
 
 During a deploy a new `api` or `web` container starts beside the old one and the old one stops
 only once the new one's health check passes (`/readyz` for the api, a `wget` of `/` every 5

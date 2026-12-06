@@ -26,7 +26,6 @@ function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memor
   const update = vi.fn(async () => undefined);
   const state = { online: true, typing: false };
   const hidden: number[] = [];
-  const later: { fn: () => void; ms: number }[] = [];
   const notified: number[] = [];
   // The idle clock: only the latest arming counts, the way a real clearTimeout-then-setTimeout would; armed counts how often.
   let idle: { fn: () => void; ms: number } | undefined;
@@ -41,7 +40,6 @@ function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memor
     typing: () => state.typing,
     announce: (then) => then(),
     hide: () => void hidden.push(clock),
-    later: (fn, ms) => void later.push({ fn, ms }),
     now: () => clock,
     notify: () => void notified.push(clock),
     armIdleTimer: (fn, ms) => void ((idle = { fn, ms }), armed++),
@@ -53,7 +51,6 @@ function setUp(patch: Partial<UpdaterDeps> = {}, storage: Storage | null = memor
     reloads,
     state,
     hidden,
-    later,
     notified,
     tick: (ms: number) => void (clock += ms),
     fireIdle: () => idle?.fn(),
@@ -300,65 +297,57 @@ describe('the moment the toast shows (review of #579, still true after #1031)', 
     expect(reloads).toEqual([undefined]);
   });
 
-  it('a reload held back by the one-a-minute rule is tried again after the minute, without waiting for another safe moment', () => {
+  it('a reload held back by the one-a-minute rule never retries itself blindly once the minute is up; only the next genuine safe moment does (review of #1031)', () => {
     const storage = memory();
     claimReload(1_000_000 - 10_000, storage);
-    const { updater, reloads, later, tick } = setUp({}, storage);
+    const { updater, reloads, tick } = setUp({}, storage);
     updater.workerChanged();
     updater.trySoon();
     expect(reloads).toEqual([]);
-    expect(later.map((l) => l.ms)).toEqual([60_000]);
+    // There is no hidden 60-second timer any more (review of #1031): that was a fourth, unlisted safe moment, applying
+    // the instant the minute happened to be up, whatever the person was doing right then. Time passing alone does nothing.
     tick(60_000);
-    later.shift()?.fn();
+    expect(reloads).toEqual([]);
+    // Only the next real safe moment (here, another trySoon) does, and by then the minute really is over.
+    updater.trySoon();
     expect(reloads).toEqual([undefined]);
   });
 
-  /** Runs every retry the updater schedules, as the timers would, until none is left (or a bound is hit). */
-  const drain = (later: { fn: () => void }[]) => {
-    let runs = 0;
-    while (later.length > 0 && runs < 100) {
-      later.shift()?.fn();
-      runs++;
-    }
-    return runs;
-  };
-
-  it('never flashes the toast while the minute is not over, and stops trying after a few times (a clock set back)', () => {
+  it('never flashes the toast while the minute is not over, however many safe moments try (a clock set back)', () => {
     const storage = memory();
     // The last reload is in the future for this clock, as after the phone set its clock back: the minute does not end.
     claimReload(1_000_000 + 3_600_000, storage);
     let toasts = 0;
-    const { updater, reloads, later } = setUp({ announce: (then) => (toasts++, then()) }, storage);
+    const { updater, reloads } = setUp({ announce: (then) => (toasts++, then()) }, storage);
     updater.workerChanged();
-    updater.trySoon();
-    expect(drain(later)).toBe(5);
+    for (let i = 0; i < 5; i++) updater.trySoon();
     expect(toasts).toBe(0);
     expect(reloads).toEqual([]);
   });
 
-  it('after the capped retries, the next safe moment tries again: one toast for the one real attempt', () => {
+  it('once the clock is right again, the next safe moment applies it: one toast for the one real attempt', () => {
     const storage = memory();
     claimReload(1_000_000 + 3_600_000, storage);
     let toasts = 0;
-    const { updater, reloads, later, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage);
+    const { updater, reloads, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage);
     updater.workerChanged();
     updater.trySoon();
-    drain(later);
     expect(toasts).toBe(0);
     // The clock is right again and the minute is long over; the tab comes back into view.
     tick(3_700_000);
     updater.trySoon();
     expect(toasts).toBe(1);
     expect(reloads).toEqual([undefined]);
-    expect(drain(later)).toBe(0);
   });
 
-  it('when the reloads cannot be counted: no toast, no retry, however long it runs', () => {
+  it('when the reloads cannot be counted: no toast, however long it runs', () => {
     let toasts = 0;
-    const { updater, reloads, later } = setUp({ announce: (then) => (toasts++, then()) }, null);
+    const { updater, reloads, tick } = setUp({ announce: (then) => (toasts++, then()) }, null);
     updater.workerChanged();
-    updater.trySoon();
-    expect(drain(later)).toBe(0);
+    for (let i = 0; i < 3; i++) {
+      tick(120_000);
+      updater.trySoon();
+    }
     expect(toasts).toBe(0);
     expect(reloads).toEqual([]);
   });
@@ -376,9 +365,8 @@ describe('the moment the toast shows (review of #579, still true after #1031)', 
     ],
   ])('a storage that %s shows the toast once and never again, whatever wakes the update', (_, storage) => {
     let toasts = 0;
-    const { updater, reloads, later, hidden, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage as unknown as Storage);
+    const { updater, reloads, hidden, tick } = setUp({ announce: (then) => (toasts++, then()) }, storage as unknown as Storage);
     updater.workerChanged();
-    expect(drain(later)).toBe(0);
     for (let i = 0; i < 3; i++) {
       tick(120_000);
       updater.trySoon();
@@ -388,7 +376,6 @@ describe('the moment the toast shows (review of #579, still true after #1031)', 
       setUnsavedWork('form', false);
       updater.check();
     }
-    expect(drain(later)).toBe(0);
     expect(toasts).toBe(1);
     expect(hidden).toHaveLength(1);
     expect(reloads).toEqual([]);

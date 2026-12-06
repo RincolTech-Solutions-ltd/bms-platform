@@ -30,8 +30,6 @@ export function clientBuildHeader(build = CLIENT_BUILD, built = CLIENT_BUILT): s
 export const CHECK_EVERY_MS = 15 * 60_000;
 /** Asking for a new worker more often than this, because many answers in a row name another build, only repeats the question. */
 const CHECK_QUIET_MS = 60_000;
-/** How many times a reload held back by the one-a-minute rule is tried again by itself. */
-const MAX_RETRIES = 5;
 /** How long the "Updating the app…" toast shows before the page reloads. */
 export const TOAST_LEAD_MS = 1_200;
 export const UPDATING_TOAST = 'Updating the app…';
@@ -63,8 +61,6 @@ export interface UpdaterDeps {
   announce: (then: () => void) => void;
   /** Takes the toast away again when the reload is called off: the notice stays, since the update still waits for a safe moment. */
   hide: () => void;
-  /** Runs `fn` after `ms`: a refused claim is tried again once the minute is over. */
-  later: (fn: () => void, ms: number) => void;
   now: () => number;
   /** Shows the persistent "a new version is ready" notice, the moment a new worker has taken over. */
   notify: () => void;
@@ -80,7 +76,6 @@ export function createUpdater(deps: UpdaterDeps) {
   let applying = false;
   let lastCheck = Number.NEGATIVE_INFINITY;
   let writes = 0;
-  let retries = 0;
   // The claim failed although the peek allowed it (a storage that forgets, or refuses a write when full): reloads cannot be
   // counted on this page, so it never tries again, and never shows the toast again.
   let claimBroken = false;
@@ -97,15 +92,6 @@ export function createUpdater(deps: UpdaterDeps) {
   // one with real typed text in it, registered with useUnsavedWork or not, blocks every moment the same way.
   const safe = () => writes === 0 && !hasUnsavedWork() && !deps.typing();
   /**
-   * A reload held back by the one-reload-a-minute rule tries again after the minute, since nothing else would wake it; a few times
-   * at most, because a phone clock set back keeps that minute from ending for hours. After that the next safe moment tries again.
-   */
-  const retryLater = () => {
-    if (retries >= MAX_RETRIES) return;
-    retries++;
-    deps.later(trySoon, CHECK_QUIET_MS);
-  };
-  /**
    * Shows the toast and reloads a moment later. The toast shows only when the reload could be claimed (a peek, so a refused reload
    * never flashes it), and everything is checked again when the moment comes, since the person can start typing or saving while the
    * toast shows; the reload is claimed only then. If anything says no, the toast goes, the notice stays, and the update waits for
@@ -114,24 +100,21 @@ export function createUpdater(deps: UpdaterDeps) {
   const apply = (): boolean => {
     if (applying) return true;
     if (!deps.online() || claimBroken) return false;
-    const state = deps.claimState();
-    if (state !== 'free') {
-      if (state === 'wait') retryLater();
-      return false;
-    }
+    if (deps.claimState() !== 'free') return false;
     applying = true;
-    retries = 0;
     deps.announce(() => {
       if (safe() && deps.online() && deps.claim()) return deps.reload();
       applying = false;
       deps.hide();
-      // Called off (a save or typing started during the toast's second): re-armed the same as any other unsafe moment,
-      // since nothing else would wake a held update that was this close (review of #1031).
+      // Called off (a save or typing started during the toast's second, or a reload elsewhere took the minute): re-armed
+      // the same as any other unsafe moment, since nothing else would wake a held update that was this close (review of
+      // #1031). A refused claim here never retries itself blindly a minute later any more (review of #1031): that was a
+      // fourth, unlisted safe moment, applying mid-tap the moment the minute happened to be up, whatever the person was
+      // doing right then. The next genuine safe moment (the idle clock, just re-armed) finds the minute over by itself.
       deps.armIdleTimer(trySoon, IDLE_MS);
-      if (!safe() || !deps.online()) return;
-      // Another reload took the minute meanwhile: try after it. A claim refused with the minute free cannot ever succeed here.
-      if (deps.claimState() === 'wait') retryLater();
-      else claimBroken = true;
+      // A claim refused here with the minute already free again means reloads cannot be counted at all on this page
+      // (a storage that forgets what it is given, or refuses a write when full): never try to claim again this session.
+      if (safe() && deps.online() && deps.claimState() !== 'wait') claimBroken = true;
     });
     return true;
   };
@@ -140,9 +123,9 @@ export function createUpdater(deps: UpdaterDeps) {
    * through the one `safe()` (review of #1031: no moment ignores typing any more, since that would lose text in a form
    * that never registered with useUnsavedWork, its only guard; `typing()` itself tells a bare focus from real text).
    * 'busy' is "not safe yet" (something unsaved, typed, or on its way), for a caller that wants to say so; 'later' is
-   * every other reason it did not go ahead (offline, a refused claim that retries itself within the minute), where
-   * telling the person to finish a sale they do not have would be wrong. Either way the idle clock is re-armed, since
-   * nothing else would look again until the next touch, key or scroll.
+   * every other reason it did not go ahead (offline, a reload claimed elsewhere within the last minute), where telling
+   * the person to finish a sale they do not have would be wrong. Either way the idle clock is re-armed, since nothing
+   * else would look again until the next touch, key or scroll, the next hide or reopen, or another Update now tap.
    */
   const trySoon = (): 'applied' | 'busy' | 'later' => {
     if (!ready) return 'later';
@@ -254,7 +237,6 @@ export const updater = createUpdater({
     setTimeout(then, TOAST_LEAD_MS);
   },
   hide: () => shown.kind === 'toast' && show({ kind: 'notice' }),
-  later: (fn, ms) => void setTimeout(fn, ms),
   now: () => Date.now(),
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
