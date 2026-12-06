@@ -1905,8 +1905,10 @@ Expenses, Savings (the till's and the sales staff's), Banking, Withdrawals, Buy 
 damage keep working with no network, in the same outbox, count and dot as Sell.
 
 - **Offline**, each form opens with "**You are offline.** This expense is kept on this phone and sent when the phone is back
-  online." (savings record, banking, withdrawal, delivery, stock move, usage or damage record). No date is asked: the entry is
-  dated when it was made. Item search in Buy stock, Move stock and Usage reads the items saved on this phone. Savings needs the
+  online." (savings record, banking, withdrawal, delivery, stock move, usage or damage record). No date is asked on Banking,
+  Withdrawals, Buy stock, Move stock or Usage: the entry is dated when it was made. Expenses and Savings keep their Date box
+  offline (issue #1041, ADR-137 decision 8), with the same limits and "Entry for ..." line as online, the phone's day being
+  today: a day chosen there travels with the entry, and one left on today is dated when it was made. Item search in Buy stock, Move stock and Usage reads the items saved on this phone. Savings needs the
   day's figures loaded once while online ("The day's figures are not saved on this phone. Open Savings once while online to
   save them."); Banking saves without its expected figures.
 - After saving, the form gives way to **Saved on this phone**, what was kept ("Expense, Transport, Fuel, UGX 20,000") and its
@@ -1930,8 +1932,16 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   edit's is.
 - **A closed till**: an expense, savings, banking, withdrawal or delivery paid in cash or by mobile money kept on the phone that lands on a day whose till was closed
   (its cash banked) reads, for anyone but the owner, "Not recorded: That day's till is closed. Ask the owner to enter it."
-- A draft left from an earlier day saves offline as an entry of the day it is kept: offline there is no date box, so nothing
-  about the date can hold the save.
+- A draft left from an earlier day saves offline as an entry of the day it is kept on Banking, Withdrawals, Buy stock, Move
+  stock and Usage: they have no date box offline, so nothing about the date can hold the save. On Expenses and Savings the
+  draft's day shows in the Date box and is the entry's day (issue #1041); one older than the 7 days is today again, with the
+  note under the box, as online.
+- **A chosen day** (issue #1041): an expense or savings kept on the phone for an earlier day says so in what was kept
+  ("Expense, Purchases, Supplies, for 30 Nov 2026, UGX 150,000"). The server judges that day when the outbox sends it, by the
+  rules of the Date box, counted from the day the entry was made; a refusal reads "Not recorded:" and the server's words ("You
+  can enter the last 7 days. An older day is the owner's to enter.", "That day is before this shop's first day in the app.",
+  "That day's till is closed. Ask the owner to enter it."), with **Fix**, which opens the form on that day. It is never saved
+  on another day without the person.
 - Offline, an item search with nothing saved on the phone says "Items are not saved on this phone. Search for items when you
   are back online."
 - **Toasts**: "Expense, Transport, Fuel saved on this phone. It is sent when the phone is back online." when kept, and
@@ -2232,7 +2242,8 @@ On Expenses and Savings the Date is a 48px box (the shared date field) for every
 anyone but the owner. Under it: "Entry for 3 Dec 2026 (yesterday)", and the rule in plain words: "You can enter today or any of the
 last 7 days. A day whose cash was banked, or a day before this shop's first day in the app, is refused." Choosing another day reads
 that day's suggestion and totals, clears the typed amount, and offers "Cash summary for 3 Dec 2026", which opens the summary on
-that one day. A refusal is said in the server's words under the form. The Category, the Item and the savings Reason are buttons that
+that one day. A refusal is said in the server's words under the form. Offline the box stays (issue #1041): the chosen day is
+kept with the entry on the phone and judged when it is sent, and a refusal then shows on the entry with Fix. The Category, the Item and the savings Reason are buttons that
 open the full screen picker on a phone (a box at the top, the names below, the first letters narrow the list at once), and a box
 with a list under it on a wider screen; the button then shows the name chosen. Checked at 360 and 412px wide in Chromium:
 `layout/expense-item.layout.test.ts`, `layout/savings-date.layout.test.ts`.

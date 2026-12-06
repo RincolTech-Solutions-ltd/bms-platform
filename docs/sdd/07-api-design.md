@@ -275,7 +275,12 @@ needs it at the branch too, at every branch a delivery stocks, else 422 `offline
 nor a banking's or withdrawal's time: it is the judged time. Savings are the one exception (issue #957, ADR-130): savings
 whose `suggestion_token` is marked as read on its own day, for the day before or after the day made (never after today), and
 both read and made within the grace of the midnight between (30 minutes by default), so a form read in the afternoon never counts, are for that day, the form's, judged as an entry of that day (the 7 days, a
-closed till). Each is audited as `retail.entry.recorded_offline`. Everything
+closed till). Expenses and savings are also dated by an earlier day their maker chose (issue #1041, ADR-137 decision 8): a
+`business_date` before the business day of `occurred_at` (after the phone clock and age checks above) dates the entry that day,
+judged by the recent day rules counted back from the day made: older than 7 days before it 403 `date_not_today`, before the
+shop's first live day 422 `before_first_live_day`, a banked day 422 `day_closed` (each on `business_date`), with the
+`retail.entry.backdated` audit row as well; a `business_date` on or after the day made is not used. Each is audited as
+`retail.entry.recorded_offline`. Everything
 else is checked as online, under the route's own `Idempotency-Key`, whose request hash leaves the `offline` block out, so an
 online request whose answer was lost may be sent again with it and answers once; an expense that
 reaches the approval amount waits for an administrator with that day fixed (ADR-091). The edit routes (`/expenses/{id}/replace`,

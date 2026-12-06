@@ -216,6 +216,10 @@ class CashbookSupport implements ClosedTills {
      * asked, and is refused (nothing written) for a day older than that (403 {@code date_not_today}), a day before the branch's
      * first live day (422 {@code before_first_live_day}) and a day whose cash was banked (422 {@code day_closed}).
      * {@code firstLive} is read only when needed.
+     *
+     * <p>Kept on the phone offline (ADR-067 decision 13), the entry is dated the day it was made, unless the person chose an
+     * earlier day in the form (issue #1041): then that day is judged by the same rules, counted back from the day the entry
+     * was made (the form's today when it was saved), and audited both as a recent day and as kept offline.
      */
     Dated recentEntryDate(
             LocalDate requested,
@@ -225,16 +229,58 @@ class CashbookSupport implements ClosedTills {
             OfflineEntry offline,
             java.util.function.Supplier<LocalDate> firstLive,
             Runnable lockDay) {
-        if (offline != null) {
+        if (offline == null) {
+            return recentDay(businessDate(requested, field), today(), field, reason, branch, firstLive, lockDay);
+        }
+        LocalDate made = chosenBefore(offline, requested, branch);
+        if (made == null) {
             return entryDate(requested, field, reason, branch, offline);
         }
-        LocalDate date = businessDate(requested, field);
+        return chosenOffline(requested, made, field, reason, branch, offline, firstLive, lockDay);
+    }
+
+    /**
+     * Issue #1041: an entry kept offline dated by the earlier day its maker chose, {@code made} being the day it was made (from
+     * {@link #chosenBefore}), judged by ADR-137's rule with that day as the form's today.
+     */
+    Dated chosenOffline(
+            LocalDate requested,
+            LocalDate made,
+            String field,
+            String reason,
+            UUID branch,
+            OfflineEntry offline,
+            java.util.function.Supplier<LocalDate> firstLive,
+            Runnable lockDay) {
+        Dated chosen = recentDay(businessDate(requested, field), made, field, reason, branch, firstLive, lockDay);
+        return new Dated(chosen.date(), chosen.backdate(), offline);
+    }
+
+    /**
+     * Issue #1041: the day an entry kept offline was made when the person chose an earlier day in its form, else null (no day
+     * chosen, or none before the day it was made, which the phone's day then dates). The phone clock and the age of the entry
+     * are judged first, as for any entry kept offline.
+     */
+    LocalDate chosenBefore(OfflineEntry offline, LocalDate requested, UUID branch) {
+        LocalDate made = dayOf(offline.judged(now(), List.of(branch)));
+        return requested != null && requested.isBefore(made) ? made : null;
+    }
+
+    /** ADR-137's rule for {@code date}, the form's today being {@code formToday}: today online, the day made offline. */
+    private Dated recentDay(
+            LocalDate date,
+            LocalDate formToday,
+            String field,
+            String reason,
+            UUID branch,
+            java.util.function.Supplier<LocalDate> firstLive,
+            Runnable lockDay) {
         LocalDate today = today();
-        if (!date.isBefore(today) || CurrentPrincipal.require().may(EntryDates.BACKDATE, branch)) {
+        if (!date.isBefore(formToday) || CurrentPrincipal.require().may(EntryDates.BACKDATE, branch)) {
             return new Dated(date, entryDates.check(date, field, reason, branch));
         }
         String older = "You can enter the last " + RECENT_DAYS + " days. An older day is the owner's to enter.";
-        if (date.isBefore(today.minusDays(RECENT_DAYS))) {
+        if (date.isBefore(formToday.minusDays(RECENT_DAYS))) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "date_not_today",
@@ -248,8 +294,7 @@ class CashbookSupport implements ClosedTills {
                     EntryDates.REASON_FIELD, "reason_too_long", "A reason is at most 300 characters.")));
         }
         // The day's lock first (the one banking, expenses and savings share), so every read below sees a banking saved
-        // at the
-        // same moment and a banking waits for this entry's transaction.
+        // at the same moment and a banking waits for this entry's transaction.
         lockDay.run();
         LocalDate live = firstLive.get();
         if (live != null && date.isBefore(live)) {

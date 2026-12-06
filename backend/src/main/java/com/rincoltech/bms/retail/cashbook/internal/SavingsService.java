@@ -146,8 +146,13 @@ class SavingsService {
      * so no earlier day's suggestion (half its profit) reaches them and nothing they save falls outside the records they see.
      */
     private LocalDate businessDate(Caller caller, LocalDate requested, String field) {
+        return businessDate(caller, requested, field, support.today());
+    }
+
+    /** As above, the month being that of {@code formToday}: today, or the day savings kept offline were made (issue #1041). */
+    private LocalDate businessDate(Caller caller, LocalDate requested, String field, LocalDate formToday) {
         LocalDate date = support.businessDate(requested, field);
-        if (caller == Caller.SALES_STAFF && date.isBefore(monthStart())) {
+        if (caller == Caller.SALES_STAFF && date.isBefore(formToday.withDayOfMonth(1))) {
             throw ApiException.validation(List.of(new FieldProblem(
                     field, "outside_this_month", "Savings can be opened and saved for days of this month only.")));
         }
@@ -290,34 +295,56 @@ class SavingsService {
         // the form's day, which the token's mark proves, so the suggestion and the save share one business day.
         // Offline the form's day is chosen first (only the phone clock's skew checked), so the day used, not the
         // day made, is the one judged (review of #958).
-        Instant made = r.offline() != null ? r.offline().madeAt(support.now()) : null;
+        // Issue #1041: an earlier day the person chose in the form travels with savings kept offline: not dated by the
+        // phone, it is judged as online (ADR-137) below, counted back from the day they were made.
+        LocalDate chosenFrom = r.offline() != null && r.businessDate() != null
+                ? support.chosenBefore(r.offline(), r.businessDate(), branch)
+                : null;
+        OfflineEntry phoneDated = chosenFrom != null ? null : r.offline();
+        Instant made = phoneDated != null ? phoneDated.madeAt(support.now()) : null;
         LocalDate madeOn = made != null ? support.dayOf(made) : null;
-        CashbookSupport.Shown shown = r.offline() != null
+        CashbookSupport.Shown shown = phoneDated != null
                 ? shownDay(branch, r, madeOn, made)
                 : r.businessDate() == null ? shownDay(branch, r, support.today(), support.now()) : null;
         LocalDate dated = shown != null
-                ? (r.offline() != null ? madeOn : support.today())
-                : r.offline() != null
-                        ? support.offlineDay(r.offline(), r.businessDate(), "business_date", branch)
-                        : businessDate(caller, r.businessDate(), "business_date");
+                ? (phoneDated != null ? madeOn : support.today())
+                : phoneDated != null
+                        ? support.offlineDay(phoneDated, r.businessDate(), "business_date", branch)
+                        // A chosen day is held to the month of the day the savings were made, the month the form
+                        // offered.
+                        : businessDate(
+                                caller,
+                                r.businessDate(),
+                                "business_date",
+                                chosenFrom != null ? chosenFrom : support.today());
         LocalDate date = shown != null ? shown.day() : dated;
         if (shown != null) {
-            requireOpenShownDay(caller, branch, date, dated, r.offline());
+            requireOpenShownDay(caller, branch, date, dated, phoneDated);
         }
         // ADR-120: an earlier day is the owner's, with a reason, on the till's route and on the sales staff's alike;
-        // not
-        // for savings kept offline, which the phone dated, nor for a form shown on its own day.
-        EntryDates.Backdate backdate = r.offline() != null || shown != null
+        // not for savings the phone dated, nor for a form shown on its own day.
+        EntryDates.Backdate backdate = phoneDated != null || shown != null
                 ? null
-                : support.recentEntryDate(
-                                date,
-                                "business_date",
-                                r.dateReason(),
-                                branch,
-                                null,
-                                () -> repo.firstLiveDay(branch),
-                                () -> repo.lockBranchDay(branch, date))
-                        .backdate();
+                : chosenFrom != null
+                        ? support.chosenOffline(
+                                        date,
+                                        chosenFrom,
+                                        "business_date",
+                                        r.dateReason(),
+                                        branch,
+                                        r.offline(),
+                                        () -> repo.firstLiveDay(branch),
+                                        () -> repo.lockBranchDay(branch, date))
+                                .backdate()
+                        : support.recentEntryDate(
+                                        date,
+                                        "business_date",
+                                        r.dateReason(),
+                                        branch,
+                                        null,
+                                        () -> repo.firstLiveDay(branch),
+                                        () -> repo.lockBranchDay(branch, date))
+                                .backdate();
         boolean profit = mayProfit(branch);
         boolean salesperson = !profit && setting.on();
         if (r.suggestionToken() == null || r.suggestionToken().isBlank()) {

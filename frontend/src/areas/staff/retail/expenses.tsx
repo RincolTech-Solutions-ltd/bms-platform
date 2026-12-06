@@ -54,13 +54,13 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
   // Issue #1007: the category and the item are picked by typing the first letters, as an item is (ChoicePicker).
   const categoryChoices = useMemo(() => activeCategories(list).map((c) => ({ id: c.id ?? '', name: c.name ?? '' })), [list]);
   const itemChoices = useMemo(() => items.map((i) => ({ id: i.id ?? '', name: i.name ?? '' })), [items]);
-  // Issue #812: offline, or when the network drops, a new expense is kept on the phone; an edit stays online only. Offline the
-  // phone dates it and no date box shows, so a draft's earlier day never holds the save (second review of #839).
+  // Issue #812: offline, or when the network drops, a new expense is kept on the phone; an edit stays online only.
   const entries = useEntrySave();
-  // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason.
-  const entry = useEntryDate(branchId, entries.offlineMode ? businessToday() : draft.date, draft.dateReason, true);
+  // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason. Issue #1041: offline
+  // too, the date box shows and the day chosen travels with the entry kept on the phone; today is the phone's day.
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);
   const plan = planExpense({ branchId, ...draft, entry }, list);
-  const detail = [list.find((c) => c.id === draft.categoryId)?.name, items.find((i) => i.id === draft.itemId)?.name].filter(Boolean).join(', ');
+  const detail = [list.find((c) => c.id === draft.categoryId)?.name, items.find((i) => i.id === draft.itemId)?.name, entry.earlier ? `for ${showDate(entry.day)}` : undefined].filter(Boolean).join(', ');
   // Issue #819: the photo is sent once per file chosen, so a retry under the same key names the same document; an edit keeps
   // the photo the expense had unless another is chosen. A photo that fails, or takes longer than RECEIPT_SEND_MS, is left out,
   // the expense is saved without it and the saved message says so. Every save, kept on the phone or sent, clears the photo.
@@ -138,7 +138,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
-      {!entries.offlineMode && <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
+      <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash summary for {showDate(entry.day)}</ScreenLink></p>}
 
       {showsEmptyChoice(categories, categories.data && activeCategories(list)) ? (
