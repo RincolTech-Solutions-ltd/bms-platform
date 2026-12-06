@@ -56,6 +56,23 @@ describe('an entry kept on the phone', () => {
     expect(isKept({ id: 'x' })).toBe(false);
   });
 
+  it('keeps the earlier day chosen on an expense or savings, and no other form\'s date (issue #1041)', () => {
+    const chosen = { branch_id: 'b1', business_date: '2026-11-30', amount_minor: 5 };
+    const at = '2026-12-06T17:45:00.000Z';
+    for (const kind of ['expense', 'savings'] as const) {
+      expect(offlineBody(chosen, at, undefined, kind)).toEqual({ ...chosen, offline: { occurred_at: at } });
+      // The owner's typed reason goes with the day, so the server judges it as it was chosen online (ADR-120).
+      expect(offlineBody({ ...chosen, date_reason: 'Receipt found late' }, at, undefined, kind).date_reason).toBe('Receipt found late');
+      const item = offlineEntry({ kind, key: `k-${kind}`, scope: SCOPE, branchId: 'b1', branchName: 'Test Branch A', body: chosen, now: new Date(AT) });
+      expect(item.entry?.body.business_date).toBe('2026-11-30');
+    }
+    for (const kind of ['banking', 'withdrawal'] as const) {
+      expect(offlineBody(chosen, at, undefined, kind).business_date).toBeUndefined();
+    }
+    // No day chosen (today): nothing to keep, and the server dates the entry by the phone.
+    expect(offlineBody({ branch_id: 'b1', amount_minor: 5 }, at, undefined, 'expense').business_date).toBeUndefined();
+  });
+
   it('sends a lost online request again with when it was made, always (third review of #839)', () => {
     expect(lostBody({ amount_minor: 5 }, '2026-11-03T20:58:00.000Z', '2026-11-03T20:57:00.000Z')).toEqual({
       amount_minor: 5,

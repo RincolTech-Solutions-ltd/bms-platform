@@ -304,3 +304,9 @@ back to what opened it.
     each ("cannot be negative", "whole shillings only", "numbers only") still reads the untouched raw text; it reuses
     the shared grouping directly rather than the component itself, for that reason, and is named in the allowlist too.
 
+34. A day a person chose on a form is never changed behind their back (issue #1041, ADR-137 decision 8). A form that offers
+    a Date box online offers it offline too when the entry may be kept on the phone (Expenses and Savings), with the same
+    limits and "Entry for ..." line, the phone's day being today; the day chosen goes with the entry kept on the phone and is
+    named in what was kept ("..., for 30 Nov 2026"). When the outbox sends it, the server judges that day; a refusal shows on
+    the entry as "Not recorded:" and the server's words, with Fix opening the form on that day. Nothing re-dates it to the
+    phone's day or drops it in silence.

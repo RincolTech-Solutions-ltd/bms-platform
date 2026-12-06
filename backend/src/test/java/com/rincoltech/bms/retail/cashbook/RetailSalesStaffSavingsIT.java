@@ -179,7 +179,8 @@ class RetailSalesStaffSavingsIT extends IntegrationTest {
     // setup reused.
     /**
      * Issue #812 (ADR-067 decision 13): savings kept on a seller's phone offline go through the sales staff route, dated by when
-     * they were made; the date sent with them is not used, and the same key sent again records nothing more.
+     * they were made; the day they were made sent as their date is no earlier day chosen (issue #1041), so the phone still
+     * dates them, and the same key sent again records nothing more.
      */
     @Test
     void savingsKeptOfflineThroughTheSalesStaffRouteAreDatedWhenMadeAndRecordedOnce() {
@@ -187,8 +188,8 @@ class RetailSalesStaffSavingsIT extends IntegrationTest {
         JsonNode s = suggestion(seller, hq, today).getBody();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", hq);
-        // The phone's stale idea of the day, which an entry kept offline does not use.
-        body.put("business_date", today.withDayOfMonth(1).toString());
+        // The day they were made sent with them: no earlier day chosen, so the phone's day dates them.
+        body.put("business_date", today.toString());
         body.put("suggestion_token", s.get("suggestion_token").asString());
         body.put(
                 "offline",
