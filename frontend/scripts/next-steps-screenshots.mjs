@@ -105,6 +105,8 @@ for (const width of [412, 1366]) {
   await page.getByRole('listbox').getByRole('option').first().click();
   await page.locator('#cost-0').fill('3000');
   await page.locator('[id^="q-0-"]').first().fill('20');
+  // Issue #1045: the supplier comes last, after the items, and is needed to save.
+  await page.locator('#supplier').selectOption({ label: 'Test Supplier 01' });
   await toastGone(page);
   await page.getByRole('button', { name: 'Save the purchase' }).evaluate((e) => e.click());
   await page.locator('[data-testid="next-buyDone"]').waitFor();

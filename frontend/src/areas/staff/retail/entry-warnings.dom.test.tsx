@@ -85,6 +85,11 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10
 const type = (id: string, value: string) => fireEvent.change(document.getElementById(id) as HTMLElement, { target: { value } });
 const warning = (kind = 'quantity') => screen.queryByTestId(`entry-warning-${kind}`);
 const press = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+/** Buy stock names its supplier last, and needs one to save (issue #1045): the mock's first supplier. */
+async function chooseSupplier() {
+  await screen.findByRole('option', { name: 'Test Supplier 01' });
+  type('supplier', 's0000000-0000-4000-8000-000000000001');
+}
 
 /** The warning is a tinted note in plain words, with two 48px-class buttons, and the save button stays usable. */
 function looksRight(save: HTMLElement) {
@@ -102,8 +107,9 @@ describe('Buy stock', () => {
     const create = vi.spyOn(retail, 'createPurchase');
     open(<RestockForm onSaved={saved} />);
     await pickItem(NAME);
+    await chooseSupplier();
     type(`q-0-${BRANCH}`, '500');
-    const save = screen.getByRole('button', { name: 'Save the purchase' });
+    const save = screen.getByRole('button', { name: /^Save the purchase/ });
     await normsRead();
     fireEvent.click(save);
     await screen.findByTestId('entry-warning-quantity');
@@ -131,9 +137,10 @@ describe('Buy stock', () => {
     const saved = vi.fn();
     open(<RestockForm onSaved={saved} />);
     await pickItem(NAME);
+    await chooseSupplier();
     type(`q-0-${BRANCH}`, '12');
     await normsRead();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(warning()).toBeNull();
     expect(mockEntryConfirmations).toEqual([]);
@@ -144,9 +151,10 @@ describe('Buy stock', () => {
     const saved = vi.fn();
     open(<RestockForm onSaved={saved} />);
     await pickItem(NAME);
+    await chooseSupplier();
     type(`q-0-${BRANCH}`, '5000');
     await normsRead();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(warning()).toBeNull();
   });
@@ -220,14 +228,15 @@ describe('Confirm checks the screen as it is now (review of #590)', () => {
     const saved = vi.fn();
     open(<RestockForm onSaved={saved} />);
     await pickItem(NAME);
+    await chooseSupplier();
     type(`q-0-${BRANCH}`, '500');
     await normsRead();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await screen.findByTestId('entry-warning-quantity');
     type(`q-0-${BRANCH}`, '50000');
     expect(warning()).toBeNull();
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await screen.findByTestId('entry-warning-quantity');
     expect(warning()?.textContent).toContain('you entered 50,000 pieces');
     expect(saved).not.toHaveBeenCalled();
