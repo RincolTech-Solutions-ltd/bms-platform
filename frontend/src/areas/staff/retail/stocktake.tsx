@@ -6,7 +6,7 @@ import { filterItems } from '../../../app/ui/itemFilter';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
+import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
 import { businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
 import { bigDrop, milliOf, parseCount, parseQty, qtyString, showQty } from './maths';
 import { ScanBar } from './scan';
@@ -530,7 +530,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         <label htmlFor={`count-${id}`}>{r.description} ({r.unit})</label>
         <CategoryLabel category={r.category} />
         <div className="count-entry">
-          <input id={`count-${id}`} inputMode="decimal" value={groupedCount(counts[id] ?? '')} placeholder="Counted"
+          <CountInput id={`count-${id}`} inputMode="decimal" value={groupedCount(counts[id] ?? '')} placeholder="Counted"
             aria-invalid={(counts[id] ?? '').trim() !== '' && parseCount(counts[id] ?? '') === null}
             onChange={countChangeHandler(counts[id] ?? '', (v) => setCounts((c) => ({ ...c, [id]: v })))}
             onBlur={() => settle(id)}

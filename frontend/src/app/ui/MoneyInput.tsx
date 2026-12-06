@@ -152,6 +152,40 @@ export function countChangeHandler(previous: string, commit: (digits: string) =>
 }
 
 /**
+ * A typed count or quantity field (issue #1021 point 2): the same bare `<input>` a screen already draws, wrapped
+ * only to translate a single typed "," into "." on its own native `beforeinput` (review verdict on head defec3d,
+ * must-fix 1): our own grouping never needs the person to type a thousands separator, so a single "," keystroke can
+ * only ever be a locale's own decimal key (some do type one there), never ambiguous with one of our own the way an
+ * after-the-fact check of the stored text still was once a foreign comma's own fraction happened to land on exactly
+ * 3 digits. A paste or any other multi-character insert is left untouched, for `countChangeHandler`'s own
+ * comma-stripping to normalise the same way as before. `value` is the text to show (already run through
+ * `groupedCount`), `onChange` the field's own handler (`countChangeHandler`, or the ladder's own inline one); pass
+ * the rest of an `<input>`'s props straight through.
+ */
+export function CountInput({ value, onChange, ...rest }: {
+  value: string;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onBeforeInput = (e: InputEvent) => {
+      if (e.data !== ',' || e.inputType !== 'insertText') return;
+      e.preventDefault();
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? start;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, el.value.slice(0, start) + '.' + el.value.slice(end));
+      el.setSelectionRange(start + 1, start + 1);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    el.addEventListener('beforeinput', onBeforeInput);
+    return () => el.removeEventListener('beforeinput', onBeforeInput);
+  }, []);
+  return <input {...rest} ref={inputRef} value={value} onChange={onChange} />;
+}
+
+/**
  * The bare grouped amount input (#1021) shared by every money field in the app: `value` is the plain digit string the
  * caller stores (empty for none), and `onChange` hands back the same, whatever was typed or pasted. Groups live, keeps the
  * cursor after the same digit once the separators move, opens the numeric keypad, and drops in anywhere a screen already

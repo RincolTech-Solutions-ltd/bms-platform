@@ -1247,17 +1247,19 @@ describe('design guard, one picker for data lists (issue #1008)', () => {
 // well past an amount's own digit cap (a reason, a note), so an id or a label that merely contains a money word (a
 // date's own id, a checkbox whose handler takes an amount as a plain argument, a reason a price changed) is not
 // mistaken for one. A quantity, a term, a count, a day or a code is not money and is not found. The offenders that
-// existed when the rule was made are named below, each with why, in four groups: 21 are a lending, onboarding,
+// existed when the rule was made are named below, each with why, in three groups: 21 are a lending, onboarding,
 // platform billing or add-on/plan price in the tenant's, loan's or business's own currency, which may take cents
 // (KES, TZS, USD), and the shared input groups UGX whole shillings only until it learns the other currencies'
 // exponents (the owner's scope decision on #1021, 5 Dec 2026, moves these 21 to #1029, which adds that and empties
 // the allowlist of them; none of them may use the UGX-only input meanwhile, and two of them, an add-on and a plan
 // monthly price, were wrongly converted in an earlier round of this same pull request and are reverted); 2 are a
 // field whose id merely contains a money word though it
-// holds a quantity (a month count, a quantity break); 2 are a stock count's running total (found through its own
-// aria-describedby), which also holds a quantity, not an amount; 1 is converted, groups live through the shared
+// holds a quantity (a month count, a quantity break); 1 is converted, groups live through the shared
 // grouped() and nextCaret() rather than the full component, since its own validation still needs the raw typed
-// text the component's keystroke rejection would make unreachable. The list may only shrink.
+// text the component's keystroke rejection would make unreachable. A stock count's own running total (found
+// through its own aria-describedby, a quantity, not an amount) is no longer found at all, not merely allowlisted:
+// it is drawn by the named CountInput component (review verdict on head defec3d, must-fix 1), never a raw <input>,
+// so the pin falls by 2 the moment that conversion lands, same as any other. The list may only shrink.
 // JUSTIFICATION-A3: issue #1021 point 4 asks for this guard; no existing test checks a money field's input component.
 // Review finding 6: a field's own id does not always say money ("paid-${order.id}"), so a <label htmlFor> naming the
 // same target is read too, not only the input's own attributes.
@@ -1378,13 +1380,6 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // These two keep the word "price" in an id from an earlier refactor, but hold a quantity, not an amount.
   'areas/staff/retail/price-lists.tsx input #1': 'price-min is "From quantity", a quantity break, not an amount',
   'areas/platform/plans.tsx input #2': 'price-annual is "Months charged for a year", a month count, not an amount',
-  // A stock count's running total of packs and pieces (aria-describedby names "...-total"): a quantity, not an
-  // amount. Groups an integer count of 1,000 or more the same as an amount (issue #1021 point 2, review verdict on
-  // head 793a6e2 must-fix 2), through the shared groupedCount()/countChangeHandler(), shown exactly as typed from
-  // the moment a decimal point appears (a part pack keeps its own digits); still a raw <input>, not the UGX-only
-  // MoneyAmountInput, so still found and still not money.
-  'areas/staff/retail/ui.tsx input #1': 'the loose pieces of a count with a ladder; "-total" in aria-describedby names the counted total, a quantity',
-  'areas/staff/retail/ui.tsx input #2': 'the loose pieces of a plain pack count; "-total" in aria-describedby names the counted total, a quantity',
   // Converted (the owner's scope decision on #1021): groups live through the shared grouped()/nextCaret() (a valid
   // whole number) and groupDigitRuns()/nextCaretKept() (an invalid entry, review verdict on head 793a6e2 must-fix
   // 1), not the full MoneyAmountInput component, since readReceived (sale-change-state.ts) must still see the raw
@@ -1443,8 +1438,8 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
   // Review round 5 (the owner's scope decision on #1021): pinned on the literal count alone, not a named constant
   // a pull request could bump in the same diff as adding a line; a conversion that removes a line must lower this
   // number in the same change, and adding a line without converting anything fails here until it does.
-  it('holds exactly 26 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
-    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(26);
+  it('holds exactly 24 listed fields: a conversion lowers this number, nothing adds a line without it', () => {
+    expect(Object.keys(MONEY_INPUT_ALLOWLIST).length).toBe(24);
   });
 
   // Review round 6, should-fix 4: nothing stopped MoneyAmountInput being dropped into a file #1029 owns, which

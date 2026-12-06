@@ -2197,8 +2197,9 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   (3, 30, 300, 3,000) through the shared `MoneyAmountInput` (`app/ui/MoneyInput.tsx`), the bare input behind `MoneyInput`
   (issue #520); a quantity that may carry its own decimal point stays a plain number or the kit's `Stepper`, and a
   whole-number count of 1,000 or more (the stock count box in scan and the stock-take, every pack, carton and loose-pieces count on
-  `ui.tsx`'s `PacksAndPiecesFields`) groups the same way through `groupedCount()`/`countChangeHandler()`, shown exactly
-  as typed from the moment a decimal point appears. A single typed "." does nothing, the same as a
+  `ui.tsx`'s `PacksAndPiecesFields`) groups the same way through the shared `CountInput` (`groupedCount()`/
+  `countChangeHandler()`, never a raw `<input>` itself), shown exactly as typed from the moment a decimal point
+  appears, a single typed "," read as a "." on its own native `beforeinput`. A single typed "." does nothing, the same as a
   letter, with every digit typed after it swallowed too, so cents are never silently run into the whole number, filtered
   on the field's own native `beforeinput` rather than `keydown` so an Android soft keyboard is caught the same as a
   physical one, re-arming from a committed "." a non-cancelable composition let through rather than a paste, and
@@ -2207,7 +2208,7 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   "-", "." or letter to give its own plain-words error; an entry that reads as invalid groups its own digit runs too,
   through `groupDigitRuns()`/`nextCaretKept()`, the sign, the point and the letter kept exactly where they were.
   Design-guard rule 33 holds every other money-worded box to it as
-  an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 26 lines by the literal count in one
+  an allowlist that may only shrink (`MONEY_INPUT_ALLOWLIST`, pinned at exactly 24 lines by the literal count in one
   test, not an editable constant); the owner's scope decision on #1021 (5 Dec 2026) moves every currency-variable
   amount, including the platform's own add-on and plan prices (two of which were wrongly converted in an earlier
   round of this pull request and are reverted), which may take cents the shared input does not yet group, to #1029,

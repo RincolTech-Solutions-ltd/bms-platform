@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MoneyAmountInput, MoneyInput, countChangeHandler, grouped, groupDigitRuns, groupedCount, moneyDigits, nextCaret, nextCaretKept } from './MoneyInput';
+import { CountInput, MoneyAmountInput, MoneyInput, countChangeHandler, grouped, groupDigitRuns, groupedCount, moneyDigits, nextCaret, nextCaretKept } from './MoneyInput';
 
 // JUSTIFICATION-A3: review round 2, finding 2: a keydown-based test cannot prove the fix, since an Android soft
 // keyboard never gives a real `key`; `type` fires the real `beforeinput` the component now reads, `data` and
@@ -477,5 +477,54 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
     expect(input.value).toBe('1,500'); // the drawn comma alone, briefly indistinguishable from a valid display
     fireEvent.change(input, { target: { value: '1,5000' } }); // typing on regroups correctly, not "1,5,000"
     expect(input.value).toBe('15,000');
+  });
+});
+
+// JUSTIFICATION-A3: review verdict on head defec3d, must-fix 1: a typed decimal comma whose own fraction happens to
+// land on exactly 3 digits is indistinguishable, by any after-the-fact check of the stored text, from one of our
+// own thousands separators; CountInput removes the ambiguity at the keystroke itself instead, the same beforeinput
+// architecture MoneyAmountInput already uses for ".". No existing test exercises a real beforeinput on a count
+// field at all, only fireEvent.change with a value already decided.
+describe('CountInput, a "," read as a "." at the keystroke (review verdict on head defec3d, must-fix 1)', () => {
+  function Harness() {
+    const [stored, setStored] = useState('');
+    return <CountInput aria-label="count" inputMode="decimal" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
+  }
+
+  it('reads a single typed "," as a ".", never a thousands separator', () => {
+    render(<Harness />);
+    const field = screen.getByLabelText('count') as HTMLInputElement;
+    field.focus();
+    type(field, '1');
+    type(field, ',');
+    expect(field.value).toBe('1.');
+  });
+
+  it('never turns "1,250" (meant as 1.25) into a stored integer, typing a 5th digit at the end', () => {
+    render(<Harness />);
+    const field = screen.getByLabelText('count') as HTMLInputElement;
+    field.focus();
+    for (const key of ['1', ',', '2', '5', '0']) type(field, key);
+    expect(field.value).toBe('1.250');
+    type(field, '5');
+    expect(field.value).toBe('1.2505');
+  });
+
+  it('never turns "1,250" into a stored integer either, typing a digit at the very start', () => {
+    render(<Harness />);
+    const field = screen.getByLabelText('count') as HTMLInputElement;
+    field.focus();
+    for (const key of ['1', ',', '2', '5', '0']) type(field, key);
+    field.setSelectionRange(0, 0);
+    type(field, '2');
+    expect(field.value).toBe('21.250');
+  });
+
+  it('leaves a paste or other multi-character insert for the usual comma-stripping, dot and all', () => {
+    render(<Harness />);
+    const field = screen.getByLabelText('count') as HTMLInputElement;
+    field.focus();
+    type(field, '30,000', 'insertFromPaste');
+    expect(field.value).toBe('30,000');
   });
 });

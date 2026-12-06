@@ -1127,13 +1127,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `EXPONENTS` and converts them, emptying the allowlist of them; none of them may use the UGX-only input meanwhile. A
   stock count's pack and carton boxes, its own loose-pieces box, and the plain stock count box in scan and the
   stock-take (`ui.tsx`'s `PacksAndPiecesFields`, and `stocktake.tsx`) now group an integer count of 1,000 or more
-  too, through the shared `groupedCount()`/`countChangeHandler()`, shown exactly as typed from the moment a decimal
-  point appears (a part pack keeps its own digits, review verdict on head 793a6e2 must-fix 2, head fadcf20 must-fix
-  2 for the pack and carton boxes). Only the two loose-pieces boxes are named in `MONEY_INPUT_ALLOWLIST` (found
-  through their own `aria-describedby`, naming "...-total"): the pack, carton and plain count boxes carry no money
-  word at all, so rule 33 never finds them and they need no entry (review verdict on head fadcf20, must-fix 2: an
-  earlier round of this body wrongly said all of them stayed listed). Each listed field is named with its reason in
-  `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at exactly 26 lines by the literal count in one test, not
+  too, through the shared `CountInput` (`groupedCount()`/`countChangeHandler()`), shown exactly as typed from the
+  moment a decimal point appears (a part pack keeps its own digits, review verdict on head 793a6e2 must-fix 2, head
+  fadcf20 must-fix 2 for the pack and carton boxes); a single typed "," is read as a "." on `CountInput`'s own
+  native `beforeinput`, never ambiguous with one of our own grouping separators the way an after-the-fact check of
+  the stored text still was (review verdict on head defec3d, must-fix 1). None of these boxes is a raw `<input>`
+  any more, so none is named in `MONEY_INPUT_ALLOWLIST`: the two loose-pieces boxes (found through their own
+  `aria-describedby`, naming "...-total") left the list the moment `CountInput` replaced their own raw `<input>`,
+  the same way any other conversion lowers the pin. Each still-listed field is named with its reason in
+  `design-guard.test.ts`'s `MONEY_INPUT_ALLOWLIST`, pinned at exactly 24 lines by the literal count in one test, not
   an editable constant a pull request could bump in the same diff as adding a line (review round 5, finding 5 / the
   owner's scope decision). The design-guard rule 33 (renumbered from 32 after merging main's own #1031, "An app-wide
   notice...", which took 32 first)

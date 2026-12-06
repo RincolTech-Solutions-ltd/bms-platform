@@ -5,7 +5,7 @@ import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
+import { CountInput, countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
 import type { Me } from '../../../api/client';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
@@ -523,7 +523,7 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
           {levels.map((l, i) => (
             <span className="count-part" key={l.unit}>
               <label id={`${boxId(i)}-label`} htmlFor={boxId(i)}>{plural(l.unit)}</label>
-              <input id={boxId(i)} inputMode="numeric" value={groupedCount(parts[i] ?? '')} aria-labelledby={`${nameId} ${boxId(i)}-label`}
+              <CountInput id={boxId(i)} inputMode="numeric" value={groupedCount(parts[i] ?? '')} aria-labelledby={`${nameId} ${boxId(i)}-label`}
                 aria-invalid={invalid || ((parts[i] ?? '').trim() !== '' && !/^\d+$/.test((parts[i] ?? '').trim()))}
                 onChange={(e) => {
                   const input = e.target;
@@ -540,7 +540,7 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
           ))}
           <span className="count-part">
             <label id={`${id}-label`} htmlFor={id}>{plural(unit)}</label>
-            <input id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
+            <CountInput id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
               aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(pieces, onPieces)} onBlur={leaveAll}
               onKeyDown={onPiecesKeyDown} />
           </span>
@@ -558,13 +558,13 @@ export function PacksAndPiecesFields({ id, nameId, unit, pack, packs, pieces, on
       <div className="count-entry count-packs">
         <span className="count-part">
           <label id={`${id}-packs-label`} htmlFor={`${id}-packs`}>{plural(pack.unit)}</label>
-          <input id={`${id}-packs`} inputMode="numeric" value={groupedCount(packs)} aria-labelledby={`${nameId} ${id}-packs-label`}
+          <CountInput id={`${id}-packs`} inputMode="numeric" value={groupedCount(packs)} aria-labelledby={`${nameId} ${id}-packs-label`}
             aria-invalid={invalid || (packs.trim() !== '' && !/^\d+$/.test(packs.trim()))} onChange={countChangeHandler(packs, onPacks)} onBlur={leave(id)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById(id)?.focus(); } }} />
         </span>
         <span className="count-part">
           <label id={`${id}-label`} htmlFor={id}>{plural(unit)}</label>
-          <input id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
+          <CountInput id={id} inputMode="decimal" value={groupedCount(pieces)} aria-labelledby={`${nameId} ${id}-label`} aria-describedby={`${id}-total`}
             aria-invalid={invalid || (pieces.trim() !== '' && parseCount(pieces) === null)} onChange={countChangeHandler(pieces, onPieces)} onBlur={leave(`${id}-packs`)}
             onKeyDown={onPiecesKeyDown} />
         </span>

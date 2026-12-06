@@ -248,11 +248,13 @@ back to what opened it.
     the same digit once the separators move, accepts a paste, a drop or any other multi-character insert of "30000",
     "30,000" or "UGX 30,000" alike (a clipboard chip or voice input commits as a plain multi-character insert, not a
     paste, and is let through the same way), and hands back the plain digit string a screen stores, exactly as before;
-    a quantity that may carry its own decimal point stays a plain number, a `Stepper`, or `groupedCount()` (a whole-
-    number count of 1,000 or more groups the same way, through `countChangeHandler()`, shown exactly as typed from the
-    moment a decimal point appears, never grouped, since grouping a fraction has no meaning the way a thousand does;
-    the stock count box in scan and the stock-take, and every pack, carton and loose-pieces count on `ui.tsx`'s
-    `PacksAndPiecesFields`, a ladder's own per-level boxes included).
+    a quantity that may carry its own decimal point stays a plain number, a `Stepper`, or the bare `CountInput`
+    (`groupedCount()`/`countChangeHandler()`: a whole-number count of 1,000 or more groups the same way, shown
+    exactly as typed from the moment a decimal point appears, never grouped, since grouping a fraction has no
+    meaning the way a thousand does; a single typed "," is read as a "." on `CountInput`'s own native `beforeinput`,
+    since our own grouping never needs one typed and a locale's own decimal key may send one -- the stock count box
+    in scan and the stock-take, and every pack, carton and loose-pieces count on `ui.tsx`'s `PacksAndPiecesFields`,
+    a ladder's own per-level boxes included).
     A single typed "." does nothing, the same as a typed letter, and
     every digit typed after it is swallowed too, cents dropped rather than run into the whole number, filtered on the
     field's own native `beforeinput` rather than `keydown` so an Android soft keyboard, which reports every keydown as
@@ -270,7 +272,7 @@ back to what opened it.
     a date field whose id merely kept a money word from an old refactor, or the reason a price changed, is not
     mistaken for one. The fields that had one are in `MONEY_INPUT_ALLOWLIST` with why (most a lending, onboarding or
     billing amount in a currency that may take cents, which the shared input does not yet group, moved to #1029);
-    pinned at exactly 26 lines by the literal count in one test, not an editable constant a pull request could bump
+    pinned at exactly 24 lines by the literal count in one test, not an editable constant a pull request could bump
     in the same diff as adding a line, and the list only shrinks. The Sell form's cash received (`sale-change.tsx`)
     is the one exception: it groups the same way whenever the typed text reads as a plain whole number, and groups a
     typed "-", "." or letter's own digit runs too, its sign, its point and the letter kept exactly where they were

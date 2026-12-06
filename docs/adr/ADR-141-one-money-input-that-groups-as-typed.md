@@ -81,15 +81,18 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    keypad-dropped match caught three such reason fields; review round 5, finding 5: the length alone was itself a
    loophole, since a money box given a long `maxLength` by accident, with no reason or note word anywhere, would have
    passed unseen, so the two are required together now). The offenders on 5 Dec 2026 are an allowlist,
-   `MONEY_INPUT_ALLOWLIST`, 26 entries in four groups, each naming why: 21 a currency-variable amount, tracked in #1029
+   `MONEY_INPUT_ALLOWLIST`, 24 entries in three groups, each naming why: 21 a currency-variable amount, tracked in #1029
    (point 3); 2 a field whose id merely contains a money word though it holds a quantity (a month count, a quantity
-   break); 2 a stock count's running total (`ui.tsx`, found through its own `aria-describedby`, naming "...-total"),
-   which also holds a quantity, not an amount, and groups an integer count of 1,000 or more the same as an amount while
-   it reads as a whole number, through the shared `groupedCount()`/`countChangeHandler()` (issue point 2, review
-   verdict on head 793a6e2, must-fix 2); 1 the Sell form's cash received, converted (point 2),
+   break); 1 the Sell form's cash received, converted (point 2),
    still a raw `<input>` so still found, since it reuses the shared grouping and caret logic directly rather than the
-   full component. The allowlist may only shrink: a converted field leaves it, pinned at exactly 26 by the literal
-   count in one test (`expect(...).toBe(26)`), not a named, exported constant a pull request could edit in the same
+   full component. An integer count of 1,000 or more (`ui.tsx`'s pack, carton and loose-pieces boxes, the stock count
+   box in scan and the stock-take) groups the same as an amount while it reads as a whole number, through the shared
+   `CountInput` (`groupedCount()`/`countChangeHandler()`, issue point 2); these were never a reason this guard would
+   catch them for, since a quantity carries no money word, and `CountInput` is never a raw `<input>` either way, so
+   none of them is named in the allowlist (a stock count's own running total, found through its own
+   `aria-describedby`, left it the moment `CountInput` replaced the raw `<input>` it used to be, review verdict on
+   head defec3d, must-fix 1). The allowlist may only shrink: a converted field leaves it, pinned at exactly 24 by the
+   literal count in one test (`expect(...).toBe(24)`), not a named, exported constant a pull request could edit in the same
    diff as adding a line (the owner's scope decision on #1021, 5 Dec 2026, review round 5, finding 5's other half: a
    constant invites being treated as a budget to spend; a bare literal in the one test that checks it does not, and a
    line added without lowering that literal fails outright, no reviewer needed to notice a second number move).
@@ -106,6 +109,16 @@ labelled field of its own, but most amount boxes in the app were a screen's own 
    neither of which is a sound blind addition. It also does not flag a bare display under a non-`_minor` name
    (`{total}`): a plain identifier carries no signal that it is money rather than an ordinary count, so flagging
    every short JSX identifier would be mostly false alarms, not a working guard. Both gaps are accepted, not hidden.
+7. **`CountInput` translates a single typed "," into "." at the keystroke itself, not by reading the stored text
+   back afterward.** A count or quantity field (issue point 2) never needs the person to type a thousands
+   separator, so a single "," keystroke can only ever be a locale's own decimal key (some do send one); an
+   after-the-fact check of the committed text (`looksGrouped`, then `hasForeignComma` once that alone proved not
+   enough) kept finding a new shape it could not tell apart from one of our own, each closed by looking harder at
+   the string rather than at the keystroke, until a typed decimal comma whose own fraction happened to land on
+   exactly 3 digits proved indistinguishable from a real thousands separator by shape alone (review verdict on head
+   defec3d, must-fix 1). `CountInput`'s own native `beforeinput`, the same architecture `MoneyAmountInput` already
+   uses to filter a typed ".", removes the ambiguity instead of reacting to it: a paste or any other
+   multi-character insert is left for `countChangeHandler`'s own comma-stripping, unaffected.
 
 ## Consequences
 
