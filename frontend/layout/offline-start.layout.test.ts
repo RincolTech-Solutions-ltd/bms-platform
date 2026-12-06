@@ -5,9 +5,13 @@ import { openLayout } from './open';
 
 // A cold start after one earlier online visit (issue #1032, ADR-146), in a real browser (layout/offline-start.html):
 // (a) offline (every request rejects at once) and (b) a black hole (navigator.onLine stays true, every request is
-// left unanswered). Both must reach the Sell screen and the saved Sales list within 10 seconds, and (b) must show
-// the offline banner. HATS owner's own case was (b): a Chrome tab with mobile data off showing "connected" while
-// nothing answers. Every id, name and amount below is invented.
+// left unanswered). Both must reach the real Sell screen and the saved Sales list within 10 seconds, and (b) must
+// show the offline banner. HATS owner's own case was (b): a Chrome tab with mobile data off showing "connected"
+// while nothing answers. Reaching Sell is also brief item 3's own start: both cases then build a cash sale from the
+// item the first online visit saved to this device and keep it on the phone, proving a sale can still be made from
+// a cold start, not only that the screen opens. All sales never shows an unsynced outbox sale (it only ever reads
+// confirmed sales, S-... numbered; OFF-... is this device's own placeholder until one syncs), so that proof is the
+// provisional receipt and the sync sheet, not a second real screen. Every id, name and amount below is invented.
 
 let browser: Browser;
 
@@ -28,6 +32,20 @@ const BUDGET_MS = 10_000;
  * Playwright reads a timeout of 0 as "never", so at least 1ms once the budget is spent: an instant failure, never a hang. */
 function budgetLeft(started: number): () => number {
   return () => Math.max(1, BUDGET_MS - (Date.now() - started));
+}
+
+/** Brief item 3: builds a cash sale from the item the first online visit saved to this device (the real Sell
+ * screen's own offline item picker, full screen on a phone) and keeps it on the phone, the default method needing
+ * no field of its own. A separate budget from reaching Sell: a sale built by hand takes longer than the screen
+ * opening, and the brief asks only that it can still be done, not that it finishes inside the same window. */
+async function recordACashSale(page: Page): Promise<void> {
+  const left = budgetLeft(Date.now());
+  await page.getByRole('button', { name: /by name, code or category/ }).click();
+  await page.getByRole('combobox').fill('test');
+  await page.getByRole('option').first().click({ timeout: left() });
+  await page.getByRole('button', { name: 'Save on this phone' }).click({ timeout: left() });
+  await page.getByTestId('receipt-number').waitFor({ timeout: left() });
+  expect(await page.getByTestId('receipt-number').innerText()).toContain('provisional');
 }
 
 /** Opens the fixture once online, which saves the profile, the catalogue and the sale below to this device, then
@@ -70,6 +88,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.getByText(RECEIPT).waitFor({ timeout: left() });
     console.log(`offline reopen: reached Sell and the saved Sales list in ${Date.now() - started}ms`);
     expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
+    await recordACashSale(page);
     await page.close();
   });
 
@@ -91,6 +110,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.locator('.offline-banner').waitFor({ timeout: left() });
     expect(await page.locator('.offline-banner').innerText()).toContain('You are offline');
     console.log(`black hole reopen: the offline banner showed at ${Date.now() - started}ms`);
+    await recordACashSale(page);
     await page.close();
   });
 });
