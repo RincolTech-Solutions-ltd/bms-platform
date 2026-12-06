@@ -1206,7 +1206,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`RetailTestSupport.askForReasons`). Every retail reason check goes through the port `core.tenancy.ChangeReasons`
   (`keep`, `need`, the fixed reasons of `ChangeReasons.Fixed`): on, refused as before; off, a missing reason keeps a fixed one
   in the same column, so Controls groups it. A new reason on a retail route must use it, and a new reason box on a screen the
-  shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 34).
+  shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 35).
   Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
   name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
 

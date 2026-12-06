@@ -312,7 +312,7 @@ back to what opened it.
     phone's day or drops it in silence.
 ## A reason only when the Owner asks for one (issue #1042)
 
-34. A box that asks why something changed (a price, a sale, a void, a cancel, a reversal, an earlier date) is the shared
+35. A box that asks why something changed (a price, a sale, a void, a cancel, a reversal, an earlier date) is the shared
     `ReasonField` (`frontend/src/areas/staff/retail/change-reasons.tsx`), and whether it is asked comes from one hook,
     `useChangeReasons()`, which reads the Owner's `require_change_reasons` on `/me` (ADR-148; off by default for every
     business, so "not asked" is the usual screen). Asked, the box shows with its
