@@ -214,6 +214,13 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   // once the figures are actually in hand, which a page not yet fetched, or a query still pending after a refresh,
   // can leave undefined for a group that really was chosen there (issue #1019 review).
   const aboveMissing = index > 0 && above === undefined;
+  // ADR-139/rule 28, the same restriction Sales already keeps (issue #1019 review): right above a day, the day's
+  // own total is only a category's or an item's share once one of them was chosen before the day was, so no All
+  // here could honestly sum to it, and none is offered at all. Read off the chain's own shape and this level's own
+  // sel, not above.sel (which the same missing-group gap above can leave unreadable): choosing a day never itself
+  // sets categoryId or itemId, so they already carry forward unchanged from whatever the day was reached under.
+  const aboveLevel = index > 0 ? chain[index - 1] : undefined;
+  const dayScoped = aboveLevel === 'day' && (sel.categoryId !== undefined || sel.itemId !== undefined);
   const summary = above && (
     <div className="rt-group-head">
       <span className="rt-group-title">{kind.title(above.level, above.group)}</span>{' '}
@@ -248,14 +255,14 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   return (
     <>
       {summary}
-      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} aboveMissing={aboveMissing} />
+      <LevelPicker<L, G> index={index} level={level} items={items} sel={sel} parent={parent} query={query} offersRows={offersRows} kind={kind} view={view} above={above?.group} aboveMissing={aboveMissing} hideAll={dayScoped} />
     </>
   );
 }
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker<L extends string, G extends TreeGroup>({ index, level, items, sel, parent, query, offersRows, kind, view, above, aboveMissing }: {
+function LevelPicker<L extends string, G extends TreeGroup>({ index, level, items, sel, parent, query, offersRows, kind, view, above, aboveMissing, hideAll }: {
   index: number;
   level: L;
   above?: G;
@@ -270,11 +277,14 @@ function LevelPicker<L extends string, G extends TreeGroup>({ index, level, item
   offersRows?: (index: number) => boolean;
   kind: TreeKind<L, G>;
   view: ListViewState<L>;
+  /** Right above a day already scoped to a category or an item: its own total is only that share, which no All
+   * here could honestly sum to, so none is offered (ADR-139/rule 28, issue #1019 review). */
+  hideAll?: boolean;
 }) {
   const search = useLiveSearch();
   const title = (g: G) => kind.title(level, g);
   const shown = filterByTitle(items, title, search.term);
-  const all = offersRows?.(index) ?? true;
+  const all = !hideAll && (offersRows?.(index) ?? true);
   return (
     <>
       {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}

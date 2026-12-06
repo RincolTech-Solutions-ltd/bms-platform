@@ -330,4 +330,26 @@ describe('the past restocks, one level at a time', () => {
     const all = await head(/^All/);
     expect(all.textContent).not.toMatch(/\d/);
   });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M2): ADR-139/rule 28 for Purchases too.
+  it('never offers All right below a day reached under a category, even where the chain would otherwise offer one there (review of b11847c)', async () => {
+    purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
+      const next = q.chain[q.chain.indexOf(q.level) + 1];
+      const items =
+        q.level === 'category' ? [{ key: 'c1', label: 'Test Category Cables', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
+        q.level === 'day' ? [{ key: '2026-10-19', label: '2026-10-19', period: '2026-10-19', from: '2026-10-19', to: '2026-10-19', purchases_count: 2, voided_count: 0, total_minor: 20000 }] :
+        q.level === 'supplier' ? [supplier()] : [];
+      return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
+    });
+    // A supplier level right before a last Item level offers All on its own shape (offersRestocks): with a category
+    // chosen before the day, its own total there would only be the category's share, which no All here could
+    // honestly sum to (ADR-139/rule 28, the same restriction Sales already keeps).
+    writeChainOf(user, 'restocks', ['category', 'day', 'supplier', 'item']);
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/Test Category Cables/));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026/));
+    expect(await head(/Test Supplier 01/)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
+  });
 });

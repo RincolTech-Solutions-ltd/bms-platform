@@ -268,10 +268,9 @@ describe('the default chain, one level at a time', () => {
       ['/branch:b1', 'Test Branch Gayaza'],
       ['/branch:b1/year:2026', '2026'],
     ]));
-    // The entry current after the reload is the drill's own, left from before it, and the load says it is a reload.
-    window.history.replaceState({ drill: true, n: 424242 }, '');
-    const original = Object.getOwnPropertyDescriptor(performance, 'getEntriesByType');
-    Object.defineProperty(performance, 'getEntriesByType', { configurable: true, writable: true, value: () => [{ type: 'reload' }] });
+    // The entry current after the reload is the drill's own, left from before it, with the same depth it was tagged
+    // at (review of b11847c, must-fix M1: the tag's own depth, never just this mount's, is what decides this).
+    window.history.replaceState({ drill: true, n: 424242, d: 2 }, '');
     const pushSpy = vi.spyOn(window.history, 'pushState');
     try {
       show(<AllSales />);
@@ -282,8 +281,6 @@ describe('the default chain, one level at a time', () => {
       expect(await head(/^2026 /)).toBeTruthy();
     } finally {
       pushSpy.mockRestore();
-      if (original) Object.defineProperty(performance, 'getEntriesByType', original);
-      else delete (performance as { getEntriesByType?: unknown }).getEntriesByType;
       window.history.replaceState(null, '');
     }
   });
@@ -308,6 +305,57 @@ describe('the default chain, one level at a time', () => {
       expect(await head(/^2026 /)).toBeTruthy();
     } finally {
       pushSpy.mockRestore();
+      window.history.replaceState(null, '');
+    }
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M1, scenario A): the tag remembers less.
+  it('pushes only the real gap when the current entry\'s own tag remembers fewer levels than this mount opens at (review of b11847c)', async () => {
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
+      ['/branch:b1', 'Test Branch Gayaza'],
+      ['/branch:b1/year:2026', '2026'],
+      ['/branch:b1/year:2026/month:2026-10', 'October 2026'],
+    ]));
+    // The tag remembers only one level deep: as if two levels were opened and shut again (an in-app Back arrow,
+    // each a real pop of its own) before a menu round trip truncated the rest of the original stack, leaving only
+    // this one real entry behind it. The remembered path above still opens three levels deep on this mount, so only
+    // the two missing ones should be pushed now, never all three again (the earlier round's fix assumed the tag's
+    // own depth always equalled whatever this mount opens at, which is not true here).
+    window.history.replaceState({ drill: true, n: 900001, d: 1 }, '');
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    const backSpy = vi.spyOn(window.history, 'back');
+    try {
+      show(<AllSales />);
+      expect(await head(/^Test Seller One /)).toBeTruthy();
+      expect(pushSpy).toHaveBeenCalledTimes(2);
+      // A jump straight to the top now backs exactly as far as the real stack reaches (3: the one tagged entry plus
+      // the two just pushed), never the 5 a stale assumption of "the tag's depth is always this mount's own" would
+      // have called for here, which would have walked the app out past its own real entries.
+      fireEvent.click(screen.getByRole('button', { name: 'All sales' }));
+      expect(backSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      pushSpy.mockRestore();
+      backSpy.mockRestore();
+      window.history.replaceState(null, '');
+    }
+  });
+
+  // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M1, scenario B): the tag remembers more.
+  it('backs off its own stale entries at once when the remembered place was cleared but the tag remembers more (review of b11847c)', async () => {
+    // No remembered path this time (as if the next business day, a changed Group by, or a cleared chain had cleared
+    // it): this mount opens at the very top, depth 0, while the entry already current still remembers two levels
+    // from before that happened.
+    window.history.replaceState({ drill: true, n: 900002, d: 2 }, '');
+    const backSpy = vi.spyOn(window.history, 'back');
+    try {
+      show(<AllSales />);
+      expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+      expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+      // The two stale levels are walked off the real stack at once, on arrival, rather than left for two later
+      // phone Back presses to spend doing nothing each (the review's "dead Back press" symptom).
+      expect(backSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      backSpy.mockRestore();
       window.history.replaceState(null, '');
     }
   });

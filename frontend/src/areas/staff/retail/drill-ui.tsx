@@ -140,32 +140,43 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
   // every time this happened without an actual reload, and once the tab was ever reloaded even once, the same stale
   // check kept reading every later remount as "restored" whether or not it really landed back on a tagged entry).
   // Guessed from nothing but the entry's own tag, never from a cached "was this page ever reloaded" flag.
-  const restoredState = typeof window !== 'undefined' ? (window.history.state as { drill?: boolean; n?: number } | null) : null;
+  const restoredState = typeof window !== 'undefined' ? (window.history.state as { drill?: boolean; n?: number; d?: number } | null) : null;
   const restored = restoredState?.drill === true;
-  // Starts at 0 unless restored: a view opened several levels deep on arrival with a fresh entry below it (the cash
-  // book's own startOpen, or a remembered path reached by navigating in, not by reloading) pushed none of those
-  // levels yet, so the very first effect run below pushes all of them at once, the same as if each had been clicked
-  // open in turn. Without this, a real phone Back press on such a screen had nothing of this screen's own to go back
-  // through and left it entirely (issue #1019 review); with it, the same press goes up exactly one level, as
-  // everywhere else.
-  const last = useRef(restored ? depth : 0);
-  // How many steps this screen has pushed of its own (or recognised as already pushed before a reload), so
+  // How deep the tagged entry itself says the stack already reaches (issue #1019 review): a remount can open at a
+  // different depth than that (the cash book's own startOpen is recomputed fresh on every mount and can land
+  // shallower or deeper than the entry the browser actually carried back to; a remembered path can also have been
+  // cleared since the tag was made). Never assumed equal to the depth this mount happens to open at; a tag with no
+  // depth of its own (an older one, from before this round) falls back to that assumption, the one earlier case
+  // this already covered correctly.
+  const restoredDepth = restored ? Math.max(0, restoredState?.d ?? depth) : 0;
+  // Starts at the tagged depth, not the depth this mount opens at, so the effect below reconciles the two exactly as
+  // it already does for an explicit crumb jump: pushes the difference if this mount opens deeper (a view opened
+  // several levels deep on arrival with a fresh entry below it, the cash book's own startOpen or a remembered path
+  // reached by navigating in, pushed none of those levels yet, so this finds them all still to push, the same as if
+  // each had been clicked open in turn), or walks the real stack back down if this mount opens shallower (the
+  // tagged entry remembers more of the drill than this mount still shows). Without the first half, a real phone
+  // Back press on such a screen had nothing of this screen's own to go back through and left it entirely (issue
+  // #1019 review); without the second, a jump up from here called history.back() for levels only the tag thought
+  // were still open, leaving the screen (or the app) once they ran out for real.
+  const last = useRef(restoredDepth);
+  // How many steps this screen has pushed of its own (or recognised as already pushed before a restore), so
   // collapsing back past where it started (several breadcrumb levels at once, Start again) never calls back() more
   // times than that, or it leaves the page entirely once there is nothing further of this screen's own left to
   // return through (issue #1019 review, the All records crumb once took the whole phone out of the app this way).
-  const pushed = useRef(restored ? depth : 0);
+  const pushed = useRef(restoredDepth);
   // The tag of every entry of our own still on the stack, in order (the last is the one we are on right now). Only
   // the current one is ever real after a restore (read straight off the live history state above, so it needs no
-  // guessing); a deeper one left over from before the reload is a placeholder until a real pop actually reaches it,
+  // guessing); a deeper one left over from before the restore is a placeholder until a real pop actually reaches it,
   // which retags it for good (the real pop branch below).
-  const ownTags = useRef<number[]>(restored ? [...Array(Math.max(0, depth - 1)).fill(-1), restoredState?.n ?? -1] : []);
+  const ownTags = useRef<number[]>(restoredDepth > 0 ? [...Array(Math.max(0, restoredDepth - 1)).fill(-1), restoredState?.n ?? -1] : []);
   const realPop = useRef(false);
   useEffect(() => {
     const delta = depth - last.current;
     if (delta > 0) {
+      const base = pushed.current;
       for (let i = 0; i < delta; i++) {
         drillSeq += 1;
-        window.history.pushState({ drill: true, n: drillSeq }, '');
+        window.history.pushState({ drill: true, n: drillSeq, d: base + i + 1 }, '');
         ownTags.current.push(drillSeq);
       }
       pushed.current += delta;
@@ -195,7 +206,7 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
       // Back at depth 0 from setting realPop with no depth effect ever left to run and clear it again, issue #1019
       // review).
       if (ownTags.current.length === 0) return;
-      const state = e.state as { drill?: boolean; n?: number } | null;
+      const state = e.state as { drill?: boolean; n?: number; d?: number } | null;
       // A foreign push and pop (the item picker's own full height screen, opened and closed over us) lands back on
       // the one entry of ours already current, unchanged, never a step away from it; only a different one (or none
       // of ours at all) is a real step back through our own entries (issue #1019 review).
@@ -203,11 +214,11 @@ export function useDrillHistory(depth: number, onBack: () => void): void {
       ownTags.current.pop();
       // The new top is a placeholder only the first time a real pop ever reaches it (a restored entry from before a
       // reload, never yet re-tagged): give it a real tag of its own now, so the next foreign round trip at this same
-      // level is told apart correctly too.
+      // level is told apart correctly too, with its own depth (how many of ours are left, counting this one).
       if (ownTags.current.length > 0 && ownTags.current.at(-1) === -1) {
         drillSeq += 1;
         ownTags.current[ownTags.current.length - 1] = drillSeq;
-        window.history.replaceState({ drill: true, n: drillSeq }, '');
+        window.history.replaceState({ drill: true, n: drillSeq, d: ownTags.current.length }, '');
       }
       realPop.current = true;
       onBack();
