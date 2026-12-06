@@ -240,6 +240,10 @@ place for lack of memory or the proxy itself changes; Caddy then holds a request
 seconds, and the PWA says the app is updating and retries a keyed write once (NFR-AVL-03 allows
 30 seconds).
 
+Step 6's `keep-assets` already keeps an old build's own screen files servable for 14 days, which is what issue #1031 (ADR-088
+amended, FR-RET-103) asked for again (at least 7); `deploy/tests/keep-assets-test.sh` is the proof and is unchanged by that
+issue. What #1031 changed is frontend only: when a running app applies a new version once it has one.
+
 ## 10.8 Security of the pipeline
 
 - Secrets are environment secrets, masked in logs by GitHub; no step echoes one, no step uses
