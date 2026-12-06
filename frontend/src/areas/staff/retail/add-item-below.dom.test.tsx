@@ -80,7 +80,7 @@ function open(node: ReactElement) {
 }
 
 /** A page that navigates once saved (a purchase order, goods received) under a memory router. */
-function routed(path: string, Page: () => JSX.Element) {
+function routed(path: string, Page: () => ReactElement) {
   const root = createRootRoute({
     component: () => (
       <QueryClientProvider client={client()}>
@@ -327,8 +327,11 @@ describe('Add an item on Buy stock (review of #1050)', () => {
     const paid = document.querySelector('[data-tour="restock-paid"]') as HTMLElement;
     expect(follows(add, paid)).toBe(true);
     const supplier = document.querySelector('[data-tour="restock-supplier"]') as HTMLElement;
-    // The supplier is at the top today and last once issue #1045 lands: either way, never between the lines and the button.
-    expect(follows(document.getElementById(`q-0-${BRANCH}`) as HTMLElement, supplier) && follows(supplier, add)).toBe(false);
+    const line = document.getElementById(`q-0-${BRANCH}`) as HTMLElement;
+    // Never between the lines and the button: above the search as on main today, or, once issue #1045 (PR #1046) puts it last,
+    // after the button too.
+    if (follows(line, supplier)) expect(follows(add, supplier)).toBe(true);
+    else expect(follows(supplier, document.getElementById('restock-search-open') as HTMLElement)).toBe(true);
   });
 
   it('is back under the lines of a purchase kept as a draft, and still adds to it', async () => {

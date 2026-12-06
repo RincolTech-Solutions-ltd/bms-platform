@@ -310,6 +310,7 @@ back to what opened it.
     named in what was kept ("..., for 30 Nov 2026"). When the outbox sends it, the server judges that day; a refusal shows on
     the entry as "Not recorded:" and the server's words, with Fix opening the form on that day. Nothing re-dates it to the
     phone's day or drops it in silence.
+
 ## Add an item under the lines (issue #1048)
 
 Rule 35 is left free: open pull request #1044 also adds a rule 34 (taken by #1043 above), so it takes 35 when it merges.

@@ -355,10 +355,15 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
         <div ref={panel} className={props.modal ? 'ip-screen ip-modal' : 'ip-screen'} role="dialog" aria-modal="true" aria-label={label}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <Box {...props} id={`${id}-screen`} screen hint={props.hint ?? 'Type a name or code'} onPick={(item) => {
-            // Opened from under the lines (issue #1048): the add, the close and the move to the new line's quantity happen inside
-            // the tap itself, so a phone opens its keyboard for that box (iOS opens it only for a focus made during a tap).
-            if (from.current) flushSync(() => { onPick(item); close(); });
-            else { onPick(item); close(); }
+            // Opened from under the lines (issue #1048): the add and the close are committed inside the tap, then the cursor is moved
+            // to the new line's quantity right here in the tap's own handler, not from an effect, so a phone opens its keyboard for
+            // that box (iOS opens it only for a focus made during a tap). The close effect then has no onClose left to call.
+            const by = from.current;
+            if (by) {
+              from.current = { ...by, onClose: undefined };
+              flushSync(() => { onPick(item); close(); });
+              by.onClose?.();
+            } else { onPick(item); close(); }
           }} onBack={close} />
         </div>
         </>,
