@@ -89,7 +89,8 @@ function registerLiveConnectivity(handlers: LiveConnectivity | null): void {
   live = handlers;
 }
 
-/** A request through the API client passed its deadline with no answer: counted beside, not combined with, the
+/** A read through the API client passed its deadline with no answer (a write's miss never counts: a slow upload is
+ * slow, not offline): counted beside, not combined with, the
  * health ping's own misses (each channel keeps its own count), so two such requests in a row say offline the same
  * way two slow pings already do. The session refresh never calls this: it keeps its own fallback (ADR-146 decision
  * 3), not this bridge. */
@@ -97,7 +98,9 @@ export function noteRequestTimedOut(): void {
   live?.miss();
 }
 
-/** A request answered, early or late: the state comes back by itself, with no need to wait for the next ping. */
+/** Our own server answered a request inside its deadline (the API client calls this only for an answer carrying
+ * `Bms-Build`): the state comes back by itself, with no need to wait for the next ping. An answer that lands after its
+ * deadline never reaches this (the caller was already given up on); the next ping or request says online instead. */
 export function noteRequestAnswered(): void {
   live?.hit();
 }

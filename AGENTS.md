@@ -1088,9 +1088,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `useMainEntry`'s own routing alike); past it `usePatientFallbackProfile` and `storedOrDefaultBranch` (`branch-picker.tsx`) go
   on with the saved profile and the stored branch rather than only relabel the loader, for the case a refresh that itself
   succeeded still leaves a later read hanging. Two deadline misses in a row through the API client say offline the same way the
-  health ping's own two misses already do (ADR-067 decision 4), each channel keeping its own count rather than sharing one; one
-  answer on either channel says online again at once, and offline support starting only once a profile is known believes a
-  request that already missed its deadline at once instead of asking its own ping to say so again from zero (ADR-146 decision
+  health ping's own two misses already do (ADR-067 decision 4), each channel keeping its own count rather than sharing one
+  (a slow write never counts); one answer from our own server (it carries `Bms-Build`) on either channel says online again
+  at once, and offline support starting only once a profile is known believes a request that already missed its deadline at once instead of asking its own ping to say so again from zero (ADR-146 decision
   5). `usePatientFallbackProfile` only ever offers a profile this device saved that matches whoever holds the live token now
   (or none at all), checked fresh on every render rather than only once some effect next happens to catch up, since a late,
   abandoned rotation can land under a different person's cookie at any time; and never while an offline sign-out is still
@@ -1100,13 +1100,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `platform/route.tsx`) passes `true`; a mid-session 401 retry (`client.ts`, `lending-forms.ts`, `feedback.ts`,
   `sync-engine.ts`) does not, so its own deadline passing never reads the whole app as offline for a link that is merely
   slow. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the literal
-  `StaffLayout` component through the real router with a hung profile read, and with `opening` stuck on a main-address
-  open), `layout/offline-start.layout.test.ts` (real browser): offline and a black hole both reassemble the gate from the
-  same hook functions `StaffLayout` itself calls to reach the real Sell screen (`RecordSale`) and the saved Sales list
-  within 10 seconds of a first online visit, the black hole also showing the offline banner within that budget, then
-  build a cash sale from the item the first visit saved to this device and keep it on the phone (brief item 3), proven by
-  the real provisional receipt. Neither drives `StaffLayout`'s full menu, tours or settings redirect, nor the real All
-  sales screen (ADR-146's own Scope note).
+  `StaffLayout` through the real router with `opening` stuck on a main-address open), `layout/offline-start.layout.test.ts`
+  (real browser, the app's own route tree, so the real `StaffLayout`, Sell and All sales screens): after one online visit,
+  offline and a black hole both reach Sell and All sales with its kept figures within 10 seconds, the black hole also showing
+  the offline banner inside that budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
+  the rest hangs opens through the 8 second backstop; a black hole with nothing saved reaches sign-in within 10 seconds.
 
 ## Reading order
 

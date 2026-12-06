@@ -172,24 +172,29 @@ const appBuild: Middleware = {
  * other write) the longer WRITE_DEADLINE_MS. Past it the request reads exactly as a dropped connection
  * (`markDropped`), which every offline path already expects; the real fetch is never aborted, only abandoned, since
  * its late answer may still be the one that was recorded (ADR-067 decision 14). A request this page's own code
- * aborted (a superseded search) is left as it is.
+ * aborted (a superseded search) is left as it is. The deadline covers the answer's headers, not its body: a server
+ * that sends headers and then stalls the body is not cut off here (ADR-146 "Watch for").
+ *
+ * Only a read counts toward the offline banner's two-miss rule: a slow upload on a link that still answers reads is
+ * slow, not offline. Only an answer from our own server (it carries `Bms-Build`, ADR-088) says online again: a captive
+ * portal's page or a gateway's 502 while the API itself is out of reach must not undo the offline state.
  */
 function withDeadline(real: typeof fetch): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-    const ms = method === 'GET' || method === 'HEAD' ? REQUEST_DEADLINE_MS : WRITE_DEADLINE_MS;
+    const read = method === 'GET' || method === 'HEAD';
     let timer!: ReturnType<typeof setTimeout>;
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(markDropped(new TypeError('The server did not answer in time.'))), ms);
+      timer = setTimeout(() => reject(markDropped(new TypeError('The server did not answer in time.'))), read ? REQUEST_DEADLINE_MS : WRITE_DEADLINE_MS);
     });
     try {
       const response = await Promise.race([real(input, init), deadline]);
       clearTimeout(timer);
-      noteRequestAnswered();
+      if (response.headers.has('Bms-Build')) noteRequestAnswered();
       return response;
     } catch (e) {
       clearTimeout(timer);
-      if ((e as { name?: string } | null)?.name !== 'AbortError') noteRequestTimedOut();
+      if (read && (e as { name?: string } | null)?.name !== 'AbortError') noteRequestTimedOut();
       throw e;
     }
   };

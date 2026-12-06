@@ -350,10 +350,12 @@ deadline the request reads exactly as a dropped connection (`markDropped`, `drop
 same mark the deploy-gap words above already check for, so a hang is never shown as an endless wait. The session
 refresh at start-up (`refreshSession()`, `auth/session.ts`) races the same 6 second deadline against its own request
 rather than passing it to the client, since a late rotation must still store its token the way a key replay does; a
-second caller before it settles shares the one real rotation rather than starting another. Two deadline misses in a
-row through the client say offline the same way the health ping's own two misses already do (NFR-OFF-08), the two
-kept as separate counts rather than shared; one answered request says online again at once, and offline support
-starting only once a profile is known believes a request that already missed its deadline at once instead of asking
+second caller before it settles shares the one real rotation rather than starting another. Two read deadline misses in
+a row through the client say offline the same way the health ping's own two misses already do (NFR-OFF-08), the two
+kept as separate counts rather than shared (a slow write never counts); one answer from our own server, which carries
+`Bms-Build` on every response (ADR-088), says online again at once, while a captive portal's page or a gateway's 502
+does not. The deadline covers the answer's headers, not its body, so a server that
+sends headers and then stalls the body is not cut off by it. Offline support starting only once a profile is known believes a request that already missed its deadline at once instead of asking
 its own ping to say so again from zero (ADR-146 decision 5).
 
 ## 7.9 Optimistic concurrency

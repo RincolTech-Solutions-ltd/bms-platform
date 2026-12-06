@@ -44,10 +44,13 @@ Three ways were weighed:
    not; nothing further awaits it), and the call rejects with `markDropped(new TypeError(...))`, the same mark
    `droppedConnection()` already recognises. A request this page's own code aborted (a superseded search, a query
    React Query cancelled) is left exactly as it was: its `AbortError` is neither replaced nor counted.
-2. **The connectivity state follows real traffic too.** Two deadline misses in a row (`noteRequestTimedOut`),
-   counted beside, not instead of, the health ping's own two misses (ADR-067 decision 4), say offline the same way;
-   one answered request (`noteRequestAnswered`), on any channel, says online again at once, with no need to wait for
-   the next ping. The ping keeps its own "one slow ping is retried at once" trick for its own fast within-call
+2. **The connectivity state follows real traffic too.** Two read deadline misses in a row (`noteRequestTimedOut`),
+   counted beside, not instead of, the health ping's own two misses (ADR-067 decision 4), say offline the same way.
+   A write's miss never counts: a slow upload on a link that still answers reads is slow, not offline. One answer
+   from our own server (`noteRequestAnswered`, only for a response carrying `Bms-Build`, which the API sends on every
+   response, ADR-088) says online again at once, with no need to wait for the next ping; a captive portal's page or a
+   gateway's 502 while the API is out of reach carries no `Bms-Build` and changes nothing. An answer that lands after
+   its own deadline never reaches it either (the caller was already given up on): the next ping or request says so. The ping keeps its own "one slow ping is retried at once" trick for its own fast within-call
    convergence (about 6 seconds by itself); a plain request has no such retry, so two separate ones in a row are
    asked for instead. Only the one Connectivity a mounted `OfflineProvider` has started hears either channel
    (`registerLiveConnectivity`); before anything is mounted, or once it is stopped, a deadline miss changes nothing.
@@ -102,30 +105,36 @@ Three ways were weighed:
 
 **Better:** Hatibu's case (mobile data off, a Chrome tab, "connected" yet unreachable) now opens on the saved profile
 and the saved figures within seconds, as AppSheet did, with the offline banner up, and a cash sale can still be built
-from the catalogue a first online visit saved and kept on the phone, proven by a real-browser test that reassembles
-the gate from the same hook functions `StaffLayout` itself calls and reaches the real Sell screen, recording a cash
-sale into its own outbox from a cold start (the literal `StaffLayout` component's own gate, `opening` included, is
-proven separately, by `route.dom.test.tsx` mounting it through the real router in a fast jsdom test); the same
-deadline fix covers every screen, not only Sell, since it sits in the one API client every screen uses.
+from the catalogue a first online visit saved and kept on the phone. A real-browser test
+(`frontend/layout/offline-start.layout.test.ts`) proves it through the app's own route tree: the real `StaffLayout`
+at `/staff/retail/sale`, the real Sell screen and the real All sales screen at `/staff/retail/sales` with the figures
+a first online visit kept, in four cold starts: every request rejecting at once; a black hole (`navigator.onLine`
+true, nothing ever answers), which must also show the offline banner; the session refresh answering while every
+other request hangs (decision 6's patient backstop); and a black hole with nothing saved, which must reach the
+sign-in page. The first three record a cash sale into the outbox on the real Sell screen, counted waiting by the
+staff bar's sync button. The same deadline covers every screen, not only Sell, since it sits in the one API client
+every screen uses.
 
 **Worse:** a request that is simply slow, not dropped, past 6 or 30 seconds is indistinguishable from an offline one
 until it is retried (there was no such distinction before this change either, only no limit at all); the abandoned
 real fetch keeps the network busy until the browser itself gives up, exactly as a sale's own 8 second race already
 accepted (ADR-067 decision 14), now true of every request rather than only a sale's.
 
-**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today);
+**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today),
+or a large photo or file upload on a 2G link, which is reported as dropped at 30 seconds while it may still land (the
+upload endpoints take an `Idempotency-Key` where a retry could duplicate); a read that is legitimately slow (a report
+on a large business, an export) now always fails at 6 seconds and, twice in a row, says offline, so a slow read route
+needs its own deadline before it is added; the deadline covers the answer's headers, not its body, so a server or
+proxy that sends headers and then stalls the body is not cut off by it;
 the ping's own roughly 6 second convergence and the deadline's own two-miss convergence running independently, which
 can flip the banner at a slightly different moment than either alone would; a caller that passes its own
 `AbortSignal` with a shorter fuse than the deadline, whose cancellation must keep reading as a plain abort, never a
 dropped connection.
 
-**Scope note:** the Playwright fixture drives the real gate hooks and the real Sell screen, but not the full
-`StaffLayout` (its menu, tours, settings redirect and two-step checks) nor the real All sales screen. `StaffLayout`'s
-own gate logic, `opening` included, is instead proven by `route.dom.test.tsx` mounting it through the real router in
-a fast, deterministic jsdom test; All sales never merges an unsynced outbox sale regardless (it only ever reads
-confirmed, server-numbered sales), so mounting it here would prove nothing about this issue that the real Sell
-screen's own provisional receipt does not already prove, at the cost of a second heavy, chain-grouped screen with no
-sale of its own to find in it.
+**Scope note:** the layout harness has no service worker, so the app's own files load from the test server in
+every case; a cold load of the shell itself with no network is the service worker's job (NFR-OFF-01), the same in an
+installed app and a Chrome tab, and is not what this test proves. `route.dom.test.tsx` adds the main-address
+`opening` path, which the browser test's own address never starts.
 
 ## Related ADRs
 

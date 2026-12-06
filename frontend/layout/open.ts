@@ -1,4 +1,4 @@
-import type { ConsoleMessage, Frame, Locator, Page, Request, Response } from 'playwright';
+import type { ConsoleMessage, Locator, Page, Request, Response } from 'playwright';
 import { inject } from 'vitest';
 
 // Opens a layout page and waits until it draws (issue #717). A page that throws, loses one of its modules or is reloaded under
@@ -55,15 +55,17 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
     report.push(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
     if (vital(r.request())) stop(`HTTP ${r.status()} ${r.statusText()}: ${r.url()}`);
   };
+  // A new document, never a same-document history change: the app's own route tree (offline-start.html, issue #1032)
+  // builds its browser history on import, whose replaceState Playwright also reports as a frame navigation.
   let loads = 0;
-  const onNavigated = (frame: Frame) => {
-    if (frame === page.mainFrame() && ++loads > 1) stop('the page was reloaded while it loaded');
+  const onNavigated = () => {
+    if (++loads > 1) stop('the page was reloaded while it loaded');
   };
   page.on('console', onConsole);
   page.on('pageerror', onError);
   page.on('requestfailed', onFailed);
   page.on('response', onResponse);
-  page.on('framenavigated', onNavigated);
+  page.on('domcontentloaded', onNavigated);
   failed.catch(() => {});
   try {
     await page.goto(`${inject('layoutBase')}${path}`);
@@ -76,7 +78,7 @@ export async function openLayout(page: Page, path: string, ready: Locator): Prom
     page.off('pageerror', onError);
     page.off('requestfailed', onFailed);
     page.off('response', onResponse);
-    page.off('framenavigated', onNavigated);
+    page.off('domcontentloaded', onNavigated);
   }
   return page;
 }

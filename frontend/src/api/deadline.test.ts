@@ -33,7 +33,8 @@ const WRITE_DEADLINE_MS = 30_000;
 /** A fetch that never answers: the black hole of issue #1032 (`navigator.onLine` true, nothing ever comes back). */
 const hangs: typeof fetch = () => new Promise(() => {});
 
-const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+/** An answer from our own server, which carries Bms-Build on every response (ADR-088). */
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', 'Bms-Build': 'sha-test1032' } });
 
 let connectivity: Connectivity;
 
@@ -84,6 +85,22 @@ describe('a read past its 6 second deadline (issue #1032)', () => {
     expect(connectivity.online()).toBe(true);
   });
 
+  it('is not undone by an answer that is not our server: a captive portal page or a gateway error never says online again', async () => {
+    shared.impl = hangs;
+    for (const path of ['/api/v1/me', '/api/v1/settings'] as const) {
+      const call = api.GET(path).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
+      await call;
+    }
+    expect(connectivity.online()).toBe(false);
+    shared.impl = async () => new Response('<html>Sign in to the Wi-Fi</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    await api.GET('/api/v1/me').catch(() => undefined);
+    expect(connectivity.online(), 'a portal page has no Bms-Build').toBe(false);
+    shared.impl = async () => new Response('Bad gateway', { status: 502 });
+    await api.GET('/api/v1/me').catch(() => undefined);
+    expect(connectivity.online(), 'a gateway error has no Bms-Build').toBe(false);
+  });
+
   it('never fires once the real answer arrives first: no delay, and nothing marked dropped', async () => {
     shared.impl = async () => json({ user_id: 'u1' });
     const { data, error } = await api.GET('/api/v1/me');
@@ -109,6 +126,18 @@ describe('a write past its 30 second deadline (issue #1032)', () => {
     const failure = await call;
     expect(failure).toBeInstanceOf(TypeError);
     expect(droppedConnection(failure)).toBe(true);
+  });
+});
+
+describe('a slow write and the offline banner (issue #1032 review)', () => {
+  it('never counts toward the two-miss rule: two writes past their deadline in a row leave the state online', async () => {
+    shared.impl = hangs;
+    for (let i = 0; i < 2; i++) {
+      const call = api.POST('/api/v1/retail/offline-waiting', { body: { items: [] } }).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(WRITE_DEADLINE_MS);
+      expect(droppedConnection(await call)).toBe(true);
+    }
+    expect(connectivity.online()).toBe(true);
   });
 });
 
