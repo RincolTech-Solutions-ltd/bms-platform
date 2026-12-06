@@ -277,8 +277,11 @@ class SetupService {
         return new Party(p.id(), p.name(), p.contact(), p.kind(), p.active());
     }
 
+    /** A party answered by an add: {@code created} false when it is a switched-off one switched back on (issue #1039). */
+    record AddedParty(Party party, boolean created) {}
+
     @Transactional
-    Party createParty(PartyRequest r) {
+    AddedParty createParty(PartyRequest r) {
         if (!PARTY_KINDS.contains(r.kind())) {
             throw ApiException.validation(List.of(
                     new FieldProblem("kind", "invalid", "Kind is owner, staff, related_entity, supplier or other.")));
@@ -294,8 +297,9 @@ class SetupService {
                     "Adding an owner, staff or related party needs permission to manage expenses.");
         }
         String name = r.name().trim();
-        if (repo.partyNameTaken(r.kind(), name)) {
-            throw duplicate("duplicate_party", "A party of this kind with this name exists already.");
+        var same = repo.partyNamed(r.kind(), name);
+        if (same.isPresent()) {
+            return existing(same.get(), Boolean.TRUE.equals(r.switchOn()));
         }
         UUID id = UUID.randomUUID();
         repo.insertParty(
@@ -306,7 +310,45 @@ class SetupService {
                 CurrentPrincipal.require().userId());
         audit.record(AuditLog.Entry.created(
                 "retail.cash_party.created", "retail.cash_party", id, null, Map.of("kind", r.kind())));
-        return view(repo.party(id).orElseThrow());
+        return new AddedParty(view(repo.party(id).orElseThrow()), true);
+    }
+
+    /**
+     * Issue #1039, ADR-147: an active party of the name is still a duplicate, but a switched-off one is answered with 409
+     * party_switched_off naming it, so the add sheet can offer it back; with switch_on, someone who may manage the lists
+     * (retail.expense.manage) switches that same row back on, so every old expense and advance keeps its link to it.
+     */
+    private AddedParty existing(PartyRow same, boolean switchOn) {
+        if (same.active()) {
+            throw duplicate("duplicate_party", "A party of this kind with this name exists already.");
+        }
+        boolean manage = CurrentPrincipal.require().hasPermission(CashbookSupport.EXPENSE_MANAGE);
+        if (!switchOn) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "party_switched_off",
+                    "Switched off",
+                    same.name() + " is in the list but switched off.",
+                    List.of(),
+                    Map.of("existing_id", same.id(), "existing_name", same.name(), "may_switch_on", manage));
+        }
+        if (!manage) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "permission_denied",
+                    "Permission denied",
+                    "Switching a name back on needs permission to manage expenses.");
+        }
+        if (repo.switchPartyOn(same.id())) {
+            audit.record(new AuditLog.Entry(
+                    "retail.cash_party.switched_on",
+                    "retail.cash_party",
+                    same.id(),
+                    null,
+                    Map.of("active", false),
+                    Map.of("active", true)));
+        }
+        return new AddedParty(view(repo.party(same.id()).orElseThrow()), false);
     }
 
     private static ApiException duplicate(String code, String detail) {

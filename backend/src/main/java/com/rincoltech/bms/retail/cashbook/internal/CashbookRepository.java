@@ -250,11 +250,21 @@ class CashbookRepository {
                 .optional();
     }
 
-    boolean partyNameTaken(String kind, String name) {
-        return jdbc.sql("SELECT count(*) FROM retail_cash_parties WHERE kind = ? AND lower(name) = lower(?)")
-                        .params(kind, name)
-                        .query(Long.class)
-                        .single()
+    /** The party of this kind whose name matches, ignoring case and the spaces around it; an active one first. */
+    Optional<PartyRow> partyNamed(String kind, String name) {
+        return jdbc.sql("SELECT id, name, contact, kind, active, created_at FROM retail_cash_parties"
+                        + " WHERE kind = ? AND lower(btrim(name)) = lower(?) ORDER BY active DESC, created_at LIMIT 1")
+                .params(kind, name)
+                .query((rs, n) -> party(rs))
+                .optional();
+    }
+
+    /** Issue #1039: the same row switched back on, so every old record keeps its link; false when it was on already. */
+    boolean switchPartyOn(UUID id) {
+        return jdbc.sql("UPDATE retail_cash_parties SET active = true, version = version + 1, updated_at = now()"
+                                + " WHERE id = ? AND NOT active")
+                        .param(id)
+                        .update()
                 > 0;
     }
 

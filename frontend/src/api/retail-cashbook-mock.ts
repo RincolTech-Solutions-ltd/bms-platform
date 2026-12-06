@@ -318,7 +318,16 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     listCashParties: ({ kind } = {}) => delay(parties.filter((p) => !kind || p.kind === kind).map((p) => ({ ...p }))),
     createCashParty: (body) =>
       run(() => {
-        if (parties.some((p) => p.name?.toLowerCase() === body.name.trim().toLowerCase())) refuse(409, 'duplicate_party', 'Duplicate.');
+        // Issue #1039, ADR-147: a switched-off party of the name is offered back (409 party_switched_off) and switch_on turns
+        // that same party on again; an active one is still a duplicate. The mock signs in as an administrator, who may.
+        const same = parties.find((p) => p.kind === body.kind && p.name?.trim().toLowerCase() === body.name.trim().toLowerCase())
+          ?? parties.find((p) => p.name?.trim().toLowerCase() === body.name.trim().toLowerCase());
+        if (same && same.active === false && same.kind === body.kind) {
+          if (!body.switch_on) refuse(409, 'party_switched_off', 'Switched off.', { existing_id: same.id, existing_name: same.name, may_switch_on: true });
+          same.active = true;
+          return { ...same };
+        }
+        if (same) refuse(409, 'duplicate_party', 'Duplicate.');
         const p: CashParty = { id: nextId('a'), name: body.name.trim(), kind: body.kind, active: true, ...(body.contact ? { contact: body.contact } : {}) };
         parties.push(p);
         return { ...p };

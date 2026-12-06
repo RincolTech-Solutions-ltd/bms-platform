@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { retail, type CashParty, type CashPartyKind } from '../../../api/retail';
+import { retail, RetailError, type CashParty, type CashPartyKind } from '../../../api/retail';
 import { useStaff } from '../context';
 import { addableKinds } from './permissions';
 import { Problem } from './ui';
@@ -34,25 +34,51 @@ function AddParty({ id, addable, onAdded, onCancel }: {
 }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CashPartyKind>(addable[0] ?? 'other');
+  // Issue #1039, ADR-147: a name that matches one switched off (case blind, trimmed) is not refused as a duplicate. The
+  // server names it (409 party_switched_off), and whoever may manage the lists switches that same party back on and
+  // chooses it, so every old expense keeps its link; anyone else is told who can. Kept in state so the offer stays on
+  // screen while the switch is on its way; editing the name or the kind clears it.
+  const [off, setOff] = useState<Record<string, unknown> | undefined>();
   const add = useMutation({
-    mutationFn: () => retail.createCashParty({ name: name.trim(), kind }),
+    mutationFn: (switchOn: boolean) => retail.createCashParty({ name: name.trim(), kind, ...(switchOn ? { switch_on: true } : {}) }),
     onSuccess: onAdded,
-    meta: { success: (party: CashParty) => (party.name ? `${party.name} added` : 'Added to the list') },
+    onError: (e) => setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined),
+    meta: { success: (party: CashParty, switchOn: boolean) => (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list') },
   });
+  const edited = () => { setOff(undefined); add.reset(); };
+  const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();
   return (
     <div className="cp-add">
       <label htmlFor={`${id}-add-name`}>Name</label>
-      <input id={`${id}-add-name`} value={name} maxLength={120} autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} />
+      <input id={`${id}-add-name`} value={name} maxLength={120} autoFocus autoComplete="off"
+        onChange={(e) => { setName(e.target.value); edited(); }} />
       {addable.length > 1 && (
-        <Segmented label="Who is this?" options={addable.map((k) => ({ value: k, label: KIND_LABELS[k] ?? k }))} value={kind} onChange={setKind} />
+        <Segmented label="Who is this?" options={addable.map((k) => ({ value: k, label: KIND_LABELS[k] ?? k }))} value={kind}
+          onChange={(k) => { setKind(k); edited(); }} />
       )}
-      <Problem error={add.error} />
-      <div className="cluster">
-        <BusyButton type="button" busy={add.isPending} disabled={name.trim() === ''} onClick={() => add.mutate()}>
-          Add to the list
-        </BusyButton>
-        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-      </div>
+      {off ? (
+        <div role="status" data-testid={`${id}-switched-off`}>
+          <p>{offName} is already in the list, but switched off.</p>
+          {off.may_switch_on === true ? (
+            <div className="cluster">
+              <BusyButton type="button" busy={add.isPending} onClick={() => add.mutate(true)}>Switch on and choose</BusyButton>
+              <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+            </div>
+          ) : (
+            <p className="hint">Ask the owner to add this name here: it switches back on, with its old expenses.</p>
+          )}
+        </div>
+      ) : (
+        <Problem error={add.error} />
+      )}
+      {!(off && off.may_switch_on === true) && (
+        <div className="cluster">
+          <BusyButton type="button" busy={add.isPending} disabled={name.trim() === '' || Boolean(off)} onClick={() => add.mutate(false)}>
+            Add to the list
+          </BusyButton>
+          <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 }
