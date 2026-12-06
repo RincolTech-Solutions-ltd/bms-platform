@@ -75,6 +75,9 @@ const head = (name: RegExp | string) => waitFor(() => {
   return found;
 });
 const trail = () => screen.findByRole('navigation', { name: 'Where you are' });
+// The row titles of the one level list holding the named row (never another list on the page, such as the shop rail).
+const levelTitlesOf = (ul: Element) => [...ul.querySelectorAll('.rt-group-title')].map((t) => t.textContent ?? '');
+const levelTitles = (holding: string) => levelTitlesOf([...document.querySelectorAll('.rt-group-list')].find((ul) => levelTitlesOf(ul).includes(holding)) ?? document.createElement('ul'));
 
 beforeEach(() => {
   localStorage.clear();
@@ -496,7 +499,13 @@ describe('the default chain, one level at a time', () => {
     ]));
     show(<AllSales />);
     expect(await head(/^Test Product Cable 2m /)).toBeTruthy();
-    expect(screen.queryAllByRole('button', { name: /^All/ }).filter((b) => !b.classList.contains('btn-link'))).toHaveLength(0);
+    // The level's own list, never the shop rail's own All shops button above the page.
+    const titles = await waitFor(() => {
+      const found = levelTitles('Test Product Cable 2m');
+      expect(found).toContain('Test Product Cable 2m');
+      return found;
+    });
+    expect(titles).not.toContain('All');
   });
 
   // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1, scenario B): no re-sum for a missing parent.
@@ -505,7 +514,13 @@ describe('the default chain, one level at a time', () => {
     localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([['/day:2026-10-05', 'Monday 5 October 2026']]));
     show(<AllSales />);
     expect(await head(/^Test Category Cables /)).toBeTruthy();
-    const all = await head(/^All/);
+    // The level's own All row, never the shop rail's own All shops button above the page.
+    const all = await waitFor(() => {
+      const list = [...document.querySelectorAll('.rt-group-list')].find((ul) => levelTitlesOf(ul).includes('Test Category Cables'));
+      const found = [...(list?.querySelectorAll('.rt-group-head') ?? [])].find((b) => b.querySelector('.rt-group-title')?.textContent === 'All');
+      if (!found) throw new Error('No All row in the level');
+      return found;
+    });
     // Summing "in 3 sales" across categories would over count a sale of two categories: no figure at all instead.
     expect(all.textContent).not.toMatch(/\d/);
   });

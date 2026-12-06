@@ -320,7 +320,8 @@ describe('the past restocks, one level at a time', () => {
   it('withholds the All total below a remembered day whose own group is not in hand, never re-summing its suppliers (review of 3c64ecf)', async () => {
     // A day inside the page's own range that is not among the days the server sends (a later page, or a query still
     // pending after a refresh), so the day's own already-summed figure is not in hand.
-    writeChainOf(user, 'restocks', ['day', 'supplier']);
+    // A supplier level followed by a last Item level offers All (offersRestocks).
+    writeChainOf(user, 'restocks', ['day', 'supplier', 'item']);
     const day = daysBefore(businessToday(), 3);
     localStorage.setItem(`bms.drillPath.restocks.${user}`, JSON.stringify([[`/day:${day}`, day]]));
     show(<RestocksPage />);
