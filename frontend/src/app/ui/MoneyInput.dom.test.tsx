@@ -459,4 +459,23 @@ describe('groupedCount and countChangeHandler, a typed count or quantity (issue 
   it('shows a stored comma exactly as stored, never mixed with our own grouping', () => {
     expect(groupedCount('12345,6')).toBe('12345,6');
   });
+  // JUSTIFICATION-A3: review verdict on head b83a72b, must-fix 1: a plain "does `previous` have any comma" latch
+  // could itself be set by a comma our own display drew, left briefly alone in storage by a near-miss edit
+  // (a "," typed right after an already-grouped display, then backspaced away); it then never let go, so typing on
+  // never grouped again. No existing test ever recovers from a comma once committed.
+  it('recovers once a comma that was only ever ours is backspaced away, and keeps grouping after', () => {
+    function Harness() {
+      const [stored, setStored] = useState('1500');
+      return <input aria-label="count" value={groupedCount(stored)} onChange={countChangeHandler(stored, setStored)} />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('count') as HTMLInputElement;
+    expect(input.value).toBe('1,500');
+    fireEvent.change(input, { target: { value: '1,500,' } }); // a "," typed right after the drawn one
+    expect(input.value).toBe('1,500,');
+    fireEvent.change(input, { target: { value: '1,500' } }); // Backspace removes the typed one
+    expect(input.value).toBe('1,500'); // the drawn comma alone, briefly indistinguishable from a valid display
+    fireEvent.change(input, { target: { value: '1,5000' } }); // typing on regroups correctly, not "1,5,000"
+    expect(input.value).toBe('15,000');
+  });
 });

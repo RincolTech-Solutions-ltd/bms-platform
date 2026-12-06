@@ -108,17 +108,26 @@ export function groupedCount(stored: string): string {
 }
 
 /**
+ * Whether `value` holds a comma that is not ours: `groupDigitRuns` applied to its own clean digits reproduces every
+ * comma we would ever draw from them, so if that does not give `value` back exactly, at least one comma in it is
+ * the person's own (review verdict on head b83a72b, must-fix 1: a plain `previous.includes(',')` latch could itself
+ * be set by our own comma, carried into storage for one edit by a near-miss shape `looksGrouped` does not cover, a
+ * typed "," right after an already-grouped "1,500" then backspaced away leaves `previous` as "1,500," for one edit;
+ * that latched on our own comma and never let go. Checking the shape instead, not merely whether one exists, means
+ * the very next edit that no longer carries an unexplained comma unlatches on its own).
+ */
+function hasForeignComma(value: string): boolean {
+  return value.includes(',') && groupDigitRuns(value.replace(/,/g, '')) !== value;
+}
+
+/**
  * The digits to commit for a typed count or quantity, before any caret adjustment: a comma `looksGrouped` is our
  * own display's, stripped back out before `parseCount`/`parseQty` ever see it, unless `previous` (the value already
- * committed, before this edit) already holds a comma itself, in which case this one is never ours either, however
- * it now looks: we only ever store a comma-free value when we strip one ourselves, so once a comma is in `previous`
- * it can only be one the person typed, and every edit after it must keep reading that raw text whole (review
- * verdict on head fadcf20, must-fix 1: typing "1", ",", "2", "5", "0" one key at a time on a keypad whose decimal
- * key is "," reads as "1,2", "1,25", "1,250", each still correctly invalid; the last of those, 3 digits after the
- * comma, is exactly the shape `looksGrouped` alone could not tell from a real thousands separator).
+ * committed, before this edit) already holds a foreign one, in which case this one is never ours either, however it
+ * now looks, and every edit after it must keep reading the raw text whole.
  */
 export function countDigits(raw: string, previous: string): string {
-  if (previous.includes(',')) return raw;
+  if (hasForeignComma(previous)) return raw;
   return looksGrouped(raw) ? raw.replace(/,/g, '') : raw;
 }
 
