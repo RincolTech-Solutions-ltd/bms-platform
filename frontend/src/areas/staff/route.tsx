@@ -71,6 +71,9 @@ let setupShown = false;
  * patient but finite end, never an unbroken spinner, whatever is still holding the screen back. */
 export const PATIENT_LOADING_MS = 8_000;
 export const PATIENT_LOADING_LABEL = 'No internet. Opening what is saved on this phone.';
+/** Patient but, unlike the label above, true for no one (issue #1032 review): `usePatientFallbackProfile` itself
+ * refuses the saved profile while an offline sign-out is still ending its session, so nothing here is about to open. */
+export const PATIENT_SIGNING_OUT_LABEL = 'Finishing your last sign-out.';
 
 /**
  * The loading screen's own label, turned patient but finite once `blocked` has held for PATIENT_LOADING_MS straight
@@ -230,7 +233,9 @@ function StaffLayout() {
   // `lastProfile()` read) and `opening` (a stuck `useMainEntry`, which only ever clears on a live profile) included,
   // never only `profileNow` and `ready`; the saved branch's layout can still be switched to by hand once it is open.
   if ((restoring || !profileNow || !ready || opening) && !(patient && profileNow !== undefined)) {
-    return me.isError ? <p role="alert" className="alert alert-danger">Could not load your profile.</p> : <BrandLoader label={loadingLabel} />;
+    if (me.isError) return <p role="alert" className="alert alert-danger">Could not load your profile.</p>;
+    const label = patient && logoutPending() ? PATIENT_SIGNING_OUT_LABEL : loadingLabel;
+    return <BrandLoader label={label} />;
   }
 
   const profile = profileNow;

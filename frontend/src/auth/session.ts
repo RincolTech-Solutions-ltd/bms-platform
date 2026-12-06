@@ -91,12 +91,17 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
  * rotation can still land and store its token (ADR-146 decision 1); aborting it here would risk
  * the very reuse the comment above warns about, the new cookie lost with the request that set it.
  * `startup` (issue #1032 review) says whether the whole app's own offline state
- * (`refreshFailedOffline`) is at stake here: a start-up or a reconnect restoring the session
- * itself. A mid-session 401 retry (`client.ts`, `lending-forms.ts`, `feedback.ts`,
- * `sync-engine.ts`) is about one unrelated request, not about the session's own identity: its own
- * deadline passing must not read the whole app as offline for a link that is merely slow, while
- * an actual rejected fetch (a real failure, not just this caller's own patience) still does,
- * whoever asked.
+ * (`refreshFailedOffline`) is at stake here, and whether a caller is even given up on at the
+ * deadline at all. A start-up or a reconnect restores the session itself behind a loader that
+ * must not hang (ADR-146 decision 3), so it alone races REQUEST_DEADLINE_MS and reads a miss as
+ * `false`. A mid-session 401 retry (`client.ts`, `lending-forms.ts`, `feedback.ts`,
+ * `sync-engine.ts`) is about one unrelated request on an otherwise working connection (its last
+ * request got an actual 401, not silence): `false` there is the codebase's own signal for "the
+ * server refused this cookie", which sends the person to sign-in or stops the outbox, so a mid-
+ * session caller is never given a timed-out `false` that would read the same way. It instead
+ * shares the one real rotation with no deadline of its own, exactly as every caller did before
+ * this issue; only a genuine rejected fetch (not just this caller's own patience) still resolves
+ * it, whoever asked.
  */
 export function refreshSession(startup = false): Promise<boolean> {
   // The person signed out offline: their cookie never restores a session (ADR-067 decision 9).
@@ -125,9 +130,10 @@ export function refreshSession(startup = false): Promise<boolean> {
       });
   }
   const real = inFlight;
+  if (!startup) return real;
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
-      if (startup) unreachable = true;
+      unreachable = true;
       resolve(false);
     }, REQUEST_DEADLINE_MS);
     void real.then((ok) => {

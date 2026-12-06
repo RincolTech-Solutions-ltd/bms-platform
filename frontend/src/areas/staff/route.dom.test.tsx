@@ -10,7 +10,7 @@ import { router as appRouter } from '../../app/router';
 import { saveBranch } from '../../auth/branch';
 import { endMainEntry, markLogoutPending, openMainAddress, setAccessToken } from '../../auth/session';
 import { storedOrDefaultBranch } from './branch-picker';
-import { PATIENT_LOADING_MS, usePatientFallbackProfile, usePatientLabel, useSessionRestore } from './route';
+import { PATIENT_LOADING_MS, PATIENT_SIGNING_OUT_LABEL, usePatientFallbackProfile, usePatientLabel, useSessionRestore } from './route';
 
 // Issue #1032's must-fix: a refresh that itself succeeded, with the profile read or the stock read still hanging
 // past the patient backstop, must go on with what this phone already has, not only relabel the loader forever.
@@ -29,6 +29,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   saved.profile = null;
   window.localStorage.clear();
   endMainEntry();
@@ -212,5 +213,20 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
     );
     expect(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 })).toBeTruthy();
     expect(screen.queryByText('Could not load your profile.')).toBeNull();
+  }, 15_000);
+
+  // Issue #1032 review, nice-to-have: usePatientFallbackProfile already refuses a saved profile while an offline
+  // sign-out is still ending its session, so nothing is about to open; the label past 8 seconds must say so plainly,
+  // never the "opening what is saved" words that promise a screen this case never reaches.
+  it('says it is finishing the sign-out, never "opening what is saved", while one is still ending offline', async () => {
+    markLogoutPending();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(PATIENT_SIGNING_OUT_LABEL, {}, { timeout: 10_000 })).toBeTruthy();
   }, 15_000);
 });

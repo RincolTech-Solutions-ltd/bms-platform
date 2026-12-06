@@ -120,24 +120,39 @@ describe('session restore on reload', () => {
   });
 
   // Issue #1032 review: a mid-session 401 retry (client.ts, lending-forms.ts, feedback.ts, sync-engine.ts) calls
-  // refreshSession() with no argument, about one unrelated request rather than the session's own identity; its own
-  // deadline passing must never read the whole app as offline for a link that is merely slow, only start-up (and a
-  // reconnect restoring the session) does that.
-  it('a mid-session retry past its own deadline never marks the whole app offline', async () => {
+  // refreshSession() with no argument, about one unrelated request on an otherwise working connection, not the
+  // session's own identity. A timed-out `false` reads the same as a real refusal to every one of those callers (it
+  // sends the person to sign-in, or stops the outbox), so unlike a start-up this caller is never given one: it
+  // shares the one real rotation with no deadline of its own, past REQUEST_DEADLINE_MS and beyond, and never marks
+  // the whole app offline either.
+  it('a mid-session retry past the read deadline is never given up on, and never marks the whole app offline', async () => {
     vi.useFakeTimers();
     try {
       let resolveFetch!: (r: Response) => void;
       vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (resolveFetch = resolve))));
-      const call = refreshSession();
-      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS);
-      expect(await call).toBe(false);
+      let settled = false;
+      const call = refreshSession().then((ok) => {
+        settled = true;
+        return ok;
+      });
+      await vi.advanceTimersByTimeAsync(REQUEST_DEADLINE_MS * 4);
+      expect(settled).toBe(false);
       expect(refreshFailedOffline()).toBe(false);
       resolveFetch(await answer(200, { access_token: 'late-mid-session-token' }));
       await vi.advanceTimersByTimeAsync(0);
+      expect(await call).toBe(true);
       expect(getAccessToken()).toBe('late-mid-session-token');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // A real refusal must still reach a mid-session caller promptly: only a hang is left unbounded, never an actual
+  // answer, since a 401 reply is itself the codebase's own "sign in again" signal and nothing waits on that.
+  it('a mid-session retry still resolves at once on an actual refusal, never waiting on it', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => answer(401, { code: 'unauthenticated' })));
+    expect(await refreshSession()).toBe(false);
+    expect(refreshFailedOffline()).toBe(false);
   });
 });
 

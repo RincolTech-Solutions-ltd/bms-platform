@@ -44,9 +44,10 @@ Three ways were weighed:
    not; nothing further awaits it), and the call rejects with `markDropped(new TypeError(...))`, the same mark
    `droppedConnection()` already recognises. A request this page's own code aborted (a superseded search, a query
    React Query cancelled) is left exactly as it was: its `AbortError` is neither replaced nor counted.
-2. **The connectivity state follows real traffic too.** Two read deadline misses in a row (`noteRequestTimedOut`),
-   counted beside, not instead of, the health ping's own two misses (ADR-067 decision 4), say offline the same way.
-   A write's miss never counts: a slow upload on a link that still answers reads is slow, not offline. One answer
+2. **The connectivity state follows real traffic too.** Two reads in a row that fail, whether past their own
+   deadline or rejected at once (`noteRequestTimedOut`), counted beside, not instead of, the health ping's own two
+   misses (ADR-067 decision 4), say offline the same way. A write's miss never counts: a slow upload on a link that
+   still answers reads is slow, not offline. One answer
    from our own server (`noteRequestAnswered`, only for a response carrying `Bms-Build`, which the API sends on every
    response, ADR-088) says online again at once, with no need to wait for the next ping; a captive portal's page or a
    gateway's 502 while the API is out of reach carries no `Bms-Build` and changes nothing. An answer that lands after
@@ -90,16 +91,21 @@ Three ways were weighed:
    non-fallback profile arriving. `useMainEntry` itself (the installed app's or the main address's own routing) is
    left to the live profile, since it is never what this fallback needs to go on with; it still runs its redirect
    once that profile does arrive, a little later than the screen it no longer holds back.
-7. **Only a start-up or a reconnect reads the whole app as offline on its own deadline.** `refreshSession(startup)`
-   (`frontend/src/auth/session.ts`) only sets `refreshFailedOffline()` true from its own deadline timer when the
-   caller passes `startup: true`: `useSessionRestore`, the back-online reconnect handler in `StaffLayout`,
-   `landing.tsx`'s own main-address check and `platform/route.tsx`'s session restore, each about the session's own
-   identity. A mid-session 401 retry (`client.ts`'s interceptor, `lending-forms.ts`, `feedback.ts`,
-   `sync-engine.ts`'s outbox sync) calls it with no argument: it is about one unrelated request on an otherwise
-   working connection, and its own deadline passing must not flip `useActiveBranch`'s skipped stock read or a newly
-   started `Connectivity`'s `knownOffline` for a link that is merely slow. A real rejected fetch (not just a
-   caller's own patience) still sets it regardless of who asked, since that is a genuine failure of the one shared
-   request every caller races against.
+7. **Only a start-up or a reconnect is ever given up on at its own deadline.** `refreshSession(startup)`
+   (`frontend/src/auth/session.ts`) only races `REQUEST_DEADLINE_MS` against its shared rotation, and only sets
+   `refreshFailedOffline()` true from that timer, when the caller passes `startup: true`: `useSessionRestore`, the
+   back-online reconnect handler in `StaffLayout`, `landing.tsx`'s own main-address check and `platform/route.tsx`'s
+   session restore, each about the session's own identity, behind a loader that must not hang. A mid-session 401
+   retry (`client.ts`'s interceptor, `lending-forms.ts`, `feedback.ts`, `sync-engine.ts`'s outbox sync) calls it with
+   no argument: it is about one unrelated request on an otherwise working connection (its last request got an
+   actual 401, not silence), and a timed-out `false` reads exactly the same to every one of those callers as a real
+   refusal, which sends the person to sign-in or stops the outbox (issue #1032 review). So a mid-session caller is
+   never given one: it shares the one real rotation with no deadline of its own, past `REQUEST_DEADLINE_MS` and
+   beyond, exactly as every caller did before this issue, and its own patience never flips `useActiveBranch`'s
+   skipped stock read or a newly started `Connectivity`'s `knownOffline` either. A real rejected fetch (not just a
+   caller's own patience) still sets `refreshFailedOffline()` and resolves every caller, regardless of who asked,
+   since that is a genuine failure of the one shared request every caller races against, and a 401 itself resolves a
+   mid-session caller at once, no differently from before.
 
 ## Consequences
 
@@ -120,16 +126,21 @@ until it is retried (there was no such distinction before this change either, on
 real fetch keeps the network busy until the browser itself gives up, exactly as a sale's own 8 second race already
 accepted (ADR-067 decision 14), now true of every request rather than only a sale's.
 
-**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today),
-or a large photo or file upload on a 2G link, which is reported as dropped at 30 seconds while it may still land (the
-upload endpoints take an `Idempotency-Key` where a retry could duplicate); a read that is legitimately slow (a report
+**Watch for:** a backend endpoint that legitimately needs longer than 30 seconds to answer a write (none does today);
+a photo or file upload on a 2G link does not race this deadline at all (issue #1032 review), since every one of
+them (`postFile`, `lending-forms.ts`) goes by its own `XMLHttpRequest` with its own 120 second timeout, never through
+the typed API client this ADR wraps, so it is `postFile`'s own timeout, not `WRITE_DEADLINE_MS`, that could duplicate
+one on a retry (every upload endpoint still takes an `Idempotency-Key` for that); a read that is legitimately slow (a report
 on a large business, an export) now always fails at 6 seconds and, twice in a row, says offline, so a slow read route
 needs its own deadline before it is added; the deadline covers the answer's headers, not its body, so a server or
 proxy that sends headers and then stalls the body is not cut off by it;
 the ping's own roughly 6 second convergence and the deadline's own two-miss convergence running independently, which
 can flip the banner at a slightly different moment than either alone would; a caller that passes its own
 `AbortSignal` with a shorter fuse than the deadline, whose cancellation must keep reading as a plain abort, never a
-dropped connection.
+dropped connection; a mid-session refresh (decision 7) has no deadline of its own, so if the refresh endpoint itself
+hangs rather than the request that found it expired, that one background rotation waits with it rather than giving
+up, since a timed-out `false` would read as a refusal to its caller (the request it was retrying stays failed either
+way, since nothing here aborts or replays it a second time).
 
 **Scope note:** the layout harness has no service worker, so the app's own files load from the test server in
 every case; a cold load of the shell itself with no network is the service worker's job (NFR-OFF-01), the same in an
