@@ -230,7 +230,8 @@ class RetailCashbookExpensesIT extends IntegrationTest {
                 .param(party)
                 .update();
 
-        // Typed again, in other case and with spaces around it: not the plain duplicate, but the switched-off one named.
+        // Typed again, in other case and with spaces around it: not the plain duplicate, but the switched-off one
+        // named.
         ResponseEntity<JsonNode> offered =
                 cb.post("/cash-parties", Map.of("name", "  test SHOP 07 ", "kind", "other"), CASHBOOK_ADMIN);
         assertThat(offered.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -266,7 +267,8 @@ class RetailCashbookExpensesIT extends IntegrationTest {
                         .asBoolean())
                 .isTrue();
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM retail_cash_parties WHERE tenant_id = ? AND lower(name) = 'test shop 07'")
+                        .sql(
+                                "SELECT count(*) FROM retail_cash_parties WHERE tenant_id = ? AND lower(name) = 'test shop 07'")
                         .param(t.tenantId())
                         .query(Long.class)
                         .single())
