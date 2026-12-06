@@ -141,6 +141,24 @@ describe('amount received on the sale form', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
   });
 
+  // JUSTIFICATION-A3: review verdict on head fcf6e33, must-fix 1: the test above sets the whole invalid value in
+  // one change, never typing or deleting a key past a comma an earlier render already grouped in, so it could not
+  // catch regrouping a comma run by comma run ("-1,0000" shown as "-1,0,000", a deleted digit left at "-30,00").
+  it('regroups correctly when a key is typed or deleted past a comma in an already-grouped invalid entry', async () => {
+    open();
+    await addBoth();
+    type('-1000');
+    expect(field().value).toBe('-1,000');
+    press('0');
+    expect(field().value).toBe('-10,000');
+    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    type('-30000');
+    expect(field().value).toBe('-30,000');
+    fireEvent.change(field(), { target: { value: field().value.slice(0, -1) } }); // backspace: "-30,000" -> "-30,00"
+    expect(field().value).toBe('-3,000');
+    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+  });
+
   // JUSTIFICATION-A3: review round 6, finding 2: the test above sets each whole value directly, never typing a key
   // into an already-grouped display, so it could not catch a key typed past a separator ("3,000" then "0", raw
   // "3,0000"). This presses one key at a time onto whatever the field currently shows, proving the display groups
