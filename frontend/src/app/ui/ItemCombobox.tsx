@@ -113,32 +113,113 @@ const OVERSCAN = 6;
  */
 export function ItemCombobox<T>(props: ItemComboboxProps<T>) {
   const phone = useIsPhone();
-  return props.fullScreen && (phone || props.modal) ? <ItemScreen {...props} /> : <Box {...props} />;
+  if (props.fullScreen && (phone || props.modal)) return <ItemScreen {...props} />;
+  // Issue #1048: on a wider screen the box stays as it was, and the Add an item button under a screen's lines opens this same
+  // picker as the card of a value picker (issue #1008), so the page under it does not scroll back up to the box.
+  return props.fullScreen ? <><Box {...props} /><ItemScreen {...props} modal detached /></> : <Box {...props} />;
+}
+
+/** What the Add an item button under a screen's lines hands the picker it opens (issue #1048, ADR-149). */
+export interface OpenFrom {
+  /** Where the cursor goes when the picker closes and nothing else took it (the Add an item button itself). */
+  returnTo?: HTMLElement | null;
+  /** Called once the picker has closed, after a pick has been added or not. */
+  onClose?: () => void;
+}
+
+const OPEN_EVENT = 'item-picker-open';
+
+/**
+ * Opens the item picker `id` already on the page (issue #1048): the same picker, list and onAdd as its search box, never a second
+ * one. False when no such picker is drawn.
+ */
+export function openItemPicker(id: string, from: OpenFrom = {}): boolean {
+  const anchor = [...document.querySelectorAll<HTMLElement>('[data-item-picker]')].find((el) => el.dataset.itemPicker === id);
+  if (!anchor) return false;
+  anchor.dispatchEvent(new CustomEvent<OpenFrom>(OPEN_EVENT, { detail: from }));
+  return true;
+}
+
+/**
+ * Issue #1048 (ADR-149, FR-RET-109): the Add an item button right under the last line of a screen that has an item search above
+ * its lines (Sell, Buy stock, Count stock, Move stock and the rest), so a long list never needs scrolling back up to the search.
+ * It opens the screen's own picker `picker` (openItemPicker: same list, same onAdd, same scan and offline copy), full screen on a
+ * phone and as a card on a wider screen, and the page under it keeps its place. A pick that adds a line scrolls that line into view
+ * with the cursor in its quantity box, `focus(index)` naming the box of the line at that index (the last); a screen that moves the
+ * cursor itself leaves `focus` out. Nothing is drawn while there are no lines: the search box above is the start.
+ */
+export function AddItemBelow({ picker, lines, focus }: { picker: string; lines: number; focus?: (index: number) => string }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // The count of lines as last drawn, read when the picker closes: a pick and the close land in the same render.
+  const count = useRef(lines);
+  count.current = lines;
+  if (lines === 0) return null;
+  const onClick = () => {
+    const before = count.current;
+    openItemPicker(picker, {
+      returnTo: button.current,
+      onClose: () => {
+        if (!focus || count.current <= before) return;
+        const box = document.getElementById(focus(count.current - 1));
+        if (!box) return;
+        box.scrollIntoView?.({ block: 'center' });
+        box.focus({ preventScroll: true });
+      },
+    });
+  };
+  return (
+    <div className="add-item-below">
+      <button ref={button} type="button" className="btn-ghost" data-testid={`${picker}-add-below`} onClick={onClick}>
+        {icons.plus}
+        <span>Add an item</span>
+      </button>
+    </div>
+  );
 }
 
 /** The phone's item picker: a button that looks like the search box, and the full screen it opens. */
-function ItemScreen<T>(props: ItemComboboxProps<T>) {
-  const { id, label, search, onPick } = props;
+function ItemScreen<T>(props: ItemComboboxProps<T> & {
+  /** A wider screen's picker opened only by openItemPicker: no button of its own, as the box beside it is the way in. */
+  detached?: boolean;
+}) {
+  const { id, label, search, onPick, detached = false } = props;
   const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
+  const from = useRef<OpenFrom | null>(null);
   // Where the screen is drawn: inside the Radix sheet or dialog the button stands in, else the page. A Radix modal turns off taps
   // and focus outside its own content and treats a tap there as outside, so a screen in the body would not take a tap (review of #997).
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const openScreen = (seed = '') => {
+  const openScreen = (seed = '', by: OpenFrom | null = null) => {
+    from.current = by;
     setHost((opener.current?.closest('[role="dialog"]') as HTMLElement | null) ?? document.body);
     if (seed !== '') search.setText(seed);
     props.onOpen?.();
     setOpen(true);
   };
-  // Focus goes back to the button that opened the picker, unless the add moved it on (a new line's quantity, a dialog).
+  // Focus goes back to the button that opened the picker, unless the add moved it on (a new line's quantity, a dialog). Opened from
+  // under the lines (issue #1048) it goes back there without scrolling, so the page stays where it was.
   useEffect(() => {
     if (wasOpen.current && !open) {
+      const by = from.current;
+      from.current = null;
       const now = document.activeElement;
-      if (!now || now === document.body) opener.current?.focus();
+      if (!now || now === document.body) {
+        if (by?.returnTo?.isConnected) by.returnTo.focus({ preventScroll: true });
+        else if (!detached) opener.current?.focus();
+      }
+      by?.onClose?.();
     }
     wasOpen.current = open;
-  }, [open]);
+  }, [open, detached]);
+  // openItemPicker's way in, on the anchor below (the button, or a hidden mark on a wider screen).
+  useEffect(() => {
+    const anchor = opener.current;
+    if (!anchor) return;
+    const on = (e: Event) => { if (!open) openScreen('', (e as CustomEvent<OpenFrom>).detail ?? {}); };
+    anchor.addEventListener(OPEN_EVENT, on);
+    return () => anchor.removeEventListener(OPEN_EVENT, on);
+  });
   // While the screen is open the page behind does not scroll, and the phone's Back gesture closes the screen, not the page.
   useEffect(() => {
     if (!open) return;
@@ -199,18 +280,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
     search.clear();
     setOpen(false);
   };
-  return (
-    <div className="sb cb">
-      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}{props.required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
-      <button ref={opener} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`}
-        disabled={props.disabled} aria-invalid={props.invalid || undefined} aria-required={props.required || undefined} aria-describedby={props.describedBy} onClick={() => openScreen()}
-        // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
-        // that key in the box, so the next item is typed or scanned straight away.
-        onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
-        <span aria-hidden="true">{icons.search}</span>
-        {props.openText ?? 'Name or code'}
-      </button>
-      {open && host && createPortal(
+  const screenNode = open && host && createPortal(
         <>
         {props.modal && <div className="ip-backdrop" data-testid={`${id}-backdrop`} onClick={close} />}
         <div ref={panel} className={props.modal ? 'ip-screen ip-modal' : 'ip-screen'} role="dialog" aria-modal="true" aria-label={label}
@@ -219,7 +289,20 @@ function ItemScreen<T>(props: ItemComboboxProps<T>) {
         </div>
         </>,
         host,
-      )}
+      );
+  if (detached) return <span hidden data-item-picker={id} ref={(el) => { opener.current = el; }}>{screenNode}</span>;
+  return (
+    <div className="sb cb">
+      <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}{props.required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
+      <button ref={(el) => { opener.current = el; }} data-item-picker={id} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`}
+        disabled={props.disabled} aria-invalid={props.invalid || undefined} aria-required={props.required || undefined} aria-describedby={props.describedBy} onClick={() => openScreen()}
+        // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
+        // that key in the box, so the next item is typed or scanned straight away.
+        onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>
+        <span aria-hidden="true">{icons.search}</span>
+        {props.openText ?? 'Name or code'}
+      </button>
+      {screenNode}
     </div>
   );
 }

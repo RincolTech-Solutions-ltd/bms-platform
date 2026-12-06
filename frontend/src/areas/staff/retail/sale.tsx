@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SEARCH_DELAY_MS, createDebouncer } from '../../../app/ui/useLiveSearch';
 import { Stepper } from '../../../app/ui/Stepper';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { retailMessage } from '../../../api/retail-errors';
@@ -831,6 +832,8 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           floorBelow={floorChecks.ok[i] === false}
         />
       ))}
+      {/* Issue #1048: add the next item right here, without scrolling back up to the search. */}
+      <AddItemBelow picker="sale-search" lines={shown.lines.length} focus={(i) => `qty-${i}`} />
 
       {pricesOn && draft.method !== 'credit' && (
         <fieldset data-tour="sale-customer">

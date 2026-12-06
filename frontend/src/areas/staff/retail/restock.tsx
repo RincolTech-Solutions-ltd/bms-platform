@@ -19,6 +19,7 @@ import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
 import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -575,6 +576,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           </div>
         );
       })}
+      {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for this branch. */}
+      <AddItemBelow picker="restock-search" lines={lines.length} focus={(i) => `q-${i}-${here ?? branches[0]?.id ?? ''}`} />
 
       <fieldset data-tour="restock-paid">
         <legend>{WORDS.paidHow}<span className="field-star" aria-hidden="true"> *</span></legend>

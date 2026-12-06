@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, typ
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems } from '../../../app/ui/itemFilter';
 import { Highlight } from '../../../app/ui/SearchBox';
-import { ItemCombobox } from '../../../app/ui/ItemCombobox';
+import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
 import { businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
@@ -597,6 +597,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           <h2>Counted items ({counted.length})</h2>
           {counted.length === 0 && <p className="empty-state">No items yet. Find an item above, scan it, or count it in the list below.</p>}
           {counted.map((r) => line(r, false))}
+          {/* Issue #1048: count the next item from here; the pick puts the cursor in its count itself, as from the search. */}
+          <AddItemBelow picker="count-search" lines={counted.length} />
           <h2>Not counted yet ({notCounted.length})</h2>
           {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap 0 for an item that is gone.</p>}
           {notCounted.map((r) => line(r, true))}

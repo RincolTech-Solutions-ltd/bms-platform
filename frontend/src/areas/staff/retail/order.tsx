@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Link, createLazyRoute, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { businessToday, businessZone, retail, type Product } from '../../../api/retail';
 import { retailOrders, type Order } from '../../../api/retail-orders';
@@ -144,6 +145,8 @@ function ChangeItems({ order }: { order: Order }) {
               onRemove={() => edit((ls) => ls.filter((_, n) => n !== i))}
             />
           ))}
+          {/* Issue #1048: the next item is added right here. */}
+          <AddItemBelow picker="order-items-search" lines={shown.length} focus={(i) => `qty-${i}`} />
           <p className="rt-total" aria-live="polite">Items {money(itemsTotal(shown))}, delivery {money(order.delivery_fee_minor ?? 0)}, total {money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0))}</p>
           <label htmlFor="items-reason">Why a price changed (needed only if you changed a price)</label>
           <input id="items-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />

@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { businessToday, retail, type Product } from '../../../api/retail';
 import { retailOrders, type Delivered, type Order, type OrderQuery, type OrderSource } from '../../../api/retail-orders';
@@ -307,6 +308,8 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />
       ))}
+      {/* Issue #1048: the next item is added right here. */}
+      <AddItemBelow picker="order-search" lines={draft.lines.length} focus={(i) => `qty-${i}`} />
 
       <fieldset data-tour="order-delivery">
         <legend>Delivery</legend>

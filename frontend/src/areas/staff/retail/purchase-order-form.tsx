@@ -16,6 +16,7 @@ import { BranchField, SupplierField, useSuppliers, type SupplierOption } from '.
 import { showQty } from './maths';
 import { Gate, Problem, ProductPicker, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 
 // The purchase order form (the purchasing capability, ADR-033, issue #198): the supplier, the date it is expected, and the items
@@ -88,6 +89,8 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
           <OrderLineCard key={`${l.productId}-${i}`} line={l} index={i} onChange={(line) => setLine(i, line)} onRemove={() => onChange({ ...form, lines: form.lines.filter((_, n) => n !== i) })} />
         ))}
       </ul>
+      {/* Issue #1048: the next item is added right here, with the picker above (useItemPicker). */}
+      <AddItemBelow picker={ITEM_PICKER} lines={form.lines.length} focus={(i) => `qty-${i}`} />
       <p className="rt-total" aria-live="polite" data-testid="order-total">Order total {money(orderTotal(form.lines))}</p>
       {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
@@ -105,12 +108,15 @@ export function useOrderBranches(): { branches: { id?: string; name?: string; co
   return { branches, defaultBranch };
 }
 
+/** The id of the form's item picker, which the Add an item button under the lines opens too (issue #1048). */
+const ITEM_PICKER = 'order-search';
+
 function useItemPicker(onAdd: (line: OrderLineForm) => void): ReactNode {
   const { me } = useStaff();
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   return (
     <ProductPicker
-      id="order-search"
+      id={ITEM_PICKER}
       showStock={false}
       onAdd={(p: Product) => onAdd(orderLineFor(p, unitsOn))}
     />

@@ -1198,6 +1198,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   that same row back on and answers 200, so old expenses keep their link. The party picker's add sheet offers "Switch on and
   choose" to whoever may, and tells anyone else to ask the owner. Tests: `RetailCashbookExpensesIT`,
   `party-picker.dom.test.tsx`.
+- **Built (Add an item right under the last line, issue #1048, ADR-149, FR-RET-109, for HATS):** no migration, no endpoint,
+  no permission. `AddItemBelow` and `openItemPicker` (`frontend/src/app/ui/ItemCombobox.tsx`) draw "Add an item" under the last
+  line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
+  a laptop); a pick adds the line, scrolls to it and focuses its quantity box. A new screen of this kind draws it too (ui-rules
+  rule 36). Tests: `add-item-below.dom.test.tsx`, `layout/add-item-below.layout.test.ts`.
 
 ## Reading order
 

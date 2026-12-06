@@ -2422,3 +2422,28 @@ grouping engine (Stock, Usage).
 - **Files.** `drill-ui.tsx` (new: the shared engine), `list-chain.tsx`, `sales-chain.tsx`, `cash-state.ts` (`allCashGroup`),
   `cash-ui.tsx`, `restocks-grouped.tsx`. Tests: `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`,
   `usage-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`.
+
+## Add an item right under the last line (issue #1048, HATS owner, ADR-149, FR-RET-109)
+
+Hatibu, 7 Dec 2026: on a purchase or a sale of 5 to 20 items each line had Remove but nothing to add the next one, so every item
+meant scrolling back up to "Find an item", then down again to its quantity. Now, once a list has a line, "Add an item" (a plus
+and the words, a 48px target, full width on a phone) stands right under the last line, before whatever the screen has next
+(the customer and payment on Sell, the payment, receipt and supplier on Buy stock, which keeps the supplier last as issue #1045
+asks). With no lines it is not there: the search at the top is the start and stays where it is.
+
+A tap opens the same item picker the search opens, full screen on a phone (ADR-135 and ADR-136: the whole list, filtered as you
+type, Back at the top), and on a laptop the same picker as a card over the page, so the page never jumps back up. Choosing an
+item adds it exactly as the search does (the same toast, the same flash, "already on the sale" for a repeat) and the page
+scrolls to the new line with the cursor in its quantity box, ready to type; Back adds nothing and leaves the cursor on the
+button. The scan box, the offline copy on Sell and the drafts kept on the phone work as before, since the lines are the screen's
+own.
+
+The screens: Sell (`qty-N`), Buy stock (the quantity for the branch in use, `q-N-<branch>`), Count stock (under Counted items;
+the picked item heads Not counted yet with its count box focused, as from the search), Move stock (packs first for an item kept
+in packs), Damaged or used items, New order, an order's Change the items, New quotation, Barcode labels (the number of labels),
+Purchase order and Receive goods without an order. Sale edit and Returns have no item search, so no button.
+
+Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
+same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; a laptop's card),
+`layout/add-item-below.layout.test.ts` (20 lines at 360 and 412px: under the last line and before the payment, 48px, no
+sideways scroll, the 21st line in view with its quantity focused, Back leaves the page where it was).
