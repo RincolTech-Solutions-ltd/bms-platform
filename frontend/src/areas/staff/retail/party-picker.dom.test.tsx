@@ -14,12 +14,13 @@ import { StaffContext } from '../context';
 // one already chosen (an old expense keeps naming its beneficiary). Fabricated names.
 
 const createCashParty = vi.fn();
+const listCashParties = vi.fn();
 
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
   return {
     ...real,
-    retail: { ...real.retail, createCashParty: (...a: unknown[]) => createCashParty(...a) },
+    retail: { ...real.retail, createCashParty: (...a: unknown[]) => createCashParty(...a), listCashParties: (...a: unknown[]) => listCashParties(...a) },
   };
 });
 
@@ -56,6 +57,7 @@ function open(node: JSX.Element, me: Me = mockMe('admin'), client = new QueryCli
 afterEach(() => {
   cleanup();
   createCashParty.mockReset();
+  listCashParties.mockReset();
 });
 
 const openPicker = () => fireEvent.click(screen.getByRole('button', { name: /Beneficiary/ }));
@@ -232,12 +234,27 @@ describe('adding a name that is switched off (issue #1039)', () => {
   it('chooses the party when another manager switched it on a moment earlier, instead of showing a refusal', async () => {
     createCashParty.mockRejectedValueOnce(switchedOff(true));
     createCashParty.mockRejectedValueOnce(new RetailError('There is already someone with that name in the list.', 409, 'duplicate_party', { code: 'duplicate_party' }));
+    // The server now holds it on, under its own kind (a supplier), which is what the field takes.
+    listCashParties.mockResolvedValueOnce([{ id: 'p3', name: 'Test Old Beneficiary', kind: 'supplier', active: true }]);
     open(<Harness />);
     typeAndAdd('Test Old Beneficiary');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Switch on and choose' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Switch on and choose' }));
     await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('p3'));
+    expect(listCashParties).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('There is already someone with that name in the list.')).toBeNull();
+  });
+
+  it('shows the duplicate refusal when the offered party is still off after the retry (another party took the name)', async () => {
+    createCashParty.mockRejectedValueOnce(switchedOff(true));
+    createCashParty.mockRejectedValueOnce(new RetailError('There is already someone with that name in the list.', 409, 'duplicate_party', { code: 'duplicate_party' }));
+    listCashParties.mockResolvedValueOnce([{ id: 'p3', name: 'Test Old Beneficiary', kind: 'other', active: false }]);
+    open(<Harness />);
+    typeAndAdd('Test Old Beneficiary');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Switch on and choose' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Switch on and choose' }));
+    await waitFor(() => expect(screen.getByText('There is already someone with that name in the list.')).toBeTruthy());
+    expect(screen.getByTestId('value').textContent).toBe('');
   });
 
   it('tells someone who may not manage the lists who can, and offers no switch', async () => {
@@ -245,7 +262,7 @@ describe('adding a name that is switched off (issue #1039)', () => {
     open(<Harness />, mockMe('sales'));
     typeAndAdd('Test Old Beneficiary');
     await waitFor(() => expect(screen.getByTestId('t-party-switched-off')).toBeTruthy());
-    expect(screen.getByText('Only the owner can switch it back on.')).toBeTruthy();
+    expect(screen.getByText('Ask someone who manages the expense lists to switch it back on.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add to the list' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Switch on and choose' })).toBeNull();
     expect(createCashParty).toHaveBeenCalledTimes(1);

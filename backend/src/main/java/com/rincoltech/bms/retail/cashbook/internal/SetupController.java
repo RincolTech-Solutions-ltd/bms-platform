@@ -150,7 +150,7 @@ class SetupController {
             operationId = "createRetailCashParty",
             description =
                     "ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied. "
-                            + "Issue #1039, ADR-147: an active party of the kind and name is 409 duplicate_party; a switched-off one is 409 party_switched_off with existing_id, existing_name and may_switch_on, "
+                            + "Issue #1039, ADR-147: an active party of the kind and name is 409 duplicate_party; a switched-off one of the kind, or else of a sibling kind (supplier and other; owner, staff and related_entity), is 409 party_switched_off with existing_id, existing_name, existing_kind and may_switch_on, "
                             + "and with switch_on: true (retail.expense.manage, else 403 permission_denied) that same party is switched back on and answered with 200")
     ResponseEntity<Party> createParty(@Valid @RequestBody PartyRequest request) {
         SetupService.AddedParty added = service.createParty(request);

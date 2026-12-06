@@ -2345,8 +2345,8 @@ in the list, but switched off." For whoever may manage the expense lists (`retai
 `may_switch_on`) it offers one button, "Switch on and choose", with Cancel beside it; it sends the same name with
 `switch_on: true`, the server switches that same party back on (same id, its name as it was), the field chooses it and the sheet
 closes as after an ordinary add, with the toast "Shop switched back on". Every old expense that named "Shop" still names it,
-since it is the same row. Anyone else (a seller who may add a beneficiary but not manage the lists) sees "Only the owner can
-switch it back on." and no switch button; Add to the list stays disabled until the
+since it is the same row. Anyone else (a seller who may add a beneficiary but not manage the lists) sees "Ask someone who
+manages the expense lists to switch it back on." and no switch button; Add to the list stays disabled until the
 name or the kind is changed, which clears the message. An active party of the name is still refused with the plain duplicate
 words. Advances' two party fields share the sheet and behave the same way. The issue's other option, a "Switched off" row in
 the picker itself, is not built (ADR-147 says why).
@@ -2355,8 +2355,9 @@ Tests: `party-picker.dom.test.tsx` (adding a name that is switched off: the offe
 no switch for a seller, an active duplicate still refused, the toast, two managers switching at once),
 `advances-form.dom.test.tsx` (the same through the real AdvanceForm), `RetailCashbookExpensesIT`
 (`aSwitchedOffBeneficiaryIsOfferedBackAndSwitchedOnAsTheSameRecord`, `anActiveDuplicateIsStillRefusedEvenWithSwitchOn`,
-`aNameSwitchedOffUnderASiblingKindIsOfferedBackNotSplit`). If another manager switched the party on a moment earlier, the
-sheet simply chooses it.
+`aNameSwitchedOffUnderASiblingKindIsOfferedBackNotSplit`, `aSwitchOnThatFindsTheSiblingAlreadyOnAddsNoSecondParty`). If
+another manager switched the party on a moment earlier, the sheet reads the list again and chooses it, as the server holds
+it, when it is on there; otherwise it shows the duplicate refusal.
 
 ## One level at a time for every dated record list (issue #1019, ADR-140)
 

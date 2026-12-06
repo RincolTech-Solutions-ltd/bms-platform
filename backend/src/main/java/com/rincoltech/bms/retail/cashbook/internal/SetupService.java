@@ -299,11 +299,14 @@ class SetupService {
         String name = r.name().trim();
         // The same kind first (active or not); else a switched-off party of a sibling kind (supplier and other for a
         // beneficiary, owner, staff and related company for an advance), so a name retired under another kind is still
-        // offered back rather than split into a second party (ADR-147 decision 1, the review of #1040).
+        // offered back rather than split into a second party (ADR-147 decision 1, the review of #1040). A switch_on
+        // retry also finds a sibling another manager has just switched on (answered duplicate_party, never a new
+        // party).
+        boolean switchOn = Boolean.TRUE.equals(r.switchOn());
         var same = repo.partyNamed(List.of(r.kind()), name, false)
-                .or(() -> repo.partyNamed(siblingKinds(r.kind()), name, true));
+                .or(() -> repo.partyNamed(siblingKinds(r.kind()), name, !switchOn));
         if (same.isPresent()) {
-            return existing(same.get(), Boolean.TRUE.equals(r.switchOn()));
+            return existing(same.get(), switchOn);
         }
         UUID id = UUID.randomUUID();
         repo.insertParty(
@@ -317,11 +320,6 @@ class SetupService {
         return new AddedParty(view(repo.party(id).orElseThrow()), true);
     }
 
-    /**
-     * Issue #1039, ADR-147: an active party of the name is still a duplicate, but a switched-off one is answered with 409
-     * party_switched_off naming it, so the add sheet can offer it back; with switch_on, someone who may manage the lists
-     * (retail.expense.manage) switches that same row back on, so every old expense and advance keeps its link to it.
-     */
     /** The kinds one party field lists together: the advance kinds, or the beneficiary kinds (supplier and other). */
     static Set<String> siblingKinds(String kind) {
         return AdvanceService.ADVANCE_PARTY_KINDS.contains(kind)
@@ -329,6 +327,11 @@ class SetupService {
                 : Set.of("supplier", "other");
     }
 
+    /**
+     * Issue #1039, ADR-147: an active party of the name is still a duplicate, but a switched-off one is answered with 409
+     * party_switched_off naming it, so the add sheet can offer it back; with switch_on, someone who may manage the lists
+     * (retail.expense.manage) switches that same row back on, so every old expense and advance keeps its link to it.
+     */
     private AddedParty existing(PartyRow same, boolean switchOn) {
         if (same.active()) {
             throw duplicate("duplicate_party", "A party of this kind with this name exists already.");

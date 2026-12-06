@@ -1193,11 +1193,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   is also carried in `docs/sdd/03-functional-requirements.md` (FR-UXN-15) and `docs/specs/retail-ui-notes.md`.
 - **Built (a switched-off beneficiary typed again is offered back, issue #1039, ADR-147, FR-RET-105, for HATS):** no
   migration, no new route or permission. `POST /retail/cash-parties` answers a name matching a switched-off party of the same
-  kind (case blind, trimmed) with 409 `party_switched_off` (`existing_id`, `existing_name`, `may_switch_on`) instead of
-  `duplicate_party`, which stays for an active match; with `switch_on: true` and `retail.expense.manage` (else 403) it switches
+  kind or, failing that, a sibling kind (supplier and other; owner, staff and related company), case blind and trimmed, with
+  409 `party_switched_off` (`existing_id`, `existing_name`, `existing_kind`, `may_switch_on`) instead of `duplicate_party`,
+  which stays for an active match of the kind; with `switch_on: true` and `retail.expense.manage` (else 403) it switches
   that same row back on and answers 200, so old expenses keep their link. The party picker's add sheet offers "Switch on and
-  choose" to whoever may, and tells anyone else to ask the owner. Tests: `RetailCashbookExpensesIT`,
-  `party-picker.dom.test.tsx`.
+  choose" to whoever may, and tells anyone else to ask someone who manages the expense lists. Tests:
+  `RetailCashbookExpensesIT`, `party-picker.dom.test.tsx`, `advances-form.dom.test.tsx`.
 
 ## Reading order
 

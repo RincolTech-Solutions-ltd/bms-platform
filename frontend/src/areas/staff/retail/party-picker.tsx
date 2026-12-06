@@ -42,13 +42,18 @@ function AddParty({ id, addable, onAdded, onCancel }: {
   const add = useMutation({
     mutationFn: (switchOn: boolean) => retail.createCashParty({ name: name.trim(), kind, ...(switchOn ? { switch_on: true } : {}) }),
     onSuccess: onAdded,
-    onError: (e, switchOn) => {
+    onError: async (e, switchOn) => {
       // Two managers pressing Switch on at once (the review of #1040): the second finds the party on already and is
-      // answered duplicate_party, but the party it asked for is now usable, so it is chosen as if this switch had won.
+      // answered duplicate_party. The list is read again and the offered party is chosen as the server now holds it
+      // (its own kind and name), but only if it is on there; any other duplicate is shown as the refusal it is.
       const id = off?.existing_id;
       if (switchOn && e instanceof RetailError && e.code === 'duplicate_party' && typeof id === 'string') {
-        onAdded({ id, name: typeof off?.existing_name === 'string' ? off.existing_name : name.trim(), kind, active: true });
-        return;
+        const now = await retail.listCashParties().catch((): CashParty[] => []);
+        const on = now.find((p) => p.id === id && p.active !== false);
+        if (on) {
+          onAdded(on);
+          return;
+        }
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
@@ -74,7 +79,7 @@ function AddParty({ id, addable, onAdded, onCancel }: {
               <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
             </div>
           ) : (
-            <p className="hint">Only the owner can switch it back on.</p>
+            <p className="hint">Ask someone who manages the expense lists to switch it back on.</p>
           )}
         </div>
       ) : (

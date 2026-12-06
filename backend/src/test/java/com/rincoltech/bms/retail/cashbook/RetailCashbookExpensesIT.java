@@ -329,6 +329,32 @@ class RetailCashbookExpensesIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.CREATED);
     }
 
+    @Test
+    void aSwitchOnThatFindsTheSiblingAlreadyOnAddsNoSecondParty() {
+        // Two managers: both were offered the switched-off supplier "Shop"; the first switches it on, so the second's
+        // switch_on (typed as "other") finds it active. The answer is duplicate_party, with no second party and no
+        // second audit row, never a new "Shop" beside it.
+        UUID party = cb.party("Test Shop 12", "supplier");
+        TestDatabase.owner()
+                .sql("UPDATE retail_cash_parties SET active = false WHERE id = ?")
+                .param(party)
+                .update();
+        Map<String, Object> switchOn = Map.of("name", "Test Shop 12", "kind", "other", "switch_on", true);
+        assertThat(cb.post("/cash-parties", switchOn, CASHBOOK_ADMIN).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        ResponseEntity<JsonNode> second = cb.post("/cash-parties", switchOn, CASHBOOK_ADMIN);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(second.getBody().get("code").asString()).isEqualTo("duplicate_party");
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT count(*) FROM retail_cash_parties WHERE tenant_id = ? AND lower(name) = 'test shop 12'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        assertThat(switchedOnAudits(party)).isEqualTo(1L);
+    }
+
     static long switchedOnAudits(UUID party) {
         return TestDatabase.owner()
                 .sql("SELECT count(*) FROM audit_log WHERE action = 'retail.cash_party.switched_on' AND entity_id = ?")

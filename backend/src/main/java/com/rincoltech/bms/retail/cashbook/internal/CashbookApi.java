@@ -98,8 +98,8 @@ final class CashbookApi {
 
             @Schema(
                     description =
-                            "Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched"
-                                    + " off, true switches that same party back on and answers it (200) instead of 409 party_switched_off;"
+                            "Issue #1039, ADR-147: when a party of this kind, or else of a sibling kind, with this name"
+                                    + " (case blind, trimmed) is switched off, true switches that same party back on and answers it (200) instead of 409 party_switched_off;"
                                     + " it needs retail.expense.manage. Ignored when no switched-off party has the name.")
             Boolean switchOn) {}
 
