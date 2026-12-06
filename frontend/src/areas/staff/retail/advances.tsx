@@ -78,11 +78,11 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
       <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
       <PartyPicker
         id="advance-party" label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
-        onChange={(partyId) => update({ partyId })} noneLabel="Choose who it is for" addLabel="Add a new person or company"
+        onChange={(partyId) => update({ partyId })} thing="person or company" things="people or companies" noneLabel="Choose who it is for"
       />
       <PartyPicker
         id="advance-taken-by" label="Who took the money? (optional)" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.takenById}
-        onChange={(takenById) => update({ takenById })} noneLabel="Not recorded" addLabel="Add a new person" optional
+        onChange={(takenById) => update({ takenById })} thing="person" things="people" noneLabel="Not recorded" optional
       />
       <label htmlFor="advance-principal">Amount advanced</label>
       <MoneyAmountInput id="advance-principal" value={draft.principal} onChange={(v) => update({ principal: v })} aria-invalid={draft.principal.trim() !== '' && minor === null} />

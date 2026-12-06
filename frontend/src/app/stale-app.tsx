@@ -1,5 +1,7 @@
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { reportPreloadError } from './auto-update';
+import { hasUnsavedWork } from './unsaved-work';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -122,12 +124,22 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
   return true;
 }
 
-/** The router's error screen: a stale app reloads itself; anything else says so in plain words. */
+/**
+ * The router's error screen: a stale app reloads itself; anything else says so in plain words. With something unsaved on the
+ * page (#1031) a stale app never reloads by itself either: the drafts kept for forms come back on a reload, but a reload no
+ * one asked for would still interrupt whatever was being typed or sent. That notice is the app's one shared notice (rule 32),
+ * built once in AutoUpdateLayer and never duplicated by a screen of its own, so this calls reportPreloadError and renders
+ * nothing rather than drawing a second "This screen could not open" of its own.
+ */
 export function RouteError({ error }: ErrorComponentProps) {
   const stale = isStaleAppError(error);
+  // Frozen at the first render, like offline and reloading below (review of #1031): read live, clearing the cart while
+  // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
+  // it (rule 32).
+  const [unsaved] = useState(() => stale && hasUnsavedWork());
   // The decision is made once, at the first render; the reload itself runs after rendering.
   const [offline, setOffline] = useState(() => stale && isOffline());
-  const [reloading] = useState(() => stale && !offline && claimReload());
+  const [reloading] = useState(() => stale && !unsaved && !offline && claimReload());
   // While the new app downloads the page must not be reloaded again, so a tap shows progress instead of the button.
   const [getting, setGetting] = useState(false);
   const load = () => {
@@ -138,16 +150,20 @@ export function RouteError({ error }: ErrorComponentProps) {
     });
   };
   useEffect(() => {
-    if (reloading) void loadFreshApp();
+    if (unsaved) reportPreloadError();
+    else if (reloading) void loadFreshApp();
     else if (!stale) console.error('Screen error', error);
-  }, [reloading, stale, error]);
-  // Back online, the waiting app updates by itself, as the offline message promises.
+  }, [unsaved, reloading, stale, error]);
+  // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
+  // (review of #1031), since this screen renders nothing itself then and the person never agreed to the reload the
+  // offline message was promising in the first place.
   useEffect(() => {
-    if (!offline) return;
+    if (!offline || unsaved) return;
     const back = () => void loadFreshApp();
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
-  }, [offline]);
+  }, [offline, unsaved]);
+  if (unsaved) return null;
   if (reloading || getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
   return (
     <div role="alert" className={stale ? 'alert alert-info' : 'alert alert-danger'}>

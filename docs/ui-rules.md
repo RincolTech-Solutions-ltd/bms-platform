@@ -59,7 +59,10 @@ back to what opened it.
     comes last in the markup, so it stands at the far right on a laptop and nearest the thumb on a phone. The staff top bar keeps 8px between its targets at every
     width; below 412px it takes two lines in the order of the page (the menu and the names, then the icon buttons at the
     right), so the business and branch names keep the minimum of #605. A bar the page scrolls under (the top bar, the bottom
-    tabs, a stuck ActionBar) keeps its targets 8px inside every edge that faces the page.
+    tabs, a stuck ActionBar) keeps its targets 8px inside every edge that faces the page. The 320px cap is for an action
+    (submit, cancel, a link); a field's own trigger (the category picker's button, the shared data picker's `ItemCombobox`
+    button, issue #1030) is a field, not an action, and keeps the width of its field like a select or an input would
+    (`layout/buttons.layout.test.ts`'s exemption list, which names each one so a reviewer sees it move, not a general escape).
     The one `PeriodPicker` of every date range keeps its four periods 8px apart and 48px, two by two on a phone and in one row
     from 720px, in plain CSS with no size containment so it never collapses beside other filters, and its Choose the days
     sheet stacks From above To, each the full width of the sheet (issue #971); `layout/period-picker.layout.test.ts` measures it
@@ -221,6 +224,21 @@ back to what opened it.
     is a row of an existing one instead of a tab of its own: Retail (in Buy's old place) opens every shop page the session
     may use in one list, grouped like the staff menu (Sell and sales, Stock, Buying, Money, Reports, Controls) as plain
     headed rows, `Card` and `RowList` of `ListRow` (title and hint, no icon), never a tile grid.
+
+## The app never restarts under a person's hands (issue #1031)
+
+32. An app-wide notice that something is waiting (a new version, or a screen that could not open) is one neutral, persistent
+    `Toast` (rule 15's info tone, never a coloured or blocking dialog) with at most one button, built once in
+    `AutoUpdateLayer` (`frontend/src/app/auto-update.tsx`) and never duplicated by a screen of its own. "A new version is
+    ready. It starts when you are not busy." shows the moment a new version is ready and stays until it applies, with its one
+    button, Update now; the update itself never applies at a move between screens, only when the tab is hidden or shown again,
+    when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
+    now is tapped, each gated the same way a save never is interrupted (rule 7, "writes are optimistic" stays true throughout):
+    registered unsaved work (`useUnsavedWork`) and a focused field that actually carries typed text are never lost to an
+    update; a form that registers neither and whose focus has already moved elsewhere (a `<select>`, the background) is not
+    protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
+    the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
+    or mid-form never reloads without asking.
 
 ## Money (issue #1021)
 

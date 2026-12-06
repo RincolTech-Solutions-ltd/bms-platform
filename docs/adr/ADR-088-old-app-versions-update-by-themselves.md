@@ -8,6 +8,15 @@ none offline, wait up to 45 s for the new worker, never unregister it) and on AD
 deploy), ADR-067 (the offline sales outbox in IndexedDB) and ADR-050 (push notices through the service worker). Renumbered at
 merge if needed.
 
+**Amended by issue #1031 (5 Dec 2026, HATS owner Hatibu):** decision 2's "at once when safe, otherwise at the next move between
+screens" still reloaded the app while a person tapped from one screen to the next, which read as the app restarting under his
+hands, made worse by about ten deploys to the shop's live system in one day. Decision 2 below is rewritten to apply the update
+only at one of three safe moments and never at a screen change; decisions 1 and 3 are unchanged. FR-RET-103
+(`docs/sdd/03-functional-requirements.md`) is the requirement this amendment satisfies. Issue #1031's other ask, that an old
+build's own screen files stay servable for a while after a deploy, was already met by ADR-078 and issue #525 (the `keep-assets`
+step of `deploy/deploy.sh`, `BMS_KEEP_ASSETS_DAYS` defaulting to 14 days, proven by `deploy/tests/keep-assets-test.sh`); nothing
+in `deploy/` changed for this amendment.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -29,25 +38,47 @@ commit time as well.
    deploy workflow already passes to every image. An answer naming another build makes the app call `registration.update()`;
    so do the tab becoming visible, the network coming back and a timer every 15 minutes, at most once a minute and never
    offline. A development build has no build id and compares nothing.
-2. **Apply at a safe moment.** `registerSW` gets `onNeedReload`, so the plugin no longer reloads by itself. Once the new worker
-   has taken over, the app reloads:
-   - at once, when no screen holds unsaved work, no write (a POST, PUT, PATCH or DELETE through the API client, counted around
-     the whole call so a call that throws still ends) is on its way and no text field has the focus; the check runs again when a
-     field loses the focus, a write ends or unsaved work is cleared;
-   - otherwise at the next move between screens (the router's `onBeforeNavigate` with a new path), which becomes a full load of
-     the target address, unless a write is on its way.
-   Unsaved work is a small registry (`frontend/src/app/unsaved-work.ts`). Every money form's persisted draft (`usePersistedDraft`,
-   which the Sell cart uses) registers itself while it differs from a blank draft, and the SMS wording editor while its text is
-   changed; other forms add `useUnsavedWork(dirty)` as they need it. A dark neutral toast, "Updating the app…", shows for about a
-   second before the reload; when the second is over everything is checked again and the reload is claimed only then, so a save
-   tapped during the toast calls it off (the toast goes, the reload waits). The toast shows only when the reload could be
-   claimed (a peek at the one-a-minute rule), so a reload that cannot happen never flashes it. A reload held back by that rule is
-   tried again after the minute, five times at most (a phone clock set back can keep the minute from ending), then at the next
-   view of the tab or move between screens; where reloads cannot be counted it is never tried, and a storage that takes the
-   peek but not the claim (it forgets, or is full) shows the toast once and is then treated as one that cannot count. A second move between screens during the toast takes the full load to the latest
-   screen. A money form changed after `finish` starts the next record (a fresh key, kept in the tab and unsaved work again), and
-   Sell holds the reload while the receipt of the sale just made is on screen. A write that never ends stops holding the reload
-   back after two minutes.
+2. **Wait for a safe moment (rewritten by #1031).** `registerSW` gets `onNeedReload`, so the plugin no longer reloads by itself.
+   Once the new worker has taken over, a quiet notice says so ("A new version is ready. It starts when you are not busy.", the
+   shared `Toast`'s info tone, never a coloured dialog, docs/ui-rules.md rule 32) with an Update now button, and stays up until
+   the update applies. The update applies only
+   at one of three safe moments, never merely because the worker took over and never at a move between screens any more (that
+   was decision 2's old second bullet, and is exactly what #1031 asked to stop):
+   - the tab is hidden, or is shown again after being hidden (`visibilitychange`, either transition counts);
+   - 3 minutes pass with no touch, key or scroll (`IDLE_MS`, reset by `touchstart`, `keydown`, `scroll`, `pointerdown` and
+     `mousedown` on `document`, `{ passive: true, capture: true }`), so a screen left open and unattended still updates;
+   - the person taps Update now on the notice.
+   Every one of the three is gated by the same check as before: no screen holds unsaved work, no write (a POST, PUT, PATCH or
+   DELETE through the API client, counted around the whole call so a call that throws still ends) is on its way, and no
+   focused field actually carries typed text (a field that merely has the focus with nothing typed into it, see the next
+   paragraph, blocks nothing). Unsaved work is the small registry of before (`frontend/src/app/unsaved-work.ts`); money forms and the
+   SMS wording editor register through it as before. A dark neutral toast, "Updating the app…", still shows for about a second
+   right before the reload, once a safe moment has passed the check; if a save starts or someone begins typing while that second
+   runs, the toast goes, the notice stays, and the reload waits for the next safe moment (nothing retries it mid-second any
+   more, since a screen change can no longer be that retry). The toast shows only when the reload could be claimed (a peek at
+   the one-a-minute rule), so a reload that cannot happen never flashes it. A reload held back by that rule never retries
+   itself blindly once the minute is up (review of #1031: that was a fourth, unlisted safe moment too, applying the instant
+   the minute happened to end, whatever the person was doing right then, exactly #1031's complaint moved one place over);
+   it only unblocks whichever of the three safe moments comes next, which finds the minute over by itself (a phone clock set
+   back, so the minute from its own view never ends, keeps re-arming the idle clock quietly rather than looping). Where
+   reloads cannot be counted it is never tried, and a storage that takes the peek but not the claim (it forgets, or is
+   full) shows the toast once and is then treated as one that cannot count. A write that never ends (a hung request on a weak
+   network) stops holding every future safe moment back after two minutes, but never becomes a safe moment of its own: it
+   would be a fourth, unlisted one, reloading mid-tap exactly as #1031 complained of, so it only clears the way for whichever
+   of the three comes next (the idle clock keeps running on its own throughout). "Nobody is typing" itself checks whether the
+   focused field actually carries text, not merely whether something has the focus: a barcode scanner's search box kept the
+   focus after a scan with nothing typed into it, so it never blocks the hidden/shown moment or Update now (review of #1031,
+   first found as a must-fix: the field-keeps-focus case, then found again as a must-fix the other way: ignoring the field's
+   focus outright, rather than reading what is in it, would have lost text typed into a form that never registered with
+   useUnsavedWork, its only other guard). A field with real typed text in it blocks every moment exactly the same as unsaved
+   work does, idle, hidden, shown again or Update now alike. An idle moment, a hidden or shown tab, or an Update now tap,
+   found unsafe or otherwise unable to go ahead (offline, a reload already claimed), re-arms the same clock rather than going
+   quiet until the next touch, including when a save or typing starts during the toast's own second and calls the reload
+   off (the same `safe` check runs again then, so typed text started during that second holds it back exactly as unsaved
+   work does); it gives a short word rather than nothing: "Finish what you are doing first." only while something is
+   genuinely unsafe (unsaved, typed, or on its way), "It will start in a moment." for every other reason, so the
+   wording is never wrong about why. The notice falls back over an already-showing preload-error notice (next bullet) so
+   a worker taking over while a screen could not open is never left unannounced.
 3. **Force it for breaking changes.** The API reads `BMS_MIN_CLIENT_BUILD`, empty by default, the commit time (UTC
    `YYYYMMDDHHMMSS`) of the oldest web build it serves; any other value stops the API at start. The app sends
    `Bms-Client-Build: <sha tag>; built=<commit time>` on every request. A request under `/api/` whose build time is before the
@@ -59,10 +90,20 @@ commit time as well.
    again" does: it waits up to 45 s for the new worker, then reloads. Offline it shows "You are offline. The app will update
    when you are back online." and updates when the network returns; if it already reloaded within the minute it offers the
    button instead of reloading again.
-4. **#543's guards hold.** Every automatic reload claims the one reload a minute (`claimReload`), none runs offline, and nothing
-   unregisters the service worker or deletes stored data: push notices keep working and the offline sales outbox in IndexedDB
-   survives the reload. A sale the outbox sends and the API answers 426 waits for the new app and does not count towards giving
-   up (the server never looked at it).
+4. **#543's guards hold, and now cover unsaved work too (#1031).** Every automatic reload claims the one reload a minute
+   (`claimReload`), none runs offline, and nothing unregisters the service worker or deletes stored data: push notices keep
+   working and the offline sales outbox in IndexedDB survives the reload. A sale the outbox sends and the API answers 426 waits
+   for the new app and does not count towards giving up (the server never looked at it). #543's own emergency reload (a screen
+   file a deploy already replaced, `vite:preloadError` in `main.tsx` and the router's `RouteError`) no longer reloads by itself
+   while something is unsaved: it shows the plain "This screen could not open." notice with its own Load the page again button
+   instead, through the one `AutoUpdateLayer` that draws every covering state, so there is one place in the app for all of them.
+   The button still claims the one-a-minute rule, and says so rather than doing nothing when a reload just ran and the claim is
+   refused. With nothing unsaved it reloads at once, as before. `RouteError`'s own offline message and its "back online, update
+   by itself" listener are gated the same way: with something unsaved the screen draws nothing (the notice already covers it),
+   so the network returning must not reload it behind the person's back either, the same rule the render path already gets
+   right. The drafts kept for forms
+   (`usePersistedDraft`, #1013, ADR-137) already come back on any of these reloads; this amendment changes only when the reload
+   happens, never the kept draft itself.
 
 ## Consequences
 
@@ -71,20 +112,60 @@ commit time as well.
 - A phone left open on an old build updates within minutes of a deploy, by itself, without losing a cart or a typed form.
 - A release that changes the API in a way old screens cannot handle can make every old app update before it sends anything.
 - The plugin's immediate reload, which could interrupt a sale, is gone.
+- The app never restarts under a person's hands any more (#1031): a move between screens can never become a reload, so tapping
+  through the shop's screens feels the same during a deploy as any other day; the update happens when the person leaves, comes
+  back, or has stepped away for 3 minutes, or when they ask for it.
+- One quiet, persistent notice, built once in `AutoUpdateLayer`, covers both "a new version is ready" and "this screen could not
+  open": no second overlay system for the app to maintain.
 
 **Worse:**
 
 - A screen whose form is not registered relies on the typing and write checks alone; a form with typed changes and no focus can
   be reloaded away. Forms register as they are touched.
 - Two headers on every request and answer, and one more setting for operations to understand.
+- An update can now wait considerably longer than before (up to 3 minutes of real idle time, or until the person next leaves or
+  returns to the tab) if nobody taps Update now; a release that must land everywhere at once still forces itself through
+  decision 3's 426, unaffected by this amendment.
 
 **Watch for:**
 
 - `BMS_MIN_CLIENT_BUILD` set before the new web build is live: every app would be told to update into the same old build. The
   one-reload-a-minute rule stops a loop, but set it only once the release's web container serves (`docs/runbooks/deploy.md`).
-- A screen that keeps the focus in a text field for a long time only updates at the next move between screens.
-- A move between screens that becomes a full load is not cancelled: the person sees the new screen for the toast's second, then
-  the same screen loads in full.
+- A field with real typed text in it blocks all three safe moments alike, not just the idle one, until the text is saved,
+  cleared, or the field loses focus; only then does the next of the three apply it (there is no longer a
+  move-between-screens fallback to catch it sooner). This is by design (the text must not be lost), not a gap: a field kept
+  focused with nothing typed into it never blocks anything, since `typing()` reads the field's own content, not merely
+  whether it holds the focus.
+- The idle clock is armed only once a new worker is ready, and only reset by `touchstart`, `keydown`, `scroll`, `pointerdown`
+  and `mousedown` on `document`; an input the app gains later that counts as activity through none of these would need adding
+  to that list.
+- `notify`'s fallback over an already-showing preload-error notice (decision 4) can trade one gap for another: with the
+  preload-error notice replaced, unsaved work still registered and the claim already taken, the person is left with no
+  reload button at all until a safe moment lets Update now through. Judged acceptable rather than building a combined
+  notice (rule 32 allows at most one button) or a queue, since it is rarer than the notice being silently lost for good,
+  which is what the fallback fixes.
+- A `vite:preloadError` from a background prefetch (a hover's `preloadRoute`, not the active navigation) shows the same
+  "This screen could not open." as a real stale screen, even though nothing the person is looking at actually failed, and
+  if the notice was already showing it replaces that too, not coming back on its own since `workerChanged` only calls
+  `notify` once (review of #1031, reconsidered and still left this way): making `reportPreloadError` skip an already-shown
+  notice would fix that rare case at the cost of the common one, a genuine preload failure landing while the notice is up,
+  which would then say nothing about the broken screen at all. Rare given the 14-day asset retention (#525); telling a
+  stray prefetch apart from the active navigation would need the caller to say which this import was for, which nothing
+  here currently does.
+- `startAutoUpdate`'s document listeners and `setInterval` are not torn down; a test importing the module again under
+  `vi.resetModules()` leaves the old instance's listeners in place, inert in practice (the old `updater` stays at
+  `applying = true` once a test moves on), but relying on that rather than a teardown is fragile under a future refactor.
+- An open question, raised by review and not yet confirmed either way: `main.tsx`'s `vite:preloadError` handler reads
+  `hasUnsavedWork()` while the failing screen is (most likely) still mounted, but `RouteError` reads it again once the
+  router has already swapped the route tree for the error boundary; if a screen's `useUnsavedWork` cleanup runs before
+  `RouteError`'s own render in that swap, the two could read different answers for the same failure. Worth an
+  integration test driving an actual lazy-import failure from a dirty screen if this becomes a reported problem; not
+  reproduced or fixed here.
+- `main.tsx`'s `vite:preloadError` handler checks only `hasUnsavedWork()`, not whether a focused field carries typed
+  text: a form with neither registered is the one case the auto-update path itself already admits is not covered
+  (two bullets up), and the same gap exists here. Narrower still than that case, since a navigation or prefetch
+  failure usually follows a tap that already moved focus away from whatever was typed. Left as is rather than
+  exporting `isTyping` into `main.tsx` for a case this narrow; revisit if it is ever reported as a real loss.
 
 ## Related ADRs
 
@@ -92,3 +173,6 @@ commit time as well.
 - ADR-050: why the service worker is never unregistered.
 - ADR-067: the offline outbox that survives the reload.
 - ADR-083: the deploy gap the app already explains; the 426 is the deliberate counterpart.
+- ADR-078 (issue #525): why an old build's own screen files stay servable after a deploy, which #1031 also asked for and found
+  already satisfied (`deploy/tests/keep-assets-test.sh`).
+- ADR-137 (issue #1013): the kept drafts that come back after any of the reloads of decision 4.

@@ -6,7 +6,9 @@ import { openLayout } from './open';
 // "Add a new item" on the expense form (issue #802, ADR-118), in Chromium on a phone 412 wide: the button under the Item
 // picker and the small sheet it opens fit inside the phone, nothing scrolls sideways, and the buttons are big enough to tap.
 // Issue #1007: the category and the item are picked by typing their first letters (the one ItemCombobox), and the date of the entry
-// is a 48px field with the day the entry is for, at 360 and 412 wide. The page is layout/expense-item.html.
+// is a 48px field with the day the entry is for, at 360 and 412 wide. Issue #1030 (ADR-138): the Beneficiary field is the same
+// shared picker, A to Z with a "No beneficiary" row and a "+ Add a beneficiary" row, at 360 and 412 wide. The page is
+// layout/expense-item.html.
 
 let browser: Browser;
 
@@ -101,6 +103,52 @@ describe.each([360, 412])('The entry date and the pickers on the expense form at
     await page.getByRole('option', { name: 'Fuel' }).click();
     expect(await page.locator('#expense-item-open').textContent()).toContain('Fuel');
     inside(await page.locator('#expense-item-open').boundingBox(), 'item button');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
+  // JUSTIFICATION-A3: issue #1030 asks for layout tests of the beneficiary field at 360 and 412px; the two cases below (the
+  // list, the add sheet) follow the exact shape of the category and item case just above, the smallest change that covers them.
+  it('opens the beneficiary picker with every beneficiary A to Z, a No beneficiary row, and leaves out a switched-off one', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/expense-item.html', page.locator('#expense-party-open'));
+    const field = await page.locator('#expense-party-open').boundingBox();
+    inside(field, 'beneficiary field');
+    expect(field!.height, 'beneficiary field').toBeGreaterThanOrEqual(47.5);
+    await page.locator('#expense-party-open').click();
+    await page.getByRole('dialog', { name: 'Beneficiary (optional)' }).waitFor();
+    const options = page.getByRole('option');
+    const names = await options.allTextContents();
+    expect(names).toEqual(['No beneficiary', 'Alpha Transport Ltd', 'Beta Hardware', 'Test Cleaning Services', '+ Add a beneficiary']);
+    for (const b of await options.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { h: r.height, left: r.left, right: r.right }; }))) {
+      expect(b.h).toBeGreaterThanOrEqual(47.5);
+      expect(b.left).toBeGreaterThanOrEqual(0);
+      expect(b.right).toBeLessThanOrEqual(width + 0.5);
+    }
+    // Typing two letters narrows the list at once, case blind, and the No beneficiary row goes while a term is typed.
+    await page.getByRole('combobox', { name: 'Beneficiary (optional)' }).fill('BE');
+    await expect.poll(() => options.count()).toBe(2);
+    expect(await options.allTextContents()).toEqual(['Beta Hardware', '+ Add a beneficiary']);
+    await options.first().click();
+    expect(await page.locator('#expense-party-open').textContent()).toContain('Beta Hardware');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
+  it('opens the add sheet from the list and leaves no second, separate add button on the form', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/expense-item.html', page.locator('#expense-party-open'));
+    await page.locator('#expense-party-open').click();
+    await page.getByRole('option', { name: '+ Add a beneficiary' }).click();
+    const field = await page.getByLabel('Name').boundingBox();
+    inside(field, 'name field');
+    expect(field!.height, 'name field').toBeGreaterThanOrEqual(47.5);
+    for (const name of ['Add to the list', 'Cancel']) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      inside(box, name);
+      expect(box!.height, name).toBeGreaterThanOrEqual(47.5);
+    }
+    expect(await page.getByText('Add a new beneficiary').count(), 'the old separate button is gone').toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });

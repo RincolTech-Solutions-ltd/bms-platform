@@ -1036,8 +1036,6 @@ describe('design guard, every button class keeps the 48px target (issue #825)', 
 export const PICKER_ALLOWLIST: Record<string, string> = {
   // Area 1, record pickers (customer, unit, supplier, category, party): the shared PickerWithAdd and the hand-built category list.
   'app/ui/PickerWithAdd.tsx select list': 'records',
-  'areas/staff/retail/party-picker.tsx select choices': 'records',
-  'areas/staff/retail/party-picker.tsx select addable': 'records',
   'areas/staff/retail/category-picker.tsx combobox': 'records',
   'areas/staff/retail/category-picker.tsx combobox #2': 'records',
   'areas/staff/retail/category-picker.tsx listbox': 'records',
@@ -1169,7 +1167,7 @@ export const unlisted = (found: string[], ...lists: Record<string, string>[]) =>
 export const stale = (found: string[], ...lists: Record<string, string>[]) => lists.flatMap((list) => Object.keys(list)).filter((key) => !found.includes(key));
 
 /** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
-export const PICKER_ALLOWLIST_CEILING = 48;
+export const PICKER_ALLOWLIST_CEILING = 46;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
 export const FIXED_RUN_TIME_SIZE = 6;
 

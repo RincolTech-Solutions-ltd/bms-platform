@@ -43,7 +43,6 @@ Each row is one entry of `PICKER_ALLOWLIST`. The area is the pull request that c
 | Screen (file) | Data | Entries |
 |---|---|---|
 | Every `PickerWithAdd` (`app/ui/PickerWithAdd.tsx`): Counted in (`unit-picker`), Buy stock supplier (`purchasing-ui`), `supplier-field`, `customer-picker` (orders, quotations), the pack form's unit, the category add row | units, suppliers, customers, categories | tens to thousands |
-| Party picker (`party-picker.tsx`) | parties (suppliers, customers, others) | tens to hundreds |
 | Category picker (`category-picker.tsx`, two `combobox` roles) | categories | tens to hundreds |
 | Correct stock (`stock-correct.tsx`) | categories | tens to hundreds |
 | Suppliers form (`suppliers.tsx`, datalist) | supplier types used before | a few |
@@ -95,7 +94,15 @@ Done in the pull request of this area; their `PICKER_ALLOWLIST` lines are gone.
 | New plan (`platform/business.tsx`) | plans | a few | `DataPicker`, the limits and price as the second line |
 | Sender name (`sms/settings.tsx`) | approved sender names | a few | `DataPicker` with the shared sender as the blank row; a name the platform withdrew is listed as "no longer approved" and stays chosen until another is |
 
-## 3. Converted by issue #1007
+## 3. Converted by issue #1030
+
+The party picker (`party-picker.tsx`), ahead of the rest of the `records` area, by the owner's direct ask (ADR-138 amendment): the
+Expenses Beneficiary field and Advances' two party fields now use `DataPicker`, with the add sheet's own name and, where there is a
+choice of kind, a `Segmented` of them (a short fixed list, decision 2) in place of the native select and the separate "Add a new
+beneficiary" button. `PICKER_ALLOWLIST` loses `party-picker.tsx select choices` and `party-picker.tsx select addable`; the ceiling
+moves from 48 to 46.
+
+## 4. Converted by issue #1007
 
 Issue #1007 landed after the audit was written: the Expenses category and item and the Savings reason are its `ChoicePicker`
 (`app/ui/ChoicePicker.tsx`, ADR-137), so those screens have no native select and the guard now covers their files like any other.
@@ -105,7 +112,7 @@ merged into one component (ADR-138).
 The lending Savings screens (`lending/savings.tsx`, `member-savings.tsx`, `savings-products.tsx`) are the lending vertical, not the
 retail Savings screen of #1007; their one data list (the product on Open savings) is in the `lending` area above.
 
-## 4. The shared picker
+## 5. The shared picker
 
 `DataPicker` (`frontend/src/app/ui/DataPicker.tsx`) is the field that holds a value: a 48px button that shows what is chosen,
 which opens the `ItemCombobox` full screen on a phone (a card in the middle of the page from 720px), lists every entry A to Z
@@ -114,7 +121,7 @@ shop") and a "+ Add a thing" row. A screen with no copy of its list passes it on
 when the picker opens. Tests: `DataPicker.dom.test.tsx`, `layout/data-picker.layout.test.ts` (360 and 412px, font scale 1 and
 2, and 1024px).
 
-## 5. Already the shared item picker
+## 6. Already the shared item picker
 
 The sale item search (`retail/ui.tsx` `ProductPicker`), Count stock (`stocktake.tsx`), variants (`catalogue-variants.tsx`), the
 offline sale (`offline/offline-sale.tsx`) and the feature search (`feature-search.tsx`) use `ItemCombobox`.
@@ -198,8 +205,8 @@ screen changes its verdict here (the line numbers are those of the audit, 4 Dec 
 | `areas/staff/retail/orders.tsx:420` | orders-view | 9 | Stays | constant list VIEWS |
 | `areas/staff/retail/orders.tsx:424` | orders-source | 6 | Stays | constant list SOURCES |
 | `areas/staff/retail/package-ladder.tsx:247` | ${id | from data | Convert (packs) |  |
-| `areas/staff/retail/party-picker.tsx:69` | (no id) | from data | Convert (records) |  |
-| `areas/staff/retail/party-picker.tsx:91` | (no id) | from data | Convert (records) |  |
+| `areas/staff/retail/party-picker.tsx:69` | (no id) | from data | Converted by #1030 | now `DataPicker` (ADR-138 amendment) |
+| `areas/staff/retail/party-picker.tsx:91` | (no id) | from data | Converted by #1030 | now a `Segmented` (fixed, decision 2) |
 | `areas/staff/retail/price-lists.tsx:112` | price-unit | from data | Convert (packs) |  |
 | `areas/staff/retail/purchase-order-form.tsx:34` | unit-${index | from data | Convert (packs) |  |
 | `areas/staff/retail/purchasing-ui.tsx:175` | (no id) | from data | Convert (branches) |  |

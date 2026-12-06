@@ -258,6 +258,24 @@ class RetailCashbookAdvancesIT extends IntegrationTest {
     }
 
     @Test
+    void aSwitchedOffPartyStillNamesItsOpenAdvanceInTheListAndTheReport() {
+        // Issue #1030: ADVANCE_SELECT joins retail_cash_parties by party_id with no active filter, so a party
+        // switched off since still names the open advance it carries, in the advances list and in the
+        // outstanding-by-party report.
+        advance(6_000, owner, hq);
+        TestDatabase.owner()
+                .sql("UPDATE retail_cash_parties SET active = false WHERE id = ?")
+                .param(owner)
+                .update();
+
+        JsonNode list = cb.get("/advances", CASHBOOK_SALES).getBody().get("items");
+        assertThat(list.get(0).get("party_name").asString()).isEqualTo("Test Owner 01");
+
+        JsonNode report = cb.get("/reports/cash/advances", CASHBOOK_SALES).getBody();
+        assertThat(report.get("items").get(0).get("party_name").asString()).isEqualTo("Test Owner 01");
+    }
+
+    @Test
     void theTakerOfAnAdvanceMustBeAnOwnerStaffOrRelatedParty() {
         UUID supplier = cb.party("Test Vendor 01", "supplier");
         Map<String, Object> b = new LinkedHashMap<>();

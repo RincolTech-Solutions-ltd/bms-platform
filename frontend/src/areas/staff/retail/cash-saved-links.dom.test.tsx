@@ -12,7 +12,7 @@ import { AdvancesScreen } from './advances';
 import { BankingScreen } from './banking';
 import { ExpensesScreen } from './expenses';
 import { WithdrawalsScreen } from './withdrawals';
-import { pickChoice } from '../../../test-utils/item-picker';
+import { pickChoice, pickData } from '../../../test-utils/item-picker';
 
 // Issue #336 (review of #931): after a cash record is saved, the summary names the branch it was saved at, and that name opens
 // the branch page. Each screen is used as a person uses it: fill the form, save, read the Saved panel. Savings is in
@@ -75,7 +75,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
     vi.spyOn(retail, 'createAdvance').mockResolvedValue({ id: 'a1', advance_no: 'ADV-0001', branch_id: BRANCH, business_date: today, principal_minor: 15000, party_name: 'Test Staff 07' });
     show(<AdvancesScreen />, (c) => c.setQueryData(['retail', 'cash-parties'], [{ id: 'cp1', name: 'Test Staff 07', kind: 'staff', active: true }]));
     fireEvent.click(await screen.findByRole('radio', { name: 'New advance' }));
-    fireEvent.change(await screen.findByLabelText('Who is the advance for?'), { target: { value: 'cp1' } });
+    await pickData('Who is the advance for?', 'Test Staff 07');
     fireEvent.change(screen.getByLabelText('Amount advanced'), { target: { value: '15000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save advance' }));
     expect(await branchLinkIn('Advance recorded')).toEqual([BRANCH_PAGE]);

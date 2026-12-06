@@ -52,3 +52,19 @@ a select maps and the keys of the allowlist, so a select that hides its list in 
 fixed options (loan statuses 10, investment statuses 8, order views 9, months 12, the hour of the day 24) stay by the rule above and
 the owner is asked to confirm. The work began while issue #1007 (Expenses and Savings) is still open, by the owner's instruction;
 the guard leaves those two files alone until it lands.
+
+## Amendment (issue #1030, HATS owner, 5 Dec 2026)
+
+The party picker named in decision 4's `records` area (`party-picker.tsx`, docs/specs/picker-audit.md) is converted ahead of the
+rest of that area, by the owner's direct ask for the Expenses Beneficiary field (with 137 names he could not search or type).
+`PartyPicker` moves onto `DataPicker` exactly as decision 1 describes, with its own add sheet (`useAddInPlace`, the name and, with
+more than one kind to add, a `Segmented` of them, a short fixed list that stays off the guard by decision 2) in place of the
+native select and the separate "Add a new beneficiary" button. A party switched off is left off the list a new entry offers, but
+one already chosen stays listed, so editing an old record still names it; a record already saved shows the same name, by reading
+the party's current name through its party_id (`CashbookRepository`'s joins are never filtered to active parties) rather than any
+copy of the name made at the time. Switching off never deletes the row: the clean sheet below is `active = false`, not a purge,
+and must stay that way, since a purge or rename would change what every old record shows. This is the one `records` area pull
+request this ADR is amended for, rather than a new ADR number, since it is the decision
+already made here, not a new one; the rest of the `records` area (customer, unit, supplier, category pickers beyond the one already
+converted) still follows in its own pull request. The guard's `PICKER_ALLOWLIST` loses the two `party-picker.tsx` lines and its
+ceiling moves from 48 to 46.

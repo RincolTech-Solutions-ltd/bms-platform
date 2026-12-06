@@ -1,0 +1,51 @@
+import { chromium, type Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// The two persistent notices of #1031 (ADR-088 amended) in Chromium on a phone 360 and 412 wide, at the default and a large
+// text setting: "A new version is ready" with its Update now button, and "This screen could not open" with its Load the page
+// again button, built as one Toast by AutoUpdateLayer (docs/ui-rules.md rule 32). The words wrap inside the phone, nothing
+// scrolls sideways, and the button is a 48px tall target on screen. The page is layout/app-update-notice.html.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+const CASES = [
+  { name: 'a new version is ready', query: 'notice', words: 'A new version is ready. It starts when you are not busy.', button: 'Update now' },
+  { name: 'this screen could not open', query: 'preload-error', words: 'This screen could not open.', button: 'Load the page again' },
+];
+
+for (const width of [360, 412]) {
+  for (const font of [1, 1.5]) {
+    describe(`the app update notices at ${width}px, text ${font}x (#1031)`, () => {
+      for (const c of CASES) {
+        it(`${c.name}: wraps inside the phone, no sideways scroll, a 48px button`, async () => {
+          const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
+          const button = page.getByRole('button', { name: c.button });
+          await openLayout(page, `layout/app-update-notice.html?case=${c.query}&font=${font}`, button);
+          await settle(button);
+          expect(await page.getByText(c.words).count(), 'the words show once').toBe(1);
+          const pill = page.locator('.toast').first();
+          const fits = await pill.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, scroll: el.scrollWidth, client: el.clientWidth };
+          });
+          expect(fits.left).toBeGreaterThanOrEqual(0);
+          expect(fits.right).toBeLessThanOrEqual(width);
+          expect(fits.scroll).toBeLessThanOrEqual(fits.client + 1);
+          const box = await button.boundingBox();
+          expect(box && box.height >= 48 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box)).toBe(true);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+          await page.close();
+        });
+      }
+    });
+  }
+}

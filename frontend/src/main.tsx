@@ -3,10 +3,11 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { AutoUpdateLayer, setWorkerRegistration, startAutoUpdate, updater } from './app/auto-update';
+import { AutoUpdateLayer, reportPreloadError, setWorkerRegistration, startAutoUpdate, updater } from './app/auto-update';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { reloadOnce } from './app/stale-app';
+import { hasUnsavedWork } from './app/unsaved-work';
 import './app/theme.css';
 import './app/ui/index.css';
 
@@ -21,10 +22,18 @@ registerSW({
   onNeedReload: () => updater.workerChanged(),
   onRegisteredSW: (_url, registration) => setWorkerRegistration(registration),
 });
-startAutoUpdate(router);
+startAutoUpdate();
 
-// Vite reports a screen file it could not preload (a deploy replaced it): load the new app once.
+// Vite reports a screen file it could not preload (a deploy replaced it). With nothing unsaved, load the new app once, as
+// before. With a cart or a form in progress, never reload by itself (#1031): show the plain notice instead, and leave the
+// error itself alone, since preventing it here would resolve the broken import to undefined instead of rejecting it, which
+// the router's own RouteError (stale-app.tsx) could no longer recognise as a stale screen. RouteError calls reportPreloadError
+// itself when that happens during an open screen, so the notice shows either way.
 window.addEventListener('vite:preloadError', (event) => {
+  if (hasUnsavedWork()) {
+    reportPreloadError();
+    return;
+  }
   if (reloadOnce()) event.preventDefault();
 });
 
