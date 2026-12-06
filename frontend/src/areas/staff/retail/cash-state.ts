@@ -54,7 +54,7 @@ export function entryDate(mayChoose: boolean, chosen: string | undefined, reason
   // ADR-148: with the Owner's require_change_reasons off the reason is a note, and nothing typed sends "Earlier date", so the
   // server keeps the same words and an entry kept offline still names the day as chosen (ADR-067 decision 13).
   const sentWhy = !reasonsRequired && reasonAsked && why === '' ? EARLIER_DATE : why;
-  return { mayChoose: may, day, earlier, reasonAsked, reasonOptional: !reasonsRequired, oldest, reasonMissing: earlier && reasonAsked && reasonsRequired && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: sentWhy } : null };
+  return { mayChoose: may, day, earlier, reasonAsked, ...(reasonsRequired ? {} : { reasonOptional: true }), oldest, reasonMissing: earlier && reasonAsked && reasonsRequired && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: sentWhy } : null };
 }
 
 /** The request fields of an entry's date: the owner's earlier day under `field` with `date_reason`, else none. */
