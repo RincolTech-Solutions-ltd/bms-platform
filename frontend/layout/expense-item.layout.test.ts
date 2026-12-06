@@ -125,10 +125,10 @@ describe.each([360, 412])('The entry date and the pickers on the expense form at
       expect(b.left).toBeGreaterThanOrEqual(0);
       expect(b.right).toBeLessThanOrEqual(width + 0.5);
     }
-    // Typing two letters narrows the list at once, case blind.
+    // Typing two letters narrows the list at once, case blind, and the No beneficiary row goes while a term is typed.
     await page.getByRole('combobox', { name: 'Beneficiary (optional)' }).fill('BE');
     await expect.poll(() => options.count()).toBe(2);
-    expect(await options.first().textContent()).toBe('Beta Hardware');
+    expect(await options.allTextContents()).toEqual(['Beta Hardware', '+ Add a beneficiary']);
     await options.first().click();
     expect(await page.locator('#expense-party-open').textContent()).toContain('Beta Hardware');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);

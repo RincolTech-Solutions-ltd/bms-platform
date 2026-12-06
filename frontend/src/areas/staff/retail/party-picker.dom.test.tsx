@@ -31,12 +31,14 @@ const PARTIES: CashParty[] = [
   { id: 'p3', name: 'Test Old Beneficiary', kind: 'other', active: false },
 ];
 
-function Harness({ value: start = '', optional = true, parties = PARTIES }: { value?: string; optional?: boolean; parties?: CashParty[] }) {
+function Harness({ value: start = '', optional = true, parties = PARTIES, loading = false, load }: {
+  value?: string; optional?: boolean; parties?: CashParty[]; loading?: boolean; load?: { isError: boolean; refetch: () => unknown };
+}) {
   const [value, setValue] = useState(start);
   return (
     <>
       <PartyPicker id="t-party" label="Beneficiary" parties={parties} kinds={['other']} value={value} onChange={setValue}
-        thing="beneficiary" noneLabel="No beneficiary" optional={optional} />
+        thing="beneficiary" noneLabel="No beneficiary" optional={optional} loading={loading} load={load} />
       <output data-testid="value">{value}</output>
     </>
   );
@@ -171,6 +173,15 @@ describe('the beneficiary picker (issue #1030)', () => {
     // never falls back to "No beneficiaries yet." once something is actually chosen.
     expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Test Owner 01');
     expect(screen.queryByTestId('t-party-empty')).toBeNull();
+  });
+
+  it('an optional field whose read failed shows Try again, not a picker stuck loading forever', () => {
+    // loading stays true forever once the read has failed and never answered (the screen's own loading={data === undefined}),
+    // so a failed read must route to EmptyChoice on its own, not only for a required field.
+    open(<Harness optional loading load={{ isError: true, refetch: () => undefined }} parties={[]} />);
+    expect(screen.getByTestId('t-party-empty')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Beneficiary/ })).toBeNull();
   });
 
   it('adds a beneficiary from the end of the list, in the shared sheet, and chooses it at once', async () => {
