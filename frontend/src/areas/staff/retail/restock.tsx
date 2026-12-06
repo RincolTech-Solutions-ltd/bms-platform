@@ -28,8 +28,9 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
-import { AddByName } from '../../../app/ui/EmptyChoice';
-import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { AddByName, EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { DataPicker } from '../../../app/ui/DataPicker';
+import { addChoice, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 
@@ -339,6 +340,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     },
     onSuccess: (result) => {
       setReceipt(null);
+      setTried(false);
       if (!isKept(result)) {
         // Edit (issue #830): with no new photo chosen, the edited delivery keeps the photo of the one it replaces, as an expense does.
         if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt);
@@ -432,7 +434,40 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // decision on the fourth review of #839): offline it never becomes a new purchase in the outbox.
   const editOffline = (replaces !== undefined || fromEdit) && entries.offlineMode;
 
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Record another delivery" />;
+  // Issue #1045: the supplier picker. Offline a refetch fails while the phone still holds the list it kept (read-cache.ts), so the
+  // kept list is offered and only a list never read says it could not load. A supplier cannot be added offline, so the add row
+  // is offered only online, to whoever may add suppliers (issue #688). One just added is named before the list is read again.
+  const suppliersFailed = suppliers.isError && suppliers.data === undefined;
+  const mayAddSupplier = canUse(me, 'suppliers') && !entries.offlineMode;
+  const [keptSupplier, setKeptSupplier] = useState<Picked | null>(null);
+  const listedSuppliers = supplierOptions(suppliers.data ?? [], supplierId).map((x) => ({ value: x.id ?? '', label: x.active === false ? `${x.name ?? ''} (switched off)` : x.name ?? '' }));
+  const supplierChoices = keptSupplier && !listedSuppliers.some((o) => o.value === keptSupplier.value) ? [...listedSuppliers, keptSupplier] : listedSuppliers;
+  const supplierAdd = useAddInPlace({
+    thing: 'supplier',
+    onAdded: (row) => { setKeptSupplier(row); setSupplierId(row.value); },
+    form: (done, cancel) => (
+      <AddByName
+        id="supplier-add"
+        onCancel={cancel}
+        add={{
+          label: 'Add a supplier',
+          name: 'Name of the new supplier',
+          send: 'Add supplier',
+          maxLength: 120,
+          create: (name) => retail.createSupplier({ name }),
+          onAdded: (x: Supplier) => {
+            queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((y) => y.id !== x.id), x]);
+            void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
+            show(`Added the supplier ${x.name ?? ''}.`, 'success');
+            done({ value: x.id ?? '', label: x.name ?? '' });
+          },
+        }}
+      />
+    ),
+  });
+
+  // Issue #1045 (review of #1046): a delivery kept on the phone, or the next one after it, starts with no message about the supplier.
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); entries.another(); }} newLabel="Record another delivery" />;
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
@@ -571,51 +606,36 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       )}
       <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} />
       <div data-tour="restock-supplier">
-      {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed. */}
-      {/* Issue #688: a supplier who is not in the list is added in a sheet over the form and chosen; the lines stay. */}
-      <PickerWithAdd
-        id="supplier"
-        label="Supplier"
-        thing="supplier"
-        placeholder="Choose the supplier"
-        options={supplierOptions(suppliers.data ?? [], supplierId).map((s) => ({ value: s.id ?? '', label: s.active === false ? `${s.name ?? ''} (switched off)` : s.name ?? '' }))}
-        value={supplierId}
-        onChange={setSupplierId}
-        canAdd={canUse(me, 'suppliers')}
-        required
-        // Never on leaving the field, only once Save is pressed: the supplier is settled last.
-        error={tried ? supplierProblem : null}
-        showError={tried}
-        loading={suppliers.data === undefined}
-        // Offline a refetch fails while the phone still holds the list it kept (read-cache.ts): the kept list is offered, so a
-        // delivery kept on the phone can still name its supplier (issue #1045); only a list never read says it could not load.
-        load={{ isError: suppliers.isError && suppliers.data === undefined, refetch: suppliers.refetch }}
-        empty="No suppliers yet."
-        ask="Ask the owner to add a supplier first."
-        form={(done, cancel) => (
-          <AddByName
-            id="supplier-add"
-            onCancel={cancel}
-            add={{
-              label: 'Add a supplier',
-              name: 'Name of the new supplier',
-              send: 'Add supplier',
-              maxLength: 120,
-              create: (name) => retail.createSupplier({ name }),
-              onAdded: (s: Supplier) => {
-                queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((x) => x.id !== s.id), s]);
-                void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
-                show(`Added the supplier ${s.name ?? ''}.`, 'success');
-                done({ value: s.id ?? '', label: s.name ?? '' });
-              },
-            }}
-          />
-        )}
-      />
+      {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed. It is
+          the shared data picker (ADR-138): every supplier A to Z, typed filters, full screen on a phone, + Add a supplier at the end. */}
+      {supplierChoices.length === 0 && (suppliersFailed || suppliers.data !== undefined) ? (
+        <EmptyChoice id="supplier" label="Supplier" required load={{ isError: suppliersFailed, refetch: suppliers.refetch }} text="No suppliers yet."
+          ask="Ask the owner to add a supplier first." add={mayAddSupplier ? { label: addChoice('supplier'), onClick: supplierAdd.open } : null} />
+      ) : (
+        <DataPicker
+          id="supplier"
+          label="Supplier"
+          noun={{ one: 'supplier', many: 'suppliers' }}
+          options={suppliers.data === undefined && !keptSupplier ? undefined : supplierChoices}
+          value={supplierId}
+          onChange={setSupplierId}
+          placeholder="Choose the supplier"
+          required
+          // Never on leaving the field, only once Save is pressed: the supplier is settled last.
+          error={tried ? supplierProblem : null}
+          add={mayAddSupplier ? { label: addChoice('supplier'), onAdd: supplierAdd.open } : undefined}
+        />
+      )}
+      {supplierAdd.sheet}
       </div>
       <Problem error={save.error} />
-      <ActionBar>
-        <BusyButton type="submit" className="rt-primary" data-tour="restock-save" busy={save.isPending} notReady={blocked}>{replaces ? 'Save changes' : 'Save the purchase'}</BusyButton>
+      {/* Issue #1045 (review of #1046): Save carries the live total cost, as Record sale does (docs/ui-rules.md rule 6), so it is in
+          view when the supplier, the last field, is chosen. The bar has the sale's look. */}
+      <ActionBar className="sale-bar">
+        <BusyButton type="submit" className="rt-primary sale-bar-action" data-tour="restock-save" busy={save.isPending} notReady={blocked}>
+          <span>{replaces ? 'Save changes' : 'Save the purchase'}</span>
+          {restockTotal(lines) > 0 && <> <span className="sale-bar-amount">{money(restockTotal(lines))}</span></>}
+        </BusyButton>
       </ActionBar>
 
       {lines.length > 0 && !save.isPending && (

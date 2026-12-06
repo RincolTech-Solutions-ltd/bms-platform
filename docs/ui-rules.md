@@ -47,8 +47,9 @@ back to what opened it.
     first missing field. The kit's `Field` does all of this, and the lending forms (`form-fields.tsx`) follow it.
     A field a person settles last stands last, right before the send button, and says it is missing only once the button is
     pressed: Buy stock's Supplier comes after the items, Paid how and the total, and a press of Save with none chosen shows
-    "Choose the supplier." under it and scrolls to it (issue #1045, ADR-084 decision 7). The form passes `showError` once the
-    send button is pressed (or Enter sends it), never before, so the items are entered with no message about the supplier.
+    "Choose the supplier." under it and scrolls to it (issue #1045, ADR-084 decision 7). The form gives the field its error
+    only once the send button is pressed (or Enter sends it), never on leaving it, and clears that state after a save, so the
+    items are entered with no message about the supplier.
 11. Amounts open the numeric keypad (`inputmode="numeric"`), quantities use steppers, and a choice of 2 to 5 options is a
     segmented control.
 12. Touch targets are at least 48 by 48px. On a phone two targets stand at least 8px apart (`--tap-gap`) and the screen's main

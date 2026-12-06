@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { businessToday, retail, type RetailApi } from '../../../api/retail';
 import { createMockRetail, mockEntryConfirmations, mockMe, setMockEntryNorms } from '../../../api/retail-mock';
 import { offendingWords } from '../../../app/glossary';
-import { pickItem } from '../../../test-utils/item-picker';
+import { pickData, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { RestockForm } from './restock';
 import { SaleForm } from './sale';
@@ -87,8 +87,7 @@ const warning = (kind = 'quantity') => screen.queryByTestId(`entry-warning-${kin
 const press = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
 /** Buy stock names its supplier last, and needs one to save (issue #1045): the mock's first supplier. */
 async function chooseSupplier() {
-  await screen.findByRole('option', { name: 'Test Supplier 01' });
-  type('supplier', 's0000000-0000-4000-8000-000000000001');
+  await pickData('Supplier', 'Test Supplier 01');
 }
 
 /** The warning is a tinted note in plain words, with two 48px-class buttons, and the save button stays usable. */
@@ -109,7 +108,7 @@ describe('Buy stock', () => {
     await pickItem(NAME);
     await chooseSupplier();
     type(`q-0-${BRANCH}`, '500');
-    const save = screen.getByRole('button', { name: 'Save the purchase' });
+    const save = screen.getByRole('button', { name: /^Save the purchase/ });
     await normsRead();
     fireEvent.click(save);
     await screen.findByTestId('entry-warning-quantity');
@@ -140,7 +139,7 @@ describe('Buy stock', () => {
     await chooseSupplier();
     type(`q-0-${BRANCH}`, '12');
     await normsRead();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(warning()).toBeNull();
     expect(mockEntryConfirmations).toEqual([]);
@@ -154,7 +153,7 @@ describe('Buy stock', () => {
     await chooseSupplier();
     type(`q-0-${BRANCH}`, '5000');
     await normsRead();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(warning()).toBeNull();
   });
@@ -231,12 +230,12 @@ describe('Confirm checks the screen as it is now (review of #590)', () => {
     await chooseSupplier();
     type(`q-0-${BRANCH}`, '500');
     await normsRead();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await screen.findByTestId('entry-warning-quantity');
     type(`q-0-${BRANCH}`, '50000');
     expect(warning()).toBeNull();
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await screen.findByTestId('entry-warning-quantity');
     expect(warning()?.textContent).toContain('you entered 50,000 pieces');
     expect(saved).not.toHaveBeenCalled();

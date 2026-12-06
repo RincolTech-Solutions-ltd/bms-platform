@@ -89,7 +89,7 @@ describe('Edit a delivery (issue #830)', () => {
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
     expect(await screen.findByText(new RegExp(`You are editing delivery ${purchase.purchase_no ?? ''}`))).toBeTruthy();
     fireEvent.change((await screen.findByDisplayValue('4')) as HTMLInputElement, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(edited).toHaveBeenCalledTimes(1));
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(replaceSpy.mock.calls[0]?.[0]).toBe(purchase.id);
@@ -113,7 +113,7 @@ describe('Edit a delivery (issue #830)', () => {
     const addSpy = vi.spyOn(retail, 'addReceiptPhoto');
     const edited = vi.fn();
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(addSpy).toHaveBeenCalledTimes(1));
     const made = await replaceSpy.mock.results[0]?.value;
     expect(addSpy.mock.calls[0]?.[0]).toBe('delivery');
@@ -129,7 +129,7 @@ describe('Edit a delivery (issue #830)', () => {
     await retail.updateProduct(item.id ?? '', item.version ?? 1, { active: false });
     const edited = vi.fn();
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={() => undefined} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Save changes/ }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/switched off/);
     expect(edited).not.toHaveBeenCalled();
     expect((await retail.getPurchase(purchase.id ?? '')).status).toBe('posted');
@@ -144,7 +144,7 @@ describe('Edit a delivery (issue #830)', () => {
     const saved = vi.fn();
     screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={edited} onSaved={saved} />);
     expect(await screen.findByText(/which you voided/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the purchase' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(edited).not.toHaveBeenCalled();
   });

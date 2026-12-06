@@ -42,7 +42,8 @@ Each row is one entry of `PICKER_ALLOWLIST`. The area is the pull request that c
 
 | Screen (file) | Data | Entries |
 |---|---|---|
-| Every `PickerWithAdd` (`app/ui/PickerWithAdd.tsx`): Counted in (`unit-picker`), Buy stock supplier (`purchasing-ui`), `supplier-field`, `customer-picker` (orders, quotations), the pack form's unit, the category add row | units, suppliers, customers, categories | tens to thousands |
+| Every `PickerWithAdd` (`app/ui/PickerWithAdd.tsx`): Counted in (`unit-picker`), `supplier-field` (the purchasing screens),  `customer-picker` (orders, quotations), the pack form's unit, the category add row | units, suppliers, customers, categories | tens to thousands |
+| Buy stock Supplier (`restock.tsx`): converted to `DataPicker` with its own add sheet (`useAddInPlace`) by issue #1045 (ADR-084 decision 6), ahead of the rest of this area, because the supplier became the last and needed field | suppliers | tens to hundreds |
 | Category picker (`category-picker.tsx`, two `combobox` roles) | categories | tens to hundreds |
 | Correct stock (`stock-correct.tsx`) | categories | tens to hundreds |
 | Suppliers form (`suppliers.tsx`, datalist) | supplier types used before | a few |

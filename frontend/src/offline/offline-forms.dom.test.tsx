@@ -202,9 +202,13 @@ describe('a daily form with no network', () => {
     // Nothing is kept without a supplier: the field says so and has the focus, and the line stays.
     expect(offline?.engine.snapshot().items).toEqual([]);
     expect(screen.getByText('Choose the supplier.')).toBeTruthy();
-    expect(document.activeElement?.id).toBe('supplier');
+    expect(document.activeElement?.id).toBe('supplier-open');
     expect(screen.getAllByText('Test Cable 1').length).toBeGreaterThan(0);
-    fireEvent.change(document.getElementById('supplier') as HTMLSelectElement, { target: { value: 's1' } });
+    // The list the phone kept is offered offline; a supplier cannot be added offline, so no add row.
+    fireEvent.click(document.getElementById('supplier-open') as HTMLButtonElement);
+    await screen.findByRole('option', { name: /^Test Supplier 01$/ });
+    expect(screen.queryByRole('option', { name: '+ Add a supplier' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /^Test Supplier 01$/ }));
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     fireEvent.click(save);
     await screen.findByTestId('kept-on-phone');
@@ -212,6 +216,12 @@ describe('a daily form with no network', () => {
     expect(item?.key).toBe('k-supplier-last');
     expect((item?.entry?.body as Record<string, unknown>).supplier_id).toBe('s1');
     expect(online).not.toHaveBeenCalled();
+
+    // Record another delivery: a fresh form that says nothing about the supplier until Save is pressed again (review of #1046).
+    fireEvent.click(screen.getByRole('button', { name: 'Record another delivery' }));
+    await waitFor(() => expect(document.getElementById('supplier-open')).toBeTruthy());
+    expect(screen.queryByText('Choose the supplier.')).toBeNull();
+    expect(document.getElementById('supplier-open')?.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('saves offline a draft left from an earlier day, with no date box to fix (second review of #839)', async () => {

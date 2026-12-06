@@ -48,7 +48,8 @@ export const restockPage: Tour = {
   // Version 4 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 5 says a line unusual for the item is asked about before saving (issue #353, ADR-093).
   // Version 6 says buying price and selling price (issue #680).
-  // Version 7 asks for the supplier last, after the items and before Save, and needed on every purchase (issue #1045).
+  // Version 7 asks for the supplier last, after the items and before Save, and needed on every purchase, and names Mobile money
+  // in How you paid (issue #1045).
   version: 7,
   title: 'This page: buy stock',
   audience: (me) => held(me, RESTOCK),
@@ -57,8 +58,8 @@ export const restockPage: Tour = {
   steps: [
     retail({ id: 'search', target: 'restock-search', title: 'Add the items', body: 'Type part of the name or code, and tap each item you bought in the list under the box. Then fill in the buying price, the selling price and how many went to each branch.' }),
     retail({ id: 'scan', target: 'scan-bar', title: 'Scan here', body: 'Or scan each item in the Scan box. It is added for the branch at the top, and a second scan adds one more.' }),
-    retail({ id: 'paid', target: 'restock-paid', title: 'How you paid', body: 'Choose Cash, Bank or Credit. Credit means you pay the supplier later.' }),
-    retail({ id: 'supplier', target: 'restock-supplier', title: 'Who supplied it', body: 'Last, pick the supplier you bought from, or add a new one with + Add a supplier. Every purchase needs one.' }),
+    retail({ id: 'paid', target: 'restock-paid', title: 'How you paid', body: 'Choose Cash, Mobile money, Bank or On credit. On credit means you pay the supplier later.' }),
+    retail({ id: 'supplier', target: 'restock-supplier', title: 'Who supplied it', body: 'Last, tap Supplier and pick who you bought from: type part of the name to find it, or add a new one with + Add a supplier. Every purchase needs one.' }),
     retail({ id: 'save', target: 'restock-save', title: 'Save the purchase', body: 'Tap Save the purchase. Stock goes up, and the buying and selling price of each item change to what you typed. If a quantity or unit is unusual for an item, a note beside it asks you to Confirm or Change it first.' }),
   ],
 };
