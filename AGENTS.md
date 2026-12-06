@@ -327,8 +327,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (ADR-137) come back on it as before. The old build's own screen files staying servable after a deploy, the issue's other
   ask, was already built (ADR-078, issue #525); `deploy/tests/keep-assets-test.sh` is unchanged and still passes, and already
   runs in CI. The operations decision that merges now batch late at night outside shop hours is recorded in
-  `docs/runbooks/deploy.md`. Six rounds of independent review found genuine bugs; all are fixed, and a seventh and eighth
-  round passed with none left. Tests: `auto-update.test.ts`, `auto-update.dom.test.tsx`, `layout/app-update-notice.layout.test.ts`.
+  `docs/runbooks/deploy.md`. Six rounds of independent review found genuine code bugs, all fixed; a seventh and eighth
+  round passed with none left; a ninth found a merge-introduced docs collision (a duplicate FR-RET-102 row and a
+  dropped ADR-088 heading), now fixed, and a tenth passed with none left. Tests: `auto-update.test.ts`,
+  `auto-update.dom.test.tsx`, `layout/app-update-notice.layout.test.ts`.
 - **Built (fee and interest waivers, issue #265, the second half of FR-ARR-04; the owner's decision D50 of 26 Oct 2026, https://github.com/RincolTech-Solutions-ltd/bms-platform/issues/265#issuecomment-6410874637):** migration `V107` (directly after `V106`, #596; it adds the unique key `(tenant_id, loan_id, id)` on `lending_schedule_items` for the waiver's composite foreign key):
   `lending_item_waivers` (tenant-owned, forced RLS, append-only: one dated row per waiver of all or part of a schedule item's
   `fee` or `interest`, with the reason, the approval request, the maker and the checker as composite foreign keys) and the
