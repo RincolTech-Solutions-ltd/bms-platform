@@ -310,7 +310,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   pack line, an empty table, an overlapping or gapped table refused, the live check's shape the same for every permission, never a cost),
   `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, the floor tests added to `edit-sale.dom.test.tsx`, `layout/price-floor.layout.test.ts`,
   `layout/edit-sale-floor.layout.test.ts`, `layout/profit-bands.layout.test.ts`.
-- **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-102; the HATS
+- **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the HATS
   owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
   applies an update at a move between screens, nor from any other timer or unregistered event (a hung write's forced end, the
   one-reload-a-minute retry): once a new worker has taken over, a quiet persistent notice, "A new version is ready. It starts
