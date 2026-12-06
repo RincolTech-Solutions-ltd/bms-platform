@@ -3,7 +3,7 @@ import { RouterContextProvider } from '@tanstack/react-router';
 import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, fetchMe, type Me } from '../src/api/client';
-import { useActiveBranch } from '../src/areas/staff/branch-picker';
+import { storedOrDefaultBranch, useActiveBranch } from '../src/areas/staff/branch-picker';
 import { StaffContext } from '../src/areas/staff/context';
 import { usePatientFallbackProfile, usePatientLabel, useSessionRestore } from '../src/areas/staff/route';
 import { RecordSale } from '../src/areas/staff/retail/sale';
@@ -77,11 +77,12 @@ function App() {
   const profileBase = me.data ?? offlineMe ?? undefined;
   const active = useActiveBranch(profileBase, refreshFailedOffline());
   const { label, patient } = usePatientLabel(restoring || !profileBase || !active.ready);
-  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined, token);
+  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
   const profile = profileBase ?? patientProfile ?? undefined;
+  const branch = active.branch ?? (patient && profile ? storedOrDefaultBranch(profile) : null);
   const ready = active.ready || (patient && profile !== undefined);
   if ((restoring || !profile || !ready) && !(patient && profile !== undefined)) return <BrandLoader label={label} />;
-  return <Screens me={profile} branch={active.branch} signedIn={me.data !== undefined} />;
+  return <Screens me={profile} branch={branch} signedIn={me.data !== undefined} />;
 }
 
 createRoot(document.getElementById('root') as HTMLElement).render(

@@ -107,6 +107,14 @@ can flip the banner at a slightly different moment than either alone would; a ca
 `AbortSignal` with a shorter fuse than the deadline, whose cancellation must keep reading as a plain abort, never a
 dropped connection.
 
+**Scope note:** the Playwright fixture drives the real gate hooks and the real Sell screen, but not the full
+`StaffLayout` (its menu, tours, settings redirect and two-step checks) nor the real All sales screen. `StaffLayout`'s
+own gate logic, `opening` included, is instead proven by `route.dom.test.tsx` mounting it through the real router in
+a fast, deterministic jsdom test; All sales never merges an unsynced outbox sale regardless (it only ever reads
+confirmed, server-numbered sales), so mounting it here would prove nothing about this issue that the real Sell
+screen's own provisional receipt does not already prove, at the cost of a second heavy, chain-grouped screen with no
+sale of its own to find in it.
+
 ## Related ADRs
 
 ADR-067 (the offline sale and daily-form outbox, decisions 4, 9 and 14), ADR-116 (the figures kept for reading

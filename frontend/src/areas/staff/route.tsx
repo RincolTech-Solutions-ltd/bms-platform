@@ -101,12 +101,13 @@ export function usePatientLabel(blocked: boolean): { label: string; patient: boo
  * still not answering. Never a different person's saved data under a live token for someone else (a phone this
  * device's last person is not the one now signing in), and never while an offline sign-out is still ending its
  * session (`logoutPending`, ADR-067 decision 9): the saved profile may be stale, or may belong to whoever just
- * signed out, while the app is meant to stay on sign-in until that has finished. Null once a real profile arrives
- * (patient clears, or `have` turns true), the device saved none, or either check above refuses it. `token` is read
- * only to re-run this past a late, abandoned rotation (ADR-146 decision 1) landing under a different person's
- * cookie than whatever is standing in; the check itself still always asks `signedInUser()` fresh.
+ * signed out, while the app is meant to stay on sign-in until that has finished. Both checks are made fresh on every
+ * render, not only once `lastProfile()` resolves: a late, abandoned rotation (ADR-146 decision 1) can land under a
+ * different person's cookie at any time, and a render between that and the next fetch must never hand back a stale
+ * fallback either. Null once a real profile arrives (patient clears, or `have` turns true), the device saved none,
+ * or either check refuses it.
  */
-export function usePatientFallbackProfile(patient: boolean, have: boolean, token: string | null): Me | null {
+export function usePatientFallbackProfile(patient: boolean, have: boolean): Me | null {
   const [fallback, setFallback] = useState<Me | null>(null);
   useEffect(() => {
     if (!patient || have) {
@@ -115,15 +116,15 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean, token
     }
     let live = true;
     void lastProfile().then((saved) => {
-      if (!live) return;
-      const signedIn = signedInUser();
-      setFallback(saved && !logoutPending() && (signedIn === null || signedIn === saved.user_id) ? saved : null);
+      if (live) setFallback(saved);
     });
     return () => {
       live = false;
     };
-  }, [patient, have, token]);
-  return fallback;
+  }, [patient, have]);
+  if (!fallback || logoutPending()) return null;
+  const signedIn = signedInUser();
+  return signedIn === null || signedIn === fallback.user_id ? fallback : null;
 }
 
 /**
@@ -135,7 +136,7 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean, token
 export function useSessionRestore(token: string | null, mock: boolean, navigate: (options: { to: '/sign-in' }) => Promise<void>): { restoring: boolean; offlineMe: Me | null; setOfflineMe: (me: Me | null) => void } {
   const [restoring, setRestoring] = useState(token === null && !mock);
   // ADR-067: opened with no network, the last person's saved profile lets them sell; the session is restored when online.
-  const [offlineMe, setOfflineMe] = useState<Me | null>(null);
+  const [offlineMeRaw, setOfflineMe] = useState<Me | null>(null);
   useEffect(() => {
     if (token !== null || mock) return;
     if (logoutPending()) {
@@ -150,12 +151,11 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
       if (!ok && !saved) void navigate({ to: '/sign-in' });
     });
   }, [token, navigate, mock]);
-  // Issue #1032 review: the refresh this offline profile stood in for is abandoned, never aborted (ADR-146 decision
-  // 1), so it can still land later under a different person's cookie than whoever `offlineMe` is. Drop a stale one
-  // rather than keep showing it, and the sales or reads it would send, under a token that is no longer its own.
-  useEffect(() => {
-    if (token !== null && offlineMe && signedInUser() !== offlineMe.user_id) setOfflineMe(null);
-  }, [token, offlineMe]);
+  // Issue #1032 review: checked fresh on every render, not only once a token change is next noticed: the refresh
+  // this offline profile stood in for is abandoned, never aborted (ADR-146 decision 1), so it can land at any time
+  // under a different person's cookie than whoever `offlineMeRaw` is, and even one render on the stale profile under
+  // that token would send its sales and reads under a token that is no longer its own.
+  const offlineMe = offlineMeRaw && (token === null || signedInUser() === offlineMeRaw.user_id) ? offlineMeRaw : null;
   return { restoring, offlineMe, setOfflineMe };
 }
 
@@ -188,7 +188,7 @@ function StaffLayout() {
   // Issue #1032 must-fix: past the patient backstop, go on with what is already on this phone instead of only
   // relabelling the loader, whatever is still not answering once a refresh that itself succeeded leaves a profile
   // read or a stock read hanging past its own deadline (never only a refresh that failed outright).
-  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined, token);
+  const patientProfile = usePatientFallbackProfile(patient, profileBase !== undefined);
   const profileNow = profileBase ?? patientProfile ?? undefined;
   const branch = active.branch ?? (patient && profileNow ? storedOrDefaultBranch(profileNow) : null);
   const ready = active.ready || (patient && profileNow !== undefined);

@@ -35,9 +35,9 @@ afterEach(() => {
   setAccessToken(null);
 });
 
-function Harness({ blocked, have, token = null }: { blocked: boolean; have: boolean; token?: string | null }) {
+function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
   const { label, patient } = usePatientLabel(blocked);
-  const fallback = usePatientFallbackProfile(patient, have, token);
+  const fallback = usePatientFallbackProfile(patient, have);
   return <div data-testid="state">{JSON.stringify({ label, patient, fallback: fallback?.user_id ?? null })}</div>;
 }
 
@@ -119,17 +119,18 @@ describe('the patient backstop goes on with what is saved, not only a new label 
     expect(state().fallback).toBeNull();
   });
 
-  // Review of this PR: a late, abandoned rotation (ADR-146 decision 1) can still land under a different person's
-  // cookie after the fallback was already accepted with no live token at all; it must drop, not keep showing it.
-  it("re-checks once a live token arrives, dropping a fallback that is no longer that person's", async () => {
+  // Review of this PR: a late, abandoned rotation (ADR-146 decision 1) can land under a different person's cookie
+  // at any time, including between renders; the check must run fresh on every render, not only once some effect
+  // next happens to catch up, or a render on the stale fallback under the new token would still go out.
+  it("re-checks on every render with no asynchronous lag, dropping a fallback that is no longer that person's", async () => {
     vi.useFakeTimers();
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
-    const { rerender } = render(<Harness blocked have={false} token={null} />);
+    const { rerender } = render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
     expect(state().fallback).toBe('00000000-0000-4000-8000-00000000000a');
     setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000b'));
-    rerender(<Harness blocked have={false} token={tokenFor('00000000-0000-4000-8000-00000000000b')} />);
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    // No timer advance at all: a plain rerender must already drop it, since the check is made inline at render time.
+    rerender(<Harness blocked have={false} />);
     expect(state().fallback).toBeNull();
   });
 });
