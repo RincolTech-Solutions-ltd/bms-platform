@@ -119,7 +119,7 @@ describe('what is sent', () => {
   // JUSTIFICATION-A3: new test cases the review asked for, one row per form; no existing test covers them.
   type Api = typeof retail;
   const OTHER = owner.branches?.[1]?.id ?? '';
-  const forms: [string, () => ReactElement, string, string, string, keyof Api, () => Promise<void>, number?, (() => Promise<unknown>)?][] = [
+  const forms: [string, () => ReactElement, string, string | RegExp, string, keyof Api, () => Promise<void>, number?, (() => Promise<unknown>)?][] = [
     ['savings', () => <SavingsForm branchId={branch} />, 'savings-date', 'Save savings', 'business_date', 'createSavings', async () => {
       // The chosen day's suggestion has loaded: its token goes with the save.
       await screen.findByText(new RegExp(`Sold on ${Number(earlier.slice(8))} `));
@@ -144,9 +144,12 @@ describe('what is sent', () => {
       await pickData('Who is the advance for?', 'Test Owner 01');
       type('advance-principal', '5000');
     }],
-    ['Buy stock', () => <RestockForm />, 'bought-on', 'Save the purchase', 'purchased_on', 'createPurchase', async () => {
+    ['Buy stock', () => <RestockForm />, 'bought-on', /^Save the purchase/, 'purchased_on', 'createPurchase', async () => {
       await pickItem('LED bulb 9W screw');
       type(`q-0-${branch}`, '2');
+      // Issue #1045: the supplier comes last and is needed to save; the mock's first one.
+      await screen.findByRole('option', { name: 'Test Supplier 01' });
+      type('supplier', 's0000000-0000-4000-8000-000000000001');
     }],
     ['Move stock', () => <TransferForm fromBranchId={branch} />, 'transfer-date', 'Move stock', 'transfer_date', 'createTransfer', async () => {
       fireEvent.change(screen.getByLabelText('To branch'), { target: { value: OTHER } });

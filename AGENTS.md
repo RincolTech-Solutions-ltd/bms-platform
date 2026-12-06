@@ -240,7 +240,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   stay behind it). A payment takes `paid_on` (today when absent; never in the future, 422 `future_date`), posts and leaves the till on that
   day, and pays only what was owed on it (422 `after_payment_date`, `payment_exceeds_open`). `GET /retail/suppliers/{id}/statement` (opening,
   each credit restock, invoice, credit note, payment, void and reversal with the running balance, closing; scoped like the payables report).
-  Screens: Paid how on Buy stock (On credit needs a supplier), What I owe suppliers under the Money tab (total, Pay and Statement per supplier),
+  Screens: Paid how on Buy stock (a supplier on every purchase, asked last since issue #1045), What I owe suppliers under the Money tab (total, Pay and Statement per supplier),
   Date paid on Pay a supplier, the supplier statement (`/staff/retail/suppliers/$supplierId/statement`, shared as text; tour
   `page-supplier-statement`; the four payment and payables tours are version 2 for owners without the capability). Tests: `RetailBuyOnCreditIT`,
   `RetailTradePurchasingIT`, `buy-on-credit.dom.test.tsx`, `capabilities.test.tsx`, `tours-retail-purchasing.test.tsx`.
@@ -973,7 +973,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   price. Buying price and selling price everywhere a shopkeeper reads them (Average buying price, Selling price, at buying price,
   at selling price; profit reports keep Cost of goods sold), with "average cost", "cost price" and "unit cost" retired in the
   glossary guard and a design-guard test that fails a bare Price or Cost column on a retail screen; tours `page-retail-home` v5,
-  `page-restock` v6, `page-valuation` v3. `ShopHere` names the shop once, above the content of every staff page (drawn by the staff layout in
+  `page-restock` v7 (issue #1045, the supplier step last), `page-valuation` v3. `ShopHere` names the shop once, above the content of every staff page (drawn by the staff layout in
   `areas/staff/route.tsx`), one tap switching it; every change of branch shows the info toast "You are now in <shop>." (`useBranchSwitch`).
   My stock on a phone is a card per item. A negative quantity's line total now rounds away from zero (`lineTotalMinor`). Ask BMS
   (`AskService`, prompt `ask-v2`) is told to say buying price and selling price, and an answer with a retired price word is a bad
