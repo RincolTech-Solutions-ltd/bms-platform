@@ -130,9 +130,8 @@ class ReturnsService {
         // undone, and
         // so does one worth the threshold alone.
         boolean asks = rule.on() && (row.approvalId() != null || rule.asks(row.totalMinor()));
-        // ADR-148: the reason only, "Voided" when the Owner does not ask for one, checked here when the void is asked
-        // for and
-        // never again when an approval executes it; the approval rule above stays.
+        // ADR-148: the reason only, "Voided" when the Owner does not ask for one. It is checked here, when the
+        // void is asked for, and never again when an approval executes it; the approval rule above stays.
         String reason = reasons.need(r.reason(), ReturnsServicer.MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         if (asks && row.status().equals("completed")) {
             Approvals.Outcome o = approvals.request(

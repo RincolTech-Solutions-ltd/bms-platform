@@ -155,8 +155,8 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(reasonOf(RetailTestSupport.id(noReason))).isEqualTo("Savings amount changed");
         cb.voidIt("/savings/" + RetailTestSupport.id(noReason), "Redo", ALL);
 
-        // A blank reason counts as none, so it keeps the fixed reason too; a short pick such as "Debt" is kept as
-        // given.
+        // A blank reason counts as none, so it keeps the fixed reason too; a short pick such as
+        // "Debt" is kept as given.
         ResponseEntity<JsonNode> blank = cb.post("/savings", body(s, 3_000, "   "), ALL);
         assertThat(blank.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(reasonOf(RetailTestSupport.id(blank))).isEqualTo("Savings amount changed");

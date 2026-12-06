@@ -177,15 +177,23 @@ class AccountsService {
                     List.of(),
                     Map.of("exceeded_by_minor", exceeded));
         }
-        // ADR-148: the reason only; who may sell over the limit (retail.credit.override) is checked above as before.
-        String why = reasons.keep(reason, MIN_REASON, ChangeReasons.Fixed.SOLD_OVER_LIMIT);
+        // ADR-148: who may sell over the limit (retail.credit.override) is checked above as before. The step
+        // stays: a request with nothing typed is refused once, so nobody sells over a limit without being told;
+        // with reasons off any words confirm it (the screen sends "Sold over the credit limit"), with them on a
+        // reason of MIN_REASON characters does.
+        boolean asked = reasons.required();
+        String why = SalesService.blankToNull(reason) == null
+                ? null
+                : reasons.keep(reason, MIN_REASON, ChangeReasons.Fixed.SOLD_OVER_LIMIT);
         if (why == null) {
             throw new ApiException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "override_reason_required",
-                    "Reason required",
-                    "This sale takes the buyer above the credit limit by " + exceeded + ". Give a reason of at least "
-                            + MIN_REASON + " characters to sell anyway.",
+                    asked ? "Reason required" : "Confirm to sell over the limit",
+                    "This sale takes the buyer above the credit limit by " + exceeded + "."
+                            + (asked
+                                    ? " Give a reason of at least " + MIN_REASON + " characters to sell anyway."
+                                    : " Save it again to sell anyway."),
                     List.of(),
                     Map.of("exceeded_by_minor", exceeded));
         }

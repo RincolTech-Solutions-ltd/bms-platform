@@ -587,8 +587,10 @@ class RetailCustomerAccountsIT extends IntegrationTest {
     }
 
     /**
-     * FR-RET-106, ADR-148: with reasons off (the default) selling over the limit and reversing a payment need no words; the
-     * audit keeps the fixed reasons and the figures, and the override permission is still the rule.
+     * FR-RET-106, ADR-148: with reasons off (the default) selling over the limit needs no typed reason but still one confirm
+     * (the first save with nothing is refused, telling by how much; the screen's second save sends the fixed words), and
+     * reversing a payment needs no words; the audit keeps the fixed reasons and the figures, and the override permission is
+     * still the rule.
      */
     @Test
     void frRet106WithReasonsOffAnOverrideAndAReversalNeedNoWordsAndKeepTheFixedReasons() {
@@ -597,7 +599,13 @@ class RetailCustomerAccountsIT extends IntegrationTest {
         sold(hq, c, "10", "2026-01-05");
         assertThat(code(creditSale(hq, c, "1", "2026-01-06", null, null, CLERK)))
                 .isEqualTo("credit_limit_exceeded");
-        ResponseEntity<JsonNode> over = creditSale(hq, c, "3", "2026-01-06", null, null, MANAGER);
+        ResponseEntity<JsonNode> told = creditSale(hq, c, "3", "2026-01-06", null, null, MANAGER);
+        assertThat(told.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(told)).isEqualTo("override_reason_required");
+        assertThat(told.getBody().get("exceeded_by_minor").asLong()).isPositive();
+        assertThat(told.getBody().get("detail").asString()).contains("Save it again to sell anyway");
+        ResponseEntity<JsonNode> over =
+                creditSale(hq, c, "3", "2026-01-06", null, "Sold over the credit limit", MANAGER);
         assertThat(over.getStatusCode()).as("%s", over.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(TestDatabase.owner()
                         .sql(

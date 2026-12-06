@@ -358,4 +358,41 @@ class RetailChangeReasonsIT extends IntegrationTest {
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(field(refused)).isEqualTo("reason");
     }
+
+    // ---- an entry kept on the phone --------------------------------------------------------------
+
+    /** A usage entry sent with an offline block saying when it was made, with no reason. */
+    ResponseEntity<JsonNode> usageMadeAt(java.time.Instant made) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("kind", "used");
+        body.put("lines", List.of(Map.of("product_id", pen, "qty", "1")));
+        body.put(
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        made.toString(),
+                        "online_as_of",
+                        made.minusSeconds(60).toString()));
+        return api.postKeyed(
+                "/usage", body, RetailTestSupport.ADMIN, "*", UUID.randomUUID().toString());
+    }
+
+    /**
+     * FR-RET-106, ADR-148 (review of 799e4e8): an entry kept on the phone is judged by the setting as it was when it was
+     * made. Made before the Owner turned reasons on, it is kept with "Used"; made after, it is refused as any request is, so
+     * an offline block alone never gets past the check.
+     */
+    @Test
+    void frRet106AnEntryKeptOfflineIsJudgedByTheSettingWhenItWasMade() {
+        java.time.Instant before = java.time.Instant.now().minusSeconds(600);
+        reasonsOn();
+        ResponseEntity<JsonNode> earlier = usageMadeAt(before);
+        assertThat(earlier.getStatusCode()).as("%s", earlier.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(earlier.getBody().get("reason").asString()).isEqualTo("Used");
+        // A time ahead of the server is taken as now (OfflineEntry), which is after the Owner's tick.
+        ResponseEntity<JsonNode> later = usageMadeAt(java.time.Instant.now().plusSeconds(30));
+        assertThat(later.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(later)).isEqualTo("reason");
+    }
 }

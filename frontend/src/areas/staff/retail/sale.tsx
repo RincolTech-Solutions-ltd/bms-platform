@@ -19,7 +19,7 @@ import { usePersistedDraft } from './idempotency';
 import { bigDrop, parseQty, qtyString, showQty } from './maths';
 import { buildSaleRequest, defaultPrice, draftProblem, draftTotal, lineFigures, lineHint, newLine, oldestRead, resolveRequestOf, withUnit, type Accounts, type Draft, type DraftLine, type Pricing } from './sale-state';
 import { MIN_REASON, hasNoPrice, isOverride, pricedLines, receiptNote, reasonOk, sourceNote } from './price-state';
-import { ReasonField, useChangeReasons } from './change-reasons';
+import { ReasonField, SOLD_OVER_LIMIT, useChangeReasons } from './change-reasons';
 import { chosenPack, enteredPriceMinor, enteredQty, quantityIn, sellingPacks, unitWord, unitWords } from './units-state';
 import { EmptyState } from '../../../components/states';
 import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, StockWarning, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
@@ -677,7 +677,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   /** Sends the sale as the screen shows it now (or the request already sent, which is all that can go again). */
   const send = () => {
     // ADR-122: where the phone is goes with the sale when it says, and stays with a request sent again.
-    const body = draft.sent?.body ?? { ...buildSaleRequest(shown, pricing, accounts), ...(offline ? { client_sale_id: key } : {}), ...where.now() };
+    // ADR-148: a sale refused for the buyer's limit and saved again confirms it; with reasons off nothing need be typed.
+    const confirmOver = !reasonsAsked && accountsOn && draft.method === 'credit' && exceededBy(save.error) !== null && !(draft.creditReason ?? '').trim();
+    const body = draft.sent?.body ?? { ...buildSaleRequest(shown, pricing, accounts), ...(confirmOver ? { credit_override_reason: SOLD_OVER_LIMIT } : {}), ...(offline ? { client_sale_id: key } : {}), ...where.now() };
     const at = draft.sent?.at ?? new Date().toISOString();
     // The oldest read of the items and, with price lists, of the resolved prices: what the form priced the sale from (#769).
     // A line whose read time is not known (a draft from before #769, a scan found in a copy) leaves it unknown: no

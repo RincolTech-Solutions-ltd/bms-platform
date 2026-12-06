@@ -61,6 +61,8 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
     private static final String APPROVAL_SWITCHES = "approval_switches";
     /** When the Owner last turned on {@code salespeople_see_savings_amount}; read by the retail cash book (ADR-115). */
     private static final String SALESPEOPLE_SINCE = "salespeople_see_savings_amount_since";
+    /** When the Owner last turned on {@code require_change_reasons}; an entry kept offline is judged by it (ADR-148). */
+    private static final String REASONS_SINCE = "require_change_reasons_since";
 
     private static final Pattern ACTION_TYPE = Pattern.compile("^[a-z][a-z0-9_]{2,62}$");
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
@@ -153,6 +155,20 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
             // setting on never opens the amounts of earlier days. The database clock, the one that stamps the records.
             changes.put(
                     SALESPEOPLE_SINCE,
+                    jdbc.sql("SELECT now()")
+                            .query(java.sql.Timestamp.class)
+                            .single()
+                            .toInstant()
+                            .toString());
+        }
+        if (Boolean.FALSE.equals(request.requireChangeReasons())) {
+            changes.put(REASONS_SINCE, null);
+        } else if (Boolean.TRUE.equals(request.requireChangeReasons())
+                && !Boolean.TRUE.equals(stored.values().get("require_change_reasons"))) {
+            // ADR-148: an entry made on a phone before this moment was made while no reason was asked for, so it is
+            // never refused for the want of one when it is sent later. The database clock, the one that stamps records.
+            changes.put(
+                    REASONS_SINCE,
                     jdbc.sql("SELECT now()")
                             .query(java.sql.Timestamp.class)
                             .single()
@@ -498,6 +514,14 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         return current().salespeopleSeeSavingsAmount();
     }
 
+    /** ADR-148: when the Owner last turned reasons on, or null (never turned on through the settings). */
+    @Override
+    @Transactional(readOnly = true)
+    public Instant requiredSince() {
+        Object since = load(false).values().get(REASONS_SINCE);
+        return since == null ? null : Instant.parse((String) since);
+    }
+
     /** ADR-148 as amended: off unless the Owner turned {@code require_change_reasons} on. */
     @Override
     @Transactional(readOnly = true)
@@ -797,9 +821,8 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
                         : ((Number) s.get("financial_year_end_month")).intValue(),
                 // Issue #768: read by the retail cash book from the same key; off unless the owner turned it on.
                 Boolean.TRUE.equals(s.get("salespeople_see_savings_amount")),
-                // ADR-148 as amended (issue #1042): off unless the Owner turned it on; V159 wrote the explicit false
-                // for
-                // every retail business that held no value.
+                // ADR-148 as amended (issue #1042): off unless the Owner turned it on; V159 wrote the
+                // explicit false for every retail business that held no value.
                 Boolean.TRUE.equals(s.get("require_change_reasons")),
                 version);
     }

@@ -2447,7 +2447,9 @@ purchasing Void, Cancel, Reverse and Release panel; the supplier invoice that di
 replaced by a small "Add a note" button that opens "Note (optional)"; the action is never held by an empty note, and the
 server writes "Sold at another price", "Price changed", "Edited", "Voided" and so on in its place. Use the list price, the
 price floor's red line and every permission line stay exactly as they were. Delete this sale already had an optional reason
-with a default; with reasons off it sends only what is typed, so the server keeps "Voided" for every delete. The bad-debt write-off, the offline discard and the duplicate item name keep their required
+with a default; with reasons off it sends only what is typed, so the server keeps "Voided" for every delete. A credit sale over the
+buyer's limit is still refused once, saying by how much; with reasons off the box under that line is "Add a note" and
+Save again confirms it ("Sold over the credit limit"). The new order and new quotation forms never had a reason box. The bad-debt write-off, the offline discard and the duplicate item name keep their required
 words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
 chosen. Tests: `change-reasons.dom.test.tsx`.
 

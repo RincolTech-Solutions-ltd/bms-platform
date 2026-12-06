@@ -315,6 +315,7 @@ back to what opened it.
     named in what was kept ("..., for 30 Nov 2026"). When the outbox sends it, the server judges that day; a refusal shows on
     the entry as "Not recorded:" and the server's words, with Fix opening the form on that day. Nothing re-dates it to the
     phone's day or drops it in silence.
+
 ## A reason only when the Owner asks for one (issue #1042)
 
 35. A box that asks why something changed (a price, a sale, a void, a cancel, a reversal, an earlier date) is the shared

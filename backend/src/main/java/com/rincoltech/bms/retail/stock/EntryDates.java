@@ -72,9 +72,8 @@ public class EntryDates {
                     "The app dates this entry today. Only the owner can choose an earlier date.",
                     List.of(new FieldProblem(field, "date_not_today", "Only the owner can choose an earlier date.")));
         }
-        // ADR-148: the reason only, "Earlier date" when the Owner does not ask for one; who may choose an earlier day
-        // is
-        // checked above as before.
+        // ADR-148: the reason only, "Earlier date" when the Owner does not ask for one; who may choose
+        // an earlier day is checked above as before.
         String trimmed = reasons.keep(reason, MIN_REASON, ChangeReasons.Fixed.EARLIER_DATE);
         if (trimmed == null || trimmed.length() > MAX_REASON) {
             throw ApiException.validation(List.of(new FieldProblem(

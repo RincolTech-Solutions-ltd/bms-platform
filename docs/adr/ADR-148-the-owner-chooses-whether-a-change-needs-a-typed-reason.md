@@ -57,7 +57,9 @@ Three ways were weighed:
    Controls page groups them (it groups by the reason's words, ADR-047) and the audit and exports show them.
 3. **What it covers.** Every reason that is only a reason: the price override on a sale line, online and kept offline
    (with the setting off and nothing typed, an offline sale at another price by someone who may change prices is no
-   longer flagged `price_typed`), selling above the credit limit, a list price change, a sale deleted or edited, a
+   longer flagged `price_typed`), selling above the credit limit (the step stays: a save with nothing is refused once
+   with how far over the limit it goes, and the screen's second save confirms with "Sold over the credit limit", so no
+   one is ever over a limit without being told), a list price change, a sale deleted or edited, a
    return voided, a payment on account reversed, a quotation and a customer order cancelled, a cash book record voided,
    the savings amount changed (already optional, now keeps the fixed reason), the owner's earlier date, a usage or
    damage entry and its undo, a transfer voided or cancelled, and in purchasing a restock, goods receipt, supplier
@@ -94,9 +96,15 @@ OpenAPI contract no longer marks them required; the server, not the schema, now 
 **Watch for:** a new reason added to a screen or a route must go through `ChangeReasons` (and the screen's
 `useChangeReasons`), or every business will be asked again. A reason that is in fact a rule (a control against fraud, a loss
 decision) must say so here and stay required. If an Owner turns the setting on after records were made with it off,
-earlier fixed reasons stay as they are; a reason checked once is never checked again (an approval executed later, an
-entry kept on a phone and sent later keep what they carry, `ChangeReasons.kept`), so turning the setting on strands
-nothing. One exception, on purpose: a sale kept offline is never refused (ADR-067), so it is judged when it arrives,
+earlier fixed reasons stay as they are; a reason checked once is never checked again (an approval executed later keeps
+what it carries, `ChangeReasons.kept`). An entry kept on a phone is judged by the setting as it was when it was made:
+turning reasons on stores the moment (`require_change_reasons_since`, the database clock), an entry made before it is
+kept with its fixed reason and one made after is checked as any request is (`ChangeReasons.requiredAt`), so an offline
+block alone never gets past the check. One exception, on purpose: a sale kept offline is never refused (ADR-067), so it is judged when it arrives,
 and one at a changed price with no note, made while reasons were off and sent after the Owner turned them on, is
-recorded as charged with a `price_typed` flag for the Owner to look at, as any unexplained price typed offline is. The words of `ChangeReasons.Fixed` are stored values that Controls and the exports group by: they are never
-translated in place, and changing one is a data change that needs a migration of the rows that carry the old words.
+recorded as charged with a `price_typed` flag for the Owner to look at, as any unexplained price typed offline is. The
+words of `ChangeReasons.Fixed` are stored values that Controls and the exports group by: they are never translated in
+place, and changing one is a data change that needs a migration of the rows that carry the old words. A known limit,
+older than this decision: the new order and new quotation forms have no reason box, so with reasons on and price lists
+on, a typed price there is refused (422 `override_reason_required`) with nothing to fill in, as it was before; with
+reasons off, the default, they save. A box on those forms is a change of its own.
