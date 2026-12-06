@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -82,6 +83,7 @@ class AccountsService {
     private final AuditLog audit;
     private final RetailCapabilities capabilities;
     private final ReturnsRepository returns;
+    private final ChangeReasons reasons;
 
     AccountsService(
             AccountsRepository repo,
@@ -94,7 +96,9 @@ class AccountsService {
             BusinessClock clock,
             AuditLog audit,
             RetailCapabilities capabilities,
-            ReturnsRepository returns) {
+            ReturnsRepository returns,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.sales = sales;
         this.books = books;
@@ -173,8 +177,9 @@ class AccountsService {
                     List.of(),
                     Map.of("exceeded_by_minor", exceeded));
         }
-        String why = SalesService.blankToNull(reason);
-        if (why == null || why.length() < MIN_REASON) {
+        // ADR-148: the reason only; who may sell over the limit (retail.credit.override) is checked above as before.
+        String why = reasons.keep(reason, MIN_REASON, ChangeReasons.Fixed.SOLD_OVER_LIMIT);
+        if (why == null) {
             throw new ApiException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "override_reason_required",
@@ -672,11 +677,7 @@ class AccountsService {
     private AccountPayment reverseReceipt(UUID customerId, UUID receiptId, ReverseRequest r) {
         capabilities.require(RetailCapabilities.CUSTOMER_ACCOUNTS);
         Principal principal = CurrentPrincipal.require();
-        String reason = r.reason().trim();
-        if (reason.length() < MIN_REASON) {
-            throw ApiException.validation(List.of(
-                    new FieldProblem("reason", "invalid", "Give a reason of at least " + MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(r.reason(), MIN_REASON, ChangeReasons.Fixed.REVERSED, "reason");
         repo.terms(customerId, true).orElseThrow(ApiException::notFound);
         Receipt receipt = repo.receipt(receiptId, customerId, true)
                 .filter(x -> principal.may("retail.sale.void", x.branchId()))

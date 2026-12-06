@@ -72,7 +72,11 @@ final class PaymentsApi {
 
     @Schema(name = "RetailSupplierPaymentReverseRequest")
     record ReverseRequest(
-            @NotBlank @Size(min = 5, max = 300) String reason) {}
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Reversed' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailSupplierPaymentAllocation")
     @JsonInclude(JsonInclude.Include.NON_NULL)

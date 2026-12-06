@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.documents.Documents;
 import com.rincoltech.bms.core.tenancy.ApprovalAmountsChanged;
 import com.rincoltech.bms.core.tenancy.ApprovalRuleStore;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.GoLiveDate;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
@@ -52,7 +53,7 @@ import tools.jackson.databind.ObjectMapper;
  * is validated and audited with the before and after values of the keys that changed.
  */
 @Service
-class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, ApprovalRuleStore {
+class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, ApprovalRuleStore, ChangeReasons {
 
     static final Map<String, Integer> DEFAULT_APPRAISAL_WEIGHTS =
             Map.of("repayment_history", 40, "affordability", 30, "collateral_cover", 20, "exposure", 10);
@@ -129,6 +130,10 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
             // ADR-115: a salesperson who sees the savings amount can work out the day's profit, so only the Owner
             // decides.
             guard.requireOwner("let salespeople see the savings amount");
+        }
+        if (request.requireChangeReasons() != null) {
+            // ADR-148: whether staff must type why they change a price, a sale or a record is the Owner's call.
+            guard.requireOwner("choose whether to ask for a reason when something changes");
         }
         Stored stored = lock();
         if (stored.version() != expected) {
@@ -493,6 +498,13 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         return current().salespeopleSeeSavingsAmount();
     }
 
+    /** ADR-148: on unless the Owner turned {@code require_change_reasons} off. */
+    @Override
+    @Transactional(readOnly = true)
+    public boolean required() {
+        return current().requireChangeReasons();
+    }
+
     // ---- the go-live date (ADR-071) ------------------------------------------------------------
 
     @Override
@@ -785,6 +797,8 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
                         : ((Number) s.get("financial_year_end_month")).intValue(),
                 // Issue #768: read by the retail cash book from the same key; off unless the owner turned it on.
                 Boolean.TRUE.equals(s.get("salespeople_see_savings_amount")),
+                // ADR-148: on unless the Owner turned it off, so every other business keeps today's behaviour.
+                !Boolean.FALSE.equals(s.get("require_change_reasons")),
                 version);
     }
 }

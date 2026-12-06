@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -60,6 +61,7 @@ class UsageService {
     private final EntryDates entryDates;
 
     private final EntryLocations locations;
+    private final ChangeReasons reasons;
 
     UsageService(
             JdbcClient jdbc,
@@ -72,7 +74,9 @@ class UsageService {
             BusinessClock clock,
             AuditLog audit,
             EntryDates entryDates,
-            EntryLocations locations) {
+            EntryLocations locations,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.entryDates = entryDates;
         this.locations = locations;
         this.jdbc = jdbc;
@@ -147,7 +151,12 @@ class UsageService {
         String currency = tenant.profile().currency();
         long total = lines.stream().mapToLong(UsageLine::lineCostMinor).reduce(0, Math::addExact);
         String movementKind = r.kind().equals("used") ? "usage" : "damage";
-        String reason = r.reason().trim();
+        // ADR-148: what happened, "Used" or "Damaged" when the Owner does not ask for a reason.
+        String reason = reasons.need(
+                r.reason(),
+                1,
+                r.kind().equals("used") ? ChangeReasons.Fixed.USED : ChangeReasons.Fixed.DAMAGED,
+                "reason");
         List<Movement> movements = new ArrayList<>();
         List<UUID> lineIds = new ArrayList<>();
         for (UsageLine l : lines) {

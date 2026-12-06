@@ -7,6 +7,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -121,6 +122,7 @@ class SalesService {
     private final EntryLocations locations;
     private final ReceiptPhotos receiptPhotos;
     private final PriceFloorCheckLimiter priceFloorCheckLimiter;
+    private final ChangeReasons reasons;
 
     SalesService(
             SalesRepository repo,
@@ -142,7 +144,9 @@ class SalesService {
             @Lazy Approvals approvals,
             EntryLocations locations,
             ReceiptPhotos receiptPhotos,
-            PriceFloorCheckLimiter priceFloorCheckLimiter) {
+            PriceFloorCheckLimiter priceFloorCheckLimiter,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.locations = locations;
         this.receiptPhotos = receiptPhotos;
         this.priceFloorCheckLimiter = priceFloorCheckLimiter;
@@ -805,7 +809,7 @@ class SalesService {
                     price = l.unitPriceMinor();
                     source = "override";
                     reason = offlinePrice == OfflinePrice.ALLOWED
-                            ? clip(l.priceOverrideReason().trim())
+                            ? clip(pricing.overrideReason(l.priceOverrideReason()))
                             : blankToNull(l.priceOverrideReason()) == null
                                     ? offlineReason
                                     : clip(l.priceOverrideReason().trim() + " (" + offlineReason + ")");
@@ -817,8 +821,8 @@ class SalesService {
                                 "Permission denied",
                                 "You do not have permission to change the price on line " + (i + 1) + ".");
                     }
-                    reason = blankToNull(l.priceOverrideReason());
-                    if (reason == null || reason.length() < SalesPricing.MIN_REASON) {
+                    reason = pricing.overrideReason(l.priceOverrideReason());
+                    if (reason == null) {
                         throw ApiException.rule(
                                 "override_reason_required",
                                 "Give a reason of at least " + SalesPricing.MIN_REASON
@@ -942,10 +946,7 @@ class SalesService {
         if (device == (pack == null ? saved : walkInPrice(saved, pack))) {
             return OfflinePrice.PHONE;
         }
-        String reason = blankToNull(l.priceOverrideReason());
-        return principal.may(SalesPricing.OVERRIDE, branch)
-                        && reason != null
-                        && reason.length() >= SalesPricing.MIN_REASON
+        return principal.may(SalesPricing.OVERRIDE, branch) && pricing.overrideReason(l.priceOverrideReason()) != null
                 ? OfflinePrice.ALLOWED
                 : OfflinePrice.TYPED;
     }
@@ -1370,7 +1371,8 @@ class SalesService {
                 .orElseThrow(ApiException::notFound);
         refuseVoid(h);
         Sale s = h.sale();
-        String reason = r.reason().trim();
+        // ADR-148: the reason only; the permission and the approval rule below stay as they are.
+        String reason = reasons.need(r.reason(), 1, ChangeReasons.Fixed.VOIDED, "reason");
         Approvals.Rule rule = approvals.rule(SaleVoidAction.TYPE);
         if (rule.asks(s.totalMinor())) {
             Approvals.Outcome o = approvals.request(
@@ -1442,11 +1444,7 @@ class SalesService {
                     "Permission denied",
                     "Editing a sale needs the permission to make sales as well as the permission to delete them.");
         }
-        String reason = r.reason().trim();
-        if (reason.length() < 5) {
-            throw ApiException.validation(
-                    List.of(new FieldProblem("reason", "invalid", "Give a reason of at least 5 characters.")));
-        }
+        String reason = reasons.need(r.reason(), 5, ChangeReasons.Fixed.EDITED, "reason");
         refuseVoid(h);
         if (s.historical()) {
             throw ApiException.rule("sale_imported", "A sale brought in from the old records cannot be edited.");

@@ -159,7 +159,12 @@ final class CustomerOrdersApi {
             @NotNull @Pattern(regexp = MONEY) String method) {}
 
     @Schema(name = "RetailOrderCancelRequest")
-    record CancelRequest(@NotBlank @Size(min = 3, max = 300) String reason) {}
+    record CancelRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 3 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailOrderLine")
     record OrderLine(

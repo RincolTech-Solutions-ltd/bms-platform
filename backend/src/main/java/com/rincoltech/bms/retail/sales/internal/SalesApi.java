@@ -440,7 +440,11 @@ final class SalesApi {
             description =
                     "Issue #1010: the changes to make to a sale, which is replaced by a corrected one dated like it")
     record EditRequest(
-            @NotNull @Size(min = 5, max = 300) String reason,
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Edited' is kept (ADR-148)")
+            String reason,
 
             @NotEmpty @Size(max = 200) List<@Valid @NotNull EditLine> lines,
 
@@ -602,7 +606,12 @@ final class SalesApi {
     record SalePage(List<Sale> items, String nextCursor) {}
 
     @Schema(name = "RetailVoidRequest")
-    record VoidRequest(@NotBlank @Size(max = 300) String reason) {}
+    record VoidRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailCustomerRequest")
     record CustomerRequest(

@@ -1,0 +1,332 @@
+package com.rincoltech.bms.retail;
+
+import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.ALL;
+import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.CASHIER;
+import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.daysAgo;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.IntegrationTest;
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.testsupport.Api;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * FR-RET-106, ADR-148 (issue #1042): the Owner's setting {@code require_change_reasons}. On (the default) every reason is
+ * refused when missing, as before; off, the same requests are accepted without one and keep a fixed reason the Controls
+ * page groups by, while the permissions, the minimum profit and the 7-day rule refuse exactly as before. Every name and
+ * amount is fabricated.
+ */
+class RetailChangeReasonsIT extends IntegrationTest {
+
+    /** The sales role with the price override, as V41 gives it. */
+    static final String CLERK = RetailTestSupport.SALES + ",retail.price.override";
+
+    static final String CONTROLS = RetailTestSupport.ADMIN + ",retail.controls.read";
+
+    @Autowired
+    TestRestTemplate http;
+
+    TestDatabase.Fixture t;
+    CashbookTestSupport cb;
+    RetailTestSupport api;
+    UUID hq;
+    /** Cost 30 and sell 100. */
+    UUID pen;
+
+    UUID owner;
+    String ownerEmail;
+
+    @BeforeEach
+    void setUp() {
+        t = TestDatabase.tenant("change-reasons", false, true);
+        cb = new CashbookTestSupport(http, t);
+        api = cb.api;
+        hq = t.headOffice();
+        pen = api.product("CR-PEN", 30, 100);
+        api.stockUp(hq, pen, "100");
+        ownerEmail = Api.email("cr-owner");
+        owner = Api.staff(t, ownerEmail, new Api.Role("tenant_admin", null));
+        TestDatabase.owner()
+                .sql("UPDATE users SET is_owner = true WHERE id = ?")
+                .param(owner)
+                .update();
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------
+
+    JsonNode settings() {
+        HttpHeaders h = api.headers("core.settings.read", "*", Map.of());
+        return http.exchange("/api/v1/settings", HttpMethod.GET, new HttpEntity<>(h), JsonNode.class)
+                .getBody();
+    }
+
+    ResponseEntity<JsonNode> patchReasons(UUID by, boolean on) {
+        HttpHeaders h = api.headers("core.settings.manage,core.settings.read", "*", Map.of());
+        h.set("X-Dev-User-Id", by.toString());
+        h.add("If-Match", "\"" + settings().get("version").asInt() + "\"");
+        return http.exchange(
+                "/api/v1/settings",
+                HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("require_change_reasons", on), h),
+                JsonNode.class);
+    }
+
+    void reasonsOff() {
+        ResponseEntity<JsonNode> r = patchReasons(owner, false);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().get("require_change_reasons").asBoolean()).isFalse();
+    }
+
+    void priceLists() {
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
+        ResponseEntity<JsonNode> r = api.call(
+                HttpMethod.PUT,
+                "/settings/capabilities",
+                Map.of("price_lists", true),
+                "core.settings.manage",
+                "*",
+                etag == null ? Map.of() : Map.of("If-Match", etag));
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
+    /** A cash sale of one pen at a typed price, with or without the reason. */
+    ResponseEntity<JsonNode> sellAt(String perms, long price, String reason) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("product_id", pen);
+        line.put("qty", "1");
+        line.put("unit_price_minor", price);
+        if (reason != null) {
+            line.put("price_override_reason", reason);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("payment_method", "cash");
+        body.put("lines", List.of(line));
+        return api.postKeyed("/sales", body, perms, "*", UUID.randomUUID().toString());
+    }
+
+    /** A keyed POST with the body exactly as given: the test support adds no date reason to it. */
+    ResponseEntity<JsonNode> send(String path, Map<String, Object> body, String permissions) {
+        return http.exchange(
+                RetailTestSupport.BASE + path,
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        body,
+                        api.headers(
+                                permissions,
+                                "*",
+                                Map.of("Idempotency-Key", UUID.randomUUID().toString()))),
+                JsonNode.class);
+    }
+
+    static String code(ResponseEntity<JsonNode> r) {
+        return r.getBody().get("code").asString();
+    }
+
+    static String field(ResponseEntity<JsonNode> r) {
+        return r.getBody().get("errors").get(0).get("field").asString();
+    }
+
+    // ---- the setting -----------------------------------------------------------------------
+
+    @Test
+    void frRet106TheSettingIsOnByDefaultOnlyTheOwnerTurnsItOffItIsAuditedAndMeCarriesIt() {
+        assertThat(settings().get("require_change_reasons").asBoolean()).isTrue();
+
+        UUID admin = Api.staff(t, Api.email("cr-admin"), new Api.Role("tenant_admin", null));
+        ResponseEntity<JsonNode> refused = patchReasons(admin, false);
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(code(refused)).isEqualTo("owner_only");
+        assertThat(settings().get("require_change_reasons").asBoolean()).isTrue();
+
+        reasonsOff();
+        assertThat(settings().get("require_change_reasons").asBoolean()).isFalse();
+        assertThat(cb.auditPayloads("core.settings.updated"))
+                .anySatisfy(p -> assertThat(p).contains("require_change_reasons"));
+        String token = Api.tenant(http, t.slug())
+                .signIn(owner, ownerEmail, Api.PASSWORD, null)
+                .accessToken();
+        assertThat(Api.tenant(http, t.slug())
+                        .get("/api/v1/me", token)
+                        .getBody()
+                        .get("require_change_reasons")
+                        .asBoolean())
+                .isFalse();
+
+        ResponseEntity<JsonNode> back = patchReasons(owner, true);
+        assertThat(back.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(back.getBody().get("require_change_reasons").asBoolean()).isTrue();
+    }
+
+    // ---- a sale line at another price (the screen of issue #1042) ---------------------------
+
+    @Test
+    void frRet106ASaleLineAtAnotherPriceNeedsAReasonWhileOnAndKeepsSoldAtAnotherPriceWhenOff() {
+        priceLists();
+        ResponseEntity<JsonNode> noReason = sellAt(CLERK, 85, null);
+        assertThat(noReason.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(noReason)).isEqualTo("override_reason_required");
+        assertThat(code(sellAt(CLERK, 85, "ok"))).isEqualTo("override_reason_required");
+
+        reasonsOff();
+        ResponseEntity<JsonNode> sold = sellAt(CLERK, 85, null);
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode line = sold.getBody().get("lines").get(0);
+        assertThat(line.get("unit_price_minor").asLong()).isEqualTo(85);
+        assertThat(line.get("price").get("source").asString()).isEqualTo("override");
+        assertThat(line.get("price").get("resolved_unit_price_minor").asLong()).isEqualTo(100);
+        assertThat(line.get("price").get("override_reason").asString()).isEqualTo("Sold at another price");
+        // A short note is kept as typed.
+        JsonNode noted = sellAt(CLERK, 85, "ok").getBody();
+        assertThat(noted.get("lines").get(0).get("price").get("override_reason").asString())
+                .isEqualTo("ok");
+        // The Controls page still counts both, and groups the one with no note under the fixed reason.
+        JsonNode records = api.get("/controls/records?metric=price_overrides&reason=sold at another price", CONTROLS)
+                .getBody()
+                .get("items");
+        assertThat(records).hasSize(1);
+        assertThat(records.get(0).get("reason").asString()).isEqualTo("Sold at another price");
+        assertThat(records.get(0).get("user_id").asString())
+                .isEqualTo(api.userId().toString());
+        assertThat(records.get(0).has("at")).isTrue();
+
+        // Rules, not reasons: the permission and the minimum profit refuse as before.
+        ResponseEntity<JsonNode> noPermission = sellAt(RetailTestSupport.SALES, 85, null);
+        assertThat(noPermission.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> belowCost = sellAt(CLERK, 20, null);
+        assertThat(belowCost.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(belowCost)).isEqualTo("price_below_cost");
+    }
+
+    // ---- the list price --------------------------------------------------------------------
+
+    @Test
+    void frRet106APriceChangeNeedsAReasonWhileOnAndKeepsPriceChangedWithTheOldAndNewPricesWhenOff() {
+        ResponseEntity<JsonNode> refused = api.editPrices(pen, Map.of("sell_minor", 120), RetailTestSupport.ADMIN);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(refused)).isEqualTo("reason");
+
+        reasonsOff();
+        ResponseEntity<JsonNode> changed = api.editPrices(pen, Map.of("sell_minor", 120), RetailTestSupport.ADMIN);
+        assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode manual = null;
+        for (JsonNode c : api.get("/products/" + pen + "/price-history", RetailTestSupport.ADMIN)
+                .getBody()
+                .get("items")) {
+            if (c.get("source").asString().equals("manual")) {
+                manual = c;
+            }
+        }
+        assertThat(manual).isNotNull();
+        assertThat(manual.get("reason").asString()).isEqualTo("Price changed");
+        assertThat(manual.get("old_sell_minor").asLong()).isEqualTo(100);
+        assertThat(manual.get("new_sell_minor").asLong()).isEqualTo(120);
+        assertThat(manual.get("by").asString()).isEqualTo(api.userId().toString());
+    }
+
+    // ---- deleting and editing a sale ----------------------------------------------------------
+
+    @Test
+    void frRet106DeletingOrEditingASaleNeedsAReasonWhileOnAndKeepsAFixedOneWhenOff() {
+        UUID first = RetailTestSupport.id(api.sell(hq, "cash", pen, "1"));
+        UUID second = RetailTestSupport.id(api.sell(hq, "cash", pen, "1"));
+        Map<String, Object> newPrice = Map.of("lines", List.of(Map.of("line_no", 1, "unit_price_minor", 90)));
+
+        ResponseEntity<JsonNode> voidRefused = api.post("/sales/" + first + "/void", Map.of(), RetailTestSupport.ADMIN);
+        assertThat(voidRefused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(voidRefused)).isEqualTo("reason");
+        ResponseEntity<JsonNode> editRefused = api.postKeyed(
+                "/sales/" + second + "/edit",
+                newPrice,
+                RetailTestSupport.ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(editRefused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(editRefused)).isEqualTo("reason");
+
+        reasonsOff();
+        ResponseEntity<JsonNode> voided = api.post("/sales/" + first + "/void", Map.of(), RetailTestSupport.ADMIN);
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+        ResponseEntity<JsonNode> edited = api.postKeyed(
+                "/sales/" + second + "/edit",
+                newPrice,
+                RetailTestSupport.ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(edited.getBody().get("lines").get(0).get("unit_price_minor").asLong())
+                .isEqualTo(90);
+        // Who may delete a sale is unchanged.
+        UUID third = RetailTestSupport.id(api.sell(hq, "cash", pen, "1"));
+        assertThat(api.post("/sales/" + third + "/void", Map.of(), RetailTestSupport.SALES)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    // ---- an earlier date ---------------------------------------------------------------------
+
+    @Test
+    void frRet106TheOwnersEarlierDateNeedsAReasonWhileOnAndKeepsEarlierDateWhenOffTheSevenDayRuleStays() {
+        UUID[] rent = cb.categoryWithItem("Premises", "Shop rent", false);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("category_id", rent[0]);
+        body.put("item_id", rent[1]);
+        body.put("amount_minor", 4_000);
+        body.put("business_date", daysAgo(10).toString());
+
+        ResponseEntity<JsonNode> noReason = send("/expenses", body, ALL);
+        assertThat(noReason.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(noReason)).isEqualTo("date_reason");
+
+        reasonsOff();
+        ResponseEntity<JsonNode> backdated = send("/expenses", body, ALL);
+        assertThat(backdated.getStatusCode()).as("%s", backdated.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(backdated.getBody().get("business_date").asString())
+                .isEqualTo(daysAgo(10).toString());
+        assertThat(cb.auditPayloads("retail.entry.backdated"))
+                .anyMatch(a ->
+                        a.contains("Earlier date") && a.contains(daysAgo(10).toString()));
+        // A day older than the last 7 is still the owner's alone, with or without a reason.
+        ResponseEntity<JsonNode> cashier = send("/expenses", body, CASHIER);
+        assertThat(cashier.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(code(cashier)).isEqualTo("date_not_today");
+    }
+
+    // ---- a cash book void ----------------------------------------------------------------------
+
+    @Test
+    void frRet106ACashBookVoidNeedsAReasonWhileOnAndKeepsVoidedWhenOff() {
+        UUID[] rent = cb.categoryWithItem("Premises", "Shop rent", false);
+        UUID first = RetailTestSupport.id(cb.expense(hq, rent[0], rent[1], 1_000, null));
+        UUID second = RetailTestSupport.id(cb.expense(hq, rent[0], rent[1], 2_000, null));
+
+        ResponseEntity<JsonNode> refused =
+                cb.post("/expenses/" + first + "/void", Map.of(), CashbookTestSupport.CASHBOOK_ADMIN);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(refused)).isEqualTo("reason");
+
+        reasonsOff();
+        ResponseEntity<JsonNode> voided =
+                cb.post("/expenses/" + second + "/void", Map.of(), CashbookTestSupport.CASHBOOK_ADMIN);
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cb.auditPayloads("retail.expense.voided")).anyMatch(a -> a.contains("Voided"));
+    }
+}

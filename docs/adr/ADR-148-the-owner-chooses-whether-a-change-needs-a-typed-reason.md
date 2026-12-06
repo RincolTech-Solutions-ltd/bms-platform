@@ -1,0 +1,86 @@
+# ADR-148: The Owner chooses whether a change needs a typed reason
+
+## Status
+
+Accepted (issue #1042, the HATS owner's request of 7 Dec 2026: "asking us to type reasons why there are changes in
+sell price, when setting the prices, when editing savings, sales, and everything in the app ... delays the process.
+Remove that field"). Made reversible as a per-business setting, on by default. Requirement FR-RET-106. Builds on
+ADR-062 (the Owner), ADR-115 (an Owner-only setting read by the retail screens), ADR-120 and ADR-137 (entry dates),
+ADR-044 (correcting mistakes) and ADR-047 (the Controls page). No migration (the setting is a key of
+`tenant_settings.settings`), no new endpoint, no new permission.
+
+## Context
+
+Over time the retail screens gained a typed "why" on almost every change: a sale line sold at a price other than the
+list price ("Why is the price changed? (at least 5 characters)"), a list price change, a sale deleted or edited, an
+earlier date chosen by the owner, a cash book record voided, a return, a payment on account or a supplier payment
+reversed, an order, a quotation, a transfer or a purchase order cancelled, a usage entry recorded or undone, a goods
+receipt released or voided, a supplier invoice that differs from the goods received, a supplier credit, and selling
+above a buyer's credit limit. Each reason was added for a good purpose: it shows on the Controls page (ADR-047), in
+the audit and in exports. For a busy shop whose owner is also the person who would read those reasons, the field is a
+stop on every change: Hatibu reported a seller blocked at the till by a red empty box while selling at an agreed
+price. The reasons he asked to remove are not rules: none of them decides whether the change is allowed.
+
+Three ways were weighed:
+
+- **Remove every reason field.** Simplest for HATS, but every other business loses what it relies on, and the
+  Controls page could no longer group the changes by why. Refused.
+- **Make every reason optional for everyone.** Changes the behaviour of businesses that never asked for it, and a
+  missing reason would leave a blank where Controls and exports group. Refused.
+- **One Owner-only setting, on by default; off, a reason is optional and a fixed reason is written when nothing is
+  typed.** Other businesses keep today's behaviour; HATS switches it off; the audit, the Controls page and the exports
+  still have a reason to group by; and it can be turned back on at any time. Chosen.
+
+## Decision
+
+1. **The setting.** `require_change_reasons` (boolean) in the business settings, default `true` (absent means on).
+   Only the Owner changes it (403 `owner_only` otherwise, as ADR-115), through `PATCH /settings`; the change is
+   audited as `core.settings.updated` with the before and after values. `GET /settings` and `/me` carry it
+   (`require_change_reasons`), so the app knows whether to ask. In Business set-up the Owner sees "Ask for a reason
+   when something changes" with one plain sentence on what turning it off does.
+2. **One server rule, `ChangeReasons`.** A port of `core.tenancy` (implemented by the settings service) that every
+   reason check calls. On: the reason is refused when missing or too short exactly as before (the same status, code
+   and field). Off: whatever was typed is kept, however short; nothing typed keeps a fixed reason
+   (`ChangeReasons.Fixed`): "Sold at another price", "Price changed", "Edited", "Voided", "Cancelled", "Reversed",
+   "Undone", "Released", "Used", "Damaged", "Earlier date", "Savings amount changed", "Sold over the credit limit",
+   "Credit given", "Invoice differs". The fixed words are written in the same column the typed reason was, so the
+   Controls page groups them (it groups by the reason's words, ADR-047) and the audit and exports show them.
+3. **What it covers.** Every reason that is only a reason: the price override on a sale line, online and kept offline
+   (with the setting off and nothing typed, an offline sale at another price by someone who may change prices is no
+   longer flagged `price_typed`), selling above the credit limit, a list price change, a sale deleted or edited, a
+   return voided, a payment on account reversed, a quotation and a customer order cancelled, a cash book record voided,
+   the savings amount changed (already optional, now keeps the fixed reason), the owner's earlier date, a usage or
+   damage entry and its undo, a transfer voided or cancelled, and in purchasing a restock, goods receipt, supplier
+   invoice, landed cost or supplier credit voided, a hold released, a supplier payment reversed, a purchase order
+   cancelled, a supplier credit given and a supplier invoice that differs from the goods received.
+4. **What it never relaxes.** Rules stay rules whatever the setting: the permissions (`retail.price.override`,
+   `retail.credit.override`, `retail.sale.void`, `retail.entry.backdate` and the rest), the minimum profit (a price
+   below cost needs `retail.price.below_cost`), the 7-day and first-live-day date rules (ADR-137) and the chosen-day
+   handling of an offline entry, closed days, the approval rules (a void or return that needs a second person still
+   does; the fixed reason travels with the request), the duplicate-name check of a product (an administrator still
+   confirms with words that it is meant), the explanation an expense item asks for (set per item by the Owner, it is
+   what the money was for, not why something changed), the bad-debt write-off (a loss decision with its own approval,
+   ADR-043) and the discard of a refused offline sale, whose second reason for one's own sale is a control against an
+   administrator hiding their own sale (ADR-067 decision 11 d).
+5. **The screens.** With the setting on, every reason field is shown and required as before. Off, the field is not
+   shown; one small "Add a note" link opens it as optional, and what is typed is sent. An earlier date chosen with
+   nothing typed sends "Earlier date" as its reason, so the server still sees the day as chosen (ADR-067 decision 13,
+   `OfflineEntry.unlessChosen`).
+6. **The audit is complete without typing.** Who, when, the device and the offline flag are recorded as before; the
+   before and after values (the list price and the sold price of a line, the old and new prices of a price change, the
+   replaced and replacing sale of an edit) are kept as before; only the words are fixed.
+
+## Consequences
+
+**Better:** a shop that does not want to explain every change sells and corrects without being stopped, at the till
+and offline. Every other business is unchanged. Controls, the audit and the exports keep a reason for every change,
+so the counts and the grouping still work, and the Owner can turn it back on at any time.
+
+**Worse:** with the setting off, the Controls page shows fixed words where a typed story would have been; an Owner who
+reads Controls must ask the person, or turn the setting on. The API accepts a missing reason on these routes, so the
+OpenAPI contract no longer marks them required; the server, not the schema, now says when one is needed.
+
+**Watch for:** a new reason added to a screen or a route must go through `ChangeReasons` (and the screen's
+`useChangeReasons`), or HATS will be asked again. A reason that is in fact a rule (a control against fraud, a loss
+decision) must say so here and stay required. If an Owner turns the setting on after records were made with it off,
+earlier fixed reasons stay as they are.

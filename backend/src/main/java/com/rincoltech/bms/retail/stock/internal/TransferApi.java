@@ -5,7 +5,6 @@ import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -121,10 +120,20 @@ final class TransferApi {
             Long shortageCostMinor) {}
 
     @Schema(name = "RetailTransferVoidRequest")
-    record VoidRequest(@NotBlank @Size(max = 300) String reason) {}
+    record VoidRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailTransferCancelRequest")
-    record CancelRequest(@NotBlank @Size(max = 300) String reason) {}
+    record CancelRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Cancelled' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailTransferReceiveLine")
     record ReceiveLine(

@@ -6,7 +6,6 @@ import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -38,7 +37,12 @@ final class UsageApi {
             UUID branchId,
 
             @NotNull @Pattern(regexp = "used|damaged") String kind,
-            @NotBlank @Size(max = 300) String reason,
+
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "What happened; needed while the Owner asks for reasons, optional when require_change_reasons is off, and then 'Used' or 'Damaged' is kept (ADR-148)")
+            String reason,
 
             @Schema(description = "Defaults to today; not in the future")
             LocalDate occurredOn,
@@ -91,7 +95,12 @@ final class UsageApi {
             UUID createdBy) {}
 
     @Schema(name = "RetailUsageUndoRequest")
-    record UndoRequest(@NotBlank @Size(max = 300) String reason) {}
+    record UndoRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Undone' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailUsageUndone", description = "An entry undone (issue #818): the stock is back, the entry kept")
     record UsageUndone(

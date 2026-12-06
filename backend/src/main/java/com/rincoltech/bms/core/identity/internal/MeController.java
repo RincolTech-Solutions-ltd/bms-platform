@@ -8,6 +8,7 @@ import com.rincoltech.bms.core.identity.internal.UserApi.RoleCatalogue;
 import com.rincoltech.bms.core.identity.internal.UserApi.RoleResponse;
 import com.rincoltech.bms.core.identity.internal.UserApi.UserResponse;
 import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.core.tenancy.TenantModules;
@@ -53,6 +54,7 @@ class MeController {
     private final ModuleSettings moduleSettings;
     private final TenantSettings settings;
     private final CurrentTenant tenant;
+    private final ChangeReasons changeReasons;
 
     MeController(
             UserService users,
@@ -63,7 +65,8 @@ class MeController {
             TenantModules modules,
             ModuleSettings moduleSettings,
             TenantSettings settings,
-            CurrentTenant tenant) {
+            CurrentTenant tenant,
+            ChangeReasons changeReasons) {
         this.users = users;
         this.accounts = accounts;
         this.branches = branches;
@@ -72,6 +75,7 @@ class MeController {
         this.modules = modules;
         this.moduleSettings = moduleSettings;
         this.settings = settings;
+        this.changeReasons = changeReasons;
         this.tenant = tenant;
     }
 
@@ -123,7 +127,8 @@ class MeController {
                 tenant.profile().timezone().getId(),
                 tenant.profile().currency(),
                 user.isOwner(),
-                settings.salespeopleSeeSavingsAmount());
+                settings.salespeopleSeeSavingsAmount(),
+                changeReasons.required());
     }
 
     /**

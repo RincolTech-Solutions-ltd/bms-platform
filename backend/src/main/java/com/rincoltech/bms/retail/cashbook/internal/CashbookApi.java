@@ -97,7 +97,12 @@ final class CashbookApi {
             String kind) {}
 
     @Schema(name = "RetailCashVoidRequest")
-    record VoidRequest(@NotBlank @Size(max = 300) String reason) {}
+    record VoidRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     // ---------------------------------------------------------------------------------- savings
 

@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.stock;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -40,8 +41,10 @@ public class EntryDates {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
 
-    EntryDates(CurrentTenant tenant, BusinessClock clock, AuditLog audit) {
+    EntryDates(CurrentTenant tenant, BusinessClock clock, AuditLog audit, ChangeReasons reasons) {
+        this.reasons = reasons;
         this.tenant = tenant;
         this.clock = clock;
         this.audit = audit;
@@ -69,8 +72,11 @@ public class EntryDates {
                     "The app dates this entry today. Only the owner can choose an earlier date.",
                     List.of(new FieldProblem(field, "date_not_today", "Only the owner can choose an earlier date.")));
         }
-        String trimmed = reason == null ? "" : reason.trim();
-        if (trimmed.length() < MIN_REASON || trimmed.length() > MAX_REASON) {
+        // ADR-148: the reason only, "Earlier date" when the Owner does not ask for one; who may choose an earlier day
+        // is
+        // checked above as before.
+        String trimmed = reasons.keep(reason, MIN_REASON, ChangeReasons.Fixed.EARLIER_DATE);
+        if (trimmed == null || trimmed.length() > MAX_REASON) {
             throw ApiException.validation(List.of(new FieldProblem(
                     REASON_FIELD, "reason_required", "Say why this entry has an earlier date (3 to 300 characters).")));
         }
