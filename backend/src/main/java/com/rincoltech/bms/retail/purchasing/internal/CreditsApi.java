@@ -82,14 +82,24 @@ final class CreditsApi {
             @Schema(description = "The credit as printed. It must equal the sum of the lines: a typing check")
             Long totalMinor,
 
-            @NotBlank @Size(min = 5, max = 300) String reason,
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Credit given' is kept (ADR-148)")
+            String reason,
+
             @Size(max = 300) String note,
 
             @NotEmpty @Size(max = OrdersApi.MAX_LINES) @Valid
             List<LineRequest> lines) {}
 
     @Schema(name = "RetailSupplierCreditVoidRequest")
-    record VoidRequest(@NotBlank @Size(min = 5, max = 300) String reason) {}
+    record VoidRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailSupplierCreditLine")
     @JsonInclude(JsonInclude.Include.NON_NULL)

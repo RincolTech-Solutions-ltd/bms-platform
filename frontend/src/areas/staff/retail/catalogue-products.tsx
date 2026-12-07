@@ -35,6 +35,7 @@ import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -479,12 +480,13 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
   const [sell, setSell] = useState(String(product.sell_minor ?? 0));
   const [cost, setCost] = useState(String(product.cost_minor ?? 0));
   const [reason, setReason] = useState('');
+  const reasonsAsked = useChangeReasons();
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const costMinor = profit ? parseMinor(cost, RETAIL_CURRENCY) : null;
   const history = useQuery({ queryKey: ['retail', 'price-history', product.id], queryFn: () => retail.priceHistory(product.id ?? '') });
   const sellChanged = sellMinor !== null && sellMinor !== product.sell_minor;
   const costChanged = profit && costMinor !== null && costMinor !== product.cost_minor;
-  const valid = sellMinor !== null && (!profit || costMinor !== null) && reason.trim() !== '' && (sellChanged || costChanged);
+  const valid = sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
   const hint = belowCostHint(sellMinor, profit ? costMinor : null);
   const save = useMutation({
     mutationFn: () => retail.editPrices(product.id ?? '', product.version ?? 1, {
@@ -512,8 +514,7 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         <label htmlFor="price-sell">New selling price ({RETAIL_CURRENCY})</label>
         <MoneyAmountInput id="price-sell" value={sell} onChange={setSell} aria-invalid={sellMinor === null} autoComplete="off" />
         {hint && <p role="note" className="alert alert-warning">{hint}</p>}
-        <label htmlFor="price-reason">Why is the price changing?</label>
-        <input id="price-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
+        <ReasonField id="price-reason" label="Why is the price changing?" value={reason} onChange={setReason} asked={reasonsAsked} />
         <Problem error={save.error} />
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>Save the new price</BusyButton>
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>

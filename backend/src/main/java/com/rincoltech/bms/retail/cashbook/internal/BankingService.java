@@ -245,7 +245,7 @@ class BankingService {
             if (row.historical()) {
                 throw CashbookSupport.historicalRecord();
             }
-            String reason = CashbookSupport.reason(r);
+            String reason = support.reason(r);
             Instant at = support.now();
             if (row.journalEntryId() != null) {
                 books.reverse(
@@ -391,7 +391,7 @@ class BankingService {
             if (row.historical()) {
                 throw CashbookSupport.historicalRecord();
             }
-            String reason = CashbookSupport.reason(r);
+            String reason = support.reason(r);
             Instant at = support.now();
             if (row.journalEntryId() != null) {
                 books.reverse(

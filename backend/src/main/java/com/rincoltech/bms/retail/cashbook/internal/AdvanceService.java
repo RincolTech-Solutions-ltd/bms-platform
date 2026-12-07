@@ -298,7 +298,7 @@ class AdvanceService {
                         "Advance has repayments",
                         "Void its repayments first, then this advance.");
             }
-            String reason = CashbookSupport.reason(r);
+            String reason = support.reason(r);
             Instant at = support.now();
             if (row.journalEntryId() != null) {
                 books.reverse(
@@ -341,7 +341,7 @@ class AdvanceService {
                     if (row.historical()) {
                         throw CashbookSupport.historicalRecord();
                     }
-                    String reason = CashbookSupport.reason(r);
+                    String reason = support.reason(r);
                     Instant at = support.now();
                     if (row.journalEntryId() != null) {
                         books.reverse(

@@ -404,7 +404,7 @@ class ExpenseService {
     @Transactional
     Outcome<Expense> voidExpense(String key, UUID id, VoidRequest r) {
         return idempotency.once(
-                key, "POST", PATH + "/" + id + "/void", r, Expense.class, () -> voidNow(id, CashbookSupport.reason(r)));
+                key, "POST", PATH + "/" + id + "/void", r, Expense.class, () -> voidNow(id, support.reason(r)));
     }
 
     /** The reason an edited expense is voided with (issue #830). */

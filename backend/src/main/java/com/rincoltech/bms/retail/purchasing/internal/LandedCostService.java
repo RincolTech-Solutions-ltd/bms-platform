@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -90,6 +91,7 @@ class LandedCostService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
 
     LandedCostService(
             LandedCostRepository repo,
@@ -106,7 +108,9 @@ class LandedCostService {
             RetailCapabilities capabilities,
             CurrentTenant tenant,
             BusinessClock clock,
-            AuditLog audit) {
+            AuditLog audit,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.lotRepo = lotRepo;
         this.billRepo = billRepo;
@@ -522,11 +526,7 @@ class LandedCostService {
      */
     private LandedCost voidNow(UUID id, VoidRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < OrdersService.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason", "invalid", "Give a reason of at least " + OrdersService.MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(request.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Row seen = repo.find(id, false)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);

@@ -13,6 +13,7 @@ import { BranchLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { GroupedCards, useCategoryGroups } from './category-groups';
 import { monthLabel } from './cash-state';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Stock moves (FR-RET-16): transfers from or to the branch chosen at the top of the page (every
 // branch the session may read with "All branches"), newest first. Tapping one shows its items, and
@@ -106,6 +107,7 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const label = useBranchLabel();
   const transfer = useQuery({ queryKey: ['retail', 'transfer', id], queryFn: () => retail.getTransfer(id) });
   const [reason, setReason] = useState('');
+  const asked = useChangeReasons();
   const cancel = useMutation({
     mutationFn: () => retail.voidTransfer(id, reason.trim()),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['retail'] }),
@@ -121,12 +123,11 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {t && <TransferSummary transfer={t} />}
       {t?.id && <TransferDocument transferId={t.id} branchId={t.from_branch_id} status={t.status} />}
       {mayCancel && t && (
-        <form onSubmit={(e) => { e.preventDefault(); if (reason.trim() !== '' && !cancel.isPending) cancel.mutate(); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (reasonGiven(asked, reason.trim() !== '') && !cancel.isPending) cancel.mutate(); }}>
           {arrivedShort(t) && <ShortageWarning from={label(t.from_branch_id)} />}
-          <label htmlFor="transfer-void-reason">Reason to undo this move</label>
-          <input id="transfer-void-reason" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <ReasonField id="transfer-void-reason" label="Reason to undo this move" value={reason} onChange={setReason} asked={asked} />
           <Problem error={cancel.error} />
-          <BusyButton type="submit" busy={cancel.isPending} disabled={reason.trim() === ''}>
+          <BusyButton type="submit" busy={cancel.isPending} disabled={!reasonGiven(asked, reason.trim() !== '')}>
             Undo this move
           </BusyButton>
 

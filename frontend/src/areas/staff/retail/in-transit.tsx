@@ -14,6 +14,7 @@ import { showDate } from './transfers';
 import { Gate, Problem, money, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Stock on its way (ADR-033, capability transfer_receipt): the transfers one branch has sent and the
 // other has not yet received, the longest wait first. The destination checks what arrived and marks
@@ -74,6 +75,7 @@ function ReceiveForm({ transfer }: { transfer: InFlightTransfer }) {
 function TakeBackForm({ transfer }: { transfer: InFlightTransfer }) {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
+  const asked = useChangeReasons();
   const idempotencyKey = useRef(newIdempotencyKey());
   const label = useBranchLabel();
   const n = (transfer.lines ?? []).length;
@@ -84,11 +86,10 @@ function TakeBackForm({ transfer }: { transfer: InFlightTransfer }) {
   });
   const id = transfer.id ?? '';
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (reason.trim() !== '' && !take.isPending) take.mutate(); }}>
-      <label htmlFor={`takeback-${id}`}>Reason to take this back</label>
-      <input id={`takeback-${id}`} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+    <form onSubmit={(e) => { e.preventDefault(); if (reasonGiven(asked, reason.trim() !== '') && !take.isPending) take.mutate(); }}>
+      <ReasonField id={`takeback-${id}`} label="Reason to take this back" value={reason} onChange={setReason} asked={asked} />
       <Problem error={take.error} />
-      <BusyButton busy={take.isPending} type="submit" disabled={reason.trim() === ''}>
+      <BusyButton busy={take.isPending} type="submit" disabled={!reasonGiven(asked, reason.trim() !== '')}>
         Take this back
       </BusyButton>
     </form>

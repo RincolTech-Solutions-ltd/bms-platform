@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.RetailTestSupport;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,6 +128,31 @@ class RetailSupplierCreditIT extends LandedCostTestBase {
         assertThat(back.getStatusCode()).as("%s", back.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(code(back)).isEqualTo("insufficient_stock");
         assertThat(stockAt(hq, product)).isEqualByComparingTo("10");
+    }
+
+    /**
+     * FR-RET-106, ADR-148 (rows 17 and 21): with reasons off (the default) a credit note is given and voided with no words,
+     * keeping "Credit given" and "Voided"; with them on, a short reason is refused for both.
+     */
+    @Test
+    void frRet106ACreditNoteIsGivenAndVoidedWithNoWordsUnlessAsked() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode r = receive(hq, product, "10", 100);
+        JsonNode bill = billOf("INV-OFF", 120, r);
+        Map<String, Object> body =
+                creditBody(uuid(bill, "id"), "goods", "CN-OFF", 120, goodsLine(billLine(bill, 0), "1", null));
+        body.remove("reason");
+        JsonNode credit = credited(body);
+        assertThat(credit.get("reason").asString()).isEqualTo("Credit given");
+        ResponseEntity<JsonNode> voided = keyed("/supplier-credits/" + uuid(credit, "id") + "/void", Map.of(), PAYER);
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+
+        RetailTestSupport.askForReasons(t);
+        Map<String, Object> shortOne =
+                creditBody(uuid(bill, "id"), "goods", "CN-ON", 120, goodsLine(billLine(bill, 0), "1", null));
+        shortOne.put("reason", "ok");
+        assertThat(creditRaw(shortOne).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test

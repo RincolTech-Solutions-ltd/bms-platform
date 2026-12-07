@@ -315,3 +315,15 @@ back to what opened it.
     named in what was kept ("..., for 30 Nov 2026"). When the outbox sends it, the server judges that day; a refusal shows on
     the entry as "Not recorded:" and the server's words, with Fix opening the form on that day. Nothing re-dates it to the
     phone's day or drops it in silence.
+
+## A reason only when the Owner asks for one (issue #1042)
+
+35. A box that asks why something changed (a price, a sale, a void, a cancel, a reversal, an earlier date) is the shared
+    `ReasonField` (`frontend/src/areas/staff/retail/change-reasons.tsx`), and whether it is asked comes from one hook,
+    `useChangeReasons()`, which reads the Owner's `require_change_reasons` on `/me` (ADR-148; off by default for every
+    business, so "not asked" is the usual screen). Asked, the box shows with its
+    question and the screen's own rule decides when the action is ready (rule 6). Not asked, the box is not drawn: one small
+    "Add a note" button opens it as "Note (optional)", nothing typed never holds the action, and the server keeps its fixed
+    reason. A box that is a rule rather than a reason (the bad-debt write-off, the second reason for discarding one's own
+    offline sale, the duplicate item name, an expense item's explanation) stays as it is and does not use `ReasonField`.
+

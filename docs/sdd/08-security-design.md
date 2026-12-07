@@ -268,6 +268,14 @@ owner rule (ADR-062 decision 9). A business with no Owner yet (one with no activ
 rules of before until the operator assigns one. Two-step sign-in is not forced on the Owner; the
 Users screen prompts the Owner to turn it on.
 
+**Reasons for changes (ADR-148, issue #1042, FR-RET-106).** The setting `require_change_reasons` rides on
+`core.settings.manage` and is the Owner's alone (403 `owner_only` for every other administrator), as
+`salespeople_see_savings_amount` is (ADR-115). It adds and removes no permission: off, a retail change needs no typed reason,
+but every permission of the matrix below (`retail.price.override`, `retail.price.below_cost`, `retail.credit.override`,
+`retail.sale.void`, `retail.entry.backdate`, `retail.cashbook.void` and the rest), the minimum profit, the date rules and the
+maker-checker approvals are checked exactly as before, and the audit keeps who, when and the before and after values with a
+fixed reason in place of the typed one.
+
 **The rest of the Owner's powers (ADR-090, issue #571, migration `V102`).** Three more acts ride on `core.settings.manage` and
 are the Owner's alone (403 `owner_only` for every other administrator, and for everyone while a business has no Owner):
 naming or removing the **billing contact** (FR-SUB-13; no step-up, audited; it is never a sign-in contact, so it cannot be used to

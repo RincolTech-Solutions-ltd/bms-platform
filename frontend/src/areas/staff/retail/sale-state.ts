@@ -141,7 +141,7 @@ export function draftTotal(lines: DraftLine[]): number {
 }
 
 /** What stops the sale being saved, in plain words, or null when it can be saved. */
-export function draftProblem(draft: Draft, pricing?: Pricing, accounts?: Accounts): string | null {
+export function draftProblem(draft: Draft, pricing?: Pricing, accounts?: Accounts, reasonsAsked = true): string | null {
   if (draft.lines.length === 0) return 'Add at least one item.';
   if (draft.lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
   if (draft.lines.some((l) => lineHint(l) !== null)) return 'Fix the items marked above.';
@@ -149,7 +149,8 @@ export function draftProblem(draft: Draft, pricing?: Pricing, accounts?: Account
     if (pricing.checking) return 'Checking the prices.';
     if (!pricing.resolved) return 'The prices could not be checked. Try again.';
     if (pricing.resolved.some(hasNoPrice)) return 'A price list has no price for an item marked above.';
-    if (draft.lines.some((l, i) => isOverride(l, pricing.resolved?.[i]) && !reasonOk(l.reason))) return 'Give a reason for each changed price.';
+    // ADR-148: with the Owner's require_change_reasons off, a changed price needs no reason; the server keeps "Sold at another price".
+    if (reasonsAsked && draft.lines.some((l, i) => isOverride(l, pricing.resolved?.[i]) && !reasonOk(l.reason))) return 'Give a reason for each changed price.';
   }
   if (draft.method === 'credit') {
     if (accounts) {

@@ -12,7 +12,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import {
   MIN_REASON, accountFormOf, accountProblem, accountRequest, allocatableMinor, buildPaymentRequest, defaultStatementRange, settledPayment, splitCountsWhenPaid, kindWords, limitWords, methodWords, oldestFirst,
-  payableSales, paymentProblem, reasonOf, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentForm,
+  payableSales, paymentProblem, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentForm,
 } from './account-state';
 import { usePersistedDraft, newIdempotencyKey } from './idempotency';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
@@ -25,6 +25,7 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
 // payment on account, the payments taken, and the statement. A seller opens it from Credit buyers or Credit control; the
@@ -192,6 +193,7 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
 }) {
   const [reversing, setReversing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const asked = useChangeReasons();
   // One header per month with how many payments it holds (rule 1, issue #798), open while the list is short.
   const months = useCategoryGroups({ screen: 'account-payments', items: [...items], categoryOf: (r) => monthLabel(r.paid_on) || 'No date', resetKey: '', searching: false, keepOrder: true, noun: ['payment', 'payments'], more });
   if (items.length === 0) return <p className="empty-state">No payment has been taken on account yet.</p>;
@@ -218,12 +220,11 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
           {reversing === r.id && (
-            <form className="stack" onSubmit={(e) => { e.preventDefault(); const why = reasonOf(reason); if (why && !busy) { onReverse(r, why); setReversing(null); } }}>
-              <label htmlFor={`reverse-${r.id}`}>Why is it reversed? (at least {MIN_REASON} characters)</label>
-              <input id={`reverse-${r.id}`} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+            <form className="stack" onSubmit={(e) => { e.preventDefault(); const why = reasonToSend(asked, reason, MIN_REASON); if (why !== null && !busy) { onReverse(r, why); setReversing(null); } }}>
+              <ReasonField id={`reverse-${r.id}`} label={`Why is it reversed? (at least ${MIN_REASON} characters)`} value={reason} onChange={setReason} asked={asked} />
               <Hint full>The sales owe this money again. To pay different sales, take the payment again afterwards.</Hint>
               <p className="cluster">
-                <BusyButton busy={busy ?? false} type="submit" disabled={reasonOf(reason) === null}>Reverse this payment</BusyButton>
+                <BusyButton busy={busy ?? false} type="submit" disabled={reasonToSend(asked, reason, MIN_REASON) === null}>Reverse this payment</BusyButton>
                 <button type="button" className="btn-ghost" onClick={() => setReversing(null)}>Cancel</button>
               </p>
             </form>

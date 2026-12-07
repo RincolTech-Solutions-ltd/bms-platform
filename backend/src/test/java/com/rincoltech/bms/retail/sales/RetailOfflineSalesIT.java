@@ -47,6 +47,8 @@ class RetailOfflineSalesIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-offline", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         product = api.product("OFF-1", 1_500, 2_000);
     }
@@ -712,6 +714,30 @@ class RetailOfflineSalesIT extends IntegrationTest {
         }
         assertThat(sales()).isEqualTo(1);
         assertThat(balance()).isEqualTo("19.000");
+    }
+
+    /**
+     * FR-RET-106, ADR-148 (the screen of issue #1042): with reasons off (the default) a price typed offline by someone who may
+     * change prices needs no words and is not flagged; typed by someone who may not, it is still price_typed.
+     */
+    @Test
+    void frRet106WithReasonsOffAPriceTypedOfflineByAHolderIsNotFlagged() {
+        RetailTestSupport.reasonsOff(t);
+        api.stockUp(t.headOffice(), product, "5");
+        Instant at = Instant.now();
+        ResponseEntity<JsonNode> holder = api.postKeyed(
+                "/sales",
+                offlineSale(UUID.randomUUID(), at, "1", 1_700),
+                SALES + ",retail.price.override",
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(holder.getStatusCode()).as("%s", holder.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(clashKinds(holder.getBody())).isEmpty();
+        assertThat(holder.getBody().get("total_minor").asLong()).isEqualTo(1_700);
+        ResponseEntity<JsonNode> seller = send(
+                offlineSale(UUID.randomUUID(), at, "1", 1_700),
+                UUID.randomUUID().toString());
+        assertThat(clashKinds(seller.getBody())).containsExactly("price_typed");
     }
 
     /**

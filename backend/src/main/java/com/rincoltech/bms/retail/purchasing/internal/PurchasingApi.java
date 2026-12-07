@@ -470,7 +470,11 @@ final class PurchasingApi {
 
     @Schema(name = "RetailPurchaseVoidRequest")
     record VoidPurchaseRequest(
-            @NotBlank @Size(min = 5, max = 300) String reason) {}
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailPurchasePage")
     record PurchasePage(List<Purchase> items, String nextCursor) {}

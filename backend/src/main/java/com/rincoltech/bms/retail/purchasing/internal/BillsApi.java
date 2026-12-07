@@ -76,7 +76,12 @@ final class BillsApi {
             List<BillLineRequest> lines) {}
 
     @Schema(name = "RetailSupplierBillVoidRequest")
-    record VoidRequest(@NotBlank @Size(min = 5, max = 300) String reason) {}
+    record VoidRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailSupplierBillLine")
     @JsonInclude(JsonInclude.Include.NON_NULL)

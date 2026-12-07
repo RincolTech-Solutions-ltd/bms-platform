@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettingsChangeGuard;
 import com.rincoltech.bms.kernel.ApiException;
@@ -100,6 +101,7 @@ class TransferService implements ModuleSettingsChangeGuard {
     private final ObjectProvider<TransferOutGuard> guards;
     private final ApplicationEventPublisher events;
     private final EntryDates entryDates;
+    private final ChangeReasons reasons;
 
     TransferService(
             TransferRepository repo,
@@ -115,7 +117,9 @@ class TransferService implements ModuleSettingsChangeGuard {
             AuditLog audit,
             ObjectProvider<TransferOutGuard> guards,
             ApplicationEventPublisher events,
-            EntryDates entryDates) {
+            EntryDates entryDates,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.events = events;
         this.entryDates = entryDates;
         this.repo = repo;
@@ -544,7 +548,7 @@ class TransferService implements ModuleSettingsChangeGuard {
                 .orElseThrow(ApiException::notFound);
         Transfer t = h.transfer();
         requireInTransit(t, "cancelled");
-        String reason = r.reason().trim();
+        String reason = reasons.need(r.reason(), 1, ChangeReasons.Fixed.CANCELLED, "reason");
         LocalDate today = clock.today(tenant.profile().timezone());
         List<Recorded> sent = stock.bySource(TRANSFER, id);
         stock.record(
@@ -651,7 +655,7 @@ class TransferService implements ModuleSettingsChangeGuard {
                             + " that this transfer brought, so it cannot be voided."
                             + " Move the stock back with a new transfer instead.");
         }
-        String reason = r.reason().trim();
+        String reason = reasons.need(r.reason(), 1, ChangeReasons.Fixed.VOIDED, "reason");
         LocalDate today = clock.today(tenant.profile().timezone());
         stock.record(
                 today,

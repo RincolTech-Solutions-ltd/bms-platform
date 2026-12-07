@@ -376,7 +376,7 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
     if (bill.status !== 'posted') env.refuse(409, 'bill_voided', 'That invoice has been voided.');
     if (bill.kind === 'landed_cost') env.refuse(409, 'bill_is_landed_cost', 'This is the invoice of a landed cost.');
     if (body.credit_date && body.credit_date < (bill.bill_date ?? '')) env.refuse(422, 'validation_failed', 'The credit note cannot be dated before the invoice.');
-    if (body.reason.trim().length < MIN_REASON) env.refuse(422, 'validation_failed', 'Give a reason of at least 5 characters.');
+    if ((body.reason ?? '').trim().length < MIN_REASON) env.refuse(422, 'validation_failed', 'Give a reason of at least 5 characters.');
     if (credits.some((c) => c.supplier_id === bill.supplier_id && c.supplier_ref === body.supplier_ref && c.status === 'posted')) env.refuse(409, 'duplicate_supplier_credit', 'Already recorded.');
     const taken = creditedByLine(credits.filter((c) => c.bill_id === bill.id));
     const moves: { branchId: string; productId: string; baseMilli: number }[] = [];
@@ -408,7 +408,7 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
     creditMoves.set(id, moves);
     const made: SupplierCredit = {
       id, credit_no: next('SC'), bill_id: bill.id, bill_no: bill.bill_no, bill_supplier_ref: bill.supplier_ref, branch_id: bill.branch_id, supplier_id: bill.supplier_id, supplier_name: bill.supplier_name,
-      supplier_ref: body.supplier_ref, kind: body.kind, status: 'posted', currency: 'UGX', credit_date: body.credit_date ?? env.today(), total_minor: total, reason: body.reason.trim(),
+      supplier_ref: body.supplier_ref, kind: body.kind, status: 'posted', currency: 'UGX', credit_date: body.credit_date ?? env.today(), total_minor: total, reason: (body.reason ?? '').trim(),
       ...(body.note ? { note: body.note } : {}), line_count: lines.length, lines, created_at: new Date().toISOString(), created_by: 'mock-user', version: 1,
     };
     credits.push(made);

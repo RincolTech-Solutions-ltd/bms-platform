@@ -117,7 +117,7 @@ export function matchKey(form: BillForm): string {
 }
 
 /** Why the invoice cannot be saved yet, in plain words; null when it can. `match` is the server's answer for the same form. */
-export function billProblem(form: BillForm, match: SupplierBillMatch | undefined): string | null {
+export function billProblem(form: BillForm, match: SupplierBillMatch | undefined, reasonsAsked = true): string | null {
   if (form.supplierId === '') return 'Choose the supplier.';
   if (form.supplierRef.trim() === '') return 'Enter the supplier\'s invoice number.';
   if (form.billDate === '' || form.dueDate === '') return 'Enter the invoice date and the date it is due.';
@@ -125,7 +125,8 @@ export function billProblem(form: BillForm, match: SupplierBillMatch | undefined
   if (ticked(form).some((l) => billLineProblem(l) !== null)) return 'Check the lines marked in red.';
   if (parseMinor(form.total, RETAIL_CURRENCY) === null) return 'Enter the invoice total as printed on the invoice.';
   if (match?.total_mismatch) return 'The total you typed is not the sum of the lines. Check both against the invoice.';
-  if (match?.reason_required && form.varianceReason.trim().length < MIN_REASON) return `Say why the invoice differs, in at least ${MIN_REASON} characters.`;
+  // ADR-148: with the Owner's require_change_reasons off the words are a note; the server keeps "Invoice differs".
+  if (reasonsAsked && match?.reason_required && form.varianceReason.trim().length < MIN_REASON) return `Say why the invoice differs, in at least ${MIN_REASON} characters.`;
   return null;
 }
 

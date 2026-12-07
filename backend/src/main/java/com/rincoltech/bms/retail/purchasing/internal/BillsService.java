@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -77,6 +78,7 @@ class BillsService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
 
     BillsService(
             BillsRepository repo,
@@ -88,7 +90,9 @@ class BillsService {
             RetailCapabilities capabilities,
             CurrentTenant tenant,
             BusinessClock clock,
-            AuditLog audit) {
+            AuditLog audit,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.suppliers = suppliers;
         this.lines = lines;
@@ -133,8 +137,12 @@ class BillsService {
                     "The lines come to " + plan.total() + " but the invoice total is " + r.totalMinor()
                             + ". Check the quantities and prices against the paper invoice.");
         }
-        String reason = PurchasingService.blankToNull(r.varianceReason());
-        if (plan.reasonRequired() && (reason == null || reason.length() < OrdersService.MIN_REASON)) {
+        // ADR-148: the words only; the match and its tolerance are judged as before, and with the Owner's
+        // require_change_reasons off a difference keeps "Invoice differs" when nothing is typed.
+        String reason = plan.reasonRequired()
+                ? reasons.keep(r.varianceReason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.INVOICE_DIFFERS)
+                : PurchasingService.blankToNull(r.varianceReason());
+        if (plan.reasonRequired() && reason == null) {
             throw ApiException.rule(
                     "variance_reason_required",
                     "The invoice differs from the receipts by " + plan.variance() + ", which is more than the allowed "
@@ -393,11 +401,7 @@ class BillsService {
      */
     private Bill voidNow(UUID id, VoidRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < OrdersService.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason", "invalid", "Give a reason of at least " + OrdersService.MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(request.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Row seen = repo.find(id)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);

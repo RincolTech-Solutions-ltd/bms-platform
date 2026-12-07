@@ -16,6 +16,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { DateField } from '../../../app/ui/DateField';
 import { Hint } from '../../../app/ui/Hint';
+import { ReasonField, useChangeReasons } from './change-reasons';
 
 // The supplier invoice form (the purchasing capability, ADR-033, issue #198). Choose the supplier and the goods received from them
 // that the invoice is for, then type what the invoice says: its number, dates, the supplier's price and the total as printed. The
@@ -107,7 +108,8 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
   onChange: (form: BillForm) => void;
   onSubmit: () => void;
 }) {
-  const problem = billProblem(form, match);
+  const reasonsAsked = useChangeReasons();
+  const problem = billProblem(form, match, reasonsAsked);
   const setLine = (i: number, line: BillLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy && !checking) onSubmit(); }} data-tour="bill-form">
@@ -136,11 +138,14 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
       {checking && <p className="hint" role="status">Checking against the goods received</p>}
       <Problem error={matchError} />
       {match && <MatchPanel match={match} checking={checking} />}
-      {match?.reason_required && (
+      {match?.reason_required && reasonsAsked && (
         <>
           <label htmlFor="bill-reason">Why does the invoice differ from the goods received? (at least {MIN_REASON} characters)</label>
           <textarea id="bill-reason" rows={3} maxLength={300} value={form.varianceReason} onChange={(e) => onChange({ ...form, varianceReason: e.target.value })} />
         </>
+      )}
+      {match?.reason_required && !reasonsAsked && (
+        <ReasonField id="bill-reason" label="Why does the invoice differ from the goods received?" value={form.varianceReason} onChange={(varianceReason) => onChange({ ...form, varianceReason })} asked={false} />
       )}
       <label htmlFor="bill-note">Note (optional)</label>
       <input id="bill-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />

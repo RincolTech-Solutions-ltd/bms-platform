@@ -85,6 +85,8 @@ class RetailTradePurchasingIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-trade-buy", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         br2 = t.secondBranch();
@@ -639,6 +641,26 @@ class RetailTradePurchasingIT extends IntegrationTest {
         assertThat(order(id).get("status").asString()).isEqualTo("draft");
     }
 
+    /**
+     * FR-RET-106, ADR-148: with reasons off (the default) a purchase order is cancelled and a supplier payment reversed with
+     * no words, each keeping its fixed reason; who may do it is unchanged.
+     */
+    @Test
+    void frRet106WithReasonsOffAnOrderIsCancelledAndAPaymentReversedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        UUID id = uuid(sent(hq, orderLine(product, "10", 100)), "id");
+        ResponseEntity<JsonNode> cancelled =
+                keyed("/purchase-orders/" + id + "/cancel", Map.of("reason", "no"), BUYER, "*");
+        assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody().get("cancel_reason").asString()).isEqualTo("no");
+        billOf("INV-OFF", 1_000, "2026-11-07");
+        JsonNode p = paid(hq, "cash", 1_000);
+        ResponseEntity<JsonNode> reversed =
+                keyed("/supplier-payments/" + uuid(p, "id") + "/reverse", Map.of(), PAYER, "*");
+        assertThat(reversed.getStatusCode()).as("%s", reversed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(reversed.getBody().get("reverse_reason").asString()).isEqualTo("Reversed");
+    }
+
     @Test
     void anOrderIsCancelledWithAReasonAndItsReceiptsStand() {
         JsonNode o = sent(hq, orderLine(product, "10", 100));
@@ -907,6 +929,26 @@ class RetailTradePurchasingIT extends IntegrationTest {
                         .getBody()
                         .get("items"))
                 .isEmpty();
+    }
+
+    /**
+     * FR-RET-106, ADR-148 (rows 17 and 22): with reasons off (the default) an invoice above the tolerance is saved with no
+     * words and keeps "Invoice differs" with the variance, and is voided with no words; the match and its tolerance are
+     * judged as before, so the dry run still says a reason would be asked for while the Owner asks.
+     */
+    @Test
+    void frRet106WithReasonsOffAnInvoiceThatDiffersIsSavedAndVoidedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode r = blind(hq, product, "10", 100);
+        JsonNode rl = r.get("lines").get(0);
+        ResponseEntity<JsonNode> saved = billRaw("INV-VOFF", 1_100, "2026-11-07", null, List.of(bline(rl, "10", 110)));
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(saved.getBody().get("variance_minor").asLong()).isEqualTo(100);
+        assertThat(saved.getBody().get("variance_reason").asString()).isEqualTo("Invoice differs");
+        ResponseEntity<JsonNode> voided =
+                keyed("/supplier-bills/" + uuid(saved.getBody(), "id") + "/void", Map.of(), PAYER, "*");
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
     }
 
     @Test

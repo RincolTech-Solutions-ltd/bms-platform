@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.approvals.Approvals.ActionRequest;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -74,6 +75,7 @@ class OrdersService {
     private final BusinessClock clock;
     private final AuditLog audit;
     private final OrderSending sending;
+    private final ChangeReasons reasons;
 
     OrdersService(
             OrdersRepository repo,
@@ -86,7 +88,9 @@ class OrdersService {
             CurrentTenant tenant,
             BusinessClock clock,
             AuditLog audit,
-            OrderSending sending) {
+            OrderSending sending,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.suppliers = suppliers;
         this.lines = lines;
@@ -233,11 +237,7 @@ class OrdersService {
 
     private Order cancelNow(UUID id, CancelRequest r) {
         OrderRow o = visible(id, true);
-        String reason = r.reason().trim();
-        if (reason.length() < MIN_REASON) {
-            throw ApiException.validation(List.of(
-                    new FieldProblem("reason", "invalid", "Give a reason of at least " + MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(r.reason(), MIN_REASON, ChangeReasons.Fixed.CANCELLED, "reason");
         if (o.status().equals("cancelled") || o.status().equals("received")) {
             throw new ApiException(
                     HttpStatus.CONFLICT,

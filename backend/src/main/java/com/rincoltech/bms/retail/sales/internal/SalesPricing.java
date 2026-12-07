@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.sales.internal;
 
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -35,10 +36,21 @@ class SalesPricing {
 
     private final RetailCapabilities capabilities;
     private final RetailPricing pricing;
+    private final ChangeReasons reasons;
 
-    SalesPricing(RetailCapabilities capabilities, RetailPricing pricing) {
+    SalesPricing(RetailCapabilities capabilities, RetailPricing pricing, ChangeReasons reasons) {
         this.capabilities = capabilities;
         this.pricing = pricing;
+        this.reasons = reasons;
+    }
+
+    /**
+     * The reason a changed price keeps (ADR-148): what was typed when it is a full reason; with the Owner's
+     * {@code require_change_reasons} off, what was typed however short or else "Sold at another price"; {@code null} when
+     * a reason is asked for and was not given. Who may change a price and the minimum profit are not touched by it.
+     */
+    String overrideReason(String typed) {
+        return reasons.keep(typed, MIN_REASON, ChangeReasons.Fixed.SOLD_AT_ANOTHER_PRICE);
     }
 
     /** True while the capability is on; off means the sale takes the path it took before price lists existed. */
