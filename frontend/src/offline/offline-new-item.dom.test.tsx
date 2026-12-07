@@ -58,6 +58,7 @@ const { StaffContext } = await import('../areas/staff/context');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { RestockForm } = await import('../areas/staff/retail/restock');
 const { StocktakePage } = await import('../areas/staff/retail/stocktake');
+const { TransferForm } = await import('../areas/staff/retail/transfer');
 const { OFFLINE_BEFORE } = await import('../areas/staff/retail/new-item-here');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
@@ -207,6 +208,41 @@ describe('an item added with no network (#1055)', () => {
     await addSoap();
     fireEvent.change(screen.getByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'offline soap' } });
     expect(await screen.findByRole('option', { name: /^Test Offline Soap/ })).toBeTruthy();
+  });
+
+  it('keeps a delivery of a new item not sent yet on the phone when saved online, and sends it after the item (review of #1056)', async () => {
+    const api = server();
+    const offline = testOffline(admin, { online: false, catalogue, deps: { send: api.send } });
+    if (!offline) throw new Error('an administrator buys offline');
+    mount(<RestockForm />, offline);
+    await screen.findByTestId('offline-form-note');
+    await addSoap('6');
+    // Back online before the outbox has sent the item: the delivery is saved online, but it names the item's temporary id.
+    offline.connectivity.set(true);
+    fireEvent.change(document.getElementById('supplier') as HTMLSelectElement, { target: { value: 's1' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const save = screen.getAllByRole('button', { name: /^Save/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+    fireEvent.click(save);
+    await screen.findByTestId('kept-on-phone');
+    expect(online).not.toHaveBeenCalledWith('createPurchase', expect.anything(), expect.anything());
+    expect(offline.engine.snapshot().items.map((i) => i.entry?.kind)).toEqual(['item', 'purchase']);
+    await act(async () => {
+      await offline.engine.syncNow();
+    });
+    expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/products', '/api/v1/retail/purchases']);
+  });
+
+  it('offers a new item on Sell and Buy stock only, never on a screen whose route cannot name it (review of #1056)', async () => {
+    const offline = testOffline(admin, { online: false, catalogue });
+    if (!offline) throw new Error('an administrator works offline');
+    mount(<RecordSale />, offline);
+    await screen.findByTestId('offline-note');
+    await addSoap();
+    cleanup();
+    mount(<TransferForm fromBranchId={branch} />, offline);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'offline soap' } });
+    expect(await screen.findByText('No item saved on this phone matches "offline soap".')).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /^Test Offline Soap/ })).toBeNull();
   });
 
   it('says before anything is typed that a screen which cannot keep its work on the phone needs the internet', async () => {

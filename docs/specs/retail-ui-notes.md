@@ -2508,6 +2508,12 @@ wrapped hint keep every line the height it landed with).
   Discard, and what uses it says "Waits for the new item Test Soap, which was not recorded. Fix that item first; this is sent
   after it." Fix opens Description and Selling price in place with Send it again and Cancel; the item goes again under the same
   temporary id. Discard asks first and says "1 sale or entry uses this item: the server refuses it too." (or how many).
+- **Only Sell and Buy stock offer a new item** (review of #1056): their routes resolve a temporary id; Move stock, Count
+  stock, orders, quotations, labels and the purchasing screens do not list one. Online, Sell and Buy stock list only a new item
+  the server already has. A sale or delivery saved online that still names one not sent yet is kept on the phone and goes after
+  it; a credit sale of one says "This sale has a new item that is not sent yet. Wait a moment for it to be sent, or choose cash,
+  mobile money or bank." An administrator fixing an item refused for a name already in the list sees "Or add it anyway: why it
+  is a different item" under the price.
 - **Said before anything is typed:** offline, Add it here on Count stock reads "Not in the list? You are offline, and adding a
   new item on this screen needs the internet. Connect, then add it here."; Quick add and Items show at the top "You are
   offline. Quick add needs the internet. To add an item now, use Not in the list? Add it here on Sell or Buy stock: it is kept

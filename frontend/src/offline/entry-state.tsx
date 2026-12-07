@@ -4,7 +4,8 @@ import { RETAIL_CURRENCY } from '../api/retail';
 import { Field } from '../app/ui/Field';
 import { MoneyAmountInput } from '../app/ui/MoneyInput';
 import { WORDS } from '../app/glossary';
-import { formatMinor, parseMinor } from '../components/money';
+import { exponentOf, parseMinor } from '../components/money';
+import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { useOffline, useOutbox, type Offline } from './offline-context';
 import { GAVE_UP_CODE, IN_PROGRESS_CODES, heldWords, newItemRef, waitsOnWords, type OutboxItem } from './outbox';
@@ -126,18 +127,23 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const shown = item.entry?.newItem;
   const body = item.entry?.body ?? {};
   const [name, setName] = useState(shown?.description ?? String(body.description ?? ''));
-  // The price as it was typed, from its integer minor units (ADR-004): no floating point.
-  const [sell, setSell] = useState(typeof body.sell_minor === 'number' ? formatMinor(body.sell_minor, RETAIL_CURRENCY).replace(/^\S+ /, '').replace(/,/g, '') : '');
+  const [sell, setSell] = useState(typeof body.sell_minor === 'number' ? minorText(body.sell_minor, RETAIL_CURRENCY) : '');
   const [tried, setTried] = useState(false);
+  // Review of #1056: a name already in the list may be added anyway by an administrator, with a reason, as online (#352).
+  const staff = useOptionalStaff();
+  const mayAddAnyway = item.error?.code === 'duplicate_product_name' && (staff?.me.permissions ?? []).includes('core.settings.manage');
+  const [reason, setReason] = useState('');
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const nameProblem = name.trim() === '' ? 'Type what the item is.' : null;
   const sellProblem = sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null;
+  const reasonProblem = reason.trim() !== '' && reason.trim().length < 5 ? 'Say why in at least 5 characters, or change the name.' : null;
   const save = () => {
     setTried(true);
-    if (!item.entry || nameProblem || sellProblem || sellMinor === null) return;
+    if (!item.entry || nameProblem || sellProblem || reasonProblem || sellMinor === null) return;
     const description = name.trim();
+    const rest = Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'duplicate_reason'));
     void offline?.engine.amendNewItem(item.id, {
-      body: { ...body, description, sell_minor: sellMinor },
+      body: { ...rest, description, sell_minor: sellMinor, ...(mayAddAnyway && reason.trim() ? { duplicate_reason: reason.trim() } : {}) },
       words: `New item, ${description}`,
       newItem: shown ? { ...shown, description, sell_minor: sellMinor } : undefined,
     });
@@ -155,6 +161,9 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
         showError={tried}
         control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
       />
+      {mayAddAnyway && (
+        <Field id={`fix-${item.id}-reason`} label="Or add it anyway: why it is a different item" optional value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} error={reasonProblem} showError={tried} autoComplete="off" />
+      )}
       <div className="cluster">
         <button type="button" className="btn-sm" onClick={save}>
           Send it again
@@ -165,4 +174,11 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
       </div>
     </div>
   );
+}
+
+/** An amount in minor units as it is typed (12000, or 120.50 for a currency with cents), from its integer digits (ADR-004). */
+export function minorText(minor: number, currency: string): string {
+  const exponent = exponentOf(currency) ?? 0;
+  const digits = String(Math.abs(Math.trunc(minor))).padStart(exponent + 1, '0');
+  return exponent === 0 ? digits : `${digits.slice(0, digits.length - exponent)}.${digits.slice(digits.length - exponent)}`;
 }

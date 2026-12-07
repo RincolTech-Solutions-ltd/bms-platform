@@ -652,7 +652,8 @@ class CatalogueRepository {
      * the transaction ends, so two sends of one new item at once make it once.
      */
     Optional<UUID> lockNewItemRef(UUID clientRef) {
-        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('retail.new_item_ref:' || ?::text, 0))")
+        jdbc.sql(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(current_setting('app.tenant_id') || ':retail.new_item_ref:' || ?::text, 0))")
                 .param(clientRef.toString())
                 .query(rs -> {});
         return jdbc.sql("SELECT product_id FROM retail_new_item_refs WHERE client_ref = :ref")

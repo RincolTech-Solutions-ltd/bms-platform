@@ -94,13 +94,14 @@ export function useOutbox(): SyncSnapshot {
 }
 
 /**
- * The copy on the phone as the screens search it offline: the saved items with the new items added on the phone, at once
- * (issue #1055, ADR-151). Null when there is no offline support or nothing is saved yet.
+ * The copy on the phone as Sell and Buy stock search it: the saved items with the new items added on the phone, at once
+ * (issue #1055, ADR-151); `sentOnly` (online) only those the server already has. Only Sell and Buy stock offer them: they
+ * are the screens whose routes resolve a temporary id (review of #1056). Null when nothing is saved yet.
  */
-export function useCatalogue(): Catalogue | null {
+export function useCatalogue(sentOnly = false): Catalogue | null {
   const catalogue = useOffline()?.catalogue ?? null;
   const items = useOutbox().items;
-  return useMemo(() => withNewItems(catalogue, items), [catalogue, items]);
+  return useMemo(() => withNewItems(catalogue, items, sentOnly), [catalogue, items, sentOnly]);
 }
 
 /**

@@ -172,6 +172,8 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
                 .isEqualTo(1);
         assertThat(balance(made)).isEqualByComparingTo("3");
+        // Review of #1056: sold at its own price after its delivery, the sale of a new item carries no clash.
+        assertThat(sold.getBody().get("device").get("clashes")).isEmpty();
     }
 
     @Test
@@ -247,5 +249,83 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
                 UUID.randomUUID().toString());
         assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(sale.getBody().toString()).contains("new_item_not_recorded");
+    }
+
+    /**
+     * Review of #1056, must-fix 2: a sale sent online (not recorded offline) that names a new item the server has not made is
+     * refused and records nothing; once the item is made, the same online sale is recorded against it.
+     */
+    @Test
+    void NFR_OFF_13_anOnlineSaleNamingANewItemNotSentYetIsRefusedAndRecordsNothing() {
+        UUID ref = UUID.randomUUID();
+        Map<String, Object> online = new LinkedHashMap<>();
+        online.put("branch_id", hq);
+        online.put("payment_method", "cash");
+        online.put("lines", List.of(Map.of("product_id", ref, "qty", "1")));
+        ResponseEntity<JsonNode> early =
+                cb.api.postKeyed("/sales", online, ALL, "*", UUID.randomUUID().toString());
+        assertThat(early.getStatusCode()).as("%s", early.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
+
+        UUID made = RetailTestSupport.id(cb.api.post("/products", newItem(ref, "Test Offline Cloth", category), ALL));
+        cb.api.stockUp(hq, made, "4");
+        ResponseEntity<JsonNode> sold =
+                cb.api.postKeyed("/sales", online, ALL, "*", UUID.randomUUID().toString());
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(sold.getBody().get("lines").get(0).get("product_id").asString())
+                .isEqualTo(made.toString());
+    }
+
+    /**
+     * Review of #1056, should-fix 4: a refusal reported for a sale of a new item, whose request still names the temporary id,
+     * is closed by the sale recorded against the real item, never left open for a manager.
+     */
+    @Test
+    void NFR_OFF_13_aReportedRefusalOfASaleOfANewItemIsClosedByTheRecordedSale() {
+        UUID ref = UUID.randomUUID();
+        UUID made = RetailTestSupport.id(cb.api.post("/products", newItem(ref, "Test Offline Brush", category), ALL));
+        cb.api.stockUp(hq, made, "4");
+        UUID client = UUID.randomUUID();
+        Map<String, Object> request = offlineSale(client, ref, "1");
+        ResponseEntity<JsonNode> sold =
+                cb.api.postKeyed("/sales", request, ALL, "*", UUID.randomUUID().toString());
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("client_sale_id", client);
+        report.put("branch_id", hq);
+        report.put("occurred_at", request.get("occurred_at"));
+        report.put("payment_method", "cash");
+        report.put("total_minor", 1_500);
+        report.put("request", request);
+        report.put("code", "period_closed");
+        report.put("message", "The period is closed.");
+        ResponseEntity<JsonNode> reported = cb.api.post("/offline-failures", report, ALL);
+        assertThat(reported.getStatusCode()).as("%s", reported.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(reported.getBody().get("status").asString()).isEqualTo("recorded");
+        assertThat(reported.getBody().get("sale_id").asString())
+                .isEqualTo(RetailTestSupport.id(sold).toString());
+    }
+
+    /**
+     * Review of #1056, must-fix 1: only a sale and a delivery resolve a temporary id in this slice, so the phone offers a new
+     * item on no other screen; a stock move that named one would be refused, and nothing is moved.
+     */
+    @Test
+    void aTemporaryIdIsResolvedOnlyBySalesAndDeliveries() {
+        UUID ref = UUID.randomUUID();
+        UUID made = RetailTestSupport.id(cb.api.post("/products", newItem(ref, "Test Offline Pail", category), ALL));
+        cb.api.stockUp(hq, made, "4");
+        Map<String, Object> move = new LinkedHashMap<>();
+        move.put("from_branch_id", hq);
+        move.put("to_branch_id", t.secondBranch());
+        move.put("lines", List.of(Map.of("product_id", ref, "qty", "1")));
+        ResponseEntity<JsonNode> moved =
+                cb.api.postKeyed("/transfers", move, ALL, "*", UUID.randomUUID().toString());
+        assertThat(moved.getStatusCode().is4xxClientError())
+                .as("%s", moved.getBody())
+                .isTrue();
+        assertThat(balance(made)).isEqualByComparingTo("4");
     }
 }

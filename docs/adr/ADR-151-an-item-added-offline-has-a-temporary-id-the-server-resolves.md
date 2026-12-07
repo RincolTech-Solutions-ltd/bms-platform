@@ -10,7 +10,7 @@ kept on the phone) and NFR-OFF-04; builds on ADR-067 decisions 4 and 14 (one out
 the entry never dated again by the phone). Migration `V160`; no new endpoint and no new permission.
 
 This is the first slice of issue #1055: an item added with Not in the list? Add it here on Sell and on Buy stock, and the sales
-and deliveries of it made offline. The next slices use the same mechanism (decision 7).
+and deliveries of it made offline. The next slices use the same mechanism (decision 8).
 
 ## Context
 
@@ -66,9 +66,15 @@ and its id is the server's. Three ways were weighed:
    "Waits for the new item Test Soap, which was not recorded. Fix that item first; this is sent after it." Discard asks first
    and says how many sales and entries use the item: the server refuses them too (decision 4), and their makers fix or discard
    them as any refused entry. Nothing is ever dated again by the phone.
-7. **What cannot be done offline says so before the person starts.** A screen that does not keep its work on the phone says so
+7. **Only screens whose routes resolve it offer it** (review of #1056). Sell and Buy stock list a new item on the phone; every
+   other item picker (Move stock, Count stock, orders, quotations, labels, purchasing) does not, until its route resolves a
+   temporary id too. Online they list only a new item the server already has, and a sale or delivery saved online that still
+   names one not sent yet is kept in the outbox and goes after it, so no form ever sends it first (a credit sale, which is never
+   kept, waits with a plain line). A refusal reported for a sale of a new item (ADR-067 decision 8) is compared with the sale
+   recorded under its client sale id after the same resolution, so it is closed by that sale.
+8. **What cannot be done offline says so before the person starts.** A screen that does not keep its work on the phone says so
    before anything is typed, never after Save: Add it here on Count stock, Quick add and Items show a plain line with where an
-   item can be added offline (Sell and Buy stock). The next slices of issue #1055 use decisions 1 to 6 for Quick add, Items,
+   item can be added offline (Sell and Buy stock). The next slices of issue #1055 use decisions 1 to 7 for Quick add, Items,
    categories, beneficiaries, suppliers and customers in the shared add sheet, and then stock counts, price changes and
    advances; voids of old sales, approvals, user and role changes and closing a day stay online only and say so on the screen.
 

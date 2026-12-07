@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Product } from '../api/retail';
 import { newItemsOf, withNewItems } from './catalogue';
+import { minorText } from './entry-state';
 import { offlineEntry } from './entries';
 import { inOrder, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
 import { memoryStore, type Catalogue } from './store';
@@ -118,6 +119,10 @@ describe('a new item kept on the phone (#1055)', () => {
     const sent = { ...newItem(1), state: 'sent' as const, recorded: { id: 'p-real', waiting: false } };
     expect(newItemsOf([sent], []).map((p) => p.id)).toEqual([REF]);
     expect(newItemsOf([sent], [shown('p-real')])).toEqual([]);
+    // Online, only the items the server already has (review of #1056): an online save never names one it does not know.
+    expect(newItemsOf([newItem(1)], [], true)).toEqual([]);
+    expect(newItemsOf([sent], [], true).map((p) => p.id)).toEqual([REF]);
+    expect(withNewItems(catalogue, [newItem(1)], true)).toBe(catalogue);
     // Nothing saved on the phone yet: nothing to add to.
     expect(withNewItems(null, [newItem(1)])).toBeNull();
     expect(withNewItems(catalogue, [])).toBe(catalogue);
@@ -202,5 +207,13 @@ describe('sending a new item and what uses it (#1055)', () => {
     const again = engine.snapshot().items.find((i) => i.id === REF);
     expect(again?.entry?.body.client_ref).toBe(REF);
     expect(again?.key).toBe(REF);
+  });
+});
+
+describe('the price a Fix opens with (#1055, review of #1056)', () => {
+  it('writes integer minor units as typed, with no floating point', () => {
+    expect(minorText(150000, 'UGX')).toBe('150000');
+    expect(minorText(1250, 'KES')).toBe('12.50');
+    expect(minorText(5, 'KES')).toBe('0.05');
   });
 });

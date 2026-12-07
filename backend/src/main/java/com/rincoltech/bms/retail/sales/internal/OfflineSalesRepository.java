@@ -116,9 +116,10 @@ class OfflineSalesRepository {
     }
 
     /** The fingerprint of a reported sale request ({@link SalesService#requestHash}); null when it is not a sale request. */
-    String requestHash(Map<String, Object> request) {
+    /** A reported sale request read as a sale request, or null when it cannot be read as one. */
+    SalesApi.SaleRequest saleRequest(Map<String, Object> request) {
         try {
-            return SalesService.requestHash(mapper.convertValue(request, SalesApi.SaleRequest.class));
+            return mapper.convertValue(request, SalesApi.SaleRequest.class);
         } catch (RuntimeException e) {
             return null;
         }

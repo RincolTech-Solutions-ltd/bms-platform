@@ -228,13 +228,22 @@ class SalesService {
         if (r.lines() == null || r.lines().isEmpty()) {
             return r;
         }
-        Map<UUID, UUID> refs = catalogue.resolveNewItems(
-                r.lines().stream()
+        return withRefs(r, catalogue.resolveNewItems(productIds(r), Boolean.TRUE.equals(r.recordedOffline())));
+    }
+
+    /** The product ids the lines of a request name. */
+    static List<UUID> productIds(SaleRequest r) {
+        return r.lines() == null
+                ? List.of()
+                : r.lines().stream()
                         .filter(Objects::nonNull)
                         .map(SaleLineRequest::productId)
-                        .toList(),
-                Boolean.TRUE.equals(r.recordedOffline()));
-        if (refs.isEmpty()) {
+                        .toList();
+    }
+
+    /** The request with each temporary id among {@code refs} replaced by the item it became (issue #1055). */
+    static SaleRequest withRefs(SaleRequest r, Map<UUID, UUID> refs) {
+        if (refs.isEmpty() || r.lines() == null) {
             return r;
         }
         List<SaleLineRequest> lines = r.lines().stream()

@@ -11,9 +11,9 @@ import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
-import { useOffline, useOnline } from '../../../offline/offline-context';
+import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
-import type { OutboxItem } from '../../../offline/outbox';
+import { newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
@@ -69,6 +69,8 @@ const METHODS: { value: SalePayment; label: string }[] = [
 
 /** What someone who may not add items reads under a search that found nothing (issue #615). */
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
+/** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
+export const UNSENT_CREDIT = 'This sale has a new item that is not sent yet. Wait a moment for it to be sent, or choose cash, mobile money or bank.';
 
 /** The value once it has stopped changing for the search delay, with the shared debouncer of the live search. */
 function useSettled<T>(value: T): T {
@@ -257,6 +259,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const offline = useOffline();
   const online = useOnline();
   const offlineMode = offline !== null && !online;
+  const outbox = useOutbox();
   const where = useWhereNow();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<SaleDraft>(`sale:${me.user_id ?? ''}:${branchId}`, {
     branchId, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [],
@@ -654,7 +657,12 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     : !mayBelowCost && floorBadCount > 0
       ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
       : null;
-  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received);
+  // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
+  // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
+  const unsent = new Set(outbox.items.filter((i) => i.state !== 'sent').map(newItemRef).filter((r): r is string => r !== undefined));
+  const usesUnsent = !offlineMode && draft.lines.some((l) => unsent.has(l.product.id ?? ''));
+  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received)
+    ?? (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   const floorOkKey = JSON.stringify(floorChecks.ok);
   useEffect(() => setConfirmBelowFloor(false), [floorOkKey]);
@@ -760,7 +768,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           return;
         }
         // A credit sale whose answer was lost is never kept on the phone: it is only tried again (ADR-067 decision 1).
-        if (offlineMode && mayKeepOnPhone(draft.sent)) {
+        if ((offlineMode || usesUnsent) && mayKeepOnPhone(draft.sent)) {
           keep.mutate();
           return;
         }
@@ -784,6 +792,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         ) : (
           <ProductPicker
             id="sale-search"
+            newItems
             branchId={branchId}
             showPrice
             warnStock

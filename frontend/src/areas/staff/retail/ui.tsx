@@ -333,8 +333,13 @@ export const warmProducts = (items: Product[]): Product[] => warmItems(items, pr
  * show only while something is typed and close once one is picked (ItemCombobox, issue #534): there is
  * no browsable list here, the Stock page has the whole list.
  */
-export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound }: {
+export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false }: {
   id: string;
+  /**
+   * Issue #1055 (ADR-151): offer the new items added on this phone (offline all of them, online those the server has). Only a
+   * screen whose route resolves a temporary id may: Sell and Buy stock (review of #1056).
+   */
+  newItems?: boolean;
   /** Issue #815, the sale screen: Out of stock or Only N left on each match. */
   warnStock?: boolean;
   /**
@@ -361,8 +366,9 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   // items (the offline copy of ADR-067, `offline/catalogue.ts`, refreshed every 15 minutes) that copy is the list, online or off:
   // no second store and no second fetch. A screen with no copy for the branch (Buy stock, damaged or used items, a store) reads the
   // whole list once, when the picker first opens, and keeps it in memory.
-  // Issue #1055: the copy with the new items added on this phone, which show at once, online or off.
-  const catalogue = useCatalogue();
+  // Issue #1055: on a screen that may name them, the copy with the new items added on this phone; online, only those sent.
+  const withNew = useCatalogue(online);
+  const catalogue = newItems ? withNew : offline?.catalogue ?? null;
   const outbox = useOutbox();
   const copy = catalogue?.products[branchId ?? ''];
   // A branch whose copy is legitimately empty is still its list (a full read of the server would only find nothing).
@@ -394,7 +400,10 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   });
   // A list read whole from the server holds no item added on this phone yet: those show first (issue #1055).
   const wholeData = whole.data;
-  const heldAll = useMemo(() => copyItems ?? withAdded(wholeData, newItemsOf(outbox.items, wholeData)), [copyItems, wholeData, outbox.items]);
+  const heldAll = useMemo(
+    () => copyItems ?? (newItems ? withAdded(wholeData, newItemsOf(outbox.items, wholeData, online)) : wholeData),
+    [copyItems, wholeData, outbox.items, newItems, online],
+  );
   // Local while the list is held or on its way; the server's search is the way when it could not be read and none is held.
   const local = phone && (heldAll !== undefined || (whole.isPending && opened && online));
   const products = useQuery({

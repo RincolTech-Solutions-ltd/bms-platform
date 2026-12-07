@@ -8,7 +8,8 @@
 -- under the same temporary id (a lost answer, a reload) answers the item already made, never a second one.
 --
 -- Expand only, safe on a populated database: one new table, nothing existing is changed. No permission is added: a
--- row is written only by POST /retail/products and POST /retail/quick-add under retail.catalogue.manage, as before.
+-- row is written only by POST /retail/products under retail.catalogue.manage, as before (Quick add sends no
+-- temporary id yet; a later slice of issue #1055 adds it).
 
 CREATE TABLE retail_new_item_refs (
     tenant_id  uuid        NOT NULL REFERENCES tenants (id),
