@@ -1305,6 +1305,12 @@ public class RlsIsolationIT {
         owner.sql("INSERT INTO retail_profit_band_settings (tenant_id, version) VALUES (?, 1)")
                 .param(t.tenantId())
                 .update();
+        // An item added on a phone offline (issue #1055, ADR-151): the temporary id the phone gave it and the item it
+        // became.
+        owner.sql(
+                        "INSERT INTO retail_new_item_refs (tenant_id, client_ref, product_id, created_by) VALUES (?, ?, ?, ?)")
+                .params(t.tenantId(), UUID.randomUUID(), retailProduct, user)
+                .update();
     }
 
     /**

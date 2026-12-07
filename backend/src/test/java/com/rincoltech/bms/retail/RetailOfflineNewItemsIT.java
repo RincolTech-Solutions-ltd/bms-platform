@@ -182,7 +182,7 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
 
         ResponseEntity<JsonNode> early =
                 cb.api.postKeyed("/sales", offlineSale(clientSaleId, ref, "1"), ALL, "*", saleKey);
-        assertThat(early.getStatusCode()).as("%s", early.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(early.getStatusCode()).as("%s", early.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(early.getBody().toString()).contains("new_item_not_recorded", "added on the phone");
         assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
@@ -214,7 +214,7 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
                 ALL,
                 "*",
                 UUID.randomUUID().toString());
-        assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(sale.getBody().toString()).contains("new_item_not_recorded");
         ResponseEntity<JsonNode> delivery = cb.api.postKeyed(
                 "/purchases",
@@ -222,7 +222,7 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
                 ALL,
                 "*",
                 UUID.randomUUID().toString());
-        assertThat(delivery.getStatusCode()).as("%s", delivery.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(delivery.getStatusCode()).as("%s", delivery.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(delivery.getBody().toString()).contains("new_item_not_recorded");
         assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
@@ -245,7 +245,7 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
                 ALL,
                 "*",
                 UUID.randomUUID().toString());
-        assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(sale.getBody().toString()).contains("new_item_not_recorded");
     }
 }
