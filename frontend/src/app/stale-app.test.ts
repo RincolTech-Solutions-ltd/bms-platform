@@ -172,16 +172,27 @@ describe('loading the fresh app', () => {
 describe('a screen file that never arrives (issue #1053)', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('ends with a plain error after its deadline, never a stale app, and passes a file that arrives in time', async () => {
+  it('rejects plainly after its deadline, never as a stale app, and passes a file that arrives in time', async () => {
     vi.useFakeTimers();
-    const { screenFile, ScreenFileMissing, NOT_SAVED_WORDS, SCREEN_FILE_MS } = await import('./stale-app');
-    const never = screenFile(new Promise<never>(() => {}));
-    const caught = never.catch((e: unknown) => e);
+    const { fileWithin, ScreenFileMissing, NOT_SAVED_WORDS, SCREEN_FILE_MS } = await import('./stale-app');
+    const caught = fileWithin(new Promise<never>(() => {})).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(SCREEN_FILE_MS);
     const error = await caught;
     expect(error).toBeInstanceOf(ScreenFileMissing);
     expect((error as Error).message).toBe(NOT_SAVED_WORDS);
     expect(isStaleAppError(error)).toBe(false);
-    await expect(screenFile(Promise.resolve('screen'))).resolves.toBe('screen');
+    await expect(fileWithin(Promise.resolve('screen'))).resolves.toBe('screen');
+  });
+
+  it('gives the router a stand-in screen once a route file is late, so its retries never restart the wait', async () => {
+    vi.useFakeTimers();
+    const { screenFile, ScreenNotSaved, SCREEN_FILE_MS } = await import('./stale-app');
+    const late = screenFile(new Promise<{ Route: unknown }>(() => {}));
+    await vi.advanceTimersByTimeAsync(SCREEN_FILE_MS);
+    const module = (await late) as unknown as Record<string, { options: { component: unknown } }>;
+    expect(module.Route?.options.component).toBe(ScreenNotSaved);
+    expect(module.CreditRoute?.options.component).toBe(ScreenNotSaved);
+    const failed = screenFile(Promise.reject(new Error('Failed to fetch dynamically imported module')));
+    await expect(failed).rejects.toThrow('Failed to fetch dynamically imported module');
   });
 });

@@ -81,10 +81,13 @@ Three ways were weighed:
 7. **The boot always ends, with or without a worker.** The owner's second repro (an iPhone Chrome tab, which runs WebKit with no
    service worker for the app, reloaded with the data off) stayed on Loading for ever. Three waits had no end: every lazily
    loaded screen file (`screenFile` in `frontend/src/app/stale-app.tsx` now wraps every route's `import()` in
-   `router.tsx`: past `SCREEN_FILE_MS`, 15 seconds, the screen shows "No internet, and this screen is not saved on this phone
-   yet. It opens when the internet is back." in the router's own error screen, never a reload by itself); the main address's
+   `router.tsx`: past `SCREEN_FILE_MS`, 15 seconds, the route resolves to a stand-in screen, `ScreenNotSaved`, which says "No
+   internet, and this screen is not saved on this phone yet. It opens when the internet is back." with Load the page again,
+   and loads the app again by itself once back online with nothing unsaved; never a reload offline. A rejection was tried
+   first and was not enough: the router forgets a lazy load that failed and asks for the file again, so each retry started its
+   own deadline and the screen stayed on Loading past 30 seconds in the real-browser test); the main address's
    Loading, which waited on the branding read that React Query pauses rather than fails offline (now not waited on while
-   paused) and on a lazily loaded module (now through `screenFile`); and `/app-config.json` (ADR-018), read with no deadline
+   paused) and on a lazily loaded module (now through `fileWithin`, the same deadline as a rejection); and `/app-config.json` (ADR-018), read with no deadline
    (now 4 seconds, then the copy kept on the device from the last answer, else the local hosts as before).
 8. **Nothing reloads into no network.** The owner's first repro (the installed app open, the data off, a visit to WhatsApp,
    back from recent apps) passes through ADR-088's safe moments, the tab hidden and shown again. The updater and the
