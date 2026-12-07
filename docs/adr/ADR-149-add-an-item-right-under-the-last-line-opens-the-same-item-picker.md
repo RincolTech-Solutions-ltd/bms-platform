@@ -54,10 +54,14 @@ Three ways were weighed:
    inside the screen with no sideways scroll; a pick adds the 21st line in view with the cursor in its quantity, still in view
    when the keyboard takes half the screen, and the page never goes back up; Back leaves the page where it was. The last line and
    the button are read in one frame, as the 20th line lands and again once the form is still, and the button must not move.
+   On Buy stock three more lines (a stock read that fails, one with no stock rows, and a long unit word with a large stock whose
+   hint wraps at 360px) keep the height they had when they landed, each hint two lines high.
 7. **Nothing under the last line jumps.** A Buy stock line says each branch's stock ("In stock now ...", issue #967) once the
-   item's stock is read, a moment after the line is drawn. Until it arrives (and if the read fails), the hint's line is held
-   empty, so the card does not grow by a line per branch and push Add an item down under the person's thumb (about 58px with two
-   branches, found by the layout guard on CI after PR #1046), nor shrink back when no stock comes.
+   item's stock is read, a moment after the line is drawn. Where the person reads stock, that hint is a block two lines high
+   (`.stock-hint`, `min-height: 2lh`) from the first draw: held empty while the stock is read, and when none comes (no stock rows,
+   a failed read). So the card does not grow and push Add an item down under the person's thumb (about 58px with two branches,
+   found by the layout guard on CI after PR #1046; 42px more when a long unit word and a large stock wrap the hint at 360px), nor
+   shrink back when no stock comes. Two lines is a little taller than a one-line hint needs; a still button is worth that.
 
 ## Consequences
 
@@ -69,7 +73,6 @@ the top is a box with a list under it.
 **Watch for:** a new screen with an item search above its lines must draw `AddItemBelow` with its picker's id, the keys of its
 lines and its quantity box; a screen whose add is asynchronous (a line that arrives after a read) gets the button but not the
 cursor move, since the line is not there when the picker closes. The keyboard opening on iOS for that focus is not proven by a
-test: the layout guard runs Chromium, and no real iPhone was available. The held stock hint line is one line: at 360px the
-guard's hint takes 222 of 260px, so a hint wraps only with stock in the thousands and a long unit word, and then the card still
-grows by that one line (21px). The button is also never opened onto a picker the screen switched off (`disabled`): the search at
+test: the layout guard runs Chromium, and no real iPhone was available. A stock hint longer than two lines (a
+very long unit word with the amount the person may read) would still grow its line; none of the guarded cases does. The button is also never opened onto a picker the screen switched off (`disabled`): the search at
 the top is offered instead.

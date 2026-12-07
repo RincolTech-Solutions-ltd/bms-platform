@@ -325,4 +325,5 @@ back to what opened it.
     and a pick that adds a line scrolls it into view with the cursor in its quantity box; Back leaves the page where it was with
     the cursor on the button. A new screen of this kind passes its picker's id, the keys of its lines (so the line a pick added is
     found wherever the screen puts it) and the id of a line's quantity box. Nothing in a line that is read after the line is drawn
-    (a stock hint) may grow it under the button: its space is held while it is read.
+    (a stock hint) may grow or shrink it under the button: its space is held from the first draw, two lines for Buy stock's
+    "In stock now" hint whether it arrives on one line, wraps, or never comes.

@@ -156,3 +156,37 @@ describe.each(SCREENS.flatMap((s) => [360, 412].map((width) => ({ ...s, width })
     await page.close();
   }, 180000);
 });
+
+// Review of #1050: on Buy stock the "In stock now" hint is a block two lines high from the first draw, so no line grows or shrinks
+// under Add an item when its stock arrives on one line, wraps to two, comes back with no rows or cannot be read.
+describe.each([360, 412])('Buy stock stock hints at %i px wide', (width) => {
+  it('keep every line the height it had when it landed, a failed read, no rows and a wrapped hint alike', async () => {
+    const s = SCREENS[1] as Screen;
+    const { page } = await open(width, s, 1);
+    const special = await page.evaluate(() => (window as unknown as { special: string[] }).special);
+    const heights = () => page.evaluate(() => [...document.querySelectorAll('.line-card')].map((c) => c.getBoundingClientRect().height));
+    const landed: number[] = [];
+    for (const name of special) {
+      await addButton(page).click();
+      await pick(page, name);
+      await page.locator('.line-card').nth(landed.length + 1).waitFor();
+      landed.push((await heights())[landed.length + 1] ?? 0);
+    }
+    await page.waitForTimeout(1000);
+    await settle(addButton(page));
+    const still = await heights();
+    special.forEach((name, n) => expect(Math.abs((still[n + 1] ?? 0) - (landed[n] ?? 0)), `${name}: ${landed[n]} then ${still[n + 1]}`).toBeLessThanOrEqual(0.5));
+    // What each case drew once still: nothing for the failed read and no rows, a hint for the long one (two lines at 360 wide).
+    const hints = await page.evaluate(() => [...document.querySelectorAll('.line-card')].slice(1).map((c) => {
+      const h = c.querySelector('.stock-hint') as HTMLElement;
+      const text = document.createRange();
+      text.selectNodeContents(h);
+      return { held: h.dataset.testid?.endsWith('-held') ?? false, lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)), box: h.getBoundingClientRect().height, line: parseFloat(getComputedStyle(h).lineHeight) };
+    }));
+    expect(hints.map((h) => h.held)).toEqual([true, true, false]);
+    if (width === 360) expect(hints[2]?.lines).toBe(2);
+    for (const h of hints) expect(Math.abs(h.box - 2 * h.line)).toBeLessThanOrEqual(0.5);
+    await page.close();
+  }, 180000);
+});
+

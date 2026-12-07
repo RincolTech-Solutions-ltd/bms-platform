@@ -2457,9 +2457,10 @@ Purchase order and Receive goods without an order. Sale edit and Returns have no
 On a laptop the card starts empty; the box at the top keeps what was typed in it, drawn still while the card is open, and has it
 back afterwards. If a screen's picker were ever missing, the button scrolls to the search at the top instead of doing nothing.
 
-On Buy stock each line says what every branch holds ("In stock now ...") a moment after the line is drawn. That hint's line is
-held until the stock arrives (and stays held if it cannot be read), so the card does not grow and Add an item stays where the
-thumb is going (it used to drop by about 58px with two branches). With no branch chosen at the top, the cursor goes to the first
+On Buy stock each line says what every branch holds ("In stock now ...") a moment after the line is drawn. That hint is a block
+two lines high from the first draw, empty until the stock arrives and when it cannot be read or has no rows, so the card never
+changes height and Add an item stays where the thumb is going (it used to drop by about 58px with two branches, and a hint that
+wrapped at 360px added 42px more). With no branch chosen at the top, the cursor goes to the first
 quantity box the new line has.
 
 Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
@@ -2467,4 +2468,5 @@ same picker, adds the line and focuses its quantity box, Back; Count stock; an o
 line is removed; offline Sell; a scan after an add; a Buy stock draft kept and restored; on Buy stock the line, the button, Paid how and then the
 supplier last; a laptop's card), `layout/add-item-below.layout.test.ts` (the real Record a sale and Buy stock with 20 lines at 360
 and 412px: under the last line both as the 20th line lands and once still, never moving, before the payment, 48px, no sideways scroll, the 21st line in view with its quantity focused
-and still in view with the keyboard up, Back leaves the page where it was).
+and still in view with the keyboard up, Back leaves the page where it was; on Buy stock a failed stock read, no stock rows and a
+wrapped hint keep every line the height it landed with).

@@ -1983,3 +1983,11 @@ td.num.qty-packs {
     max-width: none;
   }
 }
+
+/*
+ * Issue #1048 (ADR-149 decision 7): a Buy stock line's "In stock now" hint is a block two lines high from the first draw, held
+ * while the stock is read and when none comes, so the card and Add an item under it never change height under the thumb.
+ */
+.stock-hint {
+  min-height: 2lh;
+}
