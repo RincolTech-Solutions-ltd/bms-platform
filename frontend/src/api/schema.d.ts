@@ -10587,6 +10587,11 @@ export interface components {
             /** Format: uuid */
             category_id: string;
             /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-151): the temporary id the phone gave an item added with no network. The item is made once under it: sent again, the item already made is answered (200 with Idempotent-Replayed). A sale or a delivery that names it as product_id is recorded against this item
+             */
+            client_ref?: string;
+            /**
              * @deprecated
              * @description Leave it out: the app always gives the category's next code, such as BLB-0001 (issue #562, ADR-081 as amended). A code that is not blank is refused with 400 item_code_made_by_app
              */

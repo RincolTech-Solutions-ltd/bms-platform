@@ -351,3 +351,15 @@ back to what opened it.
     "Ready for offline: no." with what to do ("The app is saving itself on this phone now; keep it open with the internet
     on." online, "Open the app once with the internet on to save it on this phone." offline). It reads the same caches a
     cold start would, so it says no after the phone cleared them. No screen draws a second readiness notice of its own.
+
+## Offline: say it before, keep what can be kept (issue #1055)
+
+38. Whether a screen's work can be kept on the phone with no network is said before the person types anything, never after
+    Save (ADR-151, NFR-OFF-13). A form whose work is kept (Sell, Buy stock and the daily forms of NFR-OFF-10, and a new item
+    added in them with Not in the list? Add it here) shows its offline note at the top and saves to the outbox; a form whose
+    work cannot be kept (Quick add, Items, Add it here on Count stock, an edit of a saved entry, an approval) shows one plain
+    line at the top saying it needs the internet and, where there is one, where the same thing can be done offline. A record
+    the phone makes offline that later entries name (a new item) has a temporary id, shows at once in every list and picker
+    the phone searches, and is never shown with a code it does not have yet ("New item" until the server answers). An entry in
+    the outbox that waits for such a record says which one ("Waits for the new item Test Soap to be sent first."); a refused
+    record is fixed in place in the outbox under the same temporary id.

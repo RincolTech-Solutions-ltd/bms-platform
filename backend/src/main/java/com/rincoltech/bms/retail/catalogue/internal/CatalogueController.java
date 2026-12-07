@@ -156,7 +156,14 @@ class CatalogueController {
     @RequiresPermission("retail.catalogue.manage")
     @Operation(summary = "Create a product with its first prices (FR-RET-01)", operationId = "createRetailProduct")
     ResponseEntity<Product> create(@Valid @RequestBody CreateProductRequest request) {
-        Product created = service.create(request);
+        CatalogueService.Made made = service.create(request);
+        Product created = made.product();
+        if (made.replayed()) {
+            return ResponseEntity.ok()
+                    .header("Idempotent-Replayed", "true")
+                    .eTag(String.valueOf(created.version()))
+                    .body(created);
+        }
         return ResponseEntity.created(URI.create("/api/v1/retail/products/" + created.id()))
                 .eTag(String.valueOf(created.version()))
                 .body(created);

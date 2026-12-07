@@ -5,7 +5,7 @@ import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectiv
 import { isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState } from './entry-state';
 import { useOffline, useOnline, useOutbox } from './offline-context';
-import type { OutboxItem } from './outbox';
+import { waitsOn, type OutboxItem } from './outbox';
 
 // The daily forms with no network (issue #812, ADR-067 decision 13): a form saves through `useEntrySave`, which sends it as
 // always while online and keeps it on the phone when the phone is offline or the network drops with no answer. The form
@@ -38,8 +38,8 @@ export function useEntrySave(): EntrySave {
       // `lost`: sent online first, so the server may hold it under its key whatever comes back (decision 13(c)). Online it is
       // set at save, since the item is written before the request goes (issue #844); taken back on any answer, it only ever
       // stays on the phone as the entry whose answer was lost.
-      const make = () => offlineEntry({
-        ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: lastOnline(offline.catalogue?.pricesAsOf), lost: offline.connectivity.online(),
+      const make = (lost = offline.connectivity.online()) => offlineEntry({
+        ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: lastOnline(offline.catalogue?.pricesAsOf), lost,
       });
       let item: OutboxItem;
       try {
@@ -54,6 +54,13 @@ export function useEntrySave(): EntrySave {
         setKept(item);
         return { kept: item };
       };
+      // Issue #1055, review of #1056: an entry that names a new item added on this phone and not sent yet is never sent
+      // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
+      if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {
+        item = make(false);
+        await offline.engine.queue(item);
+        return kept();
+      }
       if (!offline.connectivity.online()) {
         await offline.engine.queue(item);
         return kept();

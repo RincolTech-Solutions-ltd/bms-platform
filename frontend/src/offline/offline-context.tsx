@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { api, type Me } from '../api/client';
 import { retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
-import { REFRESH_EVERY_MS, refreshCatalogue, type CatalogueSource } from './catalogue';
+import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
@@ -91,6 +91,17 @@ const NO_ENGINE = { subscribe: () => () => {}, snapshot: () => EMPTY };
 export function useOutbox(): SyncSnapshot {
   const e = useOffline()?.engine ?? NO_ENGINE;
   return useSyncExternalStore(e.subscribe, e.snapshot, e.snapshot);
+}
+
+/**
+ * The copy on the phone as Sell and Buy stock search it: the saved items with the new items added on the phone, at once
+ * (issue #1055, ADR-151); `sentOnly` (online) only those the server already has. Only Sell and Buy stock offer them: they
+ * are the screens whose routes resolve a temporary id (review of #1056). Null when nothing is saved yet.
+ */
+export function useCatalogue(sentOnly = false): Catalogue | null {
+  const catalogue = useOffline()?.catalogue ?? null;
+  const items = useOutbox().items;
+  return useMemo(() => withNewItems(catalogue, items, sentOnly), [catalogue, items, sentOnly]);
 }
 
 /**

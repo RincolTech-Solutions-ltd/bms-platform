@@ -2507,3 +2507,35 @@ supplier last; a laptop's card), `layout/add-item-below.layout.test.ts` (the rea
 and 412px: under the last line both as the 20th line lands and once still, never moving, before the payment, 48px, no sideways scroll, the 21st line in view with its quantity focused
 and still in view with the keyboard up, Back leaves the page where it was; on Buy stock a failed stock read, no stock rows and a
 wrapped hint keep every line the height it landed with).
+
+## An item added offline, sold and bought offline (issue #1055, HATS owner, ADR-151, FR-RET-111, first slice)
+
+- **Sell, offline:** under the item search on the phone's saved items, Not in the list? Add it here opens the same short form
+  as online (Item code, Category, Description, Single unit, Buying price for someone who reads profit, Selling price), with an
+  amber note at its top: "You are offline. The new item is kept on this phone and can be sold and bought at once. It is sent
+  when the phone is back online, before the sales and deliveries that use it." No photo is offered offline, and no quantity:
+  the item goes on the sale at once at its selling price; with no stock recorded yet, the server keeps the sale with the short
+  stock clash of an offline sale. Save on this phone keeps the sale, which names the item's temporary id. A seller without
+  `retail.catalogue.manage` reads "Not in the list? Ask the owner to add it." as online.
+- **Buy stock, offline:** the same Add it here, with the quantity at this branch, keeps the item and puts it on the delivery;
+  the item search (full screen on a phone) also finds every new item on the phone at once, under "New item" in place of a code.
+- **Everywhere the phone searches its saved items** (Sell's saved list, Buy stock's list, the full screen picker), a new item on
+  the phone shows first, until the next refresh after it is sent brings the real item and its code.
+- **The sync sheet:** the new item is "New item, Test Soap"; a sale or delivery that uses it and waits says "Waits for the new
+  item Test Soap to be sent first."; when the item was refused, the item shows the server's words with Fix, Send again and
+  Discard, and what uses it says "Waits for the new item Test Soap, which was not recorded. Fix that item first; this is sent
+  after it." Fix opens Description and Selling price in place with Send it again and Cancel; the item goes again under the same
+  temporary id. Discard asks first and says "1 sale or entry uses this item: the server refuses it too." (or how many).
+- **Only Sell and Buy stock offer a new item** (review of #1056): their routes resolve a temporary id; Move stock, Count
+  stock, orders, quotations, labels and the purchasing screens do not list one. Online, Sell and Buy stock list only a new item
+  the server already has. A sale or delivery saved online that still names one not sent yet is kept on the phone and goes after
+  it; a credit sale of one says "This sale has a new item that is not sent yet. Wait a moment for it to be sent, or choose cash,
+  mobile money or bank." An administrator fixing an item refused for a name already in the list sees "Or add it anyway: why it
+  is a different item" under the price.
+- **Said before anything is typed:** offline, Add it here on Count stock reads "Not in the list? You are offline, and adding a
+  new item on this screen needs the internet. Connect, then add it here."; Quick add and Items show at the top "You are
+  offline. Quick add needs the internet. To add an item now, use Not in the list? Add it here on Sell or Buy stock: it is kept
+  on this phone." (Items: "Adding an item here needs the internet. ..."; Change this item: "Changing an item needs the
+  internet. Your change is not kept on this phone.").
+- **Next slices (issue #1055):** Quick add, Items, categories, beneficiaries, suppliers and customers in the shared add sheet,
+  then stock counts, price changes and advances, on the same outbox and the same temporary ids.

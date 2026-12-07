@@ -14,6 +14,8 @@ export const ENTRY_PATHS: Record<EntryKind, string> = {
   usage: '/api/v1/retail/usage',
   // Add many items on Import items (issue #870): the whole list is one apply of the import, under one key.
   items: '/api/v1/retail/products/import?dry_run=false',
+  // A new item added on the phone (issue #1055, ADR-151), made once under its temporary id (client_ref).
+  item: '/api/v1/retail/products',
 };
 
 /** The name of each kind, as the list and the toasts say it. */
@@ -26,6 +28,7 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
   transfer: 'Stock move',
   usage: 'Usage or damage',
   items: 'List of items',
+  item: 'New item',
 };
 
 /**
@@ -42,6 +45,12 @@ const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reas
  */
 const CHOSEN_DAY_KINDS: EntryKind[] = ['expense', 'savings'];
 const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
+
+/**
+ * Kinds that have no day (issue #1055): a new item is not an entry of a day, so it goes exactly as the form sends it online,
+ * with no offline block, and its temporary id makes it once.
+ */
+const UNDATED_KINDS: EntryKind[] = ['item'];
 
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
@@ -67,6 +76,8 @@ export interface EntrySpec {
   /** The amount, for a money entry (an expense, savings, banking, a withdrawal). */
   amountMinor?: number;
   fix?: OutboxEntry['fix'];
+  /** A new item (issue #1055): the item as the phone shows it until the server has it. */
+  newItem?: OutboxEntry['newItem'];
 }
 
 /** The body of an online request whose answer was lost: as it was sent, with when it was made. */
@@ -93,9 +104,10 @@ export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlin
     entry: {
       kind: spec.kind,
       path: spec.path ?? ENTRY_PATHS[spec.kind],
-      body: spec.lost ? lostBody(spec.body, occurredAt, spec.onlineAsOf) : offlineBody(spec.body, occurredAt, spec.onlineAsOf, spec.kind),
+      body: UNDATED_KINDS.includes(spec.kind) ? { ...spec.body } : spec.lost ? lostBody(spec.body, occurredAt, spec.onlineAsOf) : offlineBody(spec.body, occurredAt, spec.onlineAsOf, spec.kind),
       words: spec.detail ? `${name}, ${spec.detail}` : name,
       ...(spec.fix ? { fix: spec.fix } : {}),
+      ...(spec.newItem ? { newItem: spec.newItem } : {}),
       ...(spec.lost ? { lost: true } : {}),
     },
     occurredAt,

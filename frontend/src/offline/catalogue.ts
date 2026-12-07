@@ -58,6 +58,38 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
   return catalogue;
 }
 
+/**
+ * The copy on the phone with the new items added on the phone (issue #1055, ADR-151): each new item still waiting to be sent,
+ * or refused, shows at once in every saved list under its temporary id, so it can be sold and bought before the server has
+ * it. One the server took stays under its temporary id until the next refresh brings the real item, which the server
+ * names from the temporary id in the meantime.
+ */
+export function withNewItems(catalogue: Catalogue | null, items: OutboxItem[], sentOnly = false): Catalogue | null {
+  if (!catalogue) return catalogue;
+  const added = newItemsOf(items, Object.values(catalogue.products).flat(), sentOnly);
+  if (added.length === 0) return catalogue;
+  const products: Record<string, Product[]> = {};
+  for (const [branch, rows] of Object.entries(catalogue.products)) products[branch] = withAdded(rows, added) ?? rows;
+  return { ...catalogue, products };
+}
+
+/**
+ * The new items added on the phone (issue #1055), as `list` does not hold them yet (a sent one, until it holds the real item).
+ * `sentOnly`, online: only those the server already has, so an online save never names one it does not know yet.
+ */
+export function newItemsOf(items: OutboxItem[], list: Product[] = [], sentOnly = false): Product[] {
+  return items
+    .filter((i) => i.entry?.kind === 'item' && i.entry.newItem && i.state !== 'discarded' && (!sentOnly || i.state === 'sent'))
+    .filter((i) => i.state !== 'sent' || !list.some((p) => p.id === i.recorded?.id))
+    .map((i) => i.entry?.newItem as Product)
+    .filter((n) => !list.some((p) => p.id === n.id));
+}
+
+/** `rows` with the new items first, or `rows` itself when there are none (undefined stays undefined). */
+export function withAdded(rows: Product[] | undefined, added: Product[]): Product[] | undefined {
+  return rows === undefined || added.length === 0 ? rows : [...added, ...rows];
+}
+
 /** An HTTP Date header as an ISO time, or undefined when absent or unreadable. */
 export function serverIso(date: string | null | undefined): string | undefined {
   if (!date) return undefined;

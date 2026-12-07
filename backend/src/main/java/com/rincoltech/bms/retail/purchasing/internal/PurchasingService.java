@@ -216,7 +216,10 @@ class PurchasingService implements QuickAddPurchase {
     // ---- Purchases -----------------------------------------------------------------------
 
     @Transactional
-    Outcome<Purchase> create(String idempotencyKey, PurchaseRequest r) {
+    Outcome<Purchase> create(String idempotencyKey, PurchaseRequest request) {
+        // Issue #1055 (ADR-151): a new item added on the phone offline is named by its temporary id until it is
+        // recorded.
+        PurchaseRequest r = withNewItems(request);
         // A purchase kept on the phone offline is dated the day it was made (ADR-067 decision 13); the key covers the
         // request without its offline block, so an online request whose answer was lost, sent again from the phone with
         // when it was made, is still the same purchase.
@@ -237,6 +240,37 @@ class PurchasingService implements QuickAddPurchase {
                                 .flatMap(l -> l.qtyByBranch().stream().map(PurchasingApi.BranchQty::branchId))
                                 .distinct()
                                 .toList())))));
+    }
+
+    /**
+     * Issue #1055 (ADR-151): the request with each temporary id a phone gave a new item replaced by the item it became. A
+     * delivery kept offline that names an item the server has not recorded is refused in plain words.
+     */
+    private PurchaseRequest withNewItems(PurchaseRequest r) {
+        if (r.lines() == null || r.lines().isEmpty()) {
+            return r;
+        }
+        Map<UUID, UUID> refs = catalogue.resolveNewItems(r.lines().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(PurchaseLineRequest::productId)
+                .toList());
+        if (refs.isEmpty()) {
+            return r;
+        }
+        List<PurchaseLineRequest> lines = r.lines().stream()
+                .map(l -> l == null
+                        ? null
+                        : new PurchaseLineRequest(
+                                RetailCatalogue.resolved(refs, l.productId()),
+                                l.costMinor(),
+                                l.sellMinor(),
+                                l.qtyByBranch(),
+                                l.unitId(),
+                                l.packSize(),
+                                l.useFromNowOn()))
+                .toList();
+        return new PurchaseRequest(
+                r.supplierId(), r.purchasedOn(), r.paymentMethod(), r.note(), lines, r.dateReason(), r.offline());
     }
 
     /**

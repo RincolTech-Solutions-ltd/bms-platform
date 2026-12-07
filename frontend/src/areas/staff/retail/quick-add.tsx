@@ -42,6 +42,8 @@ import { Gate, PacksAndPiecesFields, Problem, money, useProfitAccess, useStockin
 
 export const QUICK_ADD = 'Quick add';
 /** Offline at the press; `button` is the one that sends again (issue #641): Add, or the name panel's button that was tapped. */
+/** Issue #1055: Quick add needs the internet, said before anything is typed, with where a new item can be added offline. */
+export const QUICK_ADD_OFFLINE_BEFORE = 'You are offline. Quick add needs the internet. To add an item now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
 export const quickAddOffline = (button = 'Add') => `You are offline. Quick add needs the internet. Connect, then tap ${button} again.`;
 export const NO_PLACE = 'You have no branch where you can add stock.';
 export const NO_COUNT_HERE = 'The item is added with no stock. Ask your manager to add its stock.';
@@ -417,6 +419,8 @@ export function QuickAddForm({ initialName = '', onSell }: {
 
   return (
     <form ref={form} className="stack" onSubmit={submit} noValidate aria-label={QUICK_ADD}>
+      {/* Issue #1055: said before anything is typed; Sell and Buy stock keep a new item on the phone offline. */}
+      {!online && <p role="status" className="alert alert-warning" data-testid="qa-offline-before">{QUICK_ADD_OFFLINE_BEFORE}</p>}
       <FieldsNeededNote />
       {/* While a send is not confirmed every field is locked: Add sends again exactly what is shown (review round 4). */}
       <fieldset disabled={held} className="form-lock stack" data-testid="qa-fields">

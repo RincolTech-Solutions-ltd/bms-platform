@@ -6,7 +6,10 @@ import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Fiel
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { WORDS } from '../../../app/glossary';
 import { parseMinor } from '../../../components/money';
-import { useOnline } from '../../../offline/offline-context';
+import { isKept, keptWords } from '../../../offline/entries';
+import { useEntrySave } from '../../../offline/keep-entry';
+import { useOffline, useOnline } from '../../../offline/offline-context';
+import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { AddsTo } from '../branch-picker';
 import type { Me } from '../../../api/client';
@@ -32,6 +35,10 @@ import { Problem, money } from './ui';
 
 export const ASK_MANAGER = 'Ask your manager to add this item.';
 export const OFFLINE_TEXT = 'You are offline. Adding a new item needs the internet. Connect, then tap Save the item again.';
+/** Issue #1055: said before the form opens on a screen that cannot keep its work on the phone, never after typing. */
+export const OFFLINE_BEFORE = 'Not in the list? You are offline, and adding a new item on this screen needs the internet. Connect, then add it here.';
+/** Issue #1055 (ADR-151): offline on Sell and Buy stock, the new item is kept on the phone and usable at once. */
+export const KEPT_NOTE = 'You are offline. The new item is kept on this phone and can be sold and bought at once. It is sent when the phone is back online, before the sales and deliveries that use it.';
 
 /** Where a new item's quantity goes (issue #728): the shop in use, its lead words, and the shops Change may switch to. */
 export type AddsAt = { value: string; lead?: string; places: Branch[] };
@@ -66,8 +73,13 @@ export function ItemCodeLine({ id, category }: { id: string; category: Category 
   );
 }
 
-export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost, description, ask = ASK_MANAGER, at, onOpenChange, onAdded }: {
+export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost, description, ask = ASK_MANAGER, at, keepsOffline = false, onOpenChange, onAdded }: {
   id: string;
+  /**
+   * Issue #1055 (ADR-151): the screen keeps its own work on the phone offline (Sell, Buy stock), so a new item is kept there
+   * too, with a temporary id, and goes on the screen's line at once. Without it, offline is said before the form opens.
+   */
+  keepsOffline?: boolean;
   /** The shop the quantity is for, shown beside it (issue #728), and the shops this screen may work at, for Change. */
   at?: AddsAt;
   /** What a missing or wrong quantity says, when the screen's words differ from buying or counting (Sell, issue #615). */
@@ -88,10 +100,16 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
   onAdded: (added: AddedItem) => string | void | Promise<string | void>;
 }) {
   const { me } = useStaff();
+  const offline = useOffline();
+  const online = useOnline();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   if (!(me.permissions ?? []).includes('retail.catalogue.manage')) {
     return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ask}</p>;
+  }
+  // Issue #1055: a screen that cannot keep its work on the phone says so before anything is typed.
+  if (!open && !online && !(keepsOffline && offline)) {
+    return <p className="hint" data-testid={`${id}-offline-before`}>{OFFLINE_BEFORE}</p>;
   }
   if (!open) {
     return (
@@ -110,11 +128,13 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
     onOpenChange?.(false);
     setTimeout(() => document.getElementById(`${id}-open`)?.focus());
   };
-  return <NewItemForm id={id} qtyLabel={qtyLabel} qtyError={qtyError} counting={counting} askCost={askCost} initial={description} at={at} onAdded={onAdded} onClose={close} />;
+  return <NewItemForm id={id} qtyLabel={qtyLabel} qtyError={qtyError} counting={counting} askCost={askCost} initial={description} at={at} keeps={keepsOffline && offline !== null} onAdded={onAdded} onClose={close} />;
 }
 
-function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', at, onAdded, onClose }: {
+function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', at, keeps, onAdded, onClose }: {
   id: string;
+  /** Issue #1055: the item may be kept on the phone (offline support, on a screen that keeps its own work there). */
+  keeps: boolean;
   at?: AddsAt;
   qtyError?: string;
   initial?: string;
@@ -124,8 +144,12 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   onAdded: (added: AddedItem) => string | void | Promise<string | void>;
   onClose: (refused?: string | void) => void;
 }) {
-  const { me, chooseBranch } = useStaff();
+  const { me, chooseBranch, branch } = useStaff();
   const online = useOnline();
+  const entries = useEntrySave();
+  // Issue #1055 (ADR-151): the temporary id of this new item, made once per form, so the item is made once however often it
+  // is sent, and a sale or a delivery kept on the phone can name it before the server has it.
+  const [clientRef] = useState(() => newIdempotencyKey());
   const queryClient = useQueryClient();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits() });
@@ -156,19 +180,48 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   const nameKey = `${description.trim()}|${unitId}`;
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
 
+  /** The new item as the phone shows it until the server has it (issue #1055): its temporary id, no code yet, no stock. */
+  const shownNew = (): Product => ({
+    id: clientRef,
+    code: 'New item',
+    description: description.trim(),
+    category_id: categoryId,
+    category: chosen?.name,
+    unit_id: unitId,
+    unit: (units.data ?? []).find((u) => u.id === unitId)?.name,
+    sell_minor: sellMinor ?? 0,
+    // Review of #1056: the cost is kept in the phone's lists only for someone who was asked it (who may read it).
+    ...(askCost ? { cost_minor: costMinor ?? 0 } : {}),
+    active: true,
+    qty: '0',
+    version: 1,
+  });
   const added = async (product: Product, own: boolean) => {
     onClose(await onAdded({ product, qty: qtyLabel === undefined ? '' : qty.trim(), cost: askCost ? cost.trim() : '', ...(own ? { sell: sell.trim() } : {}) }));
   };
   const save = useMutation({
     mutationFn: async (duplicateReason?: string) => {
-      const product = await retail.createProduct({
+      const body = {
         description: description.trim(),
         category_id: categoryId,
         unit_id: unitId,
         sell_minor: sellMinor ?? 0,
         cost_minor: costMinor ?? 0,
         ...(duplicateReason ? { duplicate_reason: duplicateReason } : {}),
-      });
+        ...(keeps ? { client_ref: clientRef } : {}),
+      };
+      const send = () => retail.createProduct(body);
+      // Issue #1055 (ADR-151): offline, or when the network drops with no answer, the item is kept on the phone under its
+      // temporary id and goes on the line at once, shown as the phone will show it in every list until the server has it.
+      const answer = keeps
+        ? await entries.save({ kind: 'item', body, key: clientRef, branchId: at?.value ?? branch ?? '', detail: body.description, newItem: shownNew() }, send)
+        : await send();
+      if (isKept(answer)) {
+        screenToast?.(keptWords(answer.kept), 'info');
+        await added(shownNew(), true);
+        return;
+      }
+      const product = answer;
       void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue'] });
       // The line first, then the photo (review of #616): a large photo on a slow connection never keeps the item off the
       // purchase or the sale, and the form closes at once. A failed upload leaves the item and says so after the line's own word.
@@ -199,6 +252,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
       sending.current = false;
     },
     onError: (error) => {
+      // Issue #1055: the name check got no answer, so the item is kept on the phone and the server checks its name when it is sent.
+      if (unreachable(error) && keeps) return save.mutate(undefined);
       sending.current = false;
       if (unreachable(error)) setOffline(true);
     },
@@ -227,9 +282,16 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
     }
     // While a name warning is open its own buttons decide; Enter in a field (or the reason box) does not check the name again.
     if (busy || sending.current || exists !== null || similar !== null) return;
-    // Nothing is kept for later: a new item is made on the server, so without the internet it is refused here, plainly.
-    // Read at the press: the browser's flag does not render the form again when the connection drops.
-    if (!online || (typeof navigator !== 'undefined' && navigator.onLine === false)) return setOffline(true);
+    // Read at the press: the browser's flag does not render the form again when the connection drops. Where the screen keeps
+    // its work on the phone (issue #1055), the item is kept there with no name check (the server checks it when it is sent);
+    // anywhere else nothing is kept for later, so without the internet it is refused here, plainly.
+    const noNetwork = !online || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (noNetwork && keeps) {
+      sending.current = true;
+      save.mutate(undefined);
+      return;
+    }
+    if (noNetwork) return setOffline(true);
     setOffline(false);
     sending.current = true;
     if (acceptedKey !== nameKey) check.mutate();
@@ -246,6 +308,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   return (
     <div ref={group} id={`${id}-form`} role="group" aria-labelledby={`${id}-title`} className="rt-card" onKeyDown={enter}>
       <h3 id={`${id}-title`}>Add a new item</h3>
+      {keeps && !online && <p role="status" className="alert alert-warning" data-testid={`${id}-kept-note`}>{KEPT_NOTE}</p>}
       <FieldsNeededNote />
       <ItemCodeLine id={`${id}-code`} category={chosen} />
       <CategoryPicker
@@ -317,7 +380,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
       )}
       {/* Issue #728: the shop the quantity is for, beside it; Change switches the shop in use, as the shop under the title does. */}
       {qtyLabel !== undefined && at && <AddsTo id={`${id}-where`} lead={at.lead} value={at.value} places={at.places} onChoose={chooseBranch} />}
-      <PhotoChoice id={`${id}-photo`} file={photo} onChange={setPhoto} />
+      {/* A photo is not kept on the phone (issue #1055): offline it is added on Items once the item is sent. */}
+      {online && <PhotoChoice id={`${id}-photo`} file={photo} onChange={setPhoto} />}
       {exists && (
         <ExistsPanel
           item={exists}

@@ -8,7 +8,7 @@ import { useLiveSearch } from '../app/ui/useLiveSearch';
 import { showQty } from '../areas/staff/retail/maths';
 import { StockWarning, money } from '../areas/staff/retail/ui';
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
-import { useOffline, useOutbox } from './offline-context';
+import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import type { OutboxItem } from './outbox';
 
 // The sale screen with no network (issue #458, ADR-067 decision 3): items found in the copy on the phone, a note that the
@@ -17,7 +17,8 @@ import type { OutboxItem } from './outbox';
 /** The banner at the top of the sale form while offline; says plainly when the branch's items are not on the phone yet (issue #769). */
 export function OfflineNote({ branchId }: { branchId: string }) {
   const offline = useOffline();
-  const noItems = offline !== null && !offline.catalogueLoading && (offline.catalogue?.products[branchId] ?? []).length === 0;
+  const catalogue = useCatalogue();
+  const noItems = offline !== null && !offline.catalogueLoading && (catalogue?.products[branchId] ?? []).length === 0;
   return (
     <div role="status" className="alert alert-warning" data-testid="offline-note">
       <p>
@@ -36,9 +37,9 @@ export function OfflineNote({ branchId }: { branchId: string }) {
 
 /** Search the items saved on this phone for the branch, with the price and the stock when the copy was made. */
 export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; onAdd: (p: Product) => void }) {
-  const offline = useOffline();
   const search = useLiveSearch();
-  const catalogue = offline?.catalogue ?? null;
+  // Issue #1055: the saved items and the new items added on this phone, which show at once.
+  const catalogue = useCatalogue();
   // Issue #999: on a phone the whole saved list shows before anything is typed and is filtered on each key.
   const phone = useIsPhone();
   const everything = useMemo(() => (phone ? [...(catalogue?.products[branchId] ?? [])].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')) : []), [phone, catalogue, branchId]);

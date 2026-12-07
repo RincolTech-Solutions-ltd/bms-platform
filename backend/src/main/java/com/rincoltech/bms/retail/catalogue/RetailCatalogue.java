@@ -10,7 +10,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.math.BigDecimal;
 import java.text.Normalizer;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -245,7 +247,8 @@ public interface RetailCatalogue {
      * category, ADR-081; the name check, 422 {@code duplicate_product_name}). A null category files it under General and a
      * null unit counts it in the shop's piece unit (Piece, or pc when the business uses that); either is made when the
      * business has none of that name, and a switched-off one is refused as on Items. Issue #695: its packages are made with
-     * it, as a new item's packs on Items (ADR-106, ADR-107), so a refused package saves nothing.
+     * it, as a new item's packs on Items (ADR-106, ADR-107), so a refused package saves nothing. Issue #1055: with
+     * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151).
      */
     NewItem createItem(
             String description,
@@ -254,7 +257,26 @@ public interface RetailCatalogue {
             long costMinor,
             long sellMinor,
             String duplicateReason,
-            List<NewPack> packs);
+            List<NewPack> packs,
+            UUID clientRef);
+
+    /** The code of a sale or a delivery kept offline that names a new item the server has not recorded (issue #1055). */
+    String NEW_ITEM_NOT_RECORDED = "new_item_not_recorded";
+
+    /**
+     * Issue #1055 (ADR-151): each temporary id a phone gave a new item, among {@code productIds}, mapped to the item it became;
+     * an id that is no temporary id is left out. An id that is neither an item nor a known temporary id is refused with 422
+     * {@link #NEW_ITEM_NOT_RECORDED}, online and offline alike (review of #1056).
+     */
+    Map<UUID, UUID> resolveNewItems(Collection<UUID> productIds);
+
+    /** As {@link #resolveNewItems}, refusing nothing: an id that is neither an item nor a known temporary id is left out. */
+    Map<UUID, UUID> newItemRefs(Collection<UUID> productIds);
+
+    /** The id to record: the item a temporary id became, or the id as sent. */
+    static UUID resolved(Map<UUID, UUID> refs, UUID productId) {
+        return productId == null ? null : refs.getOrDefault(productId, productId);
+    }
 
     /** The item Quick add made, and whether it also made the General category or the Piece unit. */
     record NewItem(ProductSnapshot product, boolean categoryMade, boolean unitMade) {}

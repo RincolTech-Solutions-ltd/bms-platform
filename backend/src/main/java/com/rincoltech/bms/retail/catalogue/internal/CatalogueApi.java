@@ -189,7 +189,15 @@ final class CatalogueApi {
                             + " POST /products/{id}/units checks them; all are saved with the item or none is")
             // Review of #692: each pack is validated by the service, so its problems carry pack_index and packs[i]
             // names.
-            List<PackRequest> packs) {}
+            List<PackRequest> packs,
+
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-151): the temporary id the phone gave an item added with no network."
+                                    + " The item is made once under it: sent again, the item already made is answered (200 with"
+                                    + " Idempotent-Replayed). A sale or a delivery that names it as product_id is recorded"
+                                    + " against this item")
+            UUID clientRef) {}
 
     @Schema(
             name = "UpdateRetailProductRequest",

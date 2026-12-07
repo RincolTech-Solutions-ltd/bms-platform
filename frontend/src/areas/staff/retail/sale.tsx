@@ -11,9 +11,9 @@ import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
-import { useOffline, useOnline } from '../../../offline/offline-context';
+import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
-import type { OutboxItem } from '../../../offline/outbox';
+import { newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
@@ -69,6 +69,8 @@ const METHODS: { value: SalePayment; label: string }[] = [
 
 /** What someone who may not add items reads under a search that found nothing (issue #615). */
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
+/** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
+export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
 
 /** The value once it has stopped changing for the search delay, with the shared debouncer of the live search. */
 function useSettled<T>(value: T): T {
@@ -257,6 +259,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const offline = useOffline();
   const online = useOnline();
   const offlineMode = offline !== null && !online;
+  const outbox = useOutbox();
   const where = useWhereNow();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<SaleDraft>(`sale:${me.user_id ?? ''}:${branchId}`, {
     branchId, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [],
@@ -654,7 +657,16 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     : !mayBelowCost && floorBadCount > 0
       ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
       : null;
-  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received);
+  // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
+  // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
+  // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
+  // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
+  const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
+  const usesUnsent = !offlineMode && draft.lines.some((l) => unsent.has(l.product.id ?? ''));
+  // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
+  // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.
+  const problem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
+    ?? (offlineMode || usesUnsent ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   const floorOkKey = JSON.stringify(floorChecks.ok);
   useEffect(() => setConfirmBelowFloor(false), [floorOkKey]);
@@ -755,12 +767,14 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         if (save.isPending || keep.isPending || (problem && !draft.sent)) return;
         // Issue #1022: a holder of retail.price.below_cost is not blocked, but still taps once more to go ahead,
         // for a line the check failed to clear or could not resolve at all (floorUnresolvedCount), never silently.
-        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor) {
+        // A sale kept on the phone for a new item not sent yet (issue #1055) is judged as an offline sale is: the server cannot
+        // check the floor of an item it does not have yet, and records any clash when the sale arrives after it.
+        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor && !usesUnsent) {
           setConfirmBelowFloor(true);
           return;
         }
         // A credit sale whose answer was lost is never kept on the phone: it is only tried again (ADR-067 decision 1).
-        if (offlineMode && mayKeepOnPhone(draft.sent)) {
+        if ((offlineMode || usesUnsent) && mayKeepOnPhone(draft.sent)) {
           keep.mutate();
           return;
         }
@@ -771,9 +785,20 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       <LocationAsk where={where} />
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
-        {offlineMode ? <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} /> : (
+        {offlineMode ? (
+          <>
+            <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} />
+            {/* Issue #1055 (ADR-151): offline a new item is kept on the phone with a temporary id and goes on this sale at once. */}
+            <ScreenToast.Provider value={show}>
+              <NewItemHere id="sale-new" ask={ASK_OWNER_ITEM} askCost={profit} keepsOffline
+                at={{ value: branchId, places: (me.branches ?? []).filter((b) => b.id === branchId) }}
+                onAdded={({ product }) => add(product, offline?.catalogue?.pricesAsOf)} />
+            </ScreenToast.Provider>
+          </>
+        ) : (
           <ProductPicker
             id="sale-search"
+            newItems
             branchId={branchId}
             showPrice
             warnStock

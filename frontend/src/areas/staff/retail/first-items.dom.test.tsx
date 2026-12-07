@@ -146,6 +146,9 @@ describe('the starting card of a shop with no items', () => {
   });
 });
 
+// The engine's snapshot is one object until something changes, as SyncEngine's is (useSyncExternalStore needs it stable).
+const NO_ITEMS = { items: [], syncing: false, needsSignIn: false };
+
 describe('a Sell search that finds nothing', () => {
   const search = async (text: string) => {
     fireEvent.change(await screen.findByRole('combobox', { name: PICKER_LABEL }), { target: { value: text } });
@@ -472,7 +475,7 @@ describe('a Sell search that finds nothing', () => {
   it('offline, keeps the sale and the branch until the draft of a lost commit is committed or discarded (issue #656)', async () => {
     lostCommit();
     const network = testConnectivity(true);
-    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } } as unknown as Offline;
+    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => NO_ITEMS } } as unknown as Offline;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // The staff area's branch switch, with the sale form made again for each branch as RecordSale does.
     function Shell() {
@@ -511,7 +514,7 @@ describe('a Sell search that finds nothing', () => {
   it('moves off a branch taken away while offline once the connection comes back and the hold lifts (issue #664)', async () => {
     lostCommit();
     const network = testConnectivity(true);
-    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } } as unknown as Offline;
+    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => NO_ITEMS } } as unknown as Offline;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     function Shell({ me }: { me: Me }) {
       const { branch } = useActiveBranch(me);
@@ -811,7 +814,7 @@ describe('a Sell search that finds nothing', () => {
   /** Sell inside the offline context, with a network the test turns off and on. */
   const openWithNetwork = () => {
     const network = testConnectivity(true);
-    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } } as unknown as Offline;
+    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => NO_ITEMS } } as unknown as Offline;
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <OfflineProvider value={offline}><StaffContext.Provider value={{ me: owner, branch: owner.branches?.[0]?.id ?? '', chooseBranch }}><SaleForm branchId={owner.branches?.[0]?.id ?? ''} /></StaffContext.Provider></OfflineProvider>

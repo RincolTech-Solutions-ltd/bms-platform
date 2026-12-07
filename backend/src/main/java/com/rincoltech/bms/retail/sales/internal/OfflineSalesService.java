@@ -5,6 +5,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Clash;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.ClashPage;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Failure;
@@ -42,8 +43,11 @@ class OfflineSalesService {
     private final OfflineSalesRepository repo;
     private final AuditLog audit;
     private final RetailBranchContext branches;
+    private final RetailCatalogue catalogue;
 
-    OfflineSalesService(OfflineSalesRepository repo, AuditLog audit, RetailBranchContext branches) {
+    OfflineSalesService(
+            OfflineSalesRepository repo, AuditLog audit, RetailBranchContext branches, RetailCatalogue catalogue) {
+        this.catalogue = catalogue;
         this.repo = repo;
         this.audit = audit;
         this.branches = branches;
@@ -325,7 +329,22 @@ class OfflineSalesService {
      * hash ({@link SalesService#requestHash}) with the one recorded, never by the refusal code the device sends.
      */
     private Optional<UUID> sameSale(Optional<OfflineSalesRepository.Recorded> sale, Map<String, Object> request) {
-        return sale.filter(s -> s.requestHash() != null && s.requestHash().equals(repo.requestHash(request)))
+        return sale.filter(s -> s.requestHash() != null && s.requestHash().equals(hashOf(request)))
                 .map(OfflineSalesRepository.Recorded::saleId);
+    }
+
+    /**
+     * The fingerprint of a reported request as the sale would be recorded: issue #1055 (ADR-151), the phone keeps a new
+     * item's temporary id in the request, and the recorded sale names the item it became, so the ids are resolved first.
+     */
+    private String hashOf(Map<String, Object> request) {
+        SalesApi.SaleRequest r = repo.saleRequest(request);
+        if (r == null) {
+            return null;
+        }
+        // Refusing nothing (review of #1056): a refusal thrown through the catalogue would mark the report's
+        // transaction
+        // rollback-only. An unknown id stays as sent, so the hash cannot match the recorded sale.
+        return SalesService.requestHash(SalesService.withRefs(r, catalogue.newItemRefs(SalesService.productIds(r))));
     }
 }

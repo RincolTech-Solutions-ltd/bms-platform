@@ -151,7 +151,8 @@ class QuickAddService {
                     r.costMinor() == null ? 0 : r.costMinor(),
                     r.sellMinor(),
                     r.duplicateReason(),
-                    r.packs());
+                    r.packs(),
+                    null);
             product = made.product();
             categoryMade = made.categoryMade();
             unitMade = made.unitMade();

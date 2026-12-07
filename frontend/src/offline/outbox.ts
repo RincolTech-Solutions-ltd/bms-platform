@@ -1,4 +1,4 @@
-import type { SalePayment, SaleRequest } from '../api/retail';
+import type { Product, SalePayment, SaleRequest } from '../api/retail';
 import { SALE_ANSWER_MS } from './connectivity';
 
 // The outbox of sales made offline (issue #458, ADR-067): what one queued sale holds, the order they go in, the backoff
@@ -20,7 +20,7 @@ export interface OutboxLine {
 }
 
 /** The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13); a list of items (issue #870). */
-export type EntryKind = 'expense' | 'savings' | 'banking' | 'withdrawal' | 'purchase' | 'transfer' | 'usage' | 'items';
+export type EntryKind = 'expense' | 'savings' | 'banking' | 'withdrawal' | 'purchase' | 'transfer' | 'usage' | 'items' | 'item';
 
 /** An entry that is not a sale: the route it goes to, the body as the form built it, and how to show and fix it. */
 export interface OutboxEntry {
@@ -33,6 +33,11 @@ export interface OutboxEntry {
   fix?: { to: string; search?: Record<string, string>; draftName: string; draft: unknown };
   /** Sent online first and its answer lost: the server may record it under its key yet, so a first refusal is not final. */
   lost?: boolean;
+  /**
+   * A new item added on the phone (issue #1055, ADR-151): the item as the phone shows it in its lists and pickers until the
+   * server has it, under its temporary id (`client_ref` of the body). Sales and entries that use it carry that id.
+   */
+  newItem?: Product;
 }
 
 export interface OutboxItem {
@@ -115,12 +120,53 @@ export function inOrder(items: OutboxItem[]): OutboxItem[] {
   return [...items].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id));
 }
 
+/** The temporary id of a new item kept on the phone (issue #1055, ADR-151), or undefined for any other item. */
+export function newItemRef(item: OutboxItem): string | undefined {
+  const ref = item.entry?.kind === 'item' ? item.entry.body.client_ref : undefined;
+  return typeof ref === 'string' && ref !== '' ? ref : undefined;
+}
+
+/**
+ * The new items on the phone that `item` uses and that the server does not have yet (issue #1055, ADR-151): a sale or an
+ * entry naming the temporary id of a new item not yet sent goes only after it, so the server can name the real item. A new
+ * item sent, or no longer on the phone, holds nothing up.
+ */
+export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
+  const parents = items.filter((i) => i.id !== item.id && i.state !== 'sent' && i.state !== 'discarded' && newItemRef(i) !== undefined);
+  if (parents.length === 0) return [];
+  const text = JSON.stringify(item.request ?? item.entry?.body ?? {});
+  return inOrder(parents).filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
+}
+
+/**
+ * What a sale or an entry waiting on a new item says (issue #1055): which item, and whether it is only waiting its turn or was
+ * refused, so its maker knows to fix that item first. Empty when it waits on nothing.
+ */
+export function waitsOnWords(item: OutboxItem, items: OutboxItem[]): string {
+  const parent = waitsOn(item, items)[0];
+  if (!parent) return '';
+  const name = parent.entry?.newItem?.description ?? parent.entry?.words ?? 'a new item';
+  return parent.state === 'failed'
+    ? `Waits for the new item ${name}, which was not recorded. Fix that item first; this is sent after it.`
+    : `Waits for the new item ${name} to be sent first.`;
+}
+
+/**
+ * The items that may go, oldest first: queued or on their way, and not waiting on a new item still on the phone (issue
+ * #1055). One that waits never holds up the ones behind it.
+ */
+export function sendable(items: OutboxItem[], held: readonly string[] = []): OutboxItem[] {
+  // Judged against every item, held ones too: a new item a form is still sending is still waited for.
+  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !held.includes(i.id) && waitsOn(i, items).length === 0);
+}
+
 /**
  * The one item to send now, or undefined. The oldest item still to send is the head of the queue: while it backs off,
- * nothing behind it goes, so sales reach the server in the order they happened. A failed item does not block the queue.
+ * nothing behind it goes, so sales reach the server in the order they happened. A failed item does not block the queue, and
+ * neither does one waiting on a new item that is not sent yet (issue #1055): it goes once that item is.
  */
-export function nextToSend(items: OutboxItem[], now: number): OutboxItem | undefined {
-  const head = inOrder(items).find((i) => i.state === 'queued' || i.state === 'sending');
+export function nextToSend(items: OutboxItem[], now: number, held: readonly string[] = []): OutboxItem | undefined {
+  const head = sendable(items, held)[0];
   return head && dueAt(head, now) <= now ? head : undefined;
 }
 
@@ -186,7 +232,7 @@ export function heldWords(name?: string): string {
 
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
-  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: { id: string; waiting: boolean } }
+  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: { id: string; waiting: boolean }; made?: Partial<Product> }
   | { kind: 'retry'; code?: string; message: string; answered?: boolean }
   | { kind: 'auth' }
   | { kind: 'held' }
@@ -230,7 +276,11 @@ export function classifyEntry(status: number, body: unknown): SendOutcome {
   const b = (body ?? {}) as { id?: string; approval_id?: string };
   if (status >= 200 && status < 300) {
     const waiting = typeof b.approval_id === 'string' && b.id === undefined;
-    return { kind: 'sent', recorded: { id: b.id ?? b.approval_id ?? '', waiting } };
+    // A new item (issue #1055): the item as the server made it, which the phone then shows (review of #1056: a Fix sent
+    // after a lost answer is not the name the server kept).
+    const p = (body ?? {}) as { code?: string; description?: string; sell_minor?: number };
+    const made = p.description !== undefined && p.code !== undefined ? { code: p.code, description: p.description, sell_minor: p.sell_minor } : undefined;
+    return { kind: 'sent', recorded: { id: b.id ?? b.approval_id ?? '', waiting }, ...(made ? { made } : {}) };
   }
   const read = classify(status, body);
   if (read.kind === 'retry' && IN_PROGRESS_CODES.includes(read.code ?? '')) return { ...read, message: 'The server is still recording this entry.' };
@@ -249,8 +299,13 @@ export function classifyEntry(status: number, body: unknown): SendOutcome {
 /** The item after one try. */
 export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number): OutboxItem {
   switch (outcome.kind) {
-    case 'sent':
-      return { ...item, state: 'sent', sale: outcome.sale, recorded: outcome.recorded, sentAt: now, error: undefined };
+    case 'sent': {
+      const newItem = item.entry?.newItem;
+      const entry = newItem && outcome.made && item.entry
+        ? { ...item.entry, newItem: { ...newItem, ...Object.fromEntries(Object.entries(outcome.made).filter(([, v]) => v !== undefined)) } }
+        : item.entry;
+      return { ...item, state: 'sent', sale: outcome.sale, recorded: outcome.recorded, sentAt: now, error: undefined, ...(entry ? { entry } : {}) };
+    }
     case 'retry': {
       const attempts = item.attempts + 1;
       if (outcome.answered) {
