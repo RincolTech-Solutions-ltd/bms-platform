@@ -156,7 +156,11 @@ describe('offline', () => {
   it('has the service worker keep the pictures, and the articles ship inside the app', () => {
     // Tests run from the frontend folder (jsdom gives no file address for this module).
     const config = readFileSync(join(process.cwd(), 'vite.config.ts'), 'utf8');
-    expect(config).toMatch(/includeAssets: \[[^\]]*'help\/\*\.webp'/);
+    // Since issue #1053 (ADR-150) the pictures are listed in offline-files.json and saved at run time by offline-sw.js, so
+    // one picture lost on a weak link never fails the worker's install; scripts/check-help-precache.mjs checks the build.
+    expect(config).toMatch(/readdirSync\(HELP_PICTURES\)/);
+    expect(config).toMatch(/importScripts: \['offline-sw\.js'/);
+    expect(readFileSync(join(process.cwd(), 'public/offline-sw.js'), 'utf8')).toMatch(/startsWith\('\/help\/'\)/);
     expect(config).toMatch(/virtual:help-corpus/);
   });
 });
