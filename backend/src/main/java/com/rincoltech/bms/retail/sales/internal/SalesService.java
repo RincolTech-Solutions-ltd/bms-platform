@@ -228,7 +228,7 @@ class SalesService {
         if (r.lines() == null || r.lines().isEmpty()) {
             return r;
         }
-        return withRefs(r, catalogue.resolveNewItems(productIds(r), Boolean.TRUE.equals(r.recordedOffline())));
+        return withRefs(r, catalogue.resolveNewItems(productIds(r)));
     }
 
     /** The product ids the lines of a request name. */

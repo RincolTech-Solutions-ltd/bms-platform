@@ -50,7 +50,7 @@ and its id is the server's. Three ways were weighed:
 4. **Resolved by the server.** A sale or a delivery kept offline names the new item by its temporary id, unchanged on the phone.
    `POST /retail/sales` and `POST /retail/purchases` replace each line's temporary id by the item it became before anything
    else, so the Idempotency-Key, the client sale id fingerprint, the stock, the journal and the audit are all of the real item,
-   and a retry under the same key is the same request. A sale recorded offline or a delivery with an `offline` block that names
+   and a retry under the same key is the same request. A sale or a delivery, online or offline (review of #1056), that names
    an id that is neither an item nor a temporary id the server knows is refused with 422 `new_item_not_recorded` ("This uses an
    item added on the phone that is not recorded yet. Fix or send that item first, then send this again."); nothing is kept
    under the key, so the same request is taken once the item arrives. Temporary ids are rows of the business, under row-level

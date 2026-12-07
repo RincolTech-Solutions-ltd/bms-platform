@@ -1219,8 +1219,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Buy stock (`keepsOffline` of `NewItemHere`) keeps a new item in the outbox as an entry of kind `item` for
   `POST /retail/products` with a temporary id (`client_ref`), shows it at once in every list the phone searches
   (`useCatalogue`, `withNewItems`) and puts it on the line; the server makes it once under `client_ref` and resolves it in
-  `POST /retail/sales` and `POST /retail/purchases` (`RetailCatalogue.resolveNewItems`), refusing an offline one that names an
-  unknown id (422 `new_item_not_recorded`). The outbox sends what uses a new item after it (`waitsOn`, `sendable`), never lets
+  `POST /retail/sales` and `POST /retail/purchases` (`RetailCatalogue.resolveNewItems`), refusing one that names an
+  unknown id, online or offline (422 `new_item_not_recorded`). The outbox sends what uses a new item after it (`waitsOn`, `sendable`), never lets
   it hold up the rest, says which item it waits for, and fixes a refused item in place under the same id (`amendNewItem`).
   Quick add, Items and Count stock say before anything is typed that they need the internet. A later kind made offline
   (categories, parties) must be resolved by every route that names it. Tests: `RetailOfflineNewItemsIT`,

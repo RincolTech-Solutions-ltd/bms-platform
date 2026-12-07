@@ -265,10 +265,10 @@ public interface RetailCatalogue {
 
     /**
      * Issue #1055 (ADR-151): each temporary id a phone gave a new item, among {@code productIds}, mapped to the item it became;
-     * an id that is no temporary id is left out. With {@code offline}, an id that is neither an item nor a known temporary id
-     * is refused with 422 {@link #NEW_ITEM_NOT_RECORDED}.
+     * an id that is no temporary id is left out. An id that is neither an item nor a known temporary id is refused with 422
+     * {@link #NEW_ITEM_NOT_RECORDED}, online and offline alike (review of #1056).
      */
-    Map<UUID, UUID> resolveNewItems(Collection<UUID> productIds, boolean offline);
+    Map<UUID, UUID> resolveNewItems(Collection<UUID> productIds);
 
     /** The id to record: the item a temporary id became, or the id as sent. */
     static UUID resolved(Map<UUID, UUID> refs, UUID productId) {

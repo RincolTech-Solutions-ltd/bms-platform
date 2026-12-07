@@ -3091,8 +3091,8 @@ transaction of `POST /retail/products` that made the item, under a transaction a
 one new item make it once and the second answers the first item (`Idempotent-Replayed: true`). `POST /retail/sales` and
 `POST /retail/purchases` read it before anything else: each line's `product_id` that is a temporary id here is replaced by the
 item it became, so the sale or delivery is recorded, keyed (Idempotency-Key and the client sale id fingerprint) and audited
-against the real item. A sale recorded offline or a delivery with an `offline` block that names an id that is neither an item nor
-a row here is refused (422 `new_item_not_recorded`). A row is never changed or deleted: a temporary id names one item for good.
+against the real item. A sale or a delivery, online or offline, that names an id that is neither an item nor a row here is
+refused (422 `new_item_not_recorded`). A row is never changed or deleted: a temporary id names one item for good.
 
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 

@@ -246,6 +246,34 @@ describe('an item added with no network (#1055)', () => {
     expect(screen.queryByRole('option', { name: /^Test Offline Soap/ })).toBeNull();
   });
 
+  it('Sell online: keeps a sale of a new item not sent yet on the phone, never posting it before the item (review of #1056)', async () => {
+    const api = server();
+    const offline = testOffline(admin, { online: false, catalogue, deps: { send: api.send } });
+    if (!offline) throw new Error('an administrator sells offline');
+    mount(<RecordSale />, offline);
+    await screen.findByTestId('offline-note');
+    await addSoap();
+    // Back online before the outbox has sent the item, with the item still on the sale.
+    act(() => offline.connectivity.set(true));
+    const record = await screen.findByRole('button', { name: /^Record sale/ });
+    await waitFor(() => expect(ready(record)).toBe(true));
+    fireEvent.click(record);
+    await waitFor(() => expect(offline.engine.snapshot().items.some((i) => !i.entry)).toBe(true));
+    expect(online).not.toHaveBeenCalledWith('createSale', expect.anything(), expect.anything());
+    await act(async () => {
+      await offline.engine.syncNow();
+    });
+    expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/products', '/api/v1/retail/sales']);
+  });
+
+  it('Buy stock opened from Edit says before anything is typed that a new item needs the internet (review of #1056)', async () => {
+    const uid = admin.user_id ?? '';
+    const offline = testOffline(admin, { online: false, catalogue });
+    mount(<RestockForm draftName={`restock-again:${uid}:r1`} fixSearch={{ edit: 'r1' }} fromEdit again />, offline);
+    expect(await screen.findByText(OFFLINE_BEFORE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Not in the list? Add it here' })).toBeNull();
+  });
+
   it('says before anything is typed that a screen which cannot keep its work on the phone needs the internet', async () => {
     const offline = testOffline(admin, { online: false, catalogue });
     mount(<StocktakePage />, offline);

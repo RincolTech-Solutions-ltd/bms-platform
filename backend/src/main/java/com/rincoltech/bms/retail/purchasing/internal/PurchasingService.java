@@ -250,12 +250,10 @@ class PurchasingService implements QuickAddPurchase {
         if (r.lines() == null || r.lines().isEmpty()) {
             return r;
         }
-        Map<UUID, UUID> refs = catalogue.resolveNewItems(
-                r.lines().stream()
-                        .filter(java.util.Objects::nonNull)
-                        .map(PurchaseLineRequest::productId)
-                        .toList(),
-                r.offline() != null);
+        Map<UUID, UUID> refs = catalogue.resolveNewItems(r.lines().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(PurchaseLineRequest::productId)
+                .toList());
         if (refs.isEmpty()) {
             return r;
         }

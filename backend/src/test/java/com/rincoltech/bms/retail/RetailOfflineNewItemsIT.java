@@ -131,6 +131,19 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
                 .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM retail_new_item_refs WHERE tenant_id = ?", t.tenantId()))
                 .isEqualTo(1);
+
+        // Review of #1056: sent again with another name (a Fix after a lost answer), the first item stands and the
+        // difference is audited, never silent.
+        ResponseEntity<JsonNode> renamed =
+                cb.api.post("/products", newItem(ref, "Test Offline Soap Bar", category), ALL);
+        assertThat(renamed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(RetailTestSupport.id(renamed)).isEqualTo(made);
+        assertThat(count(
+                        "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = ? AND entity_id = ?",
+                        t.tenantId(),
+                        "retail.product.client_ref_replayed",
+                        made))
+                .isEqualTo(1);
     }
 
     @Test
@@ -265,6 +278,8 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
         ResponseEntity<JsonNode> early =
                 cb.api.postKeyed("/sales", online, ALL, "*", UUID.randomUUID().toString());
         assertThat(early.getStatusCode()).as("%s", early.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        // Review of #1056: online too, in the words that say why.
+        assertThat(early.getBody().toString()).contains("new_item_not_recorded", "added on the phone");
         assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
 

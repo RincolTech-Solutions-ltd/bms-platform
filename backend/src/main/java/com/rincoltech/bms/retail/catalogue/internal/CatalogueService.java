@@ -492,7 +492,26 @@ class CatalogueService {
         if (r.clientRef() != null) {
             Optional<UUID> made = repo.lockNewItemRef(r.clientRef());
             if (made.isPresent()) {
-                return new Made(withPacks(visible(repo.find(made.get()).orElseThrow())), true);
+                Product first = repo.find(made.get()).orElseThrow();
+                // Review of #1056: the item already made answers, as it is; a send whose name or price differs from it
+                // (a Fix sent after a lost answer) is audited, so the difference is never silent.
+                if (!CatalogueNames.display(r.description()).equals(first.description())
+                        || !java.util.Objects.equals(r.sellMinor(), first.sellMinor())) {
+                    audit.record(new AuditLog.Entry(
+                            "retail.product.client_ref_replayed",
+                            PRODUCT,
+                            first.id(),
+                            null,
+                            Map.of("description", first.description(), "sell_minor", first.sellMinor()),
+                            Map.of(
+                                    "description",
+                                    CatalogueNames.display(r.description()),
+                                    "sell_minor",
+                                    r.sellMinor(),
+                                    "client_ref",
+                                    r.clientRef())));
+                }
+                return new Made(withPacks(visible(first)), true);
             }
         }
         requireCategoryAndUnit(r.categoryId(), r.unitId(), null, null);
@@ -566,24 +585,25 @@ class CatalogueService {
 
     /**
      * Issue #1055 (ADR-151): the product ids of a sale or a delivery, with each temporary id a phone gave a new item replaced
-     * by the item it became. With {@code offline}, an id that is neither an item nor a temporary id the server knows is
-     * refused in plain words: it is a new item whose own entry has not been recorded.
+     * by the item it became. An id that is neither an item nor a temporary id the server knows is refused in plain words:
+     * it is a new item whose own entry has not been recorded.
      */
-    Map<UUID, UUID> resolveNewItems(Collection<UUID> ids, boolean offline) {
+    Map<UUID, UUID> resolveNewItems(Collection<UUID> ids) {
         Set<UUID> asked = new HashSet<>(ids);
         asked.remove(null);
         Map<UUID, UUID> refs = repo.newItemRefs(asked);
-        if (offline) {
-            Set<UUID> unknown = new HashSet<>(asked);
-            unknown.removeAll(refs.keySet());
-            unknown.removeAll(repo.existingProducts(unknown));
-            if (!unknown.isEmpty()) {
-                throw ApiException.validation(List.of(new FieldProblem(
-                        "lines",
-                        RetailCatalogue.NEW_ITEM_NOT_RECORDED,
-                        "This uses an item added on the phone that is not recorded yet. Fix or send that item first,"
-                                + " then send this again.")));
-            }
+        // Review of #1056: an id that is neither an item nor a known temporary id is refused in these words online too
+        // (a
+        // draft kept across a reload may still name a new item that never reached the server).
+        Set<UUID> unknown = new HashSet<>(asked);
+        unknown.removeAll(refs.keySet());
+        unknown.removeAll(repo.existingProducts(unknown));
+        if (!unknown.isEmpty()) {
+            throw ApiException.validation(List.of(new FieldProblem(
+                    "lines",
+                    RetailCatalogue.NEW_ITEM_NOT_RECORDED,
+                    "This uses an item added on the phone that is not recorded yet. Fix or send that item first,"
+                            + " then send this again.")));
         }
         return refs;
     }

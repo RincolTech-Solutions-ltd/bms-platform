@@ -342,7 +342,12 @@ class OfflineSalesService {
         if (r == null) {
             return null;
         }
-        return SalesService.requestHash(
-                SalesService.withRefs(r, catalogue.resolveNewItems(SalesService.productIds(r), false)));
+        try {
+            return SalesService.requestHash(
+                    SalesService.withRefs(r, catalogue.resolveNewItems(SalesService.productIds(r))));
+        } catch (ApiException e) {
+            // It names an item the server does not know: it is not the sale recorded under its client sale id.
+            return null;
+        }
     }
 }

@@ -659,7 +659,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       : null;
   // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
   // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
-  const unsent = new Set(outbox.items.filter((i) => i.state !== 'sent').map(newItemRef).filter((r): r is string => r !== undefined));
+  const unsent = new Set(outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
   const usesUnsent = !offlineMode && draft.lines.some((l) => unsent.has(l.product.id ?? ''));
   const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received)
     ?? (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null);
