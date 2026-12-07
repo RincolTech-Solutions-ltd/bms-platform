@@ -49,32 +49,43 @@ Three ways were weighed:
 
 ## Decision
 
-1. **The precache holds only the shell.** The `offlineFiles` plugin in `frontend/vite.config.ts` (after Vite's own CSS and HTML
-   steps) walks the bundle from each entry chunk through its static imports and their CSS: that set, `index.html`, the icons,
-   `theme-init.js`, `push-sw.js`, `offline-sw.js` and `offline-files.json` are what `manifestTransforms` keeps in the precache.
-   Every other script and style is `required` in `offline-files.json`, and the fonts and the help pictures (no longer in
-   `includeAssets`) are `optional`; the list carries a `build` id, the first 16 hex digits of the SHA-256 of the three lists.
-   The list is itself precached, so it is always the one of the worker's own build.
-2. **The rest is saved at run time, cache first.** `frontend/public/offline-sw.js`, imported by the generated worker before
-   workbox sets up its own routes, answers `/assets/` and `/help/` from any cache (the precache or `bms-assets`), else the
-   network, keeping what it fetched. Once active, and whenever the app starts, comes back online or sees a new worker take
-   over (`BMS_SAVE_FOR_OFFLINE` from `frontend/src/offline/ready.tsx`), it saves every listed file not yet saved, four at a
-   time. When every `required` file is saved it marks the build ready in the cache `bms-offline-status` with the time. A failed
-   optional file never holds readiness back and is tried again next time.
-3. **Two builds, a cap.** After each save the files of builds older than the previous one are dropped from `bms-assets`, and
-   beyond 1,500 files the oldest go: the previous build's screen files stay because an open page may still run it until its
-   safe moment to update (ADR-088), and the server keeps them too (ADR-078).
+1. **The precache holds only the shell; each build keeps its own files.** The `offlineFiles` plugin in `frontend/vite.config.ts`
+   (after Vite's own CSS and HTML steps) walks the bundle from each entry chunk through its static imports and their CSS: that
+   set, `index.html`, the icons, `theme-init.js`, the worker's own scripts and `offline-files.json` are what `manifestTransforms`
+   keeps in workbox's precache. `offline-files.json` lists the build: its `shell`, every other script and style of the staff
+   screens as `required`, and as `optional` the fonts, the help pictures (with the first 8 hex digits of their content's SHA-256
+   in the query, so a changed picture under the same name is fetched again) and the chunks of the areas a business's staff never
+   open on their phone (the platform console, the member area, the style guide); its `build` id is the first 16 hex digits of
+   the SHA-256 of the three lists. The plugin also writes `offline-build.js` (`self.BMS_BUILD = "<build>"`), imported first by
+   the generated worker, so each worker knows its own build for its whole life, and a `<meta name="bms-build">` mark into
+   `index.html`. Old and new workers share workbox's one precache, so a worker's own shell and files live in a cache of its own
+   build, `bms-assets-<build>`: its `index.html` and `offline-files.json` (each checked to be of that build) and every file the
+   list names, copied from another build's cache when unchanged, else fetched (twice at most), never the single-page fallback
+   standing in for a missing file (an HTML answer for anything but a page is refused).
+2. **An update never takes over half saved.** `frontend/public/offline-sw.js` saves its build's files during its own install
+   (before workbox's precache step ends the install): when a worker is already active, an install that could not save its shell
+   or every needed file (the shell's scripts and styles and the `required` list) fails, and the worker already there keeps serving
+   its own complete build, as the old all-in precache did (review of pull request #1054: a deploy cut off a few seconds in had
+   activated a new shell whose Sell screen was nowhere on the phone). A first install, with nothing there before, does not fail
+   for a missing file: the save goes on in the background, since a shell that opens beats none. Whenever the app starts, comes
+   back online or sees a new worker take over (`BMS_SAVE_FOR_OFFLINE` from `frontend/src/offline/ready.tsx`), and whenever a
+   page comes from the network while the build's own shell is missing (the phone cleared the caches), the worker saves what is
+   missing, the shell first, so a start with the data on repairs the phone with no deploy needed. When every needed file is
+   saved it marks the build ready (`bms-offline-status`) with the time.
+3. **Two builds kept.** After each save the caches of builds older than the previous one go: the previous build's files stay
+   because an open page may still run it until its safe moment to update (ADR-088), and the server keeps them too (ADR-078);
+   a build seen after this one (a newer worker installing now) is never removed.
 4. **A page is always answered, never thrown.** `navigateFallback` is off, so workbox registers no `NavigationRoute`;
    `offline-sw.js` answers every same-origin navigation outside `/api/`, `/healthz`, `/readyz` and `/version` (and so the
-   manifest's `start_url` `/staff?start=main` and every deep route): the precached `index.html`, else the network within 6
-   seconds (ADR-146's read deadline), else its own plain page, "No internet", built in the worker with no script. That page reads
-   IndexedDB `bms-offline` (never creating it: an open that would upgrade is aborted) and says who is signed in, the shop, when
-   the items and prices were saved and how many sales wait to send, with a Try again link. `/app-config.json` (ADR-018) is network
-   first with a 4 second deadline and a kept copy, so the host's area is known offline too.
+   manifest's `start_url` `/staff?start=main` and every deep route): the build's own `index.html`, else the precache's (a first
+   install), else the network within 6 seconds (ADR-146's read deadline), else its own plain page, "No internet", built in the
+   worker with no script. That page reads IndexedDB `bms-offline` (never creating it: an open that would upgrade is aborted) and
+   says who is signed in, the shop, when the items and prices were saved and how many sales wait to send, with a Try again link.
+   `/app-config.json` (ADR-018) is network first with a 4 second deadline and a kept copy, so the host's area is known offline.
 5. **Ready for offline, in plain words.** More's You card shows `OfflineReady`: "Ready for offline: yes, saved today at
-   14:05." when the precached shell, the precached list, the ready mark of the same build and every `required` file are all in
-   the caches, otherwise "Ready for offline: no." with what to do (NFR-OFF-12). It reads what a cold start would find, so it
-   says no after a deploy until the new build is saved and after the phone cleared the caches.
+   14:05." when the active worker's build is marked saved and its own cache holds its page, its list and every needed file,
+   otherwise "Ready for offline: no." with what to do (NFR-OFF-12). It reads what a cold start would find, so it says no after
+   the phone cleared the caches until the next start with the data on has saved the app again.
 6. **Keep the storage.** Once the app runs installed (`display-mode` standalone, fullscreen or minimal-ui, or iOS
    `navigator.standalone`), it asks for persistent storage (`navigator.storage.persist()`), so the phone is less likely to
    evict the app's files and saved data under pressure. The answer is not shown; readiness already says what is there.
@@ -83,12 +94,14 @@ Three ways were weighed:
    loaded screen file (`screenFile` in `frontend/src/app/stale-app.tsx` now wraps every route's `import()` in
    `router.tsx`: past `SCREEN_FILE_MS`, 15 seconds, the route resolves to a stand-in screen, `ScreenNotSaved`, which says "No
    internet, and this screen is not saved on this phone yet. It opens when the internet is back." with Load the page again,
-   and loads the app again by itself once back online with nothing unsaved; never a reload offline. A rejection was tried
+   and loads the app again by itself once the server answers again (the online event, or a check every 30 seconds) with nothing
+   unsaved; never a reload offline. A rejection was tried
    first and was not enough: the router forgets a lazy load that failed and asks for the file again, so each retry started its
    own deadline and the screen stayed on Loading past 30 seconds in the real-browser test); the main address's
    Loading, which waited on the branding read that React Query pauses rather than fails offline (now not waited on while
    paused) and on a lazily loaded module (now through `fileWithin`, the same deadline as a rejection); and `/app-config.json` (ADR-018), read with no deadline
-   (now 4 seconds, then the copy kept on the device from the last answer, else the local hosts as before).
+   (now 4 seconds, abandoned rather than aborted as ADR-146 asks, then the copy kept on the device from the last answer, else the
+   local hosts as before).
 8. **Nothing reloads into no network.** The owner's first repro (the installed app open, the data off, a visit to WhatsApp,
    back from recent apps) passes through ADR-088's safe moments, the tab hidden and shown again. The updater and the
    stale-screen reload counted only `navigator.onLine` as offline; on a link that never answers that stays true, so an update
@@ -103,16 +116,20 @@ Three ways were weighed:
 
 ## Consequences
 
-**Better:** the install after each deploy fetches a few files instead of hundreds, so a weak link finishes it; a file lost on the
-way no longer costs the whole install; a page is never Chrome's own offline page while our worker is registered; the owner can
-see "Ready for offline: yes" on More before he turns the data off. The real-browser test proves a reload, `/staff?start=main`,
-All sales and Sell opening offline after one online visit, a dropped help picture during the install, and the caches cleared.
+**Better:** an update copies the unchanged files from the build before and fetches only what changed, and the first install no
+longer fails for one lost file; a page is never Chrome's own offline page while our worker is registered; an update cut off by
+the data going off never leaves a half-saved build in charge; a phone whose caches were cleared repairs itself on the next start
+with the data on; the owner can see "Ready for offline: yes" on More before he turns the data off. The real-browser test
+(`frontend/layout/offline-cold-start.sw.test.ts`, nine cases) proves each of these, a deploy to a second build with every file
+renamed included (`dist-next`, built in CI with `BMS_BUILD_SALT=next`); the cut-off case was shown to fail without decision 2's
+rule.
 
-**Worse:** a screen opens offline only once its files are saved: right after a deploy, until the background save finishes
-(usually under a minute on a working link), a screen never opened since is not on the phone yet, and More says no meanwhile.
-How do I...? pictures are saved in the background rather than at install, so on a first visit they arrive a little later. The
-worker now carries code of ours (`offline-sw.js`) beside the generated code, which a workbox upgrade must keep working with
-(the precache cache name prefix `workbox-precache` and the revision query on `index.html`).
+**Worse:** an update's install now waits on its changed files, so on a weak link a new version takes over later than before
+(it never did before its whole precache was in either); a first install opens with its shell at once and its screens arrive in
+the background, and More says no meanwhile. Each of the two builds kept has a full copy of its files (a few megabytes each).
+How do I...? pictures are saved with the build rather than in the precache. The worker carries code of ours (`offline-sw.js`)
+beside the generated code, which a workbox upgrade must keep working with (the precache cache name prefix `workbox-precache` and
+the revision query on `index.html`, read only for a first install's shell).
 
 **Watch for:** a phone that refuses persistent storage and evicts often (the worker's own page then shows, and the app comes
 back with the next online start); a browser without `indexedDB.databases()` (the worker's page then says nothing is saved

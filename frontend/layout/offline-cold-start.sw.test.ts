@@ -18,6 +18,8 @@ import { mockMe } from '../src/api/retail-mock';
 // first online visit reads; every id, name and amount is invented.
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
+// The next build, for a deploy: CI builds it with BMS_BUILD_SALT=next npx vite build --outDir dist-next (every file renamed).
+const DIST_NEXT = fileURLToPath(new URL('../dist-next/', import.meta.url));
 const HELP = fileURLToPath(new URL('../public/help/', import.meta.url));
 const OPEN_MS = 15_000;
 const SAVED_SALES = '1053 sales';
@@ -79,6 +81,8 @@ interface Shop {
   hang: (path: string) => boolean;
   /** Text added to sw.js from now on: a new build's worker, byte for byte different, as every deploy makes. */
   nextWorker: string;
+  /** The build served now; a deploy switches it. Hashed files of the other build stay servable (ADR-078). */
+  root: string;
 }
 
 /**
@@ -89,7 +93,7 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
   if (!existsSync(join(DIST, 'sw.js'))) throw new Error('dist/sw.js is missing: run npm run build before this test');
   const served: string[] = [];
   const dropped = new Set<string>();
-  const shop = { hang: (_path: string) => false, nextWorker: '' };
+  const shop = { hang: (_path: string) => false, nextWorker: '', root: DIST };
   const send = (res: ServerResponse, status: number, type: string, cache: string, body: string | Buffer) => {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache });
     res.end(body);
@@ -115,14 +119,19 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
       send(res, answer.status, 'application/json', 'no-store', JSON.stringify(answer.body));
       return;
     }
-    const file = normalize(join(DIST, path));
-    const isFile = file.startsWith(DIST) && existsSync(file) && statSync(file).isFile();
+    const at = (root: string) => {
+      const file = normalize(join(root, path));
+      return file.startsWith(root) && existsSync(file) && statSync(file).isFile() ? file : null;
+    };
+    const file = at(shop.root);
     if (path.startsWith('/assets/') || /^\/workbox-[^/]*\.js$/.test(path)) {
-      if (isFile) send(res, 200, TYPES[extname(file)] ?? 'application/octet-stream', 'public, max-age=31536000, immutable', readFileSync(file));
+      // The previous build's hashed files stay servable after a deploy (ADR-078, try_files {path} /previous{path}).
+      const found = file ?? at(shop.root === DIST ? DIST_NEXT : DIST);
+      if (found) send(res, 200, TYPES[extname(found)] ?? 'application/octet-stream', 'public, max-age=31536000, immutable', readFileSync(found));
       else send(res, 404, 'text/plain', 'no-store', '404 Not Found');
       return;
     }
-    const target = isFile ? file : join(DIST, 'index.html');
+    const target = file ?? join(shop.root, 'index.html');
     const body = path === '/sw.js' && shop.nextWorker ? `${readFileSync(target, 'utf8')}\n${shop.nextWorker}\n` : readFileSync(target);
     send(res, 200, TYPES[extname(target)] ?? 'application/octet-stream', 'no-cache', body);
   });
@@ -300,16 +309,81 @@ describe('the installed app opened with the data off, through its real service w
     });
     await dataOff(context, shop);
     await coldOpen(page, 'reload with the caches cleared', () => page.reload(), worker);
-    // Either the app (should the worker still find its files) or the worker's own offline page, which names what is saved.
-    const app = banner(page);
-    const own = page.getByRole('heading', { name: 'No internet', level: 1 });
-    await app.or(own).first().waitFor({ timeout: OPEN_MS });
-    if (await own.isVisible()) {
-      await page.getByText('Test Seller 01').first().waitFor({ timeout: OPEN_MS });
-      console.log(`caches cleared: the worker's own offline page, naming the saved profile: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ')}`);
-    } else {
-      console.log('caches cleared: the app itself opened');
-    }
+    // Nothing of the app is left to open, so the worker's own offline page, which names what is saved, never the browser's.
+    await page.getByRole('heading', { name: 'No internet', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await page.getByText('Signed in: Test Seller 01').waitFor({ timeout: OPEN_MS });
+    console.log(`caches cleared: the worker's own offline page, naming the saved profile: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ')}`);
+    await context.close();
+  });
+
+  it('the cache storage cleared, then one start with the network: the app saves itself again, More says yes, and it opens offline', async () => {
+    const shop = await openShop();
+    const { context, page } = await newPhone();
+    const worker = await firstOnlineVisit(page, shop);
+    await page.evaluate(async () => {
+      for (const name of await caches.keys()) await caches.delete(name);
+    });
+    // The runbook's recovery: data on, open the app, wait for yes on More (review of #1054: no deploy needed for it).
+    await page.goto(`${shop.origin}/staff/more`);
+    await page.getByText(/^Ready for offline: yes, saved today at \d\d:\d\d\.$/).waitFor({ timeout: 90_000 });
+    console.log(`caches cleared, then one start online: More says "${await page.getByTestId('offline-ready').innerText()}"`);
+    await dataOff(context, shop);
+    await coldOpen(page, 'cold start after the app saved itself again', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
+    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    await context.close();
+  });
+
+  it('a deploy whose install the data cuts off: the new build never takes over half saved, and Sell still opens offline', async () => {
+    if (!existsSync(join(DIST_NEXT, 'sw.js'))) throw new Error('dist-next/sw.js is missing: run BMS_BUILD_SALT=next npx vite build --outDir dist-next');
+    const shop = await openShop();
+    const { context, page } = await newPhone();
+    const worker = await firstOnlineVisit(page, shop);
+    // The deploy: everything of the next build arrives but its Sell screen's file, which never does (the data goes off a few
+    // seconds in, review of #1054). Only that file hangs, so the rest of the install, workbox's own precache included, ends.
+    const sell = /^\/assets\/sale-[A-Za-z0-9_-]+-next\.js$/;
+    shop.hang = (p) => sell.test(p);
+    shop.root = DIST_NEXT;
+    void page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update())).catch(() => undefined);
+    await page.waitForTimeout(5000);
+    await dataOff(context, shop);
+    // The cut-off install ends one way or the other (taken over, or failed and gone) before the phone is opened again.
+    const settled = await page.evaluate(async () => {
+      const until = Date.now() + 60_000;
+      for (;;) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg?.installing && !reg?.waiting) return `installing no, waiting no, active ${reg?.active?.state ?? 'none'}`;
+        if (Date.now() > until) return 'still installing after 60 s';
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    });
+    console.log(`a deploy cut off mid-install, once the install ended: ${settled}`);
+    await coldOpen(page, 'cold start with a deploy cut off', () => page.goto(`${shop.origin}/staff?start=main`), worker);
+    await banner(page).waitFor({ timeout: OPEN_MS });
+    await coldOpen(page, 'Sell after a deploy cut off', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
+    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    console.log(`a deploy cut off mid-install: Sell opened offline on the build already saved (${await workerSettled(page, 5_000)})`);
+    await context.close();
+  });
+
+  it('a deploy with the network on: the new build is saved before it takes over, More says yes for it, and it opens offline', async () => {
+    if (!existsSync(join(DIST_NEXT, 'sw.js'))) throw new Error('dist-next/sw.js is missing: run BMS_BUILD_SALT=next npx vite build --outDir dist-next');
+    const shop = await openShop();
+    const { context, page } = await newPhone();
+    const worker = await firstOnlineVisit(page, shop);
+    shop.root = DIST_NEXT;
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())?.update();
+    });
+    await page.getByText('A new version is ready. It starts when you are not busy.').waitFor({ timeout: 90_000 });
+    await page.goto(`${shop.origin}/staff/more`);
+    await page.getByText(/^Ready for offline: yes, saved today at \d\d:\d\d\.$/).waitFor({ timeout: 90_000 });
+    const nextServed = shop.served.filter((p) => p.endsWith('-next.js')).length;
+    await dataOff(context, shop);
+    await coldOpen(page, 'Sell on the new build', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
+    await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
+    const scripts = await page.evaluate(() => [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src') ?? ''));
+    expect(scripts.some((src) => src.endsWith('-next.js')), `the page runs the new build: ${scripts.join(', ')}`).toBe(true);
+    console.log(`a deploy with the network on: ${nextServed} files of the new build saved before it took over; Sell opened offline on it`);
     await context.close();
   });
 

@@ -1217,16 +1217,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for HATS):** PWA
   only, no migration, no endpoint, no permission. The service worker precaches only the shell (the `offlineFiles` plugin in
   `frontend/vite.config.ts`: index.html, the entry scripts with their static imports and CSS, icons, the worker's scripts and
-  `offline-files.json`); every other script, style, font and help picture is listed in `offline-files.json` and saved at run
-  time, cache first, by `frontend/public/offline-sw.js` (imported before workbox's own routes), keeping the current and previous
-  build, at most 1,500 files. Workbox's `NavigationRoute` is off: `offline-sw.js` answers every page with the precached shell,
+  `offline-files.json`); every other script, style, font and help picture is listed in `offline-files.json` and kept in the
+  build's own cache `bms-assets-<build>` by `frontend/public/offline-sw.js` (imported after `offline-build.js`, which names the
+  worker's build, and before workbox's own routes): an update saves them in its install and fails rather than take over half
+  saved, a first install saves them in the background, any start online repairs a cleared cache; two builds kept. Workbox's `NavigationRoute` is off: `offline-sw.js` answers every page with the precached shell,
   else the network (6 s), else its own plain "No internet" page naming what IndexedDB holds, so a page never throws. More's You
   card says "Ready for offline: yes, saved today at 14:05." or no (`frontend/src/offline/ready.tsx`, ui-rules rule 37); installed,
   the app asks for persistent storage. The boot always ends: every route's `import()` goes through `screenFile` (15 s, then
   "No internet, and this screen is not saved on this phone yet."), the main address no longer waits on a paused read,
   `/app-config.json` has a 4 s deadline and a kept copy, and the updater and the stale-screen reload never reload while
   `appKnownOffline()` (the offline banner's state) says offline. Tests: `layout/offline-cold-start.sw.test.ts` (real Chromium, the production build, the
-  real worker, the network really off; run after `npm run build` with `npx vitest run --config layout/sw.vitest.config.ts`),
+  real worker, the network really off; run after `npm run build` and `BMS_BUILD_SALT=next npx vite build --outDir dist-next` with `npx vitest run --config layout/sw.vitest.config.ts`),
   `ready.test.ts`, `scripts/check-help-precache.mjs`.
 
 ## Reading order

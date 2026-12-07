@@ -11,20 +11,22 @@ const problems = [];
 
 // The precache: every shell file, offline-files.json and index.html, and no other file of assets/ nor any help picture.
 const precached = [...sw.matchAll(/url"?:\s*"([^"]+)"/g)].map((m) => m[1]);
-for (const need of ['index.html', 'offline-files.json', 'offline-sw.js', ...files.shell]) {
+for (const need of ['index.html', 'offline-files.json', 'offline-build.js', 'offline-sw.js', ...files.shell]) {
   if (!precached.includes(need)) problems.push(`the precache misses ${need}`);
 }
 const extra = precached.filter((u) => (u.startsWith('assets/') && !files.shell.includes(u)) || u.startsWith('help/'));
 if (extra.length > 0) problems.push(`the precache holds ${extra.length} file(s) that belong to the run-time list: ${extra.slice(0, 5).join(', ')}`);
-if (!sw.includes('importScripts("offline-sw.js"') && !sw.includes("importScripts('offline-sw.js'")) problems.push('sw.js does not import offline-sw.js first');
+if (!/importScripts\(["']offline-build\.js["'],\s*["']offline-sw\.js["']/.test(sw)) problems.push('sw.js does not import offline-build.js and offline-sw.js first');
+if (readFileSync(new URL('offline-build.js', dist), 'utf8') !== `self.BMS_BUILD = ${JSON.stringify(files.build)};\n`) problems.push('offline-build.js does not name the build of offline-files.json');
+if (!readFileSync(new URL('index.html', dist), 'utf8').includes(`<meta name="bms-build" content="${files.build}" />`)) problems.push('index.html does not carry the build mark the worker checks');
 if (sw.includes('NavigationRoute')) problems.push("sw.js registers workbox's own NavigationRoute, which throws once the precache is gone");
 
 // The run-time list: every file it names is in the build, every help picture is there, and the script holding the articles.
-for (const name of [...files.required, ...files.optional]) {
+for (const name of [...files.required, ...files.optional].map((n) => n.split('?')[0])) {
   if (!existsSync(new URL(name, dist))) problems.push(`offline-files.json names ${name}, which the build does not have`);
 }
 const pictures = readdirSync(new URL('../public/help/', import.meta.url)).filter((n) => n.endsWith('.webp'));
-const missing = pictures.filter((name) => !files.optional.includes(`help/${name}`));
+const missing = pictures.filter((name) => !files.optional.some((n) => n.startsWith(`help/${name}?v=`)));
 if (pictures.length === 0 || missing.length > 0) problems.push(`offline-files.json misses ${missing.length || 'every'} help picture(s): ${missing.join(', ')}`);
 const articles = new URL('../src/help/articles/', import.meta.url);
 const title = /^title: (.+)$/m.exec(readFileSync(new URL('count-stock.md', articles), 'utf8'))?.[1] ?? '';

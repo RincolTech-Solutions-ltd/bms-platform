@@ -17,6 +17,7 @@ deploy/backups/
 docs/build/
 node_modules/
 dist/
+frontend/dist-next/
 target/
 build/
 *.tsbuildinfo

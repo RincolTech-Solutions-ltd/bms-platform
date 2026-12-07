@@ -84,8 +84,20 @@ function keptConfig(): HostConfig | null {
  */
 export async function loadHostConfig(): Promise<HostConfig> {
   try {
-    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(HOST_CONFIG_MS) : undefined;
-    const response = await fetch('/app-config.json', { cache: 'no-cache', signal });
+    // Abandoned past its deadline, never aborted (ADR-146): a late answer is simply not waited for.
+    const response = await new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new TypeError('no answer in time')), HOST_CONFIG_MS);
+      fetch('/app-config.json', { cache: 'no-cache' }).then(
+        (r) => {
+          clearTimeout(timer);
+          resolve(r);
+        },
+        (e: unknown) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      );
+    });
     if (!response.ok) return keptConfig() ?? LOCAL_HOSTS;
     const body = (await response.json()) as Partial<HostConfig>;
     const config = {

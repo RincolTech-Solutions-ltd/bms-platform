@@ -1,28 +1,34 @@
 // The installed app opens with no network (issue #1053, ADR-150, NFR-OFF-01). The generated service worker loads this file
-// with importScripts (vite.config.ts, workbox.importScripts) before it sets up its own precache, so the fetch listener below
-// runs first and answers what it handles on its own (stopImmediatePropagation), leaving the rest to workbox.
+// with importScripts (vite.config.ts, workbox.importScripts) after offline-build.js, which names this worker's own build
+// (self.BMS_BUILD), and before workbox sets up its own precache, so the fetch listener below runs first and answers what it
+// handles on its own (stopImmediatePropagation), leaving the rest to workbox.
 //
-// The precache holds only the small shell: index.html, the entry scripts and their CSS, the icons and offline-files.json,
-// so one dropped file of a weak link never fails the install of the whole app. Every other file of the build (the screens'
-// scripts and styles, the fonts, the help pictures) is listed in offline-files.json and saved here at run time, cache first:
-// a file a screen fetched is kept, and once the worker is active it saves the rest of the list in the background ("saving
-// for offline"), then marks the build ready. A navigation never throws: the precached shell, else the network, else a plain
+// Each build keeps its own files in a cache of its own, `bms-assets-<build>`: its index.html (checked to be of this build by
+// the mark vite.config.ts writes into it), its offline-files.json (the list of every file of the build) and every file the
+// list names. Old and new workers share workbox's one precache, so the shell a worker serves comes from its own build's cache:
+// - an update's install saves its build's files before the new worker may take over: an update whose staff screens cannot all
+//   be saved fails its install, and the worker already there keeps serving its own complete build;
+// - after a first install, with nothing there before, the save goes on in the background (a shell that opens beats none);
+// - whenever the app asks (every start, back online, a new worker) and after the phone cleared the caches, what is missing is
+//   saved again, the shell first, then the build is marked ready.
+// A navigation never throws: the build's own shell, else the precache's (a first install), else the network, else a plain
 // page of this worker's own that says what is saved on the phone.
 
-const BMS_ASSETS = 'bms-assets';
+const BMS_BUILD = self.BMS_BUILD || '';
+const BMS_ASSETS = 'bms-assets-';
+const BMS_OWN = BMS_ASSETS + BMS_BUILD;
 const BMS_STATUS = 'bms-offline-status';
 const BMS_READY_KEY = '/__bms-offline-ready';
-const BMS_PREVIOUS_KEY = '/__bms-offline-previous';
+const BMS_ACTIVE_KEY = '/__bms-offline-active';
+const BMS_BUILDS_KEY = '/__bms-offline-builds';
 const BMS_CONFIG = '/app-config.json';
-// About two builds' worth of screen files, fonts and help pictures: the current build and the one an open page may still run.
-const BMS_ASSETS_MAX = 1500;
 // A navigation with no saved shell waits this long for the network before the worker's own page (ADR-146's read deadline).
 const BMS_NAVIGATION_MS = 6000;
 const BMS_CONFIG_MS = 4000;
 const BMS_SAVE_PARALLEL = 4;
 const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/];
 
-/** A file of the precache (workbox keeps index.html under a revision query, so the query is ignored). */
+/** A file of workbox's precache (index.html is kept under a revision query, so the query is ignored). */
 async function bmsPrecached(path) {
   for (const name of await caches.keys()) {
     if (!name.startsWith('workbox-precache')) continue;
@@ -30,6 +36,12 @@ async function bmsPrecached(path) {
     if (hit) return hit;
   }
   return undefined;
+}
+
+/** Every file of a list to save: the shell's own scripts and styles and the required files are needed, the rest welcome. */
+function bmsEntries(files) {
+  const needed = [...(files.shell || []).filter((p) => p.startsWith('assets/')), ...(files.required || [])];
+  return [...needed.map((p) => [`/${p}`, true]), ...(files.optional || []).map((p) => [`/${p}`, false])];
 }
 
 /** fetch with a deadline: past it the answer is abandoned, never aborted, as the app's own client does (ADR-146). */
@@ -48,6 +60,118 @@ function bmsFetch(request, ms) {
     );
   });
 }
+
+/** A file worth keeping as a build's file: answered, and not the single-page fallback answering for a file that is not there. */
+function bmsKeepable(response, path) {
+  if (!response || !response.ok || response.type !== 'basic') return false;
+  const type = response.headers.get('Content-Type') || '';
+  return !(type.includes('text/html') && !path.endsWith('.html'));
+}
+
+/**
+ * Saves into `cache` every entry not in it yet: a copy of the same file from another cache (an unchanged hashed file, a help
+ * picture of the same content hash), else the network, tried twice. Returns how many needed files could not be saved.
+ */
+async function bmsSaveInto(cache, entries) {
+  let missing = 0;
+  const queue = [...entries];
+  const worker = async () => {
+    for (;;) {
+      const next = queue.shift();
+      if (!next) return;
+      const [path, needed] = next;
+      try {
+        if (await cache.match(path)) continue;
+        const kept = await caches.match(path);
+        if (kept) {
+          await cache.put(path, kept);
+          continue;
+        }
+        let response = await fetch(path, { cache: 'no-cache' }).catch(() => null);
+        if (!bmsKeepable(response, path)) response = await fetch(path, { cache: 'no-cache' }).catch(() => null);
+        if (bmsKeepable(response, path)) await cache.put(path, response);
+        else if (needed) missing += 1;
+      } catch (e) {
+        if (needed) missing += 1;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: BMS_SAVE_PARALLEL }, worker));
+  return missing;
+}
+
+async function bmsStatus(key) {
+  try {
+    const r = await (await caches.open(BMS_STATUS)).match(key);
+    return r ? await r.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function bmsPutStatus(key, value) {
+  await (await caches.open(BMS_STATUS)).put(key, new Response(JSON.stringify(value)));
+}
+
+/** Notes a build as seen, in order, so a prune never removes the cache of a newer build still installing. */
+async function bmsNoteBuild() {
+  const builds = (await bmsStatus(BMS_BUILDS_KEY)) || [];
+  if (builds[builds.length - 1] === BMS_BUILD) return;
+  await bmsPutStatus(BMS_BUILDS_KEY, [...builds.filter((b) => b !== BMS_BUILD), BMS_BUILD].slice(-10));
+}
+
+/**
+ * Puts this build's index.html and offline-files.json into its own cache when they are not there, from the network, each
+ * checked to be of this build. False when they could not be had (no network, or the server already serves a newer build).
+ */
+async function bmsEnsureShell(cache) {
+  if ((await cache.match('/index.html')) && (await cache.match('/offline-files.json'))) return true;
+  try {
+    const [page, listed] = await Promise.all([fetch('/index.html', { cache: 'no-cache' }), fetch('/offline-files.json', { cache: 'no-cache' })]);
+    if (!bmsKeepable(page, '/index.html') || !bmsKeepable(listed, '/offline-files.json')) return false;
+    const text = await page.clone().text();
+    const files = await listed.clone().json();
+    if (files.build !== BMS_BUILD || !text.includes(`name="bms-build" content="${BMS_BUILD}"`)) {
+      // The server serves another build: a newer worker is what the phone needs now.
+      self.registration.update().catch(() => {});
+      return false;
+    }
+    await cache.put('/index.html', page);
+    await cache.put('/offline-files.json', listed);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** This build's list of files, from its own cache. */
+async function bmsOwnList(cache) {
+  try {
+    const listed = await cache.match('/offline-files.json');
+    return listed ? await listed.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// An update's install saves its build's files before it may take over (ADR-150 decision 2). Registered before workbox's own
+// install listener; both run, and the install ends when both are done.
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const updating = Boolean(self.registration.active);
+      const cache = await caches.open(BMS_OWN);
+      await bmsNoteBuild();
+      const files = (await bmsEnsureShell(cache)) ? await bmsOwnList(cache) : null;
+      if (!files) {
+        if (updating) throw new Error('the shell of the new build could not be saved; the build on the phone stays');
+        return;
+      }
+      const missing = await bmsSaveInto(cache, bmsEntries(files));
+      if (missing > 0 && updating) throw new Error(`${missing} files of the new build could not be saved; the build on the phone stays`);
+    })(),
+  );
+});
 
 /** Reads what the app saved on this phone (frontend/src/offline/store.ts), never creating the database when it is not there. */
 async function bmsSaved() {
@@ -139,35 +263,83 @@ ${savedPart}
   return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
-async function bmsNavigate(request) {
+let bmsSaving = null;
+
+/**
+ * Saves what is missing of this build (its shell first, after a cleared cache too), drops the caches of builds older than
+ * the previous one, and marks the build ready for offline once every needed file is saved. Runs once at a time; tells every
+ * open page when it is done.
+ */
+function bmsSaveForOffline() {
+  if (bmsSaving) return bmsSaving;
+  bmsSaving = (async () => {
+    await bmsPutStatus(BMS_ACTIVE_KEY, { build: BMS_BUILD });
+    const cache = await caches.open(BMS_OWN);
+    if (!(await bmsEnsureShell(cache))) return false;
+    const files = await bmsOwnList(cache);
+    if (!files) return false;
+    await bmsNoteBuild();
+    const missing = await bmsSaveInto(cache, bmsEntries(files));
+    const ready = await bmsStatus(BMS_READY_KEY);
+    const builds = (await bmsStatus(BMS_BUILDS_KEY)) || [];
+    // Kept: this build, the one saved before it (an open page may still run it until its safe moment, ADR-088) and any build
+    // seen after this one (a newer worker installing now). Anything older goes.
+    const keep = new Set([BMS_BUILD, ...builds.slice(builds.indexOf(BMS_BUILD) + 1)]);
+    const previous = ready && ready.build !== BMS_BUILD ? ready.build : ready && ready.previous;
+    if (previous) keep.add(previous);
+    for (const name of await caches.keys()) {
+      if (name.startsWith(BMS_ASSETS) && !keep.has(name.slice(BMS_ASSETS.length))) await caches.delete(name);
+    }
+    if (missing > 0) return false;
+    const savedAt = ready && ready.build === BMS_BUILD ? ready.savedAt : new Date().toISOString();
+    await bmsPutStatus(BMS_READY_KEY, { build: BMS_BUILD, savedAt, previous: previous || null });
+    return true;
+  })()
+    .catch(() => false)
+    .then(async (ok) => {
+      bmsSaving = null;
+      for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+        client.postMessage({ type: 'BMS_OFFLINE_SAVED', ok });
+      }
+      return ok;
+    });
+  return bmsSaving;
+}
+
+async function bmsNavigate(event) {
   try {
-    const shell = await bmsPrecached('/index.html');
+    const shell = (await (await caches.open(BMS_OWN)).match('/index.html')) || (await bmsPrecached('/index.html'));
     if (shell) return shell;
   } catch (e) {
     // The cache could not be read; the network or the worker's own page answers instead.
   }
   try {
-    return await bmsFetch(request, BMS_NAVIGATION_MS);
+    const page = await bmsFetch(event.request, BMS_NAVIGATION_MS);
+    // The phone cleared the caches: this start, with the network, saves the app again.
+    if (bmsKeepable(page, '/index.html')) event.waitUntil(bmsSaveForOffline());
+    return page;
   } catch (e) {
-    return bmsOfflinePage(request.url);
+    return bmsOfflinePage(event.request.url);
   }
 }
 
-/** A file of the build, cache first: the precache or the saved files, else the network, kept for next time. */
+/** A file of the build, cache first: this build's own copy, else any cache, else the network, kept for next time. */
 async function bmsAsset(request) {
+  const path = new URL(request.url).pathname;
+  let own = null;
   try {
+    own = await caches.open(BMS_OWN);
+    const mine = await own.match(request, { ignoreSearch: true, ignoreVary: true });
+    if (mine) return mine;
     const hit = await caches.match(request, { ignoreSearch: true, ignoreVary: true });
     if (hit) return hit;
   } catch (e) {
     // Fall through to the network.
   }
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
+  if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {
     const copy = response.clone();
-    caches
-      .open(BMS_ASSETS)
-      .then((cache) => cache.put(request, copy))
-      .catch(() => {});
+    own.put(request, copy).catch(() => {});
   }
   return response;
 }
@@ -198,7 +370,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
     if (BMS_NOT_PAGES.some((pattern) => pattern.test(url.pathname))) return;
-    event.respondWith(bmsNavigate(request));
+    event.respondWith(bmsNavigate(event));
     event.stopImmediatePropagation();
     return;
   }
@@ -213,89 +385,13 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-/** Drops saved files of builds older than the previous one, then the oldest beyond BMS_ASSETS_MAX. */
-async function bmsPrune(cache, keep) {
-  const keys = await cache.keys();
-  let left = keys.length;
-  for (const key of keys) {
-    if (!keep.has(new URL(key.url).pathname)) {
-      await cache.delete(key);
-      left -= 1;
-    }
-  }
-  if (left <= BMS_ASSETS_MAX) return;
-  for (const key of await cache.keys()) {
-    if (left <= BMS_ASSETS_MAX) break;
-    await cache.delete(key);
-    left -= 1;
-  }
-}
-
-let bmsSaving = null;
-
-/**
- * Saves every file offline-files.json lists that is not saved yet, a few at a time, and marks the build ready for offline
- * once every script and style is saved (the help pictures and fonts are welcome but never required). Runs once at a time.
- */
-function bmsSaveForOffline() {
-  if (bmsSaving) return bmsSaving;
-  bmsSaving = (async () => {
-    const listed = await bmsPrecached('/offline-files.json');
-    if (!listed) return false;
-    const files = await listed.json();
-    const required = (files.required || []).map((p) => `/${p}`);
-    const optional = (files.optional || []).map((p) => `/${p}`);
-    const cache = await caches.open(BMS_ASSETS);
-    const status = await caches.open(BMS_STATUS);
-    let missing = 0;
-    const queue = [...required.map((path) => [path, true]), ...optional.map((path) => [path, false])];
-    const worker = async () => {
-      for (;;) {
-        const next = queue.shift();
-        if (!next) return;
-        const [path, needed] = next;
-        try {
-          if (await caches.match(path, { ignoreSearch: true, ignoreVary: true })) continue;
-          const response = await fetch(path, { cache: 'no-cache' });
-          if (response.ok) await cache.put(path, response);
-          else if (needed) missing += 1;
-        } catch (e) {
-          if (needed) missing += 1;
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: BMS_SAVE_PARALLEL }, worker));
-    const json = (key) => status.match(key).then((r) => (r ? r.json() : null)).catch(() => null);
-    const ready = await json(BMS_READY_KEY);
-    const previous = await json(BMS_PREVIOUS_KEY);
-    // The build saved until now becomes the previous one once this build is saved: its files stay, since an open page may still
-    // run it until its safe moment to update (ADR-088). Anything older goes.
-    const earlier = ready && ready.build !== files.build ? ready : previous;
-    const keep = new Set([...required, ...optional, ...((earlier && earlier.files) || [])]);
-    await bmsPrune(cache, keep);
-    if (missing > 0) return false;
-    if (ready && ready.build !== files.build) await status.put(BMS_PREVIOUS_KEY, new Response(JSON.stringify({ build: ready.build, files: ready.files || [] })));
-    const savedAt = ready && ready.build === files.build ? ready.savedAt : new Date().toISOString();
-    await status.put(BMS_READY_KEY, new Response(JSON.stringify({ build: files.build, savedAt, files: [...required, ...optional] })));
-    return true;
-  })()
-    .catch(() => false)
-    .then(async (ok) => {
-      bmsSaving = null;
-      for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
-        client.postMessage({ type: 'BMS_OFFLINE_SAVED', ok });
-      }
-      return ok;
-    });
-  return bmsSaving;
-}
-
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'BMS_SAVE_FOR_OFFLINE') event.waitUntil(bmsSaveForOffline());
 });
 
-// A newly active worker starts saving at once; the app also asks (frontend/src/offline/ready.ts), which keeps the worker alive
-// for it. Never inside the activate event's waitUntil: the page's requests wait for activation to finish.
+// A newly active worker says which build is active and saves what is missing. Not inside the activate event's waitUntil: the
+// page's requests wait for activation to finish. An update saved everything during its install already; after a first install
+// every open page also asks (frontend/src/offline/ready.tsx), which keeps the worker alive for it.
 self.addEventListener('activate', () => {
   bmsSaveForOffline();
 });

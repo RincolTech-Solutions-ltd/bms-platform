@@ -4,48 +4,48 @@ import { figuresTime } from './read-cache';
 
 // Ready for offline (issue #1053, ADR-150): whether the app itself is saved on this phone, so a cold start with the data off
 // opens it rather than Chrome's own offline page, and when it was saved. The service worker (public/offline-sw.js) precaches
-// the shell, saves the rest of the build listed in offline-files.json at run time, and marks the build ready in the cache
-// bms-offline-status once every script and style is saved; the page reads the same caches, so the line on More says what a
-// cold start would find right now, after an eviction or a cleared cache too. The app asks the worker to save on every start,
+// the shell and saves the build's files in a cache of its own, `bms-assets-<build>` (during an update's install, or in the
+// background after a first one), and marks the build ready in the cache bms-offline-status; the page reads the same caches, so
+// the line on More says what a cold start would find right now, after an eviction or a cleared cache too. The app asks the worker to save on every start,
 // when the connection comes back and when a new worker takes over, and asks the browser to keep the storage once installed.
 
 const STATUS_CACHE = 'bms-offline-status';
 const READY_KEY = '/__bms-offline-ready';
+const ACTIVE_KEY = '/__bms-offline-active';
 const SAVED_EVENT = 'bms-offline-saved';
 
 export interface Readiness {
   ready: boolean;
-  /** When the build now in the precache was fully saved (ISO), while ready. */
+  /** When the build of the active worker was fully saved (ISO), while ready. */
   savedAt?: string;
   /** The browser has no service worker, so the app can never be kept for offline here. */
   unsupported?: boolean;
 }
 
-async function precached(store: CacheStorage, path: string): Promise<Response | undefined> {
-  for (const name of await store.keys()) {
-    if (!name.startsWith('workbox-precache')) continue;
-    const hit = await (await store.open(name)).match(path, { ignoreSearch: true });
-    if (hit) return hit;
-  }
-  return undefined;
+async function json<T>(response: Response | undefined): Promise<T | null> {
+  return response ? ((await response.json()) as T) : null;
 }
 
-/** What a cold start with no network would find in this phone's caches now. */
+/**
+ * What a cold start with no network would find in this phone's caches now: the active worker's build marked saved, and its
+ * own cache (`bms-assets-<build>`, public/offline-sw.js) holding its page, its list and every script and style the list needs.
+ */
 export async function offlineReadiness(
   store: CacheStorage | undefined = typeof caches === 'undefined' ? undefined : caches,
   hasWorker: boolean = typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
 ): Promise<Readiness> {
   if (store === undefined || !hasWorker) return { ready: false, unsupported: true };
   try {
-    const shell = await precached(store, '/index.html');
-    const listed = await precached(store, '/offline-files.json');
-    const marker = await store.match(READY_KEY, { cacheName: STATUS_CACHE });
-    if (!shell || !listed || !marker) return { ready: false };
-    const files = (await listed.json()) as { build?: string; required?: string[] };
-    const mark = (await marker.json()) as { build?: string; savedAt?: string };
-    if (!files.build || mark.build !== files.build) return { ready: false };
-    for (const path of files.required ?? []) {
-      if (!(await store.match(`/${path}`, { ignoreSearch: true }))) return { ready: false };
+    const active = await json<{ build?: string }>(await store.match(ACTIVE_KEY, { cacheName: STATUS_CACHE }));
+    const mark = await json<{ build?: string; savedAt?: string }>(await store.match(READY_KEY, { cacheName: STATUS_CACHE }));
+    if (!active?.build || mark?.build !== active.build) return { ready: false };
+    const name = `bms-assets-${active.build}`;
+    if (!(await store.has(name))) return { ready: false };
+    const own = await store.open(name);
+    const files = await json<{ build?: string; shell?: string[]; required?: string[] }>(await own.match('/offline-files.json'));
+    if (!(await own.match('/index.html')) || files?.build !== active.build) return { ready: false };
+    for (const path of [...(files.shell ?? []).filter((p) => p.startsWith('assets/')), ...(files.required ?? [])]) {
+      if (!(await own.match(`/${path}`))) return { ready: false };
     }
     return { ready: true, savedAt: mark.savedAt };
   } catch {

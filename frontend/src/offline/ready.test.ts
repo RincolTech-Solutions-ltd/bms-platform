@@ -6,17 +6,14 @@ import { offlineReadiness, readyWords } from './ready';
 
 type Entries = Record<string, Record<string, unknown>>;
 
-/** A CacheStorage holding JSON bodies; a query on a key (workbox's revision) is ignored, as the real lookups ask. */
+/** A CacheStorage holding JSON bodies, matched by exact key, as the real lookups of the build's own cache ask. */
 function fakeCaches(entries: Entries): CacheStorage {
-  const bare = (path: string) => path.split('?')[0];
   const cache = (name: string) => ({
-    match: async (path: string) => {
-      const hit = Object.entries(entries[name] ?? {}).find(([key]) => bare(key) === bare(path));
-      return hit ? new Response(JSON.stringify(hit[1])) : undefined;
-    },
+    match: async (path: string) => (path in (entries[name] ?? {}) ? new Response(JSON.stringify(entries[name]?.[path])) : undefined),
   });
   return {
     keys: async () => Object.keys(entries),
+    has: async (name: string) => name in entries,
     open: async (name: string) => cache(name),
     match: async (path: string, options?: MultiCacheQueryOptions) => {
       for (const name of options?.cacheName ? [options.cacheName] : Object.keys(entries)) {
@@ -28,28 +25,27 @@ function fakeCaches(entries: Entries): CacheStorage {
   } as unknown as CacheStorage;
 }
 
-const PRECACHE = 'workbox-precache-v2-http://shop1053.localhost/';
-const saved = (build: string, extra: Entries = {}): Entries => ({
-  [PRECACHE]: {
-    '/index.html?__WB_REVISION__=abc': '<html>',
-    '/offline-files.json?__WB_REVISION__=def': { build: 'b2', required: ['assets/sale-1.js', 'assets/sale-1.css'] },
+const saved = (active: string, marked: string, files: Record<string, unknown> = { '/assets/sale-1.js': 'js', '/assets/sale-1.css': 'css', '/assets/index-1.js': 'js' }): Entries => ({
+  'bms-assets-b2': {
+    '/index.html': '<html>',
+    '/offline-files.json': { build: 'b2', shell: ['index.html', 'assets/index-1.js'], required: ['assets/sale-1.js', 'assets/sale-1.css'] },
+    ...files,
   },
-  'bms-assets': { '/assets/sale-1.js': 'js', '/assets/sale-1.css': 'css' },
-  'bms-offline-status': { '/__bms-offline-ready': { build, savedAt: '2026-12-07T11:05:00Z' } },
-  ...extra,
+  'bms-offline-status': { '/__bms-offline-active': { build: active }, '/__bms-offline-ready': { build: marked, savedAt: '2026-12-07T11:05:00Z' } },
 });
 
 describe('ready for offline (NFR-OFF-01, issue #1053)', () => {
-  it('is yes, with the time, once the shell is precached and every script and style of its build is saved', async () => {
-    expect(await offlineReadiness(fakeCaches(saved('b2')), true)).toEqual({ ready: true, savedAt: '2026-12-07T11:05:00Z' });
+  it('is yes, with the time, once the active build is marked saved and its own cache holds its page, list and every script', async () => {
+    expect(await offlineReadiness(fakeCaches(saved('b2', 'b2')), true)).toEqual({ ready: true, savedAt: '2026-12-07T11:05:00Z' });
   });
 
-  it('is no while the build now precached is not the one marked saved (a deploy since)', async () => {
-    expect((await offlineReadiness(fakeCaches(saved('b1')), true)).ready).toBe(false);
+  it('is no while the active build is not the one marked saved (a deploy since)', async () => {
+    expect((await offlineReadiness(fakeCaches(saved('b2', 'b1')), true)).ready).toBe(false);
   });
 
-  it('is no when a script of the build is missing', async () => {
-    expect((await offlineReadiness(fakeCaches(saved('b2', { 'bms-assets': { '/assets/sale-1.js': 'js' } })), true)).ready).toBe(false);
+  it('is no when a script of the build, or of its shell, is missing', async () => {
+    expect((await offlineReadiness(fakeCaches(saved('b2', 'b2', { '/assets/sale-1.js': 'js', '/assets/index-1.js': 'js' })), true)).ready).toBe(false);
+    expect((await offlineReadiness(fakeCaches(saved('b2', 'b2', { '/assets/sale-1.js': 'js', '/assets/sale-1.css': 'css' })), true)).ready).toBe(false);
   });
 
   it('is no once the phone cleared the caches, the worker still registered', async () => {
@@ -57,7 +53,7 @@ describe('ready for offline (NFR-OFF-01, issue #1053)', () => {
   });
 
   it('is never yes in a browser with no service worker', async () => {
-    expect(await offlineReadiness(fakeCaches(saved('b2')), false)).toEqual({ ready: false, unsupported: true });
+    expect(await offlineReadiness(fakeCaches(saved('b2', 'b2')), false)).toEqual({ ready: false, unsupported: true });
   });
 
   it('says yes or no in one plain line', () => {

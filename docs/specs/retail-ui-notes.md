@@ -1885,7 +1885,8 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   back. Nothing you saved is lost.", then **Saved on this phone**: Signed in: Test Seller 01, Shop: Test Branch A, Items and
   prices saved 7 Dec, 14:05, and "2 sales are waiting on this phone. They are safe and send when the app opens with the
   internet.", and a **Try again** button. Once installed, the app asks the phone to keep its storage (`navigator.storage.persist`).
-  With no service worker (iOS Chrome) or a screen never opened online, a screen whose file does not arrive within 15 seconds says
+  With no service worker (iOS Chrome) or a screen never opened online, a screen whose file does not arrive within 15 seconds, while
+  the server does not answer either (a slow link that still answers is waited on), says
   in its place "No internet, and this screen is not saved on this phone yet. It opens when the internet is back." with **Load the
   page again**, never Loading for ever; the main address goes into the app on the saved profile offline instead of waiting on
   the business's details. An update that is ready never applies while the app is offline, also when the phone still says it is
