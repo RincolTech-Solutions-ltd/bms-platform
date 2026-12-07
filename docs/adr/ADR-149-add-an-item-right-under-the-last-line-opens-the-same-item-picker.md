@@ -55,9 +55,9 @@ Three ways were weighed:
    when the keyboard takes half the screen, and the page never goes back up; Back leaves the page where it was. The last line and
    the button are read in one frame, as the 20th line lands and again once the form is still, and the button must not move.
 7. **Nothing under the last line jumps.** A Buy stock line says each branch's stock ("In stock now ...", issue #967) once the
-   item's stock is read, a moment after the line is drawn. While that read runs, the hint's line is held empty, so the card does
-   not grow by a line per branch and push Add an item down under the person's thumb (about 58px with two branches, found by the
-   layout guard on CI after PR #1046).
+   item's stock is read, a moment after the line is drawn. Until it arrives (and if the read fails), the hint's line is held
+   empty, so the card does not grow by a line per branch and push Add an item down under the person's thumb (about 58px with two
+   branches, found by the layout guard on CI after PR #1046), nor shrink back when no stock comes.
 
 ## Consequences
 
@@ -69,4 +69,7 @@ the top is a box with a list under it.
 **Watch for:** a new screen with an item search above its lines must draw `AddItemBelow` with its picker's id, the keys of its
 lines and its quantity box; a screen whose add is asynchronous (a line that arrives after a read) gets the button but not the
 cursor move, since the line is not there when the picker closes. The keyboard opening on iOS for that focus is not proven by a
-test: the layout guard runs Chromium, and no real iPhone was available.
+test: the layout guard runs Chromium, and no real iPhone was available. The held stock hint line is one line: at 360px the
+guard's hint takes 222 of 260px, so a hint wraps only with stock in the thousands and a long unit word, and then the card still
+grows by that one line (21px). The button is also never opened onto a picker the screen switched off (`disabled`): the search at
+the top is offered instead.

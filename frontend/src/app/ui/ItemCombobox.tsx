@@ -168,13 +168,13 @@ const OPEN_EVENT = 'item-picker-open';
 
 /**
  * Opens the item picker `id` already on the page (issue #1048): the same picker, list and onAdd as its search box, never a second
- * one. False when no such picker is drawn.
+ * one. False when no such picker is drawn, or when the screen has it switched off (`disabled`), which the button then never opens.
  */
 export function openItemPicker(id: string, from: OpenFrom = {}): boolean {
   const anchor = [...document.querySelectorAll<HTMLElement>('[data-item-picker]')].find((el) => el.dataset.itemPicker === id);
   if (!anchor) return false;
-  anchor.dispatchEvent(new CustomEvent<OpenFrom>(OPEN_EVENT, { detail: from }));
-  return true;
+  // The picker takes the event (preventDefault) only when it opens.
+  return !anchor.dispatchEvent(new CustomEvent<OpenFrom>(OPEN_EVENT, { detail: from, cancelable: true }));
 }
 
 /**
@@ -212,7 +212,8 @@ export function AddItemBelow({ picker, lines, focus }: { picker: string; lines: 
       },
     });
     if (opened) return;
-    // A picker that is not drawn (a screen whose picker id drifted): the search at the top is offered instead of nothing.
+    // A picker that is not drawn (a screen whose picker id drifted) or is switched off: the search at the top is offered instead of
+    // nothing.
     const top = document.getElementById(`${picker}-open`) ?? document.getElementById(picker);
     top?.scrollIntoView?.({ block: 'start' });
     top?.focus({ preventScroll: true });
@@ -280,12 +281,18 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
     wasOpen.current = open;
   }, [open, detached]);
   // openItemPicker's way in, on the anchor below (the button, or a hidden mark on a wider screen).
-  const openLatest = useRef(openScreen);
-  openLatest.current = openScreen;
+  // A picker the screen switched off (while saving, with no branch) is never opened from under the lines (review of #1050).
+  const openLatest = useRef<typeof openScreen | null>(null);
+  openLatest.current = props.disabled ? null : openScreen;
   useEffect(() => {
     const anchor = opener.current;
     if (!anchor || open) return;
-    const on = (e: Event) => openLatest.current('', (e as CustomEvent<OpenFrom>).detail ?? {});
+    const on = (e: Event) => {
+      const openNow = openLatest.current;
+      if (!openNow) return;
+      e.preventDefault();
+      openNow('', (e as CustomEvent<OpenFrom>).detail ?? {});
+    };
     anchor.addEventListener(OPEN_EVENT, on);
     return () => anchor.removeEventListener(OPEN_EVENT, on);
   }, [open, detached]);

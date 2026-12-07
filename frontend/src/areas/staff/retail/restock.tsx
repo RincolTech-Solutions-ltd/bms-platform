@@ -528,14 +528,14 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 const amount = worthShown ? branchAmount(l, id) : null;
                 const last = stock ? (stock.after ?? stock.now) : 0;
                 const hintId = `q-${i}-${id}-hint`;
-                const reading = holdsAt(me, 'retail.stock.read', id) && stockOf[i]?.isLoading === true;
                 return (
                   <div key={id}>
                     <Stepper id={`q-${i}-${id}`} label={branchLabel(b)} name={`${l.product.description ?? ''}, ${branchLabel(b)}`} inputMode="decimal"
                       value={l.qtyByBranch[id] ?? ''} describedBy={stock || amount !== null ? hintId : undefined}
                       onChange={(v) => patch(i, { qtyByBranch: { ...l.qtyByBranch, [id]: v } })} />
-                    {/* Issue #1048: while the stock is read, its line is held, so the card and Add an item under it never jump. */}
-                    {!stock && amount === null && reading && <p className="hint" aria-hidden="true" data-testid={`branch-stock-${i}-${id}-reading`}>{'\u00a0'}</p>}
+                    {/* Issue #1048: the hint's line is held while the stock is read (and if the read fails), so the card and Add an
+                        item under it never jump, down when the stock arrives or back up when it does not. */}
+                    {!stock && amount === null && holdsAt(me, 'retail.stock.read', id) && <p className="hint" aria-hidden="true" data-testid={`branch-stock-${i}-${id}-held`}>{'\u00a0'}</p>}
                     {(stock || amount !== null) && (
                       <p className="hint" id={hintId} data-testid={`branch-stock-${i}-${id}`} aria-live="polite">
                         {stock && <>In stock now <span className="num">{showQty(qtyString(stock.now))}</span>{stock.after !== null && <> · after this <span className="num">{showQty(qtyString(stock.after))}</span></>} {Math.abs(last) === 1000 ? unitWord(l.product.unit) : unitWords(l.product.unit)}</>}
@@ -557,9 +557,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           </div>
         );
       })}
-      {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for the branch in use (with
-          none chosen at the top, the first branch's box, the first quantity box of the line). */}
-      <AddItemBelow picker="restock-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `q-${i}-${here || branches[0]?.id || ''}`} />
+      {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for the branch in use, or,
+          with none chosen at the top or that box not drawn, the first quantity box the line has. */}
+      <AddItemBelow picker="restock-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => {
+        const want = `q-${i}-${here ?? ''}`;
+        return (here && document.getElementById(want)) ? want : document.querySelector(`input[id^="q-${i}-"]`)?.id ?? want;
+      }} />
 
       <fieldset data-tour="restock-paid">
         <legend>{WORDS.paidHow}<span className="field-star" aria-hidden="true"> *</span></legend>

@@ -318,8 +318,6 @@ back to what opened it.
 
 ## Add an item under the lines (issue #1048)
 
-Rule 35 is taken by open pull request #1044 (a reason only when the Owner asks for one), renumbered from 34 after #1043 merged.
-
 36. A screen with an item search above its lines (Sell, Buy stock, Count stock, Move stock and the rest, FR-RET-109) draws the
     shared `AddItemBelow` (`frontend/src/app/ui/ItemCombobox.tsx`) directly under its last line: "Add an item" with a plus, a
     48px target, full width on a phone, never drawn while there are no lines (the search at the top is the start, and stays

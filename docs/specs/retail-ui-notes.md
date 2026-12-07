@@ -2458,8 +2458,9 @@ On a laptop the card starts empty; the box at the top keeps what was typed in it
 back afterwards. If a screen's picker were ever missing, the button scrolls to the search at the top instead of doing nothing.
 
 On Buy stock each line says what every branch holds ("In stock now ...") a moment after the line is drawn. That hint's line is
-held while the stock is read, so the card does not grow and Add an item stays where the thumb is going (it used to drop by about
-58px with two branches).
+held until the stock arrives (and stays held if it cannot be read), so the card does not grow and Add an item stays where the
+thumb is going (it used to drop by about 58px with two branches). With no branch chosen at the top, the cursor goes to the first
+quantity box the new line has.
 
 Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
 same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; hidden again once every
