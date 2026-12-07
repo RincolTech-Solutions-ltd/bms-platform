@@ -270,6 +270,9 @@ public interface RetailCatalogue {
      */
     Map<UUID, UUID> resolveNewItems(Collection<UUID> productIds);
 
+    /** As {@link #resolveNewItems}, refusing nothing: an id that is neither an item nor a known temporary id is left out. */
+    Map<UUID, UUID> newItemRefs(Collection<UUID> productIds);
+
     /** The id to record: the item a temporary id became, or the id as sent. */
     static UUID resolved(Map<UUID, UUID> refs, UUID productId) {
         return productId == null ? null : refs.getOrDefault(productId, productId);

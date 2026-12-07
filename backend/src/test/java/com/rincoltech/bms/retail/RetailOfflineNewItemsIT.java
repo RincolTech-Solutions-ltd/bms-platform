@@ -343,4 +343,28 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
                 .isTrue();
         assertThat(balance(made)).isEqualByComparingTo("4");
     }
+
+    /**
+     * Review of #1056: a temporary id that is an item's own id is refused, so it can never send that item's sales to a new
+     * one; the item is still sold as itself.
+     */
+    @Test
+    void aTemporaryIdThatIsAnItemsOwnIdIsRefusedAndTheItemStaysItself() {
+        UUID existing = RetailTestSupport.id(
+                cb.api.post("/products", newItem(UUID.randomUUID(), "Test Offline Jug", category), ALL));
+        ResponseEntity<JsonNode> hijack =
+                cb.api.post("/products", newItem(existing, "Test Offline Bowl", category), ALL);
+        assertThat(hijack.getStatusCode()).as("%s", hijack.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(hijack.getBody().toString()).contains("client_ref_is_an_item");
+        assertThat(count(
+                        "SELECT count(*) FROM retail_new_item_refs WHERE tenant_id = ? AND client_ref = ?",
+                        t.tenantId(),
+                        existing))
+                .isZero();
+        cb.api.stockUp(hq, existing, "3");
+        ResponseEntity<JsonNode> sold = cb.api.sell(hq, "cash", existing, "1");
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(sold.getBody().get("lines").get(0).get("product_id").asString())
+                .isEqualTo(existing.toString());
+    }
 }

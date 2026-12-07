@@ -490,6 +490,15 @@ class CatalogueService {
     Made create(CreateProductRequest r) {
         // Issue #1055 (ADR-151): an item added on a phone with no network is made once under its temporary id.
         if (r.clientRef() != null) {
+            // Review of #1056: a temporary id is the phone's own random id, never an item's; one that is would send
+            // every
+            // sale of that item to the new one for good, so it is refused.
+            if (!repo.existingProducts(List.of(r.clientRef())).isEmpty()) {
+                throw ApiException.validation(List.of(new FieldProblem(
+                        "client_ref",
+                        "client_ref_is_an_item",
+                        "This temporary id is an item's own id. Send a new one.")));
+            }
             Optional<UUID> made = repo.lockNewItemRef(r.clientRef());
             if (made.isPresent()) {
                 Product first = repo.find(made.get()).orElseThrow();
@@ -591,7 +600,7 @@ class CatalogueService {
     Map<UUID, UUID> resolveNewItems(Collection<UUID> ids) {
         Set<UUID> asked = new HashSet<>(ids);
         asked.remove(null);
-        Map<UUID, UUID> refs = repo.newItemRefs(asked);
+        Map<UUID, UUID> refs = newItemRefs(asked);
         // Review of #1056: an id that is neither an item nor a known temporary id is refused in these words online too
         // (a
         // draft kept across a reload may still name a new item that never reached the server).
@@ -602,8 +611,22 @@ class CatalogueService {
             throw ApiException.validation(List.of(new FieldProblem(
                     "lines",
                     RetailCatalogue.NEW_ITEM_NOT_RECORDED,
-                    "This uses an item added on the phone that is not recorded yet. Fix or send that item first,"
-                            + " then send this again.")));
+                    "This uses an item that is not recorded, such as one added on the phone that has not reached the"
+                            + " server yet. Fix or send that item first, then send this again.")));
+        }
+        return refs;
+    }
+
+    /**
+     * The items the temporary ids among {@code ids} became, refusing nothing (a reported request is compared with it, review of
+     * #1056). An id that is an item's own is never read as a temporary id: the item wins.
+     */
+    Map<UUID, UUID> newItemRefs(Collection<UUID> ids) {
+        Set<UUID> asked = new HashSet<>(ids);
+        asked.remove(null);
+        Map<UUID, UUID> refs = new java.util.HashMap<>(repo.newItemRefs(asked));
+        if (!refs.isEmpty()) {
+            refs.keySet().removeAll(repo.existingProducts(refs.keySet()));
         }
         return refs;
     }

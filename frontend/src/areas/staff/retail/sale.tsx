@@ -70,7 +70,7 @@ const METHODS: { value: SalePayment; label: string }[] = [
 /** What someone who may not add items reads under a search that found nothing (issue #615). */
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
 /** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
-export const UNSENT_CREDIT = 'This sale has a new item that is not sent yet. Wait a moment for it to be sent, or choose cash, mobile money or bank.';
+export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
 
 /** The value once it has stopped changing for the search delay, with the shared debouncer of the live search. */
 function useSettled<T>(value: T): T {
@@ -659,7 +659,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       : null;
   // Issue #1055, review of #1056: a line of a new item added on this phone that the server does not have yet. Online, such a
   // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
-  const unsent = new Set(outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
+  // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
+  // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
+  const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
   const usesUnsent = !offlineMode && draft.lines.some((l) => unsent.has(l.product.id ?? ''));
   // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
   // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.

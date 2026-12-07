@@ -3,7 +3,7 @@ import type { Product } from '../api/retail';
 import { newItemsOf, withNewItems } from './catalogue';
 import { minorText } from './entry-state';
 import { offlineEntry } from './entries';
-import { inOrder, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
+import { applyOutcome, classifyEntry, inOrder, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
 import { memoryStore, type Catalogue } from './store';
 import { SyncEngine, type Answer, type Decision, type SyncDeps } from './sync-engine';
 
@@ -215,5 +215,16 @@ describe('the price a Fix opens with (#1055, review of #1056)', () => {
     expect(minorText(150000, 'UGX')).toBe('150000');
     expect(minorText(1250, 'KES')).toBe('12.50');
     expect(minorText(5, 'KES')).toBe('0.05');
+  });
+});
+
+describe('the item as the server made it (#1055, review of #1056)', () => {
+  it('shows the server\'s code, name and price once the new item is sent, under its temporary id until a refresh', () => {
+    const answer = classifyEntry(200, { id: 'real-1', code: 'SOP-0002', description: 'Test Offline Soap', sell_minor: 1500 });
+    const sent = applyOutcome({ ...newItem(1), entry: { ...newItem(1).entry!, newItem: shown(REF, 'Test Offline Soap Bar') } }, answer, T0);
+    expect(sent.state).toBe('sent');
+    expect(sent.entry?.newItem).toMatchObject({ id: REF, code: 'SOP-0002', description: 'Test Offline Soap', sell_minor: 1500 });
+    // An entry that is not a new item keeps its answer as before.
+    expect(classifyEntry(201, { id: 'e1', amount_minor: 1000 })).toEqual({ kind: 'sent', recorded: { id: 'e1', waiting: false } });
   });
 });

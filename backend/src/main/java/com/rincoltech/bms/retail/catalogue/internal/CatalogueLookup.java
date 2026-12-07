@@ -116,6 +116,12 @@ class CatalogueLookup implements RetailCatalogue {
         return service.resolveNewItems(productIds);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, UUID> newItemRefs(Collection<UUID> productIds) {
+        return service.newItemRefs(productIds);
+    }
+
     static ProductSnapshot snapshot(CatalogueApi.Product p) {
         return new ProductSnapshot(
                 p.id(),

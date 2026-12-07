@@ -45,7 +45,10 @@ and its id is the server's. Three ways were weighed:
 3. **Made once.** `POST /retail/products` takes `client_ref`, takes a transaction advisory lock on it, and keeps one row in
    `retail_new_item_refs` (the temporary id and the item it became) in the transaction that makes the item. The same
    `client_ref` sent again (a lost answer, a reload, a second tab) answers 200 with the item already made and
-   `Idempotent-Replayed: true`, and does nothing. The item is made with every rule of an online add: the category's next code,
+   `Idempotent-Replayed: true`, and does nothing; a name or price that differs from the item made is audited (`retail.product.client_ref_replayed`) and the
+   phone then shows the item as the server answered. A `client_ref` that is an item's own id is refused (422
+   `client_ref_is_an_item`), and an id that is an item is never read as a temporary id, so no item's sales can be sent to
+   another. The item is made with every rule of an online add: the category's next code,
    the name rule (a name already in the list is refused, and the person fixes it on the phone).
 4. **Resolved by the server.** A sale or a delivery kept offline names the new item by its temporary id, unchanged on the phone.
    `POST /retail/sales` and `POST /retail/purchases` replace each line's temporary id by the item it became before anything

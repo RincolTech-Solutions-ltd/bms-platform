@@ -232,7 +232,7 @@ export function heldWords(name?: string): string {
 
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
-  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: { id: string; waiting: boolean } }
+  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: { id: string; waiting: boolean }; made?: Partial<Product> }
   | { kind: 'retry'; code?: string; message: string; answered?: boolean }
   | { kind: 'auth' }
   | { kind: 'held' }
@@ -276,7 +276,11 @@ export function classifyEntry(status: number, body: unknown): SendOutcome {
   const b = (body ?? {}) as { id?: string; approval_id?: string };
   if (status >= 200 && status < 300) {
     const waiting = typeof b.approval_id === 'string' && b.id === undefined;
-    return { kind: 'sent', recorded: { id: b.id ?? b.approval_id ?? '', waiting } };
+    // A new item (issue #1055): the item as the server made it, which the phone then shows (review of #1056: a Fix sent
+    // after a lost answer is not the name the server kept).
+    const p = (body ?? {}) as { code?: string; description?: string; sell_minor?: number };
+    const made = p.description !== undefined && p.code !== undefined ? { code: p.code, description: p.description, sell_minor: p.sell_minor } : undefined;
+    return { kind: 'sent', recorded: { id: b.id ?? b.approval_id ?? '', waiting }, ...(made ? { made } : {}) };
   }
   const read = classify(status, body);
   if (read.kind === 'retry' && IN_PROGRESS_CODES.includes(read.code ?? '')) return { ...read, message: 'The server is still recording this entry.' };
@@ -295,8 +299,13 @@ export function classifyEntry(status: number, body: unknown): SendOutcome {
 /** The item after one try. */
 export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number): OutboxItem {
   switch (outcome.kind) {
-    case 'sent':
-      return { ...item, state: 'sent', sale: outcome.sale, recorded: outcome.recorded, sentAt: now, error: undefined };
+    case 'sent': {
+      const newItem = item.entry?.newItem;
+      const entry = newItem && outcome.made && item.entry
+        ? { ...item.entry, newItem: { ...newItem, ...Object.fromEntries(Object.entries(outcome.made).filter(([, v]) => v !== undefined)) } }
+        : item.entry;
+      return { ...item, state: 'sent', sale: outcome.sale, recorded: outcome.recorded, sentAt: now, error: undefined, ...(entry ? { entry } : {}) };
+    }
     case 'retry': {
       const attempts = item.attempts + 1;
       if (outcome.answered) {
