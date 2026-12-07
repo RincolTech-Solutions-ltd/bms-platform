@@ -26,7 +26,8 @@ const branch = me.branches?.[0]?.id ?? '';
 setAccessToken('layout-token');
 
 async function seed() {
-  await retail.createSupplier({ name: 'Test Supplier 01' });
+  // A supplier of its own, as the fabricated adapter may already hold others.
+  await retail.createSupplier({ name: 'Test Supplier Offline 1055' }).catch(() => undefined);
   const items = await retail.listProducts({ branchId: branch });
   return { pricesAsOf: new Date(Date.now() - 3_600_000).toISOString(), products: { [branch]: items }, customers: [] };
 }

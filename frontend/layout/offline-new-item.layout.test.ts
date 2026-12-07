@@ -111,7 +111,7 @@ async function buyIt(page: Page) {
   await screen.getByRole('option', { name: /^Test Offline Soap/ }).first().click();
   await screen.waitFor({ state: 'detached' });
   await page.locator(`#q-0-${branch}`).fill('6');
-  await page.locator('#supplier').selectOption({ label: 'Test Supplier 01' });
+  await page.locator('#supplier').selectOption({ label: 'Test Supplier Offline 1055' });
   await page.locator('form').filter({ has: page.locator('#supplier') }).locator('button[type="submit"]').first().click();
   await page.getByTestId('kept-on-phone').waitFor();
 }
