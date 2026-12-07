@@ -79,7 +79,7 @@ interface Shop {
 
 /**
  * Serves dist/ the way frontend/Caddyfile does, with the fake backend under /api/ and /healthz. `dropOnce` names paths whose
- * first request loses its connection, as a weak mobile link does in the middle of the service worker's install.
+ * first request fails (503), as a weak mobile link does in the middle of the service worker's install.
  */
 async function openShop(dropOnce: (path: string) => boolean = () => false): Promise<Shop> {
   if (!existsSync(join(DIST, 'sw.js'))) throw new Error('dist/sw.js is missing: run npm run build before this test');
@@ -94,8 +94,10 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
     const path = decodeURIComponent(url.pathname);
     served.push(path);
     if (dropOnce(path) && !dropped.has(path)) {
+      // A gateway that gave up on a weak link. A bare connection reset is not enough: Chrome quietly retries a request whose
+      // reused connection was reset (the first run of this test saw two requests and a clean install).
       dropped.add(path);
-      req.socket.destroy();
+      send(res, 503, 'text/plain', 'no-store', '503 Service Unavailable');
       return;
     }
     if (path === '/app-config.json') {
