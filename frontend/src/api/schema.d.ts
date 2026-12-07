@@ -20085,6 +20085,8 @@ export interface components {
              * @description ADR-067: the id the device made for this sale, unique per business. A second request with it, by the same person, answers the sale already recorded (Idempotent-Replayed), after the Idempotency-Key has expired too; by another person it is 422 client_sale_id_reused; with a different request (apart from occurred_at, recorded_offline and prices_as_of) 422 client_sale_conflict; the id of a refused offline sale a manager discarded 422 offline_sale_discarded
              */
             client_sale_id?: string;
+            /** @description ADR-148: true confirms a credit sale above the buyer's limit with no reason typed, after 422 credit_limit_confirm, while the Owner does not ask for reasons; it still needs retail.credit.override, and is ignored while reasons are asked for */
+            credit_over_confirmed?: boolean;
             /** @description Why a credit sale above the buyer's credit limit goes ahead; needed (at least five characters) from a user who holds retail.credit.override, ignored when the sale is within the limit or the customer_accounts capability is off */
             credit_override_reason?: string;
             /** Format: uuid */
