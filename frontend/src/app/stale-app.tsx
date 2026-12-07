@@ -2,6 +2,7 @@ import type { ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { reportPreloadError } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
+import { appKnownOffline } from '../offline/connectivity';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -69,8 +70,30 @@ const CHECK_LIMIT_MS = 5_000;
 
 export const OFFLINE_MESSAGE = 'You are offline. The app will update when you are back online.';
 
+/**
+ * How long a screen's own file may take to arrive before the screen says so instead of loading for ever (issue #1053). With
+ * the service worker the file comes from the phone at once; without one (iOS Chrome, ADR-150) a file never saved on the
+ * phone can wait on a network that never answers, and the app stayed on Loading for ever. The request is abandoned, never
+ * aborted: a late file still loads for the next try.
+ */
+export const SCREEN_FILE_MS = 15_000;
+export const NOT_SAVED_WORDS = 'No internet, and this screen is not saved on this phone yet. It opens when the internet is back.';
+
+/** A screen's file that did not arrive within SCREEN_FILE_MS. Not a stale app: nothing reloads by itself for it. */
+export class ScreenFileMissing extends Error {}
+
+/** Every lazily loaded screen of the router goes through this, so its loading always ends (issue #1053). */
+export function screenFile<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ScreenFileMissing(NOT_SAVED_WORDS)), ms);
+  });
+  return Promise.race([loading, late]).finally(() => clearTimeout(timer));
+}
+
 /** Whether the browser says it has no network. Where it cannot tell, the phone counts as online. */
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// The app's own connectivity counts too (issue #1053): a link that never answers keeps navigator.onLine true.
+const isOffline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || appKnownOffline();
 
 /**
  * Asks every registration to fetch the newest worker and, when one is installing or waiting, waits until it takes
@@ -133,6 +156,9 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
  */
 export function RouteError({ error }: ErrorComponentProps) {
   const stale = isStaleAppError(error);
+  // A screen file that never arrived (screenFile above): said plainly, never reloaded by itself, since a reload with no
+  // network would only show the browser's own offline page.
+  const missing = error instanceof ScreenFileMissing;
   // Frozen at the first render, like offline and reloading below (review of #1031): read live, clearing the cart while
   // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
   // it (rule 32).
@@ -152,8 +178,8 @@ export function RouteError({ error }: ErrorComponentProps) {
   useEffect(() => {
     if (unsaved) reportPreloadError();
     else if (reloading) void loadFreshApp();
-    else if (!stale) console.error('Screen error', error);
-  }, [unsaved, reloading, stale, error]);
+    else if (!stale && !missing) console.error('Screen error', error);
+  }, [unsaved, reloading, stale, missing, error]);
   // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
   // (review of #1031), since this screen renders nothing itself then and the person never agreed to the reload the
   // offline message was promising in the first place.
@@ -166,8 +192,8 @@ export function RouteError({ error }: ErrorComponentProps) {
   if (unsaved) return null;
   if (reloading || getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
   return (
-    <div role="alert" className={stale ? 'alert alert-info' : 'alert alert-danger'}>
-      <p>{offline ? OFFLINE_MESSAGE : stale ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
+    <div role="alert" className={stale || missing ? 'alert alert-info' : 'alert alert-danger'}>
+      <p>{missing ? NOT_SAVED_WORDS : offline ? OFFLINE_MESSAGE : stale ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
       <button type="button" className="btn btn-primary" onClick={load}>
         Load the page again
       </button>

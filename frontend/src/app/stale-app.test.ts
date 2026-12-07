@@ -168,3 +168,20 @@ describe('loading the fresh app', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a screen file that never arrives (issue #1053)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('ends with a plain error after its deadline, never a stale app, and passes a file that arrives in time', async () => {
+    vi.useFakeTimers();
+    const { screenFile, ScreenFileMissing, NOT_SAVED_WORDS, SCREEN_FILE_MS } = await import('./stale-app');
+    const never = screenFile(new Promise<never>(() => {}));
+    const caught = never.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(SCREEN_FILE_MS);
+    const error = await caught;
+    expect(error).toBeInstanceOf(ScreenFileMissing);
+    expect((error as Error).message).toBe(NOT_SAVED_WORDS);
+    expect(isStaleAppError(error)).toBe(false);
+    await expect(screenFile(Promise.resolve('screen'))).resolves.toBe('screen');
+  });
+});

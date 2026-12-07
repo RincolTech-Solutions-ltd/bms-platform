@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
 import { claimReload, loadFreshApp, OFFLINE_MESSAGE, reloadClaimState, reloadOnce } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
+import { appKnownOffline } from '../offline/connectivity';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
 // Android keeps the app's tab alive for days, and a new service worker that takes over leaves the old JavaScript running until
@@ -218,7 +219,9 @@ const isTyping = () => {
   return el instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file'].includes(el.type) &&
     el.value.length > 0;
 };
-const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+// Offline is the browser's flag or the app's own connectivity (issue #1053): on a link that never answers, navigator.onLine
+// stays true, and an update applied when the person leaves or comes back would reload into no network at all.
+const isOnline = () => (typeof navigator === 'undefined' || navigator.onLine !== false) && !appKnownOffline();
 
 let registration: ServiceWorkerRegistration | undefined;
 let idleHandle: ReturnType<typeof setTimeout> | undefined;

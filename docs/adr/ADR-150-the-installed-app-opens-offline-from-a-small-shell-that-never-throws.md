@@ -69,7 +69,21 @@ Three ways were weighed:
 6. **Keep the storage.** Once the app runs installed (`display-mode` standalone, fullscreen or minimal-ui, or iOS
    `navigator.standalone`), it asks for persistent storage (`navigator.storage.persist()`), so the phone is less likely to
    evict the app's files and saved data under pressure. The answer is not shown; readiness already says what is there.
-7. **What stays.** `registerType: autoUpdate` with `skipWaiting` and `clientsClaim`, `cleanupOutdatedCaches`, the denylist of
+7. **The boot always ends, with or without a worker.** The owner's second repro (an iPhone Chrome tab, which runs WebKit with no
+   service worker for the app, reloaded with the data off) stayed on Loading for ever. Three waits had no end: every lazily
+   loaded screen file (`screenFile` in `frontend/src/app/stale-app.tsx` now wraps every route's `import()` in
+   `router.tsx`: past `SCREEN_FILE_MS`, 15 seconds, the screen shows "No internet, and this screen is not saved on this phone
+   yet. It opens when the internet is back." in the router's own error screen, never a reload by itself); the main address's
+   Loading, which waited on the branding read that React Query pauses rather than fails offline (now not waited on while
+   paused) and on a lazily loaded module (now through `screenFile`); and `/app-config.json` (ADR-018), read with no deadline
+   (now 4 seconds, then the copy kept on the device from the last answer, else the local hosts as before).
+8. **Nothing reloads into no network.** The owner's first repro (the installed app open, the data off, a visit to WhatsApp,
+   back from recent apps) passes through ADR-088's safe moments, the tab hidden and shown again. The updater and the
+   stale-screen reload counted only `navigator.onLine` as offline; on a link that never answers that stays true, so an update
+   flagged ready could reload the page into no network. Both now also ask the app's own connectivity
+   (`appKnownOffline()` in `frontend/src/offline/connectivity.ts`, the same state as the offline banner), and apply or reload
+   only when neither says offline.
+9. **What stays.** `registerType: autoUpdate` with `skipWaiting` and `clientsClaim`, `cleanupOutdatedCaches`, the denylist of
    ADR-009 (the worker still caches no API answer), the safe-moment update of ADR-088, the deadlines of ADR-146 and every offline
    path of ADR-067, ADR-116 and ADR-133 are unchanged. `scripts/check-help-precache.mjs` now checks after every build that the
    precache holds the shell and nothing else of `assets/` or `help/`, that `sw.js` imports `offline-sw.js` and registers no

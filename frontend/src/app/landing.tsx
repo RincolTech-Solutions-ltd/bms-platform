@@ -7,6 +7,7 @@ import { illustrations } from '../components/illustrations';
 import { BrandLoader } from '../components/states';
 import { BRANDING_QUERY, useShellBrand } from './branding';
 import { classifyHost, loadHostConfig } from './hosts';
+import { screenFile } from './stale-app';
 import { LogoImg } from './shell';
 
 // The public landing page (#99, #106). On a tenant host its copy, module cards and buttons follow
@@ -144,7 +145,7 @@ export function TenantLandingLoader() {
         threw = true;
       }
       if (!threw && !refreshFailedOffline()) return false;
-      const { lastProfile } = await import('../offline/offline-context');
+      const { lastProfile } = await screenFile(import('../offline/offline-context'));
       return (await lastProfile()) !== null;
     };
     signedIn()
@@ -159,7 +160,9 @@ export function TenantLandingLoader() {
     };
   }, [navigate]);
   const branding = useQuery(BRANDING_QUERY);
-  if (checking || branding.isPending) {
+  // Offline React Query pauses the read rather than failing it, so isPending alone held this Loading for ever on a phone with
+  // the data off and nothing to open (issue #1053): a paused read is waited on no longer, the page shows without the modules.
+  if (checking || (branding.isPending && branding.fetchStatus !== 'paused')) {
     return (
       <main className="landing">
         <Hero>

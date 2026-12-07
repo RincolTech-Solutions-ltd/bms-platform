@@ -62,17 +62,43 @@ export function tenantHost(slug: string, config: HostConfig): string | null {
   return pattern && validSlug(slug, pattern) ? pattern.prefix + slug + pattern.suffix : null;
 }
 
-/** Reads /app-config.json; unset or unreadable values fall back to the local development hosts. */
+/** How long /app-config.json may take before the copy kept on this device answers instead (issue #1053). */
+export const HOST_CONFIG_MS = 4_000;
+const KEPT_KEY = 'bms.app-config';
+
+/** The configuration last read on this device, or null. */
+function keptConfig(): HostConfig | null {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? 'null') as Partial<HostConfig> | null;
+    return kept?.tenantHostPattern && kept.platformHost ? { tenantHostPattern: kept.tenantHostPattern, platformHost: kept.platformHost } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads /app-config.json; unset values fall back to the local development hosts. With no answer within HOST_CONFIG_MS, or none
+ * at all (no network, issue #1053), the copy kept from the last answer on this device stands in, so a business's own address
+ * still reads as the business's offline instead of "No BMS tenant is served at this address"; with no copy either, the local
+ * development hosts, as before.
+ */
 export async function loadHostConfig(): Promise<HostConfig> {
   try {
-    const response = await fetch('/app-config.json', { cache: 'no-cache' });
-    if (!response.ok) return LOCAL_HOSTS;
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(HOST_CONFIG_MS) : undefined;
+    const response = await fetch('/app-config.json', { cache: 'no-cache', signal });
+    if (!response.ok) return keptConfig() ?? LOCAL_HOSTS;
     const body = (await response.json()) as Partial<HostConfig>;
-    return {
+    const config = {
       tenantHostPattern: body.tenantHostPattern || LOCAL_HOSTS.tenantHostPattern,
       platformHost: body.platformHost || LOCAL_HOSTS.platformHost,
     };
+    try {
+      window.localStorage.setItem(KEPT_KEY, JSON.stringify(config));
+    } catch {
+      // A device that refuses storage reads the network every time.
+    }
+    return config;
   } catch {
-    return LOCAL_HOSTS;
+    return keptConfig() ?? LOCAL_HOSTS;
   }
 }

@@ -75,6 +75,10 @@ interface Shop {
   served: string[];
   /** The network goes away: the server stops answering and drops every open connection. */
   stop(): Promise<void>;
+  /** Paths this returns true for are left unanswered for good: a link that never answers (the request hangs, never fails). */
+  hang: (path: string) => boolean;
+  /** Text added to sw.js from now on: a new build's worker, byte for byte different, as every deploy makes. */
+  nextWorker: string;
 }
 
 /**
@@ -85,6 +89,7 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
   if (!existsSync(join(DIST, 'sw.js'))) throw new Error('dist/sw.js is missing: run npm run build before this test');
   const served: string[] = [];
   const dropped = new Set<string>();
+  const shop = { hang: (_path: string) => false, nextWorker: '' };
   const send = (res: ServerResponse, status: number, type: string, cache: string, body: string | Buffer) => {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache });
     res.end(body);
@@ -93,6 +98,7 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
     const url = new URL(req.url ?? '/', 'http://shop');
     const path = decodeURIComponent(url.pathname);
     served.push(path);
+    if (shop.hang(path)) return;
     if (dropOnce(path) && !dropped.has(path)) {
       // A gateway that gave up on a weak link. A bare connection reset is not enough: Chrome quietly retries a request whose
       // reused connection was reset (the first run of this test saw two requests and a clean install).
@@ -117,11 +123,12 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
       return;
     }
     const target = isFile ? file : join(DIST, 'index.html');
-    send(res, 200, TYPES[extname(target)] ?? 'application/octet-stream', 'no-cache', readFileSync(target));
+    const body = path === '/sw.js' && shop.nextWorker ? `${readFileSync(target, 'utf8')}\n${shop.nextWorker}\n` : readFileSync(target);
+    send(res, 200, TYPES[extname(target)] ?? 'application/octet-stream', 'no-cache', body);
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
-  return {
+  return Object.assign(shop, {
     // A business host, as the shop's own address is ({slug}.localhost under the app-config above).
     origin: `http://shop1053.localhost:${port}`,
     served,
@@ -130,7 +137,7 @@ async function openShop(dropOnce: (path: string) => boolean = () => false): Prom
         server.close(() => done());
         server.closeAllConnections();
       }),
-  };
+  });
 }
 
 let browser: Browser;
@@ -143,8 +150,8 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function newPhone(): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'allow' });
+async function newPhone(serviceWorkers: 'allow' | 'block' = 'allow'): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers });
   // The geolocation prompt of a cold start on Sell is answered up front, as a returning seller's phone already has.
   await context.addInitScript(() => {
     try {
@@ -182,14 +189,16 @@ async function workerSettled(page: Page, ms: number): Promise<string> {
   }, ms);
 }
 
-/** The first online visit: Sell, then All sales, which saves the profile, the catalogue and the sales read to the phone. */
-async function firstOnlineVisit(page: Page, shop: Shop): Promise<string> {
+/** The first online visit: Sell, then All sales, which saves the profile, the catalogue and the sales read to the phone; with
+ * a worker, then More until it says ready for offline. */
+async function firstOnlineVisit(page: Page, shop: Shop, withWorker = true): Promise<string> {
   await page.goto(`${shop.origin}/staff/retail/sale`);
   await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: 30_000 });
   await page.goto(`${shop.origin}/staff/retail/sales`);
   await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
   // The kept reads write to the device SAVE_AFTER_MS (2 s) after the read lands.
   await page.waitForTimeout(2500);
+  if (!withWorker) return 'no service worker';
   // More says when the app itself is saved on the phone (ADR-150): the shell precached and every script and style of the
   // build saved at run time. That is the moment the owner can turn the data off.
   await page.goto(`${shop.origin}/staff/more`);
@@ -250,11 +259,24 @@ describe('the installed app opened with the data off, through its real service w
     await coldOpen(page, '(c) deep route /staff/retail/sale', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
     await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
     console.log(`(c) deep route offline: the Sell screen in ${Date.now() - sell}ms`);
+
+    // (d) Android discarded the page in the background (the owner's video: WhatsApp, then back from recent apps): the app comes
+    // back as a new page with no network, at the manifest's start_url, with and without its query, and at the main address.
+    await page.close();
+    for (const to of ['/staff?start=main', '/staff', '/']) {
+      const again = await context.newPage();
+      const opened = Date.now();
+      await coldOpen(again, `(d) a new page after the old one was discarded, ${to}`, () => again.goto(`${shop.origin}${to}`), worker);
+      await banner(again).waitFor({ timeout: OPEN_MS });
+      expect(new URL(again.url()).pathname).not.toMatch(/^\/sign-in/);
+      console.log(`(d) discarded and reopened at ${to}: the app on the saved profile with the offline banner in ${Date.now() - opened}ms`);
+      await again.close();
+    }
     await context.close();
   });
 
   it('a weak link drops one non-shell file during the install: the shell still installs and the app opens offline', async () => {
-    // The first help picture (one of about a hundred the old worker precached): its first request loses its connection.
+    // The first help picture (one of about a hundred the old worker precached): its first request fails.
     const picture = readdirSync(HELP).filter((n) => n.endsWith('.webp')).sort()[0] ?? '';
     const shop = await openShop((path) => path === `/help/${picture}`);
     const { context, page } = await newPhone();
@@ -289,5 +311,88 @@ describe('the installed app opened with the data off, through its real service w
       console.log('caches cleared: the app itself opened');
     }
     await context.close();
+  });
+
+  it('a new version ready, then the link stops answering and the person leaves and comes back: nothing reloads, and a reopen opens the app', async () => {
+    const shop = await openShop();
+    const { context, page } = await newPhone();
+    const worker = await firstOnlineVisit(page, shop);
+    await page.goto(`${shop.origin}/staff/retail/sales`);
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
+    // A deploy: the next build's worker installs and takes over, and the app says a new version is ready (ADR-088).
+    shop.nextWorker = '// the next build (issue #1053 test)';
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())?.update();
+    });
+    await page.getByText('A new version is ready. It starts when you are not busy.').waitFor({ timeout: 60_000 });
+    // The link stops answering while navigator.onLine stays true, as the owner's phone said connected; the app finds out by
+    // its own health ping (ADR-067 decision 4) and shows the offline banner.
+    await shop.stop();
+    await banner(page).waitFor({ timeout: 60_000 });
+    await page.evaluate(() => {
+      (window as unknown as { stayed1053?: boolean }).stayed1053 = true;
+    });
+    // The person leaves for WhatsApp and comes back: both are safe moments to update (ADR-088 as amended), never with no network.
+    for (const state of ['hidden', 'visible'] as const) {
+      await page.evaluate((v) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, state);
+      await page.waitForTimeout(3000);
+    }
+    expect(await page.evaluate(() => (window as unknown as { stayed1053?: boolean }).stayed1053), 'the update reloaded the page with no network').toBe(true);
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: 1000 });
+    console.log('a new version ready, hidden then shown with no answering network: the page stayed, nothing reloaded');
+    // Android then discards it, and the person reopens it from recent apps with the data off: the new worker serves the shell.
+    await context.setOffline(true);
+    await coldOpen(page, 'reopened after the update was held', () => page.goto(`${shop.origin}/staff?start=main`), worker);
+    await banner(page).waitFor({ timeout: OPEN_MS });
+    await context.close();
+  });
+
+  it('a new version still installing when the data goes off: the worker that is there keeps opening the app', async () => {
+    const shop = await openShop();
+    const { context, page } = await newPhone();
+    const worker = await firstOnlineVisit(page, shop);
+    shop.nextWorker = '// the next build (issue #1053 test)';
+    void page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update())).catch(() => undefined);
+    await dataOff(context, shop);
+    // Whether the new worker finished first or failed with the network gone, a cold start opens the app.
+    await coldOpen(page, 'cold start with an update cut off', () => page.goto(`${shop.origin}/staff/retail/sales`), worker);
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: OPEN_MS });
+    await banner(page).waitFor({ timeout: OPEN_MS });
+    console.log(`an update cut off by the data going off: ${await workerSettled(page, 5_000)}`);
+    await context.close();
+  });
+
+  it('no service worker at all (iOS Chrome) and a link that never answers: every start ends on the app or a plain line, never Loading for ever', async () => {
+    const shop = await openShop();
+    const { context, page } = await newPhone('block');
+    await firstOnlineVisit(page, shop, false);
+    // What the phone's own cache holds is what the first visit fetched (hashed files are kept a year); everything else, the
+    // backend and the host configuration never answer. The page itself still comes (the browser's cache, as on iOS).
+    const seen = new Set(shop.served.filter((p) => p.startsWith('/assets/')));
+    shop.hang = (p) => p.startsWith('/api/') || p === '/healthz' || p === '/app-config.json' || (p.startsWith('/assets/') && !seen.has(p));
+    const budget = 30_000;
+    const loader = page.locator('.brand-loader');
+
+    let started = Date.now();
+    await page.reload();
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: budget });
+    await banner(page).waitFor({ timeout: budget });
+    console.log(`no worker, reload of All sales: saved figures and the offline banner in ${Date.now() - started}ms`);
+
+    started = Date.now();
+    await page.goto(`${shop.origin}/`);
+    await banner(page).waitFor({ timeout: budget });
+    console.log(`no worker, the main address: the app on the saved profile in ${Date.now() - started}ms (at ${new URL(page.url()).pathname})`);
+
+    started = Date.now();
+    await page.goto(`${shop.origin}/staff/approvals`);
+    await page.getByText('No internet, and this screen is not saved on this phone yet. It opens when the internet is back.').waitFor({ timeout: budget });
+    expect(await loader.count(), 'a Loading still on screen').toBe(0);
+    console.log(`no worker, a screen never opened before: the plain line in ${Date.now() - started}ms`);
+    await context.close();
+    await shop.stop();
   });
 });
