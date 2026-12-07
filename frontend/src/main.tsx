@@ -9,6 +9,7 @@ import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
 import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
+import { startOfflineSaving } from './offline/ready';
 import './app/theme.css';
 import './app/ui/index.css';
 
@@ -30,6 +31,8 @@ registerSW({
   onRegisteredSW: (_url, registration) => setWorkerRegistration(registration),
 });
 startAutoUpdate();
+// The app saves itself on the phone for a start with the data off, and asks to keep that storage once installed (#1053, ADR-150).
+startOfflineSaving();
 
 // Vite reports a screen file it could not preload (a deploy replaced it). With nothing unsaved, load the new app once, as
 // before. With a cart or a form in progress, never reload by itself (#1031): show the plain notice instead, and leave the

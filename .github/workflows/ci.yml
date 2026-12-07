@@ -161,6 +161,12 @@ jobs:
       - name: The service worker precaches the help articles and pictures (issue #598)
         if: steps.scope.outputs.run == 'true'
         run: node scripts/check-help-precache.mjs
+      - name: The installed app opens offline through its real service worker (issue #1053)
+        if: steps.scope.outputs.run == 'true'
+        # dist-next is a second build with every file renamed, the deploy the test switches to.
+        run: |
+          BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
+          npx vitest run --config layout/sw.vitest.config.ts
 
   delivery:
     name: Workflows, scripts and compose files

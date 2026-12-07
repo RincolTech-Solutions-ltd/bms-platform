@@ -10,6 +10,7 @@ import { STAFF_SECTIONS, staffAreas } from './menu';
 import { useSells } from './retail/nav';
 import { moneyLinks } from './tabs';
 import { NoAccess } from '../../app/ui/EmptyState';
+import { OfflineReady } from '../../offline/ready';
 
 // The two pages the bottom tabs open that are not a screen of their own (issue #539): Money lists the money pages the session may
 // use, and More lists every staff area the side menu lists on a laptop, by the same permissions (menu.tsx), with who is signed in,
@@ -93,6 +94,8 @@ export function MorePage() {
         <div className="more-account">
           <CurrentShop me={me} branch={branch} />
           <p className="more-name">{me.full_name}</p>
+          {/* Whether the app itself is saved on this phone for a start with the data off (issue #1053, ADR-150). */}
+          <OfflineReady />
           {signOut && (
             <BusyButton type="button" busy={signingOut} onClick={signOut} data-tour="more-sign-out">
               Sign out

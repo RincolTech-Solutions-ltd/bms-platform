@@ -81,12 +81,20 @@ export const WRITE_DEADLINE_MS = 30_000;
 interface LiveConnectivity {
   miss(): void;
   hit(): void;
+  online(): boolean;
 }
 let live: LiveConnectivity | null = null;
 
 /** Only the Connectivity a started instance registers may be told about real traffic; there is one live at a time. */
 function registerLiveConnectivity(handlers: LiveConnectivity | null): void {
   live = handlers;
+}
+
+/** Whether the app's own connectivity says offline now (issue #1053): also true on a link that never answers while
+ * `navigator.onLine` still says connected. A reload or an update applied then would land on no network at all, so the
+ * updater and the stale-screen reload ask this beside the browser's own flag. False while no Connectivity has started. */
+export function appKnownOffline(): boolean {
+  return live !== null && !live.online();
 }
 
 /** A read through the API client passed its deadline with no answer (a write's or a file read's miss never counts: slow is
@@ -170,7 +178,7 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       stops.push(deps.addListener('offline', () => set(false)));
       stops.push(deps.addListener('online', () => void check()));
       stops.push(deps.every(() => void check(), PING_EVERY_MS));
-      registerLiveConnectivity({ miss, hit });
+      registerLiveConnectivity({ miss, hit, online: () => state });
       stops.push(() => registerLiveConnectivity(null));
       if (deps.knownOffline?.()) set(false);
       void check();

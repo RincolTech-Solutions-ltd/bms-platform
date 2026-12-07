@@ -1269,3 +1269,9 @@ img.menu-shop-logo {
   margin: 0;
   font-weight: var(--weight-semibold);
 }
+
+/* Ready for offline: yes or no, and when the app was saved on the phone (issue #1053). */
+.more-offline {
+  margin: 0;
+  color: var(--color-text-muted);
+}

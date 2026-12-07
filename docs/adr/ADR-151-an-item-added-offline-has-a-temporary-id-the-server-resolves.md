@@ -110,5 +110,5 @@ and its id is the server's. Three ways were weighed:
 ## Related ADRs
 
 - ADR-067 (the outbox; decision 13 amended here), ADR-116 and ADR-136 (the lists kept on the phone), ADR-137 decision 8 and
-  issue #1041 (a refusal on the entry, Fix, the chosen day kept), ADR-146 (a request that hangs reads as offline), pending ADR-150 (the
+  issue #1041 (a refusal on the entry, Fix, the chosen day kept), ADR-146 (a request that hangs reads as offline), ADR-150 (the
   installed app opens offline), ADR-081 (the category gives the code), ADR-044 (a name kept once per unit).
