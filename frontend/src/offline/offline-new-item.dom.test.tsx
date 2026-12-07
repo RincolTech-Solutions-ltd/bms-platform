@@ -241,7 +241,8 @@ describe('an item added with no network (#1055)', () => {
     cleanup();
     mount(<TransferForm fromBranchId={branch} />, offline);
     fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'offline soap' } });
-    expect(await screen.findByText('No item saved on this phone matches "offline soap".')).toBeTruthy();
+    // Said in the list and to a screen reader alike.
+    expect((await screen.findAllByText('No item saved on this phone matches "offline soap".')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('option', { name: /^Test Offline Soap/ })).toBeNull();
   });
 
