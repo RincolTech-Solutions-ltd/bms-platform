@@ -88,7 +88,7 @@ describe('a new item kept on the phone (#1055)', () => {
     expect(waitsOn(items[2] as OutboxItem, items).map((i) => i.id)).toEqual([REF]);
     expect(waitsOn(items[3] as OutboxItem, items)).toEqual([]);
     // The item goes first: it is the oldest and waits on nothing.
-    expect(nextToSend(items, T0)?.id).toBe(REF);
+    expect(nextToSend(items, T0 + 3_600_000)?.id).toBe(REF);
     expect(waitsOnWords(items[2] as OutboxItem, items)).toBe('Waits for the new item Test Offline Soap to be sent first.');
   });
 
@@ -96,7 +96,7 @@ describe('a new item kept on the phone (#1055)', () => {
     const refused = { ...newItem(1), state: 'failed' as const, error: { code: 'validation_failed', message: 'This name is in your list already.' } };
     const items = [refused, sale('s1', 2, REF), sale('s2', 3, 'p-old')];
     expect(sendable(items).map((i) => i.id)).toEqual(['s2']);
-    expect(nextToSend(items, T0)?.id).toBe('s2');
+    expect(nextToSend(items, T0 + 3_600_000)?.id).toBe('s2');
     expect(waitsOnWords(items[1] as OutboxItem, items)).toBe('Waits for the new item Test Offline Soap, which was not recorded. Fix that item first; this is sent after it.');
     // Still waiting to sync, and counted.
     expect(waiting(items).map((i) => i.id)).toEqual([REF, 's1', 's2']);
@@ -105,8 +105,8 @@ describe('a new item kept on the phone (#1055)', () => {
   it('lets what uses it go once the item is sent, still naming the temporary id for the server to resolve', () => {
     const sent = { ...newItem(1), state: 'sent' as const, recorded: { id: 'p-real', waiting: false } };
     const items = [sent, sale('s1', 2, REF)];
-    expect(nextToSend(items, T0)?.id).toBe('s1');
-    expect(JSON.stringify(nextToSend(items, T0)?.request)).toContain(REF);
+    expect(nextToSend(items, T0 + 3_600_000)?.id).toBe('s1');
+    expect(JSON.stringify(nextToSend(items, T0 + 3_600_000)?.request)).toContain(REF);
   });
 
   it('shows the new item at once in every saved list, until a refresh brings the real one', () => {
