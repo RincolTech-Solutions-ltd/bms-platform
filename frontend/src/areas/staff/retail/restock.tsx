@@ -565,6 +565,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           with none chosen at the top or that box not drawn, the first quantity box the line has. */}
       <AddItemBelow picker="restock-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => {
         const want = `q-${i}-${here ?? ''}`;
+        // The first input whose id starts q-<line>- is, on purpose, the first branch's quantity box the line draws (q-1- never
+        // matches q-10-); a new input with that prefix drawn before it would have to change this.
         return (here && document.getElementById(want)) ? want : document.querySelector(`input[id^="q-${i}-"]`)?.id ?? want;
       }} />
 

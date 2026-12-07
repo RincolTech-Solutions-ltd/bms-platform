@@ -382,14 +382,24 @@ describe('Add an item on Buy stock (review of #1050)', () => {
     expect(document.activeElement?.id).toMatch(/^q-1-/);
   });
 
-  it('holds the line of each branch\'s stock hint, so the line does not grow under the button when the stock arrives', async () => {
+  it('draws the held two-line stock hint block while the stock is read, then the hint in the same block', async () => {
+    // The stock read is held back until the test lets it go, so the held block is seen for certain (review of #1050).
+    const read = retail.getProduct.bind(retail);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => { release = done; });
+    vi.spyOn(retail, 'getProduct').mockImplementation(async (id) => { await gate; return read(id); });
     open(<RestockForm />);
     await pickFromTop('restock-search', BULB);
     const add = await found(() => addBelow('restock-search'), 'Add an item');
-    const held = () => document.querySelector(`[data-testid="branch-stock-0-${BRANCH}-held"], [data-testid="branch-stock-0-${BRANCH}"]`);
-    expect(held()).not.toBeNull();
-    await found(() => screen.queryByTestId(`branch-stock-0-${BRANCH}`), 'the stock hint');
-    expect(follows(held() as HTMLElement, add)).toBe(true);
+    const held = await found(() => screen.queryByTestId(`branch-stock-0-${BRANCH}-held`), 'the held block');
+    expect(held.className).toContain('stock-hint');
+    expect(screen.queryByTestId(`branch-stock-0-${BRANCH}`)).toBeNull();
+    expect(follows(held, add)).toBe(true);
+    release();
+    const hint = await found(() => screen.queryByTestId(`branch-stock-0-${BRANCH}`), 'the stock hint');
+    expect(hint.className).toContain('stock-hint');
+    expect(screen.queryByTestId(`branch-stock-0-${BRANCH}-held`)).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('is back under the lines of a purchase kept as a draft, and still adds to it', async () => {

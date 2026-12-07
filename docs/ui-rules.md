@@ -337,4 +337,5 @@ back to what opened it.
     the cursor on the button. A new screen of this kind passes its picker's id, the keys of its lines (so the line a pick added is
     found wherever the screen puts it) and the id of a line's quantity box. Nothing in a line that is read after the line is drawn
     (a stock hint) may grow or shrink it under the button: its space is held from the first draw, two lines for Buy stock's
-    "In stock now" hint whether it arrives on one line, wraps, or never comes.
+    "In stock now" hint whether it arrives on one line, wraps, or never comes. This covers what arrives on its own; a hint that
+    grows because the person typed a quantity (after this, Amount) is their own change.

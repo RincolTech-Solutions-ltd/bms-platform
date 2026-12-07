@@ -1989,5 +1989,7 @@ td.num.qty-packs {
  * while the stock is read and when none comes, so the card and Add an item under it never change height under the thumb.
  */
 .stock-hint {
+  /* Two lines of .hint (line-height var(--leading), 1.5) where the lh unit is missing: Safari before 16.4, Chrome before 109. */
+  min-height: calc(2 * 1.5em);
   min-height: 2lh;
 }
