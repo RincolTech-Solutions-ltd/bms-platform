@@ -21,8 +21,8 @@ import { keptWords } from './orders-state';
 import { stockWarning } from './sale-state';
 import { icons } from '../../../components/icons';
 import { NoAccess } from '../../../app/ui/EmptyState';
-import { searchSaved } from '../../../offline/catalogue';
-import { useOffline, useOnline } from '../../../offline/offline-context';
+import { newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
+import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, warmItems } from '../../../app/ui/itemFilter';
 
@@ -361,7 +361,10 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   // items (the offline copy of ADR-067, `offline/catalogue.ts`, refreshed every 15 minutes) that copy is the list, online or off:
   // no second store and no second fetch. A screen with no copy for the branch (Buy stock, damaged or used items, a store) reads the
   // whole list once, when the picker first opens, and keeps it in memory.
-  const copy = offline?.catalogue?.products[branchId ?? ''];
+  // Issue #1055: the copy with the new items added on this phone, which show at once, online or off.
+  const catalogue = useCatalogue();
+  const outbox = useOutbox();
+  const copy = catalogue?.products[branchId ?? ''];
   // A branch whose copy is legitimately empty is still its list (a full read of the server would only find nothing).
   const fromCopy = phone && copy !== undefined;
   const copyItems = useMemo(() => (fromCopy ? sortedItems(copy) : undefined), [fromCopy, copy]);
@@ -389,7 +392,9 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     enabled: fromCopy,
     staleTime: Infinity,
   });
-  const heldAll = copyItems ?? whole.data;
+  // A list read whole from the server holds no item added on this phone yet: those show first (issue #1055).
+  const wholeData = whole.data;
+  const heldAll = useMemo(() => copyItems ?? withAdded(wholeData, newItemsOf(outbox.items, wholeData)), [copyItems, wholeData, outbox.items]);
   // Local while the list is held or on its way; the server's search is the way when it could not be read and none is held.
   const local = phone && (heldAll !== undefined || (whole.isPending && opened && online));
   const products = useQuery({
@@ -415,7 +420,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const confirmed = missed && online && !search.pending && !confirm.isFetching && confirm.data !== undefined && search.term !== '' ? confirm.data : undefined;
   const nothing = notFound && (local ? missed && (!online || (confirmed !== undefined && confirmed.length === 0)) : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
   const [held, setHeld] = useState(false);
-  const saved = offline && !online && search.term !== '' && !local ? searchSaved(offline.catalogue, branchId, search.term) : undefined;
+  const saved = offline && !online && search.term !== '' && !local ? searchSaved(catalogue, branchId, search.term) : undefined;
   return (
     <>
     <ItemCombobox

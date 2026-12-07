@@ -17,6 +17,9 @@ the form travels with the entry kept on the phone and is judged by the recent da
 made, instead of the phone's day; a refusal shows on the entry in the outbox. Banking, withdrawals, deliveries, stock moves and
 usage are unchanged.
 
+Decision 13 is amended by ADR-151 (issue #1055, 7 Dec 2026): a new item added on the phone is kept in the same outbox with a
+temporary id the server resolves; the sales and entries that use it go after it, and wait without holding up the rest.
+
 Amended by issue #812 (3 Nov 2026, the owner's feedback after comparing the old app screen by screen): decisions 12 and 13
 below. The same outbox, waiting count and online dot now carry the other daily forms (expenses, savings on the till's and the
 sales staff routes, banking, withdrawals, deliveries in Buy stock, Move stock, usage and damage), waiting for an answer as

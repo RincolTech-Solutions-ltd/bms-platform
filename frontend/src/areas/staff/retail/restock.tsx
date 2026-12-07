@@ -461,7 +461,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       <ProductPicker id="restock-search" showStock={false} onAdd={add} />
       </div>
       <ScreenToast.Provider value={show}>
-        <NewItemHere id="restock-new" askCost qtyLabel={hereBranch ? `Quantity bought (${branchLabel(hereBranch)})` : undefined} onAdded={addNew} />
+        <NewItemHere id="restock-new" askCost keepsOffline={!editOffline} qtyLabel={hereBranch ? `Quantity bought (${branchLabel(hereBranch)})` : undefined} onAdded={addNew} />
       </ScreenToast.Provider>
       <ScanBar id="restock-scan" onFound={scanAdd} autoFocus toasts />
 

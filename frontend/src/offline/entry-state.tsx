@@ -1,8 +1,13 @@
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
+import { RETAIL_CURRENCY } from '../api/retail';
+import { Field } from '../app/ui/Field';
+import { MoneyAmountInput } from '../app/ui/MoneyInput';
+import { WORDS } from '../app/glossary';
+import { formatMinor, parseMinor } from '../components/money';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
-import { useOffline, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, heldWords, type OutboxItem } from './outbox';
+import { useOffline, useOutbox, type Offline } from './offline-context';
+import { GAVE_UP_CODE, IN_PROGRESS_CODES, heldWords, newItemRef, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
@@ -30,11 +35,19 @@ export function makerName(offline: Offline | null, item: OutboxItem): string | u
  */
 export function EntryState({ item }: { item: OutboxItem }) {
   const offline = useOffline();
+  const outbox = useOutbox();
   const router = useRouter({ warn: false });
   const [asking, setAsking] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  // Issue #1055: an entry that uses a new item added on the phone says which one it waits for, and why.
+  const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
+  if (waits) return <p className="muted" data-testid="waits-on">{waits}</p>;
   // A held entry has nothing to Fix, Send again or Discard (issue #852): it is kept as it is and goes with its maker.
   if (item.state !== 'failed') return <p className="muted">{entryStateWords(item, makerName(offline, item))}</p>;
+  // A refused new item is put right here, under the same temporary id, so what uses it still names it (issue #1055).
+  if (fixing) return <NewItemFix item={item} onDone={() => setFixing(false)} />;
+  const users = newItemRef(item) ? outbox.items.filter((i) => i.state !== 'sent' && waitsOnWords(i, [item]) !== '').length : 0;
   // The server may have recorded it (it gave up answering, or was still recording): a new key, or discarding it and typing
   // it again, could save it twice, so only Send again, under its own key, is offered (the lead's decision 2 on the third
   // review of #839; Fix and Discard come back once the server has refused that key). An entry sent online first whose
@@ -45,7 +58,9 @@ export function EntryState({ item }: { item: OutboxItem }) {
     IN_PROGRESS_CODES.includes(item.error?.code ?? '') ||
     (item.entry?.lost === true && (item.refusals ?? 0) < 2);
   const fix = maybeRecorded ? undefined : item.entry?.fix;
+  const fixHere = !maybeRecorded && newItemRef(item) !== undefined;
   const fixIt = async () => {
+    if (fixHere) return setFixing(true);
     if (!fix) return;
     // The form already holds other work (review of #839): nothing is written over it and the entry stays here.
     if (draftInProgress(fix.draftName)) {
@@ -71,6 +86,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
       {asking ? (
         <div className="stack">
           <p>Discard this entry? It is not recorded and is not sent again.</p>
+          {users > 0 && <p data-testid="discard-users">{users === 1 ? '1 sale or entry uses this item: the server refuses it too.' : `${users} sales and entries use this item: the server refuses them too.`}</p>}
           <div className="cluster">
             <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id)}>
               Discard
@@ -82,7 +98,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
         </div>
       ) : (
         <div className="cluster">
-          {fix && (
+          {(fix || fixHere) && (
             <button type="button" className="btn-sm" onClick={() => void fixIt()}>
               Fix
             </button>
@@ -98,5 +114,55 @@ export function EntryState({ item }: { item: OutboxItem }) {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Fix of a refused new item (issue #1055, ADR-151): its name and its selling price, put right on the phone and sent again
+ * under the same temporary id, so the sales and deliveries that use it go after it, unchanged. The server's words stay above.
+ */
+function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) {
+  const offline = useOffline();
+  const shown = item.entry?.newItem;
+  const body = item.entry?.body ?? {};
+  const [name, setName] = useState(shown?.description ?? String(body.description ?? ''));
+  // The price as it was typed, from its integer minor units (ADR-004): no floating point.
+  const [sell, setSell] = useState(typeof body.sell_minor === 'number' ? formatMinor(body.sell_minor, RETAIL_CURRENCY).replace(/^\S+ /, '').replace(/,/g, '') : '');
+  const [tried, setTried] = useState(false);
+  const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
+  const nameProblem = name.trim() === '' ? 'Type what the item is.' : null;
+  const sellProblem = sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null;
+  const save = () => {
+    setTried(true);
+    if (!item.entry || nameProblem || sellProblem || sellMinor === null) return;
+    const description = name.trim();
+    void offline?.engine.amendNewItem(item.id, {
+      body: { ...body, description, sell_minor: sellMinor },
+      words: `New item, ${description}`,
+      newItem: shown ? { ...shown, description, sell_minor: sellMinor } : undefined,
+    });
+    onDone();
+  };
+  return (
+    <div className="stack" role="group" aria-label="Fix the new item" data-testid="new-item-fix">
+      <p className="sync-reason">{entryStateWords(item)}</p>
+      <Field id={`fix-${item.id}-name`} label="Description" required value={name} maxLength={300} onChange={(e) => setName(e.target.value)} error={nameProblem} showError={tried} autoComplete="off" />
+      <Field
+        id={`fix-${item.id}-sell`}
+        label={`${WORDS.sellingPrice} (${RETAIL_CURRENCY})`}
+        required
+        error={sellProblem}
+        showError={tried}
+        control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
+      />
+      <div className="cluster">
+        <button type="button" className="btn-sm" onClick={save}>
+          Send it again
+        </button>
+        <button type="button" className="btn-ghost btn-sm" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }

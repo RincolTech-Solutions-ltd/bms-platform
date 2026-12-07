@@ -771,7 +771,17 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       <LocationAsk where={where} />
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
-        {offlineMode ? <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} /> : (
+        {offlineMode ? (
+          <>
+            <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} />
+            {/* Issue #1055 (ADR-151): offline a new item is kept on the phone with a temporary id and goes on this sale at once. */}
+            <ScreenToast.Provider value={show}>
+              <NewItemHere id="sale-new" ask={ASK_OWNER_ITEM} askCost={profit} keepsOffline
+                at={{ value: branchId, places: (me.branches ?? []).filter((b) => b.id === branchId) }}
+                onAdded={({ product }) => add(product, offline?.catalogue?.pricesAsOf)} />
+            </ScreenToast.Provider>
+          </>
+        ) : (
           <ProductPicker
             id="sale-search"
             branchId={branchId}

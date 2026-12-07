@@ -4,7 +4,7 @@ import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { money } from '../areas/staff/retail/ui';
 import { EntryState, makerName } from './entry-state';
-import { discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, type OutboxItem } from './outbox';
+import { discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 
 // The status in the staff bar (issue #458, ADR-067 decision 10): a dot, green online, grey offline, amber while sending,
@@ -118,7 +118,7 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
         {online
           ? 'Sales made on this phone are sent to the server one at a time, oldest first.'
           : 'Sales you make now are kept on this phone. They are sent when the phone is back online.'}{' '}
-        So are expenses, savings, banking, withdrawals, deliveries, stock moves, usage and damage. Changing a saved entry needs the internet.
+        So are new items, expenses, savings, banking, withdrawals, deliveries, stock moves, usage and damage. A sale or delivery of a new item goes after the item. Changing a saved entry needs the internet.
       </p>
       {offline.othersWaiting > 0 && <p className="muted">{othersWords(offline.othersWaiting)}</p>}
       {outbox.needsSignIn && (
@@ -169,7 +169,10 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
 
 function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
   const offline = useOffline();
+  const outbox = useOutbox();
   const failed = item.state === 'failed';
+  // Issue #1055: a sale that uses a new item added on the phone goes after it, and says so.
+  const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
   if (item.entry) {
     return (
       <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
@@ -199,7 +202,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
         // Kept as it is for the person who made it, never typed again (issue #852).
         <p className="muted">{heldWords(makerName(offline, item))}</p>
       ) : (
-        <p className="muted">{item.state === 'sending' ? 'Sending' : item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting its turn'}</p>
+        <p className="muted">{waits || (item.state === 'sending' ? 'Sending' : item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting its turn')}</p>
       )}
     </li>
   );

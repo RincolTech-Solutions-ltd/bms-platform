@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Product } from '../api/retail';
+import { chooseCategory } from '../test-utils/category-picker';
+import { newItemRef, type OutboxItem } from './outbox';
+
+// An item added with no network (issue #1055, ADR-151; FR-RET-111, NFR-OFF-13): on Sell and on Buy stock, Not in the list?
+// Add it here keeps the new item on the phone with a temporary id and puts it on the line at once; the sale or the delivery
+// kept offline names that id, and once online the item goes first and then what uses it, each once. A screen that cannot keep
+// its work on the phone says so before anything is typed. Every request fails as with no network unless a test says
+// otherwise. Fabricated people, items and amounts.
+
+vi.setConfig({ testTimeout: 20000 });
+vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+const BaseRequest = globalThis.Request;
+globalThis.Request = class extends BaseRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(typeof input === 'string' && input.startsWith('/') ? `http://localhost${input}` : input, init);
+  }
+} as typeof Request;
+
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+});
+
+const online = vi.fn();
+const soaps = { id: 'c1', name: 'Test Soaps', active: true, product_count: 1, version: 1, code_prefix: 'SOP', next_code: 'SOP-0002' };
+vi.mock('../api/retail', async (original) => {
+  const real = await original<typeof import('../api/retail')>();
+  const called = (name: string) => (...a: unknown[]) => online(name, ...a);
+  return {
+    ...real,
+    retail: {
+      ...real.retail,
+      // The lists the phone kept while online (read-cache.ts).
+      listCategories: () => Promise.resolve([soaps]),
+      listUnits: () => Promise.resolve([{ id: 'u1', name: 'piece', active: true, product_count: 1, version: 1 }]),
+      createProduct: called('createProduct'),
+      similarProducts: called('similarProducts'),
+      createSale: called('createSale'),
+      createPurchase: called('createPurchase'),
+      listProducts: () => Promise.reject(new TypeError('Failed to fetch')),
+      getProduct: () => Promise.reject(new TypeError('Failed to fetch')),
+      listCustomers: () => Promise.reject(new TypeError('Failed to fetch')),
+      branchRoles: () => Promise.reject(new TypeError('Failed to fetch')),
+      stockedBranches: () => Promise.reject(new TypeError('Failed to fetch')),
+      nameHints: () => Promise.reject(new TypeError('Failed to fetch')),
+    },
+  };
+});
+
+const { mockMe } = await import('../api/retail-mock');
+const { StaffContext } = await import('../areas/staff/context');
+const { RecordSale } = await import('../areas/staff/retail/sale');
+const { RestockForm } = await import('../areas/staff/retail/restock');
+const { StocktakePage } = await import('../areas/staff/retail/stocktake');
+const { OFFLINE_BEFORE } = await import('../areas/staff/retail/new-item-here');
+const { OfflineProvider } = await import('./offline-context');
+const { testOffline } = await import('./test-kit');
+const { setAccessToken } = await import('../auth/session');
+
+const admin = mockMe('admin');
+const branch = admin.branches?.[0]?.id ?? '';
+const rope = { id: 'p-old', code: 'ROP-1', description: 'Test Rope 5m', category: 'Test Tools', unit: 'piece', sell_minor: 3000, cost_minor: 2000, qty: '4.000', active: true } as Product;
+const catalogue = { pricesAsOf: new Date(Date.now() - 3_600_000).toISOString(), products: { [branch]: [rope] }, customers: [] };
+const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLElement).getAttribute('data-not-ready') !== 'true';
+
+/** A server that makes a new item once under its temporary id and names it in what uses it, as RetailOfflineNewItemsIT proves. */
+function server() {
+  const made = new Map<string, string>();
+  const keys = new Map<string, string>();
+  const sends: { path: string; key: string; body: string }[] = [];
+  return {
+    sends,
+    made,
+    send: async (item: OutboxItem) => {
+      const path = item.entry?.path ?? '/api/v1/retail/sales';
+      let body = JSON.stringify(item.entry?.body ?? item.request);
+      const ref = newItemRef(item);
+      if (ref && !made.has(ref)) made.set(ref, `real-${made.size + 1}`);
+      if (!ref) for (const [temp, real] of made) body = body.split(temp).join(real);
+      sends.push({ path, key: item.key, body });
+      if (!keys.has(item.key)) keys.set(item.key, ref ? made.get(ref) ?? '' : `rec-${keys.size + 1}`);
+      return { status: 201, body: { id: keys.get(item.key), sale_no: 'RS-0001' } };
+    },
+  };
+}
+
+function mount(node: ReactNode, offline: ReturnType<typeof testOffline>) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['retail', 'suppliers'], [{ id: 's1', name: 'Test Supplier 01', active: true, version: 1 }]);
+  return render(
+    <QueryClientProvider client={client}>
+      <StaffContext.Provider value={{ me: admin, branch }}>
+        <OfflineProvider value={offline}>{node}</OfflineProvider>
+      </StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+const form = () => screen.getByRole('group', { name: 'Add a new item' });
+const field = (label: RegExp) => within(form()).getByLabelText(label) as HTMLInputElement;
+
+/** Opens Not in the list? Add it here and fills it: a soap at UGX 1,500, bought at UGX 1,000. */
+async function addSoap(qty?: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Not in the list? Add it here' }));
+  await within(form()).findByRole('option', { name: 'piece' });
+  expect(within(form()).getByTestId(/-kept-note$/)).toBeTruthy();
+  await chooseCategory(field(/^Category/), 'Test Soaps');
+  fireEvent.change(field(/^Description/), { target: { value: 'Test Offline Soap' } });
+  fireEvent.change(field(/^Single unit/), { target: { value: 'u1' } });
+  if (within(form()).queryByLabelText(/^Buying price/)) fireEvent.change(field(/^Buying price/), { target: { value: '1000' } });
+  fireEvent.change(field(/^Selling price/), { target: { value: '1500' } });
+  if (qty !== undefined) fireEvent.change(field(/^Quantity bought/), { target: { value: qty } });
+  // A photo is not kept on the phone, so none is offered offline.
+  expect(within(form()).queryByText('Take a picture')).toBeNull();
+  fireEvent.click(within(form()).getByRole('button', { name: 'Save the item' }));
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'Add a new item' })).toBeNull());
+}
+
+beforeEach(() => setAccessToken('test-access-token'));
+
+afterEach(() => {
+  cleanup();
+  online.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+describe('an item added with no network (#1055)', () => {
+  it('Sell: keeps the new item on the phone, sells it at once, and sends the item and then the sale once each', async () => {
+    const api = server();
+    const offline = testOffline(admin, { online: false, catalogue, deps: { send: api.send } });
+    if (!offline) throw new Error('an administrator sells offline');
+    mount(<RecordSale />, offline);
+    await screen.findByTestId('offline-note');
+    await addSoap();
+    expect(online).not.toHaveBeenCalled();
+
+    const [kept] = offline.engine.snapshot().items;
+    const ref = kept ? newItemRef(kept) : undefined;
+    expect(kept?.entry?.kind).toBe('item');
+    expect(kept?.entry?.path).toBe('/api/v1/retail/products');
+    expect(kept?.entry?.body).toMatchObject({ description: 'Test Offline Soap', category_id: 'c1', unit_id: 'u1', sell_minor: 1500, client_ref: ref });
+    expect(kept?.entry?.body).not.toHaveProperty('offline');
+    expect(kept?.entry?.newItem).toMatchObject({ id: ref, description: 'Test Offline Soap', sell_minor: 1500 });
+
+    // On the sale at once, at its own price, and saved on the phone naming the temporary id.
+    const save = screen.getByRole('button', { name: 'Save on this phone' }) as HTMLButtonElement;
+    await waitFor(() => expect(ready(save)).toBe(true));
+    fireEvent.click(save);
+    expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+    const sale = offline.engine.snapshot().items.find((i) => !i.entry);
+    expect(sale?.request?.lines).toEqual([expect.objectContaining({ product_id: ref, unit_price_minor: 1500 })]);
+    expect(online).not.toHaveBeenCalled();
+
+    // Back online: the item first, then the sale, which the server records against the real item; a second run sends nothing.
+    offline.connectivity.set(true);
+    await act(async () => {
+      await offline.engine.syncNow();
+      await offline.engine.syncNow();
+    });
+    expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/products', '/api/v1/retail/sales']);
+    expect(api.sends[1]?.body).toContain('real-1');
+    expect(api.made.size).toBe(1);
+    expect(offline.engine.snapshot().items.every((i) => i.state === 'sent')).toBe(true);
+  });
+
+  it('Buy stock: keeps the new item and the delivery of it on the phone, and sends the item before the delivery', async () => {
+    const api = server();
+    const offline = testOffline(admin, { online: false, catalogue, deps: { send: api.send } });
+    if (!offline) throw new Error('an administrator buys offline');
+    mount(<RestockForm />, offline);
+    await screen.findByTestId('offline-form-note');
+    await addSoap('6');
+    expect(await screen.findByText('Test Offline Soap', { selector: 'strong' })).toBeTruthy();
+    const ref = newItemRef(offline.engine.snapshot().items[0] as OutboxItem);
+    expect(ref).toBeTruthy();
+
+    fireEvent.change(document.getElementById('supplier') as HTMLSelectElement, { target: { value: 's1' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const save = screen.getAllByRole('button', { name: /^Save/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+    fireEvent.click(save);
+    await screen.findByTestId('kept-on-phone');
+    const delivery = offline.engine.snapshot().items.find((i) => i.entry?.kind === 'purchase');
+    expect(JSON.stringify(delivery?.entry?.body)).toContain(`"product_id":"${ref}"`);
+    expect(online).not.toHaveBeenCalled();
+
+    offline.connectivity.set(true);
+    await act(async () => {
+      await offline.engine.syncNow();
+    });
+    expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/products', '/api/v1/retail/purchases']);
+    expect(api.sends[1]?.body).toContain('real-1');
+    expect(api.sends[1]?.body).not.toContain(ref ?? 'none');
+  });
+
+  it('shows the new item in the items saved on the phone, so the next sale finds it by name', async () => {
+    const offline = testOffline(admin, { online: false, catalogue });
+    if (!offline) throw new Error('an administrator sells offline');
+    mount(<RecordSale />, offline);
+    await screen.findByTestId('offline-note');
+    await addSoap();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'offline soap' } });
+    expect(await screen.findByRole('option', { name: /^Test Offline Soap/ })).toBeTruthy();
+  });
+
+  it('says before anything is typed that a screen which cannot keep its work on the phone needs the internet', async () => {
+    const offline = testOffline(admin, { online: false, catalogue });
+    mount(<StocktakePage />, offline);
+    expect(await screen.findByText(OFFLINE_BEFORE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Not in the list? Add it here' })).toBeNull();
+  });
+});

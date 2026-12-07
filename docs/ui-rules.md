@@ -339,3 +339,15 @@ back to what opened it.
     (a stock hint) may grow or shrink it under the button: its space is held from the first draw, two lines for Buy stock's
     "In stock now" hint whether it arrives on one line, wraps, or never comes. This covers what arrives on its own; a hint that
     grows because the person typed a quantity (after this, Amount) is their own change.
+
+## Offline: say it before, keep what can be kept (issue #1055)
+
+38. Whether a screen's work can be kept on the phone with no network is said before the person types anything, never after
+    Save (ADR-151, NFR-OFF-13). A form whose work is kept (Sell, Buy stock and the daily forms of NFR-OFF-10, and a new item
+    added in them with Not in the list? Add it here) shows its offline note at the top and saves to the outbox; a form whose
+    work cannot be kept (Quick add, Items, Add it here on Count stock, an edit of a saved entry, an approval) shows one plain
+    line at the top saying it needs the internet and, where there is one, where the same thing can be done offline. A record
+    the phone makes offline that later entries name (a new item) has a temporary id, shows at once in every list and picker
+    the phone searches, and is never shown with a code it does not have yet ("New item" until the server answers). An entry in
+    the outbox that waits for such a record says which one ("Waits for the new item Test Soap to be sent first."); a refused
+    record is fixed in place in the outbox under the same temporary id.

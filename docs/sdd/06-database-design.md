@@ -3080,6 +3080,20 @@ cost, at whatever level it compares: a unit price, or a pack's whole line total)
 it and allows the exact floor. No permission is added: the bands are edited under `retail.price.edit`, the permission that already
 edits any other price, and `retail.price.below_cost` (migration `V13`) is unchanged.
 
+### 6.11.3f New items added on a phone offline (issue #1055, ADR-151, V160)
+
+Built: migration `V160`. One table, forced row-level security with the standard policy, append only.
+
+`retail_new_item_refs` (`bms_app` SELECT, INSERT): `tenant_id`, `client_ref uuid NOT NULL` (the temporary id the phone gave a new
+item it kept with no network), `product_id uuid NOT NULL` (the item the server made from it; composite foreign key
+`(tenant_id, product_id)` to `retail_products`), `created_by`, `created_at`; primary key `(tenant_id, client_ref)`. Written in the
+transaction of `POST /retail/products` that made the item, under a transaction advisory lock on the temporary id, so two sends of
+one new item make it once and the second answers the first item (`Idempotent-Replayed: true`). `POST /retail/sales` and
+`POST /retail/purchases` read it before anything else: each line's `product_id` that is a temporary id here is replaced by the
+item it became, so the sale or delivery is recorded, keyed (Idempotency-Key and the client sale id fingerprint) and audited
+against the real item. A sale recorded offline or a delivery with an `offline` block that names an id that is neither an item nor
+a row here is refused (422 `new_item_not_recorded`). A row is never changed or deleted: a temporary id names one item for good.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,

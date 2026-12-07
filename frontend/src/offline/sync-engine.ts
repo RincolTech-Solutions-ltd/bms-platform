@@ -1,4 +1,4 @@
-import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, nextToSend, requeue, type OutboxItem, type SendOutcome } from './outbox';
+import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, newItemRef, nextToSend, requeue, sendable, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
 import type { OfflineStore } from './store';
 import { ITEMS_SKIPPED_CODE, itemsSkipped } from './entries';
 
@@ -289,6 +289,19 @@ export class SyncEngine {
     return item;
   }
 
+  /**
+   * Issue #1055 (ADR-151): a refused new item put right on the phone (its name, its prices), under the same temporary id, so
+   * the sales and entries that use it still name it, and queued again in its own place in the order.
+   */
+  async amendNewItem(id: string, change: Pick<OutboxEntry, 'body' | 'words' | 'newItem'>): Promise<void> {
+    const item = this.items.find((i) => i.id === id && i.state === 'failed');
+    const ref = item ? newItemRef(item) : undefined;
+    if (!item?.entry || !ref) return;
+    const entry = { ...item.entry, ...change, body: { ...change.body, client_ref: ref } };
+    await this.save(requeue({ ...item, entry, error: undefined, refusals: 0 }, this.deps.now()));
+    await this.sync();
+  }
+
   private async run(): Promise<void> {
     do {
       this.again = false;
@@ -301,7 +314,7 @@ export class SyncEngine {
         if (this.needsSignIn || this.elsewhere) return;
         await this.releaseHeld();
         // An item a form of this tab still waits on never goes from here, however late the form's answer is (issue #844).
-        const item = nextToSend(this.items.filter((i) => !this.formHeld.has(i.id)), this.deps.now());
+        const item = nextToSend(this.items, this.deps.now(), [...this.formHeld]);
         if (!item) break;
         // Read again just before it goes: a form (of this tab or another) may hold it or have taken it off meanwhile.
         const fresh = (await this.deps.store.outbox(this.deps.scope)).find((i) => i.id === item.id);
@@ -426,7 +439,8 @@ export class SyncEngine {
     this.cancelTimer = null;
     if (this.needsSignIn || this.elsewhere) return;
     // An item a form holds wakes nothing: the form gives it to the engine when it is done with it.
-    const head = inOrder(this.items).find((i) => (i.state === 'queued' || i.state === 'sending') && !this.formHeld.has(i.id));
+    // One waiting on a new item not sent yet wakes nothing either (issue #1055): it is due once that item is sent.
+    const head = sendable(this.items, [...this.formHeld])[0];
     if (!head) return;
     const wait = Math.max(dueAt(head, this.deps.now()) - this.deps.now(), 0);
     this.cancelTimer = this.deps.later(() => void this.sync(), wait);

@@ -6,6 +6,7 @@ import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
+import { useOnline } from '../../../offline/offline-context';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbTail } from '../../../components/breadcrumbs';
@@ -162,6 +163,10 @@ export function inactiveWarning(stockOnHand: string | undefined, branches: numbe
   return `This item still has stock in the branches you can see (${stockOnHand} in all). Deleted items cannot be sold, bought or moved, so that stock stays put until you correct it on the Stock page or bring the item back.`;
 }
 
+/** Issue #1055: Items needs the internet to add an item; Sell and Buy stock keep a new item on the phone offline. */
+export const ADD_ITEM_OFFLINE = 'You are offline. Adding an item here needs the internet. To add one now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
+export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone.';
+
 export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpen }: {
   product?: Product;
   /** Issue #493: the category the item is added in; the form then has no category dropdown. */
@@ -172,6 +177,8 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   onOpen?: (id: string) => void;
 }) {
   const { me } = useStaff();
+  // Issue #1055: offline the form says before anything is typed that saving it needs the internet.
+  const online = useOnline();
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
@@ -307,6 +314,8 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   return (
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2>{product ? 'Change this item' : fixed ? `Add an item to ${fixed.name}` : 'Add an item'}</h2>
+      {/* Issue #1055: said before anything is typed, never after Save. */}
+      {!online && <p role="status" className="alert alert-warning" data-testid="item-offline-before">{product ? CHANGE_ITEM_OFFLINE : ADD_ITEM_OFFLINE}</p>}
       <FieldsNeededNote />
       {fixed ? (
         <p data-tour="item-category-fixed">Category: <strong>{fixed.name}</strong></p>

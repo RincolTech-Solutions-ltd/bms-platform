@@ -78,6 +78,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -190,7 +191,10 @@ class SalesService {
     static final Duration CLOCK_BEHIND_SKEW = Duration.ofMinutes(2);
 
     @Transactional
-    Outcome<Sale> create(String idempotencyKey, SaleRequest r) {
+    Outcome<Sale> create(String idempotencyKey, SaleRequest request) {
+        // Issue #1055 (ADR-151): a new item added on the phone offline is named by its temporary id until it is
+        // recorded.
+        SaleRequest r = withNewItems(request);
         // ADR-067: a sale already recorded with this client sale id is the same sale, whatever key it comes with, so a
         // send after the key expired, or with a new key after a lost answer, answers it again and does nothing.
         // Issue #769: it is looked up before the key, and the key's hash leaves out how the sale was delivered, so an
@@ -214,6 +218,52 @@ class SalesService {
             return record(r);
         });
         return earlier[0] ? new Outcome<>(outcome.body(), true) : outcome;
+    }
+
+    /**
+     * Issue #1055 (ADR-151): the request with each temporary id a phone gave a new item replaced by the item it became. A sale
+     * kept offline that names an item the server has not recorded is refused in plain words (new_item_not_recorded).
+     */
+    private SaleRequest withNewItems(SaleRequest r) {
+        if (r.lines() == null || r.lines().isEmpty()) {
+            return r;
+        }
+        Map<UUID, UUID> refs = catalogue.resolveNewItems(
+                r.lines().stream()
+                        .filter(Objects::nonNull)
+                        .map(SaleLineRequest::productId)
+                        .toList(),
+                Boolean.TRUE.equals(r.recordedOffline()));
+        if (refs.isEmpty()) {
+            return r;
+        }
+        List<SaleLineRequest> lines = r.lines().stream()
+                .map(l -> l == null
+                        ? null
+                        : new SaleLineRequest(
+                                RetailCatalogue.resolved(refs, l.productId()),
+                                l.qty(),
+                                l.unitPriceMinor(),
+                                l.unitId(),
+                                l.priceOverrideReason()))
+                .toList();
+        return new SaleRequest(
+                r.branchId(),
+                r.saleDate(),
+                r.paymentMethod(),
+                r.customerId(),
+                r.buyerName(),
+                r.buyerContact(),
+                r.dueDate(),
+                r.priceListId(),
+                r.creditOverrideReason(),
+                lines,
+                r.clientSaleId(),
+                r.occurredAt(),
+                r.recordedOffline(),
+                r.pricesAsOf(),
+                r.location(),
+                r.creditOverConfirmed());
     }
 
     /**

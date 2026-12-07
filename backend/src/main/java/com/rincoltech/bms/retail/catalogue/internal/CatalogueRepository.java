@@ -16,6 +16,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -642,6 +645,56 @@ class CatalogueRepository {
                 .param("currency", p.currency())
                 .param("createdBy", createdBy)
                 .update();
+    }
+
+    /**
+     * Issue #1055 (ADR-151): the item a temporary id made on a phone became, or empty. Holds a lock on the temporary id until
+     * the transaction ends, so two sends of one new item at once make it once.
+     */
+    Optional<UUID> lockNewItemRef(UUID clientRef) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('retail.new_item_ref:' || ?::text, 0))")
+                .param(clientRef.toString())
+                .query(rs -> {});
+        return jdbc.sql("SELECT product_id FROM retail_new_item_refs WHERE client_ref = :ref")
+                .param("ref", clientRef)
+                .query(UUID.class)
+                .optional();
+    }
+
+    void insertNewItemRef(UUID clientRef, UUID productId, UUID createdBy) {
+        jdbc.sql("""
+                        INSERT INTO retail_new_item_refs (tenant_id, client_ref, product_id, created_by)
+                        VALUES (current_setting('app.tenant_id')::uuid, :ref, :productId, :createdBy)
+                        """)
+                .param("ref", clientRef)
+                .param("productId", productId)
+                .param("createdBy", createdBy)
+                .update();
+    }
+
+    /** The items the temporary ids among {@code ids} became; an id that is no temporary id is left out. */
+    Map<UUID, UUID> newItemRefs(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UUID> out = new HashMap<>();
+        jdbc.sql("SELECT client_ref, product_id FROM retail_new_item_refs WHERE client_ref = ANY(:ids)")
+                .param("ids", ids.toArray(UUID[]::new))
+                .query(rs -> {
+                    out.put(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class));
+                });
+        return out;
+    }
+
+    /** The ids among {@code ids} that are items of this business. */
+    Set<UUID> existingProducts(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("SELECT id FROM retail_products WHERE id = ANY(:ids)")
+                .param("ids", ids.toArray(UUID[]::new))
+                .query(UUID.class)
+                .list());
     }
 
     void update(Product p, String duplicateReason, boolean nameChanged) {

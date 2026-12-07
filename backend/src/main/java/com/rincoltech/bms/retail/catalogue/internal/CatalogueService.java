@@ -40,12 +40,15 @@ import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.UsualPackReques
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -484,7 +487,14 @@ class CatalogueService {
      * counted in a package, and its packs are made in the same transaction, so a refused pack saves nothing.
      */
     @Transactional
-    Product create(CreateProductRequest r) {
+    Made create(CreateProductRequest r) {
+        // Issue #1055 (ADR-151): an item added on a phone with no network is made once under its temporary id.
+        if (r.clientRef() != null) {
+            Optional<UUID> made = repo.lockNewItemRef(r.clientRef());
+            if (made.isPresent()) {
+                return new Made(withPacks(visible(repo.find(made.get()).orElseThrow())), true);
+            }
+        }
         requireCategoryAndUnit(r.categoryId(), r.unitId(), null, null);
         refusePackageUnit(r.unitId());
         List<PackRequest> packs = r.packs() == null ? List.of() : r.packs();
@@ -545,7 +555,37 @@ class CatalogueService {
         }
         audit.record(AuditLog.Entry.created("retail.product.created", PRODUCT, p.id(), null, after));
         makePacks(p, packs, purposes, by);
-        return withPacks(visible(repo.find(p.id()).orElseThrow()));
+        if (r.clientRef() != null) {
+            repo.insertNewItemRef(r.clientRef(), p.id(), by);
+        }
+        return new Made(withPacks(visible(repo.find(p.id()).orElseThrow())), false);
+    }
+
+    /** A new item, and whether it was made before under the same temporary id (issue #1055). */
+    record Made(Product product, boolean replayed) {}
+
+    /**
+     * Issue #1055 (ADR-151): the product ids of a sale or a delivery, with each temporary id a phone gave a new item replaced
+     * by the item it became. With {@code offline}, an id that is neither an item nor a temporary id the server knows is
+     * refused in plain words: it is a new item whose own entry has not been recorded.
+     */
+    Map<UUID, UUID> resolveNewItems(Collection<UUID> ids, boolean offline) {
+        Set<UUID> asked = new HashSet<>(ids);
+        asked.remove(null);
+        Map<UUID, UUID> refs = repo.newItemRefs(asked);
+        if (offline) {
+            Set<UUID> unknown = new HashSet<>(asked);
+            unknown.removeAll(refs.keySet());
+            unknown.removeAll(repo.existingProducts(unknown));
+            if (!unknown.isEmpty()) {
+                throw ApiException.validation(List.of(new FieldProblem(
+                        "lines",
+                        RetailCatalogue.NEW_ITEM_NOT_RECORDED,
+                        "This uses an item added on the phone that is not recorded yet. Fix or send that item first,"
+                                + " then send this again.")));
+            }
+        }
+        return refs;
     }
 
     /**
@@ -656,7 +696,8 @@ class CatalogueService {
             long costMinor,
             long sellMinor,
             String duplicateReason,
-            List<RetailCatalogue.NewPack> packs) {
+            List<RetailCatalogue.NewPack> packs,
+            UUID clientRef) {
         UUID by = CurrentPrincipal.require().userId();
         boolean categoryMade = false;
         UUID category = categoryId;
@@ -713,7 +754,8 @@ class CatalogueService {
                                         k.usualBuy()))
                         .toList();
         Product p = create(new CreateProductRequest(
-                null, description, category, unit, costMinor, sellMinor, duplicateReason, asked));
+                        null, description, category, unit, costMinor, sellMinor, duplicateReason, asked, clientRef))
+                .product();
         // Read again: the answer of create leaves out the cost for someone who may not read it.
         return new RetailCatalogue.NewItem(
                 CatalogueLookup.snapshot(repo.find(p.id()).orElseThrow()), categoryMade, unitMade);
