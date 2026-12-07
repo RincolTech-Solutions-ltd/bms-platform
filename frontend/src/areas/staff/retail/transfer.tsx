@@ -29,6 +29,7 @@ import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { canManageBranches } from '../branches/state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useChangeReasons } from './change-reasons';
 
 // Move stock to another branch (FR-RET-16). The branch chosen at the top of the page is the one the
 // stock leaves; it moves at cost, so nothing is gained or lost. One idempotency key per draft, kept
@@ -70,7 +71,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   // Issue #812: offline, or when the network drops, the move is kept on the phone and sent later. Offline the phone dates it
   // and no date box shows, so a draft's earlier day never holds the save (second review of #839).
   const entries = useEntrySave();
-  const dated = entryDate(ownersHere, entries.offlineMode ? businessToday() : draft.transferDate, draft.dateReason, businessToday());
+  const reasonsRequired = useChangeReasons();
+  const dated = entryDate(ownersHere, entries.offlineMode ? businessToday() : draft.transferDate, draft.dateReason, businessToday(), false, reasonsRequired);
   const body = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
   // success-screen: Move stock shows the summary of the move in place of the form, and the toast says it too (#824)
   const save = useMutation({

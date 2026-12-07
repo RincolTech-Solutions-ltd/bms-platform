@@ -8,6 +8,7 @@ import { useStaff } from '../context';
 import { SALE_VOID, holdsAt } from './permissions';
 import { showDate } from './maths';
 import { Problem } from './ui';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Undo a wrong "used in the shop" or damage entry (issue #818, ADR-123), the way a sale is deleted: the same permission
 // (retail.sale.void at the entry's shop), a reason, and the entry stays in the list marked Undone with who, when and why.
@@ -57,23 +58,24 @@ export function undoneToast(itemsBack: number | undefined): string {
 export function UndoFormView({ entryLines, busy, error, onUndo, onCancel }: { entryLines?: number; busy?: boolean; error?: unknown; onUndo: (reason: string) => void; onCancel: () => void }) {
   const [reason, setReason] = useState('');
   const id = useId();
+  const asked = useChangeReasons();
   const ready = reason.trim();
+  const canUndo = reasonGiven(asked, ready !== '');
   return (
     <form
       className="stack"
       aria-label="Undo this entry"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready !== '' && !busy) onUndo(ready);
+        if (canUndo && !busy) onUndo(ready);
       }}
     >
       <p className="hint" data-testid="undo-what">{undoWhat(entryLines)}</p>
       <p className="hint">The entry stays here, marked Undone.</p>
-      <label htmlFor={id}>Why is this entry wrong?</label>
-      <input id={id} value={reason} maxLength={300} required onChange={(e) => setReason(e.target.value)} />
+      <ReasonField id={id} label="Why is this entry wrong?" value={reason} onChange={setReason} asked={asked} />
       <Problem error={error} />
       <p className="cluster">
-        <BusyButton type="submit" busy={busy === true} notReady={ready === ''}>Yes, undo it</BusyButton>
+        <BusyButton type="submit" busy={busy === true} notReady={!canUndo}>Yes, undo it</BusyButton>
         <button type="button" /* busy-exempt: keep waits for the undo */ className="btn-ghost" disabled={busy} onClick={onCancel}>Keep the entry</button>
       </p>
     </form>

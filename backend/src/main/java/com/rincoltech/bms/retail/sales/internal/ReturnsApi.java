@@ -91,7 +91,11 @@ final class ReturnsApi {
 
     @Schema(name = "RetailReturnVoidRequest")
     record VoidReturnRequest(
-            @NotBlank @Size(min = 5, max = 300) String reason) {}
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailReturnLine")
     record ReturnLine(

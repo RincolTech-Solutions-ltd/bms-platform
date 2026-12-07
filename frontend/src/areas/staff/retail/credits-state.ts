@@ -140,11 +140,12 @@ export function creditLineProblem(l: CreditLineForm, kind: CreditKind): string |
  * Why the credit note cannot be saved yet, in plain words; null when it can. `openMinor` is what the invoice still has to pay, and
  * a credit can never be more than that.
  */
-export function creditProblem(form: CreditForm, openMinor: number | undefined): string | null {
+export function creditProblem(form: CreditForm, openMinor: number | undefined, reasonsAsked = true): string | null {
   if (form.billId === '') return 'Choose the supplier invoice this credit note is against.';
   if (form.supplierRef.trim() === '') return 'Enter the number on the supplier\'s credit note.';
   if (form.creditDate === '') return 'Enter the date of the credit note.';
-  if (form.reason.trim().length < MIN_REASON) return `Say why, in at least ${MIN_REASON} characters.`;
+  // ADR-148: with the Owner's require_change_reasons off the reason is a note; the server keeps "Credit given".
+  if (reasonsAsked && form.reason.trim().length < MIN_REASON) return `Say why, in at least ${MIN_REASON} characters.`;
   const lines = usedLines(form);
   if (lines.length === 0) return form.kind === 'goods' ? 'Enter how many of at least one item are sent back.' : 'Enter the amount to take off at least one line.';
   if (lines.some((l) => creditLineProblem(l, form.kind) !== null)) return 'Check the lines marked in red.';

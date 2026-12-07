@@ -67,6 +67,8 @@ class RetailPurchaseVoidIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-pvoid", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         br2 = t.secondBranch();
@@ -237,6 +239,19 @@ class RetailPurchaseVoidIT extends IntegrationTest {
         assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replay.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
         assertThat(stockAt(hq)).isEqualByComparingTo("0");
+    }
+
+    /** FR-RET-106, ADR-148: with reasons off (the default) a delivery is voided with no words and keeps "Voided". */
+    @Test
+    void frRet106WithReasonsOffADeliveryIsVoidedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        UUID id = UUID.fromString(buy("cash", TODAY, 1_200, 1_800, null, Map.of(hq, "3"))
+                .get("id")
+                .asString());
+        assertThat(voidIt(id, "", SALES, "*", key()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> voided = voidIt(id, "");
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("void_reason").asString()).isEqualTo("Voided");
     }
 
     @Test

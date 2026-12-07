@@ -8,6 +8,7 @@ import { DateField as DayField } from '../../../app/ui/DateField';
 import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, useListView, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
@@ -25,7 +26,8 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
  */
 export function useEntryDate(branchId: string | null | undefined, chosen: string | undefined, reason: string | undefined, recent = false): EntryDate {
   const { me } = useStaff();
-  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, businessToday(), recent);
+  const reasonsRequired = useChangeReasons();
+  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, businessToday(), recent, reasonsRequired);
 }
 
 /** "today", "yesterday" or the weekday: how far back an entry's day is, for the line that says which day it is for. */
@@ -51,11 +53,8 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
         <strong>Entry for {showDate(entry.day)}</strong> ({dayWord(entry.day, today)})
       </p>
       {entry.reasonAsked && entry.earlier && (
-        <>
-          <label htmlFor={`${id}-reason`}>Why an earlier date</label>
-          <input id={`${id}-reason`} maxLength={300} value={reason ?? ''} onChange={(e) => onReason(e.target.value)} aria-invalid={entry.reasonMissing} />
-          <Hint>Say why in at least {MIN_DATE_REASON} characters. It is kept in the audit log.</Hint>
-        </>
+        <ReasonField id={`${id}-reason`} label="Why an earlier date" value={reason ?? ''} onChange={onReason} asked={!entry.reasonOptional} invalid={entry.reasonMissing}
+          hint={<Hint>Say why in at least {MIN_DATE_REASON} characters. It is kept in the audit log.</Hint>} />
       )}
       {!entry.reasonAsked && chosen && chosen !== entry.day && (
         <p role="alert" className="rt-flag">{showDate(chosen)} is not one of the last {RECENT_DAYS} days (or is after today). Older days are the owner's, so this entry is for {showDate(entry.day)}.</p>
@@ -141,6 +140,7 @@ export function VoidAction({ what, run, onVoided }: { what: string; run: (reason
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const asked = useChangeReasons();
   const key = useRef(newIdempotencyKey());
   const id = useId();
   // toast-exempt: said elsewhere: each screen says it through onVoided (Expenses, Banking, Savings, Withdrawals and Advances call show with success)
@@ -165,14 +165,13 @@ export function VoidAction({ what, run, onVoided }: { what: string; run: (reason
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (reason.trim() !== '' && !void_.isPending) void_.mutate();
+        if (reasonGiven(asked, reason.trim() !== '') && !void_.isPending) void_.mutate();
       }}
     >
-      <label htmlFor={id}>Why is this {what} being voided?</label>
-      <input id={id} maxLength={300} value={reason} onChange={(e) => { key.current = newIdempotencyKey(); setReason(e.target.value); }} />
+      <ReasonField id={id} label={`Why is this ${what} being voided?`} value={reason} onChange={(r) => { key.current = newIdempotencyKey(); setReason(r); }} asked={asked} />
       <Problem error={void_.error} />
       <div className="cluster">
-        <BusyButton busy={void_.isPending} type="submit" className="btn-sm" disabled={reason.trim() === ''}>
+        <BusyButton busy={void_.isPending} type="submit" className="btn-sm" disabled={!reasonGiven(asked, reason.trim() !== '')}>
           Confirm void
         </BusyButton>
         <button type="button" className="btn-sm" onClick={() => { setOpen(false); setReason(''); void_.reset(); }}>

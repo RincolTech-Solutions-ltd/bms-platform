@@ -417,11 +417,13 @@ class RetailOfflineEntriesClockIT extends IntegrationTest {
     }
 
     /**
-     * Issue #1041, the owner: an earlier day with a reason is judged as sent online (ADR-067 decision 13(c)), any day back; one
-     * without the reason the owner's form always asks is refused on date_reason, never dated by the phone instead.
+     * Issue #1041, the owner: an earlier day with a reason is judged as sent online (ADR-067 decision 13(c)), any day back;
+     * while the Owner asks for reasons (ADR-148) one without the reason is refused on date_reason, never dated by the phone
+     * instead. With reasons off, the default, it is kept on the day chosen with the fixed reason "Earlier date".
      */
     @Test
     void theOwnersEarlierDayKeptOfflineNeedsItsReasonAndIsKept() {
+        RetailTestSupport.askForReasons(t);
         UUID[] item = shopLiveFrom30NovWith1DecBanked();
         String owner = ALL;
         ResponseEntity<JsonNode> noReason = asThePhone(
@@ -439,6 +441,18 @@ class RetailOfflineEntriesClockIT extends IntegrationTest {
                 asThePhone("/expenses", withReason, UUID.randomUUID().toString(), owner, "*");
         assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(kept.getBody().get("business_date").asString()).isEqualTo("2026-11-25");
+
+        RetailTestSupport.reasonsOff(t);
+        ResponseEntity<JsonNode> keptOff = asThePhone(
+                "/expenses",
+                expense(item, dec(24), MADE_6_DEC),
+                UUID.randomUUID().toString(),
+                owner,
+                "*");
+        assertThat(keptOff.getStatusCode()).as("%s", keptOff.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(keptOff.getBody().get("business_date").asString()).isEqualTo("2026-11-24");
+        assertThat(cb.auditPayloads("retail.entry.backdated"))
+                .anyMatch(a -> a.contains("Earlier date") && a.contains("2026-11-24"));
     }
 
     /**

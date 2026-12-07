@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -90,6 +91,7 @@ class ReceiptsService {
     private final BusinessClock clock;
     private final AuditLog audit;
     private final Approvals approvals;
+    private final ChangeReasons reasons;
 
     ReceiptsService(
             ReceiptsRepository repo,
@@ -108,7 +110,9 @@ class ReceiptsService {
             CurrentTenant tenant,
             BusinessClock clock,
             AuditLog audit,
-            Approvals approvals) {
+            Approvals approvals,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.landed = landed;
         this.orderRepo = orderRepo;
@@ -490,11 +494,7 @@ class ReceiptsService {
      */
     private Receipt voidNow(UUID id, VoidRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < OrdersService.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason", "invalid", "Give a reason of at least " + OrdersService.MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(request.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Row seen = repo.find(id, false)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);
@@ -588,11 +588,8 @@ class ReceiptsService {
     /** Releases a receipt held as received and not costed without a landed cost, with a reason: no landed cost will come. Needs retail.payable.manage in the receipt's branch. */
     private Receipt releaseNow(UUID id, ReleaseRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < OrdersService.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason", "invalid", "Give a reason of at least " + OrdersService.MIN_REASON + " characters.")));
-        }
+        String reason =
+                reasons.need(request.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.RELEASED, "reason");
         // Lifting the hold is the administrator's, not the receiving clerk's, or the hold would stop nothing.
         repo.find(id, false)
                 .filter(x -> principal.may(OrdersService.PAYABLE, x.branchId()))

@@ -6,7 +6,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -205,5 +204,10 @@ final class AccountsApi {
     record AccountPaymentList(List<AccountPayment> items, String nextCursor) {}
 
     @Schema(name = "RetailAccountPaymentReverseRequest")
-    record ReverseRequest(@NotBlank @Size(max = 300) String reason) {}
+    record ReverseRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Reversed' is kept (ADR-148)")
+            String reason) {}
 }

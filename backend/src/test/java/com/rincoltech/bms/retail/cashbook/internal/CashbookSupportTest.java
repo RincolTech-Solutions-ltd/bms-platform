@@ -28,7 +28,8 @@ class CashbookSupportTest {
                 null,
                 null,
                 dataKey,
-                java.time.Duration.ofMinutes(30));
+                java.time.Duration.ofMinutes(30),
+                () -> false);
     }
 
     @Test

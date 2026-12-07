@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -82,6 +83,7 @@ class AccountsService {
     private final AuditLog audit;
     private final RetailCapabilities capabilities;
     private final ReturnsRepository returns;
+    private final ChangeReasons reasons;
 
     AccountsService(
             AccountsRepository repo,
@@ -94,7 +96,9 @@ class AccountsService {
             BusinessClock clock,
             AuditLog audit,
             RetailCapabilities capabilities,
-            ReturnsRepository returns) {
+            ReturnsRepository returns,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.sales = sales;
         this.books = books;
@@ -151,9 +155,11 @@ class AccountsService {
      * The limit check (spec 5.2), under the buyer's row lock. Exposure is tenant-wide, imported credit sales included: what
      * the buyer owes in every branch plus this sale. Equal to the limit is allowed; above it is refused with 422
      * {@code credit_limit_exceeded} (naming only by how much) unless the user holds {@code retail.credit.override} at the
-     * sale's branch, who must then give a reason of at least five characters. Returns the override to record, or null.
+     * sale's branch, who must then give a reason of at least five characters, or with reasons off (ADR-148) confirm it
+     * once ({@code confirmed}, after 422 {@code credit_limit_confirm}). Returns the override to record, or null.
      */
-    Override enforceLimit(UUID customerId, SaleAccount account, long saleTotal, UUID branch, String reason) {
+    Override enforceLimit(
+            UUID customerId, SaleAccount account, long saleTotal, UUID branch, String reason, boolean confirmed) {
         if (account.creditLimitMinor() == null) {
             return null;
         }
@@ -173,14 +179,33 @@ class AccountsService {
                     List.of(),
                     Map.of("exceeded_by_minor", exceeded));
         }
-        String why = SalesService.blankToNull(reason);
-        if (why == null || why.length() < MIN_REASON) {
+        // ADR-148: who may sell over the limit (retail.credit.override) is checked above as before, and nobody
+        // sells over a limit without being told. While reasons are asked for, a reason of MIN_REASON characters
+        // is needed, as before; when not, words typed are kept, else one tap confirms it (credit_over_confirmed,
+        // after a 422 credit_limit_confirm), kept as "Sold over the credit limit".
+        String why;
+        if (reasons.required()) {
+            why = reasons.keep(reason, MIN_REASON, ChangeReasons.Fixed.SOLD_OVER_LIMIT);
+            if (why == null) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "override_reason_required",
+                        "Reason required",
+                        "This sale takes the buyer above the credit limit by " + exceeded
+                                + ". Give a reason of at least " + MIN_REASON + " characters to sell anyway.",
+                        List.of(),
+                        Map.of("exceeded_by_minor", exceeded));
+            }
+        } else if (SalesService.blankToNull(reason) != null) {
+            why = reason.trim();
+        } else if (confirmed) {
+            why = ChangeReasons.Fixed.SOLD_OVER_LIMIT.words();
+        } else {
             throw new ApiException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
-                    "override_reason_required",
-                    "Reason required",
-                    "This sale takes the buyer above the credit limit by " + exceeded + ". Give a reason of at least "
-                            + MIN_REASON + " characters to sell anyway.",
+                    "credit_limit_confirm",
+                    "Over the credit limit",
+                    "This sale is over the buyer's limit by " + exceeded + ". Sell anyway?",
                     List.of(),
                     Map.of("exceeded_by_minor", exceeded));
         }
@@ -672,11 +697,7 @@ class AccountsService {
     private AccountPayment reverseReceipt(UUID customerId, UUID receiptId, ReverseRequest r) {
         capabilities.require(RetailCapabilities.CUSTOMER_ACCOUNTS);
         Principal principal = CurrentPrincipal.require();
-        String reason = r.reason().trim();
-        if (reason.length() < MIN_REASON) {
-            throw ApiException.validation(List.of(
-                    new FieldProblem("reason", "invalid", "Give a reason of at least " + MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(r.reason(), MIN_REASON, ChangeReasons.Fixed.REVERSED, "reason");
         repo.terms(customerId, true).orElseThrow(ApiException::notFound);
         Receipt receipt = repo.receipt(receiptId, customerId, true)
                 .filter(x -> principal.may("retail.sale.void", x.branchId()))

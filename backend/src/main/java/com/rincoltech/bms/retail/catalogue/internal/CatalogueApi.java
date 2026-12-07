@@ -257,7 +257,11 @@ final class CatalogueApi {
             @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
             Long sellMinor,
 
-            @NotBlank @Size(max = 300) String reason) {}
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Price changed' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailProduct")
     record Product(

@@ -17,6 +17,7 @@ import { withUnit, type DraftLine } from './sale-state';
 import { OpenSale } from './sales';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ReasonField, useChangeReasons } from './change-reasons';
 
 // One customer order (issue #385, ADR-052): what was ordered, where it stands, who did what and when, the delivery details that
 // can still change, and, once delivered, the sale it became (with its receipt, payments, returns and void like any sale). Its items
@@ -94,6 +95,7 @@ function ChangeItems({ order }: { order: Order }) {
   const [lines, setLines] = useState<DraftLine[] | null>(null);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const reasonsAsked = useChangeReasons();
   const [key, setKey] = useState(newIdempotencyKey);
   const ids = [...new Set((order.lines ?? []).map((l) => l.product_id ?? ''))];
   const products = useQueries({
@@ -148,8 +150,7 @@ function ChangeItems({ order }: { order: Order }) {
           {/* Issue #1048: the next item is added right here. */}
           <AddItemBelow picker="order-items-search" lines={shown.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
           <p className="rt-total" aria-live="polite">Items {money(itemsTotal(shown))}, delivery {money(order.delivery_fee_minor ?? 0)}, total {money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0))}</p>
-          <label htmlFor="items-reason">Why a price changed (needed only if you changed a price)</label>
-          <input id="items-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+          <ReasonField id="items-reason" label="Why a price changed (needed only if you changed a price)" value={reason} onChange={setReason} asked={reasonsAsked} />
           <label htmlFor="items-note">Why the items changed (optional, it stays in the history)</label>
           <input id="items-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
           <Hint full>Saving keeps the new items aside and puts back on the shelf what was taken off. An item left as it is on the order keeps the price agreed; a new item, or one whose quantity changed, takes today&apos;s price.</Hint>

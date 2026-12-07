@@ -234,12 +234,15 @@ export function reversalKeys(make: () => string) {
 
 /** By how much a refused credit sale went over the limit, from the server's problem, or null if it was not that refusal. */
 export function exceededBy(error: unknown): number | null {
-  if (error instanceof RetailError && (error.code === 'credit_limit_exceeded' || error.code === 'override_reason_required')) {
+  if (error instanceof RetailError && (error.code === 'credit_limit_exceeded' || error.code === 'override_reason_required' || error.code === 'credit_limit_confirm')) {
     const by = error.problem?.['exceeded_by_minor'];
     return typeof by === 'number' ? by : null;
   }
   return null;
 }
+
+/** ADR-148: true when, with reasons off, the server asks one tap to sell over the buyer's limit (422 credit_limit_confirm). */
+export const isConfirmRefusal = (error: unknown): boolean => error instanceof RetailError && error.code === 'credit_limit_confirm';
 
 /** True when the refusal was the limit (not the missing reason): the seller may be offered the override. */
 export const isLimitRefusal = (error: unknown): boolean => error instanceof RetailError && error.code === 'credit_limit_exceeded';

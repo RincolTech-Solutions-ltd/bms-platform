@@ -13,6 +13,7 @@ import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
 import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
 import { Problem, money } from './ui';
+import { ReasonField, useChangeReasons } from './change-reasons';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -51,7 +52,8 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
     : !mayBelowCost && floorBadCount > 0
       ? `Fix the price on ${floorBadCount} line${floorBadCount === 1 ? '' : 's'}.`
       : null;
-  const problem = floorProblem ?? editProblem(form, sale);
+  const reasonsAsked = useChangeReasons();
+  const problem = floorProblem ?? editProblem(form, sale, reasonsAsked);
   const total = newTotal(form);
   const was = sale.total_minor ?? 0;
   const difference = total === null ? null : total - was;
@@ -99,8 +101,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
           </select>
         </>
       )}
-      <label htmlFor={`${id}-reason`}>Why is it being changed?</label>
-      <input id={`${id}-reason`} value={form.reason} maxLength={300} onChange={(e) => onChange({ ...form, reason: e.target.value })} />
+      <ReasonField id={`${id}-reason`} label="Why is it being changed?" value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <p className="num" data-testid="edit-sale-review">
         {total === null
           ? 'Fill in every quantity and price to see the new total.'
@@ -142,10 +143,11 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   // the form is actually open: a list of sales otherwise mounts one of these per row, which would ask the live check
   // (and spend its rate limit, issue #1025 review) for every sale a manager merely scrolls past.
   const floorChecks = useFloorChecks(sale.branch_id ?? '', floorCheckLines(draft, sale), open);
+  const reasonsAsked = useChangeReasons();
   const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, sale.branch_id);
   const sending = useRef(false);
   const send = useMutation({
-    mutationFn: () => retail.editSale(saleId, buildEditRequest(draft, sale), key),
+    mutationFn: () => retail.editSale(saleId, buildEditRequest(draft, sale, reasonsAsked), key),
     onSuccess: () => {
       discard();
       setOpen(false);

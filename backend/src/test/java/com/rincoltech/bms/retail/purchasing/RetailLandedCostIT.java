@@ -525,6 +525,32 @@ class RetailLandedCostIT extends LandedCostTestBase {
         assertThat(costOf(product)).isEqualTo(100);
     }
 
+    /**
+     * FR-RET-106, ADR-148: with reasons off (the default) a landed cost and a goods receipt are voided with no words and keep
+     * "Voided"; with them on, a short reason is refused.
+     */
+    @Test
+    void frRet106ALandedCostAndAReceiptAreVoidedWithNoWordsUnlessAsked() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode a = receive(hq, product, "10", 100);
+        JsonNode doc = landed(freight("V-OFF", 100, lineId(a)));
+        ResponseEntity<JsonNode> costVoided = keyed("/landed-costs/" + uuid(doc, "id") + "/void", Map.of(), PAYER);
+        assertThat(costVoided.getStatusCode()).as("%s", costVoided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(costVoided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+        ResponseEntity<JsonNode> receiptVoided = keyed("/goods-receipts/" + uuid(a, "id") + "/void", Map.of(), BUYER);
+        assertThat(receiptVoided.getStatusCode())
+                .as("%s", receiptVoided.getBody())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(receiptVoided.getBody().get("void_reason").asString()).isEqualTo("Voided");
+
+        RetailTestSupport.askForReasons(t);
+        JsonNode b = receive(hq, product2, "5", 150);
+        ResponseEntity<JsonNode> refused =
+                keyed("/goods-receipts/" + uuid(b, "id") + "/void", Map.of("reason", "x"), BUYER);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(refused)).isEqualTo("validation_failed");
+    }
+
     @Test
     void aVoidedReceiptCannotBeCostedAndACostedReceiptCannotBeVoided() {
         JsonNode a = receive(hq, product, "10", 100);
@@ -1109,6 +1135,20 @@ class RetailLandedCostIT extends LandedCostTestBase {
                         .get("held_for_costing")
                         .asBoolean())
                 .isTrue();
+    }
+
+    /** FR-RET-106, ADR-148: with reasons off (the default) a hold is released with no words, by whoever may as before. */
+    @Test
+    void frRet106WithReasonsOffAHoldIsReleasedWithNoWords() {
+        RetailTestSupport.reasonsOff(t);
+        JsonNode held = receive(hq, product, "10", 100, true);
+        requireCosting(true);
+        UUID id = uuid(held, "id");
+        assertThat(keyed("/goods-receipts/" + id + "/release-hold", Map.of(), BUYER)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> released = keyed("/goods-receipts/" + id + "/release-hold", Map.of(), PAYER);
+        assertThat(released.getStatusCode()).as("%s", released.getBody()).isEqualTo(HttpStatus.OK);
     }
 
     @Test

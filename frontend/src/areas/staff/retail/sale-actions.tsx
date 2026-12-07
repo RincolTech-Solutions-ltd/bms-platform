@@ -11,6 +11,7 @@ import {
   saleMovedOn, settledDate, takesPayment, typedAmount, voidBlocked, deleteReasonOf, type PayForm,
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, money } from './ui';
+import { useChangeReasons } from './change-reasons';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -165,13 +166,15 @@ export function VoidFormView({ branchName, busy, error, onVoid, onCancel }: {
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState('');
+  // ADR-148: with reasons off the server keeps its own "Voided" for an empty note, the word Controls groups every delete by.
+  const asked = useChangeReasons();
   return (
     <form
       className="stack"
       aria-label="Delete this sale"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) onVoid(deleteReasonOf(reason));
+        if (!busy) onVoid(asked ? deleteReasonOf(reason) : reason.trim());
       }}
     >
       <p className="alert alert-warning" data-testid="void-sale-question">

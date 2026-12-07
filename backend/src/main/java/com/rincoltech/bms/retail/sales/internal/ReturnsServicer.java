@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.sales.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -78,6 +79,7 @@ class ReturnsServicer {
     private final BusinessClock clock;
     private final AuditLog audit;
     private final RetailCapabilities capabilities;
+    private final ChangeReasons reasons;
 
     ReturnsServicer(
             ReturnsRepository repo,
@@ -91,7 +93,9 @@ class ReturnsServicer {
             CurrentTenant tenant,
             BusinessClock clock,
             AuditLog audit,
-            RetailCapabilities capabilities) {
+            RetailCapabilities capabilities,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.sales = sales;
         this.catalogue = catalogue;
@@ -619,11 +623,9 @@ class ReturnsServicer {
     SaleReturn voidReturn(UUID returnId, String reasonRaw) {
         capabilities.require(RetailCapabilities.RETURNS);
         Principal principal = CurrentPrincipal.require();
-        String reason = reasonRaw.trim();
-        if (reason.length() < MIN_REASON) {
-            throw ApiException.validation(List.of(
-                    new FieldProblem("reason", "invalid", "Give a reason of at least " + MIN_REASON + " characters.")));
-        }
+        // ADR-148: the reason was checked when the void was asked for (ReturnsService); an approval
+        // executed later keeps it whatever the setting is now.
+        String reason = reasons.kept(reasonRaw, ChangeReasons.Fixed.VOIDED);
         Row seen = repo.find(returnId, false)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);

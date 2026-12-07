@@ -83,6 +83,8 @@ class RetailReturnsIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-ret", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         br2 = t.secondBranch();
@@ -467,6 +469,19 @@ class RetailReturnsIT extends IntegrationTest {
         assertThat(ret(s, List.of(line(lineOf(other, 0), "1", "restock")), "cash")
                         .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    /** FR-RET-106, ADR-148: with reasons off (the default) a return is voided with no words and keeps "Voided". */
+    @Test
+    void frRet106WithReasonsOffAReturnIsVoidedWithNoWordsAndKeepsVoided() {
+        RetailTestSupport.reasonsOff(t);
+        UUID s = cashSale(hq, "10", null);
+        JsonNode r = back(s, List.of(line(lineOf(s, 0), "2", "restock")), "cash");
+        ResponseEntity<JsonNode> voided = voidReturn(uuid(r, "id"), " ");
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(voided.getBody().get("sale_return").get("status").asString()).isEqualTo("voided");
+        assertThat(voided.getBody().get("sale_return").get("void_reason").asString())
+                .isEqualTo("Voided");
     }
 
     @Test

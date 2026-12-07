@@ -6,6 +6,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -402,8 +403,9 @@ class SavingsService {
                         "Permission denied",
                         "You do not have permission to change the suggested savings amount.");
             }
-            // Optional since #538: a short pick or nothing at all.
-            reason = CashbookSupport.blankToNull(r.overwriteReason());
+            // Optional since #538: a short pick or nothing at all; with the Owner's require_change_reasons off, nothing
+            // keeps "Savings amount changed" so the change still groups (ADR-148).
+            reason = support.reasons().keep(r.overwriteReason(), 1, ChangeReasons.Fixed.SAVINGS_CHANGED);
         }
         if (repo.activeSavings(branch, date).isPresent()) {
             throw savingsExist();
@@ -695,7 +697,7 @@ class SavingsService {
         if (row.historical()) {
             throw CashbookSupport.historicalRecord();
         }
-        String reason = CashbookSupport.reason(r);
+        String reason = support.reason(r);
         Instant at = support.now();
         LocalDate today = support.dayOf(at);
         if (row.journalEntryId() != null) {
