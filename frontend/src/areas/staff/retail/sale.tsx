@@ -763,7 +763,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         if (save.isPending || keep.isPending || (problem && !draft.sent)) return;
         // Issue #1022: a holder of retail.price.below_cost is not blocked, but still taps once more to go ahead,
         // for a line the check failed to clear or could not resolve at all (floorUnresolvedCount), never silently.
-        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor) {
+        // A sale kept on the phone for a new item not sent yet (issue #1055) is judged as an offline sale is: the server cannot
+        // check the floor of an item it does not have yet, and records any clash when the sale arrives after it.
+        if (floorUnresolvedCount > 0 && mayBelowCost && !confirmBelowFloor && !usesUnsent) {
           setConfirmBelowFloor(true);
           return;
         }
