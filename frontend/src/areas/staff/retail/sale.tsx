@@ -661,8 +661,10 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // sale is kept on the phone and goes after the item, never sent before it; a credit sale, which is never kept, waits.
   const unsent = new Set(outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
   const usesUnsent = !offlineMode && draft.lines.some((l) => unsent.has(l.product.id ?? ''));
-  const problem = floorProblem ?? (offlineMode ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received)
-    ?? (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null);
+  // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
+  // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.
+  const problem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
+    ?? (offlineMode || usesUnsent ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   const floorOkKey = JSON.stringify(floorChecks.ok);
   useEffect(() => setConfirmBelowFloor(false), [floorOkKey]);
