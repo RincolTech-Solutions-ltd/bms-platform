@@ -21749,6 +21749,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "credit_over_confirmed" : {
+            "description" : "ADR-148: true confirms a credit sale above the buyer's limit with no reason typed, after 422 credit_limit_confirm, while the Owner does not ask for reasons; it still needs retail.credit.override, and is ignored while reasons are asked for",
+            "type" : "boolean"
+          },
           "credit_override_reason" : {
             "description" : "Why a credit sale above the buyer's credit limit goes ahead; needed (at least five characters) from a user who holds retail.credit.override, ignored when the sale is within the limit or the customer_accounts capability is off",
             "maxLength" : 300,
