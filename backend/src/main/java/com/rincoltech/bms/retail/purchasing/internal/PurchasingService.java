@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -93,6 +94,8 @@ class PurchasingService implements QuickAddPurchase {
     /** Issue #819: which restocks have a receipt photo, through the catalogue's port. */
     private final ReceiptPhotos receiptPhotos;
 
+    private final ChangeReasons reasons;
+
     PurchasingService(
             PurchasingRepository repo,
             RetailCatalogue catalogue,
@@ -108,7 +111,9 @@ class PurchasingService implements QuickAddPurchase {
             Validator validator,
             EntryDates entryDates,
             ObjectProvider<ClosedTills> closedTills,
-            ReceiptPhotos receiptPhotos) {
+            ReceiptPhotos receiptPhotos,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.receiptPhotos = receiptPhotos;
         this.entryDates = entryDates;
         this.closedTills = closedTills;
@@ -812,11 +817,7 @@ class PurchasingService implements QuickAddPurchase {
      */
     private Purchase voidNow(UUID id, VoidPurchaseRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < MIN_REASON) {
-            throw ApiException.validation(List.of(
-                    new FieldProblem("reason", "invalid", "Give a reason of at least " + MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(request.reason(), MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Purchase seen = repo.find(id).orElseThrow(ApiException::notFound);
         List<Recorded> moved = stock.bySource(PURCHASE, id);
         List<UUID> touched =

@@ -116,6 +116,11 @@ class SettingsController {
                             "Salespeople without profit read see the suggested daily savings amount, may change it within the day's cap and see the saved amount (default false; issue #768, ADR-115)")
             boolean salespeopleSeeSavingsAmount,
 
+            @Schema(
+                    description =
+                            "Staff must type why they change a price, a sale or a record (default false: off, the reason is optional and the app keeps a fixed reason such as 'Price changed'; issue #1042, ADR-148)")
+            boolean requireChangeReasons,
+
             int version) {}
 
     /** Omitted (or null) fields are unchanged (chapter 7 section 7.5). */
@@ -178,6 +183,11 @@ class SettingsController {
                     description =
                             "Let salespeople see and change the daily savings amount; they can then work out the day's profit. Only the Owner sets it, 403 owner_only otherwise (issue #768, ADR-115)")
             Boolean salespeopleSeeSavingsAmount,
+
+            @Schema(
+                    description =
+                            "Ask staff to type a reason when they change a price, a sale or a record. Only the Owner sets it, 403 owner_only otherwise (issue #1042, ADR-148)")
+            Boolean requireChangeReasons,
 
             @Size(max = 20)
             @Schema(

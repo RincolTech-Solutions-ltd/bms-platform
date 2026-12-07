@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -77,6 +78,7 @@ class CatalogueService {
     private final ModuleSettings settings;
     private final BarcodeRepository barcodes;
     private final Validator validator;
+    private final ChangeReasons reasons;
 
     CatalogueService(
             CatalogueRepository repo,
@@ -84,7 +86,9 @@ class CatalogueService {
             AuditLog audit,
             ModuleSettings settings,
             BarcodeRepository barcodes,
-            Validator validator) {
+            Validator validator,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.currentTenant = currentTenant;
         this.audit = audit;
@@ -1703,7 +1707,15 @@ class CatalogueService {
         if (costUnchanged && sell == before.sellMinor()) {
             throw ApiException.rule("price_unchanged", "The new prices equal the current ones.");
         }
-        changePrices(before, cost, sell, "manual", null, r.reason().trim());
+        // ADR-148: the reason only, "Price changed" when the Owner does not ask for one; who may change a price is the
+        // route's permission as before, and the history keeps the old and new prices.
+        changePrices(
+                before,
+                cost,
+                sell,
+                "manual",
+                null,
+                reasons.need(r.reason(), 1, ChangeReasons.Fixed.PRICE_CHANGED, "reason"));
         return visible(repo.find(id).orElseThrow());
     }
 

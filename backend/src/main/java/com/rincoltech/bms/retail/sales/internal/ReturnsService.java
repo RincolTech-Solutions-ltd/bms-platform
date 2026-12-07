@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.approvals.Approvals.ActionRequest;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -52,6 +53,7 @@ class ReturnsService {
     private final Approvals approvals;
     private final RetailCapabilities capabilities;
     private final ObjectMapper mapper;
+    private final ChangeReasons reasons;
 
     ReturnsService(
             ReturnsServicer servicer,
@@ -60,7 +62,9 @@ class ReturnsService {
             Idempotency idempotency,
             Approvals approvals,
             RetailCapabilities capabilities,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.servicer = servicer;
         this.repo = repo;
         this.sales = sales;
@@ -126,7 +130,10 @@ class ReturnsService {
         // undone, and
         // so does one worth the threshold alone.
         boolean asks = rule.on() && (row.approvalId() != null || rule.asks(row.totalMinor()));
-        if (asks && row.status().equals("completed") && r.reason().trim().length() >= ReturnsServicer.MIN_REASON) {
+        // ADR-148: the reason only, "Voided" when the Owner does not ask for one. It is checked here, when the
+        // void is asked for, and never again when an approval executes it; the approval rule above stays.
+        String reason = reasons.need(r.reason(), ReturnsServicer.MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
+        if (asks && row.status().equals("completed")) {
             Approvals.Outcome o = approvals.request(
                     new ActionRequest(
                             ReturnVoidAction.TYPE,
@@ -135,7 +142,7 @@ class ReturnsService {
                             row.version(),
                             row.totalMinor(),
                             row.currency(),
-                            Map.of(ReturnVoidAction.REASON, r.reason().trim())),
+                            Map.of(ReturnVoidAction.REASON, reason)),
                     rule);
             if (o.executed()) {
                 return new ReturnOutcome(
@@ -143,7 +150,7 @@ class ReturnsService {
             }
             return new ReturnOutcome(false, o.approvalId(), null);
         }
-        return new ReturnOutcome(true, null, servicer.voidReturn(returnId, r.reason()));
+        return new ReturnOutcome(true, null, servicer.voidReturn(returnId, reason));
     }
 
     @Transactional(readOnly = true)

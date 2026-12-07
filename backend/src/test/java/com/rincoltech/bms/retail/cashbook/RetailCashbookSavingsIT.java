@@ -146,18 +146,20 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(equal.getBody().get("overwritten").asBoolean()).isFalse();
         cb.voidIt("/savings/" + RetailTestSupport.id(equal), "Redo", ALL);
 
-        // #538: no reason at all is accepted, and the row keeps none (V95 relaxed the check).
+        // #538: no reason at all is accepted (V95 relaxed the check); with the Owner's require_change_reasons off, the
+        // default since issue #1042 (ADR-148), the row keeps the fixed reason so Controls and the audit still group it.
         ResponseEntity<JsonNode> noReason = cb.post("/savings", body(s, 4_000, null), ALL);
         assertThat(noReason.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(noReason.getBody().get("overwritten").asBoolean()).isTrue();
         assertThat(noReason.getBody().get("amount_minor").asLong()).isEqualTo(4_000);
-        assertThat(reasonOf(RetailTestSupport.id(noReason))).isNull();
+        assertThat(reasonOf(RetailTestSupport.id(noReason))).isEqualTo("Savings amount changed");
         cb.voidIt("/savings/" + RetailTestSupport.id(noReason), "Redo", ALL);
 
-        // A blank reason counts as none; a short pick such as "Debt" is kept as given.
+        // A blank reason counts as none, so it keeps the fixed reason too; a short pick such as
+        // "Debt" is kept as given.
         ResponseEntity<JsonNode> blank = cb.post("/savings", body(s, 3_000, "   "), ALL);
         assertThat(blank.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(reasonOf(RetailTestSupport.id(blank))).isNull();
+        assertThat(reasonOf(RetailTestSupport.id(blank))).isEqualTo("Savings amount changed");
         cb.voidIt("/savings/" + RetailTestSupport.id(blank), "Redo", ALL);
 
         ResponseEntity<JsonNode> picked = cb.post("/savings", body(s, 4_000, "Debt"), ALL);

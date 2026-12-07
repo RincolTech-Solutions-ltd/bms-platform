@@ -24,6 +24,7 @@ import { BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } 
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ContactLinks } from './contact-links';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -137,6 +138,7 @@ export function OrderActions({ order, onDelivered }: { order: Order; onDelivered
   }, [elsewhere, panel]);
   const [rider, setRider] = useState(order.delivered_by ?? '');
   const [reason, setReason] = useState('');
+  const reasonsAsked = useChangeReasons();
   const [done, setDone] = useState<Delivered | null>(null);
   const after = () => {
     setPanel(null);
@@ -171,9 +173,8 @@ export function OrderActions({ order, onDelivered }: { order: Order; onDelivered
       {panel === 'cancel' && (
         <fieldset>
           <legend>Cancel this order</legend>
-          <label htmlFor={`cancel-${order.id}`}>Why? (it stays on record, and the items go back on the shelf)</label>
-          <input id={`cancel-${order.id}`} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
-          <BusyButton busy={cancel.isPending} type="button" disabled={reason.trim().length < 3} onClick={() => cancel.mutate()}>Cancel the order</BusyButton>
+          <ReasonField id={`cancel-${order.id}`} label="Why? (it stays on record, and the items go back on the shelf)" value={reason} onChange={setReason} asked={reasonsAsked} />
+          <BusyButton busy={cancel.isPending} type="button" disabled={!reasonGiven(reasonsAsked, reason.trim().length >= 3)} onClick={() => cancel.mutate()}>Cancel the order</BusyButton>
         </fieldset>
       )}
       <Problem error={pack.error ?? send.error ?? cancel.error} />

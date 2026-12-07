@@ -229,7 +229,12 @@ final class UserApi {
             @Schema(
                     description =
                             "True while the Owner lets salespeople see and change the savings amount (ADR-115, issue #799): the PWA offers the Savings screen to a seller only then")
-            boolean salespeopleSeeSavingsAmount) {}
+            boolean salespeopleSeeSavingsAmount,
+
+            @Schema(
+                    description =
+                            "True only while the Owner asks for a reason when something changes (default false; ADR-148, issue #1042): otherwise the PWA shows a reason as an optional note")
+            boolean requireChangeReasons) {}
 
     @Schema(name = "PlatformMe")
     record PlatformMeResponse(UUID userId, String kind, String fullName, String email, List<String> permissions) {}

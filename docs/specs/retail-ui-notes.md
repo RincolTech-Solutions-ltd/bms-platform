@@ -2434,6 +2434,25 @@ grouping engine (Stock, Usage).
   `cash-ui.tsx`, `restocks-grouped.tsx`. Tests: `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`,
   `usage-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`.
 
+## No typed reasons when the Owner turns them off (issue #1042, ADR-148, FR-RET-106)
+
+Hatibu, the HATS owner, asked on 7 Dec 2026 that nobody be asked to type why a price, a sale or a record changed: his example
+was Sell, a line of RPA USB T-C sold at another price, held by the red empty box "Why is the price changed? (at least 5
+characters)" beside Use the list price. Business set-up gains, for the Owner only, a Reasons for changes box with one tick,
+"Ask for a reason when something changes", unticked for every business (the owner's second decision: HATS is the baseline for every client), and one line under it on what it does. Off, on every
+screen that asked why (Sell's changed price, online and offline; the price form on an item; Edit this sale; the cash book's
+Void; the date's "Why an earlier date"; Usage and its undo; Move stock's undo and Take this back; the order's and the
+quotation's cancel; the customer order's changed price; Reverse on a customer account; the credit note's void; every
+purchasing Void, Cancel, Reverse and Release panel; the supplier invoice that differs; the supplier credit) the box is
+replaced by a small "Add a note" button that opens "Note (optional)"; the action is never held by an empty note, and the
+server writes "Sold at another price", "Price changed", "Edited", "Voided" and so on in its place. Use the list price, the
+price floor's red line and every permission line stay exactly as they were. Delete this sale already had an optional reason
+with a default; with reasons off it sends only what is typed, so the server keeps "Voided" for every delete. A credit sale over the
+buyer's limit is still stopped once: with reasons off the red box says "This sale is over the buyer's limit by UGX X.
+Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it asks why, as before. The new order and new quotation forms never had a reason box. The bad-debt write-off, the offline discard and the duplicate item name keep their required
+words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
+chosen. Tests: `change-reasons.dom.test.tsx`.
+
 ## Add an item right under the last line (issue #1048, HATS owner, ADR-149, FR-RET-109)
 
 Hatibu, 7 Dec 2026: on a purchase or a sale of 5 to 20 items each line had Remove but nothing to add the next one, so every item

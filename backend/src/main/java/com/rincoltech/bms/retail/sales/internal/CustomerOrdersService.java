@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -105,6 +106,7 @@ class CustomerOrdersService {
     private final BusinessClock clock;
     private final AuditLog audit;
     private final ApplicationEventPublisher events;
+    private final ChangeReasons reasons;
 
     CustomerOrdersService(
             CustomerOrdersRepository repo,
@@ -120,7 +122,9 @@ class CustomerOrdersService {
             CurrentTenant tenant,
             BusinessClock clock,
             AuditLog audit,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.salesRepo = salesRepo;
         this.sales = sales;
@@ -1025,7 +1029,7 @@ class CustomerOrdersService {
             return view(h, true);
         }
         requireOpen(h, "cancelled");
-        String reason = r.reason().trim();
+        String reason = reasons.need(r.reason(), 3, ChangeReasons.Fixed.CANCELLED, "reason");
         UUID by = CurrentPrincipal.require().userId();
         stock.release(repo.lines(id).stream()
                 .map(l -> new Hold(h.branchId(), l.productId(), l.baseQty()))

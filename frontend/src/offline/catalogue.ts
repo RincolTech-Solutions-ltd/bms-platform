@@ -104,7 +104,7 @@ export function pricesAsOfWords(pricesAsOf: string | undefined): string {
  * online sale (ADR-067 decision 11): the price saved on this phone, or another typed by a holder of retail.price.override
  * (`canType`) with a reason.
  */
-export function offlineProblem(draft: Draft, canType = false): string | null {
+export function offlineProblem(draft: Draft, canType = false, reasonsAsked = true): string | null {
   if (draft.lines.length === 0) return 'Add at least one item.';
   if (draft.method === 'credit') return 'A credit sale needs the internet. Choose cash, mobile money or bank.';
   for (const l of draft.lines) {
@@ -114,7 +114,8 @@ export function offlineProblem(draft: Draft, canType = false): string | null {
     if (pack && baseQtyMilli(f.qtyMilli, pack.factor) === null) return 'A quantity does not convert exactly to single items. Change it.';
     if (f.priceMinor !== defaultPrice(l.product, l.unitId)) {
       if (!canType) return `Use the price saved on this phone for ${l.product.description ?? 'each item'}: you may not change prices.`;
-      if ((l.reason ?? '').trim().length < 5) return `Say why the price of ${l.product.description ?? 'an item'} is changed (at least 5 characters).`;
+      // ADR-148: with the Owner's require_change_reasons off, no reason is needed; the server keeps "Sold at another price".
+      if (reasonsAsked && (l.reason ?? '').trim().length < 5) return `Say why the price of ${l.product.description ?? 'an item'} is changed (at least 5 characters).`;
     }
   }
   return null;

@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -60,6 +61,7 @@ class UsageService {
     private final EntryDates entryDates;
 
     private final EntryLocations locations;
+    private final ChangeReasons reasons;
 
     UsageService(
             JdbcClient jdbc,
@@ -72,7 +74,9 @@ class UsageService {
             BusinessClock clock,
             AuditLog audit,
             EntryDates entryDates,
-            EntryLocations locations) {
+            EntryLocations locations,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.entryDates = entryDates;
         this.locations = locations;
         this.jdbc = jdbc;
@@ -147,7 +151,13 @@ class UsageService {
         String currency = tenant.profile().currency();
         long total = lines.stream().mapToLong(UsageLine::lineCostMinor).reduce(0, Math::addExact);
         String movementKind = r.kind().equals("used") ? "usage" : "damage";
-        String reason = r.reason().trim();
+        // ADR-148: what happened, "Used" or "Damaged" when no reason is asked for. An entry kept on
+        // the phone is judged by the setting as it was when it was made: one made before the Owner
+        // turned reasons on is never refused for want of one; one made after is checked as any is.
+        ChangeReasons.Fixed fixed = r.kind().equals("used") ? ChangeReasons.Fixed.USED : ChangeReasons.Fixed.DAMAGED;
+        boolean madeUnasked =
+                r.offline() != null && !reasons.requiredAt(r.offline().madeAt(clock.now()));
+        String reason = madeUnasked ? reasons.kept(r.reason(), fixed) : reasons.need(r.reason(), 1, fixed, "reason");
         List<Movement> movements = new ArrayList<>();
         List<UUID> lineIds = new ArrayList<>();
         for (UsageLine l : lines) {

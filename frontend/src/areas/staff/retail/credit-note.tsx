@@ -6,7 +6,7 @@ import { retail, type SaleReturn } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { MIN_REASON, reasonOf, reversalKeys } from './account-state';
+import { MIN_REASON, reversalKeys } from './account-state';
 import { CreditNotePdf } from './documents-ui';
 import { newIdempotencyKey } from './idempotency';
 import { SALE_RETURN, canOpenAccount, canUse, holdsAt } from './permissions';
@@ -16,6 +16,7 @@ import { Note, Problem, money, useBranchName, useToast } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { ItemLink, SaleLink } from './screen-link';
+import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 
 // One credit note (returns capability, ADR-033, issue #201), on screen: the goods that came back, what each was credited,
 // where they went, and how the credit was settled. The printable credit note (a PDF under this number) shows while the documents capability is on. A
@@ -78,6 +79,7 @@ export function CreditNoteView({ note, nameOf, buyerOpens }: { note: SaleReturn;
 export function VoidPanel({ busy, error, onVoid }: { busy?: boolean; error?: unknown; onVoid: (reason: string) => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const asked = useChangeReasons();
   if (!open) return <p data-tour="credit-note-void"><button type="button" className="btn-sm" onClick={() => setOpen(true)}>Void this credit note</button></p>;
   return (
     <form
@@ -85,16 +87,15 @@ export function VoidPanel({ busy, error, onVoid }: { busy?: boolean; error?: unk
       aria-label="Void this credit note"
       onSubmit={(e) => {
         e.preventDefault();
-        const why = reasonOf(reason);
-        if (why && !busy) onVoid(why);
+        const why = reasonToSend(asked, reason, MIN_REASON);
+        if (why !== null && !busy) onVoid(why);
       }}
     >
-      <label htmlFor="void-reason">Why is it voided? (at least {MIN_REASON} characters)</label>
-      <input id="void-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+      <ReasonField id="void-reason" label={`Why is it voided? (at least ${MIN_REASON} characters)`} value={reason} onChange={setReason} asked={asked} />
       <Hint full>The goods it put back come off the shelf again, and the money or the balance goes back as it was. This only works while those goods are still in stock.</Hint>
       <Problem error={error} />
       <p className="cluster">
-        <BusyButton busy={busy ?? false} type="submit" disabled={reasonOf(reason) === null}>Void it</BusyButton>
+        <BusyButton busy={busy ?? false} type="submit" disabled={reasonToSend(asked, reason, MIN_REASON) === null}>Void it</BusyButton>
         <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
       </p>
     </form>

@@ -236,6 +236,22 @@ export function Setup() {
     });
   }
 
+  // ADR-148 as amended, issue #1042: off by default for every business; off, staff are not asked to type why they change a price, a sale or a record, and the
+  // app keeps a fixed reason. Only the Owner sees the switch (the server answers owner_only for anyone else). /me carries it, so
+  // it is read again for the screens to follow at once.
+  function setChangeReasons(on: boolean) {
+    void run(async () => {
+      const { error } = await api.PATCH('/api/v1/settings', {
+        params: { header: { 'If-Match': `"${current.version}"` } },
+        body: { require_change_reasons: on },
+      });
+      if (error) throw new Error(problemOf(error).detail ?? 'Could not change the reasons setting.');
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      return on ? 'Staff are asked for a reason when something changes' : 'Staff are no longer asked for a reason';
+    });
+  }
+
   // ADR-071: the day the app became the register; only the Owner moves it (the server answers owner_only for anyone else).
   function setGoLive(date: string) {
     void run(async () => {
@@ -423,6 +439,23 @@ export function Setup() {
               Anyone who sells at a shop can then open its Savings, change the amount, save it and see the savings of every month with their
               amounts, including days saved before you turned this on. A salesperson who sees the savings amount can work out the
               day&apos;s profit from it. Only you, the owner, can change this.
+            </p>
+          </fieldset>
+        )}
+
+        {hasRetail(me.modules) && me.is_owner === true && (
+          <fieldset id="change-reasons">
+            <legend>Reasons for changes</legend>
+            <label>
+              <input type="checkbox" checked={current.require_change_reasons === true} disabled={busy}
+                aria-describedby="change-reasons-hint" onChange={(e) => setChangeReasons(e.target.checked)} />{' '}
+              Ask for a reason when something changes
+            </label>
+            <p id="change-reasons-hint" className="hint">
+              On, staff type why when they sell at another price, change a price, edit or delete a sale, void a record or choose an
+              earlier date. Off, they are not asked: they can add a note if they like, and the app writes a short reason such as
+              &quot;Sold at another price&quot; itself. Who did it, when, and the old and new figures are always kept. Only you, the owner,
+              can change this.
             </p>
           </fieldset>
         )}

@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.sales.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -75,6 +76,7 @@ class QuotationsService {
     private final AuditLog audit;
     private final TransactionTemplate reading;
     private final TransactionTemplate writing;
+    private final ChangeReasons reasons;
 
     QuotationsService(
             QuotationsRepository repo,
@@ -87,7 +89,9 @@ class QuotationsService {
             Idempotency idempotency,
             CurrentTenant tenant,
             AuditLog audit,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.docRepo = docRepo;
         this.docs = docs;
@@ -320,7 +324,7 @@ class QuotationsService {
         writing.executeWithoutResult(status -> {
             Header h = visible(id, true);
             requireOpen(h);
-            String reason = r.reason().trim();
+            String reason = reasons.need(r.reason(), 1, ChangeReasons.Fixed.CANCELLED, "reason");
             if (repo.markCancelled(id, reason, CurrentPrincipal.require().userId()) == 0) {
                 throw notOpen(h);
             }

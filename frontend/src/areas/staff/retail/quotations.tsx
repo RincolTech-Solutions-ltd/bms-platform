@@ -20,6 +20,7 @@ import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 import { BranchLink, BuyerLink, ItemLink, SaleLink, useBuyerOpens } from './screen-link';
 import { ContactLinks } from './contact-links';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
 // posts nothing; it is numbered and its PDF stored like every document, and it can be made into a sale (and its invoice) once,
@@ -79,6 +80,7 @@ export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: st
   const [form, setForm] = useState<ConvertForm>(blankConvert());
   const [key, setKey] = useState(newIdempotencyKey);
   const [reason, setReason] = useState('');
+  const reasonsAsked = useChangeReasons();
   const [converted, setConverted] = useState<Converted | null>(null);
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: panel === 'convert' && q.customer_id !== undefined });
   const hasTerms = (customers.data ?? []).find((c) => c.id === q.customer_id)?.terms_days !== undefined;
@@ -138,9 +140,8 @@ export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: st
       {panel === 'cancel' && (
         <fieldset>
           <legend>Cancel this quotation</legend>
-          <label htmlFor={`cancel-${q.id}`}>Why? (it stays on record)</label>
-          <input id={`cancel-${q.id}`} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
-          <BusyButton type="button" busy={cancel.isPending} disabled={reason.trim() === ''} onClick={() => cancel.mutate()}>
+          <ReasonField id={`cancel-${q.id}`} label="Why? (it stays on record)" value={reason} onChange={setReason} asked={reasonsAsked} />
+          <BusyButton type="button" busy={cancel.isPending} disabled={!reasonGiven(reasonsAsked, reason.trim() !== '')} onClick={() => cancel.mutate()}>
             Cancel the quotation
           </BusyButton>
         </fieldset>

@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -108,10 +107,19 @@ final class ReceiptsApi {
 
     @Schema(name = "RetailGoodsReceiptReleaseRequest")
     record ReleaseRequest(
-            @NotBlank @Size(min = 5, max = 300) String reason) {}
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Released' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailGoodsReceiptVoidRequest")
-    record VoidRequest(@NotBlank @Size(min = 5, max = 300) String reason) {}
+    record VoidRequest(
+            @Size(max = 300)
+            @Schema(
+                    description =
+                            "At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148)")
+            String reason) {}
 
     @Schema(name = "RetailGoodsReceiptLine")
     @JsonInclude(JsonInclude.Include.NON_NULL)

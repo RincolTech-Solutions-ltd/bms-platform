@@ -56,6 +56,7 @@ Common requests and where the answer is:
 | A staff user forgot the password | the business's admin issues a link, or the user uses Forgot password (ADR-042) |
 | A tenant admin lost the authenticator | operator reset (`docs/sdd/07-api-design.md`, `/platform/tenants/{id}/users/{id}/reset-sign-in`) after checking who is asking by a call back to the number on record |
 | A new branch, user or setting | the tenant's admin does it; `onboard-tenant.md` for operator steps |
+| Typed reasons when something changes (issue #1042, ADR-148): off for every business from the deploy of `V159`, HATS included, so nothing is switched for HATS | a business that wants its staff to type why: only the Owner switches it, Business set-up, Reasons for changes, tick "Ask for a reason when something changes" (`require_change_reasons`, audited as `core.settings.updated`). Ask the Owner to do it, or walk them through it on a call; it can be unticked at any time. Check it took: the Sell screen asks "Why is the price changed?" in place of "Add a note". To see a business's value: `SELECT settings -> 'require_change_reasons' FROM tenant_settings` as the tenant (absent or false is off) |
 | SMS not arriving | `sms-incident.md` |
 | A payment not showing | `payments.md` |
 | A data import | `import-retail.md`, `customer-data-cutover.md` |

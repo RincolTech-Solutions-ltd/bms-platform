@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.stock.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -42,6 +43,7 @@ class UsageUndoService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
 
     UsageUndoService(
             JdbcClient jdbc,
@@ -49,7 +51,9 @@ class UsageUndoService {
             RetailBooks books,
             CurrentTenant tenant,
             BusinessClock clock,
-            AuditLog audit) {
+            AuditLog audit,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.jdbc = jdbc;
         this.stock = stock;
         this.books = books;
@@ -83,7 +87,7 @@ class UsageUndoService {
                     "This entry was brought in from your old records, so it cannot be undone here. Correct the"
                             + " quantity on the stock list instead.");
         }
-        String reason = r.reason().trim();
+        String reason = reasons.need(r.reason(), 1, ChangeReasons.Fixed.UNDONE, "reason");
         UUID by = principal.userId();
         LocalDate today = clock.today(tenant.profile().timezone());
         UUID id = UUID.randomUUID();

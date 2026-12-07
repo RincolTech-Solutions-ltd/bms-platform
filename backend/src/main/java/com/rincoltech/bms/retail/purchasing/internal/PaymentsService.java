@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -74,6 +75,7 @@ class PaymentsService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
 
     PaymentsService(
             PaymentsRepository repo,
@@ -84,7 +86,9 @@ class PaymentsService {
             Idempotency idempotency,
             CurrentTenant tenant,
             BusinessClock clock,
-            AuditLog audit) {
+            AuditLog audit,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.suppliers = suppliers;
         this.lines = lines;
@@ -331,11 +335,8 @@ class PaymentsService {
     /** Undoes a payment as a whole, once, by reversing its entry today; its allocations stop counting. */
     private Payment reverseNow(UUID id, ReverseRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < OrdersService.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason", "invalid", "Give a reason of at least " + OrdersService.MIN_REASON + " characters.")));
-        }
+        String reason =
+                reasons.need(request.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.REVERSED, "reason");
         Row seen = repo.find(id, false)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);

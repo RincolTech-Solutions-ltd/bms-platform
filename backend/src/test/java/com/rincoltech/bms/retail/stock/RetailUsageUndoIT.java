@@ -65,6 +65,8 @@ class RetailUsageUndoIT extends IntegrationTest {
     void setUp() {
         clock.set(DAY_ONE);
         t = TestDatabase.tenant("retail-usage-undo", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         api = new RetailTestSupport(http, t);
         hq = t.headOffice();
         product = api.product("UU-1", 400, 700);
@@ -285,6 +287,25 @@ class RetailUsageUndoIT extends IntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /** FR-RET-106, ADR-148: with reasons off (the default) an entry and its undo need no words and keep the fixed ones. */
+    @Test
+    void frRet106WithReasonsOffAUsageEntryAndItsUndoNeedNoWordsAndKeepTheFixedReasons() {
+        RetailTestSupport.reasonsOff(t);
+        ResponseEntity<JsonNode> made = api.postKeyed(
+                "/usage",
+                Map.of("branch_id", hq, "kind", "damaged", "lines", List.of(Map.of("product_id", product, "qty", "1"))),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(made.getBody().get("reason").asString()).isEqualTo("Damaged");
+        ResponseEntity<JsonNode> done = undo(RetailTestSupport.id(made), " ", ADMIN);
+        assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(done.getBody().get("reason").asString()).isEqualTo("Undone");
+        // Who may undo is unchanged.
+        assertThat(undo(usage("used", "1"), " ", SALES).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test

@@ -14,6 +14,7 @@ import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Usage and damage (FR-RET-07): items taken out of stock for use in the shop or because they are
 // damaged, with a reason. Valued at cost by the server; no cost is shown here.
@@ -74,7 +75,8 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     },
     meta: { success: (u: Usage) => (u?.kind === 'damaged' ? 'Damage recorded, stock reduced' : 'Usage recorded, stock reduced') },
   });
-  const valid = lines.length > 0 && reason.trim() !== '' && lines.every((l) => parseQty(l.qty) !== null);
+  const reasonsAsked = useChangeReasons();
+  const valid = lines.length > 0 && reasonGiven(reasonsAsked, reason.trim() !== '') && lines.every((l) => parseQty(l.qty) !== null);
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
   return (
@@ -92,8 +94,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
         ))}
       </fieldset>
       <div data-tour="usage-reason">
-      <label htmlFor="usage-reason">Reason</label>
-      <input id="usage-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <ReasonField id="usage-reason" label="Reason" value={reason} onChange={setReason} asked={reasonsAsked} />
       </div>
 
       <div data-tour="usage-search">

@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -90,6 +91,7 @@ class CreditsService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final ChangeReasons reasons;
 
     CreditsService(
             CreditsRepository repo,
@@ -106,7 +108,9 @@ class CreditsService {
             RetailCapabilities capabilities,
             CurrentTenant tenant,
             BusinessClock clock,
-            AuditLog audit) {
+            AuditLog audit,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.repo = repo;
         this.billRepo = billRepo;
         this.receiptRepo = receiptRepo;
@@ -224,7 +228,7 @@ class CreditsService {
         UUID by = principal.userId();
         UUID home = bill.branchId();
         Numbered no = lines.next("SC", "retail_supplier_credit_no", home);
-        String reason = r.reason().trim();
+        String reason = reasons.need(r.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.CREDIT_GIVEN, "reason");
         List<NewLine> newLines = new ArrayList<>();
         List<Movement> movements = new ArrayList<>();
         Map<UUID, long[]> byBranch = new TreeMap<>();
@@ -535,11 +539,7 @@ class CreditsService {
      */
     private Credit voidNow(UUID id, VoidRequest request) {
         Principal principal = CurrentPrincipal.require();
-        String reason = request.reason().trim();
-        if (reason.length() < OrdersService.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason", "invalid", "Give a reason of at least " + OrdersService.MIN_REASON + " characters.")));
-        }
+        String reason = reasons.need(request.reason(), OrdersService.MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Row seen = repo.find(id, false)
                 .filter(x -> principal.may(PERMISSION, x.branchId()))
                 .orElseThrow(ApiException::notFound);

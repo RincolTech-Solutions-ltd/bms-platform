@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.cashbook.internal;
 
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -63,6 +64,7 @@ class CashbookSupport implements ClosedTills {
     private final BusinessClock clock;
     private final JdbcClient jdbc;
     private final EntryDates entryDates;
+    private final ChangeReasons reasons;
     private final byte[] tokenKey;
     private final Duration shownGrace;
 
@@ -72,7 +74,9 @@ class CashbookSupport implements ClosedTills {
             JdbcClient jdbc,
             EntryDates entryDates,
             @Value("${bms.auth.data-key:}") String dataKey,
-            @Value("${bms.retail.savings.shown-grace:PT30M}") Duration shownGrace) {
+            @Value("${bms.retail.savings.shown-grace:PT30M}") Duration shownGrace,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         if (shownGrace.compareTo(Duration.ofMinutes(1)) < 0 || shownGrace.compareTo(Duration.ofMinutes(60)) > 0) {
             throw new IllegalArgumentException("bms.retail.savings.shown-grace must be 1 to 60 minutes (ADR-130)");
         }
@@ -383,8 +387,14 @@ class CashbookSupport implements ClosedTills {
                 "Imported records cannot be voided; correct them with a new record.");
     }
 
-    static String reason(VoidRequest r) {
-        return r.reason().trim();
+    /** The reason a void keeps (ADR-148): as typed, or "Voided" when the Owner does not ask for one. */
+    String reason(VoidRequest r) {
+        return reasons.need(r.reason(), 1, ChangeReasons.Fixed.VOIDED, "reason");
+    }
+
+    /** Whether reasons are asked for, and the fixed reason when they are not (ADR-148). */
+    ChangeReasons reasons() {
+        return reasons;
     }
 
     static String blankToNull(String s) {

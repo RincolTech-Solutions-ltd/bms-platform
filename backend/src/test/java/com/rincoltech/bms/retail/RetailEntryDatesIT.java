@@ -56,6 +56,8 @@ class RetailEntryDatesIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("entry-dates", false, true);
+        // ADR-148 as amended: reasons are off by default; these tests prove the refusals while the Owner asks for them.
+        RetailTestSupport.askForReasons(t);
         cb = new CashbookTestSupport(http, t);
         hq = t.headOffice();
         product = cb.api.product("ENTRY-CABLE", 1_000, 1_500);
