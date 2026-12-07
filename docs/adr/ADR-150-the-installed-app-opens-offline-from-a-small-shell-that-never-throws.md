@@ -20,15 +20,24 @@ of hashed files) and about a hundred help pictures, ran `cleanupOutdatedCaches`,
 re-fetched the whole of it.
 
 A real-browser acceptance test was written first (`frontend/layout/offline-cold-start.sw.test.ts`): the production build served
-as `frontend/Caddyfile` serves it, the real generated worker, then the server stopped and the browser context offline. Against
-the old worker it showed two ways to Chrome's own offline page:
+as `frontend/Caddyfile` serves it, the real generated worker, then the server stopped and the browser context offline. Run
+against the old worker in CI on pull request #1054 before any fix, it showed that a reload, the manifest's `start_url`
+`/staff?start=main` and a deep route all opened offline once the install had finished on a good link (so the query string of
+the start URL was not the cause), and it showed two ways to Chrome's own offline page:
 
-- **One dropped file fails the whole install.** A precache install is all or nothing: one request of the hundreds that loses
-  its connection rejects the install, the worker never activates, and the next start with no network has nothing to open. On
+- **One dropped file fails the whole install.** A precache install is all or nothing: one request of the hundreds that fails
+  (in the test, one help picture answered 503 once) rejected the install, the registration was gone ("registered no, active
+  none"), and the reload with no network was `net::ERR_INTERNET_DISCONNECTED`, Chrome's own page. (A bare connection reset was
+  not enough to show it: Chrome retried the request by itself.) On
   a weak mobile link, with the whole precache fetched again after every deploy, that is the ordinary case, not the rare one.
 - **A precache that is gone while the worker stays.** When the phone evicts the site's cache storage under pressure or a
   cleaner app clears it, the worker stays registered; `createHandlerBoundToURL` then throws `non-precached-url` for every page,
-  the navigation fails, and Chrome shows its own offline page instead of anything of ours.
+  the navigation fails (`net::ERR_FAILED` in the test, the worker active and controlling), and Chrome shows its own offline
+  page instead of anything of ours.
+
+The owner's video of 7 Dec (the installed app open, the data off, the banner up, then WhatsApp and back from recent apps, which
+showed Chrome's page) is a fresh navigation with no network, the case above; his second repro (an iPhone Chrome tab reloaded
+with the data off, Loading for ever) runs with no service worker at all and is decision 7.
 
 Three ways were weighed:
 

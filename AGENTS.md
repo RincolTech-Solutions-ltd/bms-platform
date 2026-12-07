@@ -1222,7 +1222,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   build, at most 1,500 files. Workbox's `NavigationRoute` is off: `offline-sw.js` answers every page with the precached shell,
   else the network (6 s), else its own plain "No internet" page naming what IndexedDB holds, so a page never throws. More's You
   card says "Ready for offline: yes, saved today at 14:05." or no (`frontend/src/offline/ready.tsx`, ui-rules rule 37); installed,
-  the app asks for persistent storage. Tests: `layout/offline-cold-start.sw.test.ts` (real Chromium, the production build, the
+  the app asks for persistent storage. The boot always ends: every route's `import()` goes through `screenFile` (15 s, then
+  "No internet, and this screen is not saved on this phone yet."), the main address no longer waits on a paused read,
+  `/app-config.json` has a 4 s deadline and a kept copy, and the updater and the stale-screen reload never reload while
+  `appKnownOffline()` (the offline banner's state) says offline. Tests: `layout/offline-cold-start.sw.test.ts` (real Chromium, the production build, the
   real worker, the network really off; run after `npm run build` with `npx vitest run --config layout/sw.vitest.config.ts`),
   `ready.test.ts`, `scripts/check-help-precache.mjs`.
 
