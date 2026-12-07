@@ -168,3 +168,41 @@ describe('loading the fresh app', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a screen file that never arrives (issue #1053)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('rejects plainly after its deadline, never as a stale app, and passes a file that arrives in time', async () => {
+    vi.useFakeTimers();
+    const { fileWithin, ScreenFileMissing, NOT_SAVED_WORDS, SCREEN_FILE_MS } = await import('./stale-app');
+    const caught = fileWithin(new Promise<never>(() => {})).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(SCREEN_FILE_MS);
+    const error = await caught;
+    expect(error).toBeInstanceOf(ScreenFileMissing);
+    expect((error as Error).message).toBe(NOT_SAVED_WORDS);
+    expect(isStaleAppError(error)).toBe(false);
+    await expect(fileWithin(Promise.resolve('screen'))).resolves.toBe('screen');
+  });
+
+  it('gives the router a stand-in screen once a route file is late and the server does not answer, so its retries never restart the wait', async () => {
+    vi.useFakeTimers();
+    const { screenFile, ScreenNotSaved, SCREEN_FILE_MS } = await import('./stale-app');
+    const late = screenFile(new Promise<{ Route: unknown }>(() => {}), SCREEN_FILE_MS, async () => false);
+    await vi.advanceTimersByTimeAsync(SCREEN_FILE_MS);
+    const module = (await late) as unknown as Record<string, { options: { component: unknown } }>;
+    expect(module.Route?.options.component).toBe(ScreenNotSaved);
+    expect(module.CreditRoute?.options.component).toBe(ScreenNotSaved);
+    const failed = screenFile(Promise.reject(new Error('Failed to fetch dynamically imported module')));
+    await expect(failed).rejects.toThrow('Failed to fetch dynamically imported module');
+  });
+
+  it('waits on while the server still answers: a big screen on a slow link is slow, not missing (review of #1054)', async () => {
+    vi.useFakeTimers();
+    const { screenFile, SCREEN_FILE_MS } = await import('./stale-app');
+    let arrive: (m: { Route: string }) => void = () => {};
+    const slow = screenFile(new Promise<{ Route: string }>((done) => (arrive = done)), SCREEN_FILE_MS, async () => true);
+    await vi.advanceTimersByTimeAsync(SCREEN_FILE_MS * 3);
+    arrive({ Route: 'the real screen' });
+    await expect(slow).resolves.toEqual({ Route: 'the real screen' });
+  });
+});

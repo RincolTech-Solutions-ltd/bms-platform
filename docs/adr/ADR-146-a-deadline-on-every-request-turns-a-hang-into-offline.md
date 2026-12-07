@@ -7,6 +7,10 @@ Chrome, and it stayed on "Loading" for ever, because nothing failed, it only nev
 decision 4 and NFR-OFF-08; builds on ADR-116 and ADR-133, which already read offline as a reason to show what is
 saved rather than wait. No migration, no endpoint, no permission.
 
+Its scope note (a cold load of the shell itself with no network is the service worker's job) is completed by ADR-150 (issue
+#1053), which proves that cold start through the real service worker and makes the worker's shell small and its navigation
+handler never throw.
+
 ## Context
 
 Every offline path already written (the saved profile of ADR-067 decision 9, the kept reads of ADR-116, the saved

@@ -1,7 +1,8 @@
-import type { ErrorComponentProps } from '@tanstack/react-router';
+import { createLazyRoute, type ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { reportPreloadError } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
+import { appKnownOffline } from '../offline/connectivity';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -69,8 +70,134 @@ const CHECK_LIMIT_MS = 5_000;
 
 export const OFFLINE_MESSAGE = 'You are offline. The app will update when you are back online.';
 
+/**
+ * How long a screen's own file may take to arrive before the screen says so instead of loading for ever (issue #1053). With
+ * the service worker the file comes from the phone at once; without one (iOS Chrome, ADR-150) a file never saved on the
+ * phone can wait on a network that never answers, and the app stayed on Loading for ever. The request is abandoned, never
+ * aborted: a late file still loads for the next try.
+ */
+export const SCREEN_FILE_MS = 15_000;
+export const NOT_SAVED_WORDS = 'No internet, and this screen is not saved on this phone yet. It opens when the internet is back.';
+
+/** A file that did not arrive within its deadline. */
+export class ScreenFileMissing extends Error {}
+
+/** `loading`, or a ScreenFileMissing rejection once `ms` pass with no answer. */
+export function fileWithin<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ScreenFileMissing(NOT_SAVED_WORDS)), ms);
+  });
+  return Promise.race([loading, late]).finally(() => clearTimeout(timer));
+}
+
+/** How long the check that the server answers may take, and how often the stand-in screen asks again. */
+const ANSWER_MS = 3_000;
+const ASK_AGAIN_MS = 30_000;
+
+/** Whether our own server answers now (`/healthz` within ANSWER_MS, abandoned past it, never aborted); never asked offline. */
+export async function serverAnswers(): Promise<boolean> {
+  if (isOffline()) return false;
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(false), ANSWER_MS);
+    fetch('/healthz', { cache: 'no-store' }).then(
+      (r) => {
+        clearTimeout(timer);
+        resolve(r.ok);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(false);
+      },
+    );
+  });
+}
+
+/** Stands in for a screen whose file never arrived: the plain line and Load the page again. Once the server answers again (the
+ * browser's online event, or a check every 30 seconds) it loads the app again by itself unless something on the page is unsaved.
+ * Never a reload offline, which would show the browser's own page. */
+export function ScreenNotSaved() {
+  const [getting, setGetting] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const back = async () => {
+      if (done || hasUnsavedWork() || !(await serverAnswers())) return;
+      done = true;
+      void loadFreshApp();
+    };
+    const timer = window.setInterval(() => void back(), ASK_AGAIN_MS);
+    const online = () => void back();
+    window.addEventListener('online', online);
+    return () => {
+      done = true;
+      window.clearInterval(timer);
+      window.removeEventListener('online', online);
+    };
+  }, []);
+  if (getting) return <p role="status">Getting the new version of the app… This can take a minute on a phone.</p>;
+  return (
+    <div role="alert" className="alert alert-info">
+      <p>{NOT_SAVED_WORDS}</p>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => {
+          setGetting(true);
+          void loadFreshApp().then(() => setGetting(false));
+        }}
+      >
+        Load the page again
+      </button>
+    </div>
+  );
+}
+
+const NOT_SAVED_ROUTE = createLazyRoute('/' as never)({ component: ScreenNotSaved });
+/** Whatever export a route asks of a screen file that never arrived (Route, CreditRoute, ...) is the stand-in screen. */
+// Never thenable: a promise resolving to it must not take it for another promise.
+const NOT_SAVED_MODULE: unknown = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : NOT_SAVED_ROUTE) });
+
+/**
+ * Every lazily loaded screen of the router goes through this, so its loading always ends with no network (issue #1053): past
+ * SCREEN_FILE_MS, when the server does not answer either (`answers`), the screen resolves to the stand-in above rather than
+ * rejecting. A rejection was not enough: the router forgets a lazy load that failed and asks for the file again, so each retry
+ * started its own deadline and the Loading never ended. On a slow link that still answers it waits on, asking again every
+ * SCREEN_FILE_MS: a big screen on 2G is slow, not missing (review of #1054). The stand-in stays until the page loads again.
+ */
+export function screenFile<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS, answers: () => Promise<boolean> = serverAnswers): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    loading.then(
+      (value) => {
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+    const check = async () => {
+      if (settled) return;
+      const alive = await answers().catch(() => false);
+      if (settled) return;
+      if (alive) {
+        timer = setTimeout(() => void check(), ms);
+        return;
+      }
+      settled = true;
+      resolve(NOT_SAVED_MODULE as T);
+    };
+    timer = setTimeout(() => void check(), ms);
+  });
+}
+
 /** Whether the browser says it has no network. Where it cannot tell, the phone counts as online. */
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// The app's own connectivity counts too (issue #1053): a link that never answers keeps navigator.onLine true.
+const isOffline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || appKnownOffline();
 
 /**
  * Asks every registration to fetch the newest worker and, when one is installing or waiting, waits until it takes

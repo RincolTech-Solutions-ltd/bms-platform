@@ -1214,6 +1214,21 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
   a laptop); a pick adds the line, scrolls to it and focuses its quantity box. A new screen of this kind draws it too (ui-rules
   rule 36). Tests: `add-item-below.dom.test.tsx`, `layout/add-item-below.layout.test.ts`.
+- **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for HATS):** PWA
+  only, no migration, no endpoint, no permission. The service worker precaches only the shell (the `offlineFiles` plugin in
+  `frontend/vite.config.ts`: index.html, the entry scripts with their static imports and CSS, icons, the worker's scripts and
+  `offline-files.json`); every other script, style, font and help picture is listed in `offline-files.json` and kept in the
+  build's own cache `bms-assets-<build>` by `frontend/public/offline-sw.js` (imported after `offline-build.js`, which names the
+  worker's build, and before workbox's own routes): an update saves them in its install and fails rather than take over half
+  saved, a first install saves them in the background, any start online repairs a cleared cache; two builds kept. Workbox's `NavigationRoute` is off: `offline-sw.js` answers every page with the precached shell,
+  else the network (6 s), else its own plain "No internet" page naming what IndexedDB holds, so a page never throws. More's You
+  card says "Ready for offline: yes, saved today at 14:05." or no (`frontend/src/offline/ready.tsx`, ui-rules rule 37); installed,
+  the app asks for persistent storage. The boot always ends: every route's `import()` goes through `screenFile` (15 s, then
+  "No internet, and this screen is not saved on this phone yet."), the main address no longer waits on a paused read,
+  `/app-config.json` has a 4 s deadline and a kept copy, and the updater and the stale-screen reload never reload while
+  `appKnownOffline()` (the offline banner's state) says offline. Tests: `layout/offline-cold-start.sw.test.ts` (real Chromium, the production build, the
+  real worker, the network really off; run after `npm run build` and `BMS_BUILD_SALT=next npx vite build --outDir dist-next` with `npx vitest run --config layout/sw.vitest.config.ts`),
+  `ready.test.ts`, `scripts/check-help-precache.mjs`.
 
 ## Reading order
 
@@ -1765,6 +1780,11 @@ Accepted (this list is the ADR index):
   off by default for every business (HATS is the baseline), Owner only; off, a reason that is only a reason is optional
   and the server keeps a fixed one (`core.tenancy.ChangeReasons`) so the audit, Controls and exports still group the
   change; rules (permissions, minimum profit, date rules, approvals) never change with it (migration `V159`)
+- ADR-149 Add an item right under the last line opens the same item picker (Accepted, #1048, HATS owner)
+- ADR-150 The installed app opens offline from a small shell that never throws (Accepted, #1053, HATS owner): the worker
+  precaches only the shell, saves the rest of the build listed in `offline-files.json` at run time (two builds, capped),
+  answers every page itself (shell, network, else its own plain page naming what is saved), and More says Ready for offline
+  yes or no with the time; completes ADR-146's scope note (frontend `public/offline-sw.js`, `offline/ready.tsx`, no migration)
 
 Pending (cite only as "pending ADR-NNN"):
 

@@ -1873,6 +1873,24 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   at once or simply never answers (the phone's own "connected" dot can be wrong): past that it opens on the last person and the
   figures last loaded, same as an actual failure. The Loading screen itself turns patient but finite past 8 seconds: "No
   internet. Opening what is saved on this phone."
+- **The installed app opened with the data off** (issue #1053, ADR-150, NFR-OFF-01, NFR-OFF-12): the app's own files come
+  from the service worker, never from the network. The worker keeps only a small shell in its install (the page, the start
+  scripts, the styles, the icons), then saves every other screen file and the help pictures on the phone in the background
+  while the internet is on. **More**, in the You card under the name: "Ready for offline: yes, saved today at 14:05." once
+  all of it is saved; otherwise "Ready for offline: no. The app is saving itself on this phone now; keep it open with the
+  internet on." (online) or "Ready for offline: no. Open the app once with the internet on to save it on this phone."
+  (offline). After a new version it says no again until the new files are saved, usually within a minute. If the phone has
+  cleared the app's files while it was offline, the app's address shows a plain page instead of Chrome's: **No internet**,
+  "The app's own files are not on this phone right now (the phone cleared them), so it cannot open until the internet is
+  back. Nothing you saved is lost.", then **Saved on this phone**: Signed in: Test Seller 01, Shop: Test Branch A, Items and
+  prices saved 7 Dec, 14:05, and "2 sales are waiting on this phone. They are safe and send when the app opens with the
+  internet.", and a **Try again** button. Once installed, the app asks the phone to keep its storage (`navigator.storage.persist`).
+  With no service worker (iOS Chrome) or a screen never opened online, a screen whose file does not arrive within 15 seconds, while
+  the server does not answer either (a slow link that still answers is waited on), says
+  in its place "No internet, and this screen is not saved on this phone yet. It opens when the internet is back." with **Load the
+  page again**, never Loading for ever; the main address goes into the app on the saved profile offline instead of waiting on
+  the business's details. An update that is ready never applies while the app is offline, also when the phone still says it is
+  connected but nothing answers (the offline banner is up).
 - **Reading offline** (issue #763, ADR-116, NFR-OFF-09): Home and the Retail summary, All sales and Credit sales (the last 30
   days, and older credit sales still owing), Stock, Customers who owe, Customer accounts and ageing, Past usage and damage, and
   Download my data show what was last loaded on this phone for this person, read only. The one notice is the banner under the

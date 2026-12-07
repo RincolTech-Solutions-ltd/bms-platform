@@ -146,3 +146,18 @@ describe('a request past its deadline, beside the health ping (issue #1032)', ()
     }
   });
 });
+
+describe('the app known offline, for a reload or an update (issue #1053)', () => {
+  it('says offline once the live connectivity does, though the browser still says connected, and nothing while none runs', async () => {
+    const { appKnownOffline } = await import('./connectivity');
+    const c = withQuietPing(true);
+    c.start();
+    expect(appKnownOffline()).toBe(false);
+    noteRequestTimedOut();
+    noteRequestTimedOut();
+    expect(c.online()).toBe(false);
+    expect(appKnownOffline()).toBe(true);
+    c.stop();
+    expect(appKnownOffline()).toBe(false);
+  });
+});
