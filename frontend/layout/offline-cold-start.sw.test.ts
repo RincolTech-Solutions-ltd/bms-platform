@@ -190,6 +190,14 @@ async function firstOnlineVisit(page: Page, shop: Shop): Promise<string> {
   await page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
   // The kept reads write to the device SAVE_AFTER_MS (2 s) after the read lands.
   await page.waitForTimeout(2500);
+  // More says when the app itself is saved on the phone (ADR-150): the shell precached and every script and style of the
+  // build saved at run time. That is the moment the owner can turn the data off.
+  await page.goto(`${shop.origin}/staff/more`);
+  const line = page.getByTestId('offline-ready');
+  await page.getByText(/^Ready for offline: yes, saved today at \d\d:\d\d\.$/).waitFor({ timeout: 90_000 }).catch(async (e: unknown) => {
+    throw new Error(`More never said ready for offline: "${await line.innerText().catch(() => 'no line')}". ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`);
+  });
+  console.log(`after the first online visit, More says: ${await line.innerText()}`);
   const worker = await workerSettled(page, 60_000);
   console.log(`after the first online visit: ${worker}`);
   return worker;
@@ -222,9 +230,9 @@ describe('the installed app opened with the data off, through its real service w
 
     const reloaded = Date.now();
     await coldOpen(page, '(a) reload', () => page.reload(), worker);
-    await page.getByText(SAVED_SALES).first().waitFor({ timeout: OPEN_MS });
     await banner(page).waitFor({ timeout: OPEN_MS });
-    console.log(`(a) reload offline: All sales with its saved figures and the offline banner in ${Date.now() - reloaded}ms`);
+    await page.getByText(/^Ready for offline: yes/).waitFor({ timeout: OPEN_MS });
+    console.log(`(a) reload offline: More with the offline banner and "${await page.getByTestId('offline-ready').innerText()}" in ${Date.now() - reloaded}ms`);
 
     const started = Date.now();
     await coldOpen(page, '(b) start_url /staff?start=main', () => page.goto(`${shop.origin}/staff?start=main`), worker);
@@ -234,9 +242,14 @@ describe('the installed app opened with the data off, through its real service w
     console.log(`(b) start_url offline: the staff app on the saved profile with the offline banner in ${Date.now() - started}ms`);
 
     const deep = Date.now();
+    await coldOpen(page, '(c) deep route /staff/retail/sales', () => page.goto(`${shop.origin}/staff/retail/sales`), worker);
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: OPEN_MS });
+    console.log(`(c) deep route offline: All sales with its saved figures in ${Date.now() - deep}ms`);
+
+    const sell = Date.now();
     await coldOpen(page, '(c) deep route /staff/retail/sale', () => page.goto(`${shop.origin}/staff/retail/sale`), worker);
     await page.getByRole('heading', { name: 'Record a sale', level: 1 }).waitFor({ timeout: OPEN_MS });
-    console.log(`(c) deep route offline: the Sell screen in ${Date.now() - deep}ms`);
+    console.log(`(c) deep route offline: the Sell screen in ${Date.now() - sell}ms`);
     await context.close();
   });
 
@@ -248,7 +261,7 @@ describe('the installed app opened with the data off, through its real service w
     const worker = await firstOnlineVisit(page, shop);
     console.log(`dropped during the install: /help/${picture} (${shop.served.filter((p) => p === `/help/${picture}`).length} request(s) for it)`);
     await dataOff(context, shop);
-    await coldOpen(page, 'reload after a dropped file', () => page.reload(), worker);
+    await coldOpen(page, 'cold start after a dropped file', () => page.goto(`${shop.origin}/staff/retail/sales`), worker);
     await page.getByText(SAVED_SALES).first().waitFor({ timeout: OPEN_MS });
     await banner(page).waitFor({ timeout: OPEN_MS });
     await context.close();
