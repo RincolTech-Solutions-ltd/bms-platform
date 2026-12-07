@@ -161,6 +161,9 @@ jobs:
       - name: The service worker precaches the help articles and pictures (issue #598)
         if: steps.scope.outputs.run == 'true'
         run: node scripts/check-help-precache.mjs
+      - name: The installed app opens offline through its real service worker (issue #1053)
+        if: steps.scope.outputs.run == 'true'
+        run: npx vitest run --config layout/sw.vitest.config.ts
 
   delivery:
     name: Workflows, scripts and compose files
