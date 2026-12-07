@@ -528,11 +528,14 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 const amount = worthShown ? branchAmount(l, id) : null;
                 const last = stock ? (stock.after ?? stock.now) : 0;
                 const hintId = `q-${i}-${id}-hint`;
+                const reading = holdsAt(me, 'retail.stock.read', id) && stockOf[i]?.isLoading === true;
                 return (
                   <div key={id}>
                     <Stepper id={`q-${i}-${id}`} label={branchLabel(b)} name={`${l.product.description ?? ''}, ${branchLabel(b)}`} inputMode="decimal"
                       value={l.qtyByBranch[id] ?? ''} describedBy={stock || amount !== null ? hintId : undefined}
                       onChange={(v) => patch(i, { qtyByBranch: { ...l.qtyByBranch, [id]: v } })} />
+                    {/* Issue #1048: while the stock is read, its line is held, so the card and Add an item under it never jump. */}
+                    {!stock && amount === null && reading && <p className="hint" aria-hidden="true" data-testid={`branch-stock-${i}-${id}-reading`}>{'\u00a0'}</p>}
                     {(stock || amount !== null) && (
                       <p className="hint" id={hintId} data-testid={`branch-stock-${i}-${id}`} aria-live="polite">
                         {stock && <>In stock now <span className="num">{showQty(qtyString(stock.now))}</span>{stock.after !== null && <> · after this <span className="num">{showQty(qtyString(stock.after))}</span></>} {Math.abs(last) === 1000 ? unitWord(l.product.unit) : unitWords(l.product.unit)}</>}

@@ -320,18 +320,18 @@ describe('Add an item and the rest of Sell (review of #1050)', () => {
 });
 
 describe('Add an item on Buy stock (review of #1050)', () => {
-  it('stands before the payment with nothing of the supplier between it and the last line', async () => {
+  it('stands right under the last line, before the payment, with the supplier last after it (PR #1046)', async () => {
     open(<RestockForm />);
     await pickFromTop('restock-search', BULB);
     const add = await found(() => addBelow('restock-search'), 'Add an item');
-    const paid = document.querySelector('[data-tour="restock-paid"]') as HTMLElement;
-    expect(follows(add, paid)).toBe(true);
-    const supplier = document.querySelector('[data-tour="restock-supplier"]') as HTMLElement;
     const line = document.getElementById(`q-0-${BRANCH}`) as HTMLElement;
-    // Never between the lines and the button: above the search as on main today, or, once issue #1045 (PR #1046) puts it last,
-    // after the button too.
-    if (follows(line, supplier)) expect(follows(add, supplier)).toBe(true);
-    else expect(follows(supplier, document.getElementById('restock-search-open') as HTMLElement)).toBe(true);
+    const paid = document.querySelector('[data-tour="restock-paid"]') as HTMLElement;
+    const supplier = document.querySelector('[data-tour="restock-supplier"]') as HTMLElement;
+    // Issue #1045 (PR #1046, merged): items, Add an item, Paid how, then the supplier last.
+    expect(follows(line, add)).toBe(true);
+    expect(follows(add, paid)).toBe(true);
+    expect(follows(paid, supplier)).toBe(true);
+    expect(follows(add, supplier)).toBe(true);
   });
 
   it('is back under the lines of a purchase kept as a draft, and still adds to it', async () => {

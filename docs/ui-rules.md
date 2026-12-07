@@ -318,7 +318,7 @@ back to what opened it.
 
 ## Add an item under the lines (issue #1048)
 
-Rule 35 is left free: open pull request #1044 also adds a rule 34 (taken by #1043 above), so it takes 35 when it merges.
+Rule 35 is taken by open pull request #1044 (a reason only when the Owner asks for one), renumbered from 34 after #1043 merged.
 
 36. A screen with an item search above its lines (Sell, Buy stock, Count stock, Move stock and the rest, FR-RET-109) draws the
     shared `AddItemBelow` (`frontend/src/app/ui/ItemCombobox.tsx`) directly under its last line: "Add an item" with a plus, a
@@ -326,4 +326,5 @@ Rule 35 is left free: open pull request #1044 also adds a rule 34 (taken by #104
     there). It opens the screen's own item picker through `openItemPicker` (ADR-149), never a second picker or a second list,
     and a pick that adds a line scrolls it into view with the cursor in its quantity box; Back leaves the page where it was with
     the cursor on the button. A new screen of this kind passes its picker's id, the keys of its lines (so the line a pick added is
-    found wherever the screen puts it) and the id of a line's quantity box.
+    found wherever the screen puts it) and the id of a line's quantity box. Nothing in a line that is read after the line is drawn
+    (a stock hint) may grow it under the button: its space is held while it is read.

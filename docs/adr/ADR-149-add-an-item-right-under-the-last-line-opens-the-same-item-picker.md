@@ -52,7 +52,12 @@ Three ways were weighed:
 6. **Layout guard.** `layout/add-item-below.layout.test.ts` opens the real Record a sale and Buy stock forms at 360 and 412px and
    puts 20 lines on each through the picker and the button: the button is under the last line and before the payment, 48px,
    inside the screen with no sideways scroll; a pick adds the 21st line in view with the cursor in its quantity, still in view
-   when the keyboard takes half the screen, and the page never goes back up; Back leaves the page where it was.
+   when the keyboard takes half the screen, and the page never goes back up; Back leaves the page where it was. The last line and
+   the button are read in one frame, as the 20th line lands and again once the form is still, and the button must not move.
+7. **Nothing under the last line jumps.** A Buy stock line says each branch's stock ("In stock now ...", issue #967) once the
+   item's stock is read, a moment after the line is drawn. While that read runs, the hint's line is held empty, so the card does
+   not grow by a line per branch and push Add an item down under the person's thumb (about 58px with two branches, found by the
+   layout guard on CI after PR #1046).
 
 ## Consequences
 

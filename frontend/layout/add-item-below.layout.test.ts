@@ -71,10 +71,25 @@ const branchOf = (page: Page) => page.evaluate(() => (window as unknown as { bra
 describe.each(SCREENS.flatMap((s) => [360, 412].map((width) => ({ ...s, width }))))('$name with 20 lines at $width px wide', (s) => {
   it('has Add an item right under the last line and before the payment, a 48px target, nothing sideways', async () => {
     const { page } = await open(s.width, s, 20);
-    const last = (await page.locator('.line-card').last().boundingBox()) as Box;
+    // The last line and the button are read in one frame (two reads apart let a line that grows in between pass for a gap), once
+    // as the 20th line lands and again once the form is still (its stock and prices read): right under it both times, and the
+    // button never moves on the page, so a thumb going for it does not miss (review of #1050: the Buy stock stock hints).
+    const placed = () => page.evaluate(() => {
+      const cards = document.querySelectorAll('.line-card');
+      const last = (cards[cards.length - 1] as HTMLElement).getBoundingClientRect();
+      const add = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add an item')?.getBoundingClientRect();
+      return { gap: (add?.top ?? 0) - last.bottom, top: (add?.top ?? 0) + window.scrollY };
+    });
+    const landed = await placed();
+    await page.waitForTimeout(1000);
+    await settle(addButton(page));
+    const still = await placed();
+    for (const { gap } of [landed, still]) {
+      expect(gap).toBeGreaterThanOrEqual(-0.5);
+      expect(gap).toBeLessThanOrEqual(32);
+    }
+    expect(Math.abs(still.top - landed.top), `the button stood at ${landed.top}, then at ${still.top}`).toBeLessThanOrEqual(1);
     const add = (await addButton(page).boundingBox()) as Box;
-    expect(add.y).toBeGreaterThanOrEqual(last.y + last.height - 0.5);
-    expect(add.y - (last.y + last.height)).toBeLessThanOrEqual(32);
     const paid = (await page.locator(s.payment).boundingBox()) as Box;
     expect(paid.y).toBeGreaterThanOrEqual(add.y + add.height - 0.5);
     expect(add.height).toBeGreaterThanOrEqual(48);
