@@ -190,6 +190,20 @@
   border-color: var(--color-danger);
 }
 
+/*
+ * Issue #1048 (ADR-149): the Add an item button right under the last line of Sell, Buy stock and every other screen with an item
+ * search above its lines. A 48px target with a plus and a plain label; full width on a phone, as wide as its words on a laptop.
+ */
+.add-item-below {
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+@media (max-width: 719px) {
+  .add-item-below > button {
+    width: 100%;
+  }
+}
+
 .ip-screen {
   position: fixed;
   inset: 0;

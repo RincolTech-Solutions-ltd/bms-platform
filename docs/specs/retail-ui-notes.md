@@ -2453,3 +2453,39 @@ Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it a
 words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
 chosen. Tests: `change-reasons.dom.test.tsx`.
 
+## Add an item right under the last line (issue #1048, HATS owner, ADR-149, FR-RET-109)
+
+Hatibu, 7 Dec 2026: on a purchase or a sale of 5 to 20 items each line had Remove but nothing to add the next one, so every item
+meant scrolling back up to "Find an item", then down again to its quantity. Now, once a list has a line, "Add an item" (a plus
+and the words, a 48px target, full width on a phone) stands right under the last line, before whatever the screen has next
+(the customer and payment on Sell, the payment, receipt and supplier on Buy stock, which keeps the supplier last as issue #1045
+asks). With no lines it is not there: the search at the top is the start and stays where it is.
+
+A tap opens the same item picker the search opens, full screen on a phone (ADR-135 and ADR-136: the whole list, filtered as you
+type, Back at the top), and on a laptop the same picker as a card over the page, so the page never jumps back up. Choosing an
+item adds it exactly as the search does (the same toast, the same flash, "already on the sale" for a repeat) and the page
+scrolls to the new line with the cursor in its quantity box, ready to type; Back adds nothing and leaves the cursor on the
+button. The scan box, the offline copy on Sell and the drafts kept on the phone work as before, since the lines are the screen's
+own.
+
+The screens: Sell (`qty-N`), Buy stock (the quantity for the branch in use, `q-N-<branch>`), Count stock (under Counted items;
+the picked item heads Not counted yet with its count box focused, as from the search), Move stock (packs first for an item kept
+in packs), Damaged or used items, New order, an order's Change the items, New quotation, Barcode labels (the number of labels),
+Purchase order and Receive goods without an order. Sale edit and Returns have no item search, so no button.
+
+On a laptop the card starts empty; the box at the top keeps what was typed in it, drawn still while the card is open, and has it
+back afterwards. If a screen's picker were ever missing, the button scrolls to the search at the top instead of doing nothing.
+
+On Buy stock each line says what every branch holds ("In stock now ...") a moment after the line is drawn. That hint is a block
+two lines high from the first draw, empty until the stock arrives and when it cannot be read or has no rows, so the card never
+changes height and Add an item stays where the thumb is going (it used to drop by about 58px with two branches, and a hint that
+wrapped at 360px added 42px more). With no branch chosen at the top, the cursor goes to the first
+quantity box the new line has.
+
+Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
+same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; hidden again once every
+line is removed; offline Sell; a scan after an add; a Buy stock draft kept and restored; on Buy stock the line, the button, Paid how and then the
+supplier last; a laptop's card), `layout/add-item-below.layout.test.ts` (the real Record a sale and Buy stock with 20 lines at 360
+and 412px: under the last line both as the 20th line lands and once still, never moving, before the payment, 48px, no sideways scroll, the 21st line in view with its quantity focused
+and still in view with the keyboard up, Back leaves the page where it was; on Buy stock a failed stock read, no stock rows and a
+wrapped hint keep every line the height it landed with).

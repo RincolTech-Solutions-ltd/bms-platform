@@ -20,6 +20,7 @@ import { useItemAdded } from './toast';
 import { chosenPack, packsAndPiecesProblem, samePack, standardPack, unitWords } from './units-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { showDate } from './maths';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Hint } from '../../../app/ui/Hint';
@@ -214,6 +215,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           </div>
         );
       })}
+      {/* Issue #1048: the next item is added right here; an item in packs takes its packs first. */}
+      <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
       {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={(transferDate) => update({ transferDate })} onReason={(dateReason) => update({ dateReason })} />}
       <label htmlFor="transfer-note">Note (optional)</label>

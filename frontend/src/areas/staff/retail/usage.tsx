@@ -10,6 +10,7 @@ import { canUse, needsOf } from './permissions';
 import { LocationAsk, useWhereNow } from './entry-location';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
@@ -112,6 +113,8 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
           <button type="button" className="btn-ghost" aria-label={`Remove ${l.product.description}`} onClick={() => setLines((ls) => ls.filter((_, n) => n !== i))}>Remove</button>
         </div>
       ))}
+      {/* Issue #1048: the next item is added right here. */}
+      <AddItemBelow picker="usage-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => `uq-${i}`} />
       <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} />
       <Problem error={save.error} />
       <ActionBar>

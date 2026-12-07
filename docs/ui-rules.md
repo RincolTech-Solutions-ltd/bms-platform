@@ -327,3 +327,15 @@ back to what opened it.
     reason. A box that is a rule rather than a reason (the bad-debt write-off, the second reason for discarding one's own
     offline sale, the duplicate item name, an expense item's explanation) stays as it is and does not use `ReasonField`.
 
+## Add an item under the lines (issue #1048)
+
+36. A screen with an item search above its lines (Sell, Buy stock, Count stock, Move stock and the rest, FR-RET-109) draws the
+    shared `AddItemBelow` (`frontend/src/app/ui/ItemCombobox.tsx`) directly under its last line: "Add an item" with a plus, a
+    48px target, full width on a phone, never drawn while there are no lines (the search at the top is the start, and stays
+    there). It opens the screen's own item picker through `openItemPicker` (ADR-149), never a second picker or a second list,
+    and a pick that adds a line scrolls it into view with the cursor in its quantity box; Back leaves the page where it was with
+    the cursor on the button. A new screen of this kind passes its picker's id, the keys of its lines (so the line a pick added is
+    found wherever the screen puts it) and the id of a line's quantity box. Nothing in a line that is read after the line is drawn
+    (a stock hint) may grow or shrink it under the button: its space is held from the first draw, two lines for Buy stock's
+    "In stock now" hint whether it arrives on one line, wraps, or never comes. This covers what arrives on its own; a hint that
+    grows because the person typed a quantity (after this, Amount) is their own change.

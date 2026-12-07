@@ -1209,6 +1209,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 35).
   Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
   name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
+- **Built (Add an item right under the last line, issue #1048, ADR-149, FR-RET-109, for HATS):** no migration, no endpoint,
+  no permission. `AddItemBelow` and `openItemPicker` (`frontend/src/app/ui/ItemCombobox.tsx`) draw "Add an item" under the last
+  line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
+  a laptop); a pick adds the line, scrolls to it and focuses its quantity box. A new screen of this kind draws it too (ui-rules
+  rule 36). Tests: `add-item-below.dom.test.tsx`, `layout/add-item-below.layout.test.ts`.
 
 ## Reading order
 

@@ -19,6 +19,7 @@ import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
 import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -529,13 +530,18 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 const amount = worthShown ? branchAmount(l, id) : null;
                 const last = stock ? (stock.after ?? stock.now) : 0;
                 const hintId = `q-${i}-${id}-hint`;
+                const reads = holdsAt(me, 'retail.stock.read', id);
                 return (
                   <div key={id}>
                     <Stepper id={`q-${i}-${id}`} label={branchLabel(b)} name={`${l.product.description ?? ''}, ${branchLabel(b)}`} inputMode="decimal"
                       value={l.qtyByBranch[id] ?? ''} describedBy={stock || amount !== null ? hintId : undefined}
                       onChange={(v) => patch(i, { qtyByBranch: { ...l.qtyByBranch, [id]: v } })} />
+                    {/* Issue #1048: where the person reads stock, the hint is a block two lines high from the first draw, held
+                        empty while the stock is read or when no stock comes (no row, a failed read), so the card and Add an item
+                        under it never change height, whether the stock arrives on one line, wraps to two at 360px, or never comes. */}
+                    {!stock && amount === null && reads && <p className="hint stock-hint" aria-hidden="true" data-testid={`branch-stock-${i}-${id}-held`}>{'\u00a0'}</p>}
                     {(stock || amount !== null) && (
-                      <p className="hint" id={hintId} data-testid={`branch-stock-${i}-${id}`} aria-live="polite">
+                      <p className={reads ? 'hint stock-hint' : 'hint'} id={hintId} data-testid={`branch-stock-${i}-${id}`} aria-live="polite">
                         {stock && <>In stock now <span className="num">{showQty(qtyString(stock.now))}</span>{stock.after !== null && <> · after this <span className="num">{showQty(qtyString(stock.after))}</span></>} {Math.abs(last) === 1000 ? unitWord(l.product.unit) : unitWords(l.product.unit)}</>}
                         {stock && amount !== null && ' · '}
                         {amount !== null && <>Amount <Money minor={amount} /></>}
@@ -555,6 +561,14 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           </div>
         );
       })}
+      {/* Issue #1048: the next item is added right here; the cursor lands in the new line's quantity for the branch in use, or,
+          with none chosen at the top or that box not drawn, the first quantity box the line has. */}
+      <AddItemBelow picker="restock-search" lines={lines.map((l) => l.product.id ?? '')} focus={(i) => {
+        const want = `q-${i}-${here ?? ''}`;
+        // The first input whose id starts q-<line>- is, on purpose, the first branch's quantity box the line draws (q-1- never
+        // matches q-10-); a new input with that prefix drawn before it would have to change this.
+        return (here && document.getElementById(want)) ? want : document.querySelector(`input[id^="q-${i}-"]`)?.id ?? want;
+      }} />
 
       <fieldset data-tour="restock-paid">
         <legend>{WORDS.paidHow}<span className="field-star" aria-hidden="true"> *</span></legend>

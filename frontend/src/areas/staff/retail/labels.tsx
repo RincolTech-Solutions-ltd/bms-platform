@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { retail, type Barcode, type Product } from '../../../api/retail';
 import { BarcodeSvg } from './catalogue-barcodes';
 import { Gate, Problem, ProductPicker, money } from './ui';
@@ -71,6 +72,8 @@ export function LabelsPage() {
           <button type="button" className="btn-ghost" onClick={() => { setReady(false); setRows((rs) => rs.filter((_, n) => n !== i)); }} aria-label={`Remove ${r.product.description}`}>Remove</button>
         </div>
       ))}
+      {/* Issue #1048: the next item is added right here. */}
+      <AddItemBelow picker="labels-search" lines={rows.map((r) => r.product.id ?? '')} focus={(i) => `labels-count-${i}`} />
       <Problem error={make.error} />
       <p className="hint label-hint" data-testid="label-stock">
         Print on A4 label sheets of 3 by 8 labels, each 70 by 37 mm, with no margin around the sheet. In the print dialog choose no

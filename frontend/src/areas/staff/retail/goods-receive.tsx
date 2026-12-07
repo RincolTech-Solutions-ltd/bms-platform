@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { retail, type GoodsReceiptRequest, type Product, type PurchaseOrder } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
@@ -111,6 +112,9 @@ function LineCard({ line, index, order, onChange, onRemove }: {
   );
 }
 
+/** The item picker of goods received without an order, which the Add an item button under its lines opens too (issue #1048). */
+const RECEIVE_PICKER = 'receive-search';
+
 /** The whole form, controlled by the page so a draft survives a reload. `blind` means no order: the supplier is asked for, and items are picked. */
 export function ReceiveFormView({ form, blind, order, suppliers, branches, picker, busy, error, onChange, onSubmit }: {
   form: ReceiveForm;
@@ -158,6 +162,8 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
           <LineCard key={l.key} line={l} index={i} order={order} onChange={(line) => setLine(i, line)} onRemove={blind ? () => onChange({ ...form, lines: form.lines.filter((_, n) => n !== i) }) : undefined} />
         ))}
       </ul>
+      {/* Issue #1048: goods with no order take the next item right here, from the picker above. */}
+      {blind && picker && <AddItemBelow picker={RECEIVE_PICKER} lines={form.lines.map((l) => l.key)} focus={(i) => `rc-qty-${i}`} />}
       <p className="rt-total" aria-live="polite" data-testid="receive-total">Worth {money(receiveTotal(form.lines))}</p>
       {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
@@ -260,7 +266,7 @@ export function ReceiveBlindPage() {
   };
   const picker = (
     <>
-      <ProductPicker id="receive-search" showStock={false} onAdd={(p: Product) => setDraft((d) => ({ ...d, lines: [...d.lines, blindLineFor(p, unitsOn, newIdempotencyKey())] }))} />
+      <ProductPicker id={RECEIVE_PICKER} showStock={false} onAdd={(p: Product) => setDraft((d) => ({ ...d, lines: [...d.lines, blindLineFor(p, unitsOn, newIdempotencyKey())] }))} />
       <ScanBar id="receive-scan" onFound={scanAdd} />
     </>
   );

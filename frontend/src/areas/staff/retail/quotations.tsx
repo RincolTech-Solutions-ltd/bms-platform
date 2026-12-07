@@ -16,6 +16,7 @@ import { SaleLineCard } from './sale';
 import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 import { BranchLink, BuyerLink, ItemLink, SaleLink, useBuyerOpens } from './screen-link';
 import { ContactLinks } from './contact-links';
@@ -217,6 +218,8 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />
       ))}
+      {/* Issue #1048: the next item is added right here. */}
+      <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
       <p className="rt-total" aria-live="polite">Total {money(draftTotal(draft.lines))}</p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
