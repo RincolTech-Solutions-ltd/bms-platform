@@ -368,6 +368,11 @@ describe('the installed app opened with the data off, through its real service w
   it('no service worker at all (iOS Chrome) and a link that never answers: every start ends on the app or a plain line, never Loading for ever', async () => {
     const shop = await openShop();
     const { context, page } = await newPhone('block');
+    // A phone that has used the app: it starts at the main address (ADR-132), which opens the staff area's Home on the way to
+    // the person's own screen, so those files are in the phone's cache as on any phone in use.
+    await page.goto(`${shop.origin}/`);
+    await page.waitForURL(/\/staff/, { timeout: 30_000 });
+    await page.waitForTimeout(2000);
     await firstOnlineVisit(page, shop, false);
     // What the phone's own cache holds is what the first visit fetched (hashed files are kept a year); everything else, the
     // backend and the host configuration never answer. The page itself still comes (the browser's cache, as on iOS).
@@ -375,21 +380,25 @@ describe('the installed app opened with the data off, through its real service w
     shop.hang = (p) => p.startsWith('/api/') || p === '/healthz' || p === '/app-config.json' || (p.startsWith('/assets/') && !seen.has(p));
     const budget = 30_000;
     const loader = page.locator('.brand-loader');
+    /** What was on screen when a wait ran out, for the report. */
+    const onScreen = async (e: unknown) => {
+      throw new Error(`${e instanceof Error ? e.message.split('\n')[0] : String(e)} at ${page.url()}, showing: ${(await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`);
+    };
 
     let started = Date.now();
     await page.reload();
-    await page.getByText(SAVED_SALES).first().waitFor({ timeout: budget });
-    await banner(page).waitFor({ timeout: budget });
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: budget }).catch(onScreen);
+    await banner(page).waitFor({ timeout: budget }).catch(onScreen);
     console.log(`no worker, reload of All sales: saved figures and the offline banner in ${Date.now() - started}ms`);
 
     started = Date.now();
     await page.goto(`${shop.origin}/`);
-    await banner(page).waitFor({ timeout: budget });
+    await banner(page).waitFor({ timeout: budget }).catch(onScreen);
     console.log(`no worker, the main address: the app on the saved profile in ${Date.now() - started}ms (at ${new URL(page.url()).pathname})`);
 
     started = Date.now();
     await page.goto(`${shop.origin}/staff/approvals`);
-    await page.getByText('No internet, and this screen is not saved on this phone yet. It opens when the internet is back.').waitFor({ timeout: budget });
+    await page.getByText('No internet, and this screen is not saved on this phone yet. It opens when the internet is back.').waitFor({ timeout: budget }).catch(onScreen);
     expect(await loader.count(), 'a Loading still on screen').toBe(0);
     console.log(`no worker, a screen never opened before: the plain line in ${Date.now() - started}ms`);
     await context.close();
