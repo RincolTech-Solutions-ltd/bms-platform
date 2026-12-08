@@ -21,7 +21,9 @@ const WIDTH = 412;
 describe('cash book totals at 412px (#816)', () => {
   it('keeps every group header, its total and its words inside the phone', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-head').first());
+    // The cash book opens on its newest records, down to their own day (issue #816), so the breadcrumb is what draws
+    // first; no level's rows are on screen there (issue #1060: the chosen group is named in the breadcrumb only).
+    await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-trail').first());
 
     // The level just chosen draws its own header in the same class but outside any .rt-group row (it replaced the
     // list of choices, not a choice within it), so it carries no border or gradient of its own to check here.
@@ -32,7 +34,9 @@ describe('cash book totals at 412px (#816)', () => {
         return {
           right: box.right, height: box.height,
           over: [...h.querySelectorAll<HTMLElement>('*')].filter((e) => e.getBoundingClientRect().right > box.right + 0.5).map((e) => e.textContent),
-          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth, group.borderBottomWidth]).size,
+          // Issue #1060: a bare row has one thin divider under it, never a side or top stripe: the sides and the top
+          // share one width and the line under the row is no thicker than 1px.
+          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth]).size + (parseFloat(group.borderBottomWidth) > 1 ? 1 : 0),
           gradient: group.backgroundImage !== 'none' || getComputedStyle(h).backgroundImage !== 'none',
         };
       }),

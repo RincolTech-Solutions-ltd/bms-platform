@@ -106,7 +106,9 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
         const group = getComputedStyle(h.closest('.rt-group') as HTMLElement);
         return {
           right: box.right, height: box.height,
-          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth, group.borderBottomWidth]).size,
+          // Issue #1060: a bare row has one thin divider under it, never a side or top stripe: the sides and the top
+          // share one width and the line under the row is no thicker than 1px.
+          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth]).size + (parseFloat(group.borderBottomWidth) > 1 ? 1 : 0),
           gradient: group.backgroundImage !== 'none' || getComputedStyle(h).backgroundImage !== 'none',
         };
       }),

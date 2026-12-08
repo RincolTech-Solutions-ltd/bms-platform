@@ -910,7 +910,6 @@ th[scope='rowgroup'] .cat-head {
 .rt-drill-list .rt-group-total {
   grid-column: 2;
   grid-row: 1 / span 2;
-  white-space: nowrap;
 }
 
 /* Issue #1060: the list's filters behind one Filters button, closed by default, with a short line saying which is on. */
