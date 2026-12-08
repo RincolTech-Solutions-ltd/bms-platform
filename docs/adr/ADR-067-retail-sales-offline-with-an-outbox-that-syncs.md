@@ -20,6 +20,10 @@ usage are unchanged.
 Decision 13 is amended by ADR-151 (issue #1055, 7 Dec 2026): a new item added on the phone is kept in the same outbox with a
 temporary id the server resolves; the sales and entries that use it go after it, and wait without holding up the rest.
 
+Decision 13 is amended by ADR-152 (issue #1055, second slice, 8 Dec 2026): payments on a credit sale and on a customer's
+account, the reversal of an account payment, a price change, an advance and its repayment are kept in the same outbox too; the
+entries of a day keep the day they were made, a price change and a reversal go as sent online under their key.
+
 Amended by issue #812 (3 Nov 2026, the owner's feedback after comparing the old app screen by screen): decisions 12 and 13
 below. The same outbox, waiting count and online dot now carry the other daily forms (expenses, savings on the till's and the
 sales staff routes, banking, withdrawals, deliveries in Buy stock, Move stock, usage and damage), waiting for an answer as

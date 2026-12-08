@@ -14861,6 +14861,7 @@ export interface components {
              */
             branch_id?: string;
             method: string;
+            offline?: components["schemas"]["RetailOfflineEntry"];
             /**
              * Format: date
              * @description Defaults to today; not in the future
@@ -14938,6 +14939,7 @@ export interface components {
             business_date?: string;
             /** @description Why the entry has a date before today; needed then, and only a holder of retail.entry.backdate may send such a date (ADR-120). Leave the date out and the server dates it today */
             date_reason?: string;
+            offline?: components["schemas"]["RetailOfflineEntry"];
             /** Format: uuid */
             party_id: string;
             /** Format: int64 */
@@ -18483,6 +18485,7 @@ export interface components {
             /** Format: int64 */
             amount_minor: number;
             method: string;
+            offline?: components["schemas"]["RetailOfflineEntry"];
             /**
              * Format: date
              * @description Defaults to today; not before the sale, not in the future
@@ -19697,6 +19700,7 @@ export interface components {
             date_reason?: string;
             /** @enum {string} */
             method: "cash" | "mobile_money" | "bank";
+            offline?: components["schemas"]["RetailOfflineEntry"];
             /** Format: date */
             paid_on?: string;
         };
@@ -35887,6 +35891,8 @@ export interface operations {
             query?: never;
             header?: {
                 "If-Match"?: string;
+                /** @description Optional (issue #1055, ADR-152): a change kept on the phone offline is answered once under its key, so a lost answer sent again is not a version clash */
+                "Idempotency-Key"?: string;
             };
             path: {
                 product_id: string;

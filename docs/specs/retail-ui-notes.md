@@ -2539,3 +2539,46 @@ wrapped hint keep every line the height it landed with).
   internet. Your change is not kept on this phone.").
 - **Next slices (issue #1055):** Quick add, Items, categories, beneficiaries, suppliers and customers in the shared add sheet,
   then stock counts, price changes and advances, on the same outbox and the same temporary ids.
+
+## Payments, a price change and advances kept offline (issue #1055, HATS owner, ADR-152, FR-RET-112, second slice)
+
+- **Record payment and Mark as paid on a credit sale (the sale page and Credit sales), offline:** the amber note at the top
+  "You are offline. This payment is kept on this phone and sent when the phone is back online." above the same form; Save
+  payment shows Saved on this phone ("Payment, sale RS-0001, UGX 1,000", Waiting to be sent) and Done. The Date received chosen
+  in the form goes with the payment; under "when the buyer pays" it is the day it was taken, not the day it arrives. A sale
+  opened from a saved list offline still offers no Record payment (ADR-133): with no network at all, take the payment on the
+  buyer's account.
+- **A customer's account, offline:** the account, what they owe and the payments taken show as last loaded; the same note sits
+  above Payment on account; Save payment keeps it and shows Saved on this phone with Take another payment. Reverse on a payment
+  taken keeps the reversal on the phone and says so in a toast ("Payment reversal, RC00000001, Test Buyer 01 saved on this
+  phone. It is sent when the phone is back online."). Above the payments taken, offline: "You are offline. A reversal is kept on
+  this phone and checked against this account when it is sent: if the payment was reversed or changed since, it is refused and
+  shown in the bar."
+- **Change price on Items, offline:** the Items list and its chips show as last loaded; Change price opens on the item as the
+  phone has it, with the note "This price change is kept on this phone ..." and "The price history shows when the phone is back
+  online." in place of the history. Saved on this phone, then Back to the items. An item not on the phone reads "You are offline
+  and this item is not on this phone, so its price cannot be changed now. Change it when the phone is back online." before
+  anything is typed.
+- **A price changed since (409):** the entry in the sync sheet reads "Not recorded: The price of this item was changed after
+  this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again." Fix opens Items on
+  that item's price form with what was typed; the newer price stays until the person saves again. Such an entry offers no Send
+  again, and offline reads "Fix it when the phone is back online: the price is then read again."
+- **A price change or delivery of the item still on the phone:** Change price says at the top, before anything is typed, "A
+  price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see
+  the bar), so this change is made on the price it sets." and saves nothing. Repay counts repayments kept on the phone off what
+  each advance still owes.
+- **What waits is said where it matters (review of #1057):** a receipt whose reversal is saved on the phone shows "Reversal saved
+  on this phone. It is sent when the phone is back online." in place of Reverse; payments kept for the buyer are said above the
+  payment form ("UGX 1,000 of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last
+  loaded."); on a sale, a payment kept comes off what the form lets the person take ("UGX 1,000 paid on this sale is saved on
+  this phone and not sent yet.").
+- **Advances, offline:** New advance and Repay show the note at the top and no Date (the phone's day is used, as on the other
+  daily forms, and no earlier day left in a draft is sent unseen); the toast says the entry was saved on this phone, never
+  "saved" as if the server had it; Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last
+  loaded. An advance saved on this phone is repaid once it is sent." Fix of a refused advance or repayment opens its tab
+  (`?show=new`, `?show=repay`) with the draft.
+- **Count stock, offline:** at the top, before anything is counted, "You are offline. Your counts are kept on this phone as you
+  type them. Review the difference and save the count when the phone is back online."
+- **Next slice (issue #1055):** a whole count kept in the outbox and committed once online; Move stock and usage of a new item;
+  New item here on Count stock; customers, suppliers and categories added offline; every remaining online-only screen (voids,
+  approvals, users and roles, closing a day) says so before the person starts.

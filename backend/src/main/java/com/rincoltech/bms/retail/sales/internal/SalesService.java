@@ -56,7 +56,9 @@ import com.rincoltech.bms.retail.sales.internal.SalesRepository.Header;
 import com.rincoltech.bms.retail.sales.internal.SalesRepository.LinePricing;
 import com.rincoltech.bms.retail.sales.internal.SalesRepository.NewLine;
 import com.rincoltech.bms.retail.stock.CreditPeriods;
+import com.rincoltech.bms.retail.stock.EntryDates;
 import com.rincoltech.bms.retail.stock.EntryLocations;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.RetailBooks;
 import com.rincoltech.bms.retail.stock.RetailBooks.Leg;
@@ -124,6 +126,7 @@ class SalesService {
     private final ReceiptPhotos receiptPhotos;
     private final PriceFloorCheckLimiter priceFloorCheckLimiter;
     private final ChangeReasons reasons;
+    private final EntryDates entryDates;
 
     SalesService(
             SalesRepository repo,
@@ -146,8 +149,10 @@ class SalesService {
             EntryLocations locations,
             ReceiptPhotos receiptPhotos,
             PriceFloorCheckLimiter priceFloorCheckLimiter,
-            ChangeReasons reasons) {
+            ChangeReasons reasons,
+            EntryDates entryDates) {
         this.reasons = reasons;
+        this.entryDates = entryDates;
         this.locations = locations;
         this.receiptPhotos = receiptPhotos;
         this.priceFloorCheckLimiter = priceFloorCheckLimiter;
@@ -1715,7 +1720,8 @@ class SalesService {
                 idempotencyKey,
                 "POST",
                 PATH + "/" + saleId + "/payments",
-                r,
+                // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
+                r.forKey(),
                 PaymentResult.class,
                 () -> recordPayment(saleId, r));
     }
@@ -1754,7 +1760,15 @@ class SalesService {
         // (ADR-043).
         Instant now = clock.now();
         LocalDate today = now.atZone(tenant.profile().timezone()).toLocalDate();
-        LocalDate paidOn = r.paidOn() == null ? today : r.paidOn();
+        // Issue #1055 (ADR-152): kept on the phone offline, the payment counts from the day it was taken, never
+        // re-dated.
+        LocalDate madeOn =
+                OfflineEntry.madeOn(r.offline(), now, tenant.profile().timezone(), List.of(s.branchId()));
+        LocalDate paidOn = r.paidOn() == null ? madeOn : r.paidOn();
+        // ADR-152 decision 2: the offline day counts for the "when the buyer pays" rule only one day back, or for the
+        // owner.
+        LocalDate countsFrom =
+                OfflineEntry.countsFrom(r.offline(), now, tenant.profile().timezone(), List.of(s.branchId()));
         if (paidOn.isAfter(today) || paidOn.isBefore(s.saleDate())) {
             throw ApiException.validation(
                     List.of(new FieldProblem("paid_on", "invalid", "A payment is dated between the sale and today.")));
@@ -1765,7 +1779,7 @@ class SalesService {
         // payment carries that day (ADR-043). A sale dated before the rule started is paid as it always was.
         if (!s.historical()
                 && capabilities.onPaymentPeriods().counts(s.saleDate(), s.createdAt())
-                && !paidOn.equals(today)) {
+                && !paidOn.equals(countsFrom)) {
             throw ApiException.validation(
                     List.of(
                             new FieldProblem(
@@ -1810,6 +1824,7 @@ class SalesService {
                 s.branchId(),
                 Map.of("paid_minor", s.paidMinor()),
                 after));
+        entryDates.auditOffline(r.offline(), paidOn, "retail.sale_payment", id, s.branchId());
         return new PaymentResult(payment, s.paidMinor() + r.amountMinor(), balance - r.amountMinor());
     }
 

@@ -363,3 +363,11 @@ back to what opened it.
     the phone searches, and is never shown with a code it does not have yet ("New item" until the server answers). An entry in
     the outbox that waits for such a record says which one ("Waits for the new item Test Soap to be sent first."); a refused
     record is fixed in place in the outbox under the same temporary id.
+39. A payment, a payment reversal, a price change, an advance and a repayment are kept on the phone with no network (ADR-152,
+    NFR-OFF-14): the form shows its offline note at the top ("This payment is kept on this phone and sent when the phone is
+    back online") and, on Save, Saved on this phone in its place with the entry's state; nothing typed is ever lost to a
+    missing network. Offline a form uses only what the phone has (the items, accounts and advances it last loaded) and says so
+    before anything is typed when what it needs is not there ("this item is not on this phone"). A screen whose work is kept
+    only in part says what waits before the person starts: Count stock keeps the counts on the phone as typed and says that
+    reviewing the difference and saving the count wait for the network. A refusal that means someone changed the record since
+    (a price changed after the offline change was made) says so in plain words with Fix, never the server's version number.

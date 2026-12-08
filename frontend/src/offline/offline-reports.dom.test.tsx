@@ -54,8 +54,10 @@ function serve() {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => answer(path)) as never);
 }
 
+// One snapshot object, as the real engine returns until something changes (useSyncExternalStore needs a stable one).
+const EMPTY_OUTBOX = { items: [], syncing: false, needsSignIn: false };
 const support = (reachable: boolean): Offline | null => noSupport ? null :
-  ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } }) as unknown as Offline;
+  ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => EMPTY_OUTBOX } }) as unknown as Offline;
 
 function show(client: QueryClient, ui: ReactElement, reachable: boolean, shop: string = branch) {
   return render(

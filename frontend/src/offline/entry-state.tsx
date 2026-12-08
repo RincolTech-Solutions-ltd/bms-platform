@@ -7,8 +7,8 @@ import { WORDS } from '../app/glossary';
 import { exponentOf, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
-import { useOffline, useOutbox, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, heldWords, newItemRef, waitsOnWords, type OutboxItem } from './outbox';
+import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
+import { GAVE_UP_CODE, IN_PROGRESS_CODES, VERSION_CONFLICT, heldWords, newItemRef, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
@@ -41,6 +41,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   const [asking, setAsking] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
   const [fixing, setFixing] = useState(false);
+  const online = useOnline();
   // Issue #1055: an entry that uses a new item added on the phone says which one it waits for, and why.
   const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
   if (waits) return <p className="muted" data-testid="waits-on">{waits}</p>;
@@ -58,7 +59,10 @@ export function EntryState({ item }: { item: OutboxItem }) {
     item.error?.code === GAVE_UP_CODE ||
     IN_PROGRESS_CODES.includes(item.error?.code ?? '') ||
     (item.entry?.lost === true && (item.refusals ?? 0) < 2);
-  const fix = maybeRecorded ? undefined : item.entry?.fix;
+  // A price change refused because the price moved on (fourth review of #1057): sent again it is refused again, so Send again
+  // is not offered, and Fix opens the price as the server has it, so only online.
+  const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
+  const fix = maybeRecorded || (stalePrice && !online) ? undefined : item.entry?.fix;
   const fixHere = !maybeRecorded && newItemRef(item) !== undefined;
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
@@ -83,6 +87,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
       ) : (
         <p className="sync-reason">{entryStateWords(item)}</p>
       )}
+      {stalePrice && !online && <p className="muted" data-testid="stale-price-online">Fix it when the phone is back online: the price is then read again.</p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap Fix again.</p>}
       {asking ? (
         <div className="stack">
@@ -104,9 +109,11 @@ export function EntryState({ item }: { item: OutboxItem }) {
               Fix
             </button>
           )}
-          <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
-            Send again
-          </button>
+          {!stalePrice && (
+            <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
+              Send again
+            </button>
+          )}
           {!maybeRecorded && (
             <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(true)}>
               Discard

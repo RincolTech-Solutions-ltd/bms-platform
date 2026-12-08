@@ -12,6 +12,9 @@ import {
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, money } from './ui';
 import { useChangeReasons } from './change-reasons';
+import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
+import { keptWords } from '../../../offline/entries';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -75,13 +78,26 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
   const saleId = sale.id ?? '';
   // The server says a sale is counted when the buyer pays; its payment is then dated today whatever a stored draft holds (ADR-043).
   const todayOnly = sale.counted_when_paid === true;
-  const { key, draft, setDraft, discard } = usePersistedDraft<PayForm>(`sale-pay:${me.user_id ?? ''}:${saleId}:${full ? 'full' : 'part'}`, blankPay(sale, today));
+  const { key, draft, setDraft, discard, name } = usePersistedDraft<PayForm>(`sale-pay:${me.user_id ?? ''}:${saleId}:${full ? 'full' : 'part'}`, blankPay(sale, today));
+  // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
+  const entries = useEntrySave();
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   const send = useMutation({
-    mutationFn: () => retail.paySale(saleId, buildPayRequest(settledDate(full ? fullPay(draft, sale) : draft, todayOnly, today)), key),
-    onSuccess: () => {
+    mutationFn: () => {
+      const body = buildPayRequest(settledDate(full ? fullPay(draft, sale) : draft, todayOnly, today));
+      return entries.save(
+        {
+          kind: 'sale-payment', path: `/api/v1/retail/sales/${saleId}/payments`, body: { ...body }, key, branchId: sale.branch_id ?? '',
+          detail: sale.sale_no ? `sale ${sale.sale_no}` : undefined, amountMinor: body.amount_minor,
+          fix: { to: `/staff/retail/sales/${saleId}`, draftName: name, draft },
+        },
+        () => retail.paySale(saleId, body, key),
+      );
+    },
+    onSuccess: (result) => {
       discard();
+      if (isKept(result)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onDone();
     },
@@ -92,7 +108,7 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
     onSettled: () => { sending.current = false; },
     meta: {
       success: (result: { sale_balance_minor?: number; payment?: { amount_minor?: number } }) =>
-        (result.sale_balance_minor ?? 0) <= 0
+        isKept(result) ? keptWords(result.kept) : (result.sale_balance_minor ?? 0) <= 0
           ? `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} paid in full`
           : `${result.payment?.amount_minor !== undefined ? `Payment of ${money(result.payment.amount_minor)}` : 'Payment'} recorded${sale.sale_no ? ` on sale ${sale.sale_no}` : ''}`,
     },
@@ -102,7 +118,10 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
   useEffect(() => {
     setDraft((d) => ((Number(d.amount.replace(/,/g, '')) || 0) > owed ? { ...d, amount: typedAmount(owed) } : d));
   }, [owed, setDraft]);
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} newLabel="Done" />;
   return (
+    <>
+    {entries.offlineMode && <OfflineFormNote what="payment" />}
     <PayFormView
       sale={sale}
       today={today}
@@ -123,6 +142,7 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
         onDone();
       }}
     />
+    </>
   );
 }
 
@@ -131,9 +151,16 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
  * "Mark as paid" shortcut (the old app's words, issue #830: the whole balance, today, in cash unless another way is picked). An imported sale shows a note instead (one short line when `compact`, as in a list row). Nothing shows for
  * anyone else. Only this screen keeps imported sales from being paid; the API does not check it yet.
  */
-export function PaySaleAction({ sale, today, compact = false }: { sale: Sale; today: string; compact?: boolean }) {
+export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: Sale; today: string; compact?: boolean }) {
   const { me } = useStaff();
   const [mode, setMode] = useState<'part' | 'full' | null>(null);
+  // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
+  // so a second payment kept offline is never more than the balance and refused once sent.
+  const outbox = useOutbox();
+  const kept = outbox.items
+    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'sale-payment' && i.entry.path === `/api/v1/retail/sales/${loaded.id ?? ''}/payments`)
+    .reduce((sum, i) => sum + i.totalMinor, 0);
+  const sale = kept > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - kept) } : loaded;
   if (!holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
   const note = importedAndOwing(sale)
     ? <p className="hint" data-testid="imported-note">{compact ? IMPORTED_SHORT : IMPORTED_FULL}</p>
@@ -141,6 +168,7 @@ export function PaySaleAction({ sale, today, compact = false }: { sale: Sale; to
   return (
     <div data-testid="pay-sale">
       {note}
+      {kept > 0 && <p className="hint" data-testid="sale-payment-waiting">{money(kept)} paid on this sale is saved on this phone and not sent yet.</p>}
       {takesPayment(sale) && mode === null && (
         <p className="cluster">
           <button type="button" className="btn-sm" onClick={() => setMode('part')}>Record payment</button>

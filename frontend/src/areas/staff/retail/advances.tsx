@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment } from '../../../api/retail';
@@ -11,13 +11,16 @@ import { usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, holds } from './permissions';
 import { ContactLinks } from './contact-links';
-import { BranchLink, ScreenLink } from './screen-link';
+import { BranchLink, ScreenLink, useAddress } from './screen-link';
 import { useToast } from './toast';
 import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
+import { keptWords, type Kept } from '../../../offline/entries';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -50,32 +53,48 @@ interface AdvanceDraft { date: string; dateReason?: string; partyId: string; tak
 export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Advance) => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
+  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
   const parties = useCashParties();
   const minor = amountOrNull(draft.principal);
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
+  const entries = useEntrySave();
+  const partyName = (parties.data ?? []).find((p) => p.id === draft.partyId)?.name;
+  const body = {
+    // Offline the date is hidden and the phone's day is used, so no day left in the draft goes unseen (review of #1057).
+    branch_id: branchId, ...(entries.offlineMode ? {} : dateFields(entry)), party_id: draft.partyId, principal_minor: minor ?? 0,
+    ...(draft.takenById ? { taken_by_party_id: draft.takenById } : {}), ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}),
+  };
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
-    meta: { success: (saved: Advance) => {
+    meta: { success: (saved: Advance | Kept) => {
+      // Kept on the phone (review of #1057): never "saved" as if the server had it.
+      if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.principal_minor ?? minor;
       return `Advance${amount != null ? ` of ${money(amount)}` : ''}${saved?.party_name ? ` to ${saved.party_name}` : ''} saved`;
     } },
-    mutationFn: () =>
-      retail.createAdvance({
-        branch_id: branchId, ...dateFields(entry), party_id: draft.partyId, principal_minor: minor ?? 0,
-        ...(draft.takenById ? { taken_by_party_id: draft.takenById } : {}), ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}),
-      }, key),
+    mutationFn: () => entries.save(
+      { kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: '/staff/retail/advances', search: { show: 'new' }, draftName: name, draft } },
+      () => retail.createAdvance(body, key),
+    ),
     onSuccess: (saved) => {
+      if (isKept(saved)) {
+        discard();
+        return;
+      }
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
   });
-  const blocked = draft.partyId === '' || minor === null || entry.reasonMissing || save.isPending;
+  // Offline the date is the phone's (ADR-067 decision 13), so the owner's earlier day and its reason are not asked.
+  const blocked = draft.partyId === '' || minor === null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
-      <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
+      {entries.offlineMode && <OfflineFormNote what="advance" />}
+      {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <PartyPicker
         id="advance-party" label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
         onChange={(partyId) => update({ partyId })} thing="person or company" things="people or companies" noneLabel="Choose who it is for"
@@ -103,30 +122,56 @@ interface RepaymentDraft { date: string; dateReason?: string; advanceId: string;
 export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Repayment, advance: Advance) => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish } = usePersistedDraft<RepaymentDraft>(`repayment:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), advanceId: '', method: 'cash', amount: '' });
+  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<RepaymentDraft>(`repayment:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), advanceId: '', method: 'cash', amount: '' });
+  // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
+  const entries = useEntrySave();
   const canList = holds(me, CASHBOOK_READ);
   // Only advances that still have a balance can be repaid.
   const open = useQuery({ queryKey: ['retail', 'advances', 'open'], queryFn: () => retail.listAdvances({ openOnly: true }), enabled: canList });
-  const advance = (open.data ?? []).find((a) => a.id === draft.advanceId);
+  // Repayments kept on the phone and not sent yet come off what each advance still owes here (fourth review of #1057), as on a
+  // sale, so a second repayment kept offline is never more than the balance.
+  const outbox = useOutbox();
+  const keptOn = (id: string | undefined) => outbox.items
+    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'repayment' && i.entry.path === `/api/v1/retail/advances/${id ?? ''}/repayments`)
+    .reduce((sum, i) => sum + i.totalMinor, 0);
+  const owing = (open.data ?? []).map((a) => (keptOn(a.id) > 0 ? { ...a, balance_minor: Math.max(0, (a.balance_minor ?? 0) - keptOn(a.id)) } : a));
+  const advance = owing.find((a) => a.id === draft.advanceId);
   const problem = repaymentProblem(advance, draft.amount);
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
-    meta: { success: (saved: Repayment) => {
+    meta: { success: (saved: Repayment | Kept) => {
+      if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.amount_minor ?? amountOrNull(draft.amount);
       return `Repayment${amount != null ? ` of ${money(amount)}` : ''}${advance?.party_name ? ` from ${advance.party_name}` : ''} saved`;
     } },
-    mutationFn: () => retail.createRepayment(draft.advanceId, { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...dateFields(entry, 'paid_on') }, key),
+    mutationFn: () => {
+      const body = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
+      return entries.save(
+        {
+          kind: 'repayment', path: `/api/v1/retail/advances/${draft.advanceId}/repayments`, body, key, branchId,
+          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: '/staff/retail/advances', search: { show: 'repay' }, draftName: name, draft },
+        },
+        () => retail.createRepayment(draft.advanceId, body, key),
+      );
+    },
     onSuccess: (saved) => {
+      if (isKept(saved)) {
+        discard();
+        return;
+      }
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (advance) onSaved?.(saved, advance);
     },
   });
-  const blocked = problem !== null || entry.reasonMissing || save.isPending;
+  const blocked = problem !== null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<RepaymentDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      {entries.offlineMode && <OfflineFormNote what="repayment" />}
+      {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded. An advance saved on this phone is repaid once it is sent.</p>}
       {!canList && <p role="note" className="alert alert-info">You need access to the advances list to choose an advance to repay.</p>}
       {showsEmptyChoice(open) ? (
         <EmptyChoice id="repay-advance" label="Advance being repaid" load={open} text="No advance has a balance to repay." />
@@ -136,7 +181,7 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
       <select id="repay-advance" value={draft.advanceId} onChange={(e) => update({ advanceId: e.target.value })}>
         <option value="">Choose an advance</option>
         {(open.data ?? []).map((a) => (
-          <option key={a.id} value={a.id}>{advanceLabel(a)}</option>
+          <option key={a.id} value={a.id}>{advanceLabel(owing.find((o) => o.id === a.id) ?? a)}</option>
         ))}
       </select>
       </>
@@ -154,7 +199,7 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
       <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} aria-invalid={draft.amount.trim() !== '' && problem !== null} />
       {advance && <p className="hint">Still owed on this advance: {money(advance.balance_minor ?? 0)}.</p>}
       {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag">{problem}</p>}
-      <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
+      {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
@@ -317,6 +362,15 @@ export function AdvancesScreen() {
     ...(canRead ? [{ mode: 'outstanding' as const, label: 'Who owes' }] : []),
   ];
   const [mode, setMode] = useState<Mode>(modes[0]?.mode ?? 'list');
+  // Issue #1055: Fix of a refused advance or repayment kept on the phone opens its form, `?show=new` or `?show=repay`, once.
+  const { search: asked, go } = useAddress();
+  const askedMode = asked.show === 'new' || asked.show === 'repay' ? asked.show : null;
+  const offered = modes.some((m) => m.mode === askedMode);
+  useEffect(() => {
+    if (askedMode === null) return;
+    if (offered) setMode(askedMode);
+    go('/staff/retail/advances', {}, true);
+  }, [askedMode, offered, go]);
   const [open, setOpen] = useState<string | null>(null);
   const [savedAdvance, setSavedAdvance] = useSavedFor<Advance>(branchId);
   const [savedRepayment, setSavedRepayment] = useSavedFor<{ repayment: Repayment; advance: Advance }>(branchId);

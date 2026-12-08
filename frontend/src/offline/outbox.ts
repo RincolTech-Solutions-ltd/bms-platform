@@ -20,13 +20,19 @@ export interface OutboxLine {
 }
 
 /** The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13); a list of items (issue #870). */
-export type EntryKind = 'expense' | 'savings' | 'banking' | 'withdrawal' | 'purchase' | 'transfer' | 'usage' | 'items' | 'item';
+export type EntryKind =
+  | 'expense' | 'savings' | 'banking' | 'withdrawal' | 'purchase' | 'transfer' | 'usage' | 'items' | 'item'
+  // Issue #1055, second slice (ADR-152): payments on a credit sale and on a customer's account, the reversal of an account
+  // payment, a price change, an advance and its repayment.
+  | 'sale-payment' | 'account-payment' | 'payment-reversal' | 'price' | 'advance' | 'repayment';
 
 /** An entry that is not a sale: the route it goes to, the body as the form built it, and how to show and fix it. */
 export interface OutboxEntry {
   kind: EntryKind;
   path: string;
   body: Record<string, unknown>;
+  /** Headers its route needs besides the Idempotency-Key: a price change's If-Match (issue #1055, ADR-152). */
+  headers?: Record<string, string>;
   /** What it is in a few plain words, for the list and the toasts: "Expense, Transport, Fuel". */
   words: string;
   /** Where to fix a refused entry: the form's route, and its draft as it was saved, put back under the form's draft name. */
@@ -230,6 +236,13 @@ export function heldWords(name?: string): string {
   return `This was saved by ${name?.trim() || 'the person who made it'}; it is sent when they sign in again.`;
 }
 
+/** 409: the record changed since the phone read it (If-Match, a price change kept offline, issue #1055). */
+export const VERSION_CONFLICT = 'version_conflict';
+
+/** What a price change refused for that says: never re-sent over the newer price, its maker looks at it again. */
+export const STALE_PRICE_WORDS =
+  'The price of this item was changed after this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again.';
+
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
   | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: { id: string; waiting: boolean }; made?: Partial<Product> }
@@ -272,7 +285,7 @@ export function classify(status: number, body: unknown): SendOutcome {
  * (ADR-091: an expense worth the business's amount waits for an administrator, as it does online). Every other answer reads
  * as a sale's does, so a refusal keeps the server's words and the same answers are tried again later.
  */
-export function classifyEntry(status: number, body: unknown): SendOutcome {
+export function classifyEntry(status: number, body: unknown, kind?: EntryKind): SendOutcome {
   const b = (body ?? {}) as { id?: string; approval_id?: string };
   if (status >= 200 && status < 300) {
     const waiting = typeof b.approval_id === 'string' && b.id === undefined;
@@ -287,6 +300,8 @@ export function classifyEntry(status: number, body: unknown): SendOutcome {
   // Any other 409 of an entry is a clash the person must look at (the savings suggestion changed, the day is saved): a refusal.
   if (status === 409) {
     const b = (body ?? {}) as { code?: string; detail?: string };
+    // A price change kept on the phone (issue #1055, ADR-152) whose item changed since the phone last read it.
+    if (kind === 'price' && b.code === VERSION_CONFLICT) return { kind: 'refused', code: b.code, message: STALE_PRICE_WORDS };
     return { kind: 'refused', code: b.code, message: b.detail ?? 'The server refused it: something changed since it was made.' };
   }
   // A field problem's own words say what is wrong ("That day's till is closed. Ask the owner to enter it."), not the

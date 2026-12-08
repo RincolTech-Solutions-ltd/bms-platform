@@ -486,7 +486,23 @@ final class CashbookApi {
             @Size(max = 300) String purpose,
 
             @Size(max = 300) @Schema(description = DATE_REASON)
-            String dateReason) {}
+            String dateReason,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid
+            OfflineEntry offline) {
+
+        /** An earlier day the owner chose, with its reason, is judged as sent online (issue #1055, ADR-152). */
+        AdvanceRequest {
+            offline = OfflineEntry.unlessChosen(offline, dateReason);
+        }
+
+        /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
+        AdvanceRequest forKey() {
+            return new AdvanceRequest(
+                    branchId, businessDate, partyId, takenByPartyId, principalMinor, purpose, dateReason, null);
+        }
+    }
 
     @Schema(name = "RetailRepaymentRequest")
     record RepaymentRequest(
@@ -501,7 +517,22 @@ final class CashbookApi {
             LocalDate paidOn,
 
             @Size(max = 300) @Schema(description = DATE_REASON)
-            String dateReason) {}
+            String dateReason,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid
+            OfflineEntry offline) {
+
+        /** An earlier day the owner chose, with its reason, is judged as sent online (issue #1055, ADR-152). */
+        RepaymentRequest {
+            offline = OfflineEntry.unlessChosen(offline, dateReason);
+        }
+
+        /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
+        RepaymentRequest forKey() {
+            return new RepaymentRequest(branchId, amountMinor, method, paidOn, dateReason, null);
+        }
+    }
 
     @Schema(name = "RetailRepayment")
     record Repayment(

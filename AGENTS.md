@@ -1240,6 +1240,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Quick add, Items and Count stock say before anything is typed that they need the internet. A later kind made offline
   (categories, parties) must be resolved by every route that names it. Tests: `RetailOfflineNewItemsIT`,
   `offline/new-items.test.ts`, `offline/offline-new-item.dom.test.tsx`, `layout/offline-new-item.layout.test.ts`.
+- **Built (payments, a price change and advances kept offline, issue #1055 second slice, ADR-152, FR-RET-112, NFR-OFF-14,
+  for HATS):** no migration, no new endpoint or permission. The outbox carries six more kinds (`sale-payment`,
+  `account-payment`, `payment-reversal`, `price`, `advance`, `repayment`, `offline/entries.ts`), each to its record's route
+  under the form's key, an entry's own headers sent with it (`OutboxEntry.headers`, a price change's `If-Match`). The payment
+  requests, `AdvanceRequest` and `RepaymentRequest` take the `offline` block outside what the key covers (`forKey`); a payment
+  counts from the day it was taken (`OfflineEntry.madeOn`) and keeps a chosen `paid_on`, the "when the buyer pays" rule
+  counting from it one day back at most without `retail.entry.backdate` (`OfflineEntry.countsFrom`); `POST /retail/products/{id}/prices`
+  takes an optional Idempotency-Key (`CatalogueService.editPrices(key, ...)`), and a stale one offline reads in plain words
+  (`STALE_PRICE_WORDS`). The read copy keeps accounts, advances and the Items list. Count stock says offline, before
+  anything is counted, what is kept and what waits. Tests: `RetailOfflineEntriesTwoIT`, `offline/entries.test.ts`,
+  `offline/offline-entries-two.dom.test.tsx`, `layout/offline-entries-two.layout.test.ts`.
 
 ## Reading order
 
@@ -1800,6 +1811,10 @@ Accepted (this list is the ADR index):
   item in the outbox with a temporary id and shows it at once; the server makes it once under that id and resolves it in the
   sales and deliveries sent after it; what uses a new item waits for it, never holds up the rest, and a refused one is fixed
   on the phone under the same id (migration `V160`)
+- ADR-152 Payments, price changes and advances are kept on the phone offline (Accepted, #1055, HATS owner): a payment on a
+  credit sale or an account, its reversal, a price change, an advance and its repayment go in the same outbox under the form's
+  key; an entry of a day keeps the day it was made, a price change and a reversal go as sent online, the price with its
+  If-Match and an optional key; a stale price is refused plainly with Fix (no migration)
 
 Pending (cite only as "pending ADR-NNN"):
 

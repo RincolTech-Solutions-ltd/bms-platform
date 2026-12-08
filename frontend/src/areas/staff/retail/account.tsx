@@ -15,6 +15,9 @@ import {
   payableSales, paymentProblem, reversalKeys, termsWords, type AccountForm, type ManualRow, type PaymentForm,
 } from './account-state';
 import { usePersistedDraft, newIdempotencyKey } from './idempotency';
+import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
+import { keptWords } from '../../../offline/entries';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
@@ -181,8 +184,10 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
 }
 
 /** The payments taken on account, newest first. A reversal undoes a payment as a whole; to change who it pays, reverse it and take it again. */
-export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false }: {
+export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false, waiting }: {
   items: readonly AccountPayment[];
+  /** A reversal of this receipt is kept on the phone, not sent yet (issue #1055, review of #1057): it is not offered again. */
+  waiting?: (receiptId: string | undefined) => boolean;
   /** Older payments exist: the last month's count is of the loaded ones only, so it says "so far" (issue #798). */
   more?: boolean;
   canReverse: (branchId: string | undefined) => boolean;
@@ -216,7 +221,8 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
           {r.status === 'reversed' && <p className="hint">Reversed: {r.reverse_reason}</p>}
-          {r.status !== 'reversed' && canReverse(r.branch_id) && reversing !== r.id && (
+          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">Reversal saved on this phone. It is sent when the phone is back online.</p>}
+          {r.status !== 'reversed' && !waiting?.(r.id) && canReverse(r.branch_id) && reversing !== r.id && (
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
           {reversing === r.id && (
@@ -280,6 +286,13 @@ export function StatementView({ statement }: { statement: Statement }) {
 
 const route = getRouteApi('/staff/retail/accounts/$customerId');
 
+/**
+ * Issue #1055 (ADR-152 decision 3): what a reversal does with no network, said before Reverse is pressed. The server judges it
+ * against the receipt as it is when the reversal arrives, so one reversed or changed meanwhile is refused, never applied blind.
+ */
+export const REVERSE_OFFLINE_BEFORE =
+  'You are offline. A reversal is kept on this phone and checked against this account when it is sent: if the payment was reversed or changed since, it is refused and shown in the bar.';
+
 export function AccountPage() {
   const { me, branch } = useStaff();
   const { customerId } = route.useParams();
@@ -298,7 +311,18 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const reverseKeys = useRef(reversalKeys(newIdempotencyKey));
   const payBranches = sellingBranches(branchesWhere(me, 'retail.sale.create'), undefined);
   const firstBranch = payBranches.find((b) => b.id === branch)?.id ?? (payBranches.length === 1 ? payBranches[0]?.id : undefined) ?? '';
-  const { key, draft, setDraft, discard } = usePersistedDraft<PaymentForm>(`account-payment:${me.user_id ?? ''}:${customerId}`, blankPayment(firstBranch, today));
+  const { key, draft, setDraft, discard, name } = usePersistedDraft<PaymentForm>(`account-payment:${me.user_id ?? ''}:${customerId}`, blankPayment(firstBranch, today));
+  // Issue #1055 (ADR-152): offline, or when the network drops, a payment and a reversal are kept on the phone and sent once
+  // online, each under its own key; the payment keeps the day it was taken.
+  const payEntries = useEntrySave();
+  const reverseEntries = useEntrySave();
+  // What waits on this phone for this buyer (review of #1057): a reversal kept is not offered again, and payments kept are
+  // said above the form, since the balance the phone shows is the one it last loaded.
+  const outbox = useOutbox();
+  // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
+  const unsent = outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`));
+  const reversalWaits = (id: string | undefined) => unsent.some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
+  const keptPayments = unsent.filter((i) => i.entry?.kind === 'account-payment').reduce((sum, i) => sum + i.totalMinor, 0);
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
   const payments = useInfiniteQuery({
@@ -334,12 +358,43 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
     onSuccess: () => done('Credit limit and terms saved'),
   });
   const pay = useMutation({
-    mutationFn: () => retail.payOnAccount(customerId, buildPaymentRequest(settledPayment(draft, balance.data?.open_sales ?? [], today)), key),
-    onSuccess: (r) => { discard(); done(r.receipt_no ? `Receipt ${r.receipt_no} saved` : 'Payment saved'); },
+    mutationFn: () => {
+      const body = buildPaymentRequest(settledPayment(draft, balance.data?.open_sales ?? [], today));
+      return payEntries.save(
+        {
+          kind: 'account-payment', path: `/api/v1/retail/customers/${customerId}/payments`, body: { ...body }, key, branchId: body.branch_id ?? '',
+          detail: account.data?.name, amountMinor: body.amount_minor, fix: { to: `/staff/retail/accounts/${customerId}`, draftName: name, draft },
+        },
+        () => retail.payOnAccount(customerId, body, key),
+      );
+    },
+    onSuccess: (r) => {
+      discard();
+      if (isKept(r)) return;
+      done(r.receipt_no ? `Receipt ${r.receipt_no} saved` : 'Payment saved');
+    },
   });
   const reverse = useMutation({
-    mutationFn: (v: { receipt: AccountPayment; reason: string }) => retail.reverseAccountPayment(customerId, v.receipt.id ?? '', v.reason, reverseKeys.current.keyFor(v.receipt.id ?? '', v.reason)),
-    onSuccess: (r, v) => { reverseKeys.current.done(v.receipt.id ?? ''); done(r.receipt_no ? `Receipt ${r.receipt_no} reversed` : 'Payment reversed'); },
+    mutationFn: (v: { receipt: AccountPayment; reason: string }) => {
+      const id = v.receipt.id ?? '';
+      const reverseKey = reverseKeys.current.keyFor(id, v.reason);
+      return reverseEntries.save(
+        {
+          kind: 'payment-reversal', path: `/api/v1/retail/customers/${customerId}/payments/${id}/reverse`, body: { reason: v.reason }, key: reverseKey,
+          branchId: v.receipt.branch_id ?? '', detail: `${v.receipt.receipt_no ?? 'receipt'}, ${account.data?.name ?? ''}`.replace(/, $/, ''), amountMinor: v.receipt.amount_minor,
+        },
+        () => retail.reverseAccountPayment(customerId, id, v.reason, reverseKey),
+      );
+    },
+    onSuccess: (r, v) => {
+      reverseKeys.current.done(v.receipt.id ?? '');
+      if (isKept(r)) {
+        reverseEntries.another();
+        show(keptWords(r.kept), 'success');
+        return;
+      }
+      done(r.receipt_no ? `Receipt ${r.receipt_no} reversed` : 'Payment reversed');
+    },
   });
   // The statement as a PDF (documents capability, issue #197): rendered as at today for the dates chosen, never stored.
   // toast-exempt: saves nothing: it only opens the statement PDF in a new tab and saves nothing
@@ -369,7 +424,10 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           onSave={(form) => save.mutate(form)}
         />
       )}
-      {holds(me, 'retail.sale.create') && balance.data && (
+      {payEntries.offlineMode && holds(me, 'retail.sale.create') && <OfflineFormNote what="payment" />}
+      {keptPayments > 0 && <p className="hint" data-testid="payments-waiting">{money(keptPayments)} of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
+      {payEntries.kept && <KeptOnPhone item={payEntries.kept} onNew={payEntries.another} newLabel="Take another payment" />}
+      {holds(me, 'retail.sale.create') && balance.data && !payEntries.kept && (
         <PaymentPanel
           form={draft}
           open={balance.data.open_sales ?? []}
@@ -383,10 +441,12 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
       )}
       <section aria-label="Payments taken" data-tour="account-payments">
         <h2>Payments taken</h2>
+        {reverseEntries.offlineMode && <p className="hint" data-testid="reverse-offline-before">{REVERSE_OFFLINE_BEFORE}</p>}
         <ReceiptList
           items={payments.data?.pages.flatMap((p) => p.items ?? []) ?? []}
           more={payments.hasNextPage}
           canReverse={(b) => holdsAt(me, SALE_VOID, b)}
+          waiting={reversalWaits}
           busy={reverse.isPending}
           error={reverse.error}
           nameOf={nameOf}

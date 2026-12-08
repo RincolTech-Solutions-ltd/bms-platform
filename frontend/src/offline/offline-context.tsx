@@ -183,9 +183,10 @@ export function browserServices(): OfflineServices {
       send: async (item) => {
         if (item.entry) {
           // An entry goes to its own route as the form sends it, under its own key (issue #812).
+          // A price change carries the version it was made against (If-Match, issue #1055, ADR-152).
           const { data, error, response } = await api.POST(item.entry.path as '/api/v1/retail/expenses', {
             body: item.entry.body as never,
-            params: { header: { 'Idempotency-Key': item.key } },
+            params: { header: { ...(item.entry.headers ?? {}), 'Idempotency-Key': item.key } as { 'Idempotency-Key': string } },
           });
           return { status: response.status, body: data ?? error };
         }

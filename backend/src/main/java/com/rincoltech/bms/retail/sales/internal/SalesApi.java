@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.sales.internal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.EntryLocations;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
@@ -737,7 +738,23 @@ final class SalesApi {
             String method,
 
             @Schema(description = "Defaults to today; not before the sale, not in the future")
-            LocalDate paidOn) {}
+            LocalDate paidOn,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Valid
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-152): a payment kept on the phone offline; paid_on as chosen is kept, absent"
+                                    + " it is the day the payment was made, and the 'when the buyer pays' rule counts"
+                                    + " from that day")
+            OfflineEntry offline) {
+
+        /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
+        PaymentRequest forKey() {
+            return new PaymentRequest(amountMinor, method, paidOn, null);
+        }
+    }
 
     @Schema(name = "RetailPayment")
     record Payment(
