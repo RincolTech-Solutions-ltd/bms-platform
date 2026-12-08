@@ -271,9 +271,20 @@ class CatalogueController {
     ResponseEntity<Product> editPrices(
             @PathVariable("product_id") UUID id,
             @RequestHeader(name = "If-Match", required = false) String ifMatch,
+            @Parameter(
+                            description =
+                                    "Optional (issue #1055, ADR-152): a change kept on the phone offline is answered once under"
+                                            + " its key, so a lost answer sent again is not a version clash")
+                    @RequestHeader(name = "Idempotency-Key", required = false)
+                    String idempotencyKey,
             @Valid @RequestBody PriceEditRequest request) {
-        Product p = service.editPrices(id, ifMatch, request);
-        return ResponseEntity.ok().eTag(String.valueOf(p.version())).body(p);
+        Outcome<Product> outcome = service.editPrices(idempotencyKey, id, ifMatch, request);
+        Product p = outcome.body();
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok().eTag(String.valueOf(p.version()));
+        if (outcome.replayed()) {
+            response.header("Idempotent-Replayed", "true");
+        }
+        return response.body(p);
     }
 
     @GetMapping("/products/{product_id}/price-history")

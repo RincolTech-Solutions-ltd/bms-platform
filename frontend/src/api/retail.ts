@@ -463,8 +463,11 @@ export interface RetailApi {
   createProduct(body: NewProduct): Promise<Product>;
   /** Non-price fields, under If-Match with the version read. */
   updateProduct(id: string, version: number, body: ProductChange): Promise<Product>;
-  /** A price change under If-Match; the server writes the history row. */
-  editPrices(id: string, version: number, body: PriceEdit): Promise<Product>;
+  /**
+   * A price change under If-Match; the server writes the history row. With `idempotencyKey` (issue #1055, ADR-152) a change
+   * whose answer was lost is answered once again, as one kept on the phone offline is sent.
+   */
+  editPrices(id: string, version: number, body: PriceEdit, idempotencyKey?: string): Promise<Product>;
   priceHistory(id: string): Promise<PriceChange[]>;
   /** An item with sizes and colours, its variants and its stock over the caller's branches (issue #384). */
   getFamily(id: string): Promise<Family>;
@@ -910,9 +913,12 @@ const realRetail: RetailApi = {
     );
   },
 
-  async editPrices(id, version, body) {
+  async editPrices(id, version, body, key) {
     return unwrap(
-      await api.POST('/api/v1/retail/products/{product_id}/prices', { params: { path: { product_id: id }, header: { 'If-Match': `"${version}"` } }, body }),
+      await api.POST('/api/v1/retail/products/{product_id}/prices', {
+        params: { path: { product_id: id }, header: { 'If-Match': `"${version}"`, ...(key ? { 'Idempotency-Key': key } : {}) } },
+        body,
+      }),
     );
   },
 

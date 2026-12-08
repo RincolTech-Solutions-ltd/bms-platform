@@ -12,6 +12,8 @@ import {
   WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, money } from './ui';
 import { useChangeReasons } from './change-reasons';
+import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keptWords } from '../../../offline/entries';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -75,13 +77,26 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
   const saleId = sale.id ?? '';
   // The server says a sale is counted when the buyer pays; its payment is then dated today whatever a stored draft holds (ADR-043).
   const todayOnly = sale.counted_when_paid === true;
-  const { key, draft, setDraft, discard } = usePersistedDraft<PayForm>(`sale-pay:${me.user_id ?? ''}:${saleId}:${full ? 'full' : 'part'}`, blankPay(sale, today));
+  const { key, draft, setDraft, discard, name } = usePersistedDraft<PayForm>(`sale-pay:${me.user_id ?? ''}:${saleId}:${full ? 'full' : 'part'}`, blankPay(sale, today));
+  // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
+  const entries = useEntrySave();
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   const send = useMutation({
-    mutationFn: () => retail.paySale(saleId, buildPayRequest(settledDate(full ? fullPay(draft, sale) : draft, todayOnly, today)), key),
-    onSuccess: () => {
+    mutationFn: () => {
+      const body = buildPayRequest(settledDate(full ? fullPay(draft, sale) : draft, todayOnly, today));
+      return entries.save(
+        {
+          kind: 'sale-payment', path: `/api/v1/retail/sales/${saleId}/payments`, body: { ...body }, key, branchId: sale.branch_id ?? '',
+          detail: sale.sale_no ? `sale ${sale.sale_no}` : undefined, amountMinor: body.amount_minor,
+          fix: { to: `/staff/retail/sales/${saleId}`, draftName: name, draft },
+        },
+        () => retail.paySale(saleId, body, key),
+      );
+    },
+    onSuccess: (result) => {
       discard();
+      if (isKept(result)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onDone();
     },
@@ -92,7 +107,7 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
     onSettled: () => { sending.current = false; },
     meta: {
       success: (result: { sale_balance_minor?: number; payment?: { amount_minor?: number } }) =>
-        (result.sale_balance_minor ?? 0) <= 0
+        isKept(result) ? keptWords(result.kept) : (result.sale_balance_minor ?? 0) <= 0
           ? `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} paid in full`
           : `${result.payment?.amount_minor !== undefined ? `Payment of ${money(result.payment.amount_minor)}` : 'Payment'} recorded${sale.sale_no ? ` on sale ${sale.sale_no}` : ''}`,
     },
@@ -102,7 +117,10 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
   useEffect(() => {
     setDraft((d) => ((Number(d.amount.replace(/,/g, '')) || 0) > owed ? { ...d, amount: typedAmount(owed) } : d));
   }, [owed, setDraft]);
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} newLabel="Done" />;
   return (
+    <>
+    {entries.offlineMode && <OfflineFormNote what="payment" />}
     <PayFormView
       sale={sale}
       today={today}
@@ -123,6 +141,7 @@ function PayPanel({ sale, today, full, onDone }: { sale: Sale; today: string; fu
         onDone();
       }}
     />
+    </>
   );
 }
 

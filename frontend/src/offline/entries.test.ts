@@ -177,3 +177,39 @@ describe('an entry kept on the phone', () => {
     expect(engine.snapshot().items[0]?.state).toBe('sent');
   });
 });
+
+// The second slice of issue #1055 (ADR-152, NFR-OFF-14): payments, a reversal, a price change, an advance and a repayment
+// kept on the phone. Each goes to the route of its record under its own key; those with a day carry when they were made and
+// keep the day chosen in the form; a price change and a reversal have no day and go as sent online, the price with the version
+// it was made against.
+describe('the entries of the second slice of issue #1055', () => {
+  const made = (kind: 'sale-payment' | 'account-payment' | 'payment-reversal' | 'price' | 'advance' | 'repayment', path: string, body: Record<string, unknown>, headers?: Record<string, string>) =>
+    offlineEntry({ kind, path, key: `k-${kind}`, scope: SCOPE, branchId: 'b1', branchName: 'Test Branch A', body, now: new Date(AT), ...(headers ? { headers } : {}) });
+
+  it('dates a payment, an advance and a repayment by when they were made and keeps a chosen paid_on', () => {
+    const pay = made('sale-payment', '/api/v1/retail/sales/s1/payments', { amount_minor: 1000, method: 'cash', paid_on: '2026-11-02' });
+    expect(pay.entry?.path).toBe('/api/v1/retail/sales/s1/payments');
+    expect(pay.entry?.body).toEqual({ amount_minor: 1000, method: 'cash', paid_on: '2026-11-02', offline: { occurred_at: new Date(AT).toISOString() } });
+    const advance = made('advance', ENTRY_PATHS.advance, { branch_id: 'b1', business_date: '2026-11-03', party_id: 'o1', principal_minor: 5000 });
+    expect(advance.entry?.body.business_date).toBeUndefined();
+    expect(advance.entry?.words).toBe('Advance');
+    const repay = made('repayment', '/api/v1/retail/advances/a1/repayments', { amount_minor: 2000, method: 'cash' });
+    expect((repay.entry?.body.offline as { occurred_at?: string }).occurred_at).toBe(new Date(AT).toISOString());
+    expect(made('account-payment', '/api/v1/retail/customers/c1/payments', { amount_minor: 1 }).entry?.words).toBe('Payment');
+  });
+
+  it('sends a price change and a reversal as made online, the price with its If-Match', () => {
+    const price = made('price', '/api/v1/retail/products/p1/prices', { sell_minor: 1800, reason: 'Test' }, { 'If-Match': '"4"' });
+    expect(price.entry?.body).toEqual({ sell_minor: 1800, reason: 'Test' });
+    expect(price.entry?.headers).toEqual({ 'If-Match': '"4"' });
+    const reversal = made('payment-reversal', '/api/v1/retail/customers/c1/payments/r1/reverse', { reason: 'Test wrong buyer' });
+    expect(reversal.entry?.body).toEqual({ reason: 'Test wrong buyer' });
+    expect(reversal.entry?.words).toBe('Payment reversal');
+  });
+
+  it('reads a price change refused as stale in plain words, as a refusal its maker fixes', () => {
+    const outcome = classifyEntry(409, { code: 'version_conflict', detail: 'The resource changed since it was read; the current version is 5.' });
+    expect(outcome).toMatchObject({ kind: 'refused', code: 'version_conflict' });
+    expect(outcome.kind === 'refused' && outcome.message).toContain('Tap Fix');
+  });
+});

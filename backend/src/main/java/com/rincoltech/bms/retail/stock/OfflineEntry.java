@@ -105,6 +105,15 @@ public record OfflineEntry(
     }
 
     /**
+     * The day an entry counts as made on (issue #1055, ADR-152): today on the business clock for one sent online, the day it
+     * was made, judged, for one kept on the phone offline. A payment's "dated today" rules count from this day, so a payment
+     * taken offline yesterday and sent today is never refused as backdated, nor dated again.
+     */
+    public static LocalDate madeOn(OfflineEntry offline, Instant now, ZoneId zone, Collection<UUID> branches) {
+        return LocalDate.ofInstant(offline == null ? now : offline.judged(now, branches), zone);
+    }
+
+    /**
      * The offline block a request is dated by (the lead's decision on the third review of #839): none when the request names
      * an earlier day the owner chose online with its reason (ADR-120), which the server judges as it was sent online, the
      * backdate permission included; otherwise the block as sent. The phone sends the block with every entry it kept.

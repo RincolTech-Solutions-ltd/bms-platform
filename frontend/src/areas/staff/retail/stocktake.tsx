@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOnline } from '../../../offline/offline-context';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useIsPhone } from '../../../components/side-menu';
@@ -625,8 +626,16 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   );
 }
 
+/**
+ * Issue #1055 (ADR-152): what Count stock does with no network, said at the top before anything is counted. The counts are
+ * kept on this phone as they are typed (issue #681); the difference is reviewed and the count saved once the phone is back.
+ */
+export const COUNT_OFFLINE_BEFORE =
+  'You are offline. Your counts are kept on this phone as you type them. Review the difference and save the count when the phone is back online.';
+
 export function StocktakePage() {
   const { branchId } = useStockingBranch();
+  const online = useOnline();
   const { item, from, finish } = (useRouter({ warn: false })?.state.location.search ?? {}) as { item?: string; from?: string; finish?: string };
   // The item and where it came from belong to the branch the count first opened at: Count another branch starts a plain count.
   const [opened, setOpened] = useState<string | null>(branchId);
@@ -634,6 +643,7 @@ export function StocktakePage() {
   const fresh = branchId !== null && branchId === (opened ?? branchId);
   return (
     <Gate screen="stocktake" title={WORDS.countStock}>
+      {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before">{COUNT_OFFLINE_BEFORE}</p>}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('stocktake')} stocking />
       ) : (

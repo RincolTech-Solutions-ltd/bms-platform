@@ -63,6 +63,11 @@ const RETAIL_READS = new Set([
   'profit', // Daily profit
   'sales-analysis', // Sales analysis
   'cash-daily', // Cash summary
+  // The forms kept on the phone offline in the second slice of issue #1055 (ADR-152) and the reads they wait on.
+  'account', // a customer's account page: its name and terms
+  'account-balance', // what the buyer owes and the open sales a payment is shared over
+  'account-payments', // the payments taken, each reversed from there
+  'advances', // the advances list and the open advances a repayment chooses from
 ]);
 
 /** The first business day whose sales are kept: a chosen period starting before it is not kept at all (issue #976, ADR-133). */
@@ -74,8 +79,10 @@ export function keptFrom(now: number): string {
 export function keptForReading(key: QueryKey): boolean {
   const [area, part, third] = key;
   if (area === 'retail') {
+    // Items and its category chips (issue #1055, ADR-152): an item's price is changed offline from its row.
+    const catalogue = part === 'catalogue' && (third === 'buyers' || third === 'products' || third === 'categories');
     // The orders board is the open orders count on Home for a session that cannot read the Home summary.
-    return typeof part === 'string' && (RETAIL_READS.has(part) || (part === 'orders' && third === 'board') || (part === 'catalogue' && third === 'buyers'));
+    return typeof part === 'string' && (RETAIL_READS.has(part) || (part === 'orders' && third === 'board') || catalogue);
   }
   // The reports already made: Download my data (every business), and the report runs of the Reports page.
   return area === 'data-export' || (area === 'reports' && (part === 'runs' || part === 'catalogue'));

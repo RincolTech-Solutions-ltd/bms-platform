@@ -16,6 +16,13 @@ export const ENTRY_PATHS: Record<EntryKind, string> = {
   items: '/api/v1/retail/products/import?dry_run=false',
   // A new item added on the phone (issue #1055, ADR-151), made once under its temporary id (client_ref).
   item: '/api/v1/retail/products',
+  // Issue #1055, second slice (ADR-152): each of these goes to the route of its record, given by the form in `path`.
+  'sale-payment': '/api/v1/retail/sales',
+  'account-payment': '/api/v1/retail/customers',
+  'payment-reversal': '/api/v1/retail/customers',
+  price: '/api/v1/retail/products',
+  advance: '/api/v1/retail/advances',
+  repayment: '/api/v1/retail/advances',
 };
 
 /** The name of each kind, as the list and the toasts say it. */
@@ -29,6 +36,12 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
   usage: 'Usage or damage',
   items: 'List of items',
   item: 'New item',
+  'sale-payment': 'Payment',
+  'account-payment': 'Payment',
+  'payment-reversal': 'Payment reversal',
+  price: 'Price change',
+  advance: 'Advance',
+  repayment: 'Advance repayment',
 };
 
 /**
@@ -48,9 +61,10 @@ const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
 
 /**
  * Kinds that have no day (issue #1055): a new item is not an entry of a day, so it goes exactly as the form sends it online,
- * with no offline block, and its temporary id makes it once.
+ * with no offline block, and its temporary id makes it once. A price change and the reversal of a payment (ADR-152) have no
+ * day either: they go as sent online, under their key, and change what the server has when they arrive.
  */
-const UNDATED_KINDS: EntryKind[] = ['item'];
+const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal'];
 
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
@@ -78,6 +92,8 @@ export interface EntrySpec {
   fix?: OutboxEntry['fix'];
   /** A new item (issue #1055): the item as the phone shows it until the server has it. */
   newItem?: OutboxEntry['newItem'];
+  /** Headers the route needs besides the key: a price change's If-Match (ADR-152). */
+  headers?: Record<string, string>;
 }
 
 /** The body of an online request whose answer was lost: as it was sent, with when it was made. */
@@ -108,6 +124,7 @@ export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlin
       words: spec.detail ? `${name}, ${spec.detail}` : name,
       ...(spec.fix ? { fix: spec.fix } : {}),
       ...(spec.newItem ? { newItem: spec.newItem } : {}),
+      ...(spec.headers ? { headers: spec.headers } : {}),
       ...(spec.lost ? { lost: true } : {}),
     },
     occurredAt,

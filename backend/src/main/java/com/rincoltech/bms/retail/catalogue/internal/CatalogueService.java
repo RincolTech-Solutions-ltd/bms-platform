@@ -1,6 +1,8 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
@@ -83,6 +85,8 @@ class CatalogueService {
     private final Validator validator;
     private final ChangeReasons reasons;
 
+    private final Idempotency idempotency;
+
     CatalogueService(
             CatalogueRepository repo,
             CurrentTenant currentTenant,
@@ -90,8 +94,10 @@ class CatalogueService {
             ModuleSettings settings,
             BarcodeRepository barcodes,
             Validator validator,
-            ChangeReasons reasons) {
+            ChangeReasons reasons,
+            Idempotency idempotency) {
         this.reasons = reasons;
+        this.idempotency = idempotency;
         this.repo = repo;
         this.currentTenant = currentTenant;
         this.audit = audit;
@@ -1775,6 +1781,28 @@ class CatalogueService {
      * and audit. {@code price_unchanged} never depends on a cost the caller may not read (#77): for
      * a caller without {@code retail.profit.read} a request that names a cost always goes ahead.
      */
+    /** What the Idempotency-Key of a price change covers: the version it was made against and the request. */
+    record PriceEditKey(String ifMatch, PriceEditRequest request) {}
+
+    /**
+     * Issue #1055 (ADR-152): a price change kept on the phone offline is sent with an Idempotency-Key, so the change whose
+     * answer was lost is answered again once and never refused as a version clash by its own first send. Without a key it is
+     * the change of {@link #editPrices(UUID, String, PriceEditRequest)}, as before.
+     */
+    @Transactional
+    Outcome<Product> editPrices(String key, UUID id, String ifMatch, PriceEditRequest r) {
+        if (key == null || key.isBlank()) {
+            return new Outcome<>(editPrices(id, ifMatch, r), false);
+        }
+        return idempotency.once(
+                key,
+                "POST",
+                "/api/v1/retail/products/" + id + "/prices",
+                new PriceEditKey(ifMatch, r),
+                Product.class,
+                () -> editPrices(id, ifMatch, r));
+    }
+
     @Transactional
     Product editPrices(UUID id, String ifMatch, PriceEditRequest r) {
         int expected = Versions.fromIfMatch(ifMatch);

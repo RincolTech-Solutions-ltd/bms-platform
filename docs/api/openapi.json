@@ -11934,6 +11934,9 @@
             "pattern" : "cash|mobile_money|bank",
             "type" : "string"
           },
+          "offline" : {
+            "$ref" : "#/components/schemas/RetailOfflineEntry"
+          },
           "paid_on" : {
             "description" : "Defaults to today; not in the future",
             "format" : "date",
@@ -12112,6 +12115,9 @@
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
+          },
+          "offline" : {
+            "$ref" : "#/components/schemas/RetailOfflineEntry"
           },
           "party_id" : {
             "format" : "uuid",
@@ -18703,6 +18709,9 @@
             "pattern" : "cash|mobile_money|bank",
             "type" : "string"
           },
+          "offline" : {
+            "$ref" : "#/components/schemas/RetailOfflineEntry"
+          },
           "paid_on" : {
             "description" : "Defaults to today; not before the sale, not in the future",
             "format" : "date",
@@ -21025,6 +21034,9 @@
             "enum" : [ "cash", "mobile_money", "bank" ],
             "minLength" : 1,
             "type" : "string"
+          },
+          "offline" : {
+            "$ref" : "#/components/schemas/RetailOfflineEntry"
           },
           "paid_on" : {
             "format" : "date",
@@ -47011,6 +47023,14 @@
         }, {
           "in" : "header",
           "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Optional (issue #1055, ADR-152): a change kept on the phone offline is answered once under its key, so a lost answer sent again is not a version clash",
+          "in" : "header",
+          "name" : "Idempotency-Key",
           "required" : false,
           "schema" : {
             "type" : "string"

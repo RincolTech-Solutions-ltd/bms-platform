@@ -32,6 +32,8 @@ import com.rincoltech.bms.retail.sales.internal.AccountsRepository.OpenSale;
 import com.rincoltech.bms.retail.sales.internal.AccountsRepository.Receipt;
 import com.rincoltech.bms.retail.sales.internal.AccountsRepository.Terms;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Payment;
+import com.rincoltech.bms.retail.stock.EntryDates;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.RetailBooks;
 import com.rincoltech.bms.retail.stock.RetailBooks.Leg;
 import com.rincoltech.bms.retail.stock.RetailBooks.Posting;
@@ -84,6 +86,7 @@ class AccountsService {
     private final RetailCapabilities capabilities;
     private final ReturnsRepository returns;
     private final ChangeReasons reasons;
+    private final EntryDates entryDates;
 
     AccountsService(
             AccountsRepository repo,
@@ -97,8 +100,10 @@ class AccountsService {
             AuditLog audit,
             RetailCapabilities capabilities,
             ReturnsRepository returns,
-            ChangeReasons reasons) {
+            ChangeReasons reasons,
+            EntryDates entryDates) {
         this.reasons = reasons;
+        this.entryDates = entryDates;
         this.repo = repo;
         this.sales = sales;
         this.books = books;
@@ -392,7 +397,8 @@ class AccountsService {
                 idempotencyKey,
                 "POST",
                 CUSTOMERS + "/" + customerId + "/payments",
-                r,
+                // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
+                r.forKey(),
                 AccountPayment.class,
                 () -> recordPayment(customerId, r));
     }
@@ -415,7 +421,11 @@ class AccountsService {
         // (ADR-043).
         Instant now = clock.now();
         LocalDate today = now.atZone(tenant.profile().timezone()).toLocalDate();
-        LocalDate paidOn = r.paidOn() == null ? today : r.paidOn();
+        // Issue #1055 (ADR-152): kept on the phone offline, the payment counts from the day it was taken, never
+        // re-dated.
+        LocalDate madeOn =
+                OfflineEntry.madeOn(r.offline(), now, tenant.profile().timezone(), List.of(branch));
+        LocalDate paidOn = r.paidOn() == null ? madeOn : r.paidOn();
         if (paidOn.isAfter(today)) {
             throw ApiException.validation(
                     List.of(new FieldProblem("paid_on", "invalid", "A payment cannot be dated in the future.")));
@@ -431,7 +441,7 @@ class AccountsService {
         // A payment that pays a sale counted when the buyer pays (its counting day, the later of its date and its entry
         // day, is on or after the start) is dated today
         // (ADR-043).
-        if (!paidOn.equals(today)
+        if (!paidOn.equals(madeOn)
                 && byId.values().stream()
                         .anyMatch(x -> !x.historical()
                                 && capabilities.onPaymentPeriods().counts(x.saleDate(), x.createdAt()))) {
@@ -503,6 +513,7 @@ class AccountsService {
         after.put("allocation", manual ? "manual" : "oldest_first");
         after.put("sales", done.size());
         audit.record(AuditLog.Entry.created("retail.customer.account_payment_recorded", RECEIPT, id, branch, after));
+        entryDates.auditOffline(r.offline(), paidOn, RECEIPT, id, branch);
         return new AccountPayment(
                 id,
                 receiptNo,

@@ -1,0 +1,83 @@
+# ADR-152: Payments, price changes and advances are kept on the phone offline
+
+## Status
+
+Accepted (issue #1055, second slice; the HATS owner's report of 7 Dec 2026: "the app should allow you to add even if you are
+offline. same should apply to sales, expense, purchases, savings and all entries"; the owner leaves AppSheet only once every
+entry works with no data). Amends ADR-067 decision 13 (the daily entries kept on the phone) and NFR-OFF-04 again; builds on
+ADR-151 (a record made offline has a temporary id the server resolves), ADR-137 decision 8 and the #1041 pattern (a refusal shown
+on the entry, with Fix, and the entry never dated again by the phone) and ADR-116 (the lists kept for reading offline). No
+migration, no new endpoint and no new permission.
+
+## Context
+
+After ADR-151 the outbox carried sales, expenses, savings, banking, withdrawals, deliveries, stock moves, usage, Add many and a
+new item. Every other write still needed the network. The ones a shop makes every day, with no data, were:
+
+- a payment on a credit sale (from the sale and from Credit sales), a payment on a customer's account and its reversal;
+- a price change on Items;
+- an advance to the owner or staff and its repayment;
+- a stock count.
+
+Each is already guarded by the server: the payments and the advances take an Idempotency-Key, a price change takes If-Match.
+What was missing was a day for an entry made offline (a payment's "dated today" rule would refuse one sent the next morning), a
+key on a price change (an answer lost after the change was made would come back as a version clash), and the forms keeping
+their work on the phone.
+
+## Decision
+
+1. **The same outbox, the same rules.** A payment on a credit sale (`POST /retail/sales/{id}/payments`), a payment on a
+   customer's account (`POST /retail/customers/{id}/payments`), its reversal (`.../payments/{payment_id}/reverse`), a price change
+   (`POST /retail/products/{id}/prices`), an advance (`POST /retail/advances`) and a repayment (`.../advances/{id}/repayments`)
+   made with no network, or whose answer is lost, are kept in the outbox of ADR-067 as entries of their own kind, each under the
+   form's Idempotency-Key, sent oldest first, one at a time. A refusal is shown on the entry in the server's words with Fix, Send
+   again and Discard (#1041 pattern); a refused entry never holds up the ones after it.
+2. **Entries of a day keep their day.** The payments, the advance and the repayment carry the `offline` block of ADR-067
+   decision 13 (when made, when last online), outside what the key covers. The server dates them by when they were made, judged
+   as every entry kept offline is (a clock behind refused, older than 7 days the owner's), and audits them as
+   `retail.entry.recorded_offline`. A payment keeps the `paid_on` chosen in the form; with none it is the day it was taken; the
+   "when the buyer pays" rule of ADR-043 counts from the day it was taken, so a payment taken yesterday and sent today is neither
+   refused as backdated nor dated today. Nothing is dated again by the phone or by the day it arrives.
+3. **A price change and a reversal have no day.** They go exactly as sent online. A price change carries the version it was made
+   against (`If-Match`) and now takes an optional Idempotency-Key: under a key it is made once, and the same change sent again
+   (a lost answer) is answered again, never refused as a version clash by its own first send. A change made against a version
+   the server no longer has (someone changed the price since) is refused, 409 `version_conflict`, and the phone says so plainly
+   ("The price of this item was changed after this change was made on the phone ... Tap Fix"); Fix opens the item's price form
+   with what was typed, on the price the server has now. A newer price is never overwritten by an older change sent late.
+4. **What a form needs is kept for reading.** The read copy of ADR-116 also keeps a customer's account, what they owe and their
+   payments, the advances, and the Items list with its category chips, so these forms open with no network on what the phone
+   last loaded. Offline the price form uses the item as the phone's copy has it (its prices and version); an item not on the
+   phone says so before anything is typed. A repayment offline is of an advance the phone last loaded; one saved on this phone is
+   repaid once it is sent, which the form says.
+5. **Said before, never after typing.** Each of these forms shows its offline note at the top while offline ("This payment is
+   kept on this phone and sent when the phone is back online"). Count stock says at the top, before anything is counted, that
+   the counts are kept on the phone as typed (issue #681) and that reviewing the difference and saving the count wait for the
+   network. The next slice of issue #1055 keeps a whole count in the outbox to commit once online.
+6. **What stays online.** A void of a saved record, an approval, a change of users or roles, closing a day, a return and a credit
+   sale need the server's state now; each says so before the person starts (ADR-151 decision 8 and the next slice).
+
+## Consequences
+
+**Better:**
+
+- The daily money a shop takes and gives out with no data (a debt paid, an advance, its repayment) and a price change are
+  recorded at once on the phone and reach the server once, each on its own day.
+- A lost answer to a price change no longer looks like a clash with someone else's change.
+
+**Worse:**
+
+- A price change made offline may be refused once online because the price changed meanwhile; its maker sets it again with
+  Fix. This is safer than a late change silently overwriting a newer price.
+- The read copy is larger by the Items list, accounts and advances; it stays within the cap of ADR-116 (newest reads first).
+
+**Watch for:**
+
+- A payment offline can still be refused once online when the sale was paid or voided meanwhile (`payment_exceeds_balance`,
+  `sale_not_payable`): the support runbook says to read the refusal on the phone and Fix or Discard it, never to type it again.
+- Any new kind added to the outbox must say whether it has a day (decision 2 or 3) and must be covered by a key on its route.
+
+## Related ADRs
+
+- ADR-067 (the outbox; decision 13 amended here), ADR-151 (a record made offline with a temporary id), ADR-137 decision 8 and
+  issue #1041 (a refusal on the entry, Fix, the chosen day kept), ADR-116 (the lists kept on the phone), ADR-043 (when a credit
+  sale counts), ADR-120 (the date rules of an entry), ADR-148 (a reason only when the owner asks for one).

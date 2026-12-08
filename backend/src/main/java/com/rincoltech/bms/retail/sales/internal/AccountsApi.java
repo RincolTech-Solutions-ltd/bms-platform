@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.sales.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -175,7 +176,21 @@ final class AccountsApi {
                     description =
                             "Absent: the amount is allocated to the oldest open credit sales first. Present: exactly"
                                     + " these sales and amounts, which must add up to amount_minor")
-            List<@Valid @NotNull AllocationRequest> allocations) {}
+            List<@Valid @NotNull AllocationRequest> allocations,
+
+            @Valid
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-152): a payment kept on the phone offline; paid_on as chosen is kept, absent"
+                                    + " it is the day the payment was made, and the 'when the buyer pays' rule counts"
+                                    + " from that day")
+            OfflineEntry offline) {
+
+        /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
+        PaymentRequest forKey() {
+            return new PaymentRequest(branchId, amountMinor, method, paidOn, allocations, null);
+        }
+    }
 
     @Schema(name = "RetailAccountAllocation")
     record Allocation(UUID saleId, String saleNo, UUID branchId, long amountMinor, UUID salePaymentId) {}

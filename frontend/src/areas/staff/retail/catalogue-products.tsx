@@ -6,11 +6,13 @@ import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
-import { useOnline } from '../../../offline/offline-context';
+import { useOffline, useOnline } from '../../../offline/offline-context';
+import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbTail } from '../../../components/breadcrumbs';
-import { useStaff } from '../context';
+import { useOptionalStaff, useStaff } from '../context';
+import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
 import { NameHintsPanel, useNameHints } from './name-hints';
 import { ItemCodeLine } from './new-item-here';
@@ -165,7 +167,9 @@ export function inactiveWarning(stockOnHand: string | undefined, branches: numbe
 
 /** Issue #1055: Items needs the internet to add an item; Sell and Buy stock keep a new item on the phone offline. */
 export const ADD_ITEM_OFFLINE = 'You are offline. Adding an item here needs the internet. To add one now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
-export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone.';
+export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone. A new price can be set offline: Change price.';
+/** Issue #1055 (ADR-152): offline a price is changed only on an item the phone has a copy of (the items of the shops you sell in). */
+export const PRICE_NOT_ON_PHONE = 'You are offline and this item is not on this phone, so its price cannot be changed now. Change it when the phone is back online.';
 
 export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpen }: {
   product?: Product;
@@ -483,12 +487,38 @@ export function belowCostHint(sellMinor: number | null, costMinor: number | null
   return `This price is not above the buying price, ${formatMinor(costMinor, RETAIL_CURRENCY)}. A sale at this price is refused unless the seller may sell below the buying price.`;
 }
 
+/** A price change as typed, kept with the entry on the phone so Fix opens it again (issue #1055, ADR-152). */
+export interface PriceDraft { sell: string; cost: string; reason: string }
+
+/** The draft name Fix puts a refused price change back under, for this person and item. */
+export const priceFixName = (userId: string, productId: string): string => `price-fix:${userId}:${productId}`;
+
+/** A refused price change put back by Fix (issue #1055): read once as the form opens, then cleared, or null. */
+function takeFixedPrice(name: string): PriceDraft | null {
+  try {
+    const store = typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    if (!store || !draftInProgress(name, store)) return null;
+    const saved = loadDraft<PriceDraft | null>(store, name, null);
+    store.removeItem(`retail-draft:${name}`);
+    store.removeItem(`retail-draft-busy:${name}`);
+    return saved.draft;
+  } catch {
+    return null;
+  }
+}
+
 export function PriceForm({ product, onSaved, onCancel }: { product: Product; onSaved: (text: string) => void; onCancel: () => void }) {
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
-  const [sell, setSell] = useState(String(product.sell_minor ?? 0));
-  const [cost, setCost] = useState(String(product.cost_minor ?? 0));
-  const [reason, setReason] = useState('');
+  const staff = useOptionalStaff();
+  const fixName = priceFixName(staff?.me.user_id ?? '', product.id ?? '');
+  const [fixed] = useState(() => takeFixedPrice(fixName));
+  const [sell, setSell] = useState(fixed?.sell ?? String(product.sell_minor ?? 0));
+  const [cost, setCost] = useState(fixed?.cost ?? String(product.cost_minor ?? 0));
+  const [reason, setReason] = useState(fixed?.reason ?? '');
+  // Issue #1055 (ADR-152): one key per form, so a change whose answer was lost, or kept on the phone offline, is made once.
+  const [key] = useState(newIdempotencyKey);
+  const entries = useEntrySave();
   const reasonsAsked = useChangeReasons();
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const costMinor = profit ? parseMinor(cost, RETAIL_CURRENCY) : null;
@@ -497,20 +527,39 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
   const costChanged = profit && costMinor !== null && costMinor !== product.cost_minor;
   const valid = sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
   const hint = belowCostHint(sellMinor, profit ? costMinor : null);
+  const body = {
+    ...(sellChanged ? { sell_minor: sellMinor ?? 0 } : {}),
+    ...(costChanged ? { cost_minor: costMinor ?? 0 } : {}),
+    reason: reason.trim(),
+  };
+  const version = product.version ?? 1;
   const save = useMutation({
-    mutationFn: () => retail.editPrices(product.id ?? '', product.version ?? 1, {
-      ...(sellChanged ? { sell_minor: sellMinor ?? 0 } : {}),
-      ...(costChanged ? { cost_minor: costMinor ?? 0 } : {}),
-      reason: reason.trim(),
-    }),
+    // Offline, or when the network drops, the change is kept on the phone and sent with the version it was made against: a
+    // price changed by someone else since is refused, and Fix opens this form on the item again (issue #1055, ADR-152).
+    mutationFn: () => entries.save(
+      {
+        kind: 'price',
+        path: `/api/v1/retail/products/${product.id ?? ''}/prices`,
+        body,
+        key,
+        branchId: staff?.branch ?? '',
+        detail: `${product.description ?? 'item'}, ${money(sellMinor ?? 0)}`,
+        headers: { 'If-Match': `"${version}"` },
+        fix: { to: '/staff/retail/catalogue/products', search: { price: product.id ?? '' }, draftName: fixName, draft: { sell, cost, reason } satisfies PriceDraft },
+      },
+      () => retail.editPrices(product.id ?? '', version, body, key),
+    ),
     onSuccess: (saved) => {
+      if (isKept(saved)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved(`The price of "${saved.description}" is now ${money(saved.sell_minor ?? 0)}.`);
     },
   });
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={onCancel} newLabel="Back to the items" />;
   return (
     <>
       <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+        {entries.offlineMode && <OfflineFormNote what="price change" />}
         <h2>Change the price of {product.description}</h2>
         <p>Now sells at <strong>{money(product.sell_minor ?? 0)}</strong>{profit && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}.</p>
         {profit && (
@@ -529,8 +578,9 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
       </form>
       <h2>Price history</h2>
-      {history.isPending && <p className="loading">Loading</p>}
-      <Problem error={history.error} />
+      {history.isPending && entries.offlineMode && <p className="muted">The price history shows when the phone is back online.</p>}
+      {history.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
+      {!entries.offlineMode && <Problem error={history.error} />}
       {history.data && <PriceHistory changes={history.data} />}
     </>
   );
@@ -540,10 +590,16 @@ type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit' | 'price'; id: s
 
 export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
   const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0 });
-  useCrumbTail(product.data?.description, onCancel);
-  if (product.isPending) return <p className="loading">Loading</p>;
-  if (!product.data) return <Problem error={product.error} />;
-  return mode === 'edit' ? <ProductForm key={product.data.id} product={product.data} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /> : <PriceForm product={product.data} onSaved={onSaved} onCancel={onCancel} />;
+  // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
+  const online = useOnline();
+  const kept = useOffline()?.catalogue;
+  const copy = !online && mode === 'price' ? Object.values(kept?.products ?? {}).flat().find((p) => p.id === id) : undefined;
+  const shown = product.data ?? copy;
+  useCrumbTail(shown?.description, onCancel);
+  if (!shown && product.isPending && online) return <p className="loading">Loading</p>;
+  if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
+  if (!shown) return <Problem error={product.error} />;
+  return mode === 'edit' ? <ProductForm key={shown.id} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /> : <PriceForm product={shown} onSaved={onSaved} onCancel={onCancel} />;
 }
 
 export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: string) => void; onPrice: (id: string) => void; onAdd: () => void; added?: Product }) {
@@ -680,6 +736,14 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
 export function ProductsPage() {
   const { me } = useStaff();
   const [view, setView] = useState<View>({ mode: 'list' });
+  // Issue #1055: Fix of a refused price change kept on the phone opens its item's price form, `?price=<id>`, once.
+  const { search: asked, go } = useAddress();
+  const priceOf = typeof asked.price === 'string' ? asked.price : '';
+  useEffect(() => {
+    if (priceOf === '') return;
+    setView({ mode: 'price', id: priceOf });
+    go('/staff/retail/catalogue/products', {}, true);
+  }, [priceOf, go]);
   const [added, setAdded] = useState<Product | undefined>(undefined);
   const { show, toast } = useToast();
   const back = () => setView({ mode: 'list' });

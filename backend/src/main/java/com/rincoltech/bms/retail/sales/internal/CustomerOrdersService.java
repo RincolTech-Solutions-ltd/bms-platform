@@ -891,7 +891,7 @@ class CustomerOrdersService {
                             + sale.totalMinor() + ".");
         }
         if (onSale > 0) {
-            sales.recordPayment(sale.id(), new PaymentRequest(onSale, r.paidNowMethod(), null));
+            sales.recordPayment(sale.id(), new PaymentRequest(onSale, r.paidNowMethod(), null, null));
         }
         String feeMethod = fee == 0 ? null : feeOnAccount ? "account" : credit ? r.paidNowMethod() : r.paymentMethod();
         Leg feeDebit = feeOnAccount

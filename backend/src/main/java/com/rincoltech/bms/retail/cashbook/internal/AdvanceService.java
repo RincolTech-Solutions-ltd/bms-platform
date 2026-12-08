@@ -71,12 +71,16 @@ class AdvanceService {
 
     @Transactional
     Outcome<Advance> create(String key, AdvanceRequest r) {
-        return idempotency.once(key, "POST", PATH, r, Advance.class, () -> record(r));
+        // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
+        return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> record(r));
     }
 
     private Advance record(AdvanceRequest r) {
         UUID branch = branchContext.resolve(CashbookSupport.ADVANCE_CREATE, r.branchId());
-        CashbookSupport.Dated dated = support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch);
+        // Kept on the phone offline (issue #1055, ADR-152): dated the day it was made, as every cash book entry kept
+        // offline.
+        CashbookSupport.Dated dated =
+                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline());
         LocalDate date = dated.date();
         PartyRow party = repo.party(r.partyId())
                 .filter(PartyRow::active)
@@ -220,7 +224,13 @@ class AdvanceService {
     @Transactional
     Outcome<Repayment> repay(String key, UUID advanceId, RepaymentRequest r) {
         return idempotency.once(
-                key, "POST", PATH + "/" + advanceId + "/repayments", r, Repayment.class, () -> doRepay(advanceId, r));
+                key,
+                "POST",
+                PATH + "/" + advanceId + "/repayments",
+                // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
+                r.forKey(),
+                Repayment.class,
+                () -> doRepay(advanceId, r));
     }
 
     private Repayment doRepay(UUID advanceId, RepaymentRequest r) {
@@ -242,7 +252,7 @@ class AdvanceService {
         if (advance.voided().voided()) {
             throw CashbookSupport.alreadyVoided();
         }
-        CashbookSupport.Dated dated = support.entryDate(r.paidOn(), "paid_on", r.dateReason(), branch);
+        CashbookSupport.Dated dated = support.entryDate(r.paidOn(), "paid_on", r.dateReason(), branch, r.offline());
         LocalDate paidOn = dated.date();
         if (paidOn.isBefore(advance.businessDate())) {
             throw ApiException.validation(

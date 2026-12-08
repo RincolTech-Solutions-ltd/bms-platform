@@ -193,7 +193,7 @@ const retailControlsRoute = retailScreen('/controls', 'Controls').lazy(() => scr
 const retailCatalogueRoute = retailScreen('/catalogue', 'Catalogue').lazy(() => screenFile(import('../areas/staff/retail/catalogue')).then((m) => m.Route));
 // Issue #798: `category` opens the items of one category, so a category name elsewhere links to them; `unit` (issue #863) the
 // items of one unit, from a unit row on Units.
-const retailProductsRoute = retailScreen('/catalogue/products', 'Items', textParams('category', 'unit')).lazy(() => screenFile(import('../areas/staff/retail/catalogue-products')).then((m) => m.ProductsRoute));
+const retailProductsRoute = retailScreen('/catalogue/products', 'Items', textParams('category', 'unit', 'price')).lazy(() => screenFile(import('../areas/staff/retail/catalogue-products')).then((m) => m.ProductsRoute));
 // Items with sizes and colours (issue #384): under Items, so the trail reads Catalogue, Items, then the item.
 const retailSizesNewRoute = retailScreen('/catalogue/products/sizes/new', 'Add an item with sizes and colours').lazy(() => screenFile(import('../areas/staff/retail/catalogue-variants')).then((m) => m.NewFamilyRoute));
 const retailSizesJoinRoute = retailScreen('/catalogue/products/sizes/join', 'Put items together as sizes').lazy(() => screenFile(import('../areas/staff/retail/catalogue-variants')).then((m) => m.JoinRoute));
