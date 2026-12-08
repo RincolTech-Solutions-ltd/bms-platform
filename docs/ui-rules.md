@@ -217,21 +217,21 @@ back to what opened it.
     two would disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the
     rows beside it, not state of its own, so it survives exactly what they survive (a re-render, a navigation away and
     back). Where the rows beside it change what leads (credit, profit), the row reuses their own figures component rather
-    than drawing its own copy. It is offered only where its total and its rows are both whole, or both the same narrowed
-    share: never at any level below a category or an item filter (a category or an item chosen anywhere above it, a day or
-    any other level), where every total becomes that category's or item's share but the rows All opens onto (whole sales,
-    whole restocks, whole records that include it) would still be whole, so they would add up to more than the total shown.
-    The All row above a day's sales (issue #1018) is the first of these, built into the one-level-at-a-time engine of rule
-    29 below (`filtered`, `hideAll` and `coexistAll` in `LevelList`/`LevelPicker`, `sales-chain.tsx` and `list-chain.tsx`)
-    once issue #1019 replaced the day's own nested `AllDayRow` with it.
+    than drawing its own copy. Where it opens onto rows, it is offered only where its total and its rows are both whole, or
+    both the same narrowed share: never at the last level below a category or an item filter (a category or an item chosen
+    anywhere above it) when that level lists whole sales, whole restocks or whole records that include it, which would add
+    up to more than the total shown; the sale lines of the items under it (ADR-155) are that share and may be listed. Above
+    the last level All goes on down the chain with the same choice (rule 29), so every figure under it stays the share and
+    it is offered there too (`offersAll` in `LevelList`, `sales-chain.tsx` and `list-chain.tsx`).
 29. A dated record list grouped by a chain of levels (shop, year, month, day and the rest: Sales, Savings, Expenses, the
     rest of the cash book, Purchases, Stock and Usage) draws one level at a time, never a group opening onto its siblings
     still on the page (ADR-140, issue #1019): the first screen lists the top level's groups only, choosing one replaces the
     screen with the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto
     (only what was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's
-    own Back going up exactly one level the same way. An All row is the first row of every level, AppSheet's own flow,
-    except below a category or an item filter (rule 28) and, on Purchases, at a level where restocks cannot be listed
-    (`offersRestocks`): where a level has one above it, All reads that level's own already-summed figure; only the first
+    own Back going up exactly one level the same way. An All row is the first row of every level, AppSheet's own flow, and
+    goes on down the chain with every one of that level's choices (All days, then the categories of every day; ADR-155), never
+    ending it on a flat list; only the last level opens onto rows, and below a category or an item it offers All only where
+    rule 28 allows: where a level has one above it, All reads that level's own already-summed figure; only the first
     screen, with none above it, sums the groups already asked for, and only once every page of them is in hand, showing no
     total rather than an undercounted one. The place is remembered per person, with a Start again link back to the top where
     that place is not where a list already opens on arrival (the cash book's own newest-first start, issue #816). One shared
@@ -388,3 +388,21 @@ back to what opened it.
     correction, an approval, a user or role change) never shows its starting button offline: one plain line takes its place
     ("Deleting a sale needs the internet. It is not kept on this phone. Connect, then do it here."), and a screen that is
     wholly online says it at the top, before anything is typed.
+
+## Bare lists like AppSheet, filters out of the way (issue #1060)
+
+42. A level of a dated record list (Sales, Savings, Expenses, Purchases and the rest of rule 29) is a bare list, not a stack of
+    cards (ADR-155): each row is the name on the left, the count in small grey text under it and ONE amount on the right (the
+    money taken, or the profit while the Profit switch is on), with a thin line between rows (`.rt-drill-list`), 48px high.
+    No sentence of figures and no second amount on a row; a level adds only what it cannot do without (a Paid by group's
+    share and the credit payments it took in, what Credit still owes). Only the current level is on screen: the chosen
+    group is named in the breadcrumb and its figure is on the All row, never left as a card above the next level. A level's
+    own search box shows only once it holds more than eight rows. On All sales the default chain (shop, year, month,
+    salesperson, day, product category, item) runs all the way and ends on the items, whose own sale lines (item, quantity
+    and price, day and time, how it was paid, the sale number) add up to the amount on the item's row; over more than a
+    month they come a page at a time with Show more, under a line that says so. In the profit view a missing profit is
+    withheld, never shown as the cash. Today and Yesterday sit under a day level's rows, so All is always the first row.
+43. A list's filters never stand between the person and the first row (issue #1060): they wait behind one Filters button
+    (`details.rt-filters`), closed by default, whose summary carries a short line saying which filter is on and nothing
+    when none is. A switch that changes what every row reads (Cash and Profit) stays outside it, above the list, on every
+    level. The first row of the list is visible without scrolling on a 360 by 640 phone (`layout/sales-bare-list.layout.test.ts`).

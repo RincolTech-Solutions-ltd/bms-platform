@@ -102,7 +102,7 @@ describe('Group by amount on All sales (issue #983)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
     expect(screen.getByText('The sales under each group are grouped by their profit, smallest first.')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: /^October 2026 UGX 14,000 / }));
+    fireEvent.click(await screen.findByRole('button', { name: /^October 2026 .*UGX 14,000$/ }));
     await screen.findByText('Test Buyer Alpha');
     expect(amountHeads().map((h) => h.textContent)).toEqual(['UGX 2,000 Total UGX 4,000 2 sales', 'UGX 6,000 Total UGX 6,000 1 sale', 'No profit figure 1 sale']);
   });

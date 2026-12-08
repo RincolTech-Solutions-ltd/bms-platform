@@ -2389,6 +2389,10 @@ sheet simply chooses it.
 
 ## One level at a time for every dated record list (issue #1019, ADR-140)
 
+Amended by issue #1060 ("Sales and other dated records as bare AppSheet lists" below, ADR-155): All goes on down the chain
+instead of listing the rows, each row is the name, the count and one amount, the summary card above a level is gone, and All
+sales ends on the items and their sale lines.
+
 The owner (Hatibu, with AppSheet screen recordings) found the grouped lists of issues #341 and #350 crowded: opening a group
 nested its children in the same list, and the other years and months stayed on the page, open or not. AppSheet's own flow is a
 chain of full screens, one level at a time, each starting with an All row. This issue makes every dated record list behave that
@@ -2451,6 +2455,45 @@ grouping engine (Stock, Usage).
 - **Files.** `drill-ui.tsx` (new: the shared engine), `list-chain.tsx`, `sales-chain.tsx`, `cash-state.ts` (`allCashGroup`),
   `cash-ui.tsx`, `restocks-grouped.tsx`. Tests: `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`,
   `usage-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`.
+
+## Sales and other dated records as bare AppSheet lists (issue #1060, ADR-155, FR-RET-115)
+
+Amends "One level at a time for every dated record list" above. The owner (Hatibu) recorded the shipped app on 8 Dec 2026 and
+compared it frame by frame with his AppSheet recording of 5 Dec.
+
+- **Why the chain stopped after the salesperson.** The default Group by was always the full chain (`DEFAULT_CHAIN`: shop,
+  year, month, salesperson, day, category, item). What stopped it was All: on the day screen All is the first row, under Today
+  and Yesterday, and it carried the salesperson's own figure; tapping it skipped the rest of the chain and listed that
+  person's whole sales for the month (`SalesUnder`), days mixed and no item names. AppSheet's All means "every one of them"
+  and the next screen still follows.
+- **All goes on down.** All at a level that is not the last opens onto the next level with the same choice: All days, then
+  the categories of every day, then every item. The breadcrumb names it ("All days"). Only the last level opens onto rows.
+- **The end of the chain is the items, then the lines.** On All sales the last level is the items with their amounts; tapping
+  an item, or All there, shows the sale lines: item, quantity and price, the day and time, how it was paid and the sale
+  number, which opens the sale (its payment buttons, Delete this sale and the rest). Under a category or an item only that
+  share's lines are listed (the product ids come from the summary's `variant` level), so the lines add up to the amount on
+  the row; a phone stacks the extra columns under the item name. Credit sales ends the same way (Record payment on the
+  sale a line opens). Over up to a month the lines are read whole under the row's total ("Sales UGX 8,000, profit UGX
+  2,000" in the profit view); wider, the newest sales' lines come with Show more ("The lines of the newest 50 sales so far.
+  Show more for older ones."). A Group by order that ends on another level and Group by amount still end on the sale
+  cards (whole sales, with the note that says so). Today and Yesterday sit under a day level's rows.
+- **One amount per row.** Each row is the name on the left, the count in small grey text under it ("3 sales", "in 3 sales"
+  over lines) and one amount on the right: the money taken, or the profit with the Profit switch on. A Paid by row adds its
+  share and the credit payments it took in; Credit adds what is still unpaid. The payment method breakdown, the voided count
+  and the profit sentence are gone from the rows. A thin line between rows, no card per row (`.rt-drill-list`).
+- **Only the current level on screen.** The chosen group's own summary card above the next level is gone; the breadcrumb names
+  the path and the All row carries the chosen group's figure. A level's search box shows only above eight rows.
+- **Filters out of the way.** All sales opens on the list: the days, the buyer, Paid by, the item, Group by and Group by amount
+  sit behind one Filters button, closed by default, with a short line under it once one is on ("Paid by Cash"). Cash and
+  Profit stay above the list on every level. With All branches at the top the shop is the first level of the list; the row
+  of shop chips shows only when Shop was taken out of the Group by order.
+- **Savings, Expenses, Purchases.** The same engine (`list-chain.tsx`): All goes on down, the same bare rows, no summary card,
+  and at the last level below a category no All where the rows would be whole records. Purchases offers All on every level.
+- **Not changed.** The data path and every total (All reads the chosen group's own server-summed figure), the saved copy on
+  the phone (ADR-116, ADR-133), the service worker and boot path, permissions and branch rules.
+- **Files.** `sales-chain.tsx`, `sales.tsx`, `list-chain.tsx`, `restocks-grouped.tsx`, `retail.css`, `tours.ts`. Tests:
+  `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`, `sales-paid-by.dom.test.tsx`,
+  `shop-rail.dom.test.tsx`, `layout/sales-bare-list.layout.test.ts`, `layout/sales-all-row.layout.test.ts`.
 
 ## No typed reasons when the Owner turns them off (issue #1042, ADR-148, FR-RET-106)
 

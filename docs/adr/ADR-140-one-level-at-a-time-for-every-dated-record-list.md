@@ -8,6 +8,11 @@ Expenses and the rest of the cash book), and keeps the All row of issue #1018 (P
 richer case. The same kind of decision as ADR-086 and ADR-138: one shared behaviour for every screen of a kind, instead of each
 screen finding its own way.
 
+Amended by ADR-155 (issue #1060, 8 Dec 2026): All no longer opens onto the rows above the last level but goes on down the chain
+with the same choice (decision 2), All sales ends on the items and their sale lines, rule 28 applies only at the last level,
+each row is a bare line (the name, the count in small grey text, one amount), and the chosen group's own summary card above
+the next level is dropped (decision 5): the breadcrumb names the path and the All row carries its figure.
+
 ## Context
 
 Sales (`sales-grouped.tsx`, `sales-chain.tsx`) and the other dated record lists (Savings, Expenses, Purchases, Stock, Usage, all

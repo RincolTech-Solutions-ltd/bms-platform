@@ -5,6 +5,12 @@
 Accepted (issue #1018, HATS owner request of 5 Dec 2026, review of pull request #1020). No migration, no endpoint, no
 permission.
 
+Amended by ADR-155 (issue #1060): All now goes on down the chain with the same choice instead of opening onto rows, so
+decision 5 applies only at the last level, where rows are listed: below a category or an item All is offered there only
+where the level lists that share itself (the sale lines of the items under it), never whole sales, restocks or records.
+The day's own All kept open beside a chosen category (`coexistAll`, ADR-140) is gone: All of a day's categories leads to
+every item of that day, and their All to every line. Decisions 1 to 4 stand.
+
 ## Context
 
 The sales lists grouped by a chain of levels (issue #341) show a figure for every group from `GET /retail/sales/summary`,

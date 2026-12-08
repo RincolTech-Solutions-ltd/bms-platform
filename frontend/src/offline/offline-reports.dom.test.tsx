@@ -448,6 +448,10 @@ describe('the reports with no internet (#976)', () => {
   it('offline with every shop, the shop totals say Not saved, never Loading for ever (fifth review of #977)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     const { SalesAnalysisPage } = await import('../areas/staff/retail/sales-analysis');
+    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
+    // The row of shop chips shows on All sales only once Shop is out of the Group by order (issue #1060): with it in,
+    // the shops are the list's own first level, which says Nothing saved the same way.
+    writeChain(chainUser(me), 'all', ['year']);
     online = false;
     onlineManager.setOnline(false);
     for (const ui of [<AllSales key="s" />, <SalesAnalysisPage key="a" />]) {
@@ -458,6 +462,8 @@ describe('the reports with no internet (#976)', () => {
       expect(screen.getAllByTestId('nothing-saved').length).toBeGreaterThan(0);
       cleanup();
     }
+    writeChain(chainUser(me), 'all', []);
+    localStorage.clear();
   });
 
   it('offline, All sales grouped by amount offers no Record payment inside the groups (fifth review of #977)', async () => {

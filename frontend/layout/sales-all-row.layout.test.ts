@@ -5,7 +5,7 @@ import { openLayout, settle } from './open';
 // The All row above a day's categories (issue #1018) in a real browser, on a phone 360, 390 and 412 wide: a 48px head as wide
 // as the categories beside it, one border width all round and no gradient (no coloured edge stripe), the money in tabular
 // figures, the page never scrolling sideways even with a long item and category name. Open, its lines stack quantity, price,
-// time and payment under the item name, with no Qty, Time or Paid by column. The page is layout/sales-all-row.html.
+// time and payment under the item name, with no Qty, Day or Paid by column (issue #1060: the lines the end of the chain opens onto). The page is layout/sales-all-row.html.
 
 let browser: Browser;
 
@@ -61,6 +61,7 @@ describe.each([360, 390, 412])('the All row above a day\'s categories on a phone
     const headers = await page.locator('th').evaluateAll((els) => els.map((el) => el.textContent ?? ''));
     expect(headers, 'Qty, Unit price, Time and Paid by fold into the item cell').not.toContain('Qty');
     expect(headers).not.toContain('Time');
+    expect(headers).not.toContain('Day');
     expect(headers).not.toContain('Paid by');
     expect(await pageWidth(page), 'the page never scrolls sideways, even with a long item name').toBeLessThanOrEqual(width);
     const firstRow = page.locator('tbody tr').first();
