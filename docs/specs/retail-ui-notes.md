@@ -2614,3 +2614,32 @@ wrapped hint keep every line the height it landed with).
   be sent first."; when that record was refused, "Waits for the new supplier Test Depot, which was not recorded. Fix that
   supplier first; this is sent after it." Fix on a refused record opens its Name in place ("Fix the new supplier") with Send it
   again and Cancel; Discard says how many entries use it.
+
+## The whole count, new items moved and used, and a kept advance repaid, offline (issue #1055, HATS owner, ADR-154, FR-RET-114, final slice)
+
+- **Count stock, offline:** the amber note at the top before anything is counted: "You are offline. Your counts are kept on this
+  phone as you type them. Review the difference and save the count here: it is kept on this phone and saved when the phone is
+  back online." Review the difference works the difference out on the phone; under the title one line says "System is what
+  this phone last loaded. Save the count to keep it on this phone: it is saved when the phone is back online. If someone else
+  sells or moves a counted item meanwhile, you are asked to check it first, so their sale is never undone." A big drop asks its
+  tick as online. Save the count shows Saved on this phone (Stock count, N items, Waiting to be sent) with Start another count;
+  the counts leave the device.
+- **A count refused once sent:** the bar's list shows the server's words ("After this count was made on the phone, someone else
+  recorded stock of Test Rice (2 out) at this branch, so the count may no longer match the shelf. It was not saved, so nothing
+  they recorded is undone. Tap Fix to check those items and save the count again.") with Fix, Send again and Discard. Fix opens
+  Count stock with the counts back and an amber line: "These are the counts that were not saved. Check the items named, count
+  them again if they changed, then review the difference and save the count."
+- **New item here on Count stock, offline:** "Not in the list? Add it here" is offered offline; the item is kept on the phone,
+  joins the sheet at once (holding nothing yet) with its count, and the count is sent after the item.
+- **Move stock and Damaged or used items, offline:** the item search lists a new item added on this phone ("New item"); its stock
+  is not judged on the phone. The move or usage waits for the item and goes after it.
+- **Repay, offline or online:** the Advance being repaid list adds an advance kept on this phone as "New advance on this phone,
+  Test Owner, owes UGX 30,000", less the repayments kept for it. The line under the offline note: "Offline you repay an advance
+  this phone last loaded, or one saved on this phone: that repayment is sent after the advance." The repayment says "Waits for
+  the new advance to Test Owner to be sent first." A refused advance is fixed in New advance (Fix), and its repayment keeps
+  waiting.
+- **What stays online, offline:** the button that starts it is not shown; one line takes its place, as "Deleting a sale needs the
+  internet. It is not kept on this phone. Connect, then do it here." (Delete this sale, Write off, Edit this sale, Undo this
+  entry, Undo this move, Check what arrived, Take this back, Edit and Correct this purchase, Void this credit note, Void on cash
+  book rows, Void this delivery, invoice or payment on purchasing). Approvals, Staff users, Branch roles, Take goods back and
+  Correct an item say it at the top in the amber note "You are offline. ... needs the internet. ...".

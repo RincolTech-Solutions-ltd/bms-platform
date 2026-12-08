@@ -1,0 +1,104 @@
+# ADR-154: The whole stock count, and a repayment of a kept advance, are kept offline; what stays online says so first
+
+## Status
+
+Accepted (issue #1055, final slice, the HATS owner's report of 7 Dec 2026: "you cant add an item when you are offline ... same
+should apply to sales, expense, purchases, savings and all entries"; the owner leaves AppSheet only once every entry works
+offline). Amends ADR-067 decision 13 and NFR-OFF-04 again; builds on ADR-151 (a temporary id the server resolves), ADR-152 (the
+same outbox, the day an entry was made never changed) and ADR-153 (records added offline, `retail_new_record_refs`). Carries out
+the "Next" rows of the inventory of #1058. Migration `V162` (the kind `advance` in `retail_new_record_refs`); no new endpoint,
+no new permission.
+
+## Context
+
+After ADR-151 to ADR-153 a phone with no data could sell, buy, record the daily entries, take payments and advances, change a
+price and add every kind of record. Four things still waited for the network:
+
+- **The stock count.** Counts were kept on the device as typed (#681), but Review the difference and Save the count need the
+  server: the review is a draft the server makes (`POST /stocktakes`, the balance of each line read then as `expected_qty`) and
+  the commit writes `counted - expected` as an adjustment. A count made offline and sent hours later must not be measured
+  against a balance that moved meanwhile: a sale recorded at the till after the count would be undone by it.
+- **New item here on Count stock**, said to need the internet (ADR-151), because the count route did not resolve a temporary id.
+- **Move stock and usage of an item added offline**: their routes did not resolve a temporary id, so their pickers did not offer
+  one (review of #1056).
+- **A repayment of an advance itself still on the phone**: a repayment names its advance in its route, and an advance kept
+  offline had no id the server would know.
+
+The brief also asks every screen that stays online (voids, corrections, a sale edit, a write-off, approvals, user and role
+changes) to say so before the person starts, not after typing.
+
+Two ways were weighed for the count:
+
+- **Send the phone's expected figures** (what its copy of the sheet held) and commit `counted - phone's expected`. Refused: the
+  phone's copy is as old as its last read, and its own offline sales are not in it, so the figure is wrong in the common case.
+- **Commit against the server's balance, unless someone else moved the item after the count was made (chosen).** The outbox
+  sends entries in the order they were made, so the counter's own sales made before the count are already in the balance when
+  the count arrives and those made after it come after. Only someone else's movement recorded after the count was made can
+  make the count disagree with the shelf, and then the honest answer is to ask, not to guess.
+
+## Decision
+
+1. **The whole count is one entry.** Offline, Review the difference is worked out on the phone against its copy of the sheet,
+   said so ("System is what this phone last loaded"), with the same ticks for a big drop (#636). Save the count keeps the whole
+   count in the outbox as an entry of kind `stocktake` for `POST /retail/stocktakes`: every counted line, `commit: true`, the
+   ticked big drops in `acknowledged`, and the `offline` block (when made, when last online), under its own Idempotency-Key.
+   The counts leave the device once kept, as a saved count's do; online again by the press, it is sent at once and answers as
+   a saved count.
+2. **Created and committed once.** `POST /retail/stocktakes` takes an optional Idempotency-Key (covering the request without its
+   `offline` block), `commit`, `acknowledged` and `offline`. With `commit` it records the count and commits it in the same
+   transaction, by every rule of the commit route (a big drop not ticked is 409 `big_drop_not_acknowledged`); the same key again
+   answers the same count, `Idempotent-Replayed`. A refusal keeps nothing under the key. Without `commit`, or without a key, the
+   route is as before.
+3. **Never undoes what others recorded.** With an `offline` block, a count is refused with 409 `stock_changed_since_count` when
+   someone other than the counter recorded a movement of a counted item at that branch after the count was made, naming the
+   items and how much moved ("Test Rice (2 out)"), and saying plainly that nothing they recorded is undone. The counter's own
+   movements are not counted against it (the order of the outbox). The phone shows the refusal with Fix, which puts the counts
+   back on Count stock with a note to check the items named; the person reviews and saves again against the balance now.
+4. **Dated the day it was made.** A count kept offline moves stock and posts its difference on the day it was made
+   (`OfflineEntry.day`, the 7-day and backdate rules of ADR-067 decision 13), never the day it arrived, and is audited
+   `retail.entry.recorded_offline`.
+5. **A new item is counted, moved and used offline.** `POST /retail/stocktakes`, `/transfers` and `/usage` replace a temporary
+   item id by the item it became before anything else (the key, the checks, the audit), as sales and deliveries do (ADR-151);
+   an id unknown as either stays as sent and is refused by the route's own check, so online behaviour is unchanged. Count
+   stock's New item here keeps the item offline and puts it on the sheet at once; Move stock and Damaged or used items list a
+   new item in their pickers (`newItems`), the stock of a new item is not judged on the phone.
+6. **A repayment of a kept advance.** A new advance carries a temporary id (`client_ref`, the form's key, new after each save).
+   `POST /retail/advances` makes it once under it (a row of kind `advance` in `retail_new_record_refs`, `V162`; the same id
+   under another key answers the advance already made), and `POST /retail/advances/{id}/repayments` resolves a temporary id in
+   its path before anything else. Repay lists an advance kept on the phone, owing what was advanced less the repayments kept
+   for it; the repayment names it in its route, waits for it ("Waits for the new advance to Test Owner to be sent first."),
+   and goes after it. The outbox reads an entry's route as well as its body to know what it waits for. A refused advance stays
+   in the outbox while it is fixed in its own form, under the same temporary id, so its repayment keeps waiting; the fixed one
+   takes its place.
+7. **Online only, said before.** A void of any saved record, a correction, a sale edit, a write-off, receiving or taking back a
+   stock move, a return, a stock correction, an approval and a user or role change stay online: offline, the button that
+   starts each is replaced by one plain line ("Deleting a sale needs the internet. It is not kept on this phone. Connect, then
+   do it here."), and the screens that are wholly online (Approvals, Staff users, Branch roles, Take goods back, a stock
+   correction) say it at the top. Retail has no screen that closes a day: the till is closed by Banking, which is kept offline
+   (ADR-067 decision 13).
+8. **Same rules.** One outbox, oldest first, a key per entry, the chosen day kept and never changed, a refusal in plain words
+   with Fix, a failed entry never holds up one that does not depend on it, a dependent entry says what it waits on, and a second
+   kept change of the same record is judged against the first (a second repayment never more than what is left; a second count
+   of the same items is measured after the first, the counter's own).
+
+## Consequences
+
+**Better:**
+
+- Every daily entry of the staff app works with no data; what cannot is said before the person starts. The HATS owner can
+  leave AppSheet.
+- A count made offline never undoes a sale someone else made meanwhile: it is refused and checked, not guessed.
+- One more kind on the existing table; no new route.
+
+**Worse:**
+
+- A count is refused when anyone else moved a counted item after it was made, even when that movement happened before the
+  count on the shelf (another phone's sale kept offline and sent late): the person checks those items again. Safe, sometimes
+  one extra check.
+- The counter's own movements made on another device after the count are not seen as a clash (they are the same person's).
+- A count reviewed offline compares with the phone's last copy of the sheet; the server's figures decide.
+
+**Watch for:**
+
+- How often `stock_changed_since_count` is answered in the field: if busy shops see it daily, a per-line recount on the phone
+  may be worth a later change.

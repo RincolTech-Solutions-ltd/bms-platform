@@ -3109,6 +3109,11 @@ or another kind's temporary id, is refused (422 `client_ref_taken`). Read before
 record: products and Quick add (category, unit), expenses and advances (party), purchases (supplier) and sales (customer); an id
 that is a record of the kind is never read as a temporary id. A row is never changed or deleted.
 
+Issue #1055, final slice (ADR-154, `V162`): the CHECK on `kind` is widened to `advance` too (expand only, no row rewritten). A
+new advance kept on the phone carries a temporary id; `POST /retail/advances` keeps its row (`record_id` in `retail_advances`)
+and `POST /retail/advances/{advance_id}/repayments` resolves it, so a repayment kept on the phone before its advance was sent is
+recorded against the advance it became.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,

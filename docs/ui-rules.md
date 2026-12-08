@@ -379,3 +379,12 @@ back to what opened it.
     from the till); a press that asks for one of those offline says so plainly and keeps nothing. An entry waiting for a new
     record says which ("Waits for the new supplier Test Depot to be sent first."), and a refused record is renamed in place in
     the outbox with Fix. A screen whose route cannot name a record added offline keeps its add row online only.
+41. With no network nothing is started that cannot be finished (ADR-154, NFR-OFF-16). Count stock reviews the difference on the
+    phone, says whose figures System holds ("System is what this phone last loaded"), and Save the count keeps the whole count
+    with Saved on this phone in its place; a count refused because someone else sold or moved a counted item since says so in
+    plain words, naming the items, and Fix brings the counts back with a line to check them. A repayment of an advance kept
+    on the phone lists that advance ("New advance on this phone, Test Owner, owes UGX 30,000") and says what it waits for. What
+    stays online (a void, a correction, a sale edit, a write-off, receiving or taking back a stock move, a return, a stock
+    correction, an approval, a user or role change) never shows its starting button offline: one plain line takes its place
+    ("Deleting a sale needs the internet. It is not kept on this phone. Connect, then do it here."), and a screen that is
+    wholly online says it at the top, before anything is typed.
