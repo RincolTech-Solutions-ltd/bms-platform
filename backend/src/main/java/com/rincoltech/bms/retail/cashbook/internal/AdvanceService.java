@@ -103,8 +103,11 @@ class AdvanceService {
                     // never
                     // answered with the first one silently.
                     if (!CurrentPrincipal.require().canSeeBranch(row.branchId())
-                            || row.principalMinor() != r.principalMinor()
-                            || !row.partyId().equals(r.partyId())) {
+                            // `long` on the row, so the request's Long is unboxed: compared by value (round 4).
+                            || row.principalMinor() != r.principalMinor().longValue()
+                            || !row.partyId().equals(r.partyId())
+                            || !java.util.Objects.equals(row.takenByPartyId(), r.takenByPartyId())
+                            || (r.branchId() != null && !row.branchId().equals(r.branchId()))) {
                         throw ApiException.validation(List.of(new FieldProblem(
                                 "client_ref",
                                 NewRecordRefs.CLIENT_REF_TAKEN,

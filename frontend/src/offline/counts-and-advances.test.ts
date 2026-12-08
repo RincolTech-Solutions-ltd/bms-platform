@@ -138,6 +138,15 @@ describe('Fix of a refused count (review of #1059, round 3)', () => {
     expect(back.listed).toEqual(['p1', 'p2']);
     expect(back.done).toEqual(['p2']);
   });
+
+  it('brings back empty an item named by code, an item this phone moved after the count, and never a longer name (round 4)', () => {
+    const base = { branchId: 'b1', counts: { p1: '10', p2: '4', p3: '6', p4: '2' }, packCounts: {}, listed: ['p1', 'p2', 'p3', 'p4'], done: ['p1', 'p2', 'p3', 'p4'] };
+    const back = recountNamed(
+      { ...base, names: { p1: 'Test Soap', p2: 'TST-RICE', p3: 'Test Soap Large', p4: 'Test Salt' }, why: 'someone else recorded stock of Test Soap (2 out), TST-RICE (1 out) at this branch' },
+      new Set(['p4']),
+    );
+    expect(back.counts).toEqual({ p3: '6' });
+  });
 });
 
 describe('a kept count is judged from when the phone was last online at its review (review of #1059, round 3)', () => {

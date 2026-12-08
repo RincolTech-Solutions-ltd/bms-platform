@@ -357,12 +357,15 @@ export interface CountFix extends CountState {
 }
 
 /**
- * Review of #1059, round 3: the counts Fix brings back, less those of the items the refusal names (their count is stale by
- * definition), which stay on the list to be counted again.
+ * Review of #1059, rounds 3 and 4: the counts Fix brings back, less those that are stale by definition, which stay on the
+ * list to be counted again: the items the refusal names ("Test Soap (2 out)", by name or by code, exactly), and every counted
+ * item `movedSince` names, the ids of items this phone sold, bought, moved or used after the refused count was made (a sale
+ * released while the count waited is recorded before the count saved again, so a count typed before it would undo it).
  */
-export function recountNamed(fixed: CountFix): CountFix {
+export function recountNamed(fixed: CountFix, movedSince: ReadonlySet<string> = new Set()): CountFix {
   const why = fixed.why ?? '';
-  const stale = new Set(Object.entries(fixed.names ?? {}).filter(([, name]) => name !== '' && why.includes(name)).map(([id]) => id));
+  const named = Object.entries(fixed.names ?? {}).filter(([, name]) => name !== '' && why.includes(`${name} (`)).map(([id]) => id);
+  const stale = new Set([...named, ...Object.keys(fixed.counts).filter((id) => movedSince.has(id))]);
   if (stale.size === 0) return fixed;
   const keep = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !stale.has(id)));
   return { ...fixed, counts: keep(fixed.counts), packCounts: keep(fixed.packCounts), done: fixed.done.filter((id) => !stale.has(id)) };

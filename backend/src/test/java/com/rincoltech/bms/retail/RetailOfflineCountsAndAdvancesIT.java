@@ -502,4 +502,46 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM retail_new_record_refs WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
     }
+
+    /**
+     * Review of #1059, round 4: a count refused for a colleague's move of Rice while the counter's own later sale of Soap was
+     * released and recorded. Fixed on the phone, Soap comes back to be counted again (the shelf now holds 7) and the count is
+     * made again; saved, it keeps the sale.
+     */
+    @Test
+    void NFR_OFF_16_aCountFixedAfterTheCountersOwnReleasedSaleKeepsTheSale() {
+        UUID soap = cb.api.product("CNT-SOAP4", 1_000, 1_500);
+        UUID rice = cb.api.product("CNT-RICE4", 1_000, 1_500);
+        cb.api.stockUp(hq, soap, "10");
+        cb.api.stockUp(hq, rice, "5");
+        Map<String, Object> first = keptCount(Duration.ofHours(2), List.of(), soap, "10", rice, "5");
+        ResponseEntity<JsonNode> own = cb.api.postKeyed(
+                "/sales",
+                offlineSale(soap, "3", Duration.ofMinutes(100)),
+                ALL,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(own.getStatusCode()).as("%s", own.getBody()).isEqualTo(HttpStatus.CREATED);
+        RetailTestSupport colleague = new RetailTestSupport(http, t);
+        assertThat(colleague.sell(hq, "cash", rice, "1").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> refused =
+                keyed("/stocktakes", first, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+
+        // Fixed: both items counted again as they now stand, made now, after the sale.
+        Map<String, Object> fixed = keptCount(Duration.ofMinutes(1), List.of(), soap, "7", rice, "4");
+        fixed.put(
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        Instant.now().minus(Duration.ofMinutes(1)).toString(),
+                        "online_as_of",
+                        // The phone was online again at the Fix (it read the refusal), after the colleague's sale.
+                        Instant.now().toString()));
+        ResponseEntity<JsonNode> saved =
+                keyed("/stocktakes", fixed, UUID.randomUUID().toString());
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(balance(soap)).isEqualByComparingTo("7");
+        assertThat(balance(rice)).isEqualByComparingTo("4");
+    }
 }

@@ -63,12 +63,17 @@ Two ways were weighed for the count:
    a counted item (a sale, a delivery, a move, usage, Quick add, another count) waits for the count ("Waits for the stock count
    to be sent first."), so a count waiting on a refused new item never lets a later sale go ahead of it. A count that was
    refused holds back the later deliveries, moves and usage of its items until it is fixed, but not the sales (review of
-   #1059, round 3: a day's sales never sit only on the phone), which the server tells apart: a count fixed is made later, and
-   one sent again as it was meets the sale as the counter's own later sale, a clash. A movement that nets
+   #1059, round 3: a day's sales never sit only on the phone). A count sent again as it was meets such a sale as the counter's
+   own later sale, a clash the server refuses. A count fixed on the phone is made again later, so the server can no longer see
+   the sale as after it (review of #1059, round 4): Fix therefore brings back empty, to be counted again, every counted item
+   this phone sold, bought, moved or used after the refused count, as well as the items the refusal names, so no count typed
+   before a sale is ever saved over it. A movement that nets
    to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
    merged into a count in progress there (an item recounted there since keeps its newer count: the counts brought back are
    as old as the refused count), with the server's words naming the items to check; the items the refusal names come back
-   empty, on the list, to be counted again (round 3), and the person reviews and saves again against the balance now. The
+   empty, on the list, to be counted again (round 3), and so do the items this phone moved after the count (round 4); the
+   person reviews and saves again against the balance now. A phone never online with this app has no server time of its last
+   contact, so it does not review a count at all ("Connect once, then review the difference."). The
    count is made when its difference is reviewed on the phone, and keeps when the phone was last online as of that review,
    so a ping answered between the review and Save never moves the window past a colleague's sale (round 3).
 4. **Dated the day it was made.** A count kept offline moves stock and posts its difference on the day it was made

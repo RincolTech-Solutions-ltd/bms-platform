@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Advance, StockRow } from '../api/retail';
 import type { OutboxItem } from './outbox';
 
@@ -35,7 +35,7 @@ const { businessToday } = await import('../api/retail');
 const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
 const { AdvanceForm, RepaymentForm } = await import('../areas/staff/retail/advances');
-const { StocktakePage } = await import('../areas/staff/retail/stocktake');
+const { NEVER_ONLINE, StocktakePage } = await import('../areas/staff/retail/stocktake');
 const { COUNT_FIX_DRAFT } = await import('../areas/staff/retail/count-save-state');
 const { VoidAction } = await import('../areas/staff/retail/cash-ui');
 const { OfflineProvider } = await import('./offline-context');
@@ -47,6 +47,9 @@ const admin = mockMe('admin');
 const uid = admin.user_id ?? '';
 const branch = admin.branches?.[0]?.id ?? '';
 const today = businessToday();
+
+// A phone that counts has been online with this app: the server's time of its last answered ping is kept.
+beforeEach(() => rememberOnline(new Date(Date.now() - 3_600_000).toUTCString()));
 
 afterEach(() => {
   cleanup();
@@ -150,6 +153,20 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     expect((item?.entry?.body.offline as { online_as_of?: string }).online_as_of).toBe('2026-12-08T07:00:00.000Z');
   });
 
+  it('never reviews a count on a phone that has not been online with this app, so it is never judged from Save (round 4)', async () => {
+    localStorage.clear();
+    const offline = testOffline(admin, { online: false });
+    mount(<StocktakePage />, offline);
+    const box = await screen.findByLabelText('Test Soap (pc)');
+    fireEvent.change(box, { target: { value: '8' } });
+    fireEvent.blur(box);
+    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    const anyway = screen.queryByRole('button', { name: 'Review the difference anyway' });
+    if (anyway) fireEvent.click(anyway);
+    expect((await screen.findByText(NEVER_ONLINE)).getAttribute('role')).toBe('alert');
+    expect(screen.queryByTestId('count-phone-review')).toBeNull();
+  });
+
   it('asks a tick for a big drop on the phone too, and sends the ticked line as acknowledged', async () => {
     const offline = testOffline(admin, { online: false });
     mount(<StocktakePage />, offline);
@@ -191,6 +208,46 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     // Soap, named in the refusal, comes back to be counted again; the device's newer recount of it stays.
     expect((screen.getByLabelText('Test Soap (pc)') as HTMLInputElement).value).toBe('7');
     expect((screen.getByLabelText('Test Rice (kg)') as HTMLInputElement).value).toBe('3');
+  });
+});
+
+describe('Fix after the counter\'s own sale was released (review of #1059, round 4)', () => {
+  it('brings a counted item this phone sold after the count back empty, so the count never undoes the sale', async () => {
+    const detail = 'After this count was made on the phone, someone else recorded stock of Test Rice (1 out) at this branch.';
+    const api = server((i) => (i.entry?.kind === 'stocktake' ? { status: 409, body: { code: 'stock_changed_since_count', detail } } : undefined));
+    const offline = testOffline(admin, { online: false, deps: { send: api.send } });
+    mount(<StocktakePage />, offline);
+    const soap = await screen.findByLabelText('Test Soap (pc)');
+    fireEvent.change(soap, { target: { value: '10' } });
+    fireEvent.blur(soap);
+    const rice = screen.getByLabelText('Test Rice (kg)');
+    fireEvent.change(rice, { target: { value: '4' } });
+    fireEvent.blur(rice);
+    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    await screen.findByTestId('count-phone-review');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));
+    await screen.findByTestId('kept-on-phone');
+    // Ten minutes later the counter sells 3 Soap on the phone; the sale goes even though the count is refused.
+    const [kept] = offline?.engine.snapshot().items ?? [];
+    await offline?.engine.queue({ ...(kept as OutboxItem), id: 'sale-1', key: 'sale-1', entry: undefined, occurredAt: new Date(Date.now() + 600_000).toISOString(), request: { branch_id: branch, payment_method: 'cash', lines: [{ product_id: 'p1', qty: '3' }] } as never });
+    offline?.connectivity.set(true);
+    await act(async () => {
+      await offline?.engine.syncNow();
+      await offline?.engine.syncNow();
+    });
+    const count = offline?.engine.snapshot().items.find((i) => i.entry?.kind === 'stocktake');
+    expect(count?.state).toBe('failed');
+    expect(offline?.engine.snapshot().items.find((i) => i.id === 'sale-1')?.state).toBe('sent');
+    cleanup();
+    mount(<EntryState item={count as OutboxItem} />, offline);
+    fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    await waitFor(() => expect(sessionStorage.getItem(`retail-draft:${COUNT_FIX_DRAFT}`)).not.toBeNull());
+    cleanup();
+    mount(<StocktakePage />, offline);
+    await screen.findByTestId('count-fix');
+    // Soap, sold after the count, and Rice, named in the refusal, both come back empty to be counted again.
+    expect((screen.getByLabelText('Test Soap (pc)') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Test Rice (kg)') as HTMLInputElement).value).toBe('');
   });
 });
 

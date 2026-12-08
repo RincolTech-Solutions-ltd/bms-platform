@@ -2631,7 +2631,8 @@ wrapped hint keep every line the height it landed with).
   delivery, move or usage of a counted item made after the count waits for it: "Waits for the stock count to be sent first."
   A refused count no longer holds back the sales after it (deliveries, moves and usage of its items still wait for its Fix).
   Fix opens Count stock with the counts back (merged into a count already in progress there), the items the refusal names
-  back on the list empty, the server's words, and an amber line: "These are the counts that were not saved. The items named
+  back on the list empty, and so do the items this phone sold, bought, moved or used after the count, the server's words, and
+  an amber line: "These are the counts that were not saved. The items named
   below are back on the list empty: count them again, then review the difference and save the count."
 - **New item here on Count stock, offline:** "Not in the list? Add it here" is offered offline; the item is kept on the phone,
   joins the sheet at once (holding nothing yet) with its count, and the count is sent after the item.

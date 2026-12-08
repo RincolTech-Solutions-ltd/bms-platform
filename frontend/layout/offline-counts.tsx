@@ -10,6 +10,7 @@ import { AdvanceForm, RepaymentForm } from '../src/areas/staff/retail/advances';
 import { StocktakePage } from '../src/areas/staff/retail/stocktake';
 import { OfflineProvider } from '../src/offline/offline-context';
 import { testOffline } from '../src/offline/test-kit';
+import { rememberOnline } from '../src/offline/connectivity';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
@@ -26,6 +27,8 @@ const branch = me.branches?.[0]?.id ?? '';
 const uid = me.user_id ?? '';
 const today = businessToday();
 setAccessToken('layout-token');
+// A phone that counts has been online with this app: the server's time of its last answered ping, an hour ago.
+rememberOnline(new Date(Date.now() - 3_600_000).toUTCString());
 
 sessionStorage.setItem(`retail-draft:advance:${uid}:${branch}`, JSON.stringify({ key: 'k-adv-1055', draft: { date: today, partyId: 'o-1055', takenById: '', principal: '30000', purpose: 'Test float' } }));
 

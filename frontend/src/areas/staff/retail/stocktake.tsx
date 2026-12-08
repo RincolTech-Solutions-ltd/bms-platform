@@ -169,7 +169,16 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const search = useLiveSearch();
   // Issue #1055 (ADR-154): Fix of a count kept on the phone and refused puts its counts back here, taken in over what is kept.
   // The items the refusal names come back empty, to be counted again (review of #1059, round 3).
-  const [fixed] = useState(() => { const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT); return f && f.branchId === branchId ? recountNamed(f) : null; });
+  // So are those of items this phone moved after the refused count (review of #1059, round 4): a sale of one, released while
+  // the count waited, is already recorded, and a count typed before it would undo it.
+  const offlineAtStart = useOffline();
+  const [fixed] = useState(() => {
+    const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT);
+    if (!f || f.branchId !== branchId) return null;
+    const later = (offlineAtStart?.engine.snapshot().items ?? []).filter((i) => i.state !== 'discarded' && Date.parse(i.occurredAt) > (f.madeAt ?? 0));
+    const texts = later.map((i) => JSON.stringify(i.request ?? i.entry?.body ?? {}));
+    return recountNamed(f, new Set(Object.keys(f.counts).filter((id) => texts.some((t) => t.includes(`"${id}"`)))));
+  });
   useEffect(() => {
     if (fixed) forgetDraft(COUNT_FIX_DRAFT);
   }, [fixed]);
@@ -329,7 +338,11 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       if (entries.offlineMode) {
         // When the count was made, and when the phone was last online then: a count sent online at the press (the network
         // came back meanwhile) still carries them, so the server never measures it against sales made after it (ADR-154).
-        reviewedAt.current = { occurred_at: new Date().toISOString(), online_as_of: lastOnline(offline?.catalogue?.pricesAsOf) };
+        const asOf = lastOnline(offline?.catalogue?.pricesAsOf);
+        // Review of #1059, round 4: without the server's time of the last contact the count cannot be judged, so it is not
+        // reviewed on the phone at all rather than judged later from the time of Save.
+        if (!asOf) throw new Error(NEVER_ONLINE);
+        reviewedAt.current = { occurred_at: new Date().toISOString(), online_as_of: asOf };
         return phoneReview(valid, new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r])), branchId);
       }
       return retail.createStocktake({ branch_id: branchId, lines: valid });
@@ -441,7 +454,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const fix: CountFix = {
         branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
         madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
-        names: Object.fromEntries((draft?.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? ''])),
+        names: Object.fromEntries((draft?.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
       };
       return entries.save(
         { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at), ...(reviewedAt.current.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
@@ -456,6 +469,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
       setKeptLine(false);
       setConfirming(false);
+      // The review's times belong to that count only (review of #1059, round 4).
+      reviewedAt.current = null;
       if (isKept(answer)) return setDraft(null);
       setDraft(answer);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -491,6 +506,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // landed; one the server refused for certain did not, so its review is thrown away too (issue #730).
   const backToCount = () => {
     if (commit.isPending) return;
+    reviewedAt.current = null;
     const mayHaveLanded = commit.isError && !refusedForCertain(commit.error);
     if (draft?.id && madeHere.current.has(draft.id) && !mayHaveLanded) void retail.discardStocktake(draft.id).then(() => queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) }), () => undefined);
     setDraft(null);
@@ -722,6 +738,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
  * Issue #1055 (ADR-152): what Count stock does with no network, said at the top before anything is counted. The counts are
  * kept on this phone as they are typed (issue #681); the difference is reviewed and the count saved once the phone is back.
  */
+/** Review of #1059, round 4: a phone never online with this app cannot say when it last was, so a count is not judged. */
+export const NEVER_ONLINE = 'This phone has not been online with this app yet, so the count cannot be reviewed here. Connect once, then review the difference.';
+
 export const COUNT_OFFLINE_BEFORE =
   'You are offline. Your counts are kept on this phone as you type them. Review the difference and save the count here: it is kept on this phone and saved when the phone is back online.';
 
