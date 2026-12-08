@@ -24,6 +24,10 @@ Decision 13 is amended by ADR-152 (issue #1055, second slice, 8 Dec 2026): payme
 account, the reversal of an account payment, a price change, an advance and its repayment are kept in the same outbox too; the
 entries of a day keep the day they were made, a price change and a reversal go as sent online under their key.
 
+Decision 13 is amended by ADR-153 (issue #1055, last slice, 8 Dec 2026): a category, unit, beneficiary or party, supplier or
+customer added in the shared add sheet, an item added on Items and Quick add are kept in the same outbox, each under a
+temporary id the server resolves in every route that names it; what names it goes after it.
+
 Amended by issue #812 (3 Nov 2026, the owner's feedback after comparing the old app screen by screen): decisions 12 and 13
 below. The same outbox, waiting count and online dot now carry the other daily forms (expenses, savings on the till's and the
 sales staff routes, banking, withdrawals, deliveries in Buy stock, Move stock, usage and damage), waiting for an answer as

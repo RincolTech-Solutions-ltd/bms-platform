@@ -3094,6 +3094,21 @@ item it became, so the sale or delivery is recorded, keyed (Idempotency-Key and 
 against the real item. A sale or a delivery, online or offline, that names an id that is neither an item nor a row here is
 refused (422 `new_item_not_recorded`). A row is never changed or deleted: a temporary id names one item for good.
 
+### 6.11.3g Records added on a phone offline (issue #1055, ADR-153, V161)
+
+Built: migration `V161`. One table, forced row-level security with the standard policy, append only.
+
+`retail_new_record_refs` (`bms_app` SELECT, INSERT): `tenant_id`, `client_ref uuid NOT NULL` (the temporary id the phone gave a
+record it kept with no network), `kind text NOT NULL` (`category`, `unit`, `cash_party`, `supplier` or `customer`, checked),
+`record_id uuid NOT NULL` (the record the server made from it, in `retail_categories`, `retail_units`, `retail_cash_parties`,
+`retail_suppliers` or `retail_customers` by kind; no foreign key, as the table depends on the kind), `created_by`,
+`created_at`; primary key `(tenant_id, client_ref)`. Written through `NewRecordRefs` (module `retail.catalogue`) in the
+transaction of the record's create route, under a transaction advisory lock on the temporary id, so two sends of one record make
+it once and the second answers the first (`Idempotent-Replayed: true`); a temporary id that is a record's own id of that kind,
+or another kind's temporary id, is refused (422 `client_ref_taken`). Read before anything else by the routes that name such a
+record: products and Quick add (category, unit), expenses and advances (party), purchases (supplier) and sales (customer); an id
+that is a record of the kind is never read as a temporary id. A row is never changed or deleted.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,

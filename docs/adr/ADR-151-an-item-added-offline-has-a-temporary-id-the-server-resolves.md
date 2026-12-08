@@ -10,7 +10,9 @@ kept on the phone) and NFR-OFF-04; builds on ADR-067 decisions 4 and 14 (one out
 the entry never dated again by the phone). Migration `V160`; no new endpoint and no new permission.
 
 This is the first slice of issue #1055: an item added with Not in the list? Add it here on Sell and on Buy stock, and the sales
-and deliveries of it made offline. The next slices use the same mechanism (decision 8).
+and deliveries of it made offline. The next slices use the same mechanism (decision 8). Decision 8 is carried out by ADR-153
+(Quick add, Items, and categories, units, beneficiaries, suppliers and customers in the shared add sheet, on one table
+`retail_new_record_refs`, migration `V161`).
 
 ## Context
 
