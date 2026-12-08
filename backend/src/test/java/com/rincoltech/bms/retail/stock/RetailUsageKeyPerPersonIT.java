@@ -75,4 +75,36 @@ class RetailUsageKeyPerPersonIT extends IntegrationTest {
         KeyOwnership.replayed(reporter.postKeyed("/usage", usage(), ADMIN, "*", key), made);
         assertThat(held()).isEqualTo(after);
     }
+
+    /** Issue #1055 (ADR-154): a stock count kept on the phone and committed once under its key answers only its maker. */
+    @Test
+    void anotherPersonsCountKeyIsRefusedAndNoStockMoves() {
+        java.time.Instant at = java.time.Instant.now().minus(java.time.Duration.ofMinutes(5));
+        Map<String, Object> count = Map.of(
+                "branch_id",
+                t.headOffice(),
+                "lines",
+                List.of(Map.of("product_id", product, "counted_qty", "17")),
+                "commit",
+                true,
+                "acknowledged",
+                List.of(),
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        at.toString(),
+                        "online_as_of",
+                        at.minusSeconds(3_600).toString()));
+        String key = UUID.randomUUID().toString();
+        ResponseEntity<JsonNode> made = reporter.postKeyed("/stocktakes", count, ADMIN, "*", key);
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        String after = held();
+
+        KeyOwnership.refused(someoneElse.postKeyed("/stocktakes", count, ADMIN, "*", key), made, count);
+        assertThat(held()).isEqualTo(after);
+        assertThat(KeyOwnership.holders(t.tenantId(), key)).containsExactly(reporter.userId());
+
+        KeyOwnership.replayed(reporter.postKeyed("/stocktakes", count, ADMIN, "*", key), made);
+        assertThat(held()).isEqualTo(after);
+    }
 }

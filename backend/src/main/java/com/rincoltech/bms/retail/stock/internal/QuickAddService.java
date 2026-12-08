@@ -11,6 +11,7 @@ import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.NewItem;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
+import com.rincoltech.bms.retail.stock.EntryDates;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.QuickAddPurchase;
@@ -63,6 +64,7 @@ class QuickAddService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final AuditLog audit;
+    private final EntryDates entryDates;
 
     QuickAddService(
             RetailCatalogue catalogue,
@@ -73,7 +75,9 @@ class QuickAddService {
             Idempotency idempotency,
             CurrentTenant tenant,
             BusinessClock clock,
-            AuditLog audit) {
+            AuditLog audit,
+            EntryDates entryDates) {
+        this.entryDates = entryDates;
         this.catalogue = catalogue;
         this.ledger = ledger;
         this.books = books;
@@ -187,21 +191,16 @@ class QuickAddService {
             BigDecimal before = ledger.lock(branch, product.id());
             total = Quantities.format(before.add(r.qty()));
             if (r.qty().signum() > 0) {
-                movementId = addStock(
-                        id,
-                        branch,
-                        product,
-                        r.qty(),
-                        // Kept on the phone offline (issue #1055, ADR-153): dated the day it was made, never the day
-                        // it arrived, so the sales made after it that day never leave the item short.
-                        r.offline() == null
-                                ? clock.today(tenant.profile().timezone())
-                                : OfflineEntry.madeOn(
-                                        r.offline(),
-                                        clock.now(),
-                                        tenant.profile().timezone(),
-                                        List.of(branch)),
-                        NOTE);
+                // Kept on the phone offline (issue #1055, ADR-153): dated the day it was made, never the day it
+                // arrived,
+                // so the sales made after it that day never leave the item short.
+                LocalDate day = r.offline() == null
+                        ? clock.today(tenant.profile().timezone())
+                        : OfflineEntry.madeOn(
+                                r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch));
+                movementId = addStock(id, branch, product, r.qty(), day, NOTE);
+                // Review of #1058: the day the phone kept it is audited, as every entry kept offline (ADR-154).
+                entryDates.auditOffline(r.offline(), day, "retail.quick_add", id, branch);
             }
         }
         return new QuickAdd(

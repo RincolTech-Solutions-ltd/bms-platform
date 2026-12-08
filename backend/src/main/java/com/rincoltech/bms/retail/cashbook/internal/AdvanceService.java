@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -86,9 +87,25 @@ class AdvanceService {
                 sent.principalMinor(),
                 sent.purpose(),
                 sent.dateReason(),
-                sent.offline());
+                sent.offline(),
+                sent.clientRef());
         // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
-        return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> record(r));
+        return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> {
+            // Issue #1055 (ADR-154): an advance kept on the phone under a temporary id is made once under it; the same
+            // id
+            // under another key answers the advance already made, so a repayment kept after it never names two.
+            if (r.clientRef() != null) {
+                Optional<UUID> made = refs.lock(NewRecordRefs.Kind.ADVANCE, r.clientRef());
+                if (made.isPresent()) {
+                    return view(repo.advance(made.get(), false).orElseThrow(), null);
+                }
+            }
+            Advance a = record(r);
+            if (r.clientRef() != null) {
+                refs.keep(NewRecordRefs.Kind.ADVANCE, r.clientRef(), a.id());
+            }
+            return a;
+        });
     }
 
     private Advance record(AdvanceRequest r) {
@@ -238,7 +255,10 @@ class AdvanceService {
     // ----------------------------------------------------------------------------- repayments
 
     @Transactional
-    Outcome<Repayment> repay(String key, UUID advanceId, RepaymentRequest r) {
+    Outcome<Repayment> repay(String key, UUID sentId, RepaymentRequest r) {
+        // Issue #1055 (ADR-154): a repayment kept on the phone of an advance kept there too names the advance by its
+        // temporary id, resolved before anything else; the phone sends it after the advance.
+        UUID advanceId = refs.resolved(NewRecordRefs.Kind.ADVANCE, sentId);
         return idempotency.once(
                 key,
                 "POST",

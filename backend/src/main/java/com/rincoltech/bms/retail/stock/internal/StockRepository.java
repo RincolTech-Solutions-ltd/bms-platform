@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -574,6 +575,35 @@ class StockRepository {
     }
 
     // ---- Stock-takes -------------------------------------------------------------------
+
+    /** A counted item someone else moved since a count kept on the phone was made: its name and the net quantity moved. */
+    record MovedSince(String code, String description, BigDecimal qty) {}
+
+    /**
+     * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} someone other than {@code by}
+     * recorded a movement of after {@code since}, by item code. The counter's own entries are left out: the phone sends those
+     * made before the count ahead of it and those made after it behind it, so they are already in the balance or not yet.
+     */
+    List<MovedSince> movedSince(UUID branchId, Collection<UUID> productIds, Instant since, UUID by) {
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT p.code, p.description, sum(m.qty) AS qty
+                        FROM retail_stock_movements m
+                        JOIN retail_products p ON p.id = m.product_id
+                        WHERE m.branch_id = :branch AND m.product_id = ANY(:ids) AND m.created_at > :since
+                          AND m.recorded_by IS DISTINCT FROM :by
+                        GROUP BY p.code, p.description
+                        ORDER BY p.code
+                        """)
+                .param("branch", branchId)
+                .param("ids", productIds.toArray(UUID[]::new))
+                .param("since", java.sql.Timestamp.from(since))
+                .param("by", by)
+                .query((rs, n) -> new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3)))
+                .list();
+    }
 
     boolean productExists(UUID productId) {
         return jdbc.sql("SELECT count(*) FROM retail_products WHERE id = ?")

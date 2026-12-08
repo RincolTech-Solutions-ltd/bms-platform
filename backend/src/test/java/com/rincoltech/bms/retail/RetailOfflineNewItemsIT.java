@@ -324,11 +324,12 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
     }
 
     /**
-     * Review of #1056, must-fix 1: only a sale and a delivery resolve a temporary id in this slice, so the phone offers a new
-     * item on no other screen; a stock move that named one would be refused, and nothing is moved.
+     * Review of #1056, must-fix 1, as carried out by ADR-154 (issue #1055, last slice): a stock move now resolves a temporary
+     * id too, so a move naming an item made under it moves that item; an id unknown as either is refused by the route's own
+     * check, and nothing is moved.
      */
     @Test
-    void aTemporaryIdIsResolvedOnlyBySalesAndDeliveries() {
+    void aStockMoveResolvesATemporaryIdAndRefusesAnUnknownOne() {
         UUID ref = UUID.randomUUID();
         UUID made = RetailTestSupport.id(cb.api.post("/products", newItem(ref, "Test Offline Pail", category), ALL));
         cb.api.stockUp(hq, made, "4");
@@ -338,10 +339,15 @@ class RetailOfflineNewItemsIT extends IntegrationTest {
         move.put("lines", List.of(Map.of("product_id", ref, "qty", "1")));
         ResponseEntity<JsonNode> moved =
                 cb.api.postKeyed("/transfers", move, ALL, "*", UUID.randomUUID().toString());
-        assertThat(moved.getStatusCode().is4xxClientError())
-                .as("%s", moved.getBody())
+        assertThat(moved.getStatusCode()).as("%s", moved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(balance(made)).isEqualByComparingTo("3");
+        move.put("lines", List.of(Map.of("product_id", UUID.randomUUID(), "qty", "1")));
+        ResponseEntity<JsonNode> unknown =
+                cb.api.postKeyed("/transfers", move, ALL, "*", UUID.randomUUID().toString());
+        assertThat(unknown.getStatusCode().is4xxClientError())
+                .as("%s", unknown.getBody())
                 .isTrue();
-        assertThat(balance(made)).isEqualByComparingTo("4");
+        assertThat(balance(made)).isEqualByComparingTo("3");
     }
 
     /**

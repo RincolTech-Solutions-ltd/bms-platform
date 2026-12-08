@@ -141,7 +141,35 @@ class TransferService implements ModuleSettingsChangeGuard {
         // The key covers the request without its offline block (ADR-067 decision 13): an online request whose answer
         // was
         // lost is sent again from the phone with when it was made, and is still the same move.
-        return idempotency.once(idempotencyKey, "POST", PATH, r.forKey(), Transfer.class, () -> record(r));
+        TransferRequest resolved = withNewItems(r);
+        return idempotency.once(
+                idempotencyKey, "POST", PATH, resolved.forKey(), Transfer.class, () -> record(resolved));
+    }
+
+    /**
+     * Issue #1055 (ADR-154): a move kept on the phone may name an item added there with no network, by its temporary id; each
+     * is replaced by the item it became before anything else (the key, the checks, the audit), as a sale or a delivery is
+     * (ADR-151). An id that is neither stays as sent, so the route's own "no such product" check refuses it as before (as
+     * ADR-153 does for records).
+     */
+    private TransferRequest withNewItems(TransferRequest r) {
+        if (r.lines() == null || r.lines().isEmpty()) {
+            return r;
+        }
+        Map<UUID, UUID> refs = catalogue.newItemRefs(r.lines().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(TransferLineRequest::productId)
+                .toList());
+        if (refs.isEmpty()) {
+            return r;
+        }
+        List<TransferLineRequest> lines = r.lines().stream()
+                .map(l -> l == null
+                        ? null
+                        : new TransferLineRequest(RetailCatalogue.resolved(refs, l.productId()), l.qty()))
+                .toList();
+        return new TransferRequest(
+                r.fromBranchId(), r.toBranchId(), r.transferDate(), r.note(), lines, r.dateReason(), r.offline());
     }
 
     private Transfer record(TransferRequest r) {

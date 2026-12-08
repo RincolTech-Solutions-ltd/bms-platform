@@ -97,7 +97,32 @@ class UsageService {
         // the offline block (ADR-067 decision 13: an online request whose answer was lost, sent again from the phone
         // with
         // when it was made, is still the same usage).
-        return idempotency.once(idempotencyKey, "POST", PATH, r.forKey(), UsageReport.class, () -> record(r));
+        UsageRequest resolved = withNewItems(r);
+        return idempotency.once(
+                idempotencyKey, "POST", PATH, resolved.forKey(), UsageReport.class, () -> record(resolved));
+    }
+
+    /**
+     * Issue #1055 (ADR-154): usage or damage kept on the phone may name an item added there with no network, by its temporary
+     * id; each is replaced by the item it became before anything else, as a sale or a delivery is (ADR-151). An id that is
+     * neither stays as sent, so the route's own "no such product" check refuses it as before (as ADR-153 does for records).
+     */
+    private UsageRequest withNewItems(UsageRequest r) {
+        if (r.lines() == null || r.lines().isEmpty()) {
+            return r;
+        }
+        Map<UUID, UUID> refs = catalogue.newItemRefs(r.lines().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(UsageLineRequest::productId)
+                .toList());
+        if (refs.isEmpty()) {
+            return r;
+        }
+        List<UsageLineRequest> lines = r.lines().stream()
+                .map(l ->
+                        l == null ? null : new UsageLineRequest(RetailCatalogue.resolved(refs, l.productId()), l.qty()))
+                .toList();
+        return new UsageRequest(r.branchId(), r.kind(), r.reason(), r.occurredOn(), lines, r.location(), r.offline());
     }
 
     private UsageReport record(UsageRequest r) {

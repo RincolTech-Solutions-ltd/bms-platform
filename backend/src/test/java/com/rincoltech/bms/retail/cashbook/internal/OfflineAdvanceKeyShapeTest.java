@@ -19,10 +19,14 @@ class OfflineAdvanceKeyShapeTest {
     @Test
     void NFR_OFF_14_anAdvanceAndARepaymentWithoutAnOfflineBlockHashAsBefore() {
         String advance = MAPPER.writeValueAsString(
-                new CashbookApi.AdvanceRequest(ID, null, ID, null, 5_000L, null, null, null).forKey());
+                new CashbookApi.AdvanceRequest(ID, null, ID, null, 5_000L, null, null, null, null).forKey());
         String repayment = MAPPER.writeValueAsString(
                 new CashbookApi.RepaymentRequest(ID, 1_000L, "cash", null, null, null).forKey());
-        assertThat(advance).doesNotContain("offline").contains("dateReason");
+        // ADR-154: nor does the advance's temporary id when absent.
+        assertThat(advance)
+                .doesNotContain("offline")
+                .doesNotContain("clientRef")
+                .contains("dateReason");
         assertThat(repayment).doesNotContain("offline").contains("dateReason");
     }
 }
