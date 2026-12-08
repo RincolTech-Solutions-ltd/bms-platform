@@ -88,6 +88,19 @@ function markInProgress(store: DraftStore | null, name: string, busy: boolean): 
   }
 }
 
+/**
+ * Issue #1055 (ADR-154): the draft put back under `name` by Fix of an entry kept on the phone, or null when there is none, for a
+ * screen that keeps its work elsewhere (Count stock keeps its counts on the device). The screen drops it with `forgetDraft`
+ * once it has taken it in, after mounting, so a second render of the same mount still reads it.
+ */
+export function restoredDraft<T>(name: string, store: DraftStore | null = tabStore()): T | null {
+  return loadDraft<T | null>(store, name, null).draft;
+}
+
+export function forgetDraft(name: string, store: DraftStore | null = tabStore()): void {
+  dropDraft(store, name);
+}
+
 export function dropDraft(store: DraftStore | null, name: string): void {
   try {
     store?.removeItem(`retail-draft:${name}`);

@@ -2,6 +2,8 @@ package com.rincoltech.bms.retail.stock.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
+import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches.Branch;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
@@ -13,6 +15,8 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.ReceiptPhotos;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
+import com.rincoltech.bms.retail.stock.EntryDates;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.RetailBooks;
 import com.rincoltech.bms.retail.stock.RetailBooks.Leg;
@@ -82,6 +86,8 @@ class StockService {
     private final AuditLog audit;
     private final RetailCapabilities capabilities;
     private final ReceiptPhotos receiptPhotos;
+    private final Idempotency idempotency;
+    private final EntryDates entryDates;
 
     StockService(
             StockRepository repo,
@@ -93,7 +99,11 @@ class StockService {
             BusinessClock clock,
             AuditLog audit,
             RetailCapabilities capabilities,
-            ReceiptPhotos receiptPhotos) {
+            ReceiptPhotos receiptPhotos,
+            Idempotency idempotency,
+            EntryDates entryDates) {
+        this.idempotency = idempotency;
+        this.entryDates = entryDates;
         this.receiptPhotos = receiptPhotos;
         this.repo = repo;
         this.ledger = ledger;
@@ -381,9 +391,64 @@ class StockService {
                 next);
     }
 
-    /** FR-RET-08: records the counts and the balance each is compared with; nothing moves yet. */
+    static final String STOCKTAKES_PATH = "/api/v1/retail/stocktakes";
+
+    /** The refusal of a count kept offline whose items someone else moved after it was made (issue #1055, ADR-154). */
+    static final String STOCK_CHANGED_SINCE_COUNT = "stock_changed_since_count";
+
+    /**
+     * FR-RET-08: records the counts and the balance each is compared with; nothing moves yet. Issue #1055 (ADR-154): with
+     * {@code commit} the count is committed in the same transaction, as a count kept on the phone offline is sent; under an
+     * Idempotency-Key, which covers the request without its offline block, it is recorded once however often it is sent.
+     */
     @Transactional
-    Stocktake createStocktake(StocktakeRequest r) {
+    Outcome<Stocktake> createStocktake(String key, StocktakeRequest sent) {
+        StocktakeRequest r = withNewItems(sent);
+        if (key == null || key.isBlank()) {
+            return new Outcome<>(createAndCommit(r), false);
+        }
+        return idempotency.once(key, "POST", STOCKTAKES_PATH, r.forKey(), Stocktake.class, () -> createAndCommit(r));
+    }
+
+    /**
+     * Issue #1055 (ADR-154): a count kept on the phone may name an item added there with no network (New item here on Count
+     * stock), by its temporary id; each is replaced by the item it became before anything else, as on a sale (ADR-151). An id
+     * that is neither stays as sent, and is refused as no such product.
+     */
+    private StocktakeRequest withNewItems(StocktakeRequest r) {
+        if (r.lines() == null || r.lines().isEmpty()) {
+            return r;
+        }
+        Map<UUID, UUID> refs = catalogue.newItemRefs(r.lines().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(StocktakeLineRequest::productId)
+                .toList());
+        if (refs.isEmpty()) {
+            return r;
+        }
+        List<StocktakeLineRequest> lines = r.lines().stream()
+                .map(l -> l == null
+                        ? null
+                        : new StocktakeLineRequest(
+                                RetailCatalogue.resolved(refs, l.productId()), l.countedQty(), l.since()))
+                .toList();
+        List<UUID> acknowledged = r.acknowledged() == null
+                ? null
+                : r.acknowledged().stream()
+                        .map(id -> RetailCatalogue.resolved(refs, id))
+                        .toList();
+        return new StocktakeRequest(r.branchId(), lines, r.note(), r.commit(), acknowledged, r.offline());
+    }
+
+    private Stocktake createAndCommit(StocktakeRequest r) {
+        Stocktake s = record(r);
+        if (!r.commitNow()) {
+            return s;
+        }
+        return commit(s.id(), r.acknowledged() == null ? List.of() : r.acknowledged(), r.offline());
+    }
+
+    private Stocktake record(StocktakeRequest r) {
         UUID branch = branches.resolveStocking("retail.stocktake.commit", r.branchId());
         Set<UUID> seen = new HashSet<>();
         List<FieldProblem> problems = new ArrayList<>();
@@ -404,6 +469,10 @@ class StockService {
         }
         UUID id = UUID.randomUUID();
         UUID by = CurrentPrincipal.require().userId();
+        // A line's own window is judged even without the count's offline block (review of #1059, round 6).
+        if (r.offline() != null || r.lines().stream().anyMatch(l -> l.since() != null)) {
+            refuseIfMovedSince(branch, r, by);
+        }
         repo.insertStocktake(id, branch, blankToNull(r.note()), by);
         for (StocktakeLineRequest line : r.lines()) {
             repo.insertStocktakeLine(id, line.productId(), line.countedQty(), ledger.balance(branch, line.productId()));
@@ -415,6 +484,75 @@ class StockService {
                 branch,
                 Map.of("lines", r.lines().size())));
         return visible(repo.stocktake(id, false).orElseThrow());
+    }
+
+    /**
+     * Issue #1055 (ADR-154): a count kept on the phone describes the shelf when it was made. When someone else recorded a
+     * movement of a counted item at the branch after the phone was last online (a sale at the till, a delivery, a move), or
+     * the counter's own sale made after the count reached the server first, the count may no longer match the shelf, and
+     * committing it would undo what was recorded. It is refused in plain words, naming the items, and
+     * nothing is kept, so its maker checks those items and saves the count again.
+     */
+    private void refuseIfMovedSince(UUID branch, StocktakeRequest r, UUID by) {
+        java.time.Instant now = clock.now();
+        // Review of #1059, round 5: each line is judged from when it was counted. A line carried over from a refused
+        // count by
+        // Fix keeps that count's times, so a movement since then, the counter's own online sale or one from another
+        // device
+        // included, is still a clash; a line counted again is judged from its new count.
+        // A line carried over keeps its own window (`since`); every other line is judged from the count's own, when it
+        // was
+        // kept offline. OfflineEntry is a record, so lines of one window share one query.
+        Map<OfflineEntry, List<UUID>> windows = new LinkedHashMap<>();
+        Set<OfflineEntry> carried = new HashSet<>();
+        for (StocktakeLineRequest l : r.lines()) {
+            OfflineEntry w = l.since() == null ? r.offline() : l.since();
+            if (w != null) {
+                windows.computeIfAbsent(w, k -> new ArrayList<>()).add(l.productId());
+            }
+            if (l.since() != null && !l.since().equals(r.offline())) {
+                carried.add(l.since());
+            }
+        }
+        List<StockRepository.MovedSince> moved = new ArrayList<>();
+        for (Map.Entry<OfflineEntry, List<UUID>> w : windows.entrySet()) {
+            java.time.Instant made = w.getKey().madeAt(now);
+            // Others' movements are judged on the server's clock, from when the phone was last online, never from the
+            // phone's own time of the count, which a fast phone clock would put after a colleague's sale (round 2).
+            java.time.Instant online =
+                    w.getKey().onlineAsOf().isAfter(now) ? now : w.getKey().onlineAsOf();
+            // Round 6: a carried window judges every own movement since then too, not only sales; the count's own
+            // window
+            // keeps the sale-only rule, since the counter's own entries sent first are rightly in the balance.
+            moved.addAll(repo.movedSince(branch, w.getValue(), online, made, by, carried.contains(w.getKey())));
+        }
+        if (moved.isEmpty()) {
+            return;
+        }
+        java.util.function.Function<StockRepository.MovedSince, String> named =
+                m -> (m.description() == null ? m.code() : m.description()) + " ("
+                        + m.qty().abs().stripTrailingZeros().toPlainString()
+                        + (m.qty().signum() < 0 ? " out)" : " in)");
+        List<String> theirs = moved.stream().filter(m -> !m.own()).map(named).toList();
+        List<String> yours = moved.stream()
+                .filter(StockRepository.MovedSince::own)
+                .map(named)
+                .toList();
+        // Review of #1059: said as it happened, so a counter whose own later sale arrived first knows to count again.
+        List<String> what = new ArrayList<>();
+        if (!theirs.isEmpty()) {
+            what.add("someone else recorded stock of " + firstNames(theirs));
+        }
+        if (!yours.isEmpty()) {
+            what.add("your own sale of " + firstNames(yours) + " made after the count reached the server first");
+        }
+        throw new ApiException(
+                HttpStatus.CONFLICT,
+                STOCK_CHANGED_SINCE_COUNT,
+                "Stock changed since the count",
+                "After this count was made on the phone, " + String.join(", and ", what)
+                        + " at this branch, so the count may no longer match the shelf. It was not saved, so nothing"
+                        + " recorded is undone. Tap Fix, count those items again, and save the count.");
     }
 
     /**
@@ -450,6 +588,11 @@ class StockService {
      */
     @Transactional
     Stocktake commit(UUID id, List<UUID> acknowledged) {
+        return commit(id, acknowledged, null);
+    }
+
+    /** As {@link #commit(UUID, List)}; a count kept on the phone (issue #1055, ADR-154) is dated the day it was made. */
+    private Stocktake commit(UUID id, List<UUID> acknowledged, OfflineEntry offline) {
         Principal principal = CurrentPrincipal.require();
         Stocktake s = repo.stocktake(id, true)
                 .filter(x -> principal.may("retail.stocktake.commit", x.branchId()))
@@ -524,7 +667,14 @@ class StockService {
                             + " has moved since it was counted, so the count no longer matches the shelf."
                             + " Please recount these lines in a new stock count.");
         }
-        LocalDate today = clock.today(tenant.profile().timezone());
+        // A count kept on the phone moves stock and money on the day it was made, never on the day it arrived
+        // (ADR-154).
+        LocalDate today = OfflineEntry.day(
+                offline,
+                clock.today(tenant.profile().timezone()),
+                clock.now(),
+                tenant.profile().timezone(),
+                List.of(s.branchId()));
         ledger.record(today, movements);
         Optional<PostedEntry> entry = books.post(new Posting(
                 s.branchId(),
@@ -545,6 +695,7 @@ class StockService {
         after.put("adjusted_lines", movements.size());
         audit.record(new AuditLog.Entry(
                 "retail.stocktake.committed", STOCKTAKE, id, s.branchId(), Map.of("status", "draft"), after));
+        entryDates.auditOffline(offline, today, STOCKTAKE, id, s.branchId());
         return visible(repo.stocktake(id, false).orElseThrow());
     }
 

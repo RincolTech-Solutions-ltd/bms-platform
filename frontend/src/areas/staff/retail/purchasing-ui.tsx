@@ -1,4 +1,5 @@
 import { QueryClientContext, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link } from '@tanstack/react-router';
 import { useContext, useRef, useState, type ReactNode } from 'react';
 import { retail, type Supplier } from '../../../api/retail';
@@ -55,6 +56,15 @@ export function useActionKeys() {
  * A button that opens a small form asking why: a reason of at least five characters, then one button. Used for cancelling an
  * order and for voiding goods received, an invoice or a payment.
  */
+/** "Void this delivery" as the doing of it, "Voiding this delivery", for the line that says it needs the internet (ADR-154). */
+export function doing(label: string): string {
+  // Each verb a panel opens with, said as its doing; any other label is quoted as it is (review of #1059, round 3).
+  const DOINGS: Record<string, string> = { Void: 'Voiding', Cancel: 'Cancelling', Release: 'Releasing', Reverse: 'Reversing', Use: 'Using', Open: 'Opening' };
+  const [verb = '', ...rest] = label.split(' ');
+  const ing = DOINGS[verb];
+  return ing ? [ing, ...rest].join(' ') : `"${label}"`;
+}
+
 export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, error, onSubmit, fieldId = 'reason-text' }: {
   /** The id of the text box; two panels on one page need two ids. */
   fieldId?: string;
@@ -69,7 +79,7 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const asked = useChangeReasons();
-  if (!open) return <p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p>;
+  if (!open) return <OnlineOnly what={doing(openLabel)}><p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p></OnlineOnly>;
   return (
     <form
       className="stack"

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, daysBefore } from '../../../api/retail';
@@ -156,9 +157,11 @@ export function VoidAction({ what, run, onVoided }: { what: string; run: (reason
   });
   if (!open) {
     return (
-      <button type="button" className="btn-sm" onClick={() => setOpen(true)}>
-        Void
-      </button>
+      <OnlineOnly what={`Voiding this ${what}`}>
+        <button type="button" className="btn-sm" onClick={() => setOpen(true)}>
+          Void
+        </button>
+      </OnlineOnly>
     );
   }
   return (

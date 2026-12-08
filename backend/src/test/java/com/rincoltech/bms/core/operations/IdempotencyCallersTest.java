@@ -56,6 +56,7 @@ class IdempotencyCallersTest {
             caller("retail/stock/internal/UsageService", 1, "retail/stock/RetailUsageKeyPerPersonIT"),
             caller("retail/stock/internal/StockCorrectionService", 1, "retail/stock/RetailUsageKeyPerPersonIT"),
             caller("retail/stock/internal/QuickAddService", 1, "retail/stock/RetailUsageKeyPerPersonIT"),
+            caller("retail/stock/internal/StockService", 1, "retail/stock/RetailUsageKeyPerPersonIT"),
             caller("retail/catalogue/internal/ProductImportService", 1, "retail/catalogue/RetailImportWithStockIT"),
             caller("retail/catalogue/internal/CatalogueService", 1, "retail/catalogue/RetailPriceChangeKeyIT"),
             caller("retail/purchasing/internal/PurchasingService", 3, "retail/purchasing/RetailRestockKeyPerPersonIT"),

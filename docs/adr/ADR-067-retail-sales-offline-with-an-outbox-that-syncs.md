@@ -28,6 +28,10 @@ Decision 13 is amended by ADR-153 (issue #1055, last slice, 8 Dec 2026): a categ
 customer added in the shared add sheet, an item added on Items and Quick add are kept in the same outbox, each under a
 temporary id the server resolves in every route that names it; what names it goes after it.
 
+Decision 13 is amended by ADR-154 (issue #1055, final slice, 8 Dec 2026): the whole stock count is kept in the same outbox
+and committed once online, refused plainly when someone else moved a counted item since; Move stock, usage and a count name an
+item added offline; a repayment names an advance kept on the phone; what stays online says so before the person starts.
+
 Amended by issue #812 (3 Nov 2026, the owner's feedback after comparing the old app screen by screen): decisions 12 and 13
 below. The same outbox, waiting count and online dot now carry the other daily forms (expenses, savings on the till's and the
 sales staff routes, banking, withdrawals, deliveries in Buy stock, Move stock, usage and damage), waiting for an answer as

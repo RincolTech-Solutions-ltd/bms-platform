@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
 import { retail, type Sale } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -162,7 +163,7 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
   if (sale.status !== 'completed' || !holdsAt(me, SALE_VOID, sale.branch_id) || !holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
   const blocked = editBlocked(sale);
   if (blocked) return <p className="hint" data-testid="edit-blocked">{blocked}</p>;
-  if (!open) return <p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Edit this sale</button></p>;
+  if (!open) return <OnlineOnly what="Editing a sale"><p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Edit this sale</button></p></OnlineOnly>;
   return (
     <EditSaleFormView
       sale={sale}

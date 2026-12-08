@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
 import { RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -258,7 +259,7 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
   if (sale.status !== 'completed' || voided || !holdsAt(me, SALE_VOID, sale.branch_id)) return null;
   const blocked = voidBlocked(sale);
   if (blocked) return <p className="hint" data-testid="void-blocked">{blocked}</p>;
-  if (!open) return <p><button type="button" className="btn-sm btn-danger" onClick={() => { send.reset(); setOpen(true); }}>Delete this sale</button></p>;
+  if (!open) return <OnlineOnly what="Deleting a sale"><p><button type="button" className="btn-sm btn-danger" onClick={() => { send.reset(); setOpen(true); }}>Delete this sale</button></p></OnlineOnly>;
   return <VoidFormView branchName={branchName} busy={send.isPending} error={send.error} onVoid={(reason) => {
     if (sending.current) return;
     sending.current = true;
@@ -340,7 +341,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   if (message) return <Success>{message}</Success>;
   if (pending) return <p className="hint" data-testid="write-off-pending">{WRITE_OFF_PENDING}</p>;
   if (!canWriteOff(sale)) return null;
-  if (!open) return <p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Write off</button></p>;
+  if (!open) return <OnlineOnly what="Writing off a debt"><p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Write off</button></p></OnlineOnly>;
   return (
     <WriteOffFormView
       owed={writeOffAmount(sale)}

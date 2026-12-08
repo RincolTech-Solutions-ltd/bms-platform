@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { StocktakeLine } from '../../../api/retail';
+import type { StockRow, Stocktake, StocktakeLine } from '../../../api/retail';
 import { plural } from '../../../app/glossary';
 import { milliOf, qtyString, showQty } from './maths';
 import type { PackSize } from './units-state';
@@ -336,3 +336,94 @@ export function changeWords(lines: readonly StocktakeLine[], units?: ReadonlyMap
   if (more > 0) changes.push(`and ${more} more ${more === 1 ? 'item' : 'items'} changed`);
   return { summary: `${parts.join(', ')}.`, changes };
 }
+
+/**
+ * Issue #1055 (ADR-154): Count stock with no network. Review the difference is worked out on the phone, against the stock its
+ * read copy holds, under this id; Save the count keeps the whole count in the outbox, and the server commits it once online.
+ */
+export const PHONE_REVIEW = 'on-this-phone';
+
+/** The draft name Fix of a refused count puts its counts back under, for Count stock to take in. */
+export const COUNT_FIX_DRAFT = 'count-fix';
+
+/** What Fix of a refused count brings back: the branch, the counts as they were saved, and why it was refused. */
+export interface CountFix extends CountState {
+  branchId: string;
+  why?: string;
+  /** When the refused count was made (epoch ms): its counts are that old, so a recount on the device since wins (review of #1059). */
+  madeAt?: number;
+  /** Each counted item's name, so the items the refusal names come back to be counted again, not pre-filled (review of #1059). */
+  names?: Record<string, string>;
+  /** When the phone was last online as of the refused count (the server's time). */
+  onlineAsOf?: string;
+  /**
+   * Review of #1059, round 5: when each line was counted, when that was before this count: a line carried over by an earlier
+   * Fix keeps its first count's times.
+   */
+  since?: Record<string, CountWindow>;
+}
+
+/** When a line was counted, as the count route takes it: the phone's time, and the server's time of the last contact. */
+export interface CountWindow {
+  occurred_at: string;
+  online_as_of: string;
+}
+
+/**
+ * Review of #1059, round 5: the times each line Fix brings back was counted in, so the server judges every movement since
+ * then (the counter's own online sale, or one from another device, included) and a carried-over count never undoes it.
+ */
+export function carriedWindows(fixed: CountFix): Record<string, CountWindow> {
+  const own = fixed.madeAt !== undefined && fixed.onlineAsOf ? { occurred_at: new Date(fixed.madeAt).toISOString(), online_as_of: fixed.onlineAsOf } : undefined;
+  return Object.fromEntries(Object.keys(fixed.counts).flatMap((id) => {
+    const w = fixed.since?.[id] ?? own;
+    return w ? [[id, w]] : [];
+  }));
+}
+
+/**
+ * Review of #1059, rounds 3 and 4: the counts Fix brings back, less those that are stale by definition, which stay on the
+ * list to be counted again: the items the refusal names ("Test Soap (2 out)", by name or by code, exactly), and every counted
+ * item `movedSince` names, the ids of items this phone sold, bought, moved or used after the refused count was made (a sale
+ * released while the count waited is recorded before the count saved again, so a count typed before it would undo it).
+ */
+export function recountNamed(fixed: CountFix, movedSince: ReadonlySet<string> = new Set()): CountFix {
+  const why = fixed.why ?? '';
+  // A name as the refusal lists it: after "of " or ", ", before " (" (round 5: "Big Test Soap" never clears "Test Soap").
+  const listed = (name: string) => why.includes(`of ${name} (`) || why.includes(`, ${name} (`) || why.startsWith(`${name} (`);
+  const named = Object.entries(fixed.names ?? {}).filter(([, name]) => name !== '' && listed(name)).map(([id]) => id);
+  const stale = new Set([...named, ...Object.keys(fixed.counts).filter((id) => movedSince.has(id))]);
+  if (stale.size === 0) return fixed;
+  const keep = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !stale.has(id)));
+  return { ...fixed, counts: keep(fixed.counts), packCounts: keep(fixed.packCounts), done: fixed.done.filter((id) => !stale.has(id)) };
+}
+
+/** The review of a count worked out on the phone (ADR-154): each line against what the phone's copy of the sheet holds. */
+export function phoneReview(lines: { product_id: string; counted_qty: string }[], sheet: ReadonlyMap<string, StockRow>, branchId: string): Stocktake {
+  return {
+    id: PHONE_REVIEW,
+    branch_id: branchId,
+    status: 'draft',
+    lines: lines.map((l) => {
+      const row = sheet.get(l.product_id);
+      const expected = row?.qty ?? '0';
+      return {
+        product_id: l.product_id,
+        code: row?.code,
+        description: row?.description,
+        counted_qty: l.counted_qty,
+        expected_qty: expected,
+        variance_qty: qtyString(milliOf(l.counted_qty) - milliOf(expected)),
+      };
+    }),
+  } as Stocktake;
+}
+
+/** The body of a count kept on the phone (ADR-154): every counted line, the big drops ticked, committed in one request. */
+export function keptCountBody(branchId: string, lines: { product_id: string; counted_qty: string; since?: CountWindow }[], acknowledged: string[]): Record<string, unknown> {
+  return { branch_id: branchId, lines, commit: true, acknowledged };
+}
+
+/** Said under the review worked out on the phone, so its maker knows whose figures System holds and what happens next. */
+export const PHONE_REVIEW_WORDS =
+  'System is what this phone last loaded. Save the count to keep it on this phone: it is saved when the phone is back online. If someone else sells or moves a counted item meanwhile, you are asked to check it first, so their sale is never undone.';

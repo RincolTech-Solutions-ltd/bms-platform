@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { createLazyRoute } from '@tanstack/react-router';
 import { Fragment, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -118,8 +119,8 @@ export function InTransitCard({ transfer, mayReceive, mayTakeBack, opened = null
       {transfer.note && <p>Note: {transfer.note}</p>}
       {form === null ? (
         <div className="cluster">
-          {mayReceive && <button type="button" onClick={() => setForm('receive')}>Check what arrived</button>}
-          {mayTakeBack && <button type="button" onClick={() => setForm('takeBack')}>Take this back</button>}
+          {mayReceive && <OnlineOnly what="Receiving a stock move"><button type="button" onClick={() => setForm('receive')}>Check what arrived</button></OnlineOnly>}
+          {mayTakeBack && <OnlineOnly what="Taking a stock move back"><button type="button" onClick={() => setForm('takeBack')}>Take this back</button></OnlineOnly>}
           {!mayReceive && !mayTakeBack && lines.length > 2 && <button type="button" onClick={() => setForm('receive')}>Show every item</button>}
         </div>
       ) : (

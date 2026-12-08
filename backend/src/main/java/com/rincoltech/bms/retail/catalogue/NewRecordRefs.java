@@ -22,7 +22,9 @@ public interface NewRecordRefs {
         UNIT("unit", "retail_units"),
         CASH_PARTY("cash_party", "retail_cash_parties"),
         SUPPLIER("supplier", "retail_suppliers"),
-        CUSTOMER("customer", "retail_customers");
+        CUSTOMER("customer", "retail_customers"),
+        /** An advance kept on the phone, repaid there before it was sent (issue #1055, ADR-154). */
+        ADVANCE("advance", "retail_advances");
 
         private final String code;
         private final String table;

@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -574,6 +575,65 @@ class StockRepository {
     }
 
     // ---- Stock-takes -------------------------------------------------------------------
+
+    /** A counted item someone else moved since a count kept on the phone was made: its name and the net quantity moved. */
+    record MovedSince(String code, String description, BigDecimal qty, boolean own) {}
+
+    /**
+     * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} moved, net of what came back,
+     * in a way a count made earlier would undo, each marked {@code own} when the movement was the counter's:
+     *
+     * <ul>
+     *   <li>a movement someone other than {@code by} recorded after {@code othersSince}, a time on the server's clock (when
+     *       the phone was last online, which the phone learnt from the server's Date header);
+     *   <li>a sale of {@code by}'s own made after the count (review of #1059: it can reach the server first when the count
+     *       waited on something refused): a sale kept offline by its time on the phone against {@code ownSince}, the count's
+     *       time on the same phone; a sale made online by when the server recorded it against {@code othersSince}, so both
+     *       comparisons are of one clock.
+     * </ul>
+     *
+     * The counter's own movements made before the count are already in the balance, as the outbox sends them first. A
+     * {@code carried} window (a line Fix carried over from a refused count, review of #1059 round 6) judges every own movement
+     * the server recorded after {@code othersSince} a clash too, whatever it is (a delivery, a move, usage, Quick add, a
+     * count): the phone that held them may have let them go, and an own entry made before the count but sent late only asks
+     * for one more recount.
+     */
+    List<MovedSince> movedSince(
+            UUID branchId,
+            Collection<UUID> productIds,
+            Instant othersSince,
+            Instant ownSince,
+            UUID by,
+            boolean carried) {
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own
+                        FROM retail_stock_movements m
+                        JOIN retail_products p ON p.id = m.product_id
+                        WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
+                          AND ((m.recorded_by IS DISTINCT FROM :by AND m.created_at > :others)
+                            OR (:carried AND m.recorded_by = :by AND m.created_at > :others)
+                            OR (m.recorded_by = :by AND m.source_type = 'retail.sale' AND EXISTS (
+                                SELECT 1 FROM retail_sales s
+                                WHERE s.id = m.source_id
+                                  AND CASE WHEN s.recorded_offline THEN s.occurred_at > :own
+                                           ELSE m.created_at > :others END)))
+                        GROUP BY 1, 2, 4
+                        HAVING sum(m.qty) <> 0
+                        ORDER BY p.code
+                        """)
+                .param("branch", branchId)
+                .param("ids", productIds.toArray(UUID[]::new))
+                .param("others", java.sql.Timestamp.from(othersSince))
+                .param("own", java.sql.Timestamp.from(ownSince))
+                .param("by", by)
+                .param("carried", carried)
+                .query((rs, n) ->
+                        new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4)))
+                .list();
+    }
 
     boolean productExists(UUID productId) {
         return jdbc.sql("SELECT count(*) FROM retail_products WHERE id = ?")

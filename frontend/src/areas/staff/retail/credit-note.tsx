@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -80,7 +81,7 @@ export function VoidPanel({ busy, error, onVoid }: { busy?: boolean; error?: unk
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const asked = useChangeReasons();
-  if (!open) return <p data-tour="credit-note-void"><button type="button" className="btn-sm" onClick={() => setOpen(true)}>Void this credit note</button></p>;
+  if (!open) return <OnlineOnly what="Voiding a return"><p data-tour="credit-note-void"><button type="button" className="btn-sm" onClick={() => setOpen(true)}>Void this credit note</button></p></OnlineOnly>;
   return (
     <form
       className="stack"

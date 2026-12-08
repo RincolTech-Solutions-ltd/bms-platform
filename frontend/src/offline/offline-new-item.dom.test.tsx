@@ -59,6 +59,7 @@ const { RecordSale } = await import('../areas/staff/retail/sale');
 const { RestockForm } = await import('../areas/staff/retail/restock');
 const { StocktakePage } = await import('../areas/staff/retail/stocktake');
 const { TransferForm } = await import('../areas/staff/retail/transfer');
+const { ProductPicker } = await import('../areas/staff/retail/ui');
 const { OFFLINE_BEFORE } = await import('../areas/staff/retail/new-item-here');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
@@ -232,7 +233,9 @@ describe('an item added with no network (#1055)', () => {
     expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/products', '/api/v1/retail/purchases']);
   });
 
-  it('offers a new item on Sell and Buy stock only, never on a screen whose route cannot name it (review of #1056)', async () => {
+  // ADR-154 (last slice of #1055): Move stock and usage now resolve a temporary id too, so they offer it; a picker of a
+  // screen whose route cannot name it (no `newItems`) still never does.
+  it('offers a new item on Sell, Buy stock and Move stock, never on a screen whose route cannot name it (review of #1056)', async () => {
     const offline = testOffline(admin, { online: false, catalogue });
     if (!offline) throw new Error('an administrator works offline');
     mount(<RecordSale />, offline);
@@ -240,6 +243,10 @@ describe('an item added with no network (#1055)', () => {
     await addSoap();
     cleanup();
     mount(<TransferForm fromBranchId={branch} />, offline);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'offline soap' } });
+    expect((await screen.findAllByRole('option', { name: /^Test Offline Soap/ })).length).toBeGreaterThan(0);
+    cleanup();
+    mount(<ProductPicker id="labels-search" branchId={branch} onAdd={() => undefined} />, offline);
     fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'offline soap' } });
     // Said in the list and to a screen reader alike.
     expect((await screen.findAllByText('No item saved on this phone matches "offline soap".')).length).toBeGreaterThan(0);
@@ -274,10 +281,11 @@ describe('an item added with no network (#1055)', () => {
     expect(screen.queryByRole('button', { name: 'Not in the list? Add it here' })).toBeNull();
   });
 
-  it('says before anything is typed that a screen which cannot keep its work on the phone needs the internet', async () => {
+  // ADR-154: Count stock keeps a new item offline too, so New item here is offered there and nothing says it needs the internet.
+  it('offers New item here on Count stock offline, now that the count is kept on the phone (ADR-154)', async () => {
     const offline = testOffline(admin, { online: false, catalogue });
     mount(<StocktakePage />, offline);
-    expect(await screen.findByText(OFFLINE_BEFORE)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Not in the list? Add it here' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Not in the list? Add it here' })).toBeTruthy();
+    expect(screen.queryByText(OFFLINE_BEFORE)).toBeNull();
   });
 });

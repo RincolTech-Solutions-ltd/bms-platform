@@ -30,6 +30,8 @@ export const ENTRY_PATHS: Record<EntryKind, string> = {
   party: '/api/v1/retail/cash-parties',
   supplier: '/api/v1/retail/suppliers',
   customer: '/api/v1/retail/customers',
+  // Issue #1055, final slice (ADR-154): the whole count, created and committed in one request under its key.
+  stocktake: '/api/v1/retail/stocktakes',
 };
 
 /** The name of each kind, as the list and the toasts say it. */
@@ -55,6 +57,7 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
   party: 'New name',
   supplier: 'New supplier',
   customer: 'New customer',
+  stocktake: 'Stock count',
 };
 
 /**
@@ -113,6 +116,13 @@ export interface EntrySpec {
   title?: string;
   /** Headers the route needs besides the key: a price change's If-Match (ADR-152). */
   headers?: Record<string, string>;
+  /** When it was made, when that is before the save: a count is made when its difference is reviewed (review of #1059). */
+  madeAt?: Date;
+  /**
+   * The server's time when the phone was last online as of `madeAt` (review of #1059, round 3): a ping answered between the
+   * review and Save never moves it later, so a colleague's sale in between is still judged a clash.
+   */
+  onlineAsOf?: string;
 }
 
 /** The body of an online request whose answer was lost: as it was sent, with when it was made. */

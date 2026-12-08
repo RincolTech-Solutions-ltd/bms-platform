@@ -29,6 +29,8 @@ import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { canManageBranches } from '../branches/state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
+import { newItemsOf } from '../../../offline/catalogue';
 import { useChangeReasons } from './change-reasons';
 
 // Move stock to another branch (FR-RET-16). The branch chosen at the top of the page is the one the
@@ -71,6 +73,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   // Issue #812: offline, or when the network drops, the move is kept on the phone and sent later. Offline the phone dates it
   // and no date box shows, so a draft's earlier day never holds the save (second review of #839).
   const entries = useEntrySave();
+  const outbox = useOutbox();
   const reasonsRequired = useChangeReasons();
   const dated = entryDate(ownersHere, entries.offlineMode ? businessToday() : draft.transferDate, draft.dateReason, businessToday(), false, reasonsRequired);
   const body = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
@@ -107,7 +110,10 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
     setDraft((d) => ({ ...d, lines: next }));
     added(p.id ?? '', p.description, next.find((l) => l.product.id === p.id)?.qty);
   };
-  const add = (p: Product) => {
+  const add = (picked: Product) => {
+    // Issue #1055 (ADR-154): what a new item added on this phone holds here is not known on the phone (a delivery of it may be
+    // kept too), so its stock is not judged here; the server judges it when the move is sent after the item.
+    const p = newItemsOf(outbox.items).some((n) => n.id === picked.id) ? { ...picked, qty: undefined } : picked;
     if (current.current.some((l) => l.product.id === p.id)) {
       already(`${p.description} is already on the move. Change its quantity below.`);
       return;
@@ -176,7 +182,8 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       {sends && <Hint full>The stock leaves this branch now. The other branch counts it once they receive it.</Hint>}
 
       <div data-tour="transfer-search">
-      <ProductPicker id="transfer-search" branchId={fromBranchId} onAdd={add} />
+      {/* Issue #1055 (ADR-154): a new item added on this phone is moved too; the move route resolves its temporary id. */}
+      <ProductPicker id="transfer-search" branchId={fromBranchId} onAdd={add} newItems />
       </div>
       <ScanBar id="transfer-scan" branchId={fromBranchId} onFound={scanAdd} autoFocus toasts />
 

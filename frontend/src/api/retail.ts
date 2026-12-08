@@ -702,7 +702,8 @@ export interface RetailApi {
   /** Edit a delivery (issue #830): voids it and records the body in its place, in one call; a refusal changes nothing. */
   replacePurchase(id: string, body: PurchaseRequest, idempotencyKey: string): Promise<Purchase>;
   createUsage(body: UsageRequest, idempotencyKey: string): Promise<Usage>;
-  createStocktake(body: StocktakeRequest): Promise<Stocktake>;
+  /** Issue #1055 (ADR-154): with `commit` the count is committed in the same request; a count kept on the phone has a key. */
+  createStocktake(body: StocktakeRequest, idempotencyKey?: string): Promise<Stocktake>;
   /** Issue #636: `acknowledged` names the big drops ticked on the review; the server refuses with 409 while one is left out. */
   commitStocktake(id: string, acknowledged?: string[]): Promise<Stocktake>;
   /** Issue #656: ends a draft count without writing stock; a second call returns it unchanged, a committed one is refused with 409. */
@@ -1635,8 +1636,8 @@ const realRetail: RetailApi = {
     return unwrap(await api.POST('/api/v1/retail/usage', { body, params: { header: { 'Idempotency-Key': key } } }));
   },
 
-  async createStocktake(body) {
-    return unwrap(await api.POST('/api/v1/retail/stocktakes', { body }));
+  async createStocktake(body, key) {
+    return unwrap(await api.POST('/api/v1/retail/stocktakes', { body, ...(key ? { params: { header: { 'Idempotency-Key': key } } } : {}) }));
   },
 
   async commitStocktake(id, acknowledged = []) {

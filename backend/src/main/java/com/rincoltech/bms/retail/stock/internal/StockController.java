@@ -254,12 +254,20 @@ class StockController {
     @PostMapping("/stocktakes")
     @RequiresPermission("retail.stocktake.commit")
     @Operation(
-            summary = "Record a count; returns the variance per line (FR-RET-08)",
+            summary =
+                    "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in"
+                            + " the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154)",
             operationId = "createRetailStocktake")
-    ResponseEntity<Stocktake> create(@Valid @RequestBody StocktakeRequest request) {
-        Stocktake s = service.createStocktake(request);
-        return ResponseEntity.created(URI.create("/api/v1/retail/stocktakes/" + s.id()))
-                .body(s);
+    ResponseEntity<Stocktake> create(
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody StocktakeRequest request) {
+        Outcome<Stocktake> outcome = service.createStocktake(idempotencyKey, request);
+        ResponseEntity.BodyBuilder response = ResponseEntity.created(
+                URI.create("/api/v1/retail/stocktakes/" + outcome.body().id()));
+        if (outcome.replayed()) {
+            response.header("Idempotent-Replayed", "true");
+        }
+        return response.body(outcome.body());
     }
 
     @GetMapping("/stocktakes/unfinished")

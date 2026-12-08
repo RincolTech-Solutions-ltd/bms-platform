@@ -462,7 +462,23 @@ final class StockApi {
             @NotNull UUID productId,
 
             @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "12.500")
-            BigDecimal countedQty) {}
+            BigDecimal countedQty,
+
+            // Review of #1059, round 5: left out of the key's hash when absent.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Valid
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-154): with an offline count, when this line was counted, when it differs"
+                                    + " from the count's own offline block: a line carried over from a refused count by Fix keeps"
+                                    + " that count's times, so movements since then, the counter's own sales included, are judged"
+                                    + " a clash; absent, the count's own block")
+            OfflineEntry since) {
+
+        StocktakeLineRequest(UUID productId, BigDecimal countedQty) {
+            this(productId, countedQty, null);
+        }
+    }
 
     @Schema(name = "RetailStocktakeRequest")
     record StocktakeRequest(
@@ -470,7 +486,46 @@ final class StockApi {
             UUID branchId,
 
             @NotEmpty @Size(max = 2000) List<@Valid @NotNull StocktakeLineRequest> lines,
-            @Size(max = 300) String note) {}
+            @Size(max = 300) String note,
+
+            // Issue #1055 (ADR-154): the whole count kept on the phone with no network, sent once online.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-154): true commits the count in the same request, with the big drops"
+                                    + " ticked in acknowledged (issue #636); the phone sends a count kept offline so. Absent or"
+                                    + " false records a draft to review, as before")
+            Boolean commit,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Size(max = 2000)
+            @Schema(
+                    description =
+                            "With commit: the product ids of the big drops ticked as right, as on the commit route")
+            List<@NotNull UUID> acknowledged,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Valid
+            @Schema(
+                    description = "Issue #1055 (ADR-154): a count kept on the phone offline. It is dated the day it was"
+                            + " made, and refused with 409 stock_changed_since_count when someone else recorded a"
+                            + " movement of a counted item after it was made, so it never undoes their sales")
+            OfflineEntry offline) {
+
+        /** A count of before ADR-154: a draft, nothing kept on the phone. */
+        StocktakeRequest(UUID branchId, List<StocktakeLineRequest> lines, String note) {
+            this(branchId, lines, note, null, null, null);
+        }
+
+        /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
+        StocktakeRequest forKey() {
+            return new StocktakeRequest(branchId, lines, note, commit, acknowledged, null);
+        }
+
+        boolean commitNow() {
+            return Boolean.TRUE.equals(commit);
+        }
+    }
 
     @Schema(
             name = "RetailStocktakeCommitRequest",

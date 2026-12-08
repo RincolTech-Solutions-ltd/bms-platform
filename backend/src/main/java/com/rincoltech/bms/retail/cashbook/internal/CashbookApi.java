@@ -494,7 +494,15 @@ final class CashbookApi {
 
             // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
             @JsonInclude(JsonInclude.Include.NON_NULL) @Valid
-            OfflineEntry offline) {
+            OfflineEntry offline,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-154 still replays.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-154): the temporary id the phone gave this advance, so a repayment kept"
+                                    + " on the phone before the advance was sent names it in its route. Made once under it")
+            UUID clientRef) {
 
         /** An earlier day the owner chose, with its reason, is judged as sent online (issue #1055, ADR-152). */
         AdvanceRequest {
@@ -504,7 +512,15 @@ final class CashbookApi {
         /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13). */
         AdvanceRequest forKey() {
             return new AdvanceRequest(
-                    branchId, businessDate, partyId, takenByPartyId, principalMinor, purpose, dateReason, null);
+                    branchId,
+                    businessDate,
+                    partyId,
+                    takenByPartyId,
+                    principalMinor,
+                    purpose,
+                    dateReason,
+                    null,
+                    clientRef);
         }
     }
 

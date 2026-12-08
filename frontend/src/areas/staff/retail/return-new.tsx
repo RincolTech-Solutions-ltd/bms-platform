@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retail, type ReturnOutcome, type Sale, type SaleLine } from '../../../api/retail';
@@ -219,6 +220,7 @@ export function ReturnNewPage() {
   return (
     <main className="rt rt-wide">
       <h1>Take goods back</h1>
+      <NeedsInternet what="Taking goods back on a sale" />
       {(sale.isPending || earlier.isPending) && <SkeletonList label="Loading the sale" />}
       <Problem error={sale.error ?? earlier.error} />
       {outcome?.executed && outcome.sale_return && (

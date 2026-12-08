@@ -8447,7 +8447,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a count; returns the variance per line (FR-RET-08) */
+        /** Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154) */
         post: operations["createRetailStocktake"];
         delete?: never;
         options?: never;
@@ -14937,6 +14937,11 @@ export interface components {
             branch_id?: string;
             /** Format: date */
             business_date?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-154): the temporary id the phone gave this advance, so a repayment kept on the phone before the advance was sent names it in its route. Made once under it
+             */
+            client_ref?: string;
             /** @description Why the entry has a date before today; needed then, and only a holder of retail.entry.backdate may send such a date (ADR-120). Leave the date out and the server dates it today */
             date_reason?: string;
             offline?: components["schemas"]["RetailOfflineEntry"];
@@ -21125,15 +21130,21 @@ export interface components {
             counted_qty: string;
             /** Format: uuid */
             product_id: string;
+            since?: components["schemas"]["RetailOfflineEntry"];
         };
         RetailStocktakeRequest: {
+            /** @description With commit: the product ids of the big drops ticked as right, as on the commit route */
+            acknowledged?: string[];
             /**
              * Format: uuid
              * @description Defaults to the caller's one branch
              */
             branch_id?: string;
+            /** @description Issue #1055 (ADR-154): true commits the count in the same request, with the big drops ticked in acknowledged (issue #636); the phone sends a count kept offline so. Absent or false records a draft to review, as before */
+            commit?: boolean;
             lines: components["schemas"]["RetailStocktakeLineRequest"][];
             note?: string;
+            offline?: components["schemas"]["RetailOfflineEntry"];
         };
         RetailSupplier: {
             active?: boolean;
@@ -38455,7 +38466,9 @@ export interface operations {
     createRetailStocktake: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };

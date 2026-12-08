@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -86,9 +87,41 @@ class AdvanceService {
                 sent.principalMinor(),
                 sent.purpose(),
                 sent.dateReason(),
-                sent.offline());
+                sent.offline(),
+                sent.clientRef());
         // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
-        return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> record(r));
+        return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> {
+            // Issue #1055 (ADR-154): an advance kept on the phone under a temporary id is made once under it; the same
+            // id
+            // under another key answers the advance already made, so a repayment kept after it never names two.
+            if (r.clientRef() != null) {
+                Optional<UUID> made = refs.lock(NewRecordRefs.Kind.ADVANCE, r.clientRef());
+                if (made.isPresent()) {
+                    // Review of #1059: answered only within the caller's branches; otherwise refused as a taken id.
+                    AdvanceRow row = repo.advance(made.get(), false).orElseThrow();
+                    // Round 3: the same temporary id for another advance (a different amount or person) is refused,
+                    // never
+                    // answered with the first one silently.
+                    if (!CurrentPrincipal.require().canSeeBranch(row.branchId())
+                            // `long` on the row, so the request's Long is unboxed: compared by value (round 4).
+                            || row.principalMinor() != r.principalMinor().longValue()
+                            || !row.partyId().equals(r.partyId())
+                            || !java.util.Objects.equals(row.takenByPartyId(), r.takenByPartyId())
+                            || (r.branchId() != null && !row.branchId().equals(r.branchId()))) {
+                        throw ApiException.validation(List.of(new FieldProblem(
+                                "client_ref",
+                                NewRecordRefs.CLIENT_REF_TAKEN,
+                                "This temporary id is already used by another record. Send a new one.")));
+                    }
+                    return view(row, null);
+                }
+            }
+            Advance a = record(r);
+            if (r.clientRef() != null) {
+                refs.keep(NewRecordRefs.Kind.ADVANCE, r.clientRef(), a.id());
+            }
+            return a;
+        });
     }
 
     private Advance record(AdvanceRequest r) {
@@ -238,7 +271,10 @@ class AdvanceService {
     // ----------------------------------------------------------------------------- repayments
 
     @Transactional
-    Outcome<Repayment> repay(String key, UUID advanceId, RepaymentRequest r) {
+    Outcome<Repayment> repay(String key, UUID sentId, RepaymentRequest r) {
+        // Issue #1055 (ADR-154): a repayment kept on the phone of an advance kept there too names the advance by its
+        // temporary id, resolved before anything else; the phone sends it after the advance.
+        UUID advanceId = refs.resolved(NewRecordRefs.Kind.ADVANCE, sentId);
         return idempotency.once(
                 key,
                 "POST",

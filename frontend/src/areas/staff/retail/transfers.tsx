@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retail, type Transfer } from '../../../api/retail';
@@ -123,6 +124,7 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
       {t && <TransferSummary transfer={t} />}
       {t?.id && <TransferDocument transferId={t.id} branchId={t.from_branch_id} status={t.status} />}
       {mayCancel && t && (
+        <OnlineOnly what="Undoing a stock move">
         <form onSubmit={(e) => { e.preventDefault(); if (reasonGiven(asked, reason.trim() !== '') && !cancel.isPending) cancel.mutate(); }}>
           {arrivedShort(t) && <ShortageWarning from={label(t.from_branch_id)} />}
           <ReasonField id="transfer-void-reason" label="Reason to undo this move" value={reason} onChange={setReason} asked={asked} />
@@ -132,6 +134,7 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
           </BusyButton>
 
         </form>
+        </OnlineOnly>
       )}
     </section>
   );

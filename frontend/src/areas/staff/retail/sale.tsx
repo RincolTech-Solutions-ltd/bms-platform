@@ -274,12 +274,21 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const offlineCustomers = keptCustomers.length === 0 ? phoneCustomers : [...phoneCustomers, ...keptCustomers.map((r) => ({ id: r.id, name: r.name }))];
   const addCustomer = useRecordAdd('customer');
   const [keptBuyer, setKeptBuyer] = useState('');
+  // Review of #1058: one customer per tap however fast the taps (a second tap waits for the first), and a failure said plainly.
+  const keepingBuyer = useRef(false);
   const keepBuyer = async () => {
     const name = draft.newBuyerName.trim();
-    if (name === '') return;
-    const a = await addCustomer({ body: { name }, shown: { name } }, (ref) => retail.createCustomer({ name, client_ref: ref }));
-    setKeptBuyer(a.kept ? keptWords(a.kept) : `Customer ${name} added`);
-    setDraft((d) => ({ ...d, customerId: a.row.id ?? '', newBuyerName: '' }));
+    if (name === '' || keepingBuyer.current) return;
+    keepingBuyer.current = true;
+    try {
+      const a = await addCustomer({ body: { name }, shown: { name } }, (ref) => retail.createCustomer({ name, client_ref: ref }));
+      setKeptBuyer(a.kept ? keptWords(a.kept) : `Customer ${name} added`);
+      setDraft((d) => ({ ...d, customerId: a.row.id ?? '', newBuyerName: '' }));
+    } catch {
+      setKeptBuyer(`${name} could not be added as a customer. Check the name and tap again.`);
+    } finally {
+      keepingBuyer.current = false;
+    }
   };
   // What the customer handed over (cash only): kept in this form's state, never in the draft, so it goes with the form (#346).
   const [received, setReceived] = useState('');

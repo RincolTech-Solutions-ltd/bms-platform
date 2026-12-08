@@ -337,7 +337,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   id: string;
   /**
    * Issue #1055 (ADR-151): offer the new items added on this phone (offline all of them, online those the server has). Only a
-   * screen whose route resolves a temporary id may: Sell and Buy stock (review of #1056).
+   * screen whose route resolves a temporary id may: Sell and Buy stock (review of #1056), Move stock and usage (ADR-154).
    */
   newItems?: boolean;
   /** Issue #815, the sale screen: Out of stock or Only N left on each match. */
