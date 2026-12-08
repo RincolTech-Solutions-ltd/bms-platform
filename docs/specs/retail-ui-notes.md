@@ -2582,3 +2582,35 @@ wrapped hint keep every line the height it landed with).
 - **Next slice (issue #1055):** a whole count kept in the outbox and committed once online; Move stock and usage of a new item;
   New item here on Count stock; customers, suppliers and categories added offline; every remaining online-only screen (voids,
   approvals, users and roles, closing a day) says so before the person starts.
+
+## Records added offline, Items and Quick add (issue #1055, HATS owner, ADR-153, FR-RET-113, last slice)
+
+- **Buy stock, offline:** the Supplier field keeps "+ Add a supplier" at the foot of its list. The sheet "Add a supplier" takes the
+  name; Add supplier keeps the supplier on the phone, closes the sheet and chooses it, with the toast "New supplier, Test Depot
+  saved on this phone. It is sent when the phone is back online." The supplier stays in the list on this phone until it is sent.
+  The delivery is saved on the phone as before and goes after the supplier. Edit of a saved delivery stays online only.
+- **Expenses and Advances, offline:** "+ Add a beneficiary" (and the party on Advances) adds the name in the same sheet and
+  chooses it; the toast says it is saved on this phone ("New beneficiary, Test Porter saved on this phone ..."). Switching a
+  switched-off name back on (ADR-147) still needs the internet.
+- **Category and Single unit on Add it here, Items and Quick add, offline:** "+ Add a category" and "+ Add your own" keep the new
+  category or unit on the phone and choose it. A category added offline has no code start yet: the Item code line reads "made by
+  the app once the new category is sent".
+- **Items, Add an item, offline:** the amber note at the top before anything is typed: "You are offline. The new item is kept on
+  this phone and can be sold and bought at once; it is sent when the phone is back online. Sizes and colours, packages and a
+  photo need the internet: add them once it is sent." Add item keeps it and goes back to the list, the item at the top as
+  "New item" until it is sent. With sizes, packages or a photo, Add item says "Sizes and colours, packages and a photo need
+  the internet. Remove them to keep the item on this phone now, or save it when the phone is back online." and keeps nothing;
+  a photo chosen before the network dropped is said not to be kept ("Add it on Items once the item is sent").
+- **Quick add, offline:** the note at the top: "You are offline. The item and its stock are kept on this phone; the item can be
+  sold and bought at once. They are sent when the phone is back online. Packages, a photo and paying from the till need the
+  internet." Add shows Saved on this phone (Quick add, the item's name, Waiting to be sent) with Add another; the stock is
+  dated the day it was added. With packages, a photo or "paid from the till", Add says "Packages, a photo and paying from the
+  till need the internet. Remove them to keep the item on this phone now, or add it when the phone is back online." and keeps
+  nothing; online, a Quick add with packages or paying is never kept on the phone, even if the network drops.
+- **Sell, offline, Buyer (optional):** under "Or the buyer's name", once a name is typed, "Keep Test Buyer as a new customer"
+  keeps the customer on the phone and chooses it in "Customer saved on this phone"; the line under it says it is saved on this
+  phone.
+- **The bar's list:** a delivery, expense, item or sale waiting for a new record says "Waits for the new supplier Test Depot to
+  be sent first."; when that record was refused, "Waits for the new supplier Test Depot, which was not recorded. Fix that
+  supplier first; this is sent after it." Fix on a refused record opens its Name in place ("Fix the new supplier") with Send it
+  again and Cancel; Discard says how many entries use it.

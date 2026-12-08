@@ -648,7 +648,7 @@ const ADD_IN_PLACE_EXEMPT: Record<string, string> = {
   'areas/staff/retail/new-item-packs.tsx choices': 'the levels of the ladder being typed on this form (issue #699), whose packages are added right above it',
   'areas/staff/retail/price-lists.tsx units': "the item's own unit and its packs, not the list of units; a pack is added on the item's page",
   'areas/staff/retail/sale.tsx (customers.data ?? [])': 'the credit buyer already adds a buyer in place with a name and a phone, saved with the sale and kept in the draft; moves onto PickerWithAdd next',
-  'areas/staff/retail/sale.tsx (offline?.catalogue?.customers ?? [])': 'the offline sale reads the customers kept on the phone, and adding one needs the internet',
+  'areas/staff/retail/sale.tsx offlineCustomers': 'the offline sale reads the customers kept on the phone, with those added on it offline (issue #1055); a typed buyer is kept as a new customer by its own button under the name',
 };
 
 // A list under a plain name (choices, options, rows) is a record list too in a file that works with records (review of #691:
@@ -1068,7 +1068,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/catalogue-lists.tsx select singles': 'packs',
   // Area 4, sales, buyers, price lists and the item filters of the retail reports.
   'areas/staff/retail/sale.tsx select (lists.data ?? []).filter((l) => l.active)': 'sales',
-  'areas/staff/retail/sale.tsx select (offline?.catalogue?.customers ?? [])': 'sales',
+  'areas/staff/retail/sale.tsx select offlineCustomers': 'sales',
   'areas/staff/retail/sale.tsx select (customers.data ?? [])': 'sales',
   'areas/staff/retail/sales.tsx select (products.data ?? [])': 'sales',
   'areas/staff/retail/customer-groups.tsx select choosable': 'sales',

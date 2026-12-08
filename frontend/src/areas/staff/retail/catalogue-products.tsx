@@ -6,7 +6,9 @@ import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
-import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
+import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
+import { keptWords } from '../../../offline/entries';
+import { PHOTO_NOT_KEPT } from './quick-add';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
@@ -165,8 +167,12 @@ export function inactiveWarning(stockOnHand: string | undefined, branches: numbe
   return `This item still has stock in the branches you can see (${stockOnHand} in all). Deleted items cannot be sold, bought or moved, so that stock stays put until you correct it on the Stock page or bring the item back.`;
 }
 
-/** Issue #1055: Items needs the internet to add an item; Sell and Buy stock keep a new item on the phone offline. */
+/** Issue #1055: Items needs the internet to add an item where the phone has no offline support (no outbox mounted). */
 export const ADD_ITEM_OFFLINE = 'You are offline. Adding an item here needs the internet. To add one now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
+/** Issue #1055, last slice (ADR-153): offline, a new item added on Items is kept on the phone and usable at once. */
+export const ADD_ITEM_KEPT = 'You are offline. The new item is kept on this phone and can be sold and bought at once; it is sent when the phone is back online. Sizes and colours, packages and a photo need the internet: add them once it is sent.';
+/** Said at Save when an offline item has what only the internet can add. */
+export const ADD_ITEM_EXTRAS_OFFLINE = 'Sizes and colours, packages and a photo need the internet. Remove them to keep the item on this phone now, or save it when the phone is back online.';
 export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone.';
 /** A price change or a delivery of the item is still on the phone (fourth review of #1057): change it again once that is sent. */
 export const PRICE_WAITS = 'A price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see the bar), so this change is made on the price it sets.';
@@ -182,9 +188,17 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   onCancel: () => void;
   onOpen?: (id: string) => void;
 }) {
-  const { me } = useStaff();
+  const { me, branch } = useStaff();
   // Issue #1055: offline the form says before anything is typed that saving it needs the internet.
   const online = useOnline();
+  // Issue #1055, last slice (ADR-153): a new item is kept on the phone offline under a temporary id made once per form, as on
+  // Sell and Buy stock (ADR-151), so it is sold and bought at once and made once however often it is sent.
+  const offlineSupport = useOffline();
+  const keeps = !product && offlineSupport !== null;
+  const entries = useEntrySave();
+  // A new temporary id after each item kept or saved (review of #1058), so a form left open never makes its next item under it.
+  const [clientRef, setClientRef] = useState(() => newIdempotencyKey());
+  const [extrasOffline, setExtrasOffline] = useState(false);
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
@@ -224,6 +238,9 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const sellPieces = answeredPieces(packages, units.data ?? [], smallest, 'sell', sellAt);
   const costOf = buyPieces === null ? costMinor : piecePriceOf(buyAt, buyPieces);
   const sellOf = sellPieces === null ? sellMinor : piecePriceOf(sellAt, sellPieces);
+  // Issue #1055 (ADR-153): a category or unit added on this phone offline may be chosen for a new item kept on the phone.
+  const keptCategories = useKeptRecords('category', categories.data, keeps);
+  const keptUnits = useKeptRecords('unit', units.data, keeps);
   const chosen = fixed ?? (categories.data ?? []).find((c) => c.id === categoryId);
   // Issue #697 (ADR-111): sizes, colours or types in the same form; each starts at the item's prices and is one product (ADR-051).
   const [sizing, setSizing] = useState<SizesAnswer>(NO_SIZES);
@@ -255,7 +272,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   // A second press before the first request has started must not send another: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   const save = useMutation({
-    mutationFn: async (duplicateReason?: string): Promise<{ saved: Product; made?: number; photoNote: string | null }> => {
+    mutationFn: async (duplicateReason?: string): Promise<{ saved: Product; made?: number; photoNote: string | null; kept?: string }> => {
       const reason = duplicateReason ? { duplicate_reason: duplicateReason } : {};
       if (product && variant) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { active, variant_size: size.trim(), variant_colour: colour.trim() }), photoNote: null };
       if (product) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { description: description.trim(), category_id: categoryId, unit_id: unitId, active, ...reason }), photoNote: null };
@@ -268,11 +285,25 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
         const first = (family.variants ?? [])[0] ?? {};
         return { saved: { ...first, description: family.name }, made: family.variants?.length ?? 0, photoNote: await sendNewPhoto(family.id ?? '', photo, (id, f) => retail.setFamilyPhoto(id, f)) };
       }
-      const saved = await retail.createProduct({ description: description.trim(), category_id: categoryId, unit_id: unitId, sell_minor: sellOf ?? 0, cost_minor: profit ? (costOf ?? 0) : 0, ...reason, ...packs });
+      const body = { description: description.trim(), category_id: categoryId, unit_id: unitId, sell_minor: sellOf ?? 0, cost_minor: profit ? (costOf ?? 0) : 0, ...reason, ...packs, ...(keeps && packages.length === 0 ? { client_ref: clientRef } : {}) };
+      if (keeps && packages.length === 0) {
+        // Offline, or when the network drops with no answer, the item is kept on the phone under its temporary id.
+        const shown: Product = {
+          id: clientRef, code: 'New item', description: body.description, category_id: categoryId, category: chosen?.name ?? keptCategories.find((c) => c.id === categoryId)?.name,
+          unit_id: unitId, unit: (units.data ?? []).find((u) => u.id === unitId)?.name ?? keptUnits.find((u) => u.id === unitId)?.name,
+          sell_minor: body.sell_minor, ...(profit ? { cost_minor: body.cost_minor } : {}), active: true, qty: '0', version: 1,
+        };
+        const answer = await entries.save({ kind: 'item', body, key: clientRef, branchId: branch ?? '', detail: body.description, newItem: shown }, () => retail.createProduct(body));
+        if (isKept(answer)) return { saved: shown, photoNote: null, kept: keptWords(answer.kept) };
+        return { saved: answer, photoNote: await sendNewPhoto(answer.id ?? '', photo) };
+      }
+      const saved = await retail.createProduct(body);
       // The item stands whatever happens to its photo: a failed upload only adds a line to the message.
       return { saved, photoNote: await sendNewPhoto(saved.id ?? '', photo) };
     },
-    onSuccess: ({ saved, made, photoNote }) => {
+    onSuccess: ({ saved, made, photoNote, kept }) => {
+      if (keeps) setClientRef(newIdempotencyKey());
+      if (kept) return onSaved(photo ? `${kept} ${PHOTO_NOT_KEPT}` : kept, saved);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (product) onSaved(`Saved the changes to "${saved.description}".`);
       else onSaved(`${saved.description} added ${made !== undefined ? inSizes(made, options.sizes.length, options.colours.length) : `as ${saved.code}`}${withPackages(packages, units.data ?? [])}.${photoNote ? ` ${photoNote}` : ''}`, saved);
@@ -312,8 +343,14 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
       return;
     }
     if (busy || sending.current) return;
+    // Read at the press (issue #1055): offline a new item is kept on the phone, with no name check (the server checks its name
+    // when it is sent); sizes and packages are never kept, so they are refused here, plainly, before anything is sent.
+    const noNetwork = !online || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    setExtrasOffline(false);
+    if (noNetwork && keeps && (sized || packages.length > 0 || photo !== null)) return setExtrasOffline(true);
     sending.current = true;
-    if (nameChanged && acceptedKey !== nameKey) check.mutate();
+    if (noNetwork && keeps) save.mutate(undefined);
+    else if (nameChanged && acceptedKey !== nameKey) check.mutate();
     else save.mutate(undefined);
   };
   const forget = () => { setExists(null); setSimilar(null); save.reset(); };
@@ -321,7 +358,8 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <h2>{product ? 'Change this item' : fixed ? `Add an item to ${fixed.name}` : 'Add an item'}</h2>
       {/* Issue #1055: said before anything is typed, never after Save. */}
-      {!online && <p role="status" className="alert alert-warning" data-testid="item-offline-before">{product ? CHANGE_ITEM_OFFLINE : ADD_ITEM_OFFLINE}</p>}
+      {!online && <p role="status" className="alert alert-warning" data-testid="item-offline-before">{product ? CHANGE_ITEM_OFFLINE : keeps ? ADD_ITEM_KEPT : ADD_ITEM_OFFLINE}</p>}
+      {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="item-extras-offline">{ADD_ITEM_EXTRAS_OFFLINE}</p>}
       <FieldsNeededNote />
       {fixed ? (
         <p data-tour="item-category-fixed">Category: <strong>{fixed.name}</strong></p>
@@ -329,6 +367,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
         // Hatibu, 23 Oct 2026: the category comes first, before the description, so the code can follow from it.
         <CategoryPicker
           id="item-category"
+          keeps={keeps}
           categories={categoryChoices}
           value={categoryId}
           onChange={setCategoryId}
@@ -372,6 +411,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
           )}
           <UnitPicker
             id="item-unit"
+            keeps={keeps}
             {...(product ? {} : { hint: 'For example piece, bulb, metre, litre. Never a box or a carton.' })}
             // Round 2 of #709: a new item's Single unit lists no package; one added in place stays so its refusal shows.
             units={product ? unitChoices : unitChoices.filter((u) => u.is_package !== true || u.id === unitId)}

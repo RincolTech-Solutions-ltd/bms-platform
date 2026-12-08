@@ -93,8 +93,15 @@ class PurchasingController {
     @RequiresPermission("retail.purchase.create")
     @Operation(summary = "Add a supplier (FR-RET-06, FR-RET-90)", operationId = "createRetailSupplier")
     ResponseEntity<Supplier> createSupplier(@Valid @RequestBody SupplierRequest request) {
-        Supplier created = suppliers.get(service.createSupplier(request).id());
-        return ResponseEntity.status(HttpStatus.CREATED)
+        Outcome<Supplier> made = service.createSupplier(request);
+        Supplier created = suppliers.get(made.body().id());
+        // Issue #1055 (ADR-153): the same temporary id sent again answers the supplier already made.
+        return ResponseEntity.status(made.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+                .headers(h -> {
+                    if (made.replayed()) {
+                        h.set("Idempotent-Replayed", "true");
+                    }
+                })
                 .eTag(String.valueOf(created.version()))
                 .body(created);
     }

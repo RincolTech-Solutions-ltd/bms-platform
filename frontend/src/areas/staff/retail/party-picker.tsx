@@ -10,6 +10,9 @@ import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { addChoice, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
 import { Segmented } from '../../../app/ui/Segmented';
 import { plural } from '../../../app/glossary';
+import { keptWords } from '../../../offline/entries';
+import { useRecordAdd } from '../../../offline/keep-entry';
+import { useKeptRecords } from '../../../offline/offline-context';
 
 // One list of cash parties serves beneficiaries and advance parties (FR-RET-17). Issue #1030, ADR-138: the picker is the
 // shared data picker (DataPicker over ItemCombobox), the same as the Item field: every active party of the allowed kinds A
@@ -26,8 +29,11 @@ export function useCashParties() {
 }
 
 /** The add sheet's fields: a name, and, with more than one kind to choose from, which kind (a short fixed list: a Segmented). */
-function AddParty({ id, addable, onAdded, onCancel }: {
+function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   id: string;
+  keeps: boolean;
+  /** The party in the screen's words, for what the outbox calls it: "New beneficiary, Test Porter". */
+  thing: string;
   addable: CashPartyKind[];
   onAdded: (row: CashParty) => void;
   onCancel: () => void;
@@ -39,8 +45,19 @@ function AddParty({ id, addable, onAdded, onCancel }: {
   // chooses it, so every old expense keeps its link; anyone else is told who can. Kept in state so the offer stays on
   // screen while the switch is on its way; editing the name or the kind clears it.
   const [off, setOff] = useState<Record<string, unknown> | undefined>();
+  // Issue #1055 (ADR-153): Expenses and Advances name a party by a temporary id, so offline a new one is kept on the phone and
+  // chosen at once; a switch back on (ADR-147) needs the server's list, so it is only ever sent online.
+  const addRecord = useRecordAdd('party');
   const add = useMutation({
-    mutationFn: (switchOn: boolean) => retail.createCashParty({ name: name.trim(), kind, ...(switchOn ? { switch_on: true } : {}) }),
+    mutationFn: async (switchOn: boolean): Promise<CashParty & { keptWords?: string }> => {
+      if (switchOn) return retail.createCashParty({ name: name.trim(), kind, switch_on: true });
+      if (!keeps) return retail.createCashParty({ name: name.trim(), kind });
+      const a = await addRecord(
+        { body: { name: name.trim(), kind }, shown: { name: name.trim(), kind, active: true }, title: `New ${thing}` },
+        (ref) => retail.createCashParty({ name: name.trim(), kind, client_ref: ref }),
+      );
+      return a.kept ? { ...a.row, keptWords: keptWords(a.kept) } : a.row;
+    },
     onSuccess: onAdded,
     onError: (e, switchOn) => {
       // Two managers pressing Switch on at once (the review of #1040): the second finds the party on already and is
@@ -52,7 +69,7 @@ function AddParty({ id, addable, onAdded, onCancel }: {
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
-    meta: { success: (party: CashParty, switchOn: boolean) => (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list') },
+    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list') },
   });
   const edited = () => { setOff(undefined); add.reset(); };
   const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();
@@ -92,8 +109,13 @@ function AddParty({ id, addable, onAdded, onCancel }: {
   );
 }
 
-export function PartyPicker({ id, label, parties, loading = false, load, kinds, listed, value, onChange, thing, things, noneLabel, optional = false }: {
+export function PartyPicker({ id, label, parties, loading = false, load, kinds, listed, value, onChange, thing, things, noneLabel, optional = false, keeps = false }: {
   id: string;
+  /**
+   * Issue #1055 (ADR-153): the screen's entry is kept on the phone offline and its route names a party by a temporary id
+   * (a new expense, a new advance), so a party added here offline is kept too and listed with any other added on this phone.
+   */
+  keeps?: boolean;
   label: string;
   parties: CashParty[];
   /** The list is not known yet (on its way, or its read failed): the picker shows, never the empty line. */
@@ -121,7 +143,10 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
   // entry, but one already chosen (editing an old record) stays offered whatever its active flag or kind, so the field
   // still names it instead of showing nothing chosen. A party with no id can never be chosen (it would collide with the
   // blank row's own empty value), so it is left out whatever else is true of it.
-  const offered = parties.filter((p) => p.id && (p.id === value || (p.active !== false && (!listed || listed.includes(p.kind as CashPartyKind)))));
+  // Issue #1055 (ADR-153): a party added on this phone offline is listed at once, under its temporary id, until it is sent.
+  const keptHere = useKeptRecords('party', parties, keeps);
+  const all: CashParty[] = keptHere.length === 0 ? parties : [...parties, ...keptHere.map((r) => ({ id: r.id, name: r.name, kind: r.kind ?? 'other', active: true }))];
+  const offered = all.filter((p) => p.id && (p.id === value || (p.active !== false && (!listed || listed.includes(p.kind as CashPartyKind)))));
   const toChoice = (p: CashParty) => ({ value: p.id ?? '', label: p.name ?? '' });
   // A party just added is chosen before the screen's own list has read it again (as the category and item pickers do),
   // dropped the moment that list does carry it: an "adjust state while rendering" reset (React's own pattern for this),
@@ -135,6 +160,8 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
     form: (done, cancel) => (
       <AddParty
         id={id}
+        thing={thing}
+        keeps={keeps}
         addable={addable}
         onCancel={cancel}
         onAdded={(row) => {

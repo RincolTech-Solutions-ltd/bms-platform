@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.EntryLocations;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
@@ -629,7 +630,10 @@ final class SalesApi {
     @Schema(name = "RetailCustomerRequest")
     record CustomerRequest(
             @NotBlank @Size(max = 200) String name,
-            @Size(max = 100) String contact) {}
+            @Size(max = 100) String contact,
+
+            @Schema(description = NewRecordRefs.CLIENT_REF_DOC)
+            UUID clientRef) {}
 
     @Schema(name = "RetailCustomerUpdate", description = "Omitted fields are unchanged; an empty contact clears it")
     record UpdateCustomerRequest(

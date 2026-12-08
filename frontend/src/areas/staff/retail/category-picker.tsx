@@ -12,6 +12,9 @@ import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { ScreenToast } from './toast';
 import { Problem, requireVersion } from './ui';
+import { keptWords } from '../../../offline/entries';
+import { useRecordAdd } from '../../../offline/keep-entry';
+import { useKeptRecords } from '../../../offline/offline-context';
 
 // The one category picker (issue #578), used wherever a category is chosen. The field is a button that names the category
 // chosen. On a phone it opens the kit's Sheet at full height: a search box with the cursor in it, "Add a new category" for
@@ -50,8 +53,11 @@ export const noCategory = (term: string, canAdd: boolean) => `No category called
 
 const nameOf = (c: Category) => `${c.name ?? ''}${c.active === false ? ' (deleted)' : ''}`;
 
-function AddCategory({ id, thing, initial, existing, onAdded, onChoose, onCancel }: {
+function AddCategory({ id, thing, initial, existing, keeps, onAdded, onKept, onChoose, onCancel }: {
   id: string;
+  /** Issue #1055 (ADR-153): offline the category is kept on the phone under a temporary id (`onKept`). */
+  keeps: boolean;
+  onKept: (row: Category, words: string) => void;
   thing: string;
   initial: string;
   /** Every category of the business, switched-off ones too, to say plainly when the name is taken. */
@@ -73,7 +79,14 @@ function AddCategory({ id, thing, initial, existing, onAdded, onChoose, onCancel
     return () => { live = false; clearTimeout(timer); };
   }, [trimmed]);
   const taken = sameName(existing, trimmed);
-  const add = useMutation({ mutationFn: () => retail.createCategory(trimmed), onSuccess: onAdded });
+  const addRecord = useRecordAdd('category');
+  const add = useMutation({
+    mutationFn: async () => {
+      if (!keeps) return onAdded(await retail.createCategory(trimmed));
+      const a = await addRecord({ body: { name: trimmed }, shown: { name: trimmed } }, (ref) => retail.createCategory(trimmed, undefined, ref));
+      return a.kept ? onKept({ id: a.row.id, name: a.row.name, active: true }, keptWords(a.kept)) : onAdded(a.row);
+    },
+  });
   const switchOn = useMutation({
     mutationFn: (row: Category) => retail.updateCategory(row.id ?? '', requireVersion(row.version), { active: true }),
     onSuccess: (row) => onChoose(row, true),
@@ -246,8 +259,13 @@ function Choices({ id, thing, categories, value, noneLabel, canAdd, onPick, onAd
  * empty first choice, such as "All categories" on a filter. "+ Add a category" shows to whoever manages the catalogue, unless
  * `allowAdd` is false (a filter).
  */
-export function CategoryPicker({ id, label = 'Category', thing = 'category', categories, value, onChange, placeholder = 'Choose a category', noneLabel, allowAdd = true, required = false, error, showError, hint }: {
+export function CategoryPicker({ id, label = 'Category', thing = 'category', categories: given, value, onChange, placeholder = 'Choose a category', noneLabel, allowAdd = true, required = false, error, showError, hint, keeps = false }: {
   id: string;
+  /**
+   * Issue #1055 (ADR-153): the screen's item is kept on the phone offline and its route names a category by a temporary id,
+   * so a category added here offline is kept too and listed at once, with any other category added on this phone.
+   */
+  keeps?: boolean;
   label?: ReactNode;
   /** A category in the screen's words, such as "group": the add option says "+ Add a group". */
   thing?: string;
@@ -263,6 +281,8 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   hint?: ReactNode;
 }) {
   const { me } = useStaff();
+  const keptHere = useKeptRecords('category', given, keeps);
+  const categories: Category[] = keptHere.length === 0 ? given : [...given, ...keptHere.map((r) => ({ id: r.id, name: r.name, active: true }))];
   const phone = useIsPhone();
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
@@ -302,8 +322,16 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   const chose = (row: Category, on: boolean) => (on ? keep(row, `Switched ${row.name ?? ''} on and chose it.`) : pick(row.id ?? ''));
   // The shared add sheet (issue #688); `added` and `chose` choose the category, so `done` only closes the sheet.
   const add = useAddInPlace({ thing, onAdded: () => undefined, form: (done, cancel) => (
-    <AddCategory id={id} thing={thing} initial={addName} existing={all.data ?? choicesList} onCancel={cancel}
+    <AddCategory id={id} thing={thing} initial={addName} existing={all.data ?? choicesList} onCancel={cancel} keeps={keeps}
       onAdded={(row) => { done({ value: row.id ?? '', label: row.name ?? '' }); added(row); }}
+      onKept={(row, words) => {
+        // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's lists.
+        done({ value: row.id ?? '', label: row.name ?? '' });
+        setKept(row);
+        screenToast?.(words, 'info');
+        setSaid(words);
+        pick(row.id ?? '');
+      }}
       onChoose={(row, on) => { done({ value: row.id ?? '', label: row.name ?? '' }); chose(row, on); }} />
   ) });
   // The list closes and the field holds the focus, which the add sheet gives back when it closes.

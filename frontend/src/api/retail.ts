@@ -515,13 +515,14 @@ export interface RetailApi {
   /** A Code 128 label code for each item that has no made one yet; an item keeps the one it has. */
   generateBarcodes(productIds: string[]): Promise<Barcode[]>;
   /** A blank code start is suggested from the name by the server (issue #493). */
-  createCategory(name: string, codePrefix?: string): Promise<Category>;
+  /** `clientRef`: the temporary id of a category added offline (issue #1055, ADR-153), so it is made once. */
+  createCategory(name: string, codePrefix?: string, clientRef?: string): Promise<Category>;
   updateCategory(id: string, version: number, body: { name?: string; active?: boolean; code_prefix?: string }): Promise<Category>;
   /** The code start a new category of this name would get, free in the business (issue #493). */
   suggestCategoryPrefix(name: string): Promise<string>;
   listUnits(): Promise<Unit[]>;
   /** Issue #625: `usualPack` makes the unit a pack with its usual size in a smaller unit and what it is for; never a price. */
-  createUnit(name: string, usualPack?: UsualPackRequest): Promise<Unit>;
+  createUnit(name: string, usualPack?: UsualPackRequest, clientRef?: string): Promise<Unit>;
   updateUnit(id: string, version: number, body: { name?: string; active?: boolean; usual_pack?: UsualPackRequest; clear_usual_pack?: boolean }): Promise<Unit>;
   /** Corrects the quantity of an item at a branch (retail.stocktake.commit there); takes the Idempotency-Key of its form (issue #351). */
   correctStock(body: StockCorrectionRequest, idempotencyKey: string): Promise<StockCorrection | ApprovalWaiting>;
@@ -557,9 +558,9 @@ export interface RetailApi {
   listSupplierDeliveries(id: string, q: { cursor?: string; signal?: AbortSignal }): Promise<SupplierDeliveryPage>;
   /** The supplier types already used, the most used first, for the form's suggestions. */
   listSupplierTypes(): Promise<string[]>;
-  createSupplier(body: { name: string; contact?: string; details?: SupplierDetails }): Promise<Supplier>;
+  createSupplier(body: { name: string; contact?: string; details?: SupplierDetails; client_ref?: string }): Promise<Supplier>;
   updateSupplier(id: string, version: number, body: { name?: string; contact?: string; active?: boolean; details?: SupplierDetails }): Promise<Supplier>;
-  createCustomer(body: { name: string; contact?: string }): Promise<Customer>;
+  createCustomer(body: { name: string; contact?: string; client_ref?: string }): Promise<Customer>;
   /** The price lists, their items and customer groups (the price_lists capability, issue #195); 404 capability_not_enabled while it is off. */
   listPriceLists(): Promise<PriceList[]>;
   createPriceList(body: { name: string; strict?: boolean }): Promise<PriceList>;
@@ -1050,8 +1051,8 @@ const realRetail: RetailApi = {
     return unwrap(await api.POST('/api/v1/retail/products/barcodes/generate', { body: { product_ids: productIds } })).items ?? [];
   },
 
-  async createCategory(name, codePrefix) {
-    return unwrap(await api.POST('/api/v1/retail/categories', { body: { name, ...(codePrefix?.trim() ? { code_prefix: codePrefix.trim() } : {}) } }));
+  async createCategory(name, codePrefix, clientRef) {
+    return unwrap(await api.POST('/api/v1/retail/categories', { body: { name, ...(codePrefix?.trim() ? { code_prefix: codePrefix.trim() } : {}), ...(clientRef ? { client_ref: clientRef } : {}) } }));
   },
 
   async suggestCategoryPrefix(name) {
@@ -1066,8 +1067,8 @@ const realRetail: RetailApi = {
     return unwrap(await api.GET('/api/v1/retail/units')).items ?? [];
   },
 
-  async createUnit(name, usualPack) {
-    return unwrap(await api.POST('/api/v1/retail/units', { body: { name, ...(usualPack ? { usual_pack: usualPack } : {}) } }));
+  async createUnit(name, usualPack, clientRef) {
+    return unwrap(await api.POST('/api/v1/retail/units', { body: { name, ...(usualPack ? { usual_pack: usualPack } : {}), ...(clientRef ? { client_ref: clientRef } : {}) } }));
   },
 
   async updateUnit(id, version, body) {

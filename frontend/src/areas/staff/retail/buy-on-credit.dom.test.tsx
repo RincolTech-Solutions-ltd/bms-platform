@@ -101,7 +101,7 @@ describe('Paid how on Buy stock', () => {
     fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Supplier 09' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add supplier' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(createSupplier).toHaveBeenCalledWith({ name: 'Test Supplier 09' });
+    expect(createSupplier).toHaveBeenCalledWith(expect.objectContaining({ name: 'Test Supplier 09' }));
     expect((screen.getByLabelText(/^Supplier/) as HTMLSelectElement).selectedOptions[0]?.text).toBe('Test Supplier 09');
     expect(screen.getByRole('button', { name: /^Save the purchase/ }).getAttribute('data-not-ready')).toBeNull();
     expect(screen.getByTestId('restock-total').querySelector('.num')?.textContent).toBe('UGX 5,000');

@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.stock.internal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.NewPack;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
@@ -323,7 +324,49 @@ final class StockApi {
             @Positive
             @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
             @Schema(description = "Issue #695: what one package of paid_level_unit_id cost")
-            Long paidLevelCostMinor) {}
+            Long paidLevelCostMinor,
+
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-153): the temporary id the phone gave the new item, added with no network."
+                                    + " The item is made once under it, as client_ref of POST /retail/products, so a sale"
+                                    + " or a delivery kept on the phone that names it is recorded against this item."
+                                    + " Ignored with product_id")
+            UUID clientRef,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-153 still replays.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Valid
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-153): sent only by a Quick add kept on the phone offline. The opening stock"
+                                    + " is dated the day it was made, as an entry kept offline is (ADR-067 decision 13);"
+                                    + " paid_from is refused with it (offline_paid_from): money leaves a till only online."
+                                    + " Not covered by the Idempotency-Key")
+            OfflineEntry offline) {
+
+        /** What the Idempotency-Key covers: the request without its offline block (ADR-067 decision 13, issue #1055). */
+        QuickAddRequest forKey() {
+            return offline == null
+                    ? this
+                    : new QuickAddRequest(
+                            productId,
+                            description,
+                            categoryId,
+                            unitId,
+                            sellMinor,
+                            costMinor,
+                            qty,
+                            branchId,
+                            duplicateReason,
+                            paidFrom,
+                            packs,
+                            paidLevelUnitId,
+                            paidLevelCostMinor,
+                            clientRef,
+                            null);
+        }
+    }
 
     @Schema(name = "RetailQuickAdd")
     record QuickAdd(

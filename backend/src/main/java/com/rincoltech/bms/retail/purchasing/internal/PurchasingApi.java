@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.purchasing.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,11 +30,14 @@ final class PurchasingApi {
     record SupplierRequest(
             @NotBlank @Size(max = 200) String name,
             @Size(max = 100) String contact,
-            @Valid SupplierDetails details) {
+            @Valid SupplierDetails details,
+
+            @Schema(description = NewRecordRefs.CLIENT_REF_DOC)
+            UUID clientRef) {
 
         // JUSTIFICATION-A3: the existing callers and tests send a name and a contact only.
         SupplierRequest(String name, String contact) {
-            this(name, contact, null);
+            this(name, contact, null, null);
         }
     }
 

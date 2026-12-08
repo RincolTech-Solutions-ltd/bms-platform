@@ -371,3 +371,11 @@ back to what opened it.
     only in part says what waits before the person starts: Count stock keeps the counts on the phone as typed and says that
     reviewing the difference and saving the count wait for the network. A refusal that means someone changed the record since
     (a price changed after the offline change was made) says so in plain words with Fix, never the server's version number.
+40. Adding what is missing works with no network wherever what is saved with it is kept on the phone (ADR-153, NFR-OFF-15):
+    "+ Add a supplier", "+ Add a category", "+ Add your own" (a unit), "+ Add a beneficiary" and a buyer kept as a new customer
+    on Sell are offered offline too, and the record added is chosen at once and listed in that screen's pickers until it is
+    sent, with the toast "New supplier, Test Depot saved on this phone". Items and Quick add keep a new item offline and say at
+    the top, before anything is typed, what is kept and what needs the internet (sizes and colours, packages, a photo, paying
+    from the till); a press that asks for one of those offline says so plainly and keeps nothing. An entry waiting for a new
+    record says which ("Waits for the new supplier Test Depot to be sent first."), and a refused record is renamed in place in
+    the outbox with Fix. A screen whose route cannot name a record added offline keeps its add row online only.

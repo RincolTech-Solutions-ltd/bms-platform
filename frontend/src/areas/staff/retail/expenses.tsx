@@ -177,7 +177,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
       )}
 
       <PartyPicker
-        id="expense-party" label="Beneficiary (optional)" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={['other']} value={draft.partyId}
+        id="expense-party" keeps={replaces === undefined} label="Beneficiary (optional)" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={['other']} value={draft.partyId}
         onChange={(partyId) => update({ partyId })} thing="beneficiary" noneLabel="No beneficiary" optional
       />
 

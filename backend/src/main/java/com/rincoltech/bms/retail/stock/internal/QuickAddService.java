@@ -11,6 +11,7 @@ import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.NewItem;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
+import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.QuickAddPurchase;
 import com.rincoltech.bms.retail.stock.RetailBooks;
@@ -86,7 +87,10 @@ class QuickAddService {
 
     @Transactional
     Outcome<QuickAdd> add(String idempotencyKey, QuickAddRequest r) {
-        return idempotency.once(idempotencyKey, "POST", PATH, r, QuickAdd.class, () -> addNow(r));
+        // The key covers the request without its offline block (issue #1055, ADR-153), so an online request whose
+        // answer was
+        // lost, sent again from the phone with when it was made, is the same Quick add.
+        return idempotency.once(idempotencyKey, "POST", PATH, r.forKey(), QuickAdd.class, () -> addNow(r));
     }
 
     private QuickAdd addNow(QuickAddRequest r) {
@@ -115,6 +119,14 @@ class QuickAddService {
                     "paid_level_unit_id",
                     "invalid",
                     "Send the package bought in with its price, and only with paid_from."));
+        }
+        // Issue #1055 (ADR-153): money leaves a till only online, so a Quick add kept on the phone never pays from one.
+        if (paid && r.offline() != null) {
+            problems.add(
+                    new FieldProblem(
+                            "paid_from",
+                            "offline_paid_from",
+                            "Paying from the till needs the internet. Record what was bought on Buy stock, which keeps its day."));
         }
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
@@ -152,7 +164,8 @@ class QuickAddService {
                     r.sellMinor(),
                     r.duplicateReason(),
                     r.packs(),
-                    null);
+                    // Issue #1055 (ADR-153): Quick add kept on the phone offline names its new item by a temporary id.
+                    r.clientRef());
             product = made.product();
             categoryMade = made.categoryMade();
             unitMade = made.unitMade();
@@ -179,7 +192,15 @@ class QuickAddService {
                         branch,
                         product,
                         r.qty(),
-                        clock.today(tenant.profile().timezone()),
+                        // Kept on the phone offline (issue #1055, ADR-153): dated the day it was made, never the day
+                        // it arrived, so the sales made after it that day never leave the item short.
+                        r.offline() == null
+                                ? clock.today(tenant.profile().timezone())
+                                : OfflineEntry.madeOn(
+                                        r.offline(),
+                                        clock.now(),
+                                        tenant.profile().timezone(),
+                                        List.of(branch)),
                         NOTE);
             }
         }

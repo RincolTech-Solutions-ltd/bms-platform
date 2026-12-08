@@ -96,11 +96,11 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
       {entries.offlineMode && <OfflineFormNote what="advance" />}
       {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <PartyPicker
-        id="advance-party" label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
+        id="advance-party" keeps label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
         onChange={(partyId) => update({ partyId })} thing="person or company" things="people or companies" noneLabel="Choose who it is for"
       />
       <PartyPicker
-        id="advance-taken-by" label="Who took the money? (optional)" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.takenById}
+        id="advance-taken-by" keeps label="Who took the money? (optional)" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.takenById}
         onChange={(takenById) => update({ takenById })} thing="person" things="people" noneLabel="Not recorded" optional
       />
       <label htmlFor="advance-principal">Amount advanced</label>

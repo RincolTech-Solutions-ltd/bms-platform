@@ -22,6 +22,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.CategoryRo
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ExpenseRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ItemRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.PartyRow;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.stock.EntryDates;
 import com.rincoltech.bms.retail.stock.RetailBooks;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
@@ -66,6 +67,7 @@ class ExpenseService {
     // Lazy: the approvals module holds the expense action, which calls back into this service on approval.
     private final Approvals approvals;
     private final ObjectMapper mapper;
+    private final NewRecordRefs refs;
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
     ExpenseService(
@@ -77,7 +79,9 @@ class ExpenseService {
             Documents documents,
             AuditLog audit,
             @Lazy Approvals approvals,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            NewRecordRefs refs) {
+        this.refs = refs;
         this.approvals = approvals;
         this.mapper = mapper;
         this.repo = repo;
@@ -134,9 +138,31 @@ class ExpenseService {
     }
 
     @Transactional
-    Outcome<ExpenseOutcome> create(String key, ExpenseRequest r) {
+    Outcome<ExpenseOutcome> create(String key, ExpenseRequest sent) {
+        // Issue #1055 (ADR-153): a beneficiary added on the phone with no network is named by its temporary id,
+        // resolved
+        // before anything else, so the key, the checks and the audit are all of the party it became.
+        ExpenseRequest r = withParty(sent, refs.resolved(NewRecordRefs.Kind.CASH_PARTY, sent.partyId()));
         // The key covers the request without its offline block (ADR-067 decision 13).
         return idempotency.once(key, "POST", PATH, r.forKey(), ExpenseOutcome.class, () -> recordOrAsk(r));
+    }
+
+    /** The request naming {@code partyId} (the party a temporary id became, issue #1055). */
+    private static ExpenseRequest withParty(ExpenseRequest r, UUID partyId) {
+        if (java.util.Objects.equals(partyId, r.partyId())) {
+            return r;
+        }
+        return new ExpenseRequest(
+                r.branchId(),
+                r.businessDate(),
+                r.categoryId(),
+                r.itemId(),
+                partyId,
+                r.amountMinor(),
+                r.explanation(),
+                r.receiptDocumentId(),
+                r.dateReason(),
+                r.offline());
     }
 
     /**

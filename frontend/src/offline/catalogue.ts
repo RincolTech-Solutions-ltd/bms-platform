@@ -79,7 +79,7 @@ export function withNewItems(catalogue: Catalogue | null, items: OutboxItem[], s
  */
 export function newItemsOf(items: OutboxItem[], list: Product[] = [], sentOnly = false): Product[] {
   return items
-    .filter((i) => i.entry?.kind === 'item' && i.entry.newItem && i.state !== 'discarded' && (!sentOnly || i.state === 'sent'))
+    .filter((i) => (i.entry?.kind === 'item' || i.entry?.kind === 'quick-add') && i.entry.newItem && i.state !== 'discarded' && (!sentOnly || i.state === 'sent'))
     .filter((i) => i.state !== 'sent' || !list.some((p) => p.id === i.recorded?.id))
     .map((i) => i.entry?.newItem as Product)
     .filter((n) => !list.some((p) => p.id === n.id));

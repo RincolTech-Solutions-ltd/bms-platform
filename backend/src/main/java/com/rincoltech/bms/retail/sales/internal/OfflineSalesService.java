@@ -5,6 +5,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Clash;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.ClashPage;
@@ -45,8 +46,15 @@ class OfflineSalesService {
     private final RetailBranchContext branches;
     private final RetailCatalogue catalogue;
 
+    private final NewRecordRefs refs;
+
     OfflineSalesService(
-            OfflineSalesRepository repo, AuditLog audit, RetailBranchContext branches, RetailCatalogue catalogue) {
+            OfflineSalesRepository repo,
+            AuditLog audit,
+            RetailBranchContext branches,
+            RetailCatalogue catalogue,
+            NewRecordRefs refs) {
+        this.refs = refs;
         this.catalogue = catalogue;
         this.repo = repo;
         this.audit = audit;
@@ -345,6 +353,9 @@ class OfflineSalesService {
         // Refusing nothing (review of #1056): a refusal thrown through the catalogue would mark the report's
         // transaction
         // rollback-only. An unknown id stays as sent, so the hash cannot match the recorded sale.
-        return SalesService.requestHash(SalesService.withRefs(r, catalogue.newItemRefs(SalesService.productIds(r))));
+        // Issue #1055 (ADR-153): a customer added on the phone offline is resolved as the sale route resolves it.
+        SalesApi.SaleRequest resolved = SalesService.withRefs(r, catalogue.newItemRefs(SalesService.productIds(r)));
+        return SalesService.requestHash(SalesService.withCustomerId(
+                resolved, refs.resolved(NewRecordRefs.Kind.CUSTOMER, resolved.customerId())));
     }
 }

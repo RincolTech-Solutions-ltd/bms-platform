@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -38,11 +39,18 @@ final class CatalogueApi {
 
             @Size(max = 4)
             @Schema(description = CODE_PREFIX + " Left out or blank, the app suggests one from the name.")
-            String codePrefix) {}
+            String codePrefix,
+
+            @Schema(description = NewRecordRefs.CLIENT_REF_DOC)
+            UUID clientRef) {}
 
     @Schema(name = "RetailUnitRequest")
     record UnitRequest(
-            @NotBlank @Size(max = 30) String name, @Valid UsualPackRequest usualPack) {}
+            @NotBlank @Size(max = 30) String name,
+            @Valid UsualPackRequest usualPack,
+
+            @Schema(description = NewRecordRefs.CLIENT_REF_DOC)
+            UUID clientRef) {}
 
     /** Issue #625, ADR-100: a unit that is a pack, with its usual size in a smaller unit and what it is for. Never a price. */
     @Schema(

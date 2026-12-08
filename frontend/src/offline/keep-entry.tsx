@@ -5,7 +5,9 @@ import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectiv
 import { isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState } from './entry-state';
 import { useOffline, useOnline, useOutbox } from './offline-context';
-import { waitsOn, type OutboxItem } from './outbox';
+import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
+import { newIdempotencyKey } from '../areas/staff/retail/idempotency';
+import { useOptionalStaff } from '../areas/staff/context';
 
 // The daily forms with no network (issue #812, ADR-067 decision 13): a form saves through `useEntrySave`, which sends it as
 // always while online and keeps it on the phone when the phone is offline or the network drops with no answer. The form
@@ -89,6 +91,33 @@ export function useEntrySave(): EntrySave {
   );
   const another = useCallback(() => setKept(null), []);
   return { offlineMode: offline !== null && !online, save, kept, another };
+}
+
+/** A record added in the shared add sheet: the server's answer, or the record kept on the phone under its temporary id. */
+export type RecordAdded<T> = { row: T; kept: null } | { row: NewRecord; kept: OutboxItem };
+
+/**
+ * Issue #1055, last slice (ADR-153): the add of a category, unit, beneficiary or party, supplier or customer in the shared add
+ * sheet, on a screen whose routes name it by a temporary id. Each add gets a new temporary id (`client_ref`), sent online too,
+ * so a lost answer sent again from the outbox makes the record once. Offline, or when the network drops with no answer, the
+ * record is kept on the phone and answered as its picker shows it, under its temporary id, so it is chosen at once; what is
+ * saved with it names that id and is sent after it.
+ */
+export function useRecordAdd(kind: EntryKind) {
+  const entries = useEntrySave();
+  const branch = useOptionalStaff()?.branch ?? '';
+  return useCallback(
+    async <T,>(spec: { body: Record<string, unknown>; shown: Omit<NewRecord, 'id'>; title?: string }, send: (clientRef: string) => Promise<T>): Promise<RecordAdded<T>> => {
+      const clientRef = newIdempotencyKey();
+      const newRecord: NewRecord = { ...spec.shown, id: clientRef };
+      const answer = await entries.save(
+        { kind, body: { ...spec.body, client_ref: clientRef }, key: clientRef, branchId: branch, detail: spec.shown.name, newRecord, ...(spec.title ? { title: spec.title } : {}) },
+        () => send(clientRef),
+      );
+      return isKept(answer) ? { row: newRecord, kept: answer.kept } : { row: answer, kept: null };
+    },
+    [entries, kind, branch],
+  );
 }
 
 /** The note at the top of a form while offline. */

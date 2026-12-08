@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { RETAIL_CURRENCY, RetailError, retail, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, retail, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
 import { IDEMPOTENCY_UNSURE_CODES } from '../../../api/retail-errors';
 import { branchLabel } from '../../../auth/branch';
 import { AddsTo } from '../branch-picker';
@@ -13,7 +13,10 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
 import { Segmented } from '../../../app/ui/Segmented';
 import { parseMinor } from '../../../components/money';
-import { useOnline } from '../../../offline/offline-context';
+import { useOffline, useOnline } from '../../../offline/offline-context';
+import { isKept, keptWords } from '../../../offline/entries';
+import { KeptOnPhone, useEntrySave } from '../../../offline/keep-entry';
+import type { OutboxItem } from '../../../offline/outbox';
 import { useStaff } from '../context';
 import { CategoryPicker } from './category-picker';
 import { ExistsPanel, existingOf, type ExistingItem } from './catalogue-names';
@@ -45,6 +48,12 @@ export const QUICK_ADD = 'Quick add';
 /** Issue #1055: Quick add needs the internet, said before anything is typed, with where a new item can be added offline. */
 export const QUICK_ADD_OFFLINE_BEFORE = 'You are offline. Quick add needs the internet. To add an item now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
 export const quickAddOffline = (button = 'Add') => `You are offline. Quick add needs the internet. Connect, then tap ${button} again.`;
+/** Issue #1055, last slice (ADR-153): offline Quick add keeps the item and its stock on the phone, said before anything is typed. */
+export const QUICK_ADD_KEPT = 'You are offline. The item and its stock are kept on this phone; the item can be sold and bought at once. They are sent when the phone is back online. Packages, a photo and paying from the till need the internet.';
+/** Review of #1058: a photo chosen before the network dropped is never kept on the phone, and that is said. */
+export const PHOTO_NOT_KEPT = 'The photo was not kept on this phone. Add it on Items once the item is sent.';
+/** Said at Add when an offline Quick add has what only the internet can do. */
+export const QUICK_ADD_EXTRAS_OFFLINE = 'Packages, a photo and paying from the till need the internet. Remove them to keep the item on this phone now, or add it when the phone is back online.';
 export const NO_PLACE = 'You have no branch where you can add stock.';
 export const NO_COUNT_HERE = 'The item is added with no stock. Ask your manager to add its stock.';
 
@@ -133,6 +142,11 @@ export function QuickAddForm({ initialName = '', onSell }: {
 }) {
   const { me } = useStaff();
   const online = useOnline();
+  // Issue #1055, last slice (ADR-153): with offline support, Quick add is kept on the phone offline under its key, and its new
+  // item under a temporary id (the key's own value), so it is sold and bought at once and made once however often it is sent.
+  const keeps = useOffline() !== null;
+  const entries = useEntrySave();
+  const [extrasOffline, setExtrasOffline] = useState(false);
   const queryClient = useQueryClient();
   const profit = useProfitAccess();
   const here = useStockingBranch();
@@ -198,6 +212,9 @@ export function QuickAddForm({ initialName = '', onSell }: {
   };
   // What was said when the person kept an item already in the list instead of a duplicate (someone who may not add stock).
   const [kept, setKept] = useState<string | null>(null);
+  // Issue #1055: the Quick add kept on the phone, shown in the form's place until Add another.
+  const [keptOnPhone, setKeptOnPhone] = useState<OutboxItem | null>(null);
+  const [keptNote, setKeptNote] = useState<string | null>(null);
   // The piece unit is chosen once the units are read, unless the person has chosen another.
   useEffect(() => {
     if (unitId === '' && piece?.id) setUnitId(piece.id);
@@ -263,7 +280,7 @@ export function QuickAddForm({ initialName = '', onSell }: {
 
   // success-screen: the form turns into its added screen (qa-done) with Sell it and Add another
   const add = useMutation({
-    meta: { success: ({ added }: { added: { item_made?: boolean; description?: string } }) => `${added?.item_made ? 'Item' : 'Stock of'} ${added?.description || name.trim() || 'the item'} added` },
+    meta: { success: ({ added, keptOn }: { added: { item_made?: boolean; description?: string }; keptOn?: OutboxItem }) => (keptOn ? keptWords(keptOn) : `${added?.item_made ? 'Item' : 'Stock of'} ${added?.description || name.trim() || 'the item'} added`) },
     mutationFn: async (extra: { productId?: string; duplicateReason?: string }) => {
       const body: QuickAddRequest = unsure.current ?? {
           ...(extra.productId
@@ -285,6 +302,21 @@ export function QuickAddForm({ initialName = '', onSell }: {
           ...(paying && costMinor && paidLevel ? { paid_level_unit_id: paidLevel.unitId, paid_level_cost_minor: paidLevel.priceMinor } : {}),
         };
       unsure.current = body;
+      // Kept on the phone only with nothing that needs the internet (review of #1058): packages and paying from the till
+      // always go online, so a dropped answer never leaves money to leave a till on another day.
+      if (keeps && !body.product_id && packages.length === 0 && !paying && !body.paid_from && !body.packs) {
+        const sent: QuickAddRequest = { ...body, client_ref: body.client_ref ?? key.current };
+        unsure.current = sent;
+        const shown: Product = {
+          id: sent.client_ref, code: 'New item', description: name.trim(), category_id: categoryId, unit_id: unitId || piece?.id,
+          unit: (units.data ?? []).find((u) => u.id === (unitId || piece?.id))?.name, sell_minor: sellMinor ?? 0,
+          ...(profit ? { cost_minor: costMinor ?? 0 } : {}), active: true, qty: '0', version: 1,
+        };
+        const answer = await entries.save({ kind: 'quick-add', body: sent as Record<string, unknown>, key: key.current, branchId: where || shop, detail: name.trim(), newItem: shown }, () => retail.quickAdd(sent, key.current));
+        if (isKept(answer)) return { added: { item_made: true, description: name.trim() } as QuickAdd, note: photo ? PHOTO_NOT_KEPT : null, counting: null, keptOn: answer.kept };
+        const note = answer.item_made ? await sendNewPhoto(answer.product_id ?? '', photo) : null;
+        return { added: answer, note, counting: null };
+      }
       const added = await retail.quickAdd(body, key.current);
       // The photo after the item (#617): a failed upload leaves the item and says so under the line.
       const note = added.item_made ? await sendNewPhoto(added.product_id ?? '', photo) : null;
@@ -292,7 +324,15 @@ export function QuickAddForm({ initialName = '', onSell }: {
       const said = added.item_made && levels && counted !== null ? packsAndPiecesParts(qtyString(counted), unitName, levels) : null;
       return { added, note, counting: said?.total ? said.inPacks : null };
     },
-    onSuccess: ({ added, note, counting }) => {
+    onSuccess: ({ added, note, counting, keptOn }: { added: QuickAdd; note: string | null; counting: string | null; keptOn?: OutboxItem }) => {
+      if (keptOn) {
+        setKeptNote(note);
+        key.current = newIdempotencyKey();
+        unsure.current = null;
+        setHeld(false);
+        setKeptOnPhone(keptOn);
+        return;
+      }
       // Issue #688: the group is remembered once an item is added with it, at the shop the stock went to.
       if (added.item_made && categoryId) writeLastGroup(me.user_id ?? '', added.branch_id ?? shop, categoryId);
       key.current = newIdempotencyKey();
@@ -349,7 +389,11 @@ export function QuickAddForm({ initialName = '', onSell }: {
       return;
     }
     // Read at the press: the browser's flag does not render the form again when the connection drops.
-    if (!online || (typeof navigator !== 'undefined' && navigator.onLine === false)) return setOffline(true);
+    const noNetwork = !online || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    setExtrasOffline(false);
+    // Issue #1055: kept on the phone offline, but never packages or money from the till, said here before anything is sent.
+    if (noNetwork && keeps && unsure.current === null && (packages.length > 0 || paying || photo !== null)) return setExtrasOffline(true);
+    if (noNetwork && !keeps) return setOffline(true);
     setOffline(false);
     add.mutate({});
   };
@@ -394,6 +438,14 @@ export function QuickAddForm({ initialName = '', onSell }: {
     setTimeout(() => document.getElementById('qa-name')?.focus());
   };
 
+  if (keptOnPhone) {
+    return (
+      <>
+        {keptNote && <p role="status" className="alert alert-warning" data-testid="qa-photo-not-kept">{keptNote}</p>}
+        <KeptOnPhone item={keptOnPhone} newLabel="Add another" onNew={() => { setKeptOnPhone(null); setKeptNote(null); another(); }} />
+      </>
+    );
+  }
   if (done) {
     // The branch the server added the stock at, from its answer: never the select, which a retry may have left elsewhere.
     const at = done.added.branch_id ?? '';
@@ -420,7 +472,8 @@ export function QuickAddForm({ initialName = '', onSell }: {
   return (
     <form ref={form} className="stack" onSubmit={submit} noValidate aria-label={QUICK_ADD}>
       {/* Issue #1055: said before anything is typed; Sell and Buy stock keep a new item on the phone offline. */}
-      {!online && <p role="status" className="alert alert-warning" data-testid="qa-offline-before">{QUICK_ADD_OFFLINE_BEFORE}</p>}
+      {!online && <p role="status" className="alert alert-warning" data-testid="qa-offline-before">{keeps ? QUICK_ADD_KEPT : QUICK_ADD_OFFLINE_BEFORE}</p>}
+      {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="qa-extras-offline">{QUICK_ADD_EXTRAS_OFFLINE}</p>}
       <FieldsNeededNote />
       {/* While a send is not confirmed every field is locked: Add sends again exactly what is shown (review round 4). */}
       <fieldset disabled={held} className="form-lock stack" data-testid="qa-fields">
@@ -438,6 +491,7 @@ export function QuickAddForm({ initialName = '', onSell }: {
       />
       <CategoryPicker
         id="qa-category"
+        keeps={keeps}
         label="Category"
         thing="group"
         placeholder="Choose a group"
@@ -450,6 +504,7 @@ export function QuickAddForm({ initialName = '', onSell }: {
       />
       <UnitPicker
         id="qa-unit"
+        keeps={keeps}
         units={switchedOn.filter((u) => u.is_package !== true)}
         loading={units.data === undefined}
         load={units}
