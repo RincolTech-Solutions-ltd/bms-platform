@@ -578,7 +578,8 @@ describe('the default chain, one level at a time', () => {
     expect(levelTitles('Test Seller One')).toContain('All');
     fireEvent.click(await head(/^All /));
     expect(await head(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
-    const last = summary.mock.calls.map(([q]) => q).find((q) => q.level === 'day');
+    // The day level of this chain, never the one-day probe that asks which levels the business offers.
+    const last = summary.mock.calls.map(([q]) => q).find((q) => q.level === 'day' && (q.chain ?? []).length > 1);
     expect(last).toEqual(expect.objectContaining({ level: 'day', categoryId: 'c1' }));
     expect(last?.sellerId).toBeUndefined();
   });

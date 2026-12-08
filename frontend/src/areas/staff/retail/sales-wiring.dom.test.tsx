@@ -58,6 +58,30 @@ async function openEveryGroup() {
   }
 }
 
+// The mock's own newest credit sale (3 days back) is paid off in full; only an older one still owes. One screen at a
+// time (issue #1019) shows only one group's rows at once, so finding the one that owes tries each group in turn
+// (deepest first), backing out of one with nothing to show for it and trying the next, instead of assuming the first.
+async function findRecordPayment(): Promise<boolean> {
+  await waitFor(() => expect(document.querySelector('.rt-group-head')).not.toBeNull());
+  const realRows = () => [...document.querySelectorAll<HTMLButtonElement>('li.rt-group > button.rt-group-head')].filter((b) => !/^All\b/.test(b.textContent ?? ''));
+  async function visit(): Promise<boolean> {
+    await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+    if (screen.queryAllByRole('button', { name: 'Record payment' }).length > 0) return true;
+    const count = realRows().length;
+    for (let i = 0; i < count; i++) {
+      const row = realRows()[i];
+      if (!row) continue;
+      fireEvent.click(row);
+      await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+      if (await visit()) return true;
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+    }
+    return false;
+  }
+  return visit();
+}
+
 describe('SaleList passes each sale to its action', () => {
   const rows: Sale[] = [
     { id: 'a', sale_no: 'S-1', payment_method: 'credit', status: 'completed', sale_date: '2026-10-10', total_minor: 100, paid_minor: 0, balance_minor: 100 },
@@ -104,29 +128,18 @@ describe('the Credit sales list', () => {
 });
 
 describe('the All sales list', () => {
-  // Issue #1060: All sales ends on the sale lines of an item; a line's sale number opens that sale, with its payment
-  // buttons and Delete this sale, exactly as a sale card's Open did.
-  async function openSaleOfLine(paidBy: string): Promise<boolean> {
-    await openEveryGroup();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Open sale / }).length).toBeGreaterThan(0));
-    const opens = () => screen.getAllByRole('button', { name: /^Open sale / }).filter((b) => b.closest('tr')?.textContent?.includes(paidBy));
-    const found = opens()[0];
-    if (!found) return false;
-    fireEvent.click(found);
-    return true;
-  }
-
-  it('opens a sale from its line, with the way back to the same place in the list', async () => {
+  it('offers Record payment on its credit rows', async () => {
     screenOf(<AllSales />);
-    expect(await openSaleOfLine('')).toBe(true);
-    expect(await screen.findByRole('heading', { name: /^Sale / })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
-    expect((await screen.findAllByRole('button', { name: /^Open sale / })).length).toBeGreaterThan(0);
+    expect(await findRecordPayment()).toBe(true);
+    expect((await screen.findAllByRole('button', { name: 'Record payment' })).length).toBeGreaterThan(0);
   });
 
-  it('shows Delete this sale on a cash sale opened from its line, and keeps it marked Deleted with the reason (issue #830)', async () => {
+  it('shows Delete this sale on an opened cash sale, and keeps it marked Deleted with the reason (issue #830)', async () => {
     screenOf(<AllSales />);
-    expect(await openSaleOfLine('Cash')).toBe(true);
+    await openEveryGroup();
+    const rows = (await screen.findAllByRole('button', { name: /^Open the sale/ })).map((b) => b.closest('li') as HTMLElement);
+    const cashRow = rows.find((li) => within(li).queryByText('Cash', { selector: 'strong' })) as HTMLElement;
+    fireEvent.click(within(cashRow).getByRole('button', { name: /^Open the sale/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete this sale' }));
     expect(screen.getByTestId('void-sale-question').textContent).toMatch(/^Delete this sale\? The stock goes back/);
     fireEvent.change(screen.getByLabelText(/Why\? \(optional\)/), { target: { value: 'Rung up twice' } });
