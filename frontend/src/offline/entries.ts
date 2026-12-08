@@ -77,9 +77,9 @@ const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
  * with no offline block, and its temporary id makes it once. A price change and the reversal of a payment (ADR-152) have no
  * day either: they go as sent online, under their key, and change what the server has when they arrive.
  */
-// Issue #1055, last slice (ADR-153): a new record has no day either. Quick add goes as sent online under its key: its route
-// takes no offline block, so its stock is dated the day it arrives, and offline it never takes money from the till.
-const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'quick-add', 'category', 'unit', 'party', 'supplier', 'customer'];
+// Issue #1055, last slice (ADR-153): a new record has no day either. Quick add is an entry of a day (review of #1058): its
+// opening stock is dated the day it was made, from its offline block, and offline it never takes money from the till.
+const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'category', 'unit', 'party', 'supplier', 'customer'];
 
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {

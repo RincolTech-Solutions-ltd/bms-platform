@@ -54,11 +54,15 @@ the temporary ids on the server:
    so a retry under the same key is the same request. An id that is neither a record nor a temporary id the server knows is
    left as sent and refused by the route's own check (no such supplier, party, category); nothing is kept under the key, so the
    same request is taken once the record arrives. Temporary ids are rows of the business under row-level security.
-5. **Quick add is kept too.** Offline, Quick add is kept under its Idempotency-Key as an entry of kind `quick-add`, with no
-   `offline` block (its route takes none: the opening stock is dated the day it arrives), and its new item under a temporary
-   id (`client_ref` of `QuickAddRequest`, the key's own value), resolved by sales and deliveries as an item of ADR-151 is. Its
-   item shows at once in Sell's and Buy stock's lists. Packages, a photo and paying from the till (Quick add's purchase) are not
-   kept: the form says so before anything is typed and at Add, plainly, so no money leaves a till on a day the phone guessed.
+5. **Quick add is kept too.** Offline, Quick add is kept under its Idempotency-Key as an entry of kind `quick-add`, with the
+   `offline` block of every entry of a day (review of #1058): `QuickAddRequest` takes it, outside what the key covers
+   (`forKey`), and dates the opening stock the day the Quick add was made (`OfflineEntry.madeOn`), so the sales made after it
+   that day never leave the item short. Its new item has a temporary id (`client_ref` of `QuickAddRequest`, the key's own
+   value), resolved by sales and deliveries as an item of ADR-151 is, and shows at once in Sell's and Buy stock's lists.
+   Packages, a photo and paying from the till (Quick add's purchase) are never kept: the form says so before anything is typed
+   and at Add, plainly; a Quick add with packages or paying is only ever sent online, even when the network drops during the
+   send; and the server refuses `paid_from` with an `offline` block (422 `offline_paid_from`), so no money leaves a till on a
+   day the phone guessed. A photo chosen before the network dropped is said not to be kept.
 6. **Items keeps a simple new item.** Offline, Add an item on Items keeps the item as Add it here does (ADR-151): kind `item`,
    `client_ref` made once per form, the name check left to the server. Sizes and colours and packages are not kept: said before
    anything is typed and at Save. A change of an item stays online, as before.
@@ -84,7 +88,6 @@ the temporary ids on the server:
 - A category added offline has no code start until it is sent, so a new item in it shows "made by the app once the new category
   is sent" in place of its code.
 - A record's name check runs on the server when it is sent; a name already in the list is refused then and renamed on the phone.
-- Quick add's opening stock kept offline is dated the day it reaches the server.
 
 **Watch for:**
 

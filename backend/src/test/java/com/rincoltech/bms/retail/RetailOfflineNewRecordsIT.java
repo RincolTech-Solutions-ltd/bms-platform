@@ -421,4 +421,119 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
     }
+
+    /** The offline block of an entry made {@code hoursAgo} hours ago, last online an hour before. */
+    static Map<String, Object> offlineHoursAgo(long hoursAgo) {
+        Instant at = Instant.now().minus(Duration.ofHours(hoursAgo));
+        return Map.of(
+                "occurred_at",
+                at.toString(),
+                "online_as_of",
+                at.minus(Duration.ofHours(1)).toString());
+    }
+
+    /**
+     * Review of #1058, must-fix 2: a Quick add kept on the phone dates its opening stock the day it was made, never the day it
+     * arrived; sent first online with no answer and again from the phone with its offline block, it is one Quick add.
+     */
+    @Test
+    void NFR_OFF_15_aQuickAddKeptOfflineDatesItsOpeningStockTheDayItWasMadeAndIsOneUnderItsKey() {
+        UUID category = cb.api.category("Test Offline Pails");
+        String key = UUID.randomUUID().toString();
+        Map<String, Object> online = body(
+                "description",
+                "Test Offline Pail 1058",
+                "category_id",
+                category,
+                "sell_minor",
+                2_500,
+                "qty",
+                "6",
+                "branch_id",
+                hq,
+                "client_ref",
+                UUID.randomUUID());
+        Map<String, Object> kept = new LinkedHashMap<>(online);
+        kept.put("offline", offlineHoursAgo(26));
+        ResponseEntity<JsonNode> added = keyed("/quick-add", kept, key);
+        assertThat(added.getStatusCode()).as("%s", added.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID item = UUID.fromString(added.getBody().get("product_id").asString());
+        LocalDate made = LocalDate.ofInstant(Instant.now().minus(Duration.ofHours(26)), BusinessClock.DEFAULT_ZONE);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT business_date FROM retail_stock_movements WHERE tenant_id = ? AND product_id = ?")
+                        .params(t.tenantId(), item)
+                        .query(LocalDate.class)
+                        .single())
+                .isEqualTo(made);
+        // The same request without its offline block (the first online try, whose answer was lost) is the same Quick
+        // add.
+        ResponseEntity<JsonNode> again = keyed("/quick-add", online, key);
+        assertThat(again.getStatusCode().is2xxSuccessful())
+                .as("%s", again.getBody())
+                .isTrue();
+        assertThat(count(
+                        "SELECT count(*) FROM retail_stock_movements WHERE tenant_id = ? AND product_id = ?",
+                        t.tenantId(),
+                        item))
+                .isEqualTo(1);
+    }
+
+    /** Review of #1058, must-fix 1: money leaves a till only online, so a Quick add kept offline never pays from one. */
+    @Test
+    void NFR_OFF_15_aQuickAddKeptOfflineThatPaysFromTheTillIsRefusedAndRecordsNothing() {
+        Map<String, Object> paying = body(
+                "description",
+                "Test Offline Paid Pail",
+                "sell_minor",
+                2_500,
+                "cost_minor",
+                1_500,
+                "qty",
+                "2",
+                "branch_id",
+                hq,
+                "paid_from",
+                "cash",
+                "offline",
+                offlineHoursAgo(2));
+        ResponseEntity<JsonNode> refused =
+                keyed("/quick-add", paying, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("offline_paid_from");
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ?",
+                        t.tenantId(),
+                        "Test Offline Paid Pail"))
+                .isZero();
+    }
+
+    /**
+     * Review of #1058, nice-to-have 6: a refusal reported for a sale to a customer added on the phone, whose request still
+     * names the temporary id, is closed by the sale recorded against the real customer.
+     */
+    @Test
+    void NFR_OFF_15_aReportedRefusalOfASaleToANewCustomerIsClosedByTheRecordedSale() {
+        UUID customerRef = UUID.randomUUID();
+        post("/customers", body("name", "Test Offline Reported Buyer", "client_ref", customerRef));
+        UUID product = cb.api.product("OFFR-0001", 1_000, 1_500);
+        cb.api.stockUp(hq, product, "4");
+        UUID client = UUID.randomUUID();
+        Map<String, Object> request = offlineSale(client, customerRef, product);
+        ResponseEntity<JsonNode> sold =
+                keyed("/sales", request, UUID.randomUUID().toString());
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("client_sale_id", client);
+        report.put("branch_id", hq);
+        report.put("occurred_at", request.get("occurred_at"));
+        report.put("payment_method", "cash");
+        report.put("total_minor", 1_500);
+        report.put("request", request);
+        report.put("code", "period_closed");
+        report.put("message", "The period is closed.");
+        ResponseEntity<JsonNode> reported = post("/offline-failures", report);
+        assertThat(reported.getStatusCode()).as("%s", reported.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(reported.getBody().get("status").asString()).isEqualTo("recorded");
+    }
 }

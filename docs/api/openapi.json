@@ -20464,6 +20464,9 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "offline" : {
+            "$ref" : "#/components/schemas/RetailOfflineEntry"
+          },
           "packs" : {
             "description" : "Issue #695: the new item's packages, as packs of POST /retail/products (issue #689, ADR-106, ADR-107), made in the same transaction; a refused package names its pack_index and saves nothing. Ignored with product_id. qty stays in the item's smallest unit",
             "items" : {

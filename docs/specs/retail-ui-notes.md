@@ -2598,12 +2598,15 @@ wrapped hint keep every line the height it landed with).
 - **Items, Add an item, offline:** the amber note at the top before anything is typed: "You are offline. The new item is kept on
   this phone and can be sold and bought at once; it is sent when the phone is back online. Sizes and colours, packages and a
   photo need the internet: add them once it is sent." Add item keeps it and goes back to the list, the item at the top as
-  "New item" until it is sent. With sizes or packages turned on, Add item says "Sizes and colours, and packages, need the
-  internet. Turn them off to keep the item on this phone now, or save it when the phone is back online." and keeps nothing.
+  "New item" until it is sent. With sizes, packages or a photo, Add item says "Sizes and colours, packages and a photo need
+  the internet. Remove them to keep the item on this phone now, or save it when the phone is back online." and keeps nothing;
+  a photo chosen before the network dropped is said not to be kept ("Add it on Items once the item is sent").
 - **Quick add, offline:** the note at the top: "You are offline. The item and its stock are kept on this phone; the item can be
   sold and bought at once. They are sent when the phone is back online. Packages, a photo and paying from the till need the
-  internet." Add shows Saved on this phone (Quick add, the item's name, Waiting to be sent) with Add another. With packages or
-  "paid from the till" ticked, Add says so plainly and keeps nothing.
+  internet." Add shows Saved on this phone (Quick add, the item's name, Waiting to be sent) with Add another; the stock is
+  dated the day it was added. With packages, a photo or "paid from the till", Add says "Packages, a photo and paying from the
+  till need the internet. Remove them to keep the item on this phone now, or add it when the phone is back online." and keeps
+  nothing; online, a Quick add with packages or paying is never kept on the phone, even if the network drops.
 - **Sell, offline, Buyer (optional):** under "Or the buyer's name", once a name is typed, "Keep Test Buyer as a new customer"
   keeps the customer on the phone and chooses it in "Customer saved on this phone"; the line under it says it is saved on this
   phone.

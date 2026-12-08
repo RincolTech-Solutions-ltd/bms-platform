@@ -84,7 +84,7 @@ describe('a record added on the phone (#1055, ADR-153)', () => {
     expect(named.entry?.words).toBe('New beneficiary, Test Porter');
   });
 
-  it('Quick add goes under its key with no offline block, and its new item shows in the lists on the phone', () => {
+  it('Quick add goes under its key dated the day it was made, and its new item shows in the lists on the phone', () => {
     const quick = offlineEntry({
       kind: 'quick-add', key: 'qa-key', scope: SCOPE, branchId: 'b1', branchName: 'A', detail: 'Test Nylon Rope',
       body: { description: 'Test Nylon Rope', sell_minor: 2000, qty: '3', branch_id: 'b1', client_ref: 'qa-key' },
@@ -92,7 +92,7 @@ describe('a record added on the phone (#1055, ADR-153)', () => {
       now: new Date(T0),
     });
     expect(quick.entry?.path).toBe('/api/v1/retail/quick-add');
-    expect(quick.entry?.body).not.toHaveProperty('offline');
+    expect(quick.entry?.body.offline).toEqual({ occurred_at: new Date(T0).toISOString() });
     expect(newItemRef(quick)).toBe('qa-key');
     expect(newItemsOf([quick]).map((p) => p.description)).toEqual(['Test Nylon Rope']);
   });

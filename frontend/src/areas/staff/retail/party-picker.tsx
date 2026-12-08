@@ -29,8 +29,9 @@ export function useCashParties() {
 }
 
 /** The add sheet's fields: a name, and, with more than one kind to choose from, which kind (a short fixed list: a Segmented). */
-function AddParty({ id, addable, thing, onAdded, onCancel }: {
+function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   id: string;
+  keeps: boolean;
   /** The party in the screen's words, for what the outbox calls it: "New beneficiary, Test Porter". */
   thing: string;
   addable: CashPartyKind[];
@@ -50,6 +51,7 @@ function AddParty({ id, addable, thing, onAdded, onCancel }: {
   const add = useMutation({
     mutationFn: async (switchOn: boolean): Promise<CashParty & { keptWords?: string }> => {
       if (switchOn) return retail.createCashParty({ name: name.trim(), kind, switch_on: true });
+      if (!keeps) return retail.createCashParty({ name: name.trim(), kind });
       const a = await addRecord(
         { body: { name: name.trim(), kind }, shown: { name: name.trim(), kind, active: true }, title: `New ${thing}` },
         (ref) => retail.createCashParty({ name: name.trim(), kind, client_ref: ref }),
@@ -107,8 +109,13 @@ function AddParty({ id, addable, thing, onAdded, onCancel }: {
   );
 }
 
-export function PartyPicker({ id, label, parties, loading = false, load, kinds, listed, value, onChange, thing, things, noneLabel, optional = false }: {
+export function PartyPicker({ id, label, parties, loading = false, load, kinds, listed, value, onChange, thing, things, noneLabel, optional = false, keeps = false }: {
   id: string;
+  /**
+   * Issue #1055 (ADR-153): the screen's entry is kept on the phone offline and its route names a party by a temporary id
+   * (a new expense, a new advance), so a party added here offline is kept too and listed with any other added on this phone.
+   */
+  keeps?: boolean;
   label: string;
   parties: CashParty[];
   /** The list is not known yet (on its way, or its read failed): the picker shows, never the empty line. */
@@ -137,7 +144,7 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
   // still names it instead of showing nothing chosen. A party with no id can never be chosen (it would collide with the
   // blank row's own empty value), so it is left out whatever else is true of it.
   // Issue #1055 (ADR-153): a party added on this phone offline is listed at once, under its temporary id, until it is sent.
-  const keptHere = useKeptRecords('party', parties);
+  const keptHere = useKeptRecords('party', parties, keeps);
   const all: CashParty[] = keptHere.length === 0 ? parties : [...parties, ...keptHere.map((r) => ({ id: r.id, name: r.name, kind: r.kind ?? 'other', active: true }))];
   const offered = all.filter((p) => p.id && (p.id === value || (p.active !== false && (!listed || listed.includes(p.kind as CashPartyKind)))));
   const toChoice = (p: CashParty) => ({ value: p.id ?? '', label: p.name ?? '' });
@@ -154,6 +161,7 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
       <AddParty
         id={id}
         thing={thing}
+        keeps={keeps}
         addable={addable}
         onCancel={cancel}
         onAdded={(row) => {

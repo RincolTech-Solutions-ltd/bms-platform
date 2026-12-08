@@ -243,7 +243,11 @@ class SalesService {
 
     /** The request naming the customer a temporary id became (issue #1055, ADR-153), or the request itself. */
     private SaleRequest withCustomer(SaleRequest r) {
-        UUID customer = refs.resolved(NewRecordRefs.Kind.CUSTOMER, r.customerId());
+        return withCustomerId(r, refs.resolved(NewRecordRefs.Kind.CUSTOMER, r.customerId()));
+    }
+
+    /** The request naming {@code customer} in place of its customer id (issue #1055, ADR-153), or the request itself. */
+    static SaleRequest withCustomerId(SaleRequest r, UUID customer) {
         if (Objects.equals(customer, r.customerId())) {
             return r;
         }

@@ -8,6 +8,7 @@ import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange,
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
+import { PHOTO_NOT_KEPT } from './quick-add';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
@@ -171,7 +172,7 @@ export const ADD_ITEM_OFFLINE = 'You are offline. Adding an item here needs the 
 /** Issue #1055, last slice (ADR-153): offline, a new item added on Items is kept on the phone and usable at once. */
 export const ADD_ITEM_KEPT = 'You are offline. The new item is kept on this phone and can be sold and bought at once; it is sent when the phone is back online. Sizes and colours, packages and a photo need the internet: add them once it is sent.';
 /** Said at Save when an offline item has what only the internet can add. */
-export const ADD_ITEM_EXTRAS_OFFLINE = 'Sizes and colours, and packages, need the internet. Turn them off to keep the item on this phone now, or save it when the phone is back online.';
+export const ADD_ITEM_EXTRAS_OFFLINE = 'Sizes and colours, packages and a photo need the internet. Remove them to keep the item on this phone now, or save it when the phone is back online.';
 export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone.';
 /** A price change or a delivery of the item is still on the phone (fourth review of #1057): change it again once that is sent. */
 export const PRICE_WAITS = 'A price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see the bar), so this change is made on the price it sets.';
@@ -195,7 +196,8 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const offlineSupport = useOffline();
   const keeps = !product && offlineSupport !== null;
   const entries = useEntrySave();
-  const [clientRef] = useState(() => newIdempotencyKey());
+  // A new temporary id after each item kept or saved (review of #1058), so a form left open never makes its next item under it.
+  const [clientRef, setClientRef] = useState(() => newIdempotencyKey());
   const [extrasOffline, setExtrasOffline] = useState(false);
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
@@ -300,7 +302,8 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
       return { saved, photoNote: await sendNewPhoto(saved.id ?? '', photo) };
     },
     onSuccess: ({ saved, made, photoNote, kept }) => {
-      if (kept) return onSaved(kept, saved);
+      if (keeps) setClientRef(newIdempotencyKey());
+      if (kept) return onSaved(photo ? `${kept} ${PHOTO_NOT_KEPT}` : kept, saved);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (product) onSaved(`Saved the changes to "${saved.description}".`);
       else onSaved(`${saved.description} added ${made !== undefined ? inSizes(made, options.sizes.length, options.colours.length) : `as ${saved.code}`}${withPackages(packages, units.data ?? [])}.${photoNote ? ` ${photoNote}` : ''}`, saved);
@@ -344,7 +347,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
     // when it is sent); sizes and packages are never kept, so they are refused here, plainly, before anything is sent.
     const noNetwork = !online || (typeof navigator !== 'undefined' && navigator.onLine === false);
     setExtrasOffline(false);
-    if (noNetwork && keeps && (sized || packages.length > 0)) return setExtrasOffline(true);
+    if (noNetwork && keeps && (sized || packages.length > 0 || photo !== null)) return setExtrasOffline(true);
     sending.current = true;
     if (noNetwork && keeps) save.mutate(undefined);
     else if (nameChanged && acceptedKey !== nameKey) check.mutate();

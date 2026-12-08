@@ -62,7 +62,7 @@ const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
 const { RestockForm } = await import('../areas/staff/retail/restock');
 const { ProductForm, ADD_ITEM_KEPT } = await import('../areas/staff/retail/catalogue-products');
-const { QuickAddForm, QUICK_ADD_KEPT } = await import('../areas/staff/retail/quick-add');
+const { QuickAddForm, QUICK_ADD_KEPT, QUICK_ADD_EXTRAS_OFFLINE } = await import('../areas/staff/retail/quick-add');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
 const { setAccessToken } = await import('../auth/session');
@@ -226,11 +226,30 @@ describe('records added with no network (#1055, ADR-153)', () => {
     const kept = offline.engine.snapshot().items.find((i) => i.entry?.kind === 'quick-add');
     expect(kept?.entry?.path).toBe('/api/v1/retail/quick-add');
     expect(kept?.entry?.body).toMatchObject({ description: 'Test Offline Nylon', sell_minor: 2000, category_id: 'c1', client_ref: kept?.key });
-    expect(kept?.entry?.body).not.toHaveProperty('offline');
+    // Dated the day it was made (review of #1058): its opening stock never lands on the day it arrives.
+    expect(kept?.entry?.body.offline).toEqual(expect.objectContaining({ occurred_at: expect.any(String) }));
     expect(kept?.entry?.newItem).toMatchObject({ id: kept?.key, description: 'Test Offline Nylon' });
 
     await backOnline(offline);
     expect(api.sends.map((s) => s.path)).toEqual(['/api/v1/retail/quick-add']);
     expect(api.sends[0]?.key).toBe(kept?.key);
+  });
+
+  it('Quick add: with paying from the till ticked offline, says so plainly and keeps nothing (review of #1058)', async () => {
+    const offline = testOffline(admin, { online: false, catalogue });
+    if (!offline) throw new Error('an administrator adds items offline');
+    mount(<QuickAddForm />, offline);
+    await screen.findByTestId('qa-offline-before');
+    await waitFor(() => expect((screen.getByLabelText(/^Single unit/) as HTMLSelectElement).value).toBe('u1'));
+    await chooseCategory(document.getElementById('qa-category') as HTMLElement, 'Test Soaps');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Test Offline Paid Rope' } });
+    fireEvent.change(screen.getByLabelText(/^Selling price \(/), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/^Buying price/), { target: { value: '1200' } });
+    fireEvent.change(screen.getByLabelText(/How many do you have here now/), { target: { value: '3' } });
+    fireEvent.click(document.getElementById('qa-paid') as HTMLInputElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findByTestId('qa-extras-offline')).textContent).toBe(QUICK_ADD_EXTRAS_OFFLINE);
+    expect(offline.engine.snapshot().items).toEqual([]);
+    expect(online).not.toHaveBeenCalled();
   });
 });
