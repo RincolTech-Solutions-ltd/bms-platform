@@ -592,7 +592,8 @@ describe('the default chain, one level at a time', () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Category Cables /));
     fireEvent.click(await head(/^All /));
-    expect(await screen.findByText('Total UGX 9,000')).toBeTruthy();
+    // No day chosen, so the range is every day: the total is named as the total of all of them (review of #1060).
+    expect(await screen.findByText('Total of all of them UGX 9,000')).toBeTruthy();
     expect(screen.getByText('Test Product Cable 2m').closest('tr')).toBeTruthy();
     expect(screen.queryByText('Test Product Other')).toBeNull();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'variant', categoryId: 'c1' }));
