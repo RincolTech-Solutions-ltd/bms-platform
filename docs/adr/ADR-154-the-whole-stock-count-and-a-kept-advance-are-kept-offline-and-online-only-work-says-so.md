@@ -70,7 +70,8 @@ Two ways were weighed for the count:
    before a sale is ever saved over it. The server holds the same line too (round 5), for own sales the phone no longer holds
    (made online, or on another device): a line Fix carries over keeps the times it was first counted in (`lines[].since`,
    the refused count's `occurred_at` and `online_as_of`), so every movement of that item since then is judged a clash, the
-   counter's own included; a line counted again is judged from its new count. A count with a carried line is reviewed on the
+   counter's own included, whatever it is (a sale, a delivery, a move, usage, Quick add, a count; round 6), and a line with
+   `since` is judged even without the count's own offline block; a line counted again is judged from its new count. A count with a carried line is reviewed on the
    phone and sent with those times, online too. A movement that nets
    to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
    merged into a count in progress there (an item recounted there since keeps its newer count: the counts brought back are
@@ -122,8 +123,12 @@ Two ways were weighed for the count:
 - A count is refused when anyone else moved a counted item after the phone was last online, even when that movement happened
   before the count on the shelf (a colleague's sale while the phone was offline but before the count, another phone's sale kept
   offline and sent late): the person checks those items again. Safe, sometimes one extra check.
-- The counter's own deliveries, moves or usage made on another device after the count are not seen as a clash (only their own
-  sales are, by the sale's time); on the same phone they wait behind the count.
+- In a count's own window, the counter's own deliveries, moves or usage recorded after the count (made on another device, or
+  online on the same phone after reconnecting) are not seen as a clash (only their own sales are, by the sale's time); on the
+  same phone, those kept offline wait behind the count. Once a count is refused and fixed, every line it carries over judges
+  all of the counter's own movements since the first count as a clash (round 6), so the gap is the first send only.
+- A line Fix carries over and that is never counted again is refused again while its item has moved since the first count;
+  the next Fix brings it back empty, as an item named in the refusal, and the Fix note says so.
 - A count reviewed offline compares with the phone's last copy of the sheet; the server's figures decide.
 
 **Watch for:**

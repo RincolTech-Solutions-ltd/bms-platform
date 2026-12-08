@@ -469,7 +469,8 @@ class StockService {
         }
         UUID id = UUID.randomUUID();
         UUID by = CurrentPrincipal.require().userId();
-        if (r.offline() != null) {
+        // A line's own window is judged even without the count's offline block (review of #1059, round 6).
+        if (r.offline() != null || r.lines().stream().anyMatch(l -> l.since() != null)) {
             refuseIfMovedSince(branch, r, by);
         }
         repo.insertStocktake(id, branch, blankToNull(r.note()), by);
@@ -499,10 +500,19 @@ class StockService {
         // Fix keeps that count's times, so a movement since then, the counter's own online sale or one from another
         // device
         // included, is still a clash; a line counted again is judged from its new count.
+        // A line carried over keeps its own window (`since`); every other line is judged from the count's own, when it
+        // was
+        // kept offline. OfflineEntry is a record, so lines of one window share one query.
         Map<OfflineEntry, List<UUID>> windows = new LinkedHashMap<>();
+        Set<OfflineEntry> carried = new HashSet<>();
         for (StocktakeLineRequest l : r.lines()) {
-            windows.computeIfAbsent(l.since() == null ? r.offline() : l.since(), k -> new ArrayList<>())
-                    .add(l.productId());
+            OfflineEntry w = l.since() == null ? r.offline() : l.since();
+            if (w != null) {
+                windows.computeIfAbsent(w, k -> new ArrayList<>()).add(l.productId());
+            }
+            if (l.since() != null && !l.since().equals(r.offline())) {
+                carried.add(l.since());
+            }
         }
         List<StockRepository.MovedSince> moved = new ArrayList<>();
         for (Map.Entry<OfflineEntry, List<UUID>> w : windows.entrySet()) {
@@ -511,7 +521,10 @@ class StockService {
             // phone's own time of the count, which a fast phone clock would put after a colleague's sale (round 2).
             java.time.Instant online =
                     w.getKey().onlineAsOf().isAfter(now) ? now : w.getKey().onlineAsOf();
-            moved.addAll(repo.movedSince(branch, w.getValue(), online, made, by));
+            // Round 6: a carried window judges every own movement since then too, not only sales; the count's own
+            // window
+            // keeps the sale-only rule, since the counter's own entries sent first are rightly in the balance.
+            moved.addAll(repo.movedSince(branch, w.getValue(), online, made, by, carried.contains(w.getKey())));
         }
         if (moved.isEmpty()) {
             return;

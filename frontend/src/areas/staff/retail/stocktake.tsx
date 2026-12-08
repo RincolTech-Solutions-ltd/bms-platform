@@ -263,7 +263,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const reviewedAt = useRef<{ occurred_at: string; online_as_of?: string } | null>(null);
   // Review of #1059, round 5: the lines Fix carried over keep the times of the count they were first counted in, until they
   // are counted again (any change to their count), so the server judges every movement since then.
-  const carried = useRef<Record<string, CountWindow>>(fixed ? carriedWindows(fixed) : {});
+  // Round 6: only a line whose count is still the one Fix brought back; one the device counted later is its own.
+  const carried = useRef<Record<string, CountWindow>>(
+    fixed ? Object.fromEntries(Object.entries(carriedWindows(fixed)).filter(([id]) => (first?.counts[id] ?? '') === (fixed.counts[id] ?? '') && JSON.stringify(first?.packCounts[id]) === JSON.stringify(fixed.packCounts[id]))) : {},
+  );
   const lastCounts = useRef({ counts, packCounts });
   useEffect(() => {
     const before = lastCounts.current;
@@ -679,7 +682,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       {saving.other && <p className="hint" data-testid="count-other-tab">{otherTabWords(saving.other)}</p>}
       {fixed && (
         <div role="status" className="alert alert-warning" data-testid="count-fix">
-          <p>These are the counts that were not saved. The items named below are back on the list empty: count them again, then review the difference and save the count.</p>
+          <p>These are the counts that were not saved. The items named below are back on the list empty: count them again, then review the difference and save the count. A count you leave as it is is checked against what was sold or moved since it was first counted.</p>
           {fixed.why && <p>{fixed.why}</p>}
         </div>
       )}

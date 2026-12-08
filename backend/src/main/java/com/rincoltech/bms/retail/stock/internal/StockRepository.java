@@ -592,10 +592,19 @@ class StockRepository {
      *       comparisons are of one clock.
      * </ul>
      *
-     * The counter's own movements made before the count are already in the balance, as the outbox sends them first.
+     * The counter's own movements made before the count are already in the balance, as the outbox sends them first. A
+     * {@code carried} window (a line Fix carried over from a refused count, review of #1059 round 6) judges every own movement
+     * the server recorded after {@code othersSince} a clash too, whatever it is (a delivery, a move, usage, Quick add, a
+     * count): the phone that held them may have let them go, and an own entry made before the count but sent late only asks
+     * for one more recount.
      */
     List<MovedSince> movedSince(
-            UUID branchId, Collection<UUID> productIds, Instant othersSince, Instant ownSince, UUID by) {
+            UUID branchId,
+            Collection<UUID> productIds,
+            Instant othersSince,
+            Instant ownSince,
+            UUID by,
+            boolean carried) {
         if (productIds.isEmpty()) {
             return List.of();
         }
@@ -605,6 +614,7 @@ class StockRepository {
                         JOIN retail_products p ON p.id = m.product_id
                         WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
                           AND ((m.recorded_by IS DISTINCT FROM :by AND m.created_at > :others)
+                            OR (:carried AND m.recorded_by = :by AND m.created_at > :others)
                             OR (m.recorded_by = :by AND m.source_type = 'retail.sale' AND EXISTS (
                                 SELECT 1 FROM retail_sales s
                                 WHERE s.id = m.source_id
@@ -619,6 +629,7 @@ class StockRepository {
                 .param("others", java.sql.Timestamp.from(othersSince))
                 .param("own", java.sql.Timestamp.from(ownSince))
                 .param("by", by)
+                .param("carried", carried)
                 .query((rs, n) ->
                         new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4)))
                 .list();

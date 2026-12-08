@@ -569,4 +569,70 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(balance(soap)).isEqualByComparingTo("7");
         assertThat(balance(rice)).isEqualByComparingTo("4");
     }
+
+    /**
+     * Review of #1059, round 6: the counter's own online delivery or usage of a carried item between the refusal and the
+     * carried re-send is a clash too, whatever it is, so the count never undoes it; a line sent with `since` and no count
+     * offline block is judged as well.
+     */
+    @Test
+    void NFR_OFF_16_aLineCarriedOverByFixNeverUndoesTheCountersOwnDeliveryOrUsage() {
+        UUID soap = cb.api.product("CNT-SOAP6", 1_000, 1_500);
+        UUID salt = cb.api.product("CNT-SALT6", 1_000, 1_500);
+        cb.api.stockUp(hq, soap, "10");
+        cb.api.stockUp(hq, salt, "10");
+        Map<String, Object> original = offline(Duration.ofHours(2));
+        // Online, after the refused count: 5 Soap delivered, 2 Salt used, both the counter's own.
+        ResponseEntity<JsonNode> delivered =
+                cb.restock(hq, soap, 1_000, 1_500, "5", "cash", LocalDate.now(BusinessClock.DEFAULT_ZONE));
+        assertThat(delivered.getStatusCode().is2xxSuccessful())
+                .as("%s", delivered.getBody())
+                .isTrue();
+        ResponseEntity<JsonNode> used = keyed(
+                "/usage",
+                body(
+                        "branch_id",
+                        hq,
+                        "kind",
+                        "used",
+                        "reason",
+                        "Test used",
+                        "lines",
+                        List.of(Map.of("product_id", salt, "qty", "2"))),
+                UUID.randomUUID().toString());
+        assertThat(used.getStatusCode()).as("%s", used.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        Map<String, Object> carried = body(
+                "branch_id",
+                hq,
+                "lines",
+                List.of(
+                        Map.of("product_id", soap, "counted_qty", "10", "since", original),
+                        Map.of("product_id", salt, "counted_qty", "10", "since", original)),
+                "commit",
+                true,
+                "acknowledged",
+                List.of(),
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        Instant.now().toString(),
+                        "online_as_of",
+                        Instant.now().toString()));
+        ResponseEntity<JsonNode> refused =
+                keyed("/stocktakes", carried, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("detail").asString())
+                .contains("CNT-SOAP6")
+                .contains("CNT-SALT6");
+        assertThat(balance(soap)).isEqualByComparingTo("15");
+        assertThat(balance(salt)).isEqualByComparingTo("8");
+
+        // The same lines with no count offline block are still judged by their own times.
+        carried.remove("offline");
+        ResponseEntity<JsonNode> again =
+                keyed("/stocktakes", carried, UUID.randomUUID().toString());
+        assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(balance(soap)).isEqualByComparingTo("15");
+    }
 }
