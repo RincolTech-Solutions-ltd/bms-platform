@@ -504,18 +504,30 @@ class StockService {
         if (moved.isEmpty()) {
             return;
         }
-        List<String> names = moved.stream()
-                .map(m -> (m.description() == null ? m.code() : m.description()) + " ("
+        java.util.function.Function<StockRepository.MovedSince, String> named =
+                m -> (m.description() == null ? m.code() : m.description()) + " ("
                         + m.qty().abs().stripTrailingZeros().toPlainString()
-                        + (m.qty().signum() < 0 ? " out)" : " in)"))
+                        + (m.qty().signum() < 0 ? " out)" : " in)");
+        List<String> theirs = moved.stream().filter(m -> !m.own()).map(named).toList();
+        List<String> yours = moved.stream()
+                .filter(StockRepository.MovedSince::own)
+                .map(named)
                 .toList();
+        // Review of #1059: said as it happened, so a counter whose own later sale arrived first knows to count again.
+        List<String> what = new ArrayList<>();
+        if (!theirs.isEmpty()) {
+            what.add("someone else recorded stock of " + firstNames(theirs));
+        }
+        if (!yours.isEmpty()) {
+            what.add("your own sale of " + firstNames(yours) + " made after the count reached the server first");
+        }
         throw new ApiException(
                 HttpStatus.CONFLICT,
                 STOCK_CHANGED_SINCE_COUNT,
                 "Stock changed since the count",
-                "After this count was made on the phone, someone else recorded stock of " + firstNames(names)
-                        + " at this branch, so the count may no longer match the shelf. It was not saved, so nothing they"
-                        + " recorded is undone. Tap Fix to check those items and save the count again.");
+                "After this count was made on the phone, " + String.join(", and ", what)
+                        + " at this branch, so the count may no longer match the shelf. It was not saved, so nothing"
+                        + " recorded is undone. Tap Fix, count those items again, and save the count.");
     }
 
     /**

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOnline } from '../../../offline/offline-context';
 import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
@@ -40,6 +41,7 @@ export function UsersScreen() {
   const brand = useShellBrand();
   const allowed = showUsers(me);
   const canManage = canManageUsers(me);
+  const online = useOnline();
   const search = useLiveSearch();
   const list = useQuery({ queryKey: ['staff-users'], queryFn: users.list, enabled: allowed });
   const roles = useQuery({ queryKey: ['staff-roles'], queryFn: users.roles, enabled: allowed });
@@ -173,10 +175,13 @@ export function UsersScreen() {
       {/* Issue #1055 (ADR-154): a user or role change stays online, said before anything is typed. */}
       <NeedsInternet what="Inviting someone or changing a person's roles" />
       <p>The people who work in your business, and what each may do. A person still marked Invited has not opened their link yet.</p>
-      {canManage ? (
+      {canManage && online ? (
         <p>
           <Link to="/staff/users/new" className="btn rt-primary" data-tour="staff-invite">Invite someone</Link>
         </p>
+      ) : canManage ? (
+        // Offline the tour still points here, at the line that says why Invite someone is not shown (ADR-154).
+        <p className="hint" data-tour="staff-invite" data-testid="online-only">Inviting someone needs the internet. Connect, then invite here.</p>
       ) : (
         <p className="hint">Only an administrator can invite people or change roles.</p>
       )}
@@ -193,7 +198,7 @@ export function UsersScreen() {
           {transferring ? (
             <TransferOwner targets={targets} mfaEnabled={me.mfa_enabled === true} onSend={transferOwnership} onCancel={() => setTransferring(false)} />
           ) : (
-            <p>
+            online && <p>
               <button type="button" /* busy-exempt: opens a panel */ className="btn-ghost btn-sm" disabled={busyId !== null || list.isPending} onClick={() => { setTransferring(true); setError(null); }}>
                 Transfer ownership
               </button>
@@ -233,7 +238,7 @@ export function UsersScreen() {
                     <ul>
                       {roleLines(u, branchList, roleList).map((line) => <li key={line}>{line}</li>)}
                     </ul>
-                    {canActOn(me, u, all) && u.status !== 'deactivated' && mode?.id !== u.id && (
+                    {online && canActOn(me, u, all) && u.status !== 'deactivated' && mode?.id !== u.id && (
                       <p className="cluster">
                         {u.status === 'invited' && (
                           <BusyButton type="button" className="btn-sm" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void resend(u)}>

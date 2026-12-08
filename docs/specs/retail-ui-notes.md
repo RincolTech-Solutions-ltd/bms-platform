@@ -2626,7 +2626,8 @@ wrapped hint keep every line the height it landed with).
   the counts leave the device.
 - **A count refused once sent:** the bar's list shows the server's words ("After this count was made on the phone, someone else
   recorded stock of Test Rice (2 out) at this branch, so the count may no longer match the shelf. It was not saved, so nothing
-  they recorded is undone. Tap Fix to check those items and save the count again.") with Fix, Send again and Discard. A sale,
+  recorded is undone. Tap Fix, count those items again, and save the count."; for the counter's own later sale: "your own sale
+  of Test Rice (3 out) made after the count reached the server first") with Fix, Send again and Discard. A sale,
   delivery, move or usage of a counted item made after the count waits for it: "Waits for the stock count to be sent first."
   Fix opens Count stock with the counts back (merged into a count already in progress there), the server's words, and an
   amber line: "These are the counts that were not saved. Check the items named, count
@@ -2644,4 +2645,6 @@ wrapped hint keep every line the height it landed with).
   internet. It is not kept on this phone. Connect, then do it here." (Delete this sale, Write off, Edit this sale, Undo this
   entry, Undo this move, Check what arrived, Take this back, Edit and Correct this purchase, Void this credit note, Void on cash
   book rows, "To void this delivery needs the internet ..." on purchasing). Approvals, Staff users, Branch roles, Take goods back and
-  Correct an item say it at the top in the amber note "You are offline. ... needs the internet. ...".
+  Correct an item say it at the top in the amber note "You are offline. ... needs the internet. ..." and show none of their
+  buttons offline (Approve, Reject, Cancel my request, Invite someone, Change roles and the other person actions, Transfer
+  ownership, Save the right quantity, Move to this category).

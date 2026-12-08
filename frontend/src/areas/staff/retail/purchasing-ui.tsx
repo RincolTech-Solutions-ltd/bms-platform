@@ -56,6 +56,14 @@ export function useActionKeys() {
  * A button that opens a small form asking why: a reason of at least five characters, then one button. Used for cancelling an
  * order and for voiding goods received, an invoice or a payment.
  */
+/** "Void this delivery" as the doing of it, "Voiding this delivery", for the line that says it needs the internet (ADR-154). */
+export function doing(label: string): string {
+  const [verb = '', ...rest] = label.split(' ');
+  const base = verb.replace(/e$/, '');
+  const ing = verb === 'Cancel' ? 'Cancelling' : `${base}ing`;
+  return [ing, ...rest].join(' ');
+}
+
 export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, error, onSubmit, fieldId = 'reason-text' }: {
   /** The id of the text box; two panels on one page need two ids. */
   fieldId?: string;
@@ -70,7 +78,7 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const asked = useChangeReasons();
-  if (!open) return <OnlineOnly what={`To ${openLabel.charAt(0).toLowerCase()}${openLabel.slice(1)}`}><p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p></OnlineOnly>;
+  if (!open) return <OnlineOnly what={doing(openLabel)}><p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p></OnlineOnly>;
   return (
     <form
       className="stack"

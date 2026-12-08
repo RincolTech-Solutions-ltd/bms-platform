@@ -350,6 +350,8 @@ export const COUNT_FIX_DRAFT = 'count-fix';
 export interface CountFix extends CountState {
   branchId: string;
   why?: string;
+  /** When the refused count was made (epoch ms): its counts are that old, so a recount on the device since wins (review of #1059). */
+  madeAt?: number;
 }
 
 /** The review of a count worked out on the phone (ADR-154): each line against what the phone's copy of the sheet holds. */

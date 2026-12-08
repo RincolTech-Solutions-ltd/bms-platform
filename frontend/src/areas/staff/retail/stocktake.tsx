@@ -178,17 +178,21 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const [restored] = useState(() => {
     const onDevice = readCount(saveKey);
     if (!fixed) return onDevice;
-    const back = { counts: fixed.counts, packCounts: fixed.packCounts, listed: fixed.listed, done: fixed.done, at: Object.fromEntries(Object.keys(fixed.counts).map((id) => [id, Date.now()])) };
+    // Stamped with when the refused count was made, never now: an item recounted on this device since keeps its newer count,
+    // so a stale count never comes back over it (review of #1059).
+    const made = fixed.madeAt ?? 0;
+    const back = { counts: fixed.counts, packCounts: fixed.packCounts, listed: fixed.listed, done: fixed.done, at: Object.fromEntries(Object.keys(fixed.counts).map((id) => [id, made])) };
     return onDevice ? mergeCounts(onDevice, back) : back;
   });
   // Owner, round 3 of the review of #686: counts brought back on opening say when they were saved, in the business's zone.
   // Those of the same business day are filled in with a line saying so; those of an earlier day wait for Use them.
   const [kept, setKept] = useState(() => { const t = savedAt(restored); return t === null ? null : whenSaved(t, businessZone()); });
   const [goneElsewhere, setGoneElsewhere] = useState(false);
-  const [asking, setAsking] = useState(() => kept?.earlier === true);
+  // Counts brought back by Fix are taken in at once, never held behind the earlier-day question (review of #1059).
+  const [asking, setAsking] = useState(() => !fixed && kept?.earlier === true);
   const [keptLine, setKeptLine] = useState(() => kept !== null && !kept.earlier);
   const [clearing, setClearing] = useState(false);
-  const [first] = useState(() => (kept?.earlier ? null : restored));
+  const [first] = useState(() => (kept?.earlier && !fixed ? null : restored));
   const [counts, setCounts] = useState<Record<string, string>>(first?.counts ?? {});
   // Issue #650: the cartons typed for an item with a standard pack, with the pack they were typed in, so a pack changed or
   // removed while counting never reads the same number in another size; its pieces stay in counts, the total is what is sent.
@@ -433,7 +437,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const key = newIdempotencyKey();
       const counted = new Set(lines.map((l) => l.product_id));
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => counted.has(id)));
-      const fix: CountFix = { branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)) };
+      const fix: CountFix = {
+        branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
+        madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
+      };
       return entries.save(
         { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
         () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),

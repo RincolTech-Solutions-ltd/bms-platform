@@ -50,18 +50,22 @@ Two ways were weighed for the count:
    answers the same count, `Idempotent-Replayed`. A refusal keeps nothing under the key. Without `commit`, or without a key, the
    route is as before.
 3. **Never undoes what others recorded.** With an `offline` block, a count is refused with 409 `stock_changed_since_count`,
-   naming the items and how much moved ("Test Rice (2 out)") and saying plainly that nothing they recorded is undone, when a
-   counted item at that branch moved, net of what came back, in a way the count would undo:
-   - someone other than the counter recorded a movement of it after the phone was last online (`online_as_of`, a time on the
-     server's clock; review of #1059: never the phone's own time of the count, which a fast phone clock would put after a
-     colleague's sale);
-   - or the counter's own sale made after the count (its time on the phone against the count's) reached the server first.
+   naming the items and how much moved ("Test Rice (2 out)"), saying whose it was ("someone else recorded stock of ..." or
+   "your own sale of ... made after the count reached the server first") and that nothing recorded is undone, when a counted
+   item at that branch moved, net of what came back, in a way the count would undo:
+   - someone other than the counter recorded a movement of it after the phone was last online (`online_as_of`: the server's
+     own time, from the Date header of its last answer to the phone, `offline/connectivity.ts`; review of #1059: never the
+     phone's own time of the count, which a fast phone clock would put after a colleague's sale);
+   - or the counter's own sale made after the count reached the server first: a sale kept offline by its time on the phone
+     against the count's time on the same phone, a sale made online by when the server recorded it against `online_as_of`,
+     so each comparison is of one clock.
    The counter's other movements are kept in order by the phone: a stock entry made after a count still on the phone that names
    a counted item (a sale, a delivery, a move, usage, Quick add, another count) waits for the count ("Waits for the stock count
    to be sent first."), so a count waiting on a refused new item never lets a later sale go ahead of it. A movement that nets
    to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
-   merged into a count in progress there, with the server's words naming the items to check; the person reviews and saves
-   again against the balance now. The count is made when its difference is reviewed on the phone.
+   merged into a count in progress there (an item recounted there since keeps its newer count: the counts brought back are
+   as old as the refused count), with the server's words naming the items to check; the person reviews and saves again
+   against the balance now. The count is made when its difference is reviewed on the phone.
 4. **Dated the day it was made.** A count kept offline moves stock and posts its difference on the day it was made
    (`OfflineEntry.day`, the 7-day and backdate rules of ADR-067 decision 13), never the day it arrived, and is audited
    `retail.entry.recorded_offline`.
@@ -82,7 +86,8 @@ Two ways were weighed for the count:
    stock move, a return, a stock correction, an approval and a user or role change stay online: offline, the button that
    starts each is replaced by one plain line ("Deleting a sale needs the internet. It is not kept on this phone. Connect, then
    do it here."), and the screens that are wholly online (Approvals, Staff users, Branch roles, Take goods back, a stock
-   correction) say it at the top. Retail has no screen that closes a day: the till is closed by Banking, which is kept offline
+   correction) say it at the top and show none of their starting buttons offline (Approve, Reject, Invite someone, Change
+   roles, Save the right quantity). Retail has no screen that closes a day: the till is closed by Banking, which is kept offline
    (ADR-067 decision 13).
 8. **Same rules.** One outbox, oldest first, a key per entry, the chosen day kept and never changed, a refusal in plain words
    with Fix, a failed entry never holds up one that does not depend on it, a dependent entry says what it waits on, and a second

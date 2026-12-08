@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { NeedsInternet } from '../../../offline/keep-entry';
+import { NeedsInternet, OnlineOnly } from '../../../offline/keep-entry';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { RetailError, isWaiting, retail, type Product, type StockRow } from '../../../api/retail';
@@ -124,7 +124,7 @@ function QuantityForm({ row, branchId, onDone, onWaiting }: { row: StockRow; bra
         If the money was entered wrongly too, use Past purchases instead.
       </Hint>
       <Problem error={send.error} />
-      <BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Save the right quantity</BusyButton>
+      <OnlineOnly what="A stock correction"><BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Save the right quantity</BusyButton></OnlineOnly>
     </form>
   );
 }
@@ -178,7 +178,7 @@ function CategoryForm({ row, onDone }: { row: StockRow; onDone: () => void }) {
       )}
       <p className="hint">The change is recorded with the old and the new category.</p>
       <Problem error={send.error} />
-      <BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Move to this category</BusyButton>
+      <OnlineOnly what="A stock correction"><BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Move to this category</BusyButton></OnlineOnly>
 
     </form>
   );

@@ -47,7 +47,9 @@ export const advanceLabel = (a: Advance): string => `${a.advance_no ?? 'Advance'
  */
 export function keptAdvancesOf(items: OutboxItem[], list: Advance[]): Advance[] {
   return items
-    .filter((i) => i.entry?.kind === 'advance' && i.state !== 'discarded' && typeof i.entry.body.client_ref === 'string')
+    // A refused advance is not offered (review of #1059): a repayment of it would wait until it is fixed. Each id once.
+    .filter((i) => i.entry?.kind === 'advance' && i.state !== 'discarded' && i.state !== 'failed' && typeof i.entry.body.client_ref === 'string')
+    .filter((i, n, all) => all.findIndex((x) => x.entry?.body.client_ref === i.entry?.body.client_ref) === n)
     // A sent one stays until the list holds the advance it became; one sent whose answer named no id is in the list already.
     .filter((i) => i.state !== 'sent' || (i.recorded?.id !== undefined && i.recorded.id !== '' && !list.some((a) => a.id === i.recorded?.id)))
     .map((i) => ({

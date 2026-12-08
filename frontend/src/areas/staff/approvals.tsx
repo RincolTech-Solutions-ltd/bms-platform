@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOnline } from '../../offline/offline-context';
 import { NeedsInternet } from '../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -77,6 +78,7 @@ export function What({ item }: { item: Approval }) {
 }
 
 function Row({ item, id }: { item: Approval; id: string }) {
+  const online = useOnline();
   const queryClient = useQueryClient();
   const [note, setNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
@@ -137,7 +139,8 @@ function Row({ item, id }: { item: Approval; id: string }) {
       <td data-label="Requested at">{item.requested_at ? new Date(item.requested_at).toLocaleString(undefined, { timeZone: businessZone() }) : ''}</td>
       <td data-label="Decision" className="cell-stack">
         <div className="decision">
-          {item.can_decide && (
+          {/* Issue #1055 (ADR-154, review of #1059): no decision is started offline; the note at the top says why. */}
+          {item.can_decide && online && (
             <>
               <input placeholder="Note (required to reject)" aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} />{' '}
               <BusyButton className="btn-primary" busy={decide.isPending && decide.variables === 'approve'} disabled={decide.isPending} onClick={() => decide.mutate('approve')}>
@@ -148,7 +151,7 @@ function Row({ item, id }: { item: Approval; id: string }) {
               </BusyButton>
             </>
           )}
-          {item.can_cancel && (
+          {item.can_cancel && online && (
             <BusyButton busy={decide.isPending && decide.variables === 'cancel'} disabled={decide.isPending} onClick={() => decide.mutate('cancel')}>
               Cancel my request
             </BusyButton>

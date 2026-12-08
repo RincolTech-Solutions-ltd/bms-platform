@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { keptAdvancesOf } from '../areas/staff/retail/advances';
 import { PHONE_REVIEW, keptCountBody, phoneReview } from '../areas/staff/retail/count-save-state';
 import { needsInternetWords } from './keep-entry';
+import { doing } from '../areas/staff/retail/purchasing-ui';
 import { offlineEntry } from './entries';
 import { RENAMED_KINDS, classifyEntry, newItemRef, waitsOn, waitsOnWords, type EntryKind, type OutboxItem } from './outbox';
 import { memoryStore } from './store';
@@ -185,5 +186,7 @@ describe('a sale to a customer kept on the phone (review of #1058)', () => {
 describe('what stays online (#1055, ADR-154)', () => {
   it('is said plainly before the person starts', () => {
     expect(needsInternetWords('Deleting a sale')).toBe('Deleting a sale needs the internet. It is not kept on this phone. Connect, then do it here.');
+    // Review of #1059: a purchasing button's label as the doing of it.
+    expect(['Void this delivery', 'Cancel this order', 'Release the hold', 'Reverse this payment', 'Open'].map(doing)).toEqual(['Voiding this delivery', 'Cancelling this order', 'Releasing the hold', 'Reversing this payment', 'Opening']);
   });
 });

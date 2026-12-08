@@ -158,7 +158,7 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_changed_since_count");
         assertThat(refused.getBody().get("detail").asString())
                 .contains("(2 out)")
-                .contains("nothing they recorded");
+                .contains("nothing recorded is undone");
         // The sale stays: nothing was counted, and nothing is kept under the key, so it is refused the same way again.
         assertThat(balance(rice)).isEqualByComparingTo("8");
         assertThat(counts()).isEqualTo(before);
@@ -219,7 +219,39 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                 keyed("/stocktakes", count, UUID.randomUUID().toString());
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_changed_since_count");
+        // Said as it happened, so the counter knows to count again (review of #1059).
+        assertThat(refused.getBody().get("detail").asString())
+                .contains("your own sale of")
+                .contains("(3 out)");
         assertThat(balance(oil)).isEqualByComparingTo("7");
+    }
+
+    /**
+     * Review of #1059, round 2: the counter's own sale made online after reconnecting, before the outbox sent the count, is a
+     * clash judged on the server's clock alone (when the phone was last online), whatever the phone's clock says.
+     */
+    @Test
+    void NFR_OFF_16_theCountersOwnOnlineSaleAfterReconnectingIsAClashWhateverThePhoneClock() {
+        UUID salt = cb.api.product("CNT-SALT2", 1_000, 1_500);
+        cb.api.stockUp(hq, salt, "10");
+        Instant lastOnline = Instant.now().minus(Duration.ofHours(1));
+        ResponseEntity<JsonNode> sold = cb.api.sell(hq, "cash", salt, "2");
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+        // A phone clock running 40 minutes fast says the count was made after that sale.
+        Map<String, Object> count = keptCount(Duration.ZERO, List.of(), salt, "10");
+        count.put(
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        Instant.now().plus(Duration.ofMinutes(40)).toString(),
+                        "online_as_of",
+                        lastOnline.toString()));
+
+        ResponseEntity<JsonNode> refused =
+                keyed("/stocktakes", count, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("detail").asString()).contains("your own sale of");
+        assertThat(balance(salt)).isEqualByComparingTo("8");
     }
 
     /**

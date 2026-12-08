@@ -577,15 +577,22 @@ class StockRepository {
     // ---- Stock-takes -------------------------------------------------------------------
 
     /** A counted item someone else moved since a count kept on the phone was made: its name and the net quantity moved. */
-    record MovedSince(String code, String description, BigDecimal qty) {}
+    record MovedSince(String code, String description, BigDecimal qty, boolean own) {}
 
     /**
      * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} moved, net of what came back,
-     * in a way a count made earlier would undo: a movement someone other than {@code by} recorded after {@code othersSince}
-     * (a time on the server's clock: when the phone was last online), or a sale of {@code by}'s own made after
-     * {@code ownSince} (the count, on the phone's clock, which the sale's own time on the phone is read against; review of
-     * #1059: a sale made after the count can reach the server first when the count waited on something refused). The
-     * counter's own movements made before the count are already in the balance, as the outbox sends them first.
+     * in a way a count made earlier would undo, each marked {@code own} when the movement was the counter's:
+     *
+     * <ul>
+     *   <li>a movement someone other than {@code by} recorded after {@code othersSince}, a time on the server's clock (when
+     *       the phone was last online, which the phone learnt from the server's Date header);
+     *   <li>a sale of {@code by}'s own made after the count (review of #1059: it can reach the server first when the count
+     *       waited on something refused): a sale kept offline by its time on the phone against {@code ownSince}, the count's
+     *       time on the same phone; a sale made online by when the server recorded it against {@code othersSince}, so both
+     *       comparisons are of one clock.
+     * </ul>
+     *
+     * The counter's own movements made before the count are already in the balance, as the outbox sends them first.
      */
     List<MovedSince> movedSince(
             UUID branchId, Collection<UUID> productIds, Instant othersSince, Instant ownSince, UUID by) {
@@ -593,15 +600,17 @@ class StockRepository {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT p.code, p.description, sum(m.qty) AS qty
+                        SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own
                         FROM retail_stock_movements m
                         JOIN retail_products p ON p.id = m.product_id
                         WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
                           AND ((m.recorded_by IS DISTINCT FROM :by AND m.created_at > :others)
                             OR (m.recorded_by = :by AND m.source_type = 'retail.sale' AND EXISTS (
                                 SELECT 1 FROM retail_sales s
-                                WHERE s.id = m.source_id AND coalesce(s.occurred_at, m.created_at) > :own)))
-                        GROUP BY p.code, p.description
+                                WHERE s.id = m.source_id
+                                  AND CASE WHEN s.recorded_offline THEN s.occurred_at > :own
+                                           ELSE m.created_at > :others END)))
+                        GROUP BY 1, 2, 4
                         HAVING sum(m.qty) <> 0
                         ORDER BY p.code
                         """)
@@ -610,7 +619,8 @@ class StockRepository {
                 .param("others", java.sql.Timestamp.from(othersSince))
                 .param("own", java.sql.Timestamp.from(ownSince))
                 .param("by", by)
-                .query((rs, n) -> new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3)))
+                .query((rs, n) ->
+                        new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4)))
                 .list();
     }
 

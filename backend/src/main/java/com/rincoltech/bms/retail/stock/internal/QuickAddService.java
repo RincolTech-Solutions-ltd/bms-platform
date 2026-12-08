@@ -199,9 +199,19 @@ class QuickAddService {
                         : OfflineEntry.madeOn(
                                 r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch));
                 movementId = addStock(id, branch, product, r.qty(), day, NOTE);
-                // Review of #1058: the day the phone kept it is audited, as every entry kept offline (ADR-154).
-                entryDates.auditOffline(r.offline(), day, "retail.quick_add", id, branch);
             }
+            // Review of #1058 and #1059: the day the phone kept it is audited, as every entry kept offline (ADR-154),
+            // stock
+            // or none.
+            entryDates.auditOffline(
+                    r.offline(),
+                    r.offline() == null
+                            ? clock.today(tenant.profile().timezone())
+                            : OfflineEntry.madeOn(
+                                    r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch)),
+                    "retail.quick_add",
+                    id,
+                    branch);
         }
         return new QuickAdd(
                 product.id(),
