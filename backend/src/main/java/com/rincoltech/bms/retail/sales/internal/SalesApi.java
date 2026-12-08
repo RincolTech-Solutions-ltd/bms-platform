@@ -740,6 +740,8 @@ final class SalesApi {
             @Schema(description = "Defaults to today; not before the sale, not in the future")
             LocalDate paidOn,
 
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL)
             @Valid
             @Schema(
                     description =

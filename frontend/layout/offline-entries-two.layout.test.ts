@@ -126,6 +126,8 @@ describe('payments, a price change and advances kept offline (#1055, second slic
     const price = page.locator('#price');
     await price.getByText(/The price of this item was changed after this change was made on the phone/).waitFor();
     await price.getByRole('button', { name: 'Fix' }).waitFor();
+    // Sent again it would be refused again (fourth review of #1057): only Fix, on the price the server has now.
+    expect(await price.getByRole('button', { name: 'Send again' }).count()).toBe(0);
     const box = await price.getByRole('button', { name: 'Fix' }).boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= WIDTH).toBe(true);
     await page.close();

@@ -19,6 +19,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
@@ -127,7 +128,14 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   const canList = holds(me, CASHBOOK_READ);
   // Only advances that still have a balance can be repaid.
   const open = useQuery({ queryKey: ['retail', 'advances', 'open'], queryFn: () => retail.listAdvances({ openOnly: true }), enabled: canList });
-  const advance = (open.data ?? []).find((a) => a.id === draft.advanceId);
+  // Repayments kept on the phone and not sent yet come off what each advance still owes here (fourth review of #1057), as on a
+  // sale, so a second repayment kept offline is never more than the balance.
+  const outbox = useOutbox();
+  const keptOn = (id: string | undefined) => outbox.items
+    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'repayment' && i.entry.path === `/api/v1/retail/advances/${id ?? ''}/repayments`)
+    .reduce((sum, i) => sum + i.totalMinor, 0);
+  const owing = (open.data ?? []).map((a) => (keptOn(a.id) > 0 ? { ...a, balance_minor: Math.max(0, (a.balance_minor ?? 0) - keptOn(a.id)) } : a));
+  const advance = owing.find((a) => a.id === draft.advanceId);
   const problem = repaymentProblem(advance, draft.amount);
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // success-screen: the Saved panel replaces the form
@@ -173,7 +181,7 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
       <select id="repay-advance" value={draft.advanceId} onChange={(e) => update({ advanceId: e.target.value })}>
         <option value="">Choose an advance</option>
         {(open.data ?? []).map((a) => (
-          <option key={a.id} value={a.id}>{advanceLabel(a)}</option>
+          <option key={a.id} value={a.id}>{advanceLabel(owing.find((o) => o.id === a.id) ?? a)}</option>
         ))}
       </select>
       </>

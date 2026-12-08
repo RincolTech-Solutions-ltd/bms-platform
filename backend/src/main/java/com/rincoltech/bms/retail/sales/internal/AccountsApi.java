@@ -178,6 +178,8 @@ final class AccountsApi {
                                     + " these sales and amounts, which must add up to amount_minor")
             List<@Valid @NotNull AllocationRequest> allocations,
 
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL)
             @Valid
             @Schema(
                     description =

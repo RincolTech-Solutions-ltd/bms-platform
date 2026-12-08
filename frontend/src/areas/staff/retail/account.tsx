@@ -424,7 +424,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           onSave={(form) => save.mutate(form)}
         />
       )}
-      {payEntries.offlineMode && <OfflineFormNote what="payment" />}
+      {payEntries.offlineMode && holds(me, 'retail.sale.create') && <OfflineFormNote what="payment" />}
       {keptPayments > 0 && <p className="hint" data-testid="payments-waiting">{money(keptPayments)} of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
       {payEntries.kept && <KeptOnPhone item={payEntries.kept} onNew={payEntries.another} newLabel="Take another payment" />}
       {holds(me, 'retail.sale.create') && balance.data && !payEntries.kept && (

@@ -488,7 +488,9 @@ final class CashbookApi {
             @Size(max = 300) @Schema(description = DATE_REASON)
             String dateReason,
 
-            @Valid OfflineEntry offline) {
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid
+            OfflineEntry offline) {
 
         /** An earlier day the owner chose, with its reason, is judged as sent online (issue #1055, ADR-152). */
         AdvanceRequest {
@@ -517,7 +519,9 @@ final class CashbookApi {
             @Size(max = 300) @Schema(description = DATE_REASON)
             String dateReason,
 
-            @Valid OfflineEntry offline) {
+            // Left out of the key's hash when absent, so a key stored before ADR-152 still replays (review of #1057).
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid
+            OfflineEntry offline) {
 
         /** An earlier day the owner chose, with its reason, is judged as sent online (issue #1055, ADR-152). */
         RepaymentRequest {

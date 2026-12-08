@@ -6,7 +6,7 @@ import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
-import { useOffline, useOnline } from '../../../offline/offline-context';
+import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
@@ -168,6 +168,8 @@ export function inactiveWarning(stockOnHand: string | undefined, branches: numbe
 /** Issue #1055: Items needs the internet to add an item; Sell and Buy stock keep a new item on the phone offline. */
 export const ADD_ITEM_OFFLINE = 'You are offline. Adding an item here needs the internet. To add one now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
 export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone.';
+/** A price change or a delivery of the item is still on the phone (fourth review of #1057): change it again once that is sent. */
+export const PRICE_WAITS = 'A price change or a delivery of this item is saved on this phone and not sent yet. Change the price again once it is sent (see the bar), so this change is made on the price it sets.';
 /** Issue #1055 (ADR-152): offline a price is changed only on an item the phone has a copy of (the items of the shops you sell in). */
 export const PRICE_NOT_ON_PHONE = 'You are offline and this item is not on this phone, so its price cannot be changed now. Change it when the phone is back online.';
 
@@ -525,7 +527,14 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
   const history = useQuery({ queryKey: ['retail', 'price-history', product.id], queryFn: () => retail.priceHistory(product.id ?? '') });
   const sellChanged = sellMinor !== null && sellMinor !== product.sell_minor;
   const costChanged = profit && costMinor !== null && costMinor !== product.cost_minor;
-  const valid = sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
+  // Fourth review of #1057: a price change or a delivery of this item still on the phone (waiting, or refused and not fixed)
+  // moves the item's version when it is sent, so a change made now on the version read would be refused as stale. It is said
+  // before anything is typed, and nothing is saved until that entry is sent or put right in the bar.
+  const outbox = useOutbox();
+  const ahead = outbox.items.some((i) => i.state !== 'sent' && i.state !== 'discarded' && (
+    (i.entry?.kind === 'price' && i.entry.path === `/api/v1/retail/products/${product.id ?? ''}/prices`)
+    || (i.entry?.kind === 'purchase' && JSON.stringify(i.entry.body).includes(`"${product.id ?? ''}"`))));
+  const valid = !ahead && sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
   const hint = belowCostHint(sellMinor, profit ? costMinor : null);
   const body = {
     ...(sellChanged ? { sell_minor: sellMinor ?? 0 } : {}),
@@ -564,6 +573,7 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
     <>
       <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         {entries.offlineMode && <OfflineFormNote what="price change" />}
+        {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
         <h2>Change the price of {product.description}</h2>
         <p>Now sells at <strong>{money(product.sell_minor ?? 0)}</strong>{profit && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}.</p>
         {profit && (

@@ -44,7 +44,7 @@ const { businessToday, daysBefore } = await import('../api/retail');
 const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
 const { AdvanceForm, RepaymentForm } = await import('../areas/staff/retail/advances');
-const { Editing, PRICE_NOT_ON_PHONE, PriceForm } = await import('../areas/staff/retail/catalogue-products');
+const { Editing, PRICE_NOT_ON_PHONE, PRICE_WAITS, PriceForm } = await import('../areas/staff/retail/catalogue-products');
 const { REVERSE_OFFLINE_BEFORE } = await import('../areas/staff/retail/account');
 const { PaySaleAction } = await import('../areas/staff/retail/sale-actions');
 const { AccountScreen } = await import('../areas/staff/retail/account');
@@ -334,5 +334,37 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     });
     expect(offline?.engine.snapshot().items[0]?.state).toBe('failed');
     await waitFor(() => expect(screen.queryByTestId('sale-payment-waiting')).toBeNull());
+  });
+
+  it('says before typing that a price change of the item already waits on the phone, and keeps no second one (fourth review of #1057)', async () => {
+    const offline = testOffline(admin, { online: false });
+    mount(<PriceForm product={soap} onSaved={() => undefined} onCancel={() => undefined} />, offline);
+    fireEvent.change(document.getElementById('price-sell') as HTMLInputElement, { target: { value: '18000' } });
+    fireEvent.change(document.getElementById('price-reason') as HTMLInputElement, { target: { value: 'Test typo' } });
+    submit('Save the new price');
+    await screen.findByTestId('kept-on-phone');
+    cleanup();
+    // The owner opens Change price again to put the typo right: it says the first change waits, and saves nothing.
+    mount(<PriceForm product={soap} onSaved={() => undefined} onCancel={() => undefined} />, offline);
+    expect(screen.getByTestId('price-waits').textContent).toBe(PRICE_WAITS);
+    fireEvent.change(document.getElementById('price-sell') as HTMLInputElement, { target: { value: '1800' } });
+    fireEvent.change(document.getElementById('price-reason') as HTMLInputElement, { target: { value: 'Test fix' } });
+    submit('Save the new price');
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(offline?.engine.snapshot().items.length).toBe(1);
+  });
+
+  it('counts a repayment kept on the phone off what the advance still owes there (fourth review of #1057)', async () => {
+    seed(`repayment:${uid}:${branch}`, 'k-first', { date: today, advanceId: 'a1', method: 'cash', amount: '30000' });
+    const offline = testOffline(admin, { online: false });
+    const prime = (client: QueryClient) => client.setQueryData(['retail', 'advances', 'open'], [advance]);
+    mount(<RepaymentForm branchId={branch} />, offline, prime);
+    submit('Save repayment');
+    await screen.findByTestId('kept-on-phone');
+    cleanup();
+    seed(`repayment:${uid}:${branch}`, 'k-second', { date: today, advanceId: 'a1', method: 'cash', amount: '30000' });
+    mount(<RepaymentForm branchId={branch} />, offline, prime);
+    // 50,000 owed less the 30,000 kept: a second 30,000 is more than the 20,000 still owed here.
+    expect(screen.getByRole('alert').textContent).toMatch(/more than the .*20,000 still owed/);
   });
 });
