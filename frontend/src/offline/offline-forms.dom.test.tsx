@@ -206,9 +206,9 @@ describe('a daily form with no network', () => {
     expect(screen.getByText('Choose the supplier.')).toBeTruthy();
     expect(document.activeElement?.id).toBe('supplier');
     expect(screen.getAllByText('Test Cable 1').length).toBeGreaterThan(0);
-    // The list the phone kept is offered offline; a supplier cannot be added offline, so no add row.
+    // The list the phone kept is offered offline, and a new supplier can be added offline too (issue #1055, ADR-153).
     const select = document.getElementById('supplier') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.text)).toEqual(['Choose the supplier', 'Test Supplier 01']);
+    expect([...select.options].map((o) => o.text)).toEqual(['Choose the supplier', 'Test Supplier 01', '+ Add a supplier']);
     fireEvent.change(select, { target: { value: 's1' } });
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     fireEvent.click(save);

@@ -7,7 +7,7 @@ import { REFRESH_EVERY_MS, refreshCatalogue, withNewItems, type CatalogueSource 
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
-import { formMayHold, waiting, type OutboxItem } from './outbox';
+import { formMayHold, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
@@ -102,6 +102,26 @@ export function useCatalogue(sentOnly = false): Catalogue | null {
   const catalogue = useOffline()?.catalogue ?? null;
   const items = useOutbox().items;
   return useMemo(() => withNewItems(catalogue, items, sentOnly), [catalogue, items, sentOnly]);
+}
+
+/**
+ * The records of `kind` added on this phone (issue #1055, ADR-153) that `list` does not hold yet, as their pickers show them:
+ * each still waiting or refused under its temporary id, and one the server took until a refresh brings the real record.
+ * `sentOnly` (online): only those the server already has, so an online save never names one it does not know yet.
+ */
+export function keptRecordsOf(items: OutboxItem[], kind: EntryKind, list: { id?: string }[] = [], sentOnly = false): NewRecord[] {
+  return items
+    .filter((i) => i.entry?.kind === kind && i.entry.newRecord && i.state !== 'discarded' && (!sentOnly || i.state === 'sent'))
+    .filter((i) => i.state !== 'sent' || !list.some((r) => r.id === i.recorded?.id))
+    .map((i) => i.entry?.newRecord as NewRecord)
+    .filter((n) => !list.some((r) => r.id === n.id));
+}
+
+/** {@link keptRecordsOf} for a picker on a screen whose routes name such a record by its temporary id; none when `on` is false. */
+export function useKeptRecords(kind: EntryKind, list: { id?: string }[] | undefined, on = true): NewRecord[] {
+  const items = useOutbox().items;
+  const online = useOnline();
+  return useMemo(() => (on ? keptRecordsOf(items, kind, list ?? [], online) : []), [on, items, kind, list, online]);
 }
 
 /**

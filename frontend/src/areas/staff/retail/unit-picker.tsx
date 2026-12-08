@@ -8,6 +8,9 @@ import { WORDS } from '../../../app/glossary';
 import { useStaff } from '../context';
 import { ScreenToast } from './toast';
 import { orExistingUnit, unitAddedText, type AddedUnit } from './units-state';
+import { keptWords } from '../../../offline/entries';
+import { useRecordAdd } from '../../../offline/keep-entry';
+import { useKeptRecords } from '../../../offline/offline-context';
 
 // The Single unit field of both item forms, Items and Add it here (issue #619, after a tester found no units), and Quick add: the
 // units to choose from, and "+ Add your own" at the foot of the list for whoever manages the catalogue (issue #688, the shared
@@ -18,8 +21,13 @@ import { orExistingUnit, unitAddedText, type AddedUnit } from './units-state';
 
 const UNITS = ['retail', 'catalogue', 'units'];
 
-export function UnitPicker({ id, units, loading, load, value, onChange, error, showError, required = true, kind = 'single', label = kind === 'single' ? WORDS.singleUnit : WORDS.package, hint }: {
+export function UnitPicker({ id, units: listed, loading, load, value, onChange, error, showError, required = true, kind = 'single', label = kind === 'single' ? WORDS.singleUnit : WORDS.package, hint, keeps = false }: {
   id: string;
+  /**
+   * Issue #1055 (ADR-153): the screen's item is kept on the phone offline and its route names a unit by a temporary id, so a
+   * unit added here offline is kept too and listed at once, with any other unit added on this phone.
+   */
+  keeps?: boolean;
   /** Issue #709 (ADR-110): the item's single unit, or one of its packages; each label has its HelpTip. */
   kind?: 'single' | 'package';
   label?: string;
@@ -40,6 +48,9 @@ export function UnitPicker({ id, units, loading, load, value, onChange, error, s
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
+  const kept = useKeptRecords('unit', listed, keeps);
+  const units: Unit[] = kept.length === 0 ? listed : [...listed, ...kept.map((r) => ({ id: r.id, name: r.name, active: true }))];
+  const addRecord = useRecordAdd('unit');
   return (
     <PickerWithAdd
       id={id}
@@ -70,8 +81,17 @@ export function UnitPicker({ id, units, loading, load, value, onChange, error, s
             name: 'Name of the new unit',
             send: 'Add unit',
             maxLength: 50,
-            create: (name) => orExistingUnit(retail.createUnit(name)),
-            onAdded: (unit: AddedUnit) => {
+            create: async (name): Promise<AddedUnit & { kept?: boolean }> => {
+              if (!keeps) return orExistingUnit(retail.createUnit(name));
+              const added = await orExistingUnit(addRecord({ body: { name }, shown: { name } }, (ref) => retail.createUnit(name, undefined, ref)).then((a) => {
+                if (a.kept) screenToast?.(keptWords(a.kept), 'info');
+                return a.kept ? { ...a.row, kept: true } : a.row;
+              }));
+              return added;
+            },
+            onAdded: (unit: AddedUnit & { kept?: boolean }) => {
+              // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
+              if (unit.kept) return done({ value: unit.id ?? '', label: unit.name ?? '' });
               if (!unit.reused) queryClient.setQueryData<Unit[]>(UNITS, (was) => [...(was ?? []).filter((u) => u.id !== unit.id), unit]);
               void queryClient.invalidateQueries({ queryKey: UNITS });
               screenToast?.(unitAddedText(unit), 'success');

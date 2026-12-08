@@ -293,7 +293,7 @@ export class SyncEngine {
    * Issue #1055 (ADR-151): a refused new item put right on the phone (its name, its prices), under the same temporary id, so
    * the sales and entries that use it still name it, and queued again in its own place in the order.
    */
-  async amendNewItem(id: string, change: Pick<OutboxEntry, 'body' | 'words' | 'newItem'>): Promise<void> {
+  async amendNewItem(id: string, change: Pick<OutboxEntry, 'body' | 'words'> & Partial<Pick<OutboxEntry, 'newItem' | 'newRecord'>>): Promise<void> {
     const item = this.items.find((i) => i.id === id && i.state === 'failed');
     const ref = item ? newItemRef(item) : undefined;
     if (!item?.entry || !ref) return;

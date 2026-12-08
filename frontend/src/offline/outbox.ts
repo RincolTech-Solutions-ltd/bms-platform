@@ -24,7 +24,23 @@ export type EntryKind =
   | 'expense' | 'savings' | 'banking' | 'withdrawal' | 'purchase' | 'transfer' | 'usage' | 'items' | 'item'
   // Issue #1055, second slice (ADR-152): payments on a credit sale and on a customer's account, the reversal of an account
   // payment, a price change, an advance and its repayment.
-  | 'sale-payment' | 'account-payment' | 'payment-reversal' | 'price' | 'advance' | 'repayment';
+  | 'sale-payment' | 'account-payment' | 'payment-reversal' | 'price' | 'advance' | 'repayment'
+  // Issue #1055, last slice (ADR-153): Quick add, and a category, unit, beneficiary or party, supplier or customer added in
+  // the shared add sheet, each under a temporary id.
+  | 'quick-add' | 'category' | 'unit' | 'party' | 'supplier' | 'customer';
+
+/** The kinds that make a record under a temporary id (`client_ref` of the body) that later entries may name (ADR-151, ADR-153). */
+export const RECORD_KINDS: readonly EntryKind[] = ['item', 'quick-add', 'category', 'unit', 'party', 'supplier', 'customer'];
+
+/** A record added on the phone as its pickers show it until the server has it: its temporary id and its name (ADR-153). */
+export interface NewRecord {
+  id: string;
+  name: string;
+  /** A beneficiary or party's kind (owner, staff, supplier, other). */
+  kind?: string;
+  contact?: string;
+  active?: boolean;
+}
 
 /** An entry that is not a sale: the route it goes to, the body as the form built it, and how to show and fix it. */
 export interface OutboxEntry {
@@ -44,6 +60,8 @@ export interface OutboxEntry {
    * server has it, under its temporary id (`client_ref` of the body). Sales and entries that use it carry that id.
    */
   newItem?: Product;
+  /** A category, unit, party, supplier or customer added on the phone (issue #1055, ADR-153), under its temporary id. */
+  newRecord?: NewRecord;
 }
 
 export interface OutboxItem {
@@ -126,10 +144,26 @@ export function inOrder(items: OutboxItem[]): OutboxItem[] {
   return [...items].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id));
 }
 
-/** The temporary id of a new item kept on the phone (issue #1055, ADR-151), or undefined for any other item. */
+/**
+ * The temporary id of a new record kept on the phone (issue #1055): a new item (ADR-151), Quick add's item, or a category,
+ * unit, party, supplier or customer (ADR-153); undefined for any other item.
+ */
 export function newItemRef(item: OutboxItem): string | undefined {
-  const ref = item.entry?.kind === 'item' ? item.entry.body.client_ref : undefined;
+  const ref = item.entry && RECORD_KINDS.includes(item.entry.kind) ? item.entry.body.client_ref : undefined;
   return typeof ref === 'string' && ref !== '' ? ref : undefined;
+}
+
+/** What a new record is, in a word: item, category, unit, name (a beneficiary or party), supplier or customer. */
+export function recordNoun(item: OutboxItem): string {
+  const kind = item.entry?.kind;
+  return !kind || kind === 'item' || kind === 'quick-add' ? 'item' : kind === 'party' ? 'name' : kind;
+}
+
+/** What a new record is called in the waiting words: "the new supplier Test Depot". */
+export function newRecordWords(item: OutboxItem): string {
+  const e = item.entry;
+  const name = e?.newItem?.description ?? e?.newRecord?.name ?? '';
+  return name ? `the new ${recordNoun(item)} ${name}` : `a new ${recordNoun(item)}`;
 }
 
 /**
@@ -151,10 +185,10 @@ export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
 export function waitsOnWords(item: OutboxItem, items: OutboxItem[]): string {
   const parent = waitsOn(item, items)[0];
   if (!parent) return '';
-  const name = parent.entry?.newItem?.description ?? parent.entry?.words ?? 'a new item';
+  const what = newRecordWords(parent);
   return parent.state === 'failed'
-    ? `Waits for the new item ${name}, which was not recorded. Fix that item first; this is sent after it.`
-    : `Waits for the new item ${name} to be sent first.`;
+    ? `Waits for ${what}, which was not recorded. Fix that ${recordNoun(parent)} first; this is sent after it.`
+    : `Waits for ${what} to be sent first.`;
 }
 
 /**

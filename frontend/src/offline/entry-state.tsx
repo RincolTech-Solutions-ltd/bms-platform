@@ -8,7 +8,7 @@ import { exponentOf, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, VERSION_CONFLICT, heldWords, newItemRef, waitsOnWords, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, IN_PROGRESS_CODES, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
@@ -48,7 +48,9 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // A held entry has nothing to Fix, Send again or Discard (issue #852): it is kept as it is and goes with its maker.
   if (item.state !== 'failed') return <p className="muted">{entryStateWords(item, makerName(offline, item))}</p>;
   // A refused new item is put right here, under the same temporary id, so what uses it still names it (issue #1055).
-  if (fixing) return <NewItemFix item={item} onDone={() => setFixing(false)} />;
+  // Issue #1055, last slice (ADR-153): so is a refused category, unit, name, supplier or customer, by its name.
+  const anItem = item.entry?.kind === 'item' || item.entry?.kind === 'quick-add';
+  if (fixing) return anItem ? <NewItemFix item={item} onDone={() => setFixing(false)} /> : <NewRecordFix item={item} onDone={() => setFixing(false)} />;
   const users = newItemRef(item) ? outbox.items.filter((i) => i.state !== 'sent' && waitsOnWords(i, [item]) !== '').length : 0;
   // The server may have recorded it (it gave up answering, or was still recording): a new key, or discarding it and typing
   // it again, could save it twice, so only Send again, under its own key, is offered (the lead's decision 2 on the third
@@ -92,7 +94,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
       {asking ? (
         <div className="stack">
           <p>Discard this entry? It is not recorded and is not sent again.</p>
-          {users > 0 && <p data-testid="discard-users">{users === 1 ? '1 sale or entry uses this item: the server refuses it too.' : `${users} sales and entries use this item: the server refuses them too.`}</p>}
+          {users > 0 && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
           <div className="cluster">
             <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id)}>
               Discard
@@ -151,7 +153,7 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
     const rest = Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'duplicate_reason'));
     void offline?.engine.amendNewItem(item.id, {
       body: { ...rest, description, sell_minor: sellMinor, ...(mayAddAnyway && reason.trim() ? { duplicate_reason: reason.trim() } : {}) },
-      words: `New item, ${description}`,
+      words: `${item.entry.kind === 'quick-add' ? 'Quick add' : 'New item'}, ${description}`,
       newItem: shown ? { ...shown, description, sell_minor: sellMinor } : undefined,
     });
     onDone();
@@ -171,6 +173,46 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
       {mayAddAnyway && (
         <Field id={`fix-${item.id}-reason`} label="Or add it anyway: why it is a different item" optional value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} error={reasonProblem} showError={tried} autoComplete="off" />
       )}
+      <div className="cluster">
+        <button type="button" className="btn-sm" onClick={save}>
+          Send it again
+        </button>
+        <button type="button" className="btn-ghost btn-sm" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Fix of a refused new record (issue #1055, ADR-153): a category, unit, name, supplier or customer refused (a name already in
+ * the list, say) is renamed on the phone and sent again under the same temporary id, so what uses it goes after it unchanged.
+ */
+function NewRecordFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) {
+  const offline = useOffline();
+  const shown = item.entry?.newRecord;
+  const body = item.entry?.body ?? {};
+  const noun = recordNoun(item);
+  const [name, setName] = useState(shown?.name ?? String(body.name ?? ''));
+  const [tried, setTried] = useState(false);
+  const problem = name.trim() === '' ? `Type the name of the ${noun}.` : null;
+  const save = () => {
+    setTried(true);
+    if (!item.entry || problem) return;
+    const named = name.trim();
+    const title = (item.entry.words.split(',')[0] ?? '').trim();
+    void offline?.engine.amendNewItem(item.id, {
+      body: { ...body, name: named },
+      words: `${title}, ${named}`,
+      newRecord: shown ? { ...shown, name: named } : undefined,
+    });
+    onDone();
+  };
+  return (
+    <div className="stack" role="group" aria-label={`Fix the new ${noun}`} data-testid="new-record-fix">
+      <p className="sync-reason">{entryStateWords(item)}</p>
+      <Field id={`fix-${item.id}-name`} label="Name" required value={name} maxLength={200} onChange={(e) => setName(e.target.value)} error={problem} showError={tried} autoComplete="off" />
       <div className="cluster">
         <button type="button" className="btn-sm" onClick={save}>
           Send it again

@@ -31,7 +31,9 @@ import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
 import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
-import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
+import { keptWords } from '../../../offline/entries';
+import { useKeptRecords } from '../../../offline/offline-context';
 import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
 
@@ -305,6 +307,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const setMethod = field('method');
   const setLines = (f: (ls: RestockLine[]) => RestockLine[]) => setDraft((d) => ({ ...d, lines: f(d.lines) }));
   const suppliers = useQuery({ queryKey: ['retail', 'suppliers'], queryFn: () => retail.listSuppliers() });
+  // Issue #1055 (ADR-153): a supplier added on this phone offline is listed at once under its temporary id, which the
+  // purchase route resolves; an edit of a saved delivery is online only, so it never offers one.
+  const keepsSupplier = replaces === undefined && !fromEdit;
+  const keptSuppliers = useKeptRecords('supplier', suppliers.data, keepsSupplier);
+  const allSuppliers: Supplier[] = [...(suppliers.data ?? []), ...keptSuppliers.map((r) => ({ id: r.id, name: r.name, active: true }))];
+  const addSupplier = useRecordAdd('supplier');
   // ADR-120: only the owner, at every branch the goods go into, sees the date and may choose an earlier one.
   const into = [...new Set(lines.flatMap((l) => Object.keys(l.qtyByBranch)))];
   // Issue #812: offline, or when the network drops, a new delivery is kept on the phone; an edit stays online only. Offline the
@@ -321,7 +329,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const save = useMutation({
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved') },
     mutationFn: async () => {
-      const supplierName = (suppliers.data ?? []).find((x) => x.id === supplierId)?.name ?? '';
+      const supplierName = allSuppliers.find((x) => x.id === supplierId)?.name ?? '';
       const before = Object.fromEntries(lines.map((l) => [l.product.id ?? '', { sell: l.product.sell_minor, cost: l.product.cost_minor }]));
       // Edit (issue #830): one call voids the old delivery and saves this one naming it, in one transaction on the server, so
       // any refusal (its stock moved, an item switched off) leaves the old delivery as it was. The draft's key covers a retry.
@@ -597,11 +605,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         label="Supplier"
         thing="supplier"
         placeholder="Choose the supplier"
-        options={supplierOptions(suppliers.data ?? [], supplierId).map((x) => ({ value: x.id ?? '', label: x.active === false ? `${x.name ?? ''} (switched off)` : x.name ?? '' }))}
+        options={supplierOptions(allSuppliers, supplierId).map((x) => ({ value: x.id ?? '', label: x.active === false ? `${x.name ?? ''} (switched off)` : x.name ?? '' }))}
         value={supplierId}
         onChange={setSupplierId}
-        // A supplier cannot be added offline, so the add row is offered only online (review of #1046).
-        canAdd={canUse(me, 'suppliers') && !entries.offlineMode}
+        // Issue #1055 (ADR-153): offline a new supplier is kept on the phone with the delivery; an edit stays online only.
+        canAdd={canUse(me, 'suppliers') && (keepsSupplier || !entries.offlineMode)}
         required
         // Never on leaving the field, only once Save is pressed: the supplier is settled last.
         error={tried ? supplierProblem : null}
@@ -621,8 +629,17 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               name: 'Name of the new supplier',
               send: 'Add supplier',
               maxLength: 120,
-              create: (name) => retail.createSupplier({ name }),
-              onAdded: (x: Supplier) => {
+              create: async (name): Promise<Supplier & { keptWords?: string }> => {
+                if (!keepsSupplier) return retail.createSupplier({ name });
+                const a = await addSupplier({ body: { name }, shown: { name, active: true } }, (ref) => retail.createSupplier({ name, client_ref: ref }));
+                return a.kept ? { ...a.row, keptWords: keptWords(a.kept) } : a.row;
+              },
+              onAdded: (x: Supplier & { keptWords?: string }) => {
+                // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
+                if (x.keptWords) {
+                  show(x.keptWords, 'info');
+                  return done({ value: x.id ?? '', label: x.name ?? '' });
+                }
                 queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((y) => y.id !== x.id), x]);
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
                 show(`Added the supplier ${x.name ?? ''}.`, 'success');

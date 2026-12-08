@@ -11,7 +11,9 @@ import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
-import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
+import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
+import { keptWords } from '../../../offline/entries';
+import { useRecordAdd } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { newIdempotencyKey } from './idempotency';
@@ -26,7 +28,7 @@ import { EmptyState } from '../../../components/states';
 import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, StockWarning, money, useBranchRoles, useProfitAccess, useStockingBranch } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
-import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
+import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
 import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
 import { exceededBy, isConfirmRefusal, isLimitRefusal, limitWords, termsWords } from './account-state';
 import { SaleDocuments } from './documents-ui';
@@ -265,6 +267,20 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     branchId, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [],
   });
   const [addingBuyer, setAddingBuyer] = useState(draft.newBuyerName !== '');
+  // Issue #1055 (ADR-153): offline, a buyer typed here may be kept as a new customer on this phone, under a temporary id the
+  // sale route resolves, and is listed with the customers saved on this phone until it is sent.
+  const phoneCustomers = offline?.catalogue?.customers ?? [];
+  const keptCustomers = useKeptRecords('customer', phoneCustomers);
+  const offlineCustomers = keptCustomers.length === 0 ? phoneCustomers : [...phoneCustomers, ...keptCustomers.map((r) => ({ id: r.id, name: r.name }))];
+  const addCustomer = useRecordAdd('customer');
+  const [keptBuyer, setKeptBuyer] = useState('');
+  const keepBuyer = async () => {
+    const name = draft.newBuyerName.trim();
+    if (name === '') return;
+    const a = await addCustomer({ body: { name }, shown: { name } }, (ref) => retail.createCustomer({ name, client_ref: ref }));
+    setKeptBuyer(a.kept ? keptWords(a.kept) : `Customer ${name} added`);
+    setDraft((d) => ({ ...d, customerId: a.row.id ?? '', newBuyerName: '' }));
+  };
   // What the customer handed over (cash only): kept in this form's state, never in the draft, so it goes with the form (#346).
   const [received, setReceived] = useState('');
   // Clearing a sale whose answer was lost is asked first: it may already be recorded (ADR-067 decision 5).
@@ -662,7 +678,8 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // A sent one counts too until the next refresh brings the real item (review of #1056): its line still names the
   // temporary id, which only the sale route resolves, and its stock and floor on this phone are not the server's.
   const unsent = new Set(outbox.items.filter((i) => i.state !== 'discarded').map(newItemRef).filter((r): r is string => r !== undefined));
-  const usesUnsent = !offlineMode && draft.lines.some((l) => unsent.has(l.product.id ?? ''));
+  // A customer added on this phone and not sent yet counts the same (issue #1055, ADR-153).
+  const usesUnsent = !offlineMode && (draft.lines.some((l) => unsent.has(l.product.id ?? '')) || unsent.has(draft.customerId));
   // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
   // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.
   const problem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
@@ -910,13 +927,13 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       {offlineMode && (
         <fieldset>
           <legend>Buyer (optional)</legend>
-          {(offline?.catalogue?.customers ?? []).length > 0 && (
+          {offlineCustomers.length > 0 && (
           <>
           <label htmlFor="offline-customer">Customer saved on this phone</label>
           {/* empty: drawn only when this phone holds customers; otherwise the buyer's name is typed below. */}
           <select id="offline-customer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
             <option value="">No customer</option>
-            {(offline?.catalogue?.customers ?? []).map((c) => (
+            {offlineCustomers.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
@@ -926,8 +943,14 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
             <>
               <label htmlFor="offline-buyer-name">Or the buyer's name</label>
               <input id="offline-buyer-name" value={draft.newBuyerName} maxLength={120} onChange={(e) => update({ newBuyerName: e.target.value })} />
+              {canUse(me, 'buyers') && draft.newBuyerName.trim() !== '' && (
+                <button type="button" className="btn-ghost" data-testid="keep-buyer" onClick={() => void keepBuyer()}>
+                  Keep {draft.newBuyerName.trim()} as a new customer
+                </button>
+              )}
             </>
           )}
+          {keptBuyer && <p role="status" className="hint" data-testid="kept-buyer">{keptBuyer}</p>}
         </fieldset>
       )}
 

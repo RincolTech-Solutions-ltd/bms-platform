@@ -192,7 +192,7 @@ describe('the beneficiary picker (issue #1030)', () => {
     fireEvent.click(screen.getByRole('option', { name: '+ Add a beneficiary' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Gamma Traders' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
-    await waitFor(() => expect(createCashParty).toHaveBeenCalledWith({ name: 'Gamma Traders', kind: 'other' }));
+    await waitFor(() => expect(createCashParty).toHaveBeenCalledWith(expect.objectContaining({ name: 'Gamma Traders', kind: 'other' })));
     await waitFor(() => expect(screen.getByTestId('value').textContent).toBe('new1'));
     expect(screen.getByRole('button', { name: /Beneficiary/ }).textContent).toContain('Gamma Traders');
     expect(screen.queryByText('Add a new beneficiary')).toBeNull();

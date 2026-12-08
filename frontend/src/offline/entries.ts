@@ -23,6 +23,13 @@ export const ENTRY_PATHS: Record<EntryKind, string> = {
   price: '/api/v1/retail/products',
   advance: '/api/v1/retail/advances',
   repayment: '/api/v1/retail/advances',
+  // Issue #1055, last slice (ADR-153): each made once under its temporary id (client_ref); Quick add under its key too.
+  'quick-add': '/api/v1/retail/quick-add',
+  category: '/api/v1/retail/categories',
+  unit: '/api/v1/retail/units',
+  party: '/api/v1/retail/cash-parties',
+  supplier: '/api/v1/retail/suppliers',
+  customer: '/api/v1/retail/customers',
 };
 
 /** The name of each kind, as the list and the toasts say it. */
@@ -42,6 +49,12 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
   price: 'Price change',
   advance: 'Advance',
   repayment: 'Advance repayment',
+  'quick-add': 'Quick add',
+  category: 'New category',
+  unit: 'New unit',
+  party: 'New name',
+  supplier: 'New supplier',
+  customer: 'New customer',
 };
 
 /**
@@ -64,7 +77,9 @@ const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
  * with no offline block, and its temporary id makes it once. A price change and the reversal of a payment (ADR-152) have no
  * day either: they go as sent online, under their key, and change what the server has when they arrive.
  */
-const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal'];
+// Issue #1055, last slice (ADR-153): a new record has no day either. Quick add goes as sent online under its key: its route
+// takes no offline block, so its stock is dated the day it arrives, and offline it never takes money from the till.
+const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'quick-add', 'category', 'unit', 'party', 'supplier', 'customer'];
 
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
@@ -92,6 +107,10 @@ export interface EntrySpec {
   fix?: OutboxEntry['fix'];
   /** A new item (issue #1055): the item as the phone shows it until the server has it. */
   newItem?: OutboxEntry['newItem'];
+  /** A new category, unit, party, supplier or customer (ADR-153), as its pickers show it until the server has it. */
+  newRecord?: OutboxEntry['newRecord'];
+  /** What it is called in the list when its kind's name does not fit: "New beneficiary" (ADR-153). */
+  title?: string;
   /** Headers the route needs besides the key: a price change's If-Match (ADR-152). */
   headers?: Record<string, string>;
 }
@@ -112,7 +131,7 @@ export function lostBody(body: Record<string, unknown>, occurredAt: string, onli
  */
 export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlineAsOf?: string; lost?: boolean }): OutboxItem {
   const occurredAt = spec.now.toISOString();
-  const name = ENTRY_NAMES[spec.kind];
+  const name = spec.title ?? ENTRY_NAMES[spec.kind];
   return {
     id: spec.key,
     scope: spec.scope,
@@ -124,6 +143,7 @@ export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlin
       words: spec.detail ? `${name}, ${spec.detail}` : name,
       ...(spec.fix ? { fix: spec.fix } : {}),
       ...(spec.newItem ? { newItem: spec.newItem } : {}),
+      ...(spec.newRecord ? { newRecord: spec.newRecord } : {}),
       ...(spec.headers ? { headers: spec.headers } : {}),
       ...(spec.lost ? { lost: true } : {}),
     },

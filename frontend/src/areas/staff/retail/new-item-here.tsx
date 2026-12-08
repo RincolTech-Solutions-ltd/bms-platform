@@ -8,7 +8,7 @@ import { WORDS } from '../../../app/glossary';
 import { parseMinor } from '../../../components/money';
 import { isKept, keptWords } from '../../../offline/entries';
 import { useEntrySave } from '../../../offline/keep-entry';
-import { useOffline, useOnline } from '../../../offline/offline-context';
+import { useKeptRecords, useOffline, useOnline } from '../../../offline/offline-context';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { AddsTo } from '../branch-picker';
@@ -66,9 +66,12 @@ export function ItemCodeLine({ id, category }: { id: string; category: Category 
   return (
     <p id={id} data-testid={id}>
       {WORDS.itemCode}:{' '}
-      {category
+      {category && (category.next_code || category.code_prefix)
         ? <><strong>{category.next_code ?? `${category.code_prefix ?? ''}-0001`}</strong>, made by the app</>
-        : 'made by the app once you choose the category'}
+        : category
+          // A category added on this phone offline (issue #1055) has no code start until the server makes it.
+          ? 'made by the app once the new category is sent'
+          : 'made by the app once you choose the category'}
     </p>
   );
 }
@@ -172,7 +175,11 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   // The category is the first field the person fills (#493): it takes the cursor when the form opens.
   useEffect(() => { document.getElementById(`${id}-category`)?.focus(); }, [id]);
 
-  const chosen = (categories.data ?? []).find((c) => c.id === categoryId);
+  // Issue #1055 (ADR-153): a category or a unit added on this phone offline may be chosen too, under its temporary id.
+  const keptCategories = useKeptRecords('category', categories.data, keeps);
+  const keptUnits = useKeptRecords('unit', units.data, keeps);
+  const chosen: Category | undefined = (categories.data ?? []).find((c) => c.id === categoryId)
+    ?? keptCategories.filter((c) => c.id === categoryId).map((c) => ({ id: c.id, name: c.name, active: true }))[0];
   const costMinor = askCost ? parseMinor(cost, RETAIL_CURRENCY) : 0;
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const qtyMilli = qtyLabel === undefined ? 0 : counting ? parseCount(qty) : parseQty(qty);
@@ -188,7 +195,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
     category_id: categoryId,
     category: chosen?.name,
     unit_id: unitId,
-    unit: (units.data ?? []).find((u) => u.id === unitId)?.name,
+    unit: (units.data ?? []).find((u) => u.id === unitId)?.name ?? keptUnits.find((u) => u.id === unitId)?.name,
     sell_minor: sellMinor ?? 0,
     // Review of #1056: the cost is kept in the phone's lists only for someone who was asked it (who may read it).
     ...(askCost ? { cost_minor: costMinor ?? 0 } : {}),
@@ -313,6 +320,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
       <ItemCodeLine id={`${id}-code`} category={chosen} />
       <CategoryPicker
         id={`${id}-category`}
+        keeps={keeps}
         categories={activeCategories}
         value={categoryId}
         onChange={setCategoryId}
@@ -337,6 +345,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
       )}
       <UnitPicker
         id={`${id}-unit`}
+        keeps={keeps}
         // Round 2 of #709: a new item's Single unit lists no package (the server refuses one anyway).
         units={(units.data ?? []).filter((u) => u.active !== false && (u.is_package !== true || u.id === unitId))}
         loading={units.data === undefined} load={units}
