@@ -203,7 +203,11 @@ function countsBefore(item: OutboxItem, items: OutboxItem[], text: string): Outb
   if (item.entry && !STOCK_KINDS.includes(item.entry.kind)) return [];
   const order = inOrder(items);
   const at = order.findIndex((i) => i.id === item.id);
-  return order.filter((c, n) => n < at && c.entry?.kind === 'stocktake' && c.state !== 'sent' && c.state !== 'discarded'
+  // A refused count recorded nothing, so a sale is not held behind it (review of #1059, round 3: a day's sales never sit only
+  // on the phone): a count fixed is made later, and one sent again as it was meets the sale as the counter's own later sale,
+  // a clash the server refuses. Other stock entries, which the server cannot tell apart so, stay behind it until it is fixed.
+  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !(c.state === 'failed' && !item.entry);
+  return order.filter((c, n) => n < at && c.entry?.kind === 'stocktake' && held(c)
     && ((c.entry.body.lines ?? []) as { product_id?: string }[]).some((l) => typeof l.product_id === 'string' && text.includes(`"${l.product_id}"`)));
 }
 

@@ -118,6 +118,11 @@ export interface EntrySpec {
   headers?: Record<string, string>;
   /** When it was made, when that is before the save: a count is made when its difference is reviewed (review of #1059). */
   madeAt?: Date;
+  /**
+   * The server's time when the phone was last online as of `madeAt` (review of #1059, round 3): a ping answered between the
+   * review and Save never moves it later, so a colleague's sale in between is still judged a clash.
+   */
+  onlineAsOf?: string;
 }
 
 /** The body of an online request whose answer was lost: as it was sent, with when it was made. */

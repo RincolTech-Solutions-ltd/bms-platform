@@ -41,6 +41,7 @@ const { VoidAction } = await import('../areas/staff/retail/cash-ui');
 const { OfflineProvider } = await import('./offline-context');
 const { EntryState } = await import('./entry-state');
 const { testOffline } = await import('./test-kit');
+const { rememberOnline } = await import('./connectivity');
 
 const admin = mockMe('admin');
 const uid = admin.user_id ?? '';
@@ -136,6 +137,19 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     await waitFor(() => expect(screen.getByText('Sent. It is recorded.')).toBeTruthy());
   });
 
+  it('keeps when the phone was last online at the review, even when a ping is answered before Save (review of #1059, round 3)', async () => {
+    rememberOnline('Tue, 08 Dec 2026 07:00:00 GMT');
+    const offline = testOffline(admin, { online: false });
+    mount(<StocktakePage />, offline);
+    await countOffline('8');
+    // A colleague's sale may come after the review; one ping answered now must not move the window past it.
+    rememberOnline(new Date().toUTCString());
+    fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));
+    await screen.findByTestId('kept-on-phone');
+    const [item] = offline?.engine.snapshot().items ?? [];
+    expect((item?.entry?.body.offline as { online_as_of?: string }).online_as_of).toBe('2026-12-08T07:00:00.000Z');
+  });
+
   it('asks a tick for a big drop on the phone too, and sends the ticked line as acknowledged', async () => {
     const offline = testOffline(admin, { online: false });
     mount(<StocktakePage />, offline);
@@ -174,6 +188,7 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     mount(<StocktakePage />, offline);
     // The server's words name the items to check.
     expect((await screen.findByTestId('count-fix')).textContent).toContain('Test Soap (2 out)');
+    // Soap, named in the refusal, comes back to be counted again; the device's newer recount of it stays.
     expect((screen.getByLabelText('Test Soap (pc)') as HTMLInputElement).value).toBe('7');
     expect((screen.getByLabelText('Test Rice (kg)') as HTMLInputElement).value).toBe('3');
   });

@@ -30,7 +30,7 @@ import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-count
 import { refusedForCertain } from './quick-add';
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
-import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, changeWords, clearCount, countKey, keptCountBody, mergeCounts, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState } from './count-save-state';
+import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, changeWords, clearCount, countKey, keptCountBody, mergeCounts, recountNamed, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState } from './count-save-state';
 import { KeptOnPhone, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
@@ -168,7 +168,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const search = useLiveSearch();
   // Issue #1055 (ADR-154): Fix of a count kept on the phone and refused puts its counts back here, taken in over what is kept.
-  const [fixed] = useState(() => { const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT); return f && f.branchId === branchId ? f : null; });
+  // The items the refusal names come back empty, to be counted again (review of #1059, round 3).
+  const [fixed] = useState(() => { const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT); return f && f.branchId === branchId ? recountNamed(f) : null; });
   useEffect(() => {
     if (fixed) forgetDraft(COUNT_FIX_DRAFT);
   }, [fixed]);
@@ -440,9 +441,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const fix: CountFix = {
         branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
         madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
+        names: Object.fromEntries((draft?.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? ''])),
       };
       return entries.save(
-        { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
+        { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at), ...(reviewedAt.current.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
         () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
       );
     },
@@ -636,7 +638,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       {saving.other && <p className="hint" data-testid="count-other-tab">{otherTabWords(saving.other)}</p>}
       {fixed && (
         <div role="status" className="alert alert-warning" data-testid="count-fix">
-          <p>These are the counts that were not saved. Check the items named, count them again if they changed, then review the difference and save the count.</p>
+          <p>These are the counts that were not saved. The items named below are back on the list empty: count them again, then review the difference and save the count.</p>
           {fixed.why && <p>{fixed.why}</p>}
         </div>
       )}

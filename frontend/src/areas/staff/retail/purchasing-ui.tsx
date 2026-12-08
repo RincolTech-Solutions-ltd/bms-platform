@@ -58,10 +58,11 @@ export function useActionKeys() {
  */
 /** "Void this delivery" as the doing of it, "Voiding this delivery", for the line that says it needs the internet (ADR-154). */
 export function doing(label: string): string {
+  // Each verb a panel opens with, said as its doing; any other label is quoted as it is (review of #1059, round 3).
+  const DOINGS: Record<string, string> = { Void: 'Voiding', Cancel: 'Cancelling', Release: 'Releasing', Reverse: 'Reversing', Use: 'Using', Open: 'Opening' };
   const [verb = '', ...rest] = label.split(' ');
-  const base = verb.replace(/e$/, '');
-  const ing = verb === 'Cancel' ? 'Cancelling' : `${base}ing`;
-  return [ing, ...rest].join(' ');
+  const ing = DOINGS[verb];
+  return ing ? [ing, ...rest].join(' ') : `"${label}"`;
 }
 
 export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, error, onSubmit, fieldId = 'reason-text' }: {

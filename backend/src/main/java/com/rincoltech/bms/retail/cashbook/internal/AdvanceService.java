@@ -99,7 +99,12 @@ class AdvanceService {
                 if (made.isPresent()) {
                     // Review of #1059: answered only within the caller's branches; otherwise refused as a taken id.
                     AdvanceRow row = repo.advance(made.get(), false).orElseThrow();
-                    if (!CurrentPrincipal.require().canSeeBranch(row.branchId())) {
+                    // Round 3: the same temporary id for another advance (a different amount or person) is refused,
+                    // never
+                    // answered with the first one silently.
+                    if (!CurrentPrincipal.require().canSeeBranch(row.branchId())
+                            || row.principalMinor() != r.principalMinor()
+                            || !row.partyId().equals(r.partyId())) {
                         throw ApiException.validation(List.of(new FieldProblem(
                                 "client_ref",
                                 NewRecordRefs.CLIENT_REF_TAKEN,

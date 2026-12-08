@@ -41,7 +41,7 @@ export function useEntrySave(): EntrySave {
       // set at save, since the item is written before the request goes (issue #844); taken back on any answer, it only ever
       // stays on the phone as the entry whose answer was lost.
       const make = (lost = offline.connectivity.online()) => offlineEntry({
-        ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: lastOnline(offline.catalogue?.pricesAsOf), lost,
+        ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: spec.onlineAsOf ?? lastOnline(offline.catalogue?.pricesAsOf), lost,
       });
       let item: OutboxItem;
       try {
@@ -153,10 +153,11 @@ export function NeedsInternet({ what }: { what: string }) {
  * The button that starts something that stays online (ADR-154): online, the button itself; offline, in its place, a line saying
  * it needs the internet, so nothing is started and then lost.
  */
-export function OnlineOnly({ what, children }: { what: string; children: ReactNode }) {
+export function OnlineOnly({ what, children, quiet = false }: { what: string; children: ReactNode; quiet?: boolean }) {
   const online = useOnline();
   if (online) return <>{children}</>;
-  return <p className="hint" data-testid="online-only">{needsInternetWords(what)}</p>;
+  // `quiet`: the screen already says it at the top (NeedsInternet), so the button just goes (review of #1059, round 3).
+  return quiet ? null : <p className="hint" data-testid="online-only">{needsInternetWords(what)}</p>;
 }
 
 /** The note on a form that changes a saved entry (PR #832), which needs the internet. */

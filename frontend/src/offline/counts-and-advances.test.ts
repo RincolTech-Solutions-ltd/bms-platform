@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { keptAdvancesOf } from '../areas/staff/retail/advances';
-import { PHONE_REVIEW, keptCountBody, phoneReview } from '../areas/staff/retail/count-save-state';
+import { PHONE_REVIEW, keptCountBody, phoneReview, recountNamed } from '../areas/staff/retail/count-save-state';
 import { needsInternetWords } from './keep-entry';
 import { doing } from '../areas/staff/retail/purchasing-ui';
 import { offlineEntry } from './entries';
@@ -102,7 +102,9 @@ describe('a count still on the phone holds back later stock entries of its items
     expect(waitsOn(other, all)).toEqual([]);
     // Made before the count, it goes first, as the count's own clash rule expects.
     expect(waitsOn(earlier, all)).toEqual([]);
-    expect(waitsOnWords(sale, [{ ...c, state: 'failed' }, sale])).toBe('Waits for the stock count, which was not recorded. Fix that count first; this is sent after it.');
+    // Review of #1059, round 3: a refused count holds back a later move, never a sale.
+    expect(waitsOnWords(move, [{ ...c, state: 'failed' }, move])).toBe('Waits for the stock count, which was not recorded. Fix that count first; this is sent after it.');
+    expect(waitsOn(sale, [{ ...c, state: 'failed' }, sale])).toEqual([]);
     // An expense names no item and never waits on a count.
     expect(waitsOn(entry('expense', 'k-e', 5, { lines: [{ product_id: 'p1' }] }), all)).toEqual([]);
   });
@@ -123,6 +125,25 @@ describe('a count still on the phone holds back later stock entries of its items
     await engine.sync();
     await engine.sync();
     expect(sent).toEqual([ITEM, ITEM, 'k-c', 'k-u']);
+  });
+});
+
+describe('Fix of a refused count (review of #1059, round 3)', () => {
+  it('brings the items the refusal names back empty, to be counted again, and the others as counted', () => {
+    const back = recountNamed({
+      branchId: 'b1', counts: { p1: '10', p2: '4' }, packCounts: {}, listed: ['p1', 'p2'], done: ['p1', 'p2'],
+      names: { p1: 'Test Soap', p2: 'Test Rice' }, why: 'someone else recorded stock of Test Soap (2 out) at this branch',
+    });
+    expect(back.counts).toEqual({ p2: '4' });
+    expect(back.listed).toEqual(['p1', 'p2']);
+    expect(back.done).toEqual(['p2']);
+  });
+});
+
+describe('a kept count is judged from when the phone was last online at its review (review of #1059, round 3)', () => {
+  it('keeps the review time online_as_of, never a later ping before Save', () => {
+    const item = offlineEntry({ kind: 'stocktake', key: 'k-c', scope: SCOPE, branchId: 'b1', branchName: 'Test Shop A', body: keptCountBody('b1', [], []), now: new Date(T0), onlineAsOf: '2026-12-08T07:00:00.000Z' });
+    expect(item.entry?.body.offline).toEqual({ occurred_at: new Date(T0).toISOString(), online_as_of: '2026-12-08T07:00:00.000Z' });
   });
 });
 
@@ -188,5 +209,6 @@ describe('what stays online (#1055, ADR-154)', () => {
     expect(needsInternetWords('Deleting a sale')).toBe('Deleting a sale needs the internet. It is not kept on this phone. Connect, then do it here.');
     // Review of #1059: a purchasing button's label as the doing of it.
     expect(['Void this delivery', 'Cancel this order', 'Release the hold', 'Reverse this payment', 'Open'].map(doing)).toEqual(['Voiding this delivery', 'Cancelling this order', 'Releasing the hold', 'Reversing this payment', 'Opening']);
+    expect(doing('Stop this order')).toBe('"Stop this order"');
   });
 });

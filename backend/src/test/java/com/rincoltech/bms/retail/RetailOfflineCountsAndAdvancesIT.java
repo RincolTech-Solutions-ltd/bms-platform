@@ -431,6 +431,13 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                 .isEqualTo(advanceId);
         assertThat(count("SELECT count(*) FROM retail_advances WHERE tenant_id = ?", t.tenantId()))
                 .isEqualTo(1);
+        // Review of #1059, round 3: the same temporary id for another amount is refused, never answered with the first.
+        Map<String, Object> other = new LinkedHashMap<>(advance);
+        other.put("principal_minor", 45_000);
+        ResponseEntity<JsonNode> mismatch =
+                keyed("/advances", other, UUID.randomUUID().toString());
+        assertThat(mismatch.getStatusCode()).as("%s", mismatch.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(mismatch.getBody().toString()).contains("client_ref_taken");
         // Review of #1059: someone who may not see that branch is refused, never shown the advance.
         ResponseEntity<JsonNode> elsewhere = new RetailTestSupport(http, t)
                 .postKeyed(

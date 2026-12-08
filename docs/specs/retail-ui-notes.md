@@ -2629,9 +2629,10 @@ wrapped hint keep every line the height it landed with).
   recorded is undone. Tap Fix, count those items again, and save the count."; for the counter's own later sale: "your own sale
   of Test Rice (3 out) made after the count reached the server first") with Fix, Send again and Discard. A sale,
   delivery, move or usage of a counted item made after the count waits for it: "Waits for the stock count to be sent first."
-  Fix opens Count stock with the counts back (merged into a count already in progress there), the server's words, and an
-  amber line: "These are the counts that were not saved. Check the items named, count
-  them again if they changed, then review the difference and save the count."
+  A refused count no longer holds back the sales after it (deliveries, moves and usage of its items still wait for its Fix).
+  Fix opens Count stock with the counts back (merged into a count already in progress there), the items the refusal names
+  back on the list empty, the server's words, and an amber line: "These are the counts that were not saved. The items named
+  below are back on the list empty: count them again, then review the difference and save the count."
 - **New item here on Count stock, offline:** "Not in the list? Add it here" is offered offline; the item is kept on the phone,
   joins the sheet at once (holding nothing yet) with its count, and the count is sent after the item.
 - **Move stock and Damaged or used items, offline:** the item search lists a new item added on this phone ("New item"); its stock

@@ -61,11 +61,16 @@ Two ways were weighed for the count:
      so each comparison is of one clock.
    The counter's other movements are kept in order by the phone: a stock entry made after a count still on the phone that names
    a counted item (a sale, a delivery, a move, usage, Quick add, another count) waits for the count ("Waits for the stock count
-   to be sent first."), so a count waiting on a refused new item never lets a later sale go ahead of it. A movement that nets
+   to be sent first."), so a count waiting on a refused new item never lets a later sale go ahead of it. A count that was
+   refused holds back the later deliveries, moves and usage of its items until it is fixed, but not the sales (review of
+   #1059, round 3: a day's sales never sit only on the phone), which the server tells apart: a count fixed is made later, and
+   one sent again as it was meets the sale as the counter's own later sale, a clash. A movement that nets
    to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
    merged into a count in progress there (an item recounted there since keeps its newer count: the counts brought back are
-   as old as the refused count), with the server's words naming the items to check; the person reviews and saves again
-   against the balance now. The count is made when its difference is reviewed on the phone.
+   as old as the refused count), with the server's words naming the items to check; the items the refusal names come back
+   empty, on the list, to be counted again (round 3), and the person reviews and saves again against the balance now. The
+   count is made when its difference is reviewed on the phone, and keeps when the phone was last online as of that review,
+   so a ping answered between the review and Save never moves the window past a colleague's sale (round 3).
 4. **Dated the day it was made.** A count kept offline moves stock and posts its difference on the day it was made
    (`OfflineEntry.day`, the 7-day and backdate rules of ADR-067 decision 13), never the day it arrived, and is audited
    `retail.entry.recorded_offline`.

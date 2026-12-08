@@ -352,6 +352,20 @@ export interface CountFix extends CountState {
   why?: string;
   /** When the refused count was made (epoch ms): its counts are that old, so a recount on the device since wins (review of #1059). */
   madeAt?: number;
+  /** Each counted item's name, so the items the refusal names come back to be counted again, not pre-filled (review of #1059). */
+  names?: Record<string, string>;
+}
+
+/**
+ * Review of #1059, round 3: the counts Fix brings back, less those of the items the refusal names (their count is stale by
+ * definition), which stay on the list to be counted again.
+ */
+export function recountNamed(fixed: CountFix): CountFix {
+  const why = fixed.why ?? '';
+  const stale = new Set(Object.entries(fixed.names ?? {}).filter(([, name]) => name !== '' && why.includes(name)).map(([id]) => id));
+  if (stale.size === 0) return fixed;
+  const keep = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !stale.has(id)));
+  return { ...fixed, counts: keep(fixed.counts), packCounts: keep(fixed.packCounts), done: fixed.done.filter((id) => !stale.has(id)) };
 }
 
 /** The review of a count worked out on the phone (ADR-154): each line against what the phone's copy of the sheet holds. */

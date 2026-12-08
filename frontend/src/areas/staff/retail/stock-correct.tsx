@@ -124,7 +124,7 @@ function QuantityForm({ row, branchId, onDone, onWaiting }: { row: StockRow; bra
         If the money was entered wrongly too, use Past purchases instead.
       </Hint>
       <Problem error={send.error} />
-      <OnlineOnly what="A stock correction"><BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Save the right quantity</BusyButton></OnlineOnly>
+      <OnlineOnly what="A stock correction" quiet><BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Save the right quantity</BusyButton></OnlineOnly>
     </form>
   );
 }
@@ -178,7 +178,7 @@ function CategoryForm({ row, onDone }: { row: StockRow; onDone: () => void }) {
       )}
       <p className="hint">The change is recorded with the old and the new category.</p>
       <Problem error={send.error} />
-      <OnlineOnly what="A stock correction"><BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Move to this category</BusyButton></OnlineOnly>
+      <OnlineOnly what="A stock correction" quiet><BusyButton type="submit" className="rt-primary" busy={send.isPending} notReady={!ready}>Move to this category</BusyButton></OnlineOnly>
 
     </form>
   );

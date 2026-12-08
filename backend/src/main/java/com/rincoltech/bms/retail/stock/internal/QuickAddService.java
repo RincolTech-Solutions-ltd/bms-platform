@@ -190,28 +190,20 @@ class QuickAddService {
             // Under the balance row's lock: the quantity typed is added to what the branch holds now, exactly.
             BigDecimal before = ledger.lock(branch, product.id());
             total = Quantities.format(before.add(r.qty()));
+            // Kept on the phone offline (issue #1055, ADR-153): dated the day it was made, never the day it arrived, so
+            // the
+            // sales made after it that day never leave the item short; worked out once (review of #1059).
+            LocalDate day = r.offline() == null
+                    ? clock.today(tenant.profile().timezone())
+                    : OfflineEntry.madeOn(
+                            r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch));
             if (r.qty().signum() > 0) {
-                // Kept on the phone offline (issue #1055, ADR-153): dated the day it was made, never the day it
-                // arrived,
-                // so the sales made after it that day never leave the item short.
-                LocalDate day = r.offline() == null
-                        ? clock.today(tenant.profile().timezone())
-                        : OfflineEntry.madeOn(
-                                r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch));
                 movementId = addStock(id, branch, product, r.qty(), day, NOTE);
             }
             // Review of #1058 and #1059: the day the phone kept it is audited, as every entry kept offline (ADR-154),
             // stock
             // or none.
-            entryDates.auditOffline(
-                    r.offline(),
-                    r.offline() == null
-                            ? clock.today(tenant.profile().timezone())
-                            : OfflineEntry.madeOn(
-                                    r.offline(), clock.now(), tenant.profile().timezone(), List.of(branch)),
-                    "retail.quick_add",
-                    id,
-                    branch);
+            entryDates.auditOffline(r.offline(), day, "retail.quick_add", id, branch);
         }
         return new QuickAdd(
                 product.id(),
