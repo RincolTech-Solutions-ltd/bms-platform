@@ -19,6 +19,7 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.PushNotice;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.kernel.Versions;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.ReceiptPhotos;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
@@ -127,6 +128,7 @@ class SalesService {
     private final PriceFloorCheckLimiter priceFloorCheckLimiter;
     private final ChangeReasons reasons;
     private final EntryDates entryDates;
+    private final NewRecordRefs refs;
 
     SalesService(
             SalesRepository repo,
@@ -150,7 +152,9 @@ class SalesService {
             ReceiptPhotos receiptPhotos,
             PriceFloorCheckLimiter priceFloorCheckLimiter,
             ChangeReasons reasons,
-            EntryDates entryDates) {
+            EntryDates entryDates,
+            NewRecordRefs refs) {
+        this.refs = refs;
         this.reasons = reasons;
         this.entryDates = entryDates;
         this.locations = locations;
@@ -199,7 +203,8 @@ class SalesService {
     Outcome<Sale> create(String idempotencyKey, SaleRequest request) {
         // Issue #1055 (ADR-151): a new item added on the phone offline is named by its temporary id until it is
         // recorded.
-        SaleRequest r = withNewItems(request);
+        // Issue #1055 (ADR-153): so is a customer added on the phone offline, resolved first too.
+        SaleRequest r = withCustomer(withNewItems(request));
         // ADR-067: a sale already recorded with this client sale id is the same sale, whatever key it comes with, so a
         // send after the key expired, or with a new key after a lost answer, answers it again and does nothing.
         // Issue #769: it is looked up before the key, and the key's hash leaves out how the sale was delivered, so an
@@ -234,6 +239,31 @@ class SalesService {
             return r;
         }
         return withRefs(r, catalogue.resolveNewItems(productIds(r)));
+    }
+
+    /** The request naming the customer a temporary id became (issue #1055, ADR-153), or the request itself. */
+    private SaleRequest withCustomer(SaleRequest r) {
+        UUID customer = refs.resolved(NewRecordRefs.Kind.CUSTOMER, r.customerId());
+        if (Objects.equals(customer, r.customerId())) {
+            return r;
+        }
+        return new SaleRequest(
+                r.branchId(),
+                r.saleDate(),
+                r.paymentMethod(),
+                customer,
+                r.buyerName(),
+                r.buyerContact(),
+                r.dueDate(),
+                r.priceListId(),
+                r.creditOverrideReason(),
+                r.lines(),
+                r.clientSaleId(),
+                r.occurredAt(),
+                r.recordedOffline(),
+                r.pricesAsOf(),
+                r.location(),
+                r.creditOverConfirmed());
     }
 
     /** The product ids the lines of a request name. */
@@ -1855,13 +1885,23 @@ class SalesService {
     // ---- Customers -------------------------------------------------------------------------
 
     @Transactional
-    Customer createCustomer(CustomerRequest r) {
+    Outcome<Customer> createCustomer(CustomerRequest r) {
+        // Issue #1055 (ADR-153): a customer added on a phone with no network is made once under its temporary id.
+        if (r.clientRef() != null) {
+            Optional<UUID> made = refs.lock(NewRecordRefs.Kind.CUSTOMER, r.clientRef());
+            if (made.isPresent()) {
+                return new Outcome<>(forCaller(repo.customer(made.get()).orElseThrow()), true);
+            }
+        }
         Customer c = new Customer(
                 UUID.randomUUID(), r.name().trim(), blankToNull(r.contact()), null, null, null, null, null, null, 1);
         repo.insertCustomer(c, CurrentPrincipal.require().userId());
         audit.record(AuditLog.Entry.created(
                 "retail.customer.created", "retail.customer", c.id(), null, Map.of("name", c.name())));
-        return forCaller(repo.customer(c.id()).orElseThrow());
+        if (r.clientRef() != null) {
+            refs.keep(NewRecordRefs.Kind.CUSTOMER, r.clientRef(), c.id());
+        }
+        return new Outcome<>(forCaller(repo.customer(c.id()).orElseThrow()), false);
     }
 
     /**

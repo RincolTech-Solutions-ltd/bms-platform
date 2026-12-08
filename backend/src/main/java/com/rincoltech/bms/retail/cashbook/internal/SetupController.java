@@ -155,6 +155,10 @@ class SetupController {
     ResponseEntity<Party> createParty(@Valid @RequestBody PartyRequest request) {
         SetupService.AddedParty added = service.createParty(request);
         Party p = added.party();
+        if (added.replayed()) {
+            // Issue #1055 (ADR-153): the same temporary id sent again answers the party already made.
+            return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(p);
+        }
         if (!added.created()) {
             return ResponseEntity.ok(p);
         }

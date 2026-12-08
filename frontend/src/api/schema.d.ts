@@ -15540,6 +15540,11 @@ export interface components {
             next_cursor?: string;
         };
         RetailCashPartyRequest: {
+            /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-153): the temporary id the phone gave this record, added with no network. The record is made once under it: sent again, the record already made is answered (200 with Idempotent-Replayed). An entry kept on the phone that names it is recorded against this record
+             */
+            client_ref?: string;
             contact?: string;
             /** @enum {string} */
             kind: "owner" | "staff" | "related_entity" | "supplier" | "other";
@@ -15594,6 +15599,11 @@ export interface components {
             code_prefix?: string;
         };
         RetailCategoryRequest: {
+            /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-153): the temporary id the phone gave this record, added with no network. The record is made once under it: sent again, the record already made is answered (200 with Idempotent-Replayed). An entry kept on the phone that names it is recorded against this record
+             */
+            client_ref?: string;
             /** @description Issue #493, ADR-081: 2 to 4 letters, unique in the business, that start the item codes the app makes in this category, such as BLB for BLB-0001. Left out or blank, the app suggests one from the name. */
             code_prefix?: string;
             name: string;
@@ -16090,6 +16100,11 @@ export interface components {
             price_list_id?: string;
         };
         RetailCustomerRequest: {
+            /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-153): the temporary id the phone gave this record, added with no network. The record is made once under it: sent again, the record already made is answered (200 with Idempotent-Replayed). An entry kept on the phone that names it is recorded against this record
+             */
+            client_ref?: string;
             contact?: string;
             name: string;
         };
@@ -19410,6 +19425,11 @@ export interface components {
              */
             category_id?: string;
             /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-153): the temporary id the phone gave the new item, added with no network. The item is made once under it, as client_ref of POST /retail/products, so a sale or a delivery kept on the phone that names it is recorded against this item. Ignored with product_id
+             */
+            client_ref?: string;
+            /**
              * Format: int64
              * @description Left out: 0, set by the first restock
              */
@@ -21674,6 +21694,11 @@ export interface components {
         };
         /** @description Every field but the name is optional (issue #820) */
         RetailSupplierRequest: {
+            /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-153): the temporary id the phone gave this record, added with no network. The record is made once under it: sent again, the record already made is answered (200 with Idempotent-Replayed). An entry kept on the phone that names it is recorded against this record
+             */
+            client_ref?: string;
             contact?: string;
             details?: components["schemas"]["RetailSupplierDetails"];
             name: string;
@@ -21961,6 +21986,11 @@ export interface components {
             items?: components["schemas"]["RetailUnit"][];
         };
         RetailUnitRequest: {
+            /**
+             * Format: uuid
+             * @description Issue #1055 (ADR-153): the temporary id the phone gave this record, added with no network. The record is made once under it: sent again, the record already made is answered (200 with Idempotent-Replayed). An entry kept on the phone that names it is recorded against this record
+             */
+            client_ref?: string;
             name: string;
             usual_pack?: components["schemas"]["RetailUsualPackRequest"];
         };

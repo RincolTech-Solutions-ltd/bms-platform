@@ -14,6 +14,7 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.kernel.Versions;
 import com.rincoltech.bms.retail.catalogue.CatalogueNames;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.StandardUnits;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Category;
@@ -86,6 +87,7 @@ class CatalogueService {
     private final ChangeReasons reasons;
 
     private final Idempotency idempotency;
+    private final NewRecordRefs refs;
 
     CatalogueService(
             CatalogueRepository repo,
@@ -95,7 +97,9 @@ class CatalogueService {
             BarcodeRepository barcodes,
             Validator validator,
             ChangeReasons reasons,
-            Idempotency idempotency) {
+            Idempotency idempotency,
+            NewRecordRefs refs) {
+        this.refs = refs;
         this.reasons = reasons;
         this.idempotency = idempotency;
         this.repo = repo;
@@ -179,7 +183,14 @@ class CatalogueService {
     }
 
     @Transactional
-    Category createCategory(CategoryRequest r) {
+    Outcome<Category> createCategory(CategoryRequest r) {
+        // Issue #1055 (ADR-153): a category added on a phone with no network is made once under its temporary id.
+        if (r.clientRef() != null) {
+            Optional<UUID> made = refs.lock(NewRecordRefs.Kind.CATEGORY, r.clientRef());
+            if (made.isPresent()) {
+                return new Outcome<>(repo.category(made.get()).orElseThrow(), true);
+            }
+        }
         UUID id = UUID.randomUUID();
         // Issue #698 (D86 = A): saved in the one display style.
         String name = CatalogueNames.display(r.name());
@@ -197,7 +208,10 @@ class CatalogueService {
                 c.id(),
                 null,
                 Map.of("name", c.name(), "code_prefix", c.codePrefix())));
-        return c;
+        if (r.clientRef() != null) {
+            refs.keep(NewRecordRefs.Kind.CATEGORY, r.clientRef(), id);
+        }
+        return new Outcome<>(c, false);
     }
 
     /** Issue #493, ADR-081: 2 to 4 letters A to Z, kept in capitals. */
@@ -242,7 +256,14 @@ class CatalogueService {
     }
 
     @Transactional
-    Unit createUnit(UnitRequest r) {
+    Outcome<Unit> createUnit(UnitRequest r) {
+        // Issue #1055 (ADR-153): a unit added on a phone with no network is made once under its temporary id.
+        if (r.clientRef() != null) {
+            Optional<UUID> made = refs.lock(NewRecordRefs.Kind.UNIT, r.clientRef());
+            if (made.isPresent()) {
+                return new Outcome<>(repo.unit(made.get()).orElseThrow(), true);
+            }
+        }
         UUID id = UUID.randomUUID();
         String name = r.name().trim();
         refuseSameUnit(name, null);
@@ -265,7 +286,10 @@ class CatalogueService {
                     usualPackText(r.usualPack().size(), of.name(), r.usualPack().purpose()));
         }
         audit.record(AuditLog.Entry.created("retail.unit.created", "retail.unit", id, null, after));
-        return repo.unit(id).orElseThrow();
+        if (r.clientRef() != null) {
+            refs.keep(NewRecordRefs.Kind.UNIT, r.clientRef(), id);
+        }
+        return new Outcome<>(repo.unit(id).orElseThrow(), false);
     }
 
     /**
@@ -529,13 +553,17 @@ class CatalogueService {
                 return new Made(withPacks(visible(first)), true);
             }
         }
-        requireCategoryAndUnit(r.categoryId(), r.unitId(), null, null);
-        refusePackageUnit(r.unitId());
+        // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
+        // resolved here to the record it became before anything is checked.
+        UUID categoryId = refs.resolved(NewRecordRefs.Kind.CATEGORY, r.categoryId());
+        UUID unitId = refs.resolved(NewRecordRefs.Kind.UNIT, r.unitId());
+        requireCategoryAndUnit(categoryId, unitId, null, null);
+        refusePackageUnit(unitId);
         List<PackRequest> packs = r.packs() == null ? List.of() : r.packs();
         List<String> purposes = checkPacks(packs);
         // Issue #698 (D86 = A): the name is checked, saved, audited and answered in the one display style.
         String description = CatalogueNames.display(r.description());
-        String duplicateReason = acceptName(description, r.unitId(), null, r.duplicateReason());
+        String duplicateReason = acceptName(description, unitId, null, r.duplicateReason());
         UUID by = CurrentPrincipal.require().userId();
         // Issue #562, ADR-081 as amended: the category always gives the code, such as BLB-0001; a typed one is refused.
         if (r.code() != null && !r.code().isBlank()) {
@@ -543,11 +571,11 @@ class CatalogueService {
         }
         Product p = new Product(
                 UUID.randomUUID(),
-                repo.nextItemCode(r.categoryId()),
+                repo.nextItemCode(categoryId),
                 description,
-                r.categoryId(),
+                categoryId,
                 null,
-                r.unitId(),
+                unitId,
                 null,
                 r.sellMinor(),
                 r.costMinor(),

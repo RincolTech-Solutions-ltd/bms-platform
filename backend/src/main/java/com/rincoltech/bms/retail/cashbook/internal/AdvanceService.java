@@ -19,6 +19,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.VoidRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.AdvanceRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.PartyRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.RepaymentRow;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.stock.RetailBooks;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
 import java.time.Instant;
@@ -51,6 +52,7 @@ class AdvanceService {
     private final RetailBranchContext branchContext;
     private final TenantSequences sequences;
     private final AuditLog audit;
+    private final NewRecordRefs refs;
 
     AdvanceService(
             CashbookRepository repo,
@@ -59,7 +61,9 @@ class AdvanceService {
             Idempotency idempotency,
             RetailBranchContext branchContext,
             TenantSequences sequences,
-            AuditLog audit) {
+            AuditLog audit,
+            NewRecordRefs refs) {
+        this.refs = refs;
         this.repo = repo;
         this.support = support;
         this.books = books;
@@ -70,7 +74,19 @@ class AdvanceService {
     }
 
     @Transactional
-    Outcome<Advance> create(String key, AdvanceRequest r) {
+    Outcome<Advance> create(String key, AdvanceRequest sent) {
+        // Issue #1055 (ADR-153): a party added on the phone with no network is named by its temporary id, resolved
+        // before
+        // anything else.
+        AdvanceRequest r = new AdvanceRequest(
+                sent.branchId(),
+                sent.businessDate(),
+                refs.resolved(NewRecordRefs.Kind.CASH_PARTY, sent.partyId()),
+                refs.resolved(NewRecordRefs.Kind.CASH_PARTY, sent.takenByPartyId()),
+                sent.principalMinor(),
+                sent.purpose(),
+                sent.dateReason(),
+                sent.offline());
         // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
         return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> record(r));
     }

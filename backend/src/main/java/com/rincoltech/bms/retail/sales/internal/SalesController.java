@@ -259,8 +259,15 @@ class SalesController {
     @RequiresPermission("retail.customer.manage")
     @Operation(summary = "Add a credit buyer (FR-RET-05)", operationId = "createRetailCustomer")
     ResponseEntity<Customer> createCustomer(@Valid @RequestBody CustomerRequest request) {
-        Customer created = service.createCustomer(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
+        Outcome<Customer> made = service.createCustomer(request);
+        Customer created = made.body();
+        // Issue #1055 (ADR-153): the same temporary id sent again answers the customer already made.
+        return ResponseEntity.status(made.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+                .headers(h -> {
+                    if (made.replayed()) {
+                        h.set("Idempotent-Replayed", "true");
+                    }
+                })
                 .eTag(String.valueOf(created.version()))
                 .body(created);
     }

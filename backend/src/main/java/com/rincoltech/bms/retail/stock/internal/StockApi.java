@@ -323,7 +323,15 @@ final class StockApi {
             @Positive
             @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
             @Schema(description = "Issue #695: what one package of paid_level_unit_id cost")
-            Long paidLevelCostMinor) {}
+            Long paidLevelCostMinor,
+
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-153): the temporary id the phone gave the new item, added with no network."
+                                    + " The item is made once under it, as client_ref of POST /retail/products, so a sale"
+                                    + " or a delivery kept on the phone that names it is recorded against this item."
+                                    + " Ignored with product_id")
+            UUID clientRef) {}
 
     @Schema(name = "RetailQuickAdd")
     record QuickAdd(

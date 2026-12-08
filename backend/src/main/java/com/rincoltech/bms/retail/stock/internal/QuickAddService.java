@@ -152,7 +152,8 @@ class QuickAddService {
                     r.sellMinor(),
                     r.duplicateReason(),
                     r.packs(),
-                    null);
+                    // Issue #1055 (ADR-153): Quick add kept on the phone offline names its new item by a temporary id.
+                    r.clientRef());
             product = made.product();
             categoryMade = made.categoryMade();
             unitMade = made.unitMade();

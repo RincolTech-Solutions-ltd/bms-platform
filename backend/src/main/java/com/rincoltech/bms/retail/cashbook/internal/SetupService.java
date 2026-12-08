@@ -20,8 +20,10 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.PartyRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.CategoryRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ItemRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.PartyRow;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -44,7 +46,10 @@ class SetupService {
     private final CashbookSupport support;
     private final AuditLog audit;
 
-    SetupService(CashbookRepository repo, CashbookSupport support, AuditLog audit) {
+    private final NewRecordRefs refs;
+
+    SetupService(CashbookRepository repo, CashbookSupport support, AuditLog audit, NewRecordRefs refs) {
+        this.refs = refs;
         this.repo = repo;
         this.support = support;
         this.audit = audit;
@@ -278,7 +283,12 @@ class SetupService {
     }
 
     /** A party answered by an add: {@code created} false when it is a switched-off one switched back on (issue #1039). */
-    record AddedParty(Party party, boolean created) {}
+    record AddedParty(Party party, boolean created, boolean replayed) {
+
+        AddedParty(Party party, boolean created) {
+            this(party, created, false);
+        }
+    }
 
     @Transactional
     AddedParty createParty(PartyRequest r) {
@@ -295,6 +305,13 @@ class SetupService {
                     "permission_denied",
                     "Permission denied",
                     "Adding an owner, staff or related party needs permission to manage expenses.");
+        }
+        // Issue #1055 (ADR-153): a party added on a phone with no network is made once under its temporary id.
+        if (r.clientRef() != null) {
+            Optional<UUID> made = refs.lock(NewRecordRefs.Kind.CASH_PARTY, r.clientRef());
+            if (made.isPresent()) {
+                return new AddedParty(view(repo.party(made.get()).orElseThrow()), false, true);
+            }
         }
         String name = r.name().trim();
         // The same kind first (active or not); else a switched-off party of a sibling kind (supplier and other for a
@@ -314,6 +331,9 @@ class SetupService {
                 CurrentPrincipal.require().userId());
         audit.record(AuditLog.Entry.created(
                 "retail.cash_party.created", "retail.cash_party", id, null, Map.of("kind", r.kind())));
+        if (r.clientRef() != null) {
+            refs.keep(NewRecordRefs.Kind.CASH_PARTY, r.clientRef(), id);
+        }
         return new AddedParty(view(repo.party(id).orElseThrow()), true);
     }
 

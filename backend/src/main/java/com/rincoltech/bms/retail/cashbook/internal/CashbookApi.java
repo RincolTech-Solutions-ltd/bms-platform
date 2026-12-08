@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.cashbook.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -101,7 +102,10 @@ final class CashbookApi {
                             "Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched"
                                     + " off, true switches that same party back on and answers it (200) instead of 409 party_switched_off;"
                                     + " it needs retail.expense.manage. Ignored when no switched-off party has the name.")
-            Boolean switchOn) {}
+            Boolean switchOn,
+
+            @Schema(description = NewRecordRefs.CLIENT_REF_DOC)
+            UUID clientRef) {}
 
     @Schema(name = "RetailCashVoidRequest")
     record VoidRequest(

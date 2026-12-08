@@ -76,8 +76,15 @@ class CatalogueController {
     @RequiresPermission("retail.catalogue.manage")
     @Operation(summary = "Create a product category (FR-RET-01)", operationId = "createRetailCategory")
     ResponseEntity<Category> createCategory(@Valid @RequestBody CategoryRequest request) {
-        Category created = service.createCategory(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
+        Outcome<Category> made = service.createCategory(request);
+        Category created = made.body();
+        // Issue #1055 (ADR-153): the same temporary id sent again answers the category already made.
+        return ResponseEntity.status(made.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+                .headers(h -> {
+                    if (made.replayed()) {
+                        h.set("Idempotent-Replayed", "true");
+                    }
+                })
                 .eTag(String.valueOf(created.version()))
                 .body(created);
     }
@@ -128,8 +135,15 @@ class CatalogueController {
     @RequiresPermission("retail.catalogue.manage")
     @Operation(summary = "Create a unit of measure (FR-RET-01)", operationId = "createRetailUnit")
     ResponseEntity<Unit> createUnit(@Valid @RequestBody UnitRequest request) {
-        Unit created = service.createUnit(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
+        Outcome<Unit> made = service.createUnit(request);
+        Unit created = made.body();
+        // Issue #1055 (ADR-153): the same temporary id sent again answers the unit already made.
+        return ResponseEntity.status(made.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
+                .headers(h -> {
+                    if (made.replayed()) {
+                        h.set("Idempotent-Replayed", "true");
+                    }
+                })
                 .eTag(String.valueOf(created.version()))
                 .body(created);
     }

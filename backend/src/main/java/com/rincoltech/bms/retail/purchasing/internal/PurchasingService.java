@@ -13,6 +13,7 @@ import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Versions;
+import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.ReceiptPhotos;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
@@ -95,6 +96,7 @@ class PurchasingService implements QuickAddPurchase {
     private final ReceiptPhotos receiptPhotos;
 
     private final ChangeReasons reasons;
+    private final NewRecordRefs refs;
 
     PurchasingService(
             PurchasingRepository repo,
@@ -112,7 +114,9 @@ class PurchasingService implements QuickAddPurchase {
             EntryDates entryDates,
             ObjectProvider<ClosedTills> closedTills,
             ReceiptPhotos receiptPhotos,
-            ChangeReasons reasons) {
+            ChangeReasons reasons,
+            NewRecordRefs refs) {
+        this.refs = refs;
         this.reasons = reasons;
         this.receiptPhotos = receiptPhotos;
         this.entryDates = entryDates;
@@ -144,7 +148,14 @@ class PurchasingService implements QuickAddPurchase {
     // ---- Suppliers -----------------------------------------------------------------------
 
     @Transactional
-    Supplier createSupplier(SupplierRequest r) {
+    Outcome<Supplier> createSupplier(SupplierRequest r) {
+        // Issue #1055 (ADR-153): a supplier added on a phone with no network is made once under its temporary id.
+        if (r.clientRef() != null) {
+            Optional<UUID> made = refs.lock(NewRecordRefs.Kind.SUPPLIER, r.clientRef());
+            if (made.isPresent()) {
+                return new Outcome<>(repo.supplier(made.get()).orElseThrow(), true);
+            }
+        }
         Supplier s = new Supplier(
                 UUID.randomUUID(),
                 r.name().trim(),
@@ -162,7 +173,10 @@ class PurchasingService implements QuickAddPurchase {
         }
         audit.record(AuditLog.Entry.created(
                 "retail.supplier.created", "retail.supplier", s.id(), null, Map.of("name", s.name())));
-        return repo.supplier(s.id()).orElseThrow();
+        if (r.clientRef() != null) {
+            refs.keep(NewRecordRefs.Kind.SUPPLIER, r.clientRef(), s.id());
+        }
+        return new Outcome<>(repo.supplier(s.id()).orElseThrow(), false);
     }
 
     /** #146: edit the name or contact, or switch a supplier off; never deleted. Audited without anything but the changes. */
@@ -246,7 +260,20 @@ class PurchasingService implements QuickAddPurchase {
      * Issue #1055 (ADR-151): the request with each temporary id a phone gave a new item replaced by the item it became. A
      * delivery kept offline that names an item the server has not recorded is refused in plain words.
      */
-    private PurchaseRequest withNewItems(PurchaseRequest r) {
+    private PurchaseRequest withNewItems(PurchaseRequest sent) {
+        // Issue #1055 (ADR-153): a supplier added on the phone offline is named by its temporary id, resolved first
+        // too.
+        UUID supplier = refs.resolved(NewRecordRefs.Kind.SUPPLIER, sent.supplierId());
+        PurchaseRequest r = java.util.Objects.equals(supplier, sent.supplierId())
+                ? sent
+                : new PurchaseRequest(
+                        supplier,
+                        sent.purchasedOn(),
+                        sent.paymentMethod(),
+                        sent.note(),
+                        sent.lines(),
+                        sent.dateReason(),
+                        sent.offline());
         if (r.lines() == null || r.lines().isEmpty()) {
             return r;
         }
