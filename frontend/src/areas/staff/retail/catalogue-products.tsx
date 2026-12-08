@@ -546,7 +546,8 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         key,
         // A price is the item's, not a shop's: the shop in use, else the person's first, so the entry shows under a shop.
         branchId: staff?.branch ?? staff?.me.branches?.[0]?.id ?? '',
-        detail: `${product.description ?? 'item'}, ${money(sellMinor ?? 0)}`,
+        // What changed, as the bar shows it (third review of #1057): the new selling price, else the new buying price.
+        detail: `${product.description ?? 'item'}, ${sellChanged ? money(sellMinor ?? 0) : `bought at ${money(costMinor ?? 0)}`}`,
         headers: { 'If-Match': `"${version}"` },
         fix: { to: '/staff/retail/catalogue/products', search: { price: product.id ?? '' }, draftName: fixName, draft: { sell, cost, reason } satisfies PriceDraft },
       },

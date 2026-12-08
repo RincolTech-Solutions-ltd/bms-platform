@@ -158,7 +158,7 @@ export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: 
   // so a second payment kept offline is never more than the balance and refused once sent.
   const outbox = useOutbox();
   const kept = outbox.items
-    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.entry?.kind === 'sale-payment' && i.entry.path === `/api/v1/retail/sales/${loaded.id ?? ''}/payments`)
+    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'sale-payment' && i.entry.path === `/api/v1/retail/sales/${loaded.id ?? ''}/payments`)
     .reduce((sum, i) => sum + i.totalMinor, 0);
   const sale = kept > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - kept) } : loaded;
   if (!holdsAt(me, SALE_CREATE, sale.branch_id)) return null;

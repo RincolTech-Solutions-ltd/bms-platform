@@ -319,7 +319,8 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   // What waits on this phone for this buyer (review of #1057): a reversal kept is not offered again, and payments kept are
   // said above the form, since the balance the phone shows is the one it last loaded.
   const outbox = useOutbox();
-  const unsent = outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`));
+  // A refused entry is not waiting (third review of #1057): it shows in the bar with Fix, and is not counted here.
+  const unsent = outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`));
   const reversalWaits = (id: string | undefined) => unsent.some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
   const keptPayments = unsent.filter((i) => i.entry?.kind === 'account-payment').reduce((sum, i) => sum + i.totalMinor, 0);
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });

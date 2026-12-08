@@ -319,4 +319,20 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     expect((await screen.findByTestId('sale-payment-waiting')).textContent).toContain('saved on this phone');
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
   });
+
+  it('never says a refused sale payment is waiting, nor counts it off the balance (third review of #1057)', async () => {
+    seed(`sale-pay:${uid}:s1:part`, 'k-refused', { amount: '1000', method: 'cash', paidOn: today });
+    const api = server(() => ({ status: 422, body: { code: 'sale_not_payable', detail: 'Only a completed credit sale takes payments.' } }));
+    const offline = testOffline(admin, { online: false, deps: { send: api.send } });
+    mount(<PaySaleAction sale={sale} today={today} />, offline);
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    submit('Save payment');
+    await screen.findByTestId('sale-payment-waiting');
+    offline?.connectivity.set(true);
+    await act(async () => {
+      await offline?.engine.syncNow();
+    });
+    expect(offline?.engine.snapshot().items[0]?.state).toBe('failed');
+    await waitFor(() => expect(screen.queryByTestId('sale-payment-waiting')).toBeNull());
+  });
 });
