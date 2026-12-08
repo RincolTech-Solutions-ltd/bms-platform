@@ -580,11 +580,15 @@ class StockRepository {
     record MovedSince(String code, String description, BigDecimal qty) {}
 
     /**
-     * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} someone other than {@code by}
-     * recorded a movement of after {@code since}, by item code. The counter's own entries are left out: the phone sends those
-     * made before the count ahead of it and those made after it behind it, so they are already in the balance or not yet.
+     * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} moved, net of what came back,
+     * in a way a count made earlier would undo: a movement someone other than {@code by} recorded after {@code othersSince}
+     * (a time on the server's clock: when the phone was last online), or a sale of {@code by}'s own made after
+     * {@code ownSince} (the count, on the phone's clock, which the sale's own time on the phone is read against; review of
+     * #1059: a sale made after the count can reach the server first when the count waited on something refused). The
+     * counter's own movements made before the count are already in the balance, as the outbox sends them first.
      */
-    List<MovedSince> movedSince(UUID branchId, Collection<UUID> productIds, Instant since, UUID by) {
+    List<MovedSince> movedSince(
+            UUID branchId, Collection<UUID> productIds, Instant othersSince, Instant ownSince, UUID by) {
         if (productIds.isEmpty()) {
             return List.of();
         }
@@ -592,14 +596,19 @@ class StockRepository {
                         SELECT p.code, p.description, sum(m.qty) AS qty
                         FROM retail_stock_movements m
                         JOIN retail_products p ON p.id = m.product_id
-                        WHERE m.branch_id = :branch AND m.product_id = ANY(:ids) AND m.created_at > :since
-                          AND m.recorded_by IS DISTINCT FROM :by
+                        WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
+                          AND ((m.recorded_by IS DISTINCT FROM :by AND m.created_at > :others)
+                            OR (m.recorded_by = :by AND m.source_type = 'retail.sale' AND EXISTS (
+                                SELECT 1 FROM retail_sales s
+                                WHERE s.id = m.source_id AND coalesce(s.occurred_at, m.created_at) > :own)))
                         GROUP BY p.code, p.description
+                        HAVING sum(m.qty) <> 0
                         ORDER BY p.code
                         """)
                 .param("branch", branchId)
                 .param("ids", productIds.toArray(UUID[]::new))
-                .param("since", java.sql.Timestamp.from(since))
+                .param("others", java.sql.Timestamp.from(othersSince))
+                .param("own", java.sql.Timestamp.from(ownSince))
                 .param("by", by)
                 .query((rs, n) -> new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3)))
                 .list();

@@ -97,7 +97,15 @@ class AdvanceService {
             if (r.clientRef() != null) {
                 Optional<UUID> made = refs.lock(NewRecordRefs.Kind.ADVANCE, r.clientRef());
                 if (made.isPresent()) {
-                    return view(repo.advance(made.get(), false).orElseThrow(), null);
+                    // Review of #1059: answered only within the caller's branches; otherwise refused as a taken id.
+                    AdvanceRow row = repo.advance(made.get(), false).orElseThrow();
+                    if (!CurrentPrincipal.require().canSeeBranch(row.branchId())) {
+                        throw ApiException.validation(List.of(new FieldProblem(
+                                "client_ref",
+                                NewRecordRefs.CLIENT_REF_TAKEN,
+                                "This temporary id is already used by another record. Send a new one.")));
+                    }
+                    return view(row, null);
                 }
             }
             Advance a = record(r);

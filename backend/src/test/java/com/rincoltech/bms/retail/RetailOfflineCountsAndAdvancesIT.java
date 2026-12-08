@@ -165,19 +165,98 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(keyed("/stocktakes", count, key).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
+    /** A cash sale kept offline of {@code qty} of {@code product}, made {@code ago} before now. */
+    Map<String, Object> offlineSale(UUID product, String qty, Duration ago) {
+        Instant at = Instant.now().minus(ago);
+        return body(
+                "branch_id", hq,
+                "payment_method", "cash",
+                "lines", List.of(Map.of("product_id", product, "qty", qty, "unit_price_minor", 1_500)),
+                "client_sale_id", UUID.randomUUID(),
+                "occurred_at", at.toString(),
+                "recorded_offline", true,
+                "prices_as_of", at.minus(Duration.ofHours(1)).toString());
+    }
+
     @Test
-    void NFR_OFF_16_theCountersOwnEntriesSentBeforeTheCountAreNoClash() {
+    void NFR_OFF_16_theCountersOwnSaleMadeBeforeTheCountAndSentFirstIsNoClash() {
         UUID beans = cb.api.product("CNT-BEANS", 1_000, 1_500);
         cb.api.stockUp(hq, beans, "10");
         Map<String, Object> count = keptCount(Duration.ofHours(1), List.of(), beans, "7");
         // The counter's own sale kept on the phone before the count reaches the server first (the outbox's order).
-        ResponseEntity<JsonNode> own = cb.api.sell(hq, "cash", beans, "3");
+        ResponseEntity<JsonNode> own = cb.api.postKeyed(
+                "/sales",
+                offlineSale(beans, "3", Duration.ofMinutes(90)),
+                ALL,
+                "*",
+                UUID.randomUUID().toString());
         assertThat(own.getStatusCode()).as("%s", own.getBody()).isEqualTo(HttpStatus.CREATED);
 
         ResponseEntity<JsonNode> counted =
                 keyed("/stocktakes", count, UUID.randomUUID().toString());
         assertThat(counted.getStatusCode()).as("%s", counted.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(balance(beans)).isEqualByComparingTo("7");
+    }
+
+    /**
+     * Review of #1059, must-fix 1: the counter's own sale made after the count that reaches the server first (the count waited
+     * on a refused new item) is a clash too, so the count never undoes it.
+     */
+    @Test
+    void NFR_OFF_16_theCountersOwnSaleMadeAfterTheCountButSentFirstIsAClash() {
+        UUID oil = cb.api.product("CNT-OIL", 1_000, 1_500);
+        cb.api.stockUp(hq, oil, "10");
+        Map<String, Object> count = keptCount(Duration.ofHours(1), List.of(), oil, "10");
+        ResponseEntity<JsonNode> later = cb.api.postKeyed(
+                "/sales",
+                offlineSale(oil, "3", Duration.ofMinutes(30)),
+                ALL,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(later.getStatusCode()).as("%s", later.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> refused =
+                keyed("/stocktakes", count, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_changed_since_count");
+        assertThat(balance(oil)).isEqualByComparingTo("7");
+    }
+
+    /**
+     * Review of #1059, must-fix 2: a phone clock running fast says the count was made after a colleague's sale; the sale is
+     * judged from when the phone was last online, on the server's clock, so it is still a clash.
+     */
+    @Test
+    void NFR_OFF_16_aFastPhoneClockNeverHidesAColleaguesSale() {
+        UUID tea = cb.api.product("CNT-TEA", 1_000, 1_500);
+        cb.api.stockUp(hq, tea, "10");
+        Instant lastOnline = Instant.now().minus(Duration.ofHours(1));
+        RetailTestSupport colleague = new RetailTestSupport(http, t);
+        assertThat(colleague.sell(hq, "cash", tea, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // The phone says it counted just now, after the sale; it was last online an hour ago.
+        Map<String, Object> count = keptCount(Duration.ZERO, List.of(), tea, "10");
+        count.put("offline", Map.of("occurred_at", Instant.now().toString(), "online_as_of", lastOnline.toString()));
+
+        ResponseEntity<JsonNode> refused =
+                keyed("/stocktakes", count, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(balance(tea)).isEqualByComparingTo("8");
+    }
+
+    /** Review of #1059: a counted item someone else moved out and back in again, netting to nothing, is no clash. */
+    @Test
+    void NFR_OFF_16_aMovementThatNetsToNothingIsNoClash() {
+        UUID jam = cb.api.product("CNT-JAM", 1_000, 1_500);
+        cb.api.stockUp(hq, jam, "10");
+        Map<String, Object> count = keptCount(Duration.ofMinutes(30), List.of(), jam, "9");
+        RetailTestSupport colleague = new RetailTestSupport(http, t);
+        assertThat(colleague.sell(hq, "cash", jam, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        colleague.stockUp(hq, jam, "10");
+
+        ResponseEntity<JsonNode> counted =
+                keyed("/stocktakes", count, UUID.randomUUID().toString());
+        assertThat(counted.getStatusCode()).as("%s", counted.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(balance(jam)).isEqualByComparingTo("9");
     }
 
     @Test
@@ -320,6 +399,18 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                 .isEqualTo(advanceId);
         assertThat(count("SELECT count(*) FROM retail_advances WHERE tenant_id = ?", t.tenantId()))
                 .isEqualTo(1);
+        // Review of #1059: someone who may not see that branch is refused, never shown the advance.
+        ResponseEntity<JsonNode> elsewhere = new RetailTestSupport(http, t)
+                .postKeyed(
+                        "/advances",
+                        advance,
+                        ALL,
+                        t.secondBranch().toString(),
+                        UUID.randomUUID().toString());
+        assertThat(elsewhere.getStatusCode().is4xxClientError())
+                .as("%s", elsewhere.getBody())
+                .isTrue();
+        assertThat(String.valueOf(elsewhere.getBody())).doesNotContain(advanceId.toString());
 
         ResponseEntity<JsonNode> repaid = keyed("/advances/" + advanceRef + "/repayments", repayment, repayKey);
         assertThat(repaid.getStatusCode()).as("%s", repaid.getBody()).isEqualTo(HttpStatus.CREATED);

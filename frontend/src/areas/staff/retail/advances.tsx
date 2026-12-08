@@ -48,7 +48,8 @@ export const advanceLabel = (a: Advance): string => `${a.advance_no ?? 'Advance'
 export function keptAdvancesOf(items: OutboxItem[], list: Advance[]): Advance[] {
   return items
     .filter((i) => i.entry?.kind === 'advance' && i.state !== 'discarded' && typeof i.entry.body.client_ref === 'string')
-    .filter((i) => i.state !== 'sent' || !list.some((a) => a.id === i.recorded?.id))
+    // A sent one stays until the list holds the advance it became; one sent whose answer named no id is in the list already.
+    .filter((i) => i.state !== 'sent' || (i.recorded?.id !== undefined && i.recorded.id !== '' && !list.some((a) => a.id === i.recorded?.id)))
     .map((i) => ({
       id: i.entry?.body.client_ref as string,
       advance_no: 'New advance on this phone',
@@ -164,8 +165,11 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   // Repayments kept on the phone and not sent yet come off what each advance still owes here (fourth review of #1057), as on a
   // sale, so a second repayment kept offline is never more than the balance.
   const outbox = useOutbox();
+  // Review of #1059: an advance kept on the phone and since recorded is also named by its temporary id in the repayments
+  // kept before it arrived, so those count against the advance it became too.
+  const refsOf = (id: string | undefined) => [id ?? '', ...outbox.items.filter((i) => i.entry?.kind === 'advance' && i.recorded?.id !== undefined && i.recorded.id === id).map((i) => String(i.entry?.body.client_ref ?? ''))];
   const keptOn = (id: string | undefined) => outbox.items
-    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'repayment' && i.entry.path === `/api/v1/retail/advances/${id ?? ''}/repayments`)
+    .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'repayment' && refsOf(id).some((ref) => ref !== '' && i.entry?.path === `/api/v1/retail/advances/${ref}/repayments`))
     .reduce((sum, i) => sum + i.totalMinor, 0);
   // Issue #1055 (ADR-154): an advance kept on this phone and not in the list yet is repaid here too, under its temporary id;
   // the repayment waits for it and is sent after it.

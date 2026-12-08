@@ -1268,11 +1268,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   slice, ADR-154, FR-RET-114, NFR-OFF-16, for HATS):** migration `V162` (the kind `advance` in `retail_new_record_refs`), no new
   endpoint or permission. `POST /retail/stocktakes` takes an optional Idempotency-Key, `commit`, `acknowledged` and `offline`
   (created and committed in one transaction, dated the day made, 409 `stock_changed_since_count` when someone else moved a
-  counted item since, `StockRepository.movedSince`); counts, `/transfers` and `/usage` resolve a temporary item id
+  counted item since the phone was last online or the counter's own later sale arrived first, `StockRepository.movedSince`); counts, `/transfers` and `/usage` resolve a temporary item id
   (`newItemRefs`); `POST /retail/advances` takes `client_ref` (`NewRecordRefs.Kind.ADVANCE`) and the repayment route resolves
-  it. Quick add kept offline is audited `retail.entry.recorded_offline` and its `client_ref` left out of the key's hash when
-  absent (review of #1058). The outbox carries `stocktake`; `advance` is a record kind (`RENAMED_KINDS` keeps rename-in-place
-  for the others) and `waitsOn` reads an entry's route too. Count stock reviews on the phone (`phoneReview`), keeps the count
+  it. Quick add kept offline is audited `retail.entry.recorded_offline` (review of #1058). The outbox carries `stocktake`; `advance` is a record kind (`RENAMED_KINDS` keeps rename-in-place
+  for the others) and `waitsOn` reads an entry's route too, and holds a later stock entry of a counted item behind a count still on the phone. Count stock reviews on the phone (`phoneReview`), keeps the count
   and takes Fix back (`COUNT_FIX_DRAFT`, `restoredDraft`); New item here keeps offline there; Move stock and usage pass
   `newItems`; Repay lists kept advances (`keptAdvancesOf`); `OnlineOnly` and `NeedsInternet` (`offline/keep-entry.tsx`) replace
   every online-only starting button offline and head the wholly online screens. Tests: `RetailOfflineCountsAndAdvancesIT`,

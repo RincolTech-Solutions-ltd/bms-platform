@@ -88,6 +88,43 @@ describe('the whole stock count on the phone (#1055, ADR-154)', () => {
   });
 });
 
+describe('a count still on the phone holds back later stock entries of its items (review of #1059)', () => {
+  it('a later sale or move of a counted item waits for the count, saying so; one of another item does not', () => {
+    const c = count('k-c', 1, 'p1');
+    const sale: OutboxItem = { ...entry('expense', 'k-s', 2, {}), entry: undefined, request: { branch_id: 'b1', payment_method: 'cash', lines: [{ product_id: 'p1', qty: '3' }] } as never };
+    const move = entry('transfer', 'k-t', 3, { to_branch_id: 'b2', lines: [{ product_id: 'p1', qty: '1' }] });
+    const other = entry('usage', 'k-u', 4, { kind: 'used', lines: [{ product_id: 'p9', qty: '1' }] });
+    const earlier = entry('usage', 'k-early', 0, { kind: 'used', lines: [{ product_id: 'p1', qty: '1' }] });
+    const all = [earlier, c, sale, move, other];
+    expect(waitsOnWords(sale, all)).toBe('Waits for the stock count to be sent first.');
+    expect(waitsOn(move, all)).toEqual([c]);
+    expect(waitsOn(other, all)).toEqual([]);
+    // Made before the count, it goes first, as the count's own clash rule expects.
+    expect(waitsOn(earlier, all)).toEqual([]);
+    expect(waitsOnWords(sale, [{ ...c, state: 'failed' }, sale])).toBe('Waits for the stock count, which was not recorded. Fix that count first; this is sent after it.');
+    // An expense names no item and never waits on a count.
+    expect(waitsOn(entry('expense', 'k-e', 5, { lines: [{ product_id: 'p1' }] }), all)).toEqual([]);
+  });
+
+  it('a count waiting on a refused new item keeps a later sale of a counted item behind it', async () => {
+    let refuse = true;
+    const { engine, sent } = setup(async (i) => {
+      if (i.entry?.kind === 'item' && refuse) return { status: 422, body: { code: 'duplicate_product_name', detail: 'An item with this name exists.' } };
+      return { status: 201, body: { id: `real-${i.id}` } };
+    });
+    await engine.queue(newItem(1));
+    await engine.queue(entry('stocktake', 'k-c', 2, keptCountBody('b1', [{ product_id: ITEM, counted_qty: '6' }, { product_id: 'p1', counted_qty: '10' }], [])));
+    await engine.queue(entry('usage', 'k-u', 3, { kind: 'used', lines: [{ product_id: 'p1', qty: '3' }] }));
+    await engine.sync();
+    expect(sent).toEqual([ITEM]);
+    refuse = false;
+    await engine.sendAgain(ITEM);
+    await engine.sync();
+    await engine.sync();
+    expect(sent).toEqual([ITEM, ITEM, 'k-c', 'k-u']);
+  });
+});
+
 describe('a repayment of an advance kept on the phone (#1055, ADR-154)', () => {
   it('names the advance by its temporary id in its route and waits for it, saying which', () => {
     const a = advance(1);
@@ -132,6 +169,8 @@ describe('a repayment of an advance kept on the phone (#1055, ADR-154)', () => {
     expect(keptAdvancesOf([sent], [])).toHaveLength(1);
     expect(keptAdvancesOf([sent], [{ id: 'real-1' }])).toEqual([]);
     expect(keptAdvancesOf([{ ...a, state: 'discarded' as const }], [])).toEqual([]);
+    // Review of #1059: one sent whose answer named no id is never listed twice.
+    expect(keptAdvancesOf([{ ...a, state: 'sent' as const, recorded: { id: '', waiting: false } }], [])).toEqual([]);
   });
 });
 

@@ -168,9 +168,13 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     await waitFor(() => expect(sessionStorage.getItem(`retail-draft:${COUNT_FIX_DRAFT}`)).not.toBeNull());
     expect(offline?.engine.snapshot().items).toHaveLength(0);
     cleanup();
+    // Review of #1059: a count already in progress on the device is kept, the counts brought back merged in.
+    localStorage.setItem(`bms.count.${window.location.host}.${branch}.${uid}`, JSON.stringify({ counts: { p2: '3' }, packCounts: {}, listed: ['p2'], done: ['p2'], at: { p2: Date.now() - 1000 } }));
     mount(<StocktakePage />, offline);
-    expect(await screen.findByTestId('count-fix')).toBeTruthy();
+    // The server's words name the items to check.
+    expect((await screen.findByTestId('count-fix')).textContent).toContain('Test Soap (2 out)');
     expect((screen.getByLabelText('Test Soap (pc)') as HTMLInputElement).value).toBe('8');
+    expect((screen.getByLabelText('Test Rice (kg)') as HTMLInputElement).value).toBe('3');
   });
 });
 

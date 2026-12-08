@@ -164,12 +164,14 @@ export function newItemRef(item: OutboxItem): string | undefined {
 /** What a new record is, in a word: item, category, unit, name (a beneficiary or party), supplier or customer. */
 export function recordNoun(item: OutboxItem): string {
   const kind = item.entry?.kind;
+  if (kind === 'stocktake') return 'count';
   return !kind || kind === 'item' || kind === 'quick-add' ? 'item' : kind === 'party' ? 'name' : kind;
 }
 
 /** What a new record is called in the waiting words: "the new supplier Test Depot". */
 export function newRecordWords(item: OutboxItem): string {
   const e = item.entry;
+  if (e?.kind === 'stocktake') return 'the stock count';
   const name = e?.newItem?.description ?? e?.newRecord?.name ?? '';
   return name ? `the new ${recordNoun(item)} ${name}` : `a new ${recordNoun(item)}`;
 }
@@ -183,10 +185,26 @@ export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
   // A record never waits on another entry of itself (a refused advance being fixed under the same temporary id, ADR-154).
   const own = newItemRef(item);
   const parents = items.filter((i) => i.id !== item.id && i.state !== 'sent' && i.state !== 'discarded' && newItemRef(i) !== undefined && newItemRef(i) !== own);
-  if (parents.length === 0) return [];
   // The route too (ADR-154): a repayment names the advance it repays in its path, as `/advances/<id>/repayments`.
   const text = JSON.stringify([item.request ?? item.entry?.body ?? {}, ...(item.entry?.path.split(/[/?]/) ?? [])]);
-  return inOrder(parents).filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
+  const named = parents.filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
+  return inOrder([...named, ...countsBefore(item, items, text)]);
+}
+
+/** The kinds that move stock, besides a sale, and so wait behind an earlier count of their items still on the phone. */
+const STOCK_KINDS: readonly EntryKind[] = ['purchase', 'transfer', 'usage', 'quick-add', 'stocktake', 'items'];
+
+/**
+ * Review of #1059 (ADR-154): a count kept on the phone and not sent yet holds back the stock entries made after it that name a
+ * counted item, so the count always reaches the server before them and never undoes them (a count waits on a refused new
+ * item, say, while a later sale would otherwise go). The sale or entry says it waits for the stock count.
+ */
+function countsBefore(item: OutboxItem, items: OutboxItem[], text: string): OutboxItem[] {
+  if (item.entry && !STOCK_KINDS.includes(item.entry.kind)) return [];
+  const order = inOrder(items);
+  const at = order.findIndex((i) => i.id === item.id);
+  return order.filter((c, n) => n < at && c.entry?.kind === 'stocktake' && c.state !== 'sent' && c.state !== 'discarded'
+    && ((c.entry.body.lines ?? []) as { product_id?: string }[]).some((l) => typeof l.product_id === 'string' && text.includes(`"${l.product_id}"`)));
 }
 
 /**

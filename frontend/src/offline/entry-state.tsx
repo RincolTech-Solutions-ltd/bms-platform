@@ -80,7 +80,8 @@ export function EntryState({ item }: { item: OutboxItem }) {
       const back = await offline?.engine.takeBack(item.id);
       if (!back) return;
     }
-    restoreDraft(fix.draftName, fix.draft);
+    // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
+    restoreDraft(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: item.error?.message } : fix.draft);
     void router?.navigate({ to: fix.to, ...(fix.search ? { search: fix.search } : {}) });
   };
   return (

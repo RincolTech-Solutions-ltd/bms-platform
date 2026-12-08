@@ -116,6 +116,8 @@ export interface EntrySpec {
   title?: string;
   /** Headers the route needs besides the key: a price change's If-Match (ADR-152). */
   headers?: Record<string, string>;
+  /** When it was made, when that is before the save: a count is made when its difference is reviewed (review of #1059). */
+  madeAt?: Date;
 }
 
 /** The body of an online request whose answer was lost: as it was sent, with when it was made. */

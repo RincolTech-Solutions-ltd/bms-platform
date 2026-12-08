@@ -30,7 +30,7 @@ import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-count
 import { refusedForCertain } from './quick-add';
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
-import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, changeWords, clearCount, countKey, keptCountBody, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState } from './count-save-state';
+import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, changeWords, clearCount, countKey, keptCountBody, mergeCounts, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState } from './count-save-state';
 import { KeptOnPhone, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
@@ -173,7 +173,14 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     if (fixed) forgetDraft(COUNT_FIX_DRAFT);
   }, [fixed]);
   // Issue #681: a count in progress is kept on this device for this business, branch and person, and comes back on a reload.
-  const [restored] = useState(() => (fixed ? { ...fixed, at: Object.fromEntries(Object.keys(fixed.counts).map((id) => [id, Date.now()])) } : readCount(saveKey)));
+  // A count already in progress on this device is kept: the counts brought back are merged in, each item's own the newer
+  // (review of #1059).
+  const [restored] = useState(() => {
+    const onDevice = readCount(saveKey);
+    if (!fixed) return onDevice;
+    const back = { counts: fixed.counts, packCounts: fixed.packCounts, listed: fixed.listed, done: fixed.done, at: Object.fromEntries(Object.keys(fixed.counts).map((id) => [id, Date.now()])) };
+    return onDevice ? mergeCounts(onDevice, back) : back;
+  });
   // Owner, round 3 of the review of #686: counts brought back on opening say when they were saved, in the business's zone.
   // Those of the same business day are filled in with a line saying so; those of an earlier day wait for Use them.
   const [kept, setKept] = useState(() => { const t = savedAt(restored); return t === null ? null : whenSaved(t, businessZone()); });
@@ -428,7 +435,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => counted.has(id)));
       const fix: CountFix = { branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)) };
       return entries.save(
-        { kind: 'stocktake', body, key, branchId, detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
+        { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
         () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
       );
     },

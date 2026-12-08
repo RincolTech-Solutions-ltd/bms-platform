@@ -326,8 +326,6 @@ final class StockApi {
             @Schema(description = "Issue #695: what one package of paid_level_unit_id cost")
             Long paidLevelCostMinor,
 
-            // Review of #1058: left out of the key's hash when absent, so a key stored before ADR-153 still replays.
-            @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
                     description =
                             "Issue #1055 (ADR-153): the temporary id the phone gave the new item, added with no network."

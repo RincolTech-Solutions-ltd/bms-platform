@@ -70,7 +70,7 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const asked = useChangeReasons();
-  if (!open) return <OnlineOnly what={`${openLabel}:`}><p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p></OnlineOnly>;
+  if (!open) return <OnlineOnly what={`To ${openLabel.charAt(0).toLowerCase()}${openLabel.slice(1)}`}><p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p></OnlineOnly>;
   return (
     <form
       className="stack"

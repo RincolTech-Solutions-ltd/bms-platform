@@ -49,11 +49,19 @@ Two ways were weighed for the count:
    transaction, by every rule of the commit route (a big drop not ticked is 409 `big_drop_not_acknowledged`); the same key again
    answers the same count, `Idempotent-Replayed`. A refusal keeps nothing under the key. Without `commit`, or without a key, the
    route is as before.
-3. **Never undoes what others recorded.** With an `offline` block, a count is refused with 409 `stock_changed_since_count` when
-   someone other than the counter recorded a movement of a counted item at that branch after the count was made, naming the
-   items and how much moved ("Test Rice (2 out)"), and saying plainly that nothing they recorded is undone. The counter's own
-   movements are not counted against it (the order of the outbox). The phone shows the refusal with Fix, which puts the counts
-   back on Count stock with a note to check the items named; the person reviews and saves again against the balance now.
+3. **Never undoes what others recorded.** With an `offline` block, a count is refused with 409 `stock_changed_since_count`,
+   naming the items and how much moved ("Test Rice (2 out)") and saying plainly that nothing they recorded is undone, when a
+   counted item at that branch moved, net of what came back, in a way the count would undo:
+   - someone other than the counter recorded a movement of it after the phone was last online (`online_as_of`, a time on the
+     server's clock; review of #1059: never the phone's own time of the count, which a fast phone clock would put after a
+     colleague's sale);
+   - or the counter's own sale made after the count (its time on the phone against the count's) reached the server first.
+   The counter's other movements are kept in order by the phone: a stock entry made after a count still on the phone that names
+   a counted item (a sale, a delivery, a move, usage, Quick add, another count) waits for the count ("Waits for the stock count
+   to be sent first."), so a count waiting on a refused new item never lets a later sale go ahead of it. A movement that nets
+   to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
+   merged into a count in progress there, with the server's words naming the items to check; the person reviews and saves
+   again against the balance now. The count is made when its difference is reviewed on the phone.
 4. **Dated the day it was made.** A count kept offline moves stock and posts its difference on the day it was made
    (`OfflineEntry.day`, the 7-day and backdate rules of ADR-067 decision 13), never the day it arrived, and is audited
    `retail.entry.recorded_offline`.
@@ -92,10 +100,11 @@ Two ways were weighed for the count:
 
 **Worse:**
 
-- A count is refused when anyone else moved a counted item after it was made, even when that movement happened before the
-  count on the shelf (another phone's sale kept offline and sent late): the person checks those items again. Safe, sometimes
-  one extra check.
-- The counter's own movements made on another device after the count are not seen as a clash (they are the same person's).
+- A count is refused when anyone else moved a counted item after the phone was last online, even when that movement happened
+  before the count on the shelf (a colleague's sale while the phone was offline but before the count, another phone's sale kept
+  offline and sent late): the person checks those items again. Safe, sometimes one extra check.
+- The counter's own deliveries, moves or usage made on another device after the count are not seen as a clash (only their own
+  sales are, by the sale's time); on the same phone they wait behind the count.
 - A count reviewed offline compares with the phone's last copy of the sheet; the server's figures decide.
 
 **Watch for:**

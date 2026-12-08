@@ -35,7 +35,7 @@ export function useEntrySave(): EntrySave {
   const save = useCallback(
     async <T,>(spec: Omit<EntrySpec, 'branchName'>, send: () => Promise<T>): Promise<T | Kept> => {
       // When the save began: an entry kept on the phone is dated by it, even one whose online answer was lost (#839 review).
-      const madeAt = new Date();
+      const madeAt = spec.madeAt ?? new Date();
       if (!offline) return send();
       // `lost`: sent online first, so the server may hold it under its key whatever comes back (decision 13(c)). Online it is
       // set at save, since the item is written before the request goes (issue #844); taken back on any answer, it only ever

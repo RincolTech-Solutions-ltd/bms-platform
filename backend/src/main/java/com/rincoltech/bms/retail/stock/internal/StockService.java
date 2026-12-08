@@ -486,14 +486,21 @@ class StockService {
 
     /**
      * Issue #1055 (ADR-154): a count kept on the phone describes the shelf when it was made. When someone else recorded a
-     * movement of a counted item at the branch after that (a sale at the till, a delivery, a move), the count may no longer
-     * match the shelf, and committing it would undo what they recorded. It is refused in plain words, naming the items, and
+     * movement of a counted item at the branch after the phone was last online (a sale at the till, a delivery, a move), or
+     * the counter's own sale made after the count reached the server first, the count may no longer match the shelf, and
+     * committing it would undo what was recorded. It is refused in plain words, naming the items, and
      * nothing is kept, so its maker checks those items and saves the count again.
      */
     private void refuseIfMovedSince(UUID branch, StocktakeRequest r, UUID by) {
-        java.time.Instant made = r.offline().madeAt(clock.now());
+        java.time.Instant now = clock.now();
+        java.time.Instant made = r.offline().madeAt(now);
+        // Review of #1059: others' movements are judged on the server's clock, from when the phone was last online,
+        // never
+        // from the phone's own time of the count, which a fast phone clock would put after a colleague's sale.
+        java.time.Instant online =
+                r.offline().onlineAsOf().isAfter(now) ? now : r.offline().onlineAsOf();
         List<StockRepository.MovedSince> moved = repo.movedSince(
-                branch, r.lines().stream().map(StocktakeLineRequest::productId).toList(), made, by);
+                branch, r.lines().stream().map(StocktakeLineRequest::productId).toList(), online, made, by);
         if (moved.isEmpty()) {
             return;
         }
