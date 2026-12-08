@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { retail, type Purchase, type PurchaseLevel, type PurchasesSummaryGroup } from '../../../api/retail';
 import { ListChain, type ListViewState, type TreeKind } from './list-chain';
-import { PURCHASE_PLURALS, offersRestocks, restocksWord, wholeRestocksNote, type ListSelection } from './list-chain-state';
+import { PURCHASE_PLURALS, restocksWord, wholeRestocksNote, type ListSelection } from './list-chain-state';
 import { showQty } from './maths';
 import { periodTitle } from './sales-grouped-state';
 import { Problem, money } from './ui';
@@ -102,7 +102,7 @@ export function GroupedRestocks({ view, range, status, render }: {
   return (
     <ListChain<PurchaseLevel, PurchasesSummaryGroup>
       kind={kindFor(status)} filterKey={status} chain={view.chain} enabled={range.from <= range.to} view={view} rootLabel={WORDS.pastPurchases} range={range}
-      offersRows={(i) => offersRestocks(view.chain, i)} rowsWord={WORDS.purchases}
+      rowsWord={WORDS.purchases}
       renderRows={(sel) => <RestockRows sel={sel} status={status} render={render} />}
     />
   );

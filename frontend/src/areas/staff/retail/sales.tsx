@@ -116,7 +116,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
 }
 
 // JUSTIFICATION-A3: pulling the opened sale's table out as SaleLinesTable is the nice-to-have of the review of #1018
-// (reuse the item-table instead of DayLines hand-rolling one); SaleDetail's markup moves here unchanged, DayLines
+// (reuse the item-table instead of hand-rolling one); SaleDetail's markup moves here unchanged, SaleLines
 // below is the only new caller.
 /** One line of a sale, with the sale it belongs to (more than one sale, for the All row's day lines). */
 export interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
@@ -124,7 +124,7 @@ export interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[numb
 /**
  * The lines of one sale, or of every sale of a day (issue #1018), as a table: shared by the opened sale and the All
  * row's day lines, so the unit, price and phone layout of a line never drift between the two. A caller with more
- * than one sale on a row (DayLines) adds its own columns after Total.
+ * than one sale on a row (SaleLines) adds its own columns after Total.
  */
 export function SaleLinesTable({ rows, phone, extra }: {
   rows: SaleLineRow[];
@@ -341,21 +341,27 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
  */
 const SUMMARY_STATUS = 'completed' as const;
 
-// JUSTIFICATION-A3: DayLines is the one small component the All row above a day's categories needs, loading the day's own
-// sales with the screen's useSales and flattening their lines (issue #1018); it adds no new query.
+// JUSTIFICATION-A3: SaleLines is the one small component the end of the chain needs, loading the chosen group's own
+// sales with the screen's useSales and flattening their lines (issues #1018 and #1060); it adds no new query.
 /**
- * Every line sold on a day, newest first, with the day's own total (issue #1018): what the All row opens onto. A
- * sale's own total is always the sum of its own lines (SalesService.record sums `NewLine.lineTotalMinor` once, with
- * nothing added after: no sale-level discount, rounding or charge is kept outside a line), so the listed lines
- * always add up to the Day total, an overridden or discounted line's price included (it changes the line's own
- * total, not a separate figure); this screen's own test lists a discounted sale to prove it.
+ * Every line sold under what was chosen, newest first, with the chosen row's own total (issue #1060, after issue
+ * #1018's day lines): what an item (or All at the last level) opens onto. Under a category or an item only the lines of
+ * `products` are listed: the sales asked for are whole sales that include it, but the row above summed that share only.
+ * A sale's own total is always the sum of its own lines (SalesService.record sums `NewLine.lineTotalMinor` once, with
+ * nothing added after), so the lines listed always add up to the total shown above them.
  */
-function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>; group: SalesSummaryGroup }) {
+function SaleLines({ sel, filter, group, products, onOpen }: {
+  sel: Selection;
+  filter: Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>;
+  group?: SalesSummaryGroup;
+  products?: ReadonlySet<string>;
+  onOpen?: (id: string) => void;
+}) {
   const { query, items } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
   const offline = useReportOffline();
   const phone = useIsPhone();
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
-  // A day's lines are read whole (ADR-139): Day total is the group's own figure, so every page is in before the
+  // The lines are read whole (ADR-139): the total above is the group's own figure, so every page is in before the
   // lines show, or they would sum to less than it while a later page is still on its way. `incomplete` stays true on
   // a failed page too (review of #1020): a partial list is never shown under the full total, stuck or not.
   useEffect(() => {
@@ -363,7 +369,7 @@ function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQu
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
   const incomplete = hasNextPage ?? false;
-  const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).map((line) => ({ sale, line })));
+  const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).filter((line) => !products || products.has(line.product_id ?? '')).map((line) => ({ sale, line })));
   return (
     <>
       {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}
@@ -373,13 +379,19 @@ function DayLines({ sel, filter, group }: { sel: Selection; filter: Omit<SalesQu
       )}
       {query.data && !incomplete && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
         <>
-          <p className="rt-group-note">Day total {money(group.total_minor ?? 0)}</p>
+          {group && <p className="rt-group-note">Total {money(group.total_minor ?? 0)}</p>}
           <SaleLinesTable
             phone={phone}
             rows={rows}
             extra={[
-              { head: 'Time', cell: ({ sale }) => saleTime(sale.created_at) },
+              { head: 'Day', cell: ({ sale }) => `${showDate(sale.sale_date)}, ${saleTime(sale.created_at)}` },
               { head: 'Paid by', cell: ({ sale }) => methodLabel(sale.payment_method) },
+              ...(onOpen ? [{
+                head: 'Sale',
+                cell: ({ sale }: SaleLineRow) => (
+                  <button type="button" className="btn-link" aria-label={`Open sale ${sale.sale_no ?? ''}`} onClick={() => onOpen(sale.id ?? '')}>{sale.sale_no}</button>
+                ),
+              }] : []),
             ]}
           />
         </>
@@ -472,7 +484,6 @@ export function CreditSales() {
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
               renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
-              renderDayLines={(sel, group) => <DayLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} />}
             />
           </>
           )}
@@ -541,7 +552,10 @@ export function AllSales() {
   // by the money taken or by profit.
   // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
   const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
-  const shop = chosenUnder(shopPick, key);
+  // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
+  // chips (issue #975) stays only for a person who took Shop out of the Group by order.
+  const railShown = all && !groups.chain.includes('branch');
+  const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
   const [chosenView, setView] = useState<ReportView>(kept?.view ?? 'cash');
   // Issue #983: the sales under a group, grouped by their amount (cash view) or their profit (profit view).
@@ -592,9 +606,10 @@ export function AllSales() {
       profitView={view === 'profit'}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
       renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
-      renderDayLines={(sel, group) => <DayLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} />}
+      renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} />}
     />
   );
+  const filtersOn = filterWords({ from, to, today, buyer: search.term, method: method ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount });
   return (
     <Gate screen="salesHistory" title="All sales" wide={all}>
       {open && !router ? (
@@ -602,38 +617,63 @@ export function AllSales() {
       ) : (
         <>
           <SavedReportNotice report="sales" />
-          <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
-          <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
-          <label htmlFor="sales-method">Paid by</label>
-          <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
-            <option value="">Any way</option>
-            {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-          <SearchBox id="sales-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
-          {itemSearch !== '' && (
-            <>
-              <label htmlFor="sales-item">Choose the item</label>
-              {/* empty: a filter of what the search found; Any of these is always there. */}
-              <select id="sales-item" value={productId} onChange={(e) => setProductId(e.target.value)}>
-                <option value="">Any of these</option>
-                {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.description} ({p.code})</option>)}
+          {/* Issue #1060: the list is the first thing on the screen; the filters wait behind one closed Filters button. */}
+          <details className="rt-filters" data-tour="sales-filters">
+            <summary>
+              <strong>Filters</strong>
+              {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
+            </summary>
+            <div className="rt-filters-body">
+              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+              <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
+              <label htmlFor="sales-method">Paid by</label>
+              <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
+                <option value="">Any way</option>
+                {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>
-            </>
-          )}
-          <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
-          <label className="rt-amount-switch">
-            <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
-            Group by amount
-          </label>
-          {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+              <SearchBox id="sales-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
+              {itemSearch !== '' && (
+                <>
+                  <label htmlFor="sales-item">Choose the item</label>
+                  {/* empty: a filter of what the search found; Any of these is always there. */}
+                  <select id="sales-item" value={productId} onChange={(e) => setProductId(e.target.value)}>
+                    <option value="">Any of these</option>
+                    {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.description} ({p.code})</option>)}
+                  </select>
+                </>
+              )}
+              <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
+              <label className="rt-amount-switch">
+                <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
+                Group by amount
+              </label>
+              {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+            </div>
+          </details>
+          {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
           {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
-          {all ? (
+          {railShown ? (
             <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
           ) : report}
         </>
       )}
     </Gate>
   );
+}
+
+/**
+ * The short line under the closed Filters button (issue #1060): which filters are on, in a few words; nothing when none
+ * is (every day up to today, any buyer, any way of paying, any item).
+ */
+export function filterWords({ from, to, today, buyer, method, item, byAmount }: { from: string; to: string; today: string; buyer: string; method: string; item: string; byAmount: boolean }): string {
+  const words: string[] = [];
+  if (from) words.push(from === to ? showDate(from) : `${showDate(from)} to ${showDate(to)}`);
+  else if (to !== today) words.push(`Up to ${showDate(to)}`);
+  if (buyer) words.push(`Buyer ${buyer}`);
+  if (method) words.push(`Paid by ${method}`);
+  if (item) words.push(`Item ${item}`);
+  if (byAmount) words.push('Grouped by amount');
+  return words.join(', ');
 }
 
 /**

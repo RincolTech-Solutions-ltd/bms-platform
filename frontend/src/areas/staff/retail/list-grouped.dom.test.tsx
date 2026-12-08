@@ -266,8 +266,8 @@ describe('the past restocks, one level at a time', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
     fireEvent.click(await head(/^2026/));
     expect(screen.queryByRole('button', { name: /^2025/ })).toBeNull();
-    // "2026" now names a crumb and the chosen year's own summary line above the suppliers, not a button any more.
-    expect(screen.getAllByText('2026').some((el) => el.closest('.rt-group-head'))).toBe(true);
+    // "2026" now names a crumb only (issue #1060: only the current level on screen), not a row or a card any more.
+    expect(screen.getAllByText('2026').some((el) => el.closest('.rt-group-head'))).toBe(false);
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
     expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past purchases', '2026']);
@@ -320,7 +320,6 @@ describe('the past restocks, one level at a time', () => {
   it('withholds the All total below a remembered day whose own group is not in hand, never re-summing its suppliers (review of 3c64ecf)', async () => {
     // A day inside the page's own range that is not among the days the server sends (a later page, or a query still
     // pending after a refresh), so the day's own already-summed figure is not in hand.
-    // A supplier level followed by a last Item level offers All (offersRestocks).
     writeChainOf(user, 'restocks', ['day', 'supplier', 'item']);
     const day = daysBefore(businessToday(), 3);
     localStorage.setItem(`bms.drillPath.restocks.${user}`, JSON.stringify([[`/day:${day}`, day]]));
@@ -332,7 +331,7 @@ describe('the past restocks, one level at a time', () => {
   });
 
   // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M2): ADR-139/rule 28 for Purchases too.
-  it('never offers All right below a day reached under a category, even where the chain would otherwise offer one there (review of b11847c)', async () => {
+  it('goes on down from All below a category, the category still chosen, never listing whole restocks there (issue #1060)', async () => {
     purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
       const next = q.chain[q.chain.indexOf(q.level) + 1];
       const items =
@@ -341,20 +340,24 @@ describe('the past restocks, one level at a time', () => {
         q.level === 'supplier' ? [supplier()] : [];
       return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
     });
-    // A supplier level right before a last Item level offers All on its own shape (offersRestocks): with a category
-    // chosen before the day, its own total there would only be the category's share, which no All here could
-    // honestly sum to (ADR-139/rule 28, the same restriction Sales already keeps).
+    // Issue #1060: All at a level that is not the last goes on down the chain with the category still chosen, so every
+    // figure under it stays the category's share; only the last level, which lists whole restocks, offers no All
+    // below a category (ADR-139/rule 28).
     writeChainOf(user, 'restocks', ['category', 'day', 'supplier', 'item']);
     show(<RestocksPage />);
     fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
     fireEvent.click(await head(/Test Category Cables/));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026/));
     expect(await head(/Test Supplier 01/)).toBeTruthy();
-    expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
+    fireEvent.click(await head(/^All/));
+    await waitFor(() => expect(purchasesSummary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', categoryId: 'c1' })));
+    const asked = purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'item');
+    expect(asked?.supplierId).toBeUndefined();
+    expect(screen.queryByText('RP00000001')).toBeNull();
   });
 
   // JUSTIFICATION-A3: one test for the one guard (review of 2e0289a, must-fix): rule 28 below any category, not only a day.
-  it('never offers All at the supplier level below a chosen category, where its total would only be the category\'s share (review of 2e0289a)', async () => {
+  it('never offers All at the last level below a chosen category, where its total would only be the category\'s share (review of 2e0289a)', async () => {
     purchasesSummary.mockImplementation(async (q: PurchasesSummaryQuery) => {
       const next = q.chain[q.chain.indexOf(q.level) + 1];
       const items =
@@ -362,9 +365,9 @@ describe('the past restocks, one level at a time', () => {
         q.level === 'supplier' ? [supplier()] : [];
       return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items };
     });
-    // A supplier level right before a last Item level offers All on its own shape (offersRestocks), but under Cables
-    // its total would be Cables' share while All lists whole restocks that include Cables.
-    writeChainOf(user, 'restocks', ['category', 'supplier', 'item']);
+    // The supplier level is the last one here: under Cables its total would be Cables' share while All would list
+    // whole restocks that include Cables.
+    writeChainOf(user, 'restocks', ['category', 'supplier']);
     show(<RestocksPage />);
     fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
     fireEvent.click(await head(/Test Category Cables/));

@@ -784,7 +784,7 @@ const salesGroupsStep: TourStep = {
   target: 'sales-groups',
   module: 'retail',
   title: 'Open a line',
-  body: 'Tap a line to open it. Each line shows what was sold, how many sales, and how they were paid. Profit shows if you may see it. The way you came shows above the list; tap a place in it to go back. Tap a day to see its sales one by one. A sale number on another page, such as a credit note, opens that sale here.',
+  body: 'Tap a line to go one level down: shop, year, month, salesperson, day, category and item. All, at the top of every level, goes on down with all of them. Each line shows its amount, and how many sales in small grey text. The way you came shows above the list; tap a place in it to go back. A sale number on another page, such as a credit note, opens that sale here.',
 };
 
 const groupByStep: TourStep = {
@@ -798,15 +798,15 @@ const groupByStep: TourStep = {
 export const salesPage: Tour = {
   id: 'page-sales',
   // Version 2 adds the Group by step (issue #341); version 3 says a sale number elsewhere opens the sale here (issue #336).
-  // Version 4 says the sales can be grouped by how they were paid (issue #970).
-  version: 4,
+  // Version 4 says the sales can be grouped by how they were paid (issue #970). Version 5 (issue #1060): the days, the
+  // buyer, Paid by, the item and Group by sit behind one Filters button, so the first step points at it.
+  version: 5,
   title: 'This page: all sales',
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/sales',
   steps: [
-    { id: 'range', target: 'sales-range', module: 'retail', title: 'Pick the days', body: 'Choose the first and the last day to look at. The sales under it are grouped the way you choose below.' },
-    { ...groupByStep, body: 'Choose how the sales are grouped: shop, year, month, salesperson, day, how it was paid, category and item. Move a line up or down, or take it out. We remember your choice.' },
+    { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filters', body: 'Tap Filters to pick the days, a buyer, how it was paid, an item, or how the list is grouped. The line under Filters says which filter is on.' },
     salesGroupsStep,
   ],
 };
@@ -814,7 +814,8 @@ export const salesPage: Tour = {
 export const creditSalesPage: Tour = {
   id: 'page-credit-sales',
   // Version 2 adds the Group by step (issue #341); version 3 says a sale number elsewhere opens the sale here (issue #336).
-  version: 3,
+  // Version 4: the list step says All goes on down the levels (issue #1060).
+  version: 4,
   title: 'This page: credit sales',
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,

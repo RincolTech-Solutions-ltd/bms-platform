@@ -97,11 +97,11 @@ describe('Paid by on All sales (issue #970)', () => {
     expect(cash.textContent).toContain('60% of the total');
     const mobile = await head(/^Mobile money /);
     expect(mobile.textContent).toContain('30% of the total');
-    expect(mobile.textContent).toContain('Credit payments received 1');
+    expect(mobile.textContent).toContain('credit payments received 1');
     const credit = await head(/^Credit /);
     expect(credit.textContent).toContain('10% of the total');
     expect(credit.textContent).toContain('still unpaid');
-    expect(cash.textContent).not.toContain('Credit payments received');
+    expect(cash.textContent).not.toContain('credit payments received');
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'method', chain: ['month', 'method'], from: '2026-10-01', to: '2026-10-31' }));
 
     fireEvent.click(cash);
@@ -113,7 +113,7 @@ describe('Paid by on All sales (issue #970)', () => {
     writeChain(chainUser(me), 'all', ['method']);
     show(<AllSales />);
     const bank = await head(/^Bank /);
-    expect(bank.textContent).toContain('Credit payments received 1');
+    expect(bank.textContent).toContain('credit payments received 1');
     fireEvent.click(bank);
     expect(await screen.findByText('No sales were paid this way here. This line only counts the credit payments received.')).toBeTruthy();
     expect(listSales).not.toHaveBeenCalled();
