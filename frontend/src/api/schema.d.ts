@@ -21130,6 +21130,7 @@ export interface components {
             counted_qty: string;
             /** Format: uuid */
             product_id: string;
+            since?: components["schemas"]["RetailOfflineEntry"];
         };
         RetailStocktakeRequest: {
             /** @description With commit: the product ids of the big drops ticked as right, as on the commit route */

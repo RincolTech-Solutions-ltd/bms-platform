@@ -23700,6 +23700,9 @@
           "product_id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "since" : {
+            "$ref" : "#/components/schemas/RetailOfflineEntry"
           }
         },
         "required" : [ "counted_qty", "product_id" ]

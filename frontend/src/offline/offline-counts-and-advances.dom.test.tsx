@@ -251,6 +251,49 @@ describe('Fix after the counter\'s own sale was released (review of #1059, round
   });
 });
 
+describe('a count fixed online (review of #1059, round 5)', () => {
+  it('sends the line carried over with the refused count\'s times, and a line counted again without them', async () => {
+    const detail = 'After this count was made on the phone, someone else recorded stock of Test Rice (1 out) at this branch.';
+    const api = server((i) => (i.entry?.kind === 'stocktake' ? { status: 409, body: { code: 'stock_changed_since_count', detail } } : undefined));
+    const offline = testOffline(admin, { online: false, deps: { send: api.send } });
+    mount(<StocktakePage />, offline);
+    for (const [label, value] of [['Test Soap (pc)', '10'], ['Test Rice (kg)', '4']] as const) {
+      const box = await screen.findByLabelText(label);
+      fireEvent.change(box, { target: { value } });
+      fireEvent.blur(box);
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    await screen.findByTestId('count-phone-review');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));
+    await screen.findByTestId('kept-on-phone');
+    const original = (offline?.engine.snapshot().items[0]?.entry?.body.offline ?? {}) as { occurred_at?: string; online_as_of?: string };
+    offline?.connectivity.set(true);
+    await act(async () => {
+      await offline?.engine.syncNow();
+    });
+    const count = offline?.engine.snapshot().items.find((i) => i.entry?.kind === 'stocktake');
+    cleanup();
+    mount(<EntryState item={count as OutboxItem} />, offline);
+    fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    await waitFor(() => expect(sessionStorage.getItem(`retail-draft:${COUNT_FIX_DRAFT}`)).not.toBeNull());
+    cleanup();
+    mount(<StocktakePage />, offline);
+    await screen.findByTestId('count-fix');
+    const rice = screen.getByLabelText('Test Rice (kg)');
+    fireEvent.change(rice, { target: { value: '3' } });
+    fireEvent.blur(rice);
+    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    // Online, a count with a carried line is still reviewed on the phone, so it is sent with that line's times.
+    await screen.findByTestId('count-phone-review');
+    fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));
+    await waitFor(() => expect(online).toHaveBeenCalledWith('createStocktake', expect.anything(), expect.anything()));
+    const body = online.mock.calls.find((c) => c[0] === 'createStocktake')?.[1] as { lines: { product_id: string; since?: unknown }[]; offline?: unknown };
+    expect(body.lines.find((l) => l.product_id === 'p1')?.since).toEqual({ occurred_at: original.occurred_at, online_as_of: original.online_as_of });
+    expect(body.lines.find((l) => l.product_id === 'p2')?.since).toBeUndefined();
+    expect(body.offline).toBeDefined();
+  });
+});
+
 describe('an advance kept on the phone, repaid there (issue #1055, ADR-154)', () => {
   it('lists the kept advance for a repayment, and sends the advance first and the repayment after it, once each', async () => {
     const api = server();

@@ -354,6 +354,31 @@ export interface CountFix extends CountState {
   madeAt?: number;
   /** Each counted item's name, so the items the refusal names come back to be counted again, not pre-filled (review of #1059). */
   names?: Record<string, string>;
+  /** When the phone was last online as of the refused count (the server's time). */
+  onlineAsOf?: string;
+  /**
+   * Review of #1059, round 5: when each line was counted, when that was before this count: a line carried over by an earlier
+   * Fix keeps its first count's times.
+   */
+  since?: Record<string, CountWindow>;
+}
+
+/** When a line was counted, as the count route takes it: the phone's time, and the server's time of the last contact. */
+export interface CountWindow {
+  occurred_at: string;
+  online_as_of: string;
+}
+
+/**
+ * Review of #1059, round 5: the times each line Fix brings back was counted in, so the server judges every movement since
+ * then (the counter's own online sale, or one from another device, included) and a carried-over count never undoes it.
+ */
+export function carriedWindows(fixed: CountFix): Record<string, CountWindow> {
+  const own = fixed.madeAt !== undefined && fixed.onlineAsOf ? { occurred_at: new Date(fixed.madeAt).toISOString(), online_as_of: fixed.onlineAsOf } : undefined;
+  return Object.fromEntries(Object.keys(fixed.counts).flatMap((id) => {
+    const w = fixed.since?.[id] ?? own;
+    return w ? [[id, w]] : [];
+  }));
 }
 
 /**
@@ -364,7 +389,9 @@ export interface CountFix extends CountState {
  */
 export function recountNamed(fixed: CountFix, movedSince: ReadonlySet<string> = new Set()): CountFix {
   const why = fixed.why ?? '';
-  const named = Object.entries(fixed.names ?? {}).filter(([, name]) => name !== '' && why.includes(`${name} (`)).map(([id]) => id);
+  // A name as the refusal lists it: after "of " or ", ", before " (" (round 5: "Big Test Soap" never clears "Test Soap").
+  const listed = (name: string) => why.includes(`of ${name} (`) || why.includes(`, ${name} (`) || why.startsWith(`${name} (`);
+  const named = Object.entries(fixed.names ?? {}).filter(([, name]) => name !== '' && listed(name)).map(([id]) => id);
   const stale = new Set([...named, ...Object.keys(fixed.counts).filter((id) => movedSince.has(id))]);
   if (stale.size === 0) return fixed;
   const keep = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !stale.has(id)));
@@ -393,7 +420,7 @@ export function phoneReview(lines: { product_id: string; counted_qty: string }[]
 }
 
 /** The body of a count kept on the phone (ADR-154): every counted line, the big drops ticked, committed in one request. */
-export function keptCountBody(branchId: string, lines: { product_id: string; counted_qty: string }[], acknowledged: string[]): Record<string, unknown> {
+export function keptCountBody(branchId: string, lines: { product_id: string; counted_qty: string; since?: CountWindow }[], acknowledged: string[]): Record<string, unknown> {
   return { branch_id: branchId, lines, commit: true, acknowledged };
 }
 

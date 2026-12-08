@@ -30,7 +30,7 @@ import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-count
 import { refusedForCertain } from './quick-add';
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
-import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, changeWords, clearCount, countKey, keptCountBody, mergeCounts, recountNamed, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState } from './count-save-state';
+import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, carriedWindows, changeWords, clearCount, countKey, keptCountBody, mergeCounts, recountNamed, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState, type CountWindow } from './count-save-state';
 import { KeptOnPhone, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
@@ -175,6 +175,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const [fixed] = useState(() => {
     const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT);
     if (!f || f.branchId !== branchId) return null;
+    // A failed one recorded nothing, but is counted again all the same: an extra recount, never an undone sale. The server
+    // judges the lines carried over from the refused count's own times too (round 5), so an own sale this phone no longer
+    // holds (made online, or on another device) is a clash there.
     const later = (offlineAtStart?.engine.snapshot().items ?? []).filter((i) => i.state !== 'discarded' && Date.parse(i.occurredAt) > (f.madeAt ?? 0));
     const texts = later.map((i) => JSON.stringify(i.request ?? i.entry?.body ?? {}));
     return recountNamed(f, new Set(Object.keys(f.counts).filter((id) => texts.some((t) => t.includes(`"${id}"`)))));
@@ -192,7 +195,12 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     // so a stale count never comes back over it (review of #1059).
     const made = fixed.madeAt ?? 0;
     const back = { counts: fixed.counts, packCounts: fixed.packCounts, listed: fixed.listed, done: fixed.done, at: Object.fromEntries(Object.keys(fixed.counts).map((id) => [id, made])) };
-    return onDevice ? mergeCounts(onDevice, back) : back;
+    // Only what is counted on the device now competes: an item cleared there when this very count was kept (its time is
+    // newer than the count's) must not hide the count Fix brings back (review of #1059, round 5).
+    const live = onDevice
+      ? { ...onDevice, at: Object.fromEntries(Object.entries(onDevice.at).filter(([id]) => (onDevice.counts[id] ?? '').trim() !== '' || (onDevice.packCounts[id]?.text ?? '').trim() !== '')) }
+      : null;
+    return live ? mergeCounts(live, back) : back;
   });
   // Owner, round 3 of the review of #686: counts brought back on opening say when they were saved, in the business's zone.
   // Those of the same business day are filled in with a line saying so; those of an earlier day wait for Use them.
@@ -253,6 +261,17 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const entries = useEntrySave();
   const offline = useOffline();
   const reviewedAt = useRef<{ occurred_at: string; online_as_of?: string } | null>(null);
+  // Review of #1059, round 5: the lines Fix carried over keep the times of the count they were first counted in, until they
+  // are counted again (any change to their count), so the server judges every movement since then.
+  const carried = useRef<Record<string, CountWindow>>(fixed ? carriedWindows(fixed) : {});
+  const lastCounts = useRef({ counts, packCounts });
+  useEffect(() => {
+    const before = lastCounts.current;
+    for (const id of new Set([...Object.keys(counts), ...Object.keys(packCounts), ...Object.keys(before.counts), ...Object.keys(before.packCounts)])) {
+      if (counts[id] !== before.counts[id] || JSON.stringify(packCounts[id]) !== JSON.stringify(before.packCounts[id])) delete carried.current[id];
+    }
+    lastCounts.current = { counts, packCounts };
+  }, [counts, packCounts]);
   // The whole sheet is loaded, so the matches are found in the browser, on the settled term, ignoring case and accents.
   // Issue #999: on a phone the picker shows the whole sheet before anything is typed and filters it on each key.
   const phone = useIsPhone();
@@ -335,7 +354,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       reviewMark.current = saving.heardCommit();
       // Issue #1055 (ADR-154): offline the difference is worked out on the phone, against its copy of the sheet; nothing is
       // sent until Save the count keeps the whole count.
-      if (entries.offlineMode) {
+      // A count with lines carried over by Fix is reviewed so too, online as well, so it is sent with their times.
+      if (entries.offlineMode || valid.some((l) => carried.current[l.product_id] !== undefined)) {
         // When the count was made, and when the phone was last online then: a count sent online at the press (the network
         // came back meanwhile) still carries them, so the server never measures it against sales made after it (ADR-154).
         const asOf = lastOnline(offline?.catalogue?.pricesAsOf);
@@ -446,7 +466,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const keep = useMutation({
     meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `Stock updated for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
     mutationFn: (acknowledged: string[]) => {
-      const lines = (draft?.lines ?? []).map((l) => ({ product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0' }));
+      const lines = (draft?.lines ?? []).map((l) => {
+        const since = carried.current[l.product_id ?? ''];
+        return { product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0', ...(since ? { since } : {}) };
+      });
       const body = keptCountBody(branchId, lines, acknowledged);
       const key = newIdempotencyKey();
       const counted = new Set(lines.map((l) => l.product_id));
@@ -455,6 +478,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
         madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
         names: Object.fromEntries((draft?.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
+        ...(reviewedAt.current?.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}),
+        since: Object.fromEntries(lines.flatMap((l) => (l.since ? [[l.product_id, l.since]] : []))),
       };
       return entries.save(
         { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at), ...(reviewedAt.current.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },

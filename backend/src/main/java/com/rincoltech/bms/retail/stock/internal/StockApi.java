@@ -462,7 +462,23 @@ final class StockApi {
             @NotNull UUID productId,
 
             @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "12.500")
-            BigDecimal countedQty) {}
+            BigDecimal countedQty,
+
+            // Review of #1059, round 5: left out of the key's hash when absent.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Valid
+            @Schema(
+                    description =
+                            "Issue #1055 (ADR-154): with an offline count, when this line was counted, when it differs"
+                                    + " from the count's own offline block: a line carried over from a refused count by Fix keeps"
+                                    + " that count's times, so movements since then, the counter's own sales included, are judged"
+                                    + " a clash; absent, the count's own block")
+            OfflineEntry since) {
+
+        StocktakeLineRequest(UUID productId, BigDecimal countedQty) {
+            this(productId, countedQty, null);
+        }
+    }
 
     @Schema(name = "RetailStocktakeRequest")
     record StocktakeRequest(

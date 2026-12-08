@@ -429,7 +429,8 @@ class StockService {
         List<StocktakeLineRequest> lines = r.lines().stream()
                 .map(l -> l == null
                         ? null
-                        : new StocktakeLineRequest(RetailCatalogue.resolved(refs, l.productId()), l.countedQty()))
+                        : new StocktakeLineRequest(
+                                RetailCatalogue.resolved(refs, l.productId()), l.countedQty(), l.since()))
                 .toList();
         List<UUID> acknowledged = r.acknowledged() == null
                 ? null
@@ -493,14 +494,25 @@ class StockService {
      */
     private void refuseIfMovedSince(UUID branch, StocktakeRequest r, UUID by) {
         java.time.Instant now = clock.now();
-        java.time.Instant made = r.offline().madeAt(now);
-        // Review of #1059: others' movements are judged on the server's clock, from when the phone was last online,
-        // never
-        // from the phone's own time of the count, which a fast phone clock would put after a colleague's sale.
-        java.time.Instant online =
-                r.offline().onlineAsOf().isAfter(now) ? now : r.offline().onlineAsOf();
-        List<StockRepository.MovedSince> moved = repo.movedSince(
-                branch, r.lines().stream().map(StocktakeLineRequest::productId).toList(), online, made, by);
+        // Review of #1059, round 5: each line is judged from when it was counted. A line carried over from a refused
+        // count by
+        // Fix keeps that count's times, so a movement since then, the counter's own online sale or one from another
+        // device
+        // included, is still a clash; a line counted again is judged from its new count.
+        Map<OfflineEntry, List<UUID>> windows = new LinkedHashMap<>();
+        for (StocktakeLineRequest l : r.lines()) {
+            windows.computeIfAbsent(l.since() == null ? r.offline() : l.since(), k -> new ArrayList<>())
+                    .add(l.productId());
+        }
+        List<StockRepository.MovedSince> moved = new ArrayList<>();
+        for (Map.Entry<OfflineEntry, List<UUID>> w : windows.entrySet()) {
+            java.time.Instant made = w.getKey().madeAt(now);
+            // Others' movements are judged on the server's clock, from when the phone was last online, never from the
+            // phone's own time of the count, which a fast phone clock would put after a colleague's sale (round 2).
+            java.time.Instant online =
+                    w.getKey().onlineAsOf().isAfter(now) ? now : w.getKey().onlineAsOf();
+            moved.addAll(repo.movedSince(branch, w.getValue(), online, made, by));
+        }
         if (moved.isEmpty()) {
             return;
         }

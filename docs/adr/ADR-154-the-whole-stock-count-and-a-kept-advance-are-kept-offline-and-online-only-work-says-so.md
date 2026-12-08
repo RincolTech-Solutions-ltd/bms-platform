@@ -67,7 +67,11 @@ Two ways were weighed for the count:
    own later sale, a clash the server refuses. A count fixed on the phone is made again later, so the server can no longer see
    the sale as after it (review of #1059, round 4): Fix therefore brings back empty, to be counted again, every counted item
    this phone sold, bought, moved or used after the refused count, as well as the items the refusal names, so no count typed
-   before a sale is ever saved over it. A movement that nets
+   before a sale is ever saved over it. The server holds the same line too (round 5), for own sales the phone no longer holds
+   (made online, or on another device): a line Fix carries over keeps the times it was first counted in (`lines[].since`,
+   the refused count's `occurred_at` and `online_as_of`), so every movement of that item since then is judged a clash, the
+   counter's own included; a line counted again is judged from its new count. A count with a carried line is reviewed on the
+   phone and sent with those times, online too. A movement that nets
    to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
    merged into a count in progress there (an item recounted there since keeps its newer count: the counts brought back are
    as old as the refused count), with the server's words naming the items to check; the items the refusal names come back

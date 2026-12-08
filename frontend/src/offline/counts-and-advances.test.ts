@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { keptAdvancesOf } from '../areas/staff/retail/advances';
-import { PHONE_REVIEW, keptCountBody, phoneReview, recountNamed } from '../areas/staff/retail/count-save-state';
+import { PHONE_REVIEW, carriedWindows, keptCountBody, phoneReview, recountNamed } from '../areas/staff/retail/count-save-state';
 import { needsInternetWords } from './keep-entry';
 import { doing } from '../areas/staff/retail/purchasing-ui';
 import { offlineEntry } from './entries';
@@ -146,6 +146,21 @@ describe('Fix of a refused count (review of #1059, round 3)', () => {
       new Set(['p4']),
     );
     expect(back.counts).toEqual({ p3: '6' });
+  });
+});
+
+describe('lines carried over by Fix keep the times they were counted in (review of #1059, round 5)', () => {
+  it('a longer name never clears a shorter one', () => {
+    const back = recountNamed({ branchId: 'b1', counts: { p1: '10', p2: '3' }, packCounts: {}, listed: [], done: [], names: { p1: 'Test Soap', p2: 'Big Test Soap' }, why: 'someone else recorded stock of Big Test Soap (2 out) at this branch' });
+    expect(back.counts).toEqual({ p1: '10' });
+  });
+
+  it("gives each carried line the refused count's times, or the times it was first counted in", () => {
+    const first = { occurred_at: '2026-12-08T06:00:00.000Z', online_as_of: '2026-12-08T05:00:00.000Z' };
+    const windows = carriedWindows({ branchId: 'b1', counts: { p1: '10', p2: '3' }, packCounts: {}, listed: [], done: [], madeAt: Date.parse('2026-12-08T08:00:00Z'), onlineAsOf: '2026-12-08T07:30:00.000Z', since: { p2: first } });
+    expect(windows).toEqual({ p1: { occurred_at: '2026-12-08T08:00:00.000Z', online_as_of: '2026-12-08T07:30:00.000Z' }, p2: first });
+    // A count of before round 5 carries no times: nothing is carried, and its lines are judged as counted now.
+    expect(carriedWindows({ branchId: 'b1', counts: { p1: '10' }, packCounts: {}, listed: [], done: [] })).toEqual({});
   });
 });
 
