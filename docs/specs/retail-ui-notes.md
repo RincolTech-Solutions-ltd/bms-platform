@@ -2472,8 +2472,11 @@ compared it frame by frame with his AppSheet recording of 5 Dec.
   an item, or All there, shows the sale lines: item, quantity and price, the day and time, how it was paid and the sale
   number, which opens the sale (its payment buttons, Delete this sale and the rest). Under a category or an item only that
   share's lines are listed (the product ids come from the summary's `variant` level), so the lines add up to the amount on
-  the row; a phone stacks the extra columns under the item name. A Group by order that ends on another level, Credit sales
-  and Group by amount still end on the sale cards (whole sales, with the note that says so).
+  the row; a phone stacks the extra columns under the item name. Credit sales ends the same way (Record payment on the
+  sale a line opens). Over up to a month the lines are read whole under the row's total ("Sales UGX 8,000, profit UGX
+  2,000" in the profit view); wider, the newest sales' lines come with Show more ("The lines of the newest 50 sales so far.
+  Show more for older ones."). A Group by order that ends on another level and Group by amount still end on the sale
+  cards (whole sales, with the note that says so). Today and Yesterday sit under a day level's rows.
 - **One amount per row.** Each row is the name on the left, the count in small grey text under it ("3 sales", "in 3 sales"
   over lines) and one amount on the right: the money taken, or the profit with the Profit switch on. A Paid by row adds its
   share and the credit payments it took in; Credit adds what is still unpaid. The payment method breakdown, the voided count

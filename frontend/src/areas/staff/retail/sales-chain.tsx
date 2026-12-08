@@ -171,9 +171,10 @@ function rowMeta(group: SalesSummaryGroup, lines: boolean, levelTotal?: number):
   return words;
 }
 
-/** The one amount a row shows (issue #1060): the money taken, or the profit when the Profit switch is on (issue #975) and the server sent it. */
-const rowAmount = (group: SalesSummaryGroup, profitView: boolean) =>
-  profitView && group.profit_minor !== undefined ? group.profit_minor : (group.total_minor ?? 0);
+/** The one amount a row shows (issue #1060): the money taken, or the profit when the Profit switch is on (issue #975);
+ * a profit the server did not send (or a sum some group lacks it for) is withheld, never the cash shown in its place. */
+const rowAmount = (group: SalesSummaryGroup, profitView: boolean): number | undefined =>
+  profitView ? group.profit_minor : (group.total_minor ?? 0);
 
 /** One row of a level: the name on the left with the count in small grey text under it, one amount on the right. */
 function Row({ title, group, lines, levelTotal, profitView = false, onClick }: {
@@ -185,10 +186,12 @@ function Row({ title, group, lines, levelTotal, profitView = false, onClick }: {
   profitView?: boolean;
   onClick?: () => void;
 }) {
+  const amount = group && rowAmount(group, profitView);
   const inner = (
     <>
       <span className="rt-group-title">{title}</span>{' '}
-      {group && <><span className="rt-group-meta">{rowMeta(group, lines, levelTotal)}</span>{' '}<span className="rt-group-total">{money(rowAmount(group, profitView))}</span></>}
+      {group && <span className="rt-group-meta">{rowMeta(group, lines, levelTotal)}</span>}{' '}
+      {amount !== undefined && <span className="rt-group-total">{money(amount)}</span>}
     </>
   );
   return onClick ? <button type="button" className="rt-group-head" onClick={onClick}>{inner}</button> : <div className="rt-group-head">{inner}</div>;
@@ -341,8 +344,8 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   );
 }
 
-/** The picker of one level: All first (issue #1019), Today and Yesterday on a day level, a search box on a long level,
- * then the rows of this level only, each tapped to go one level down. */
+/** The picker of one level: a search box on a long level, All first (issue #1019), then the rows of this level only,
+ * each tapped to go one level down, and Today and Yesterday under a day level's rows. */
 function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profitView, above, allGroup, offersAll }: {
   level: ChainLevel;
   items: SalesSummaryGroup[];
@@ -363,7 +366,6 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   const lines = overLines(level, sel);
   return (
     <>
-      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
       {items.length > SEARCH_FROM && (
         <SearchBox id={`sales-search-${level}`} label={`Search the ${LEVEL_PLURALS[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
       )}
@@ -392,6 +394,8 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTimeLevel(level) ? 'earlier' : 'more'} ${LEVEL_PLURALS[level]}`}
         </button>
       )}
+      {/* Today and Yesterday under the list, so All is the first row on the day screen too (issue #1060). */}
+      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
     </>
   );
 }

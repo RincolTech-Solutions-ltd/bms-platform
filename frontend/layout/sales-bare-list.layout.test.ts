@@ -9,6 +9,9 @@ import { openLayout, settle } from './open';
 
 let browser: Browser;
 
+/** The staff top bar and the bottom tab bar of a real phone, together, which the fixture does not draw. */
+const CHROME = 120;
+
 beforeAll(async () => {
   browser = await chromium.launch();
 });
@@ -35,8 +38,11 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
     const second = await rows.nth(1).boundingBox();
     expect(await rows.first().innerText()).toMatch(/^All/);
     expect(first, 'the All row is drawn').not.toBeNull();
-    expect((first?.y ?? height) + (first?.height ?? 0), 'the All row is inside the screen').toBeLessThanOrEqual(height);
-    expect((second?.y ?? height) + (second?.height ?? 0), 'the first shop is inside the screen').toBeLessThanOrEqual(height);
+    // The fixture draws the page without the staff top bar and the bottom tab bar, which take about 120px of a real
+    // phone between them (review of #1060): the rows must fit in what is left.
+    const room = height - CHROME;
+    expect((first?.y ?? height) + (first?.height ?? 0), 'the All row is inside the screen, under the bars').toBeLessThanOrEqual(room);
+    expect((second?.y ?? height) + (second?.height ?? 0), 'the first shop is inside the screen, under the bars').toBeLessThanOrEqual(room);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page never scrolls sideways').toBeLessThanOrEqual(width);
     await page.close();
   });

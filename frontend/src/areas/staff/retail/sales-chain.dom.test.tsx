@@ -735,7 +735,7 @@ describe('remembering the place per person (issue #1019)', () => {
   });
 });
 
-describe('Credit sales end on the sale cards, with Record payment', () => {
+describe('Credit sales: the sale cards with Record payment where a chain ends on whole sales', () => {
   it('opens the sales from All at the last level', async () => {
     writeChain(chainUser(me), 'credit', ['year', 'month']);
     show(<CreditSales />);
@@ -747,20 +747,41 @@ describe('Credit sales end on the sale cards, with Record payment', () => {
   });
 
   // Rule 28: whole sales under a category add up to more than its share, so no All at the last level below it.
-  it('offers no All at the last level below a chosen category, and an Item row opens its sales, saying they are whole sales', async () => {
+  it('offers no All at the last level below a chosen category, and a Day row opens its sales, saying they are whole sales', async () => {
+    writeChain(chainUser(me), 'credit', ['year', 'category', 'day']);
+    show(<CreditSales />);
+    fireEvent.click(await head(/^2026 /));
+    fireEvent.click(await head(/^Test Category Cables /));
+    expect(await head(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+    expect(levelTitles('Test Category Cables').length).toBe(0);
+    const days = await waitFor(() => {
+      const found = [...document.querySelectorAll('.rt-drill-list')].map(levelTitlesOf).find((t) => t.some((x) => /19 October 2026/.test(x)));
+      if (!found) throw new Error('no day level');
+      return found;
+    });
+    expect(days).not.toContain('All');
+
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    await screen.findByText('Test Buyer One');
+    expect(screen.getByText('Whole sales that include this category.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ categoryId: 'c1', from: '2026-10-19', to: '2026-10-19' }));
+  });
+
+  it('ends on the items and their lines on Credit sales too, every line of a day reached through All (FR-RET-98, review of #1060)', async () => {
     writeChain(chainUser(me), 'credit', ['year', 'day', 'category', 'item']);
+    listSales.mockImplementation(async () => ({
+      items: [sale('one', 'Test Buyer One', { total_minor: 9000, lines: [line('l1', 'p1', 'Test Product Cable 2m', 8000), line('l2', 'p9', 'Test Product Other', 1000)] })],
+    }));
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
-    fireEvent.click(await head(/^Test Category Cables /));
-    expect(await head(/^Test Product Cable 2m /)).toBeTruthy();
-    expect(levelTitles('Test Product Cable 2m')).not.toContain('All');
-
-    fireEvent.click(await head(/^Test Product Cable 2m /));
-    await screen.findByText('Test Buyer One');
-    expect(screen.getByText('Whole sales that include this item.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
-    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ productId: 'p1', categoryId: 'c1', from: '2026-10-19', to: '2026-10-19' }));
+    fireEvent.click(await head(/^All /));
+    fireEvent.click(await head(/^All /));
+    expect(await screen.findByText('Total UGX 9,000')).toBeTruthy();
+    expect(screen.getByText('Test Product Cable 2m').closest('tr')).toBeTruthy();
+    expect(screen.getByText('Test Product Other').closest('tr')).toBeTruthy();
+    expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: 'credit', from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
   });
 
   it('says whole sales under a category that is the last level', async () => {
@@ -1003,6 +1024,31 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     expect(item.querySelectorAll('.rt-group-total')).toHaveLength(1);
     expect(levelTitles('Test Product Cable 2m')).toEqual(['All', 'Test Product Cable 2m']);
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', chain: [...DEFAULT_CHAIN] }));
+  });
+
+  it('pages the lines under All of every year a page at a time, never reading the whole history first (review of #1060)', async () => {
+    writeChain(chainUser(me), 'all', ['year', 'item']);
+    listSales.mockImplementation(async (q: { cursor?: string }) => (q.cursor
+      ? { items: [sale('two', 'Test Buyer Two', { payment_method: 'cash', lines: [line('l2', 'p1', 'Test Product Cable 2m', 2000)] })] }
+      : { items: [sale('one', 'Test Buyer One', { payment_method: 'cash', lines: [line('l1', 'p1', 'Test Product Cable 2m', 6000)] })], next_cursor: 'page2' }));
+    show(<AllSales />);
+    fireEvent.click(await head(/^All /));
+    fireEvent.click(await head(/^All /));
+    expect(await screen.findByText('The lines of the newest 1 sale so far. Show more for older ones.')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(listSales.mock.calls.filter(([q]) => (q as { cursor?: string }).cursor)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(2));
+  });
+
+  it('says the profit beside the sales above an item\'s lines in the profit view (review of #1060)', async () => {
+    listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer One', { payment_method: 'cash', total_minor: 8000, lines: [line('l1', 'p1', 'Test Product Cable 2m', 8000)] })] }));
+    show(<AllSales />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Category Cables /, /^Test Product Cable 2m /]) {
+      fireEvent.click(await head(row));
+    }
+    expect(await screen.findByText('Sales UGX 8,000, profit UGX 2,000')).toBeTruthy();
   });
 
   it('keeps the Cash and Profit switch on every level, each row\'s one amount following it', async () => {

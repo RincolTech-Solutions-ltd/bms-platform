@@ -399,7 +399,9 @@ back to what opened it.
     group is named in the breadcrumb and its figure is on the All row, never left as a card above the next level. A level's
     own search box shows only once it holds more than eight rows. On All sales the default chain (shop, year, month,
     salesperson, day, product category, item) runs all the way and ends on the items, whose own sale lines (item, quantity
-    and price, day and time, how it was paid, the sale number) add up to the amount on the item's row.
+    and price, day and time, how it was paid, the sale number) add up to the amount on the item's row; over more than a
+    month they come a page at a time with Show more, under a line that says so. In the profit view a missing profit is
+    withheld, never shown as the cash. Today and Yesterday sit under a day level's rows, so All is always the first row.
 43. A list's filters never stand between the person and the first row (issue #1060): they wait behind one Filters button
     (`details.rt-filters`), closed by default, whose summary carries a short line saying which filter is on and nothing
     when none is. A switch that changes what every row reads (Cash and Profit) stays outside it, above the list, on every

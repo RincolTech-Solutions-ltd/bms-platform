@@ -350,26 +350,34 @@ const SUMMARY_STATUS = 'completed' as const;
  * A sale's own total is always the sum of its own lines (SalesService.record sums `NewLine.lineTotalMinor` once, with
  * nothing added after), so the lines listed always add up to the total shown above them.
  */
-function SaleLines({ sel, filter, group, products, onOpen }: {
+function SaleLines({ sel, filter, group, products, onOpen, profitView = false }: {
   sel: Selection;
   filter: Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>;
   group?: SalesSummaryGroup;
   products?: ReadonlySet<string>;
   onOpen?: (id: string) => void;
+  /** The Profit switch is on: the line above says the profit beside the sales, as the row tapped showed it. */
+  profitView?: boolean;
 }) {
   const { query, items } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
   const offline = useReportOffline();
   const phone = useIsPhone();
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
-  // The lines are read whole (ADR-139): the total above is the group's own figure, so every page is in before the
-  // lines show, or they would sum to less than it while a later page is still on its way. `incomplete` stays true on
-  // a failed page too (review of #1020): a partial list is never shown under the full total, stuck or not.
+  // Within a month the lines are read whole (ADR-139): the total above is the group's own figure, so every page is in
+  // before the lines show, or they would sum to less than it while a later page is still on its way. `incomplete`
+  // stays true on a failed page too (review of #1020): a partial list is never shown under the full total, stuck or not.
+  // Wider (All at every level, up to every sale ever recorded; review of #1060), the newest sales' lines come a page at
+  // a time with Show more, under words that say so, never a phone reading the whole history before it shows anything.
+  const whole = withinAMonth(sel.from, sel.to);
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+    if (whole && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [whole, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
-  const incomplete = hasNextPage ?? false;
+  const incomplete = whole && (hasNextPage ?? false);
   const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).filter((line) => !products || products.has(line.product_id ?? '')).map((line) => ({ sale, line })));
+  const total = group && (profitView && group.profit_minor !== undefined
+    ? `Sales ${money(group.total_minor ?? 0)}, profit ${money(group.profit_minor)}`
+    : `Total ${money(group.total_minor ?? 0)}`);
   return (
     <>
       {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}
@@ -377,9 +385,10 @@ function SaleLines({ sel, filter, group, products, onOpen }: {
       {(shownError(query) || isFetchNextPageError) && (
         <button type="button" onClick={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())}>Try again</button>
       )}
-      {query.data && !incomplete && (rows.length === 0 ? <p className="empty-state">No sales here.</p> : (
+      {query.data && !incomplete && (rows.length === 0 && !hasNextPage ? <p className="empty-state">No sales here.</p> : (
         <>
-          {group && <p className="rt-group-note">Total {money(group.total_minor ?? 0)}</p>}
+          {total && <p className="rt-group-note">{total}</p>}
+          {!whole && hasNextPage && <p className="rt-group-note">The lines of the newest {salesCount(items.length)} so far. Show more for older ones.</p>}
           <SaleLinesTable
             phone={phone}
             rows={rows}
@@ -394,10 +403,19 @@ function SaleLines({ sel, filter, group, products, onOpen }: {
               }] : []),
             ]}
           />
+          {!whole && !offline && <More query={query} />}
         </>
       ))}
     </>
   );
+}
+
+const salesCount = (n: number) => (n === 1 ? '1 sale' : `${n} sales`);
+
+/** Whether a range is closed and at most 31 days long: only then are its sale lines read whole before they show. */
+export function withinAMonth(from: string | undefined, to: string | undefined): boolean {
+  if (!from || !to) return false;
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 < 31;
 }
 
 /** The sales list's filters for the group a person opened: the screen's own, narrowed by what was chosen above it (issue #341). */
@@ -484,6 +502,7 @@ export function CreditSales() {
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
               renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
+              renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={setOpen} />}
             />
           </>
           )}
@@ -606,7 +625,7 @@ export function AllSales() {
       profitView={view === 'profit'}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
       renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
-      renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} />}
+      renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} profitView={view === 'profit'} />}
     />
   );
   const filtersOn = filterWords({ from, to, today, buyer: search.term, method: method ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount });

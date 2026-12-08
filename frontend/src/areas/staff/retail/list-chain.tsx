@@ -197,10 +197,12 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
   );
 }
 
-/** The level just chosen above this one: its own server-summed figures are what the All row of this level shows. */
-interface Above<L extends string, G extends TreeGroup> { level: L; group: G; sel: ListSelection }
+/** The level just chosen above this one: its own server-summed figures are what the All row of this level shows. All
+ * chosen on the first screen has no group of its own: its All figure is the first screen's own groups (`rootItems`),
+ * summed by the kind once every page of them is in hand (review of #1060), carried down through every All under it. */
+interface Above<G extends TreeGroup> { group?: G; rootItems?: readonly G[]; rootHasMore?: boolean }
 
-function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, empty, above, ...shared }: Shared<L, G> & { index: number; sel: ListSelection; parent: string; empty?: ReactNode; above?: Above<L, G> }) {
+function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, empty, above, ...shared }: Shared<L, G> & { index: number; sel: ListSelection; parent: string; empty?: ReactNode; above?: Above<G> }) {
   const { kind, chain, view, renderRows } = shared;
   const level = chain[index] as L;
   const { query, items, local } = useLevel(shared, level, sel);
@@ -208,7 +210,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   // A level was chosen immediately above this one whenever this is not the chain's first screen (known from the
   // chain's own static shape, not from whether its group has loaded); `above` itself still only carries that group
   // once the figures are actually in hand (issue #1019 review).
-  const aboveMissing = index > 0 && above === undefined;
+  const aboveMissing = index > 0 && above?.group === undefined && above?.rootItems === undefined;
   // ADR-139/rule 28: once a category or an item was chosen anywhere above, every figure below is only that share,
   // while the rows at the end of the chain are whole restocks (or whole records) that include it; so the last level
   // offers no All below such a choice. Every other level does (issue #1060): its All goes on down the chain.
@@ -222,7 +224,8 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   // only at the end of the chain does it open onto the rows themselves.
   if (chosenKey === ALL_KEY) {
     if (last) return <>{renderRows(sel)}</>;
-    return <LevelList<L, G> index={index + 1} sel={sel} parent={pathOf(parent, level, ALL_KEY)} empty={empty} above={above} {...shared} />;
+    const allAbove: Above<G> | undefined = index === 0 ? { rootItems: items, rootHasMore: local ? false : (query.hasNextPage ?? false) } : above;
+    return <LevelList<L, G> index={index + 1} sel={sel} parent={pathOf(parent, level, ALL_KEY)} empty={empty} above={allAbove} {...shared} />;
   }
 
   if (chosenKey !== undefined) {
@@ -233,7 +236,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
     if (!group && !isTime(level)) return <p className="loading">Loading</p>;
     const here = selectIn(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     if (last) return <>{renderRows(here)}</>;
-    return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel } : undefined} {...shared} />;
+    return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group ? { group } : undefined} {...shared} />;
   }
 
   if (!local && query.isPending && query.fetchStatus !== 'idle') return <p className="loading">Loading</p>;
@@ -247,19 +250,22 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   }
   if ((local || query.data) && items.length === 0) return <>{empty ?? <p className="empty-state">{kind.nothing}</p>}</>;
   return (
-    <LevelPicker<L, G> level={level} items={items} sel={sel} parent={parent} query={query} kind={kind} view={view} above={above?.group} aboveMissing={aboveMissing} hideAll={!offersAll} />
+    <LevelPicker<L, G>
+      level={level} items={items} sel={sel} parent={parent} query={query} kind={kind} view={view} hideAll={!offersAll}
+      allFigures={above?.rootItems
+        ? kind.allFigures?.(above.rootItems, sel, above.rootHasMore ?? false)
+        : kind.allFigures?.(items, sel, query.hasNextPage ?? false, above?.group, aboveMissing)}
+    />
   );
 }
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel, parent, query, kind, view, above, aboveMissing, hideAll }: {
+function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel, parent, query, kind, view, allFigures, hideAll }: {
   level: L;
-  above?: G;
-  /** A level was chosen immediately above this one, but its group has not loaded yet (issue #1019 review): passed
-   * on to `kind.allFigures` so it can withhold the total rather than sum this level's own rows and over or double
-   * count what the parent's own figure already counts once. */
-  aboveMissing?: boolean;
+  /** The All row's figures, as the kind draws them (ADR-140 decision 2): the group chosen above, the first screen's own
+   * groups under an All chosen there, or this level's own first screen; nothing where a parent is not in hand yet. */
+  allFigures?: ReactNode;
   items: G[];
   sel: ListSelection;
   parent: string;
@@ -276,7 +282,6 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   const all = !hideAll;
   return (
     <>
-      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
       {items.length > SEARCH_FROM && (
         <SearchBox id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
       )}
@@ -288,7 +293,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
             <li className="rt-group">
               <button type="button" className="rt-group-head" onClick={() => view.toggle(pathOf(parent, level, ALL_KEY), `All ${kind.plurals[level]}`)}>
                 <span className="rt-group-title">All</span>{' '}
-                {kind.allFigures?.(items, sel, query.hasNextPage ?? false, above, aboveMissing)}
+                {allFigures}
               </button>
             </li>
           )}
@@ -307,6 +312,8 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTime(level) ? 'earlier' : 'more'} ${kind.plurals[level]}`}
         </button>
       )}
+      {/* Today and Yesterday under the list, so All is the first row on the day screen too (issue #1060). */}
+      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
     </>
   );
 }
