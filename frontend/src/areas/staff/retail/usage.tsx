@@ -98,7 +98,8 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       </div>
 
       <div data-tour="usage-search">
-      <ProductPicker id="usage-search" branchId={branchId} onAdd={(p) => setLines((ls) => (ls.some((l) => l.product.id === p.id) ? ls : [...ls, { product: p, qty: '1' }]))} />
+      {/* Issue #1055 (ADR-154): a new item added on this phone may be used or damaged too; the usage route resolves it. */}
+      <ProductPicker id="usage-search" branchId={branchId} newItems onAdd={(p) => setLines((ls) => (ls.some((l) => l.product.id === p.id) ? ls : [...ls, { product: p, qty: '1' }]))} />
       </div>
 
       <h2>Items</h2>

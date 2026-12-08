@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useOnline } from '../../../offline/offline-context';
+import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useIsPhone } from '../../../components/side-menu';
@@ -30,7 +30,12 @@ import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-count
 import { refusedForCertain } from './quick-add';
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
-import { changeWords, clearCount, countKey, otherTabWords, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountState } from './count-save-state';
+import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, changeWords, clearCount, countKey, keptCountBody, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState } from './count-save-state';
+import { KeptOnPhone, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keptWords, type Kept } from '../../../offline/entries';
+import { lastOnline } from '../../../offline/connectivity';
+import { newItemsOf } from '../../../offline/catalogue';
+import { forgetDraft, newIdempotencyKey, restoredDraft } from './idempotency';
 
 // Stock-take (FR-RET-08): count the products of a branch, review the variance the server works
 // out, then commit to write the adjustments. Only counted rows are sent.
@@ -162,8 +167,13 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const saveKey = countKey(typeof window === 'undefined' ? '' : window.location.host, branchId, me.user_id ?? me.email ?? 'staff');
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const search = useLiveSearch();
+  // Issue #1055 (ADR-154): Fix of a count kept on the phone and refused puts its counts back here, taken in over what is kept.
+  const [fixed] = useState(() => { const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT); return f && f.branchId === branchId ? f : null; });
+  useEffect(() => {
+    if (fixed) forgetDraft(COUNT_FIX_DRAFT);
+  }, [fixed]);
   // Issue #681: a count in progress is kept on this device for this business, branch and person, and comes back on a reload.
-  const [restored] = useState(() => readCount(saveKey));
+  const [restored] = useState(() => (fixed ? { ...fixed, at: Object.fromEntries(Object.keys(fixed.counts).map((id) => [id, Date.now()])) } : readCount(saveKey)));
   // Owner, round 3 of the review of #686: counts brought back on opening say when they were saved, in the business's zone.
   // Those of the same business day are filled in with a line saying so; those of an earlier day wait for Use them.
   const [kept, setKept] = useState(() => { const t = savedAt(restored); return t === null ? null : whenSaved(t, businessZone()); });
@@ -207,7 +217,21 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   useEffect(() => {
     if (focusOn) (document.getElementById(`count-${focusOn.id}-packs`) ?? document.getElementById(`count-${focusOn.id}`))?.focus();
   }, [focusOn]);
-  const stock = useQuery({ queryKey: ['retail', 'stock', branchId, '', false], queryFn: () => countableStock(branchId) });
+  const read = useQuery({ queryKey: ['retail', 'stock', branchId, '', false], queryFn: () => countableStock(branchId) });
+  // Issue #1055 (ADR-154): a new item added on this phone (New item here, offline) is on the sheet too, holding nothing yet;
+  // online only one the server has. The count names it by its temporary id, which the count route resolves.
+  const outbox = useOutbox();
+  const online = useOnline();
+  const keptNew = useMemo(() => newItemsOf(outbox.items, [], online), [outbox.items, online]);
+  const stock = useMemo(() => {
+    if (!read.data || keptNew.length === 0) return read;
+    const rows: StockRow[] = keptNew.filter((p) => !read.data.some((r) => r.product_id === p.id))
+      .map((p) => ({ product_id: p.id, code: p.code, description: p.description, category: p.category, unit: p.unit, qty: '0' }));
+    return { ...read, data: [...read.data, ...rows] };
+  }, [read, keptNew]);
+  const entries = useEntrySave();
+  const offline = useOffline();
+  const reviewedAt = useRef<{ occurred_at: string; online_as_of?: string } | null>(null);
   // The whole sheet is loaded, so the matches are found in the browser, on the settled term, ignoring case and accents.
   // Issue #999: on a phone the picker shows the whole sheet before anything is typed and filters it on each key.
   const phone = useIsPhone();
@@ -246,8 +270,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // this branch does not hold is refused, as a scan is, rather than counted out of sight.
   const addNew = async ({ product, qty }: AddedItem) => {
     const id = product.id ?? '';
-    const sheet = await stock.refetch();
-    if (!(sheet.data ?? []).some((r) => r.product_id === id)) {
+    // An item kept on this phone (issue #1055, ADR-154) joins the sheet from the outbox, not from a read of the server.
+    const kept = newItemsOf(outbox.items).some((p) => p.id === id);
+    const sheet = kept ? { data: [], isError: false } : await read.refetch();
+    if (!kept && !(sheet.data ?? []).some((r) => r.product_id === id)) {
       return `${product.description ?? 'The item'} is saved, but it is not on the count sheet of this branch${sheet.isError ? ', which could not be read again' : ''}. Find it in the search to count it, or count it at its own branch.`;
     }
     list(id);
@@ -286,6 +312,14 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       // Storage holds a commit this tab missed: it is taken in first, so the sheet drops what went in, and no review is made.
       if (saving.catchUp()) return null;
       reviewMark.current = saving.heardCommit();
+      // Issue #1055 (ADR-154): offline the difference is worked out on the phone, against its copy of the sheet; nothing is
+      // sent until Save the count keeps the whole count.
+      if (entries.offlineMode) {
+        // When the count was made, and when the phone was last online then: a count sent online at the press (the network
+        // came back meanwhile) still carries them, so the server never measures it against sales made after it (ADR-154).
+        reviewedAt.current = { occurred_at: new Date().toISOString(), online_as_of: lastOnline(offline?.catalogue?.pricesAsOf) };
+        return phoneReview(valid, new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r])), branchId);
+      }
       return retail.createStocktake({ branch_id: branchId, lines: valid });
     },
     onSuccess: (st) => {
@@ -380,6 +414,37 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       void queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) });
     },
   });
+  // Issue #1055 (ADR-154): the whole count kept on the phone, under one key, and committed by the server once online. Online
+  // again by the press, it is sent at once and answers as a saved count. Its counts leave this device once kept, as a saved
+  // count's do; Fix of a refusal brings them back.
+  // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
+  const keep = useMutation({
+    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `Stock updated for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
+    mutationFn: (acknowledged: string[]) => {
+      const lines = (draft?.lines ?? []).map((l) => ({ product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0' }));
+      const body = keptCountBody(branchId, lines, acknowledged);
+      const key = newIdempotencyKey();
+      const counted = new Set(lines.map((l) => l.product_id));
+      const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => counted.has(id)));
+      const fix: CountFix = { branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)) };
+      return entries.save(
+        { kind: 'stocktake', body, key, branchId, detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
+        () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
+      );
+    },
+    onSuccess: (answer) => {
+      saving.committed();
+      const sent = new Set((draft?.lines ?? []).map((l) => l.product_id ?? ''));
+      const left = (id: string) => !sent.has(id);
+      const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
+      setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
+      setKeptLine(false);
+      setConfirming(false);
+      if (isKept(answer)) return setDraft(null);
+      setDraft(answer);
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
+    },
+  });
   const units = new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r.unit]));
   // JUSTIFICATION-A3: Finish it and Back to the count of issue #728 belong to the sheet that holds the review.
   // Issue #728: Finish it shows the review of a count left unsaved, here or from My stock, ready to save.
@@ -415,6 +480,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     setDraft(null);
   };
 
+  if (entries.kept) {
+    return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Start another count" />;
+  }
   if (draft?.status === 'committed') {
     const n = draft.lines?.length ?? 0;
     const { summary, changes } = changeWords(draft.lines ?? [], units);
@@ -441,16 +509,18 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (draft) {
     return (
       <>
-        <StocktakeReview key={draft.id} stocktake={draft} onCommit={(acknowledged) => {
+        {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review">{PHONE_REVIEW_WORDS}</p>}
+        <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
+          if (draft.id === PHONE_REVIEW) return keep.mutate(acknowledged);
           if (!markMoved()) return commit.mutate(acknowledged);
           // Another tab committed since this review was made, and this tab has not heard yet: that commit is taken in, so the
           // sheet drops what went in, and the review ends instead.
           saving.catchUp();
           setDraft(null);
           show(CHANGED_ELSEWHERE, 'info');
-        }} busy={commit.isPending} units={units} packs={packOf} />
-        <Problem error={commit.error} />
-        {draft.status === 'draft' && !commit.isPending && <button type="button" onClick={backToCount}>Back to the count</button>}
+        }} units={units} packs={packOf} />
+        <Problem error={commit.error ?? keep.error} />
+        {draft.status === 'draft' && !commit.isPending && !keep.isPending && <button type="button" onClick={backToCount}>Back to the count</button>}
       </>
     );
   }
@@ -550,6 +620,12 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       {/* Issue #681: the person counting always sees that their work is kept, and where. */}
       <p className="hint count-saved-all" role="status" data-testid="count-saved-all">{savedWords}</p>
       {saving.other && <p className="hint" data-testid="count-other-tab">{otherTabWords(saving.other)}</p>}
+      {fixed && (
+        <div role="status" className="alert alert-warning" data-testid="count-fix">
+          <p>These are the counts that were not saved. Check the items named, count them again if they changed, then review the difference and save the count.</p>
+          {fixed.why && <p>{fixed.why}</p>}
+        </div>
+      )}
       {goneElsewhere && valid.length === 0 && <p className="hint" data-testid="count-gone">Those counts were saved or cleared in another tab, so this count starts empty.</p>}
       {keptLine && kept && valid.length > 0 && (
         <div className="alert alert-info" data-testid="count-kept">
@@ -587,7 +663,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         />
       </div>
       <ScreenToast.Provider value={show}>
-        <NewItemHere id="count-new" counting askCost={profit} qtyLabel="How many you counted" onAdded={addNew}
+        <NewItemHere id="count-new" counting keepsOffline askCost={profit} qtyLabel="How many you counted" onAdded={addNew}
           at={{ value: branchId, lead: 'Counted at', places: (me.branches ?? []).filter((b) => b.stocks_goods !== false && mayCountAt(me, b.id)) }} />
       </ScreenToast.Provider>
       <ScanBar id="count-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts />
@@ -631,7 +707,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
  * kept on this phone as they are typed (issue #681); the difference is reviewed and the count saved once the phone is back.
  */
 export const COUNT_OFFLINE_BEFORE =
-  'You are offline. Your counts are kept on this phone as you type them. Review the difference and save the count when the phone is back online.';
+  'You are offline. Your counts are kept on this phone as you type them. Review the difference and save the count here: it is kept on this phone and saved when the phone is back online.';
 
 export function StocktakePage() {
   const { branchId } = useStockingBranch();

@@ -1075,7 +1075,7 @@ export const PICKER_ALLOWLIST: Record<string, string> = {
   'areas/staff/retail/customer-groups.tsx select (lists.data ?? []).filter((l) => l.active)': 'sales',
   'areas/staff/retail/buyer-pricing.tsx select groupChoices': 'sales',
   'areas/staff/retail/buyer-pricing.tsx select listChoices': 'sales',
-  'areas/staff/retail/advances.tsx select (open.data ?? [])': 'sales',
+  'areas/staff/retail/advances.tsx select owing': 'sales',
   'areas/staff/retail/usage-history.tsx select (products.data ?? [])': 'sales',
   // Area 5, lending products and officers.
   'areas/staff/insights/page.tsx select products': 'lending',

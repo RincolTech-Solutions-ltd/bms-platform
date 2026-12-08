@@ -30,6 +30,8 @@ export const ENTRY_PATHS: Record<EntryKind, string> = {
   party: '/api/v1/retail/cash-parties',
   supplier: '/api/v1/retail/suppliers',
   customer: '/api/v1/retail/customers',
+  // Issue #1055, final slice (ADR-154): the whole count, created and committed in one request under its key.
+  stocktake: '/api/v1/retail/stocktakes',
 };
 
 /** The name of each kind, as the list and the toasts say it. */
@@ -55,6 +57,7 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
   party: 'New name',
   supplier: 'New supplier',
   customer: 'New customer',
+  stocktake: 'Stock count',
 };
 
 /**

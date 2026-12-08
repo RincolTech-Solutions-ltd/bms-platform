@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -120,11 +121,13 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
         </p>
       )}
       {!voided && !open && mayVoid && (
+        <OnlineOnly what="Changing or correcting a saved delivery">
         <p className="cluster">
           {/* Issue #830: the old app's Edit opens the Buy stock form filled in; saving goes through the same void and enters it again. */}
           <button type="button" className="btn-sm" onClick={() => void navigate({ to: '/staff/retail/restock', search: { edit: purchase.id } as never })} aria-label={`Edit delivery ${purchase.purchase_no}`}>Edit</button>
           <button type="button" className="btn-sm" onClick={() => setOpen(true)} aria-label={`Correct purchase ${purchase.purchase_no}`}>Correct this purchase</button>
         </p>
+        </OnlineOnly>
       )}
       {!voided && !mayVoid && <p className="hint">Only someone who manages every branch this purchase touched can correct it.</p>}
       {!voided && open && <CorrectPanel purchase={purchase} onDone={(m) => { setOpen(false); onDone(m); }} onCancel={() => setOpen(false)} />}

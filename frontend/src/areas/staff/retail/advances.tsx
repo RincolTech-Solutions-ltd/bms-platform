@@ -19,8 +19,9 @@ import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
-import { useOutbox } from '../../../offline/offline-context';
+import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
+import type { OutboxItem } from '../../../offline/outbox';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -39,6 +40,24 @@ const METHODS: { value: 'cash' | 'mobile_money' | 'bank'; label: string }[] = [
 /** "ADV-000001, Test Owner 01, owes UGX 50,000": how an advance reads in a list. */
 export const advanceLabel = (a: Advance): string => `${a.advance_no ?? 'Advance'}, ${a.party_name ?? 'unknown'}, owes ${money(a.balance_minor ?? 0)}`;
 
+/**
+ * Issue #1055 (ADR-154): the advances kept on this phone that `list` does not hold yet, as a repayment chooses them: under
+ * their temporary id, owing what was advanced. A sent one stays until the list holds the advance it became; a discarded one
+ * is gone.
+ */
+export function keptAdvancesOf(items: OutboxItem[], list: Advance[]): Advance[] {
+  return items
+    .filter((i) => i.entry?.kind === 'advance' && i.state !== 'discarded' && typeof i.entry.body.client_ref === 'string')
+    .filter((i) => i.state !== 'sent' || !list.some((a) => a.id === i.recorded?.id))
+    .map((i) => ({
+      id: i.entry?.body.client_ref as string,
+      advance_no: 'New advance on this phone',
+      party_name: i.entry?.newRecord?.name.replace(/^to /, ''),
+      principal_minor: i.totalMinor,
+      balance_minor: i.totalMinor,
+    }));
+}
+
 /** What stops a repayment, in plain words, or null. The server has the last word (it checks the balance itself). */
 export function repaymentProblem(advance: Advance | undefined, amountText: string): string | null {
   if (!advance) return 'Choose the advance being repaid.';
@@ -48,7 +67,8 @@ export function repaymentProblem(advance: Advance | undefined, amountText: strin
   return null;
 }
 
-interface AdvanceDraft { date: string; dateReason?: string; partyId: string; takenById: string; principal: string; purpose: string }
+/** `clientRef`: the temporary id of a refused advance being fixed (ADR-154), kept so the repayment kept after it still names it. */
+interface AdvanceDraft { date: string; dateReason?: string; partyId: string; takenById: string; principal: string; purpose: string; clientRef?: string }
 
 export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Advance) => void }) {
   const queryClient = useQueryClient();
@@ -64,7 +84,12 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
     // Offline the date is hidden and the phone's day is used, so no day left in the draft goes unseen (review of #1057).
     branch_id: branchId, ...(entries.offlineMode ? {} : dateFields(entry)), party_id: draft.partyId, principal_minor: minor ?? 0,
     ...(draft.takenById ? { taken_by_party_id: draft.takenById } : {}), ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}),
+    // Issue #1055 (ADR-154): the advance's temporary id is the form's key, new after each save, so a repayment kept on the
+    // phone before the advance is sent names it, and the server resolves it.
+    client_ref: draft.clientRef ?? key,
   };
+  const ref = draft.clientRef ?? key;
+  const offline = useOffline();
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     meta: { success: (saved: Advance | Kept) => {
@@ -74,10 +99,18 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
       return `Advance${amount != null ? ` of ${money(amount)}` : ''}${saved?.party_name ? ` to ${saved.party_name}` : ''} saved`;
     } },
     mutationFn: () => entries.save(
-      { kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: '/staff/retail/advances', search: { show: 'new' }, draftName: name, draft } },
+      {
+        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: '/staff/retail/advances', search: { show: 'new' }, draftName: name, draft: { ...draft, clientRef: ref } },
+        newRecord: { id: ref, name: `to ${partyName ?? 'unknown'}` },
+      },
       () => retail.createAdvance(body, key),
     ),
     onSuccess: (saved) => {
+      // A refused advance fixed here (ADR-154) stayed in the outbox while it was fixed, so a repayment kept after it kept
+      // waiting; the fixed one, under the same temporary id, now takes its place.
+      for (const old of offline?.engine.snapshot().items ?? []) {
+        if (old.entry?.kind === 'advance' && old.state === 'failed' && old.id !== key && old.entry.body.client_ref === ref) void offline?.engine.takeBack(old.id);
+      }
       if (isKept(saved)) {
         discard();
         return;
@@ -134,7 +167,10 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   const keptOn = (id: string | undefined) => outbox.items
     .filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed' && i.entry?.kind === 'repayment' && i.entry.path === `/api/v1/retail/advances/${id ?? ''}/repayments`)
     .reduce((sum, i) => sum + i.totalMinor, 0);
-  const owing = (open.data ?? []).map((a) => (keptOn(a.id) > 0 ? { ...a, balance_minor: Math.max(0, (a.balance_minor ?? 0) - keptOn(a.id)) } : a));
+  // Issue #1055 (ADR-154): an advance kept on this phone and not in the list yet is repaid here too, under its temporary id;
+  // the repayment waits for it and is sent after it.
+  const kept = keptAdvancesOf(outbox.items, open.data ?? []);
+  const owing = [...(open.data ?? []), ...kept].map((a) => (keptOn(a.id) > 0 ? { ...a, balance_minor: Math.max(0, (a.balance_minor ?? 0) - keptOn(a.id)) } : a));
   const advance = owing.find((a) => a.id === draft.advanceId);
   const problem = repaymentProblem(advance, draft.amount);
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
@@ -171,17 +207,17 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
-      {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded. An advance saved on this phone is repaid once it is sent.</p>}
+      {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded, or one saved on this phone: that repayment is sent after the advance.</p>}
       {!canList && <p role="note" className="alert alert-info">You need access to the advances list to choose an advance to repay.</p>}
-      {showsEmptyChoice(open) ? (
+      {kept.length === 0 && showsEmptyChoice(open) ? (
         <EmptyChoice id="repay-advance" label="Advance being repaid" load={open} text="No advance has a balance to repay." />
       ) : (
       <>
       <label htmlFor="repay-advance">Advance being repaid</label>
       <select id="repay-advance" value={draft.advanceId} onChange={(e) => update({ advanceId: e.target.value })}>
         <option value="">Choose an advance</option>
-        {(open.data ?? []).map((a) => (
-          <option key={a.id} value={a.id}>{advanceLabel(owing.find((o) => o.id === a.id) ?? a)}</option>
+        {owing.map((a) => (
+          <option key={a.id} value={a.id}>{advanceLabel(a)}</option>
         ))}
       </select>
       </>

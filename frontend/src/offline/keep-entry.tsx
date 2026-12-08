@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
@@ -127,6 +127,36 @@ export function OfflineFormNote({ what }: { what: string }) {
       <strong>You are offline.</strong> This {what} is kept on this phone and sent when the phone is back online.
     </p>
   );
+}
+
+/**
+ * Issue #1055, final slice (ADR-154): what stays online (a void, a correction, a sale edit, a write-off, an approval, a user or
+ * role change) said where the person would start it, before anything is typed: "Deleting a sale needs the internet. It is not
+ * kept on this phone."
+ */
+export function needsInternetWords(what: string): string {
+  return `${what} needs the internet. It is not kept on this phone. Connect, then do it here.`;
+}
+
+/** The note at the top of a screen that only works online, shown while offline (ADR-154). */
+export function NeedsInternet({ what }: { what: string }) {
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <p role="status" className="alert alert-warning" data-testid="needs-internet">
+      <strong>You are offline.</strong> {needsInternetWords(what)}
+    </p>
+  );
+}
+
+/**
+ * The button that starts something that stays online (ADR-154): online, the button itself; offline, in its place, a line saying
+ * it needs the internet, so nothing is started and then lost.
+ */
+export function OnlineOnly({ what, children }: { what: string; children: ReactNode }) {
+  const online = useOnline();
+  if (online) return <>{children}</>;
+  return <p className="hint" data-testid="online-only">{needsInternetWords(what)}</p>;
 }
 
 /** The note on a form that changes a saved entry (PR #832), which needs the internet. */

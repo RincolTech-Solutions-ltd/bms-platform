@@ -1,4 +1,5 @@
 import { QueryClientContext, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { Link } from '@tanstack/react-router';
 import { useContext, useRef, useState, type ReactNode } from 'react';
 import { retail, type Supplier } from '../../../api/retail';
@@ -69,7 +70,7 @@ export function ReasonPanel({ openLabel, question, hint, confirmLabel, busy, err
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const asked = useChangeReasons();
-  if (!open) return <p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p>;
+  if (!open) return <OnlineOnly what={`${openLabel}:`}><p><button type="button" className="btn-sm" onClick={() => setOpen(true)}>{openLabel}</button></p></OnlineOnly>;
   return (
     <form
       className="stack"

@@ -8,7 +8,7 @@ import { exponentOf, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, waitsOnWords, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
@@ -65,7 +65,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
   const fix = maybeRecorded || (stalePrice && !online) ? undefined : item.entry?.fix;
-  const fixHere = !maybeRecorded && newItemRef(item) !== undefined;
+  const fixHere = !maybeRecorded && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix) return;
@@ -74,8 +74,12 @@ export function EntryState({ item }: { item: OutboxItem }) {
       setFormInUse(true);
       return;
     }
-    const back = await offline?.engine.takeBack(item.id);
-    if (!back) return;
+    // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
+    // saves the fixed one under the same temporary id and takes this one off then.
+    if (item.entry?.kind !== 'advance') {
+      const back = await offline?.engine.takeBack(item.id);
+      if (!back) return;
+    }
     restoreDraft(fix.draftName, fix.draft);
     void router?.navigate({ to: fix.to, ...(fix.search ? { search: fix.search } : {}) });
   };

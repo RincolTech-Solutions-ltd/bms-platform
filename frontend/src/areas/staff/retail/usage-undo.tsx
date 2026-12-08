@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { OnlineOnly } from '../../../offline/keep-entry';
 import { useId, useRef, useState } from 'react';
 import type { Me } from '../../../api/client';
 import { RetailError, businessToday, retail, type StockMovement, type UsageUndone } from '../../../api/retail';
@@ -109,7 +110,7 @@ export function UndoUsageAction({ m }: { m: StockMovement }) {
     meta: { success: (done: UsageUndone) => undoneToast(done.items_back) },
   });
   if (gone || !undoOffered(me, m)) return null;
-  if (!open) return <p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Undo this entry</button></p>;
+  if (!open) return <OnlineOnly what="Undoing an entry"><p><button type="button" className="btn-sm" onClick={() => { send.reset(); setOpen(true); }}>Undo this entry</button></p></OnlineOnly>;
   return <UndoFormView entryLines={m.entry_lines} busy={send.isPending} error={send.error} onUndo={(reason) => {
     if (sending.current) return;
     sending.current = true;

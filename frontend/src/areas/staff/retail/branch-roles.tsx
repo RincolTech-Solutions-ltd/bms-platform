@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { retail, type BranchRole } from '../../../api/retail';
 import type { ReactNode } from 'react';
@@ -59,6 +60,7 @@ export function BranchRoles() {
   });
   return (
     <Gate screen="branchRoles" title="Branch roles">
+      <NeedsInternet what="Changing a branch role" />
       <p data-tour="branch-roles-help">A store keeps stock and feeds the shop. Only a shop sells to customers. Mark a store on Branches.</p>
       {roles.isPending && <SkeletonList label="Loading branches" />}
       <Problem error={roles.error ?? (set.error && new Error(changeFailureText(set.error, queryClient)))} />

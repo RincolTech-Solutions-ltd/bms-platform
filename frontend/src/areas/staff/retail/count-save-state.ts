@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { StocktakeLine } from '../../../api/retail';
+import type { StockRow, Stocktake, StocktakeLine } from '../../../api/retail';
 import { plural } from '../../../app/glossary';
 import { milliOf, qtyString, showQty } from './maths';
 import type { PackSize } from './units-state';
@@ -336,3 +336,48 @@ export function changeWords(lines: readonly StocktakeLine[], units?: ReadonlyMap
   if (more > 0) changes.push(`and ${more} more ${more === 1 ? 'item' : 'items'} changed`);
   return { summary: `${parts.join(', ')}.`, changes };
 }
+
+/**
+ * Issue #1055 (ADR-154): Count stock with no network. Review the difference is worked out on the phone, against the stock its
+ * read copy holds, under this id; Save the count keeps the whole count in the outbox, and the server commits it once online.
+ */
+export const PHONE_REVIEW = 'on-this-phone';
+
+/** The draft name Fix of a refused count puts its counts back under, for Count stock to take in. */
+export const COUNT_FIX_DRAFT = 'count-fix';
+
+/** What Fix of a refused count brings back: the branch, the counts as they were saved, and why it was refused. */
+export interface CountFix extends CountState {
+  branchId: string;
+  why?: string;
+}
+
+/** The review of a count worked out on the phone (ADR-154): each line against what the phone's copy of the sheet holds. */
+export function phoneReview(lines: { product_id: string; counted_qty: string }[], sheet: ReadonlyMap<string, StockRow>, branchId: string): Stocktake {
+  return {
+    id: PHONE_REVIEW,
+    branch_id: branchId,
+    status: 'draft',
+    lines: lines.map((l) => {
+      const row = sheet.get(l.product_id);
+      const expected = row?.qty ?? '0';
+      return {
+        product_id: l.product_id,
+        code: row?.code,
+        description: row?.description,
+        counted_qty: l.counted_qty,
+        expected_qty: expected,
+        variance_qty: qtyString(milliOf(l.counted_qty) - milliOf(expected)),
+      };
+    }),
+  } as Stocktake;
+}
+
+/** The body of a count kept on the phone (ADR-154): every counted line, the big drops ticked, committed in one request. */
+export function keptCountBody(branchId: string, lines: { product_id: string; counted_qty: string }[], acknowledged: string[]): Record<string, unknown> {
+  return { branch_id: branchId, lines, commit: true, acknowledged };
+}
+
+/** Said under the review worked out on the phone, so its maker knows whose figures System holds and what happens next. */
+export const PHONE_REVIEW_WORDS =
+  'System is what this phone last loaded. Save the count to keep it on this phone: it is saved when the phone is back online. If someone else sells or moves a counted item meanwhile, you are asked to check it first, so their sale is never undone.';

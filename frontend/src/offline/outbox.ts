@@ -27,10 +27,18 @@ export type EntryKind =
   | 'sale-payment' | 'account-payment' | 'payment-reversal' | 'price' | 'advance' | 'repayment'
   // Issue #1055, last slice (ADR-153): Quick add, and a category, unit, beneficiary or party, supplier or customer added in
   // the shared add sheet, each under a temporary id.
-  | 'quick-add' | 'category' | 'unit' | 'party' | 'supplier' | 'customer';
+  | 'quick-add' | 'category' | 'unit' | 'party' | 'supplier' | 'customer'
+  // Issue #1055, final slice (ADR-154): the whole stock count, created and committed once online.
+  | 'stocktake';
 
-/** The kinds that make a record under a temporary id (`client_ref` of the body) that later entries may name (ADR-151, ADR-153). */
-export const RECORD_KINDS: readonly EntryKind[] = ['item', 'quick-add', 'category', 'unit', 'party', 'supplier', 'customer'];
+/**
+ * The kinds that make a record under a temporary id (`client_ref` of the body) that later entries may name (ADR-151, ADR-153);
+ * an advance too (ADR-154), which a repayment kept on the phone names in its route.
+ */
+export const RECORD_KINDS: readonly EntryKind[] = ['item', 'quick-add', 'category', 'unit', 'party', 'supplier', 'customer', 'advance'];
+
+/** The kinds a refused record is renamed in place for (ADR-153); a refused advance is fixed in its own form (ADR-154). */
+export const RENAMED_KINDS: readonly EntryKind[] = ['item', 'quick-add', 'category', 'unit', 'party', 'supplier', 'customer'];
 
 /** A record added on the phone as its pickers show it until the server has it: its temporary id and its name (ADR-153). */
 export interface NewRecord {
@@ -172,9 +180,12 @@ export function newRecordWords(item: OutboxItem): string {
  * item sent, or no longer on the phone, holds nothing up.
  */
 export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
-  const parents = items.filter((i) => i.id !== item.id && i.state !== 'sent' && i.state !== 'discarded' && newItemRef(i) !== undefined);
+  // A record never waits on another entry of itself (a refused advance being fixed under the same temporary id, ADR-154).
+  const own = newItemRef(item);
+  const parents = items.filter((i) => i.id !== item.id && i.state !== 'sent' && i.state !== 'discarded' && newItemRef(i) !== undefined && newItemRef(i) !== own);
   if (parents.length === 0) return [];
-  const text = JSON.stringify(item.request ?? item.entry?.body ?? {});
+  // The route too (ADR-154): a repayment names the advance it repays in its path, as `/advances/<id>/repayments`.
+  const text = JSON.stringify([item.request ?? item.entry?.body ?? {}, ...(item.entry?.path.split(/[/?]/) ?? [])]);
   return inOrder(parents).filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
 }
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { RetailError, isWaiting, retail, type Product, type StockRow } from '../../../api/retail';
@@ -232,6 +233,7 @@ export function CorrectItem({ row, branchId, onClose }: { row: StockRow; branchI
   return (
     <section className="rt-card" aria-label={`Correct ${row.description}`} data-testid="correct-item">
       <h3>Correct {row.description}</h3>
+      <NeedsInternet what="A stock correction" />
       {waiting && <WaitingForApproval what={waiting} />}
       <div className="cluster">
         <Segmented

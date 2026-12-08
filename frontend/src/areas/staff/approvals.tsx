@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { NeedsInternet } from '../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessZone } from '../../api/retail';
@@ -172,6 +173,8 @@ export function Approvals() {
   return (
     <main>
       <h1>Approvals</h1>
+      {/* Issue #1055 (ADR-154): an approval stays online, said before anything is decided. */}
+      <NeedsInternet what="Approving or rejecting a request" />
       <div data-tour="approvals-list">
       {pending.isPending && <SkeletonList label="Loading approvals" />}
       {pending.isError && <p role="alert" className="alert alert-danger">Could not load approvals.</p>}
