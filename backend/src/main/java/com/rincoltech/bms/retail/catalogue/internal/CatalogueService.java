@@ -1776,11 +1776,6 @@ class CatalogueService {
         return n.stripTrailingZeros().toPlainString();
     }
 
-    /**
-     * FR-RET-02: a manual price edit under If-Match, with the product's row lock, its history row
-     * and audit. {@code price_unchanged} never depends on a cost the caller may not read (#77): for
-     * a caller without {@code retail.profit.read} a request that names a cost always goes ahead.
-     */
     /** What the Idempotency-Key of a price change covers: the version it was made against and the request. */
     record PriceEditKey(String ifMatch, PriceEditRequest request) {}
 
@@ -1803,6 +1798,11 @@ class CatalogueService {
                 () -> editPrices(id, ifMatch, r));
     }
 
+    /**
+     * FR-RET-02: a manual price edit under If-Match, with the product's row lock, its history row
+     * and audit. {@code price_unchanged} never depends on a cost the caller may not read (#77): for
+     * a caller without {@code retail.profit.read} a request that names a cost always goes ahead.
+     */
     @Transactional
     Product editPrices(UUID id, String ifMatch, PriceEditRequest r) {
         int expected = Versions.fromIfMatch(ifMatch);

@@ -285,7 +285,7 @@ export function classify(status: number, body: unknown): SendOutcome {
  * (ADR-091: an expense worth the business's amount waits for an administrator, as it does online). Every other answer reads
  * as a sale's does, so a refusal keeps the server's words and the same answers are tried again later.
  */
-export function classifyEntry(status: number, body: unknown): SendOutcome {
+export function classifyEntry(status: number, body: unknown, kind?: EntryKind): SendOutcome {
   const b = (body ?? {}) as { id?: string; approval_id?: string };
   if (status >= 200 && status < 300) {
     const waiting = typeof b.approval_id === 'string' && b.id === undefined;
@@ -301,7 +301,7 @@ export function classifyEntry(status: number, body: unknown): SendOutcome {
   if (status === 409) {
     const b = (body ?? {}) as { code?: string; detail?: string };
     // A price change kept on the phone (issue #1055, ADR-152) whose item changed since the phone last read it.
-    if (b.code === VERSION_CONFLICT) return { kind: 'refused', code: b.code, message: STALE_PRICE_WORDS };
+    if (kind === 'price' && b.code === VERSION_CONFLICT) return { kind: 'refused', code: b.code, message: STALE_PRICE_WORDS };
     return { kind: 'refused', code: b.code, message: b.detail ?? 'The server refused it: something changed since it was made.' };
   }
   // A field problem's own words say what is wrong ("That day's till is closed. Ask the owner to enter it."), not the

@@ -208,8 +208,11 @@ describe('the entries of the second slice of issue #1055', () => {
   });
 
   it('reads a price change refused as stale in plain words, as a refusal its maker fixes', () => {
-    const outcome = classifyEntry(409, { code: 'version_conflict', detail: 'The resource changed since it was read; the current version is 5.' });
+    const outcome = classifyEntry(409, { code: 'version_conflict', detail: 'The resource changed since it was read; the current version is 5.' }, 'price');
     expect(outcome).toMatchObject({ kind: 'refused', code: 'version_conflict' });
     expect(outcome.kind === 'refused' && outcome.message).toContain('Tap Fix');
+    // Only a price change is told about a price (review of #1057): another kind keeps the server's own words.
+    const other = classifyEntry(409, { code: 'version_conflict', detail: 'The resource changed since it was read.' }, 'advance');
+    expect(other.kind === 'refused' && other.message).toBe('The resource changed since it was read.');
   });
 });

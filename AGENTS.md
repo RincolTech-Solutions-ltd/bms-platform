@@ -1245,7 +1245,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `account-payment`, `payment-reversal`, `price`, `advance`, `repayment`, `offline/entries.ts`), each to its record's route
   under the form's key, an entry's own headers sent with it (`OutboxEntry.headers`, a price change's `If-Match`). The payment
   requests, `AdvanceRequest` and `RepaymentRequest` take the `offline` block outside what the key covers (`forKey`); a payment
-  counts from the day it was taken (`OfflineEntry.madeOn`) and keeps a chosen `paid_on`; `POST /retail/products/{id}/prices`
+  counts from the day it was taken (`OfflineEntry.madeOn`) and keeps a chosen `paid_on`, the "when the buyer pays" rule
+  counting from it one day back at most without `retail.entry.backdate` (`OfflineEntry.countsFrom`); `POST /retail/products/{id}/prices`
   takes an optional Idempotency-Key (`CatalogueService.editPrices(key, ...)`), and a stale one offline reads in plain words
   (`STALE_PRICE_WORDS`). The read copy keeps accounts, advances and the Items list. Count stock says offline, before
   anything is counted, what is kept and what waits. Tests: `RetailOfflineEntriesTwoIT`, `offline/entries.test.ts`,

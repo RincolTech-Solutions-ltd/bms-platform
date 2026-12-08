@@ -1765,6 +1765,10 @@ class SalesService {
         LocalDate madeOn =
                 OfflineEntry.madeOn(r.offline(), now, tenant.profile().timezone(), List.of(s.branchId()));
         LocalDate paidOn = r.paidOn() == null ? madeOn : r.paidOn();
+        // ADR-152 decision 2: the offline day counts for the "when the buyer pays" rule only one day back, or for the
+        // owner.
+        LocalDate countsFrom =
+                OfflineEntry.countsFrom(r.offline(), now, tenant.profile().timezone(), List.of(s.branchId()));
         if (paidOn.isAfter(today) || paidOn.isBefore(s.saleDate())) {
             throw ApiException.validation(
                     List.of(new FieldProblem("paid_on", "invalid", "A payment is dated between the sale and today.")));
@@ -1775,7 +1779,7 @@ class SalesService {
         // payment carries that day (ADR-043). A sale dated before the rule started is paid as it always was.
         if (!s.historical()
                 && capabilities.onPaymentPeriods().counts(s.saleDate(), s.createdAt())
-                && !paidOn.equals(madeOn)) {
+                && !paidOn.equals(countsFrom)) {
             throw ApiException.validation(
                     List.of(
                             new FieldProblem(

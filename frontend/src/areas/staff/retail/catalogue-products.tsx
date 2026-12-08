@@ -532,17 +532,20 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
     ...(costChanged ? { cost_minor: costMinor ?? 0 } : {}),
     reason: reason.trim(),
   };
+  // Kept offline only with the version the phone read (review of #1057); online the server reads the version as before.
   const version = product.version ?? 1;
+  const keepable = typeof product.version === 'number';
   const save = useMutation({
     // Offline, or when the network drops, the change is kept on the phone and sent with the version it was made against: a
     // price changed by someone else since is refused, and Fix opens this form on the item again (issue #1055, ADR-152).
-    mutationFn: () => entries.save(
+    mutationFn: () => !keepable ? retail.editPrices(product.id ?? '', version, body, key) : entries.save(
       {
         kind: 'price',
         path: `/api/v1/retail/products/${product.id ?? ''}/prices`,
         body,
         key,
-        branchId: staff?.branch ?? '',
+        // A price is the item's, not a shop's: the shop in use, else the person's first, so the entry shows under a shop.
+        branchId: staff?.branch ?? staff?.me.branches?.[0]?.id ?? '',
         detail: `${product.description ?? 'item'}, ${money(sellMinor ?? 0)}`,
         headers: { 'If-Match': `"${version}"` },
         fix: { to: '/staff/retail/catalogue/products', search: { price: product.id ?? '' }, draftName: fixName, draft: { sell, cost, reason } satisfies PriceDraft },
@@ -593,7 +596,8 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
   const online = useOnline();
   const kept = useOffline()?.catalogue;
-  const copy = !online && mode === 'price' ? Object.values(kept?.products ?? {}).flat().find((p) => p.id === id) : undefined;
+  // Only an item whose copy carries its version (review of #1057): a change sent with a guessed one would always be refused.
+  const copy = !online && mode === 'price' ? Object.values(kept?.products ?? {}).flat().find((p) => p.id === id && typeof p.version === 'number') : undefined;
   const shown = product.data ?? copy;
   useCrumbTail(shown?.description, onCancel);
   if (!shown && product.isPending && online) return <p className="loading">Loading</p>;

@@ -114,6 +114,33 @@ public record OfflineEntry(
     }
 
     /**
+     * How far back a payment kept offline may count, on a sale counted when the buyer pays (ADR-043), without
+     * {@link #BACKDATE}: one day, so a payment taken with no data yesterday and sent this morning keeps its day (ADR-152
+     * decision 2). The offline block is the client's word, so an older day is the owner's, as any backdated payment is.
+     */
+    public static final int PAYMENT_DAYS_BACK = 1;
+
+    /**
+     * The day the "when the buyer pays" rule of ADR-043 counts a payment from (issue #1055, ADR-152 decision 2): today for
+     * one sent online; for one kept offline the day it was made when that is at most {@link #PAYMENT_DAYS_BACK} before
+     * today, or older for a holder of {@link #BACKDATE} at every branch it touches; otherwise today, so an older offline
+     * day is refused as a backdated payment, exactly as before this decision.
+     */
+    public static LocalDate countsFrom(OfflineEntry offline, Instant now, ZoneId zone, Collection<UUID> branches) {
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        if (offline == null) {
+            return today;
+        }
+        LocalDate made = madeOn(offline, now, zone, branches);
+        if (!made.isBefore(today.minusDays(PAYMENT_DAYS_BACK))) {
+            return made;
+        }
+        Principal principal = CurrentPrincipal.require();
+        boolean owner = !branches.isEmpty() && branches.stream().allMatch(b -> principal.may(BACKDATE, b));
+        return owner ? made : today;
+    }
+
+    /**
      * The offline block a request is dated by (the lead's decision on the third review of #839): none when the request names
      * an earlier day the owner chose online with its reason (ADR-120), which the server judges as it was sent online, the
      * backdate permission included; otherwise the block as sent. The phone sends the block with every entry it kept.

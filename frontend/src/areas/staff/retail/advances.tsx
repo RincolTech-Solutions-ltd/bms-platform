@@ -19,6 +19,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { keptWords, type Kept } from '../../../offline/entries';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -59,12 +60,15 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
   const entries = useEntrySave();
   const partyName = (parties.data ?? []).find((p) => p.id === draft.partyId)?.name;
   const body = {
-    branch_id: branchId, ...dateFields(entry), party_id: draft.partyId, principal_minor: minor ?? 0,
+    // Offline the date is hidden and the phone's day is used, so no day left in the draft goes unseen (review of #1057).
+    branch_id: branchId, ...(entries.offlineMode ? {} : dateFields(entry)), party_id: draft.partyId, principal_minor: minor ?? 0,
     ...(draft.takenById ? { taken_by_party_id: draft.takenById } : {}), ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}),
   };
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
-    meta: { success: (saved: Advance) => {
+    meta: { success: (saved: Advance | Kept) => {
+      // Kept on the phone (review of #1057): never "saved" as if the server had it.
+      if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.principal_minor ?? minor;
       return `Advance${amount != null ? ` of ${money(amount)}` : ''}${saved?.party_name ? ` to ${saved.party_name}` : ''} saved`;
     } },
@@ -128,12 +132,13 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
-    meta: { success: (saved: Repayment) => {
+    meta: { success: (saved: Repayment | Kept) => {
+      if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.amount_minor ?? amountOrNull(draft.amount);
       return `Repayment${amount != null ? ` of ${money(amount)}` : ''}${advance?.party_name ? ` from ${advance.party_name}` : ''} saved`;
     } },
     mutationFn: () => {
-      const body = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...dateFields(entry, 'paid_on') };
+      const body = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
       return entries.save(
         {
           kind: 'repayment', path: `/api/v1/retail/advances/${draft.advanceId}/repayments`, body, key, branchId,

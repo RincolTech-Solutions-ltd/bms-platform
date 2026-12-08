@@ -44,7 +44,8 @@ const { businessToday, daysBefore } = await import('../api/retail');
 const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
 const { AdvanceForm, RepaymentForm } = await import('../areas/staff/retail/advances');
-const { PriceForm } = await import('../areas/staff/retail/catalogue-products');
+const { Editing, PRICE_NOT_ON_PHONE, PriceForm } = await import('../areas/staff/retail/catalogue-products');
+const { REVERSE_OFFLINE_BEFORE } = await import('../areas/staff/retail/account');
 const { PaySaleAction } = await import('../areas/staff/retail/sale-actions');
 const { AccountScreen } = await import('../areas/staff/retail/account');
 const { StocktakePage, COUNT_OFFLINE_BEFORE } = await import('../areas/staff/retail/stocktake');
@@ -232,6 +233,8 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     mount(<AccountScreen customerId="c1" me={admin} branch={branch} />, offline);
     expect(screen.getByTestId('offline-form-note').textContent).toContain('payment');
     await screen.findByRole('button', { name: 'Save payment' });
+    // Before Reverse is pressed, it says the reversal is checked against the account when it is sent (ADR-152 decision 3).
+    expect((await screen.findByTestId('reverse-offline-before')).textContent).toBe(REVERSE_OFFLINE_BEFORE);
     submit('Save payment');
     await screen.findByTestId('kept-on-phone');
     fireEvent.click(await screen.findByRole('button', { name: 'Reverse payment RC00000001' }));
@@ -261,5 +264,43 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     const offline = testOffline(admin, { online: false });
     mount(<StocktakePage />, offline);
     expect(screen.getByTestId('count-offline-before').textContent).toBe(COUNT_OFFLINE_BEFORE);
+  });
+
+  // Review of #1057: offline, Change price opens from Items through Editing on the item as the phone's copy has it.
+  const catalogue = (products: Product[]) => ({ pricesAsOf: new Date().toISOString(), products: { [branch]: products }, customers: [] });
+
+  it('changes a price offline from Items on the phone copy, with the version that copy carries', async () => {
+    const offline = testOffline(admin, { online: false, catalogue: catalogue([{ ...soap, version: 7 }]) });
+    mount(<Editing id="p1" mode="price" onSaved={() => undefined} onCancel={() => undefined} onOpen={() => undefined} />, offline);
+    await screen.findByTestId('offline-form-note');
+    fireEvent.change(document.getElementById('price-sell') as HTMLInputElement, { target: { value: '1700' } });
+    fireEvent.change(document.getElementById('price-reason') as HTMLInputElement, { target: { value: 'Test new price' } });
+    submit('Save the new price');
+    await screen.findByTestId('kept-on-phone');
+    const [item] = offline?.engine.snapshot().items ?? [];
+    expect(item?.entry?.headers).toEqual({ 'If-Match': '"7"' });
+    expect(item?.branchId).toBe(branch);
+    expect(online).not.toHaveBeenCalled();
+  });
+
+  it('says before anything is typed that an item without its version on the phone cannot be changed offline', async () => {
+    const { version: _v, ...noVersion } = soap;
+    const offline = testOffline(admin, { online: false, catalogue: catalogue([noVersion as Product]) });
+    mount(<Editing id="p1" mode="price" onSaved={() => undefined} onCancel={() => undefined} onOpen={() => undefined} />, offline);
+    expect((await screen.findByTestId('item-offline-before')).textContent).toBe(PRICE_NOT_ON_PHONE);
+    expect(document.getElementById('price-sell')).toBeNull();
+  });
+
+  it('never sends an earlier day left in an advance draft when the date is hidden offline', async () => {
+    seed(`advance:${uid}:${branch}`, 'k-stale-day', { date: daysBefore(today, 3), dateReason: 'Test late entry', partyId: 'o1', takenById: '', principal: '50000', purpose: '' });
+    const offline = testOffline(admin, { online: false });
+    mount(<AdvanceForm branchId={branch} />, offline);
+    expect(document.getElementById('advance-date')).toBeNull();
+    submit('Save advance');
+    await screen.findByTestId('kept-on-phone');
+    const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
+    expect(body.business_date).toBeUndefined();
+    expect(body.date_reason).toBeUndefined();
+    expect((body.offline as { occurred_at?: string }).occurred_at).toBeTruthy();
   });
 });

@@ -2549,7 +2549,9 @@ wrapped hint keep every line the height it landed with).
 - **A customer's account, offline:** the account, what they owe and the payments taken show as last loaded; the same note sits
   above Payment on account; Save payment keeps it and shows Saved on this phone with Take another payment. Reverse on a payment
   taken keeps the reversal on the phone and says so in a toast ("Payment reversal, RC00000001, Test Buyer 01 saved on this
-  phone. It is sent when the phone is back online.").
+  phone. It is sent when the phone is back online."). Above the payments taken, offline: "You are offline. A reversal is kept on
+  this phone and checked against this account when it is sent: if the payment was reversed or changed since, it is refused and
+  shown in the bar."
 - **Change price on Items, offline:** the Items list and its chips show as last loaded; Change price opens on the item as the
   phone has it, with the note "This price change is kept on this phone ..." and "The price history shows when the phone is back
   online." in place of the history. Saved on this phone, then Back to the items. An item not on the phone reads "You are offline
@@ -2559,7 +2561,8 @@ wrapped hint keep every line the height it landed with).
   this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again." Fix opens Items on
   that item's price form with what was typed; the newer price stays until the person saves again.
 - **Advances, offline:** New advance and Repay show the note at the top and no Date (the phone's day is used, as on the other
-  daily forms); Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last
+  daily forms, and no earlier day left in a draft is sent unseen); the toast says the entry was saved on this phone, never
+  "saved" as if the server had it; Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last
   loaded. An advance saved on this phone is repaid once it is sent." Fix of a refused advance or repayment opens its tab
   (`?show=new`, `?show=repay`) with the draft.
 - **Count stock, offline:** at the top, before anything is counted, "You are offline. Your counts are kept on this phone as you

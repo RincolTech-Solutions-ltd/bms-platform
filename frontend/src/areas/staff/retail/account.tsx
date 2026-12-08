@@ -282,6 +282,13 @@ export function StatementView({ statement }: { statement: Statement }) {
 
 const route = getRouteApi('/staff/retail/accounts/$customerId');
 
+/**
+ * Issue #1055 (ADR-152 decision 3): what a reversal does with no network, said before Reverse is pressed. The server judges it
+ * against the receipt as it is when the reversal arrives, so one reversed or changed meanwhile is refused, never applied blind.
+ */
+export const REVERSE_OFFLINE_BEFORE =
+  'You are offline. A reversal is kept on this phone and checked against this account when it is sent: if the payment was reversed or changed since, it is refused and shown in the bar.';
+
 export function AccountPage() {
   const { me, branch } = useStaff();
   const { customerId } = route.useParams();
@@ -422,6 +429,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
       )}
       <section aria-label="Payments taken" data-tour="account-payments">
         <h2>Payments taken</h2>
+        {reverseEntries.offlineMode && <p className="hint" data-testid="reverse-offline-before">{REVERSE_OFFLINE_BEFORE}</p>}
         <ReceiptList
           items={payments.data?.pages.flatMap((p) => p.items ?? []) ?? []}
           more={payments.hasNextPage}

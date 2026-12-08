@@ -70,6 +70,27 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         return LocalDate.ofInstant(Instant.now().minus(Duration.ofHours(hoursAgo)), BusinessClock.DEFAULT_ZONE);
     }
 
+    /** The offline block of an entry made at noon on {@code day}, last online an hour before. */
+    static Map<String, Object> offlineOn(LocalDate day) {
+        Instant at = day.atTime(12, 0).atZone(BusinessClock.DEFAULT_ZONE).toInstant();
+        return Map.of(
+                "occurred_at",
+                at.toString(),
+                "online_as_of",
+                at.minus(Duration.ofHours(1)).toString());
+    }
+
+    /** The rule "when the buyer pays" (ADR-043) for every sale. */
+    void countedWhenPaid() {
+        capability(Map.of("credit_sale_recognition", "on_payment"));
+        TestDatabase.owner()
+                .sql("UPDATE tenant_settings SET settings = jsonb_set(settings,"
+                        + " '{module_groups,retail,credit_recognition_effective_from}', '\"1970-01-01\"'::jsonb)"
+                        + " WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+    }
+
     ResponseEntity<JsonNode> post(String path, Object body, String key) {
         return cb.api.postKeyed(path, body, ALL, "*", key);
     }
@@ -145,6 +166,12 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         ResponseEntity<JsonNode> refused = post("/sales/" + sale + "/payments", tooMuch, key);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(refused.getBody().get("code").asString()).isEqualTo("payment_exceeds_balance");
+        // Nothing was kept under the key: the same request sent again is judged again, never replayed.
+        ResponseEntity<JsonNode> again = post("/sales/" + sale + "/payments", tooMuch, key);
+        assertThat(again.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isNull();
+        assertThat(count("SELECT count(*) FROM idempotency_keys WHERE tenant_id = ? AND key = ?", t.tenantId(), key))
+                .isZero();
 
         // Fixed on the phone, it goes under a new key; a different payment of the same sale was never held up by it.
         Map<String, Object> fixed = new LinkedHashMap<>(tooMuch);
@@ -285,5 +312,64 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
         assertThat(rest.getBody().get("balance_minor").asLong()).isEqualTo(10_000);
         assertThat(cb.auditPayloads("retail.entry.recorded_offline"))
                 .anySatisfy(a -> assertThat(a).contains("retail.advance_repayment"));
+    }
+
+    @Test
+    void FR_RET_112_underWhenTheBuyerPaysAnOfflinePaymentKeepsYesterdayButNotAnOlderDayForACashier() {
+        countedWhenPaid();
+        UUID sale = creditSale(4, null);
+        LocalDate yesterday = today().minusDays(1);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("amount_minor", 1_000);
+        body.put("method", "cash");
+        body.put("offline", offlineOn(yesterday));
+        ResponseEntity<JsonNode> kept =
+                cb.api.postKeyed("/sales/" + sale + "/payments", body, CashbookTestSupport.CASHIER, "*", key());
+        assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(kept.getBody().get("payment").get("paid_on").asString())
+                .as("taken with no data yesterday, sent today: never refused as backdated, never re-dated")
+                .isEqualTo(yesterday.toString());
+
+        // ADR-152 decision 2: the offline block is the client's word, so an older day is the owner's (a crafted block
+        // from an online caller cannot move a payment into an earlier period).
+        Map<String, Object> older = new LinkedHashMap<>(body);
+        older.put("offline", offlineOn(today().minusDays(3)));
+        ResponseEntity<JsonNode> refused =
+                cb.api.postKeyed("/sales/" + sale + "/payments", older, CashbookTestSupport.CASHIER, "*", key());
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("backdated_payment");
+        ResponseEntity<JsonNode> owner = post("/sales/" + sale + "/payments", older, key());
+        assertThat(owner.getStatusCode()).as("%s", owner.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(owner.getBody().get("payment").get("paid_on").asString())
+                .isEqualTo(today().minusDays(3).toString());
+    }
+
+    @Test
+    void FR_RET_112_underWhenTheBuyerPaysAnOfflineAccountPaymentKeepsYesterdayButNotAnOlderDayForACashier() {
+        capability(Map.of("customer_accounts", true));
+        countedWhenPaid();
+        UUID buyer = RetailTestSupport.id(cb.api.post("/customers", Map.of("name", "Test Buyer 1056"), ALL));
+        creditSale(4, buyer);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("amount_minor", 1_000);
+        body.put("method", "cash");
+        body.put("offline", offlineOn(today().minusDays(1)));
+        ResponseEntity<JsonNode> kept =
+                cb.api.postKeyed("/customers/" + buyer + "/payments", body, CashbookTestSupport.CASHIER, "*", key());
+        assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(kept.getBody().get("paid_on").asString())
+                .isEqualTo(today().minusDays(1).toString());
+
+        Map<String, Object> older = new LinkedHashMap<>(body);
+        older.put("offline", offlineOn(today().minusDays(3)));
+        ResponseEntity<JsonNode> refused =
+                cb.api.postKeyed("/customers/" + buyer + "/payments", older, CashbookTestSupport.CASHIER, "*", key());
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("backdated_payment");
+    }
+
+    static String key() {
+        return CashbookTestSupport.key();
     }
 }

@@ -35,10 +35,19 @@ their work on the phone.
 2. **Entries of a day keep their day.** The payments, the advance and the repayment carry the `offline` block of ADR-067
    decision 13 (when made, when last online), outside what the key covers. The server dates them by when they were made, judged
    as every entry kept offline is (a clock behind refused, older than 7 days the owner's), and audits them as
-   `retail.entry.recorded_offline`. A payment keeps the `paid_on` chosen in the form; with none it is the day it was taken; the
-   "when the buyer pays" rule of ADR-043 counts from the day it was taken, so a payment taken yesterday and sent today is neither
-   refused as backdated nor dated today. Nothing is dated again by the phone or by the day it arrives.
-3. **A price change and a reversal have no day.** They go exactly as sent online. A price change carries the version it was made
+   `retail.entry.recorded_offline`. A payment keeps the `paid_on` chosen in the form; with none it is the day it was taken.
+   The offline block is the client's word, so on a sale counted when the buyer pays (ADR-043) the rule "a payment is dated
+   today" counts from the day it was taken only up to one day back (`OfflineEntry.PAYMENT_DAYS_BACK`): a payment taken with
+   no data yesterday and sent this morning keeps its day and is never refused as backdated; an older offline day counts only
+   for a holder of `retail.entry.backdate` at the branch (the owner, who may backdate a payment online too) and is otherwise
+   refused `backdated_payment` as before, shown on the phone with Fix (review of #1057: a crafted block cannot move revenue
+   into an earlier period). Nothing is dated again by the phone or by the day it arrives.
+3. **A price change and a reversal have no day.** They go exactly as sent online. A reversal is the whole-receipt reversal
+   of issue #196, kept offline because the owner asked for every entry to work with no data (the stored #1055 brief names
+   payment reversal); it is safe against the state the phone did not see because the server judges it under the receipt's
+   lock when it arrives: a receipt already reversed, one whose sale was written off (`payment_not_reversible`) or one the
+   person may no longer reverse is refused, shown on the phone, and never applied blind. The account page says so before
+   Reverse is pressed. A void of a sale, an expense or another record stays online (decision 6). A price change carries the version it was made
    against (`If-Match`) and now takes an optional Idempotency-Key: under a key it is made once, and the same change sent again
    (a lost answer) is answered again, never refused as a version clash by its own first send. A change made against a version
    the server no longer has (someone changed the price since) is refused, 409 `version_conflict`, and the phone says so plainly
@@ -47,12 +56,14 @@ their work on the phone.
 4. **What a form needs is kept for reading.** The read copy of ADR-116 also keeps a customer's account, what they owe and their
    payments, the advances, and the Items list with its category chips, so these forms open with no network on what the phone
    last loaded. Offline the price form uses the item as the phone's copy has it (its prices and version); an item not on the
-   phone says so before anything is typed. A repayment offline is of an advance the phone last loaded; one saved on this phone is
+   phone says so before anything is typed; an item whose copy has no version is not changed offline at all, so a change is
+   never sent with a guessed version. A repayment offline is of an advance the phone last loaded; one saved on this phone is
    repaid once it is sent, which the form says.
 5. **Said before, never after typing.** Each of these forms shows its offline note at the top while offline ("This payment is
    kept on this phone and sent when the phone is back online"). Count stock says at the top, before anything is counted, that
    the counts are kept on the phone as typed (issue #681) and that reviewing the difference and saving the count wait for the
-   network. The next slice of issue #1055 keeps a whole count in the outbox to commit once online.
+   network. The next slice of issue #1055 keeps a whole count in the outbox to commit once online. A form that would send a
+   day hidden offline (an earlier day left in an advance or repayment draft) sends none: the phone's day is used.
 6. **What stays online.** A void of a saved record, an approval, a change of users or roles, closing a day, a return and a credit
    sale need the server's state now; each says so before the person starts (ADR-151 decision 8 and the next slice).
 
