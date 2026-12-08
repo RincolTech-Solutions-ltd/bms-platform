@@ -53,6 +53,10 @@ their work on the phone.
    the server no longer has (someone changed the price since) is refused, 409 `version_conflict`, and the phone says so plainly
    ("The price of this item was changed after this change was made on the phone ... Tap Fix"); Fix opens the item's price form
    with what was typed, on the price the server has now. A newer price is never overwritten by an older change sent late.
+   While a price change or a delivery of the item is still on the phone (waiting, or refused and not fixed), the price form
+   says so before anything is typed and saves nothing, since that entry moves the item's version when it is sent and a change
+   made now would be refused by this phone's own earlier entry. A price change refused as stale offers no Send again (it would
+   be refused again) and Fix only online, on the price the server has now.
 4. **What a form needs is kept for reading.** The read copy of ADR-116 also keeps a customer's account, what they owe and their
    payments, the advances, and the Items list with its category chips, so these forms open with no network on what the phone
    last loaded. Offline the price form uses the item as the phone's copy has it (its prices and version); an item not on the
@@ -95,6 +99,8 @@ their work on the phone.
   with the time the client claimed, so Controls can find one; tightening it (refusing a banked day) is a later change.
 - A payment or reversal kept on the phone is not on the server's balance until sent: the account page and the sale say what
   waits, a reversal kept is not offered again, and a sale's payment form counts the kept payments off its balance.
+- The key of a payment, an advance or a repayment hashes as before when no offline block is sent (the block is left out of
+  the hash when absent), so a key stored before this decision was deployed still replays.
 - Any new kind added to the outbox must say whether it has a day (decision 2 or 3) and must be covered by a key on its route.
 
 ## Related ADRs
