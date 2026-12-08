@@ -554,6 +554,7 @@ export function AllSales() {
   const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
+  const groups = useChainView(user, 'all', kept?.open);
   const railShown = all && !groups.chain.includes('branch');
   const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
@@ -569,7 +570,6 @@ export function AllSales() {
   }, [itemSearch]);
   const [open, setOpen] = useOpenSale(key, '/staff/retail/sales');
   const products = useQuery({ queryKey: ['retail', 'products', 'all', itemSearch], queryFn: ({ signal }) => retail.listProducts({ query: itemSearch, signal }), enabled: itemSearch !== '', placeholderData: keepPreviousData });
-  const groups = useChainView(user, 'all', kept?.open);
   // A sale opened here goes to its own address, so the address is the record (issue #933, rule 2); an old `?sale=` link is
   // taken there too. Outside a router (a test drawing the list alone) it opens in place, as before.
   useEffect(() => {
