@@ -375,9 +375,15 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={sel.from} />;
   const incomplete = whole && (hasNextPage ?? false);
   const rows: SaleLineRow[] = items.flatMap((sale) => (sale.lines ?? []).filter((line) => !products || products.has(line.product_id ?? '')).map((line) => ({ sale, line })));
-  const total = group && (profitView && group.profit_minor !== undefined
-    ? `Sales ${money(group.total_minor ?? 0)}, profit ${money(group.profit_minor)}`
-    : `Total ${money(group.total_minor ?? 0)}`);
+  // In the profit view the row tapped showed its profit, or nothing where the server sent none: the line here says both
+  // figures by name, or only the sales by name, never an unlabelled cash total under the Profit switch (review of #1060).
+  // Over a wider range only some lines are listed yet, so the total is named as the total of all of them.
+  const all = whole ? '' : ' of all of them';
+  const total = group && (profitView
+    ? (group.profit_minor !== undefined
+      ? `Sales${all} ${money(group.total_minor ?? 0)}, profit ${money(group.profit_minor)}`
+      : `Sales${all} ${money(group.total_minor ?? 0)}, profit not shown`)
+    : `Total${all} ${money(group.total_minor ?? 0)}`);
   return (
     <>
       {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}

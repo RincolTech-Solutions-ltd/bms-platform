@@ -307,13 +307,13 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
           ))}
         </ul>
       )}
+      {/* Today and Yesterday right under the rows (above Show earlier days), so All is the first row on the day screen too (issue #1060). */}
+      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
       {query.hasNextPage && (
         <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTime(level) ? 'earlier' : 'more'} ${kind.plurals[level]}`}
         </button>
       )}
-      {/* Today and Yesterday under the list, so All is the first row on the day screen too (issue #1060). */}
-      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
     </>
   );
 }
