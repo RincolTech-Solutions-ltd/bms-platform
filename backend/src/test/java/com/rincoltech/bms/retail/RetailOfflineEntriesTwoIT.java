@@ -367,6 +367,35 @@ class RetailOfflineEntriesTwoIT extends IntegrationTest {
                 cb.api.postKeyed("/customers/" + buyer + "/payments", older, CashbookTestSupport.CASHIER, "*", key());
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(refused.getBody().toString()).contains("backdated_payment");
+        ResponseEntity<JsonNode> owner = post("/customers/" + buyer + "/payments", older, key());
+        assertThat(owner.getStatusCode()).as("%s", owner.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(owner.getBody().get("paid_on").asString())
+                .isEqualTo(today().minusDays(3).toString());
+    }
+
+    /**
+     * Review of #1057: the list the phone keeps for selling (GET /retail/products with a branch, as the offline catalogue
+     * reads it) carries each item's own version and base selling price, so a price change made offline from that copy is
+     * sent with the version the server has and compared with the item's own price, never a branch's or a list's.
+     */
+    @Test
+    void FR_RET_112_thePhonesItemCopyCarriesTheItemsVersionAndBasePrice() {
+        ResponseEntity<JsonNode> one = cb.api.get("/products/" + product, ALL);
+        ResponseEntity<JsonNode> page =
+                cb.api.get("/products?branch_id=" + hq + "&active=true&limit=200", CashbookTestSupport.CASHIER);
+        assertThat(page.getStatusCode()).as("%s", page.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode copy = null;
+        for (JsonNode item : page.getBody().get("items")) {
+            if (item.get("id").asString().equals(product.toString())) {
+                copy = item;
+            }
+        }
+        assertThat(copy).as("the item in the phone's copy").isNotNull();
+        assertThat(copy.get("version").asInt())
+                .isEqualTo(one.getBody().get("version").asInt());
+        assertThat(copy.get("sell_minor").asLong()).isEqualTo(1_000);
+        assertThat(one.getHeaders().getETag())
+                .isEqualTo("\"" + copy.get("version").asInt() + "\"");
     }
 
     static String key() {

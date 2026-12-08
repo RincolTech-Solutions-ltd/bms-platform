@@ -167,7 +167,7 @@ export function inactiveWarning(stockOnHand: string | undefined, branches: numbe
 
 /** Issue #1055: Items needs the internet to add an item; Sell and Buy stock keep a new item on the phone offline. */
 export const ADD_ITEM_OFFLINE = 'You are offline. Adding an item here needs the internet. To add one now, use Not in the list? Add it here on Sell or Buy stock: it is kept on this phone.';
-export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone. A new price can be set offline: Change price.';
+export const CHANGE_ITEM_OFFLINE = 'You are offline. Changing an item needs the internet. Your change is not kept on this phone.';
 /** Issue #1055 (ADR-152): offline a price is changed only on an item the phone has a copy of (the items of the shops you sell in). */
 export const PRICE_NOT_ON_PHONE = 'You are offline and this item is not on this phone, so its price cannot be changed now. Change it when the phone is back online.';
 

@@ -16,6 +16,7 @@ import {
 } from './account-state';
 import { usePersistedDraft, newIdempotencyKey } from './idempotency';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
 import { openMadePdf } from './documents-ui';
@@ -183,8 +184,10 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
 }
 
 /** The payments taken on account, newest first. A reversal undoes a payment as a whole; to change who it pays, reverse it and take it again. */
-export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false }: {
+export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse, more = false, waiting }: {
   items: readonly AccountPayment[];
+  /** A reversal of this receipt is kept on the phone, not sent yet (issue #1055, review of #1057): it is not offered again. */
+  waiting?: (receiptId: string | undefined) => boolean;
   /** Older payments exist: the last month's count is of the loaded ones only, so it says "so far" (issue #798). */
   more?: boolean;
   canReverse: (branchId: string | undefined) => boolean;
@@ -218,7 +221,8 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
           {r.status === 'reversed' && <p className="hint">Reversed: {r.reverse_reason}</p>}
-          {r.status !== 'reversed' && canReverse(r.branch_id) && reversing !== r.id && (
+          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">Reversal saved on this phone. It is sent when the phone is back online.</p>}
+          {r.status !== 'reversed' && !waiting?.(r.id) && canReverse(r.branch_id) && reversing !== r.id && (
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
           {reversing === r.id && (
@@ -312,6 +316,12 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   // online, each under its own key; the payment keeps the day it was taken.
   const payEntries = useEntrySave();
   const reverseEntries = useEntrySave();
+  // What waits on this phone for this buyer (review of #1057): a reversal kept is not offered again, and payments kept are
+  // said above the form, since the balance the phone shows is the one it last loaded.
+  const outbox = useOutbox();
+  const unsent = outbox.items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && i.entry?.path.startsWith(`/api/v1/retail/customers/${customerId}/payments`));
+  const reversalWaits = (id: string | undefined) => unsent.some((i) => i.entry?.kind === 'payment-reversal' && i.entry.path.endsWith(`/payments/${id ?? ''}/reverse`));
+  const keptPayments = unsent.filter((i) => i.entry?.kind === 'account-payment').reduce((sum, i) => sum + i.totalMinor, 0);
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed });
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
   const payments = useInfiniteQuery({
@@ -414,6 +424,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
         />
       )}
       {payEntries.offlineMode && <OfflineFormNote what="payment" />}
+      {keptPayments > 0 && <p className="hint" data-testid="payments-waiting">{money(keptPayments)} of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
       {payEntries.kept && <KeptOnPhone item={payEntries.kept} onNew={payEntries.another} newLabel="Take another payment" />}
       {holds(me, 'retail.sale.create') && balance.data && !payEntries.kept && (
         <PaymentPanel
@@ -434,6 +445,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           items={payments.data?.pages.flatMap((p) => p.items ?? []) ?? []}
           more={payments.hasNextPage}
           canReverse={(b) => holdsAt(me, SALE_VOID, b)}
+          waiting={reversalWaits}
           busy={reverse.isPending}
           error={reverse.error}
           nameOf={nameOf}

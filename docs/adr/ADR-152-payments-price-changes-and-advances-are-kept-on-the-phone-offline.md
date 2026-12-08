@@ -58,7 +58,10 @@ their work on the phone.
    last loaded. Offline the price form uses the item as the phone's copy has it (its prices and version); an item not on the
    phone says so before anything is typed; an item whose copy has no version is not changed offline at all, so a change is
    never sent with a guessed version. A repayment offline is of an advance the phone last loaded; one saved on this phone is
-   repaid once it is sent, which the form says.
+   repaid once it is sent, which the form says. A sale opened from a list saved for reading offline still offers nothing to
+   change (ADR-133, the reviews of #977): a payment on a credit sale is kept on the phone when the network drops on a sale
+   page opened online, and with no network at all it is taken on the buyer's account, whose page opens from the read copy.
+   Offering Record payment on a saved sale offline would amend ADR-133 and is left to the owner's decision in the next slice.
 5. **Said before, never after typing.** Each of these forms shows its offline note at the top while offline ("This payment is
    kept on this phone and sent when the phone is back online"). Count stock says at the top, before anything is counted, that
    the counts are kept on the phone as typed (issue #681) and that reviewing the difference and saving the count wait for the
@@ -85,6 +88,13 @@ their work on the phone.
 
 - A payment offline can still be refused once online when the sale was paid or voided meanwhile (`payment_exceeds_balance`,
   `sale_not_payable`): the support runbook says to read the refusal on the phone and Fix or Discard it, never to type it again.
+- The one day back of decision 2 is the client's word too: a cashier's payment on a sale counted when the buyer pays can be
+  sent online with a crafted offline block of yesterday, so on the 1st of a month it counts in the month before. A closed
+  accounting period still refuses it (the ledger's `period_closed` on every posting, as for an offline sale); a day whose cash
+  was banked does not, as no payment route checks it today. Every such payment is audited `retail.entry.recorded_offline`
+  with the time the client claimed, so Controls can find one; tightening it (refusing a banked day) is a later change.
+- A payment or reversal kept on the phone is not on the server's balance until sent: the account page and the sale say what
+  waits, a reversal kept is not offered again, and a sale's payment form counts the kept payments off its balance.
 - Any new kind added to the outbox must say whether it has a day (decision 2 or 3) and must be covered by a key on its route.
 
 ## Related ADRs

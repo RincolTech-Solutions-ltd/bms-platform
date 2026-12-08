@@ -242,6 +242,10 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reverse this payment' }));
     await waitFor(() => expect(offline?.engine.snapshot().items.length).toBe(2));
     expect(online).not.toHaveBeenCalled();
+    // Review of #1057: the reversal kept is not offered again, and the payment kept is said above the form.
+    expect((await screen.findByTestId('reversal-waiting')).textContent).toContain('Reversal saved on this phone');
+    expect(screen.queryByRole('button', { name: 'Reverse payment RC00000001' })).toBeNull();
+    expect(screen.getByTestId('payments-waiting').textContent).toContain('saved on this phone and not sent yet');
     const items = offline?.engine.snapshot().items ?? [];
     const pay = items.find((i) => i.entry?.kind === 'account-payment');
     const reversal = items.find((i) => i.entry?.kind === 'payment-reversal');
@@ -302,5 +306,17 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     expect(body.business_date).toBeUndefined();
     expect(body.date_reason).toBeUndefined();
     expect((body.offline as { occurred_at?: string }).occurred_at).toBeTruthy();
+  });
+
+  it('counts a sale payment kept on the phone off what the sale still owes there (review of #1057)', async () => {
+    seed(`sale-pay:${uid}:s1:full`, 'k-full', { amount: '3000', method: 'cash', paidOn: today });
+    const offline = testOffline(admin, { online: false });
+    mount(<PaySaleAction sale={sale} today={today} />, offline);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as paid' }));
+    submit('Mark as paid');
+    await waitFor(() => expect(offline?.engine.snapshot().items.length).toBe(1));
+    // The whole balance waits on the phone: no second payment is offered, and the sale says what waits.
+    expect((await screen.findByTestId('sale-payment-waiting')).textContent).toContain('saved on this phone');
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
   });
 });
