@@ -10,7 +10,7 @@ import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
-import { ListChain, useListView, type TreeKind } from './list-chain';
+import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
@@ -221,20 +221,21 @@ function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures:
   return open;
 }
 
-/** A group header's figures: the total of the records counted, how many there are, and what was left out. */
-function CashFiguresLine({ g, what, totalWord }: { g: CashGroup; what: string; totalWord?: string }) {
+/** A group row's figures (ListRow, issue #1062): the total of the records counted, and under the name how many there are
+ * and what was left out. */
+function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures {
   const total = g.count > 0 ? g.totalMinor : undefined;
-  return (
-    <>
-      {total !== undefined && <><span className="rt-group-total"><Money minor={total} /></span>{' '}</>}
-      <span className="rt-group-meta">
+  return {
+    amount: total !== undefined ? <Money minor={total} /> : undefined,
+    meta: (
+      <>
         {g.count === 0 ? 'Nothing counted' : <>{total !== undefined && totalWord ? `${totalWord} in ` : ''}{recordsWord(g.count, what)}</>}
         {g.owedMinor !== undefined && g.owedMinor > 0 && <>, <Money minor={g.owedMinor} /> still owed</>}
         {g.imported > 0 && <>, {g.imported} imported from the old app</>}
         {g.voided > 0 && <>, {g.voided} voided (not counted)</>}
-      </span>
-    </>
-  );
+      </>
+    ),
+  };
 }
 
 /**
@@ -281,10 +282,10 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     fetch: () => Promise.resolve({ items: [] }),
     local: (level, sel) => cashGroups(rows, level, sel, figures, shopName),
     title: cashTitle,
-    figures: (_level, g) => <CashFiguresLine g={g} what={what} totalWord={totalWord} />,
+    figures: (_level, g) => cashFigures(g, what, totalWord),
     nothing: empty,
     // The cash book lists are not paged (issue #816): every row is already in hand, so the All row's total is always complete.
-    allFigures: (_items, sel) => <CashFiguresLine g={allCashGroup(rows, sel, figures)} what={what} totalWord={totalWord} />,
+    allFigures: (_items, sel) => cashFigures(allCashGroup(rows, sel, figures), what, totalWord),
   };
   return (
     <ListChain<CashLevel, CashGroup>

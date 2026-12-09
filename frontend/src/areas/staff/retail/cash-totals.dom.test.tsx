@@ -43,7 +43,7 @@ function show(list: Expense[] = rows) {
 
 /** The header of a group that is still a picker row, found by the start of its words. */
 const head = (title: RegExp, scope: HTMLElement = document.body) => {
-  const found = within(scope).getAllByRole('button', { name: title }).find((el) => el.classList.contains('rt-group-head'));
+  const found = within(scope).getAllByRole('button', { name: title }).find((el) => el.classList.contains('list-row'));
   if (!found) throw new Error(`no group header ${title}`);
   return found;
 };
@@ -71,7 +71,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(document.body.textContent).not.toContain('Test Rent');
     const sixth = head(/^Tuesday 6 October 2026/);
     expect(sixth.textContent).toContain('Nothing counted, 1 voided (not counted)');
-    expect(sixth.querySelector('.rt-group-total')).toBeNull();
+    expect(sixth.querySelector('.list-row-amount')).toBeNull();
     const fifth = head(/^Monday 5 October 2026/);
     expect(fifth.textContent).toContain('UGX 5,000');
     fireEvent.click(fifth);
@@ -133,16 +133,16 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     // book's own "open the newest" (issue #816) already answers "where the app restores place", so the whole path is a
     // breadcrumb from the first paint, never every shop or month listed alongside it.
     expect(trailNames()[0]).toBe('All records');
-    expect(document.querySelectorAll('ul.rt-group-list li.rt-group').length).toBeLessThanOrEqual(2);
+    expect(document.querySelectorAll('ul.rt-drill-list > li').length).toBeLessThanOrEqual(2);
   });
 
   it('draws every amount in tabular figures, in a header a thumb can reach', () => {
     show();
-    for (const total of document.querySelectorAll('.rt-group-total')) expect(total.querySelector('.num')).not.toBeNull();
+    for (const total of document.querySelectorAll('.list-row-amount')) expect(total.querySelector('.num')).not.toBeNull();
     // The root crumb (every shop) and the shop crumb (every year) each show several tappable group headers in turn.
     const root = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' });
     fireEvent.click(root);
-    expect(document.querySelectorAll('button.rt-group-head').length).toBeGreaterThanOrEqual(3);
+    expect(document.querySelectorAll('.rt-drill-list button.list-row').length).toBeGreaterThanOrEqual(3);
   });
 
   it('shows no total when the reader may not see the amounts, only the count', () => {
@@ -160,7 +160,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
-    expect(document.querySelector('.rt-group-total')).toBeNull();
+    expect(document.querySelector('.list-row-amount')).toBeNull();
     // Savings keeps the default three levels (shop, year, month), so arrival opens the newest month: back to the shops
     // (the root crumb) to read the one shop's own row, as the old nested view would have shown it from the first paint.
     const root = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' });

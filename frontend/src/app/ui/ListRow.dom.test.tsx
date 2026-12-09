@@ -31,6 +31,8 @@ describe('ListRow and Card', () => {
     expect(row.querySelector('.list-row-title')?.textContent).toBe('Sale S-000101');
     expect(row.querySelector('.list-row-meta')?.textContent).toBe('10:42, Sample Buyer');
     expect(row.querySelector('.list-row-amount')?.textContent).toBe('UGX 12,500');
+    // Issue #1062: the parts read as words, never run together.
+    expect(row.textContent).toBe('Sale S-000101 10:42, Sample Buyer UGX 12,500');
     expect(row.tagName).toBe('DIV');
   });
 
@@ -43,7 +45,7 @@ describe('ListRow and Card', () => {
     const link = screen.getByRole('link');
     expect(link.className).toBe('list-row');
     expect(link.getAttribute('href')).toBe('/staff/retail/stock');
-    expect(link.textContent).toBe('Sample soap12 leftUGX 3,000');
+    expect(link.textContent).toBe('Sample soap 12 left UGX 3,000');
     expect(link.querySelector('.list-row-chevron svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 

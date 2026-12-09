@@ -2495,6 +2495,26 @@ compared it frame by frame with his AppSheet recording of 5 Dec.
   `sales-chain.dom.test.tsx`, `list-grouped.dom.test.tsx`, `sales-wiring.dom.test.tsx`, `sales-paid-by.dom.test.tsx`,
   `shop-rail.dom.test.tsx`, `layout/sales-bare-list.layout.test.ts`, `layout/sales-all-row.layout.test.ts`.
 
+## Dated lists drawn with the catalogue's ListRow (issue #1062, ADR-155 amendment)
+
+Hatibu, 8 and 9 Dec 2026: the items sold on a day were still not clear, while the catalogue's Items list "displays
+properly"; the sales list should show them the same way.
+
+- **Every level row is ListRow.** Sales (shop, year, month, salesperson, day, category, item) and the shared list chain
+  (Savings, Expenses, Purchases, and the stock and usage lists on the same engine) draw each row as the catalogue's Items do
+  (`ItemRow`): the name in full on its own line, wrapping when long; one muted line under it (the count, "3 sales", "in 3
+  sales" over lines, and the few words a level keeps); the one amount at the right (cash, or profit with the Profit switch
+  on); a chevron; at least 56px. All is the first row at every level.
+- **The item level** shows the product name in full and its one amount; tapping it opens its sale lines as before. The item
+  code is not on the row (the sales summary does not send it).
+- **Not changed.** The full chain, the filters closed by default, the Cash and Profit switch, the breadcrumb, the saved copy
+  offline and every total (equal to the sum of the rows). The service worker and boot path are untouched.
+- **Files.** `ListRow.tsx` (a space between the parts, so a screen reader reads words), `sales-chain.tsx` (`Row`),
+  `list-chain.tsx` (`RowFigures`), `cash-ui.tsx`, `restocks-grouped.tsx`, `stock-grouped.tsx`, `usage-history.tsx`,
+  `retail.css` (the old `.rt-drill-list` grid removed). Tests: `layout/sales-bare-list.layout.test.ts` (360x640 and
+  412x732, a 60 character item name whole beside its amount, All visible without scrolling), `sales-chain.dom.test.tsx`
+  and the other chain tests moved to the ListRow classes, `ListRow.dom.test.tsx`.
+
 ## No typed reasons when the Owner turns them off (issue #1042, ADR-148, FR-RET-106)
 
 Hatibu, the HATS owner, asked on 7 Dec 2026 that nobody be asked to type why a price, a sale or a record changed: his example

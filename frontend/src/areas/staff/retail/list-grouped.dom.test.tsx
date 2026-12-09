@@ -267,7 +267,7 @@ describe('the past restocks, one level at a time', () => {
     fireEvent.click(await head(/^2026/));
     expect(screen.queryByRole('button', { name: /^2025/ })).toBeNull();
     // "2026" now names a crumb only (issue #1060: only the current level on screen), not a row or a card any more.
-    expect(screen.getAllByText('2026').some((el) => el.closest('.rt-group-head'))).toBe(false);
+    expect(screen.getAllByText('2026').some((el) => el.closest('.list-row'))).toBe(false);
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
     expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past purchases', '2026']);

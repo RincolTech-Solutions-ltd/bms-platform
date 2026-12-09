@@ -879,39 +879,6 @@ th[scope='rowgroup'] .cat-head {
   text-decoration: underline;
 }
 
-/*
- * Issue #1060: a level of a drill-down list (Sales, Savings, Expenses, Purchases) is a bare list like the owner's
- * AppSheet, not a stack of cards: the name on the left with the count in small grey text under it, one amount on the
- * right, a thin line between rows. Still 48px rows, one column, tabular amounts (rule 8).
- */
-.rt-drill-list > .rt-group {
-  margin: 0;
-  border: 0;
-  border-bottom: 1px solid var(--color-border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.rt-drill-list .rt-group-head {
-  align-items: center;
-  padding: var(--space-2) var(--space-1);
-}
-
-.rt-drill-list .rt-group-title {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.rt-drill-list .rt-group-meta {
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.rt-drill-list .rt-group-total {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-}
-
 /* Issue #1060: the list's filters behind one Filters button, closed by default, with a short line saying which is on. */
 .rt-filters {
   margin: var(--space-2) 0;

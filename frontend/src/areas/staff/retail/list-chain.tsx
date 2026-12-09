@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -20,7 +21,8 @@ import { Problem } from './ui';
 // small grey text and one amount, and All goes on down the chain instead of ending it), with a breadcrumb, a back arrow, a search box and,
 // at a day level, Today and Yesterday. What is open lives in the screen and is remembered per user and list (issue
 // #1019), so coming back from a restock opened for correction, or reopening the page, finds the same place (a list that
-// already restores its own place, the cash book's "open the newest", keeps that instead).
+// already restores its own place, the cash book's "open the newest", keeps that instead). Issue #1062: every row is
+// the catalogue's ListRow, the name in full on its own line, so all the dated lists look alike.
 
 /** The view the person chose and the chain, remembered per user and list; changing either closes everything. */
 export function useListView<L extends string>(user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups) {
@@ -112,6 +114,12 @@ interface Page<G> {
   next_offset?: number;
 }
 
+/** A row's figures as ListRow draws them (issue #1062): the one muted line under the name and the one amount at the right. */
+export interface RowFigures {
+  meta?: ReactNode;
+  amount?: ReactNode;
+}
+
 /** What differs between the lists: the request, the words and the figures of a header. */
 export interface TreeKind<L extends string, G extends TreeGroup> {
   /** The first part of the query key, so each list caches its own groups. */
@@ -124,7 +132,7 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
    */
   local?: (level: L, sel: ListSelection) => G[];
   title: (level: L, group: G) => string;
-  figures: (level: L, group: G, sel: ListSelection) => ReactNode;
+  figures: (level: L, group: G, sel: ListSelection) => RowFigures;
   /** The words for a level with nothing in it. */
   nothing: string;
   /**
@@ -139,7 +147,7 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
    * what the parent's own figure already counts once, so a kind should withhold the total, the same as an
    * incomplete first screen, rather than show it wrong while it waits.
    */
-  allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean, above?: G, aboveMissing?: boolean) => ReactNode;
+  allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean, above?: G, aboveMissing?: boolean) => RowFigures | null;
 }
 
 interface Shared<L extends string, G extends TreeGroup> {
@@ -265,7 +273,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   level: L;
   /** The All row's figures, as the kind draws them (ADR-140 decision 2): the group chosen above, the first screen's own
    * groups under an All chosen there, or this level's own first screen; nothing where a parent is not in hand yet. */
-  allFigures?: ReactNode;
+  allFigures?: RowFigures | null;
   items: G[];
   sel: ListSelection;
   parent: string;
@@ -288,22 +296,12 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {kind.plurals[level]} match &quot;{search.term}&quot;.</p>
       ) : (
-        <ul className="rt-group-list rt-drill-list">
+        <ul className="row-list rt-drill-list">
           {all && (
-            <li className="rt-group">
-              <button type="button" className="rt-group-head" onClick={() => view.toggle(pathOf(parent, level, ALL_KEY), `All ${kind.plurals[level]}`)}>
-                <span className="rt-group-title">All</span>{' '}
-                {allFigures}
-              </button>
-            </li>
+            <ListRow title="All" {...(allFigures ?? {})} onClick={() => view.toggle(pathOf(parent, level, ALL_KEY), `All ${kind.plurals[level]}`)} />
           )}
           {shown.map((g) => (
-            <li key={g.key} className="rt-group">
-              <button type="button" className="rt-group-head" onClick={() => view.toggle(pathOf(parent, level, g.key ?? ''), title(g))}>
-                <span className="rt-group-title">{title(g)}</span>{' '}
-                {kind.figures(level, g, sel)}
-              </button>
-            </li>
+            <ListRow key={g.key} title={title(g)} {...kind.figures(level, g, sel)} onClick={() => view.toggle(pathOf(parent, level, g.key ?? ''), title(g))} />
           ))}
         </ul>
       )}

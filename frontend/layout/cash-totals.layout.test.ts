@@ -25,23 +25,23 @@ describe('cash book totals at 412px (#816)', () => {
     // first; no level's rows are on screen there (issue #1060: the chosen group is named in the breadcrumb only).
     await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-trail').first());
 
-    // The level just chosen draws its own header in the same class but outside any .rt-group row (it replaced the
-    // list of choices, not a choice within it), so it carries no border or gradient of its own to check here.
+    // Issue #1062: every row of a level is the catalogue's ListRow inside the level's own list.
     const readHeads = () => page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.rt-group-head')].filter((h) => h.closest('.rt-group')).map((h) => {
+      [...document.querySelectorAll<HTMLElement>('.rt-drill-list > li > .list-row')].map((h) => {
         const box = h.getBoundingClientRect();
-        const group = getComputedStyle(h.closest('.rt-group') as HTMLElement);
+        const group = getComputedStyle(h);
         return {
           right: box.right, height: box.height,
           over: [...h.querySelectorAll<HTMLElement>('*')].filter((e) => e.getBoundingClientRect().right > box.right + 0.5).map((e) => e.textContent),
-          // Issue #1060: a bare row has one thin divider under it, never a side or top stripe: the sides and the top
-          // share one width and the line under the row is no thicker than 1px.
-          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth]).size + (parseFloat(group.borderBottomWidth) > 1 ? 1 : 0),
-          gradient: group.backgroundImage !== 'none' || getComputedStyle(h).backgroundImage !== 'none',
+          // Issue #1060: a bare row, never a side or top stripe: the row's own edges share one width (the hairline
+          // between rows is the list's, no thicker than 1px).
+          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth, group.borderBottomWidth]).size
+            + (parseFloat(getComputedStyle(h.parentElement as HTMLElement).borderTopWidth) > 1 ? 1 : 0),
+          gradient: group.backgroundImage !== 'none'
         };
       }),
     );
-    const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.rt-group-total .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
+    const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.list-row-amount .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
     let heads: Awaited<ReturnType<typeof readHeads>> = [];
     let totals: string[] = [];
     const visit = async () => {
@@ -49,7 +49,7 @@ describe('cash book totals at 412px (#816)', () => {
       const hs = await readHeads();
       for (const h of hs) {
         expect(h.right, 'header inside the phone').toBeLessThanOrEqual(WIDTH);
-        expect(h.height, '48px target').toBeGreaterThanOrEqual(48);
+        expect(h.height, '56px row, as the catalogue (issue #1062)').toBeGreaterThanOrEqual(56);
         expect(h.over, 'nothing past the header').toEqual([]);
         expect(h.edges, 'no side or top stripe').toBe(1);
         expect(h.gradient, 'no gradient').toBe(false);
@@ -75,23 +75,21 @@ describe('cash book totals at 412px (#816)', () => {
     // Back to the top: both shops, with the voided record left out of the total and counted apart.
     await open(page.getByRole('button', { name: 'All records' }));
     await visit();
-    const shopA = (await page.locator('.rt-group-head', { hasText: 'Test Branch A' }).textContent()) ?? '';
-    const shopB = (await page.locator('.rt-group-head', { hasText: 'Test Branch B' }).textContent()) ?? '';
+    const shopA = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).textContent()) ?? '';
+    const shopB = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch B' }).textContent()) ?? '';
     expect(shopA, 'the first shop totals what was spent, the voided record left out').toContain('UGX 987,656,321');
     expect(shopA).toContain('Spent in 2 expenses, 1 voided (not counted)');
     expect(shopB).toContain('UGX 4,000');
     expect(shopB).toContain('Spent in 1 expense');
 
     // Shop A, down through its year and month (one each, so the first real row reaches them) to its categories: the
-    // long name and the large total this test is for are rows there, not drilled into any further. The level just
-    // chosen also draws an .rt-group-head, a bare div above the real rows (not inside an .rt-group row the way All
-    // and every real choice are), so a plain nth(1) would land on that div's own next sibling, the screen's own All,
-    // instead of its one real row; scoping to rows inside .rt-group skips that div at every level.
-    await open(page.locator('.rt-group-head', { hasText: 'Test Branch A' }));
+    // long name and the large total this test is for are rows there, not drilled into any further. nth(1) is the first
+    // real row after the screen's own All (issue #1062: every row a ListRow in the level's list).
+    await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await visit();
-    await open(page.locator('.rt-group .rt-group-head').nth(1));
+    await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
     await visit();
-    await open(page.locator('.rt-group .rt-group-head').nth(1));
+    await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
     await visit();
 
     expect(heads.length).toBeGreaterThanOrEqual(4);
