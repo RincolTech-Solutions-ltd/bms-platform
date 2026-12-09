@@ -125,16 +125,16 @@ const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSum
     retail.usageSummary({ level, chain, signal, branchId: sel.branchId, from: sel.from, to: page.to ?? sel.to, categoryId: sel.categoryId, itemId: sel.itemId ?? (filter.productId || undefined), offset: page.offset }),
   title: (level, g) => (level === 'month' ? periodTitle('month', g.key ?? '') : g.label ?? g.key ?? ''),
   // The cost is the server's, present only with retail.profit.read; the count and the quantity are for everyone who reads the list.
-  figures: (_level, g) => (
-    <>
-      {g.cost_minor !== undefined && <><span className="rt-group-total"><Money minor={g.cost_minor} /></span>{' '}</>}
-      <span className="rt-group-meta">
+  figures: (_level, g) => ({
+    amount: g.cost_minor !== undefined ? <Money minor={g.cost_minor} /> : undefined,
+    meta: (
+      <>
         {g.quantity !== undefined && <><span className="num">{showQty(g.quantity)}</span> {g.unit} taken out, </>}
         {g.records_count === 1 ? '1 record' : `${g.records_count ?? 0} records`}: {kindsWord(g)}
         {g.cost_minor !== undefined && ', at buying price'}
-      </span>
-    </>
-  ),
+      </>
+    ),
+  }),
   nothing: 'Nothing was used or damaged here.',
 });
 

@@ -165,8 +165,8 @@ describe('All sales with the shop list (issue #975)', () => {
     expect(within(shops).getByRole('button', { name: 'Test Branch A (BR1), profit UGX 40,000' })).toBeTruthy();
     const year = await screen.findByRole('button', { name: /^2026 / });
     // One amount per row (issue #1060): the profit in the profit view, the money taken no longer beside it.
-    expect(year.querySelector('.rt-group-total')?.textContent).toBe('UGX 55,000');
-    expect(year.querySelectorAll('.rt-group-total')).toHaveLength(1);
+    expect(year.querySelector('.list-row-amount')?.textContent).toBe('UGX 55,000');
+    expect(year.querySelectorAll('.list-row-amount')).toHaveLength(1);
     expect(year.textContent).not.toContain('UGX 200,000');
   });
 

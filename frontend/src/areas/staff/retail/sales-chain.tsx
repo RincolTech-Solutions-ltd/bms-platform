@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
+import { ListRow } from '../../../app/ui/ListRow';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
@@ -21,7 +22,8 @@ import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../
 // on a flat list of sales, and the chain ends on the sale lines of the item chosen. Every figure is one the server summed
 // for that group, and each level is one request that carries what was opened above it as filters. What is open lives in
 // the screen and is remembered per user and list (useChainView, drill-ui.tsx), so coming back from an opened sale, a
-// refresh or reopening the page finds the same place.
+// refresh or reopening the page finds the same place. Issue #1062: every row is the catalogue's ListRow, so an item's
+// name stands in full on its own line.
 
 /** The list's own filters, passed on to every level. */
 export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | 'to' | 'sellerId' | 'categoryId' | 'itemId' | 'offset' | 'signal'>;
@@ -176,7 +178,8 @@ function rowMeta(group: SalesSummaryGroup, lines: boolean, levelTotal?: number):
 const rowAmount = (group: SalesSummaryGroup, profitView: boolean): number | undefined =>
   profitView ? group.profit_minor : (group.total_minor ?? 0);
 
-/** One row of a level: the name on the left with the count in small grey text under it, one amount on the right. */
+/** One row of a level, drawn as the catalogue draws an item (issue #1062, ListRow): the name in full on its own line,
+ * wrapping when long, the count in small grey text under it, one amount on the right and a chevron, at least 56px. */
 function Row({ title, group, lines, levelTotal, profitView = false, onClick }: {
   title: string;
   /** Absent: the figure is not whole yet (a later page, a parent still loading), so the row shows the name alone. */
@@ -187,14 +190,7 @@ function Row({ title, group, lines, levelTotal, profitView = false, onClick }: {
   onClick?: () => void;
 }) {
   const amount = group && rowAmount(group, profitView);
-  const inner = (
-    <>
-      <span className="rt-group-title">{title}</span>{' '}
-      {group && <span className="rt-group-meta">{rowMeta(group, lines, levelTotal)}</span>}{' '}
-      {amount !== undefined && <span className="rt-group-total">{money(amount)}</span>}
-    </>
-  );
-  return onClick ? <button type="button" className="rt-group-head" onClick={onClick}>{inner}</button> : <div className="rt-group-head">{inner}</div>;
+  return <ListRow title={title} meta={group && rowMeta(group, lines, levelTotal)} amount={amount !== undefined ? money(amount) : undefined} onClick={onClick} />;
 }
 
 const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
@@ -372,20 +368,16 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
       ) : (
-        <ul className="rt-group-list rt-drill-list">
+        <ul className="row-list rt-drill-list">
           {offersAll && (
-            <li className="rt-group">
-              <Row
-                title="All" group={allGroup} profitView={profitView}
-                lines={above ? overLines(above.level, above.sel) : false}
-                onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), `All ${LEVEL_PLURALS[level]}`)}
-              />
-            </li>
+            <Row
+              title="All" group={allGroup} profitView={profitView}
+              lines={above ? overLines(above.level, above.sel) : false}
+              onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), `All ${LEVEL_PLURALS[level]}`)}
+            />
           )}
           {shown.map((g) => (
-            <li key={g.key} className="rt-group">
-              <Row title={title(g)} group={g} lines={lines} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))} />
-            </li>
+            <Row key={g.key} title={title(g)} group={g} lines={lines} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))} />
           ))}
         </ul>
       )}

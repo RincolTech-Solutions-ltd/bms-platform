@@ -96,24 +96,24 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
   // JUSTIFICATION-A3: the 412px case of the Grouped view issue #816 asks for, beside the flat list's cases.
   it.each([false, true])('Grouped by shop, month, category and item (#816), seller %s: every header a 48px target inside the phone', async (seller) => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/usage-history.html?font=${font}&grouped=1${seller ? '&seller=1' : ''}`, page.locator('.rt-group-head').first());
+    await openLayout(page, `layout/usage-history.html?font=${font}&grouped=1${seller ? '&seller=1' : ''}`, page.locator('.rt-drill-list .list-row').first());
 
-    // The level just chosen draws its own header in the same class but outside any .rt-group row (it replaced the
-    // list of choices, not a choice within it), so it carries no border or gradient of its own to check here.
+    // Issue #1062: every row of a level is the catalogue's ListRow inside the level's own list.
     const readHeads = () => page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.rt-group-head')].filter((h) => h.closest('.rt-group')).map((h) => {
+      [...document.querySelectorAll<HTMLElement>('.rt-drill-list > li > .list-row')].map((h) => {
         const box = h.getBoundingClientRect();
-        const group = getComputedStyle(h.closest('.rt-group') as HTMLElement);
+        const group = getComputedStyle(h);
         return {
           right: box.right, height: box.height,
-          // Issue #1060: a bare row has one thin divider under it, never a side or top stripe: the sides and the top
-          // share one width and the line under the row is no thicker than 1px.
-          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth]).size + (parseFloat(group.borderBottomWidth) > 1 ? 1 : 0),
-          gradient: group.backgroundImage !== 'none' || getComputedStyle(h).backgroundImage !== 'none',
+          // Issue #1060: a bare row, never a side or top stripe: the row's own edges share one width (the hairline
+          // between rows is the list's, no thicker than 1px).
+          edges: new Set([group.borderLeftWidth, group.borderRightWidth, group.borderTopWidth, group.borderBottomWidth]).size
+            + (parseFloat(getComputedStyle(h.parentElement as HTMLElement).borderTopWidth) > 1 ? 1 : 0),
+          gradient: group.backgroundImage !== 'none'
         };
       }),
     );
-    const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.rt-group-total .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
+    const readTotals = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.list-row-amount .num')].map((e) => getComputedStyle(e).fontVariantNumeric));
     let heads: Awaited<ReturnType<typeof readHeads>> = [];
     let totals: string[] = [];
     let words: string[] = [];
@@ -122,24 +122,22 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     // The shop with both products (not the one with only the paint) and, under it, the cables category (not paint) are
     // picked by name, so the walk always reaches the extension cable the later assertions are about; its one month and
     // its one item need no such choice.
-    // The level just chosen also draws an .rt-group-head, a bare div above the real rows (not inside an .rt-group
-    // row the way All and every real choice are), so a plain nth(1) at the month level actually lands on that
-    // screen's own All instead of its one real row; scoping to rows inside .rt-group skips that div everywhere.
+    // nth(1) is the first real row after the screen's own All (issue #1062: every row a ListRow in the level's list).
     const rowAt = (level: number) =>
-      level === 0 ? page.locator('.rt-group-head', { hasText: 'Test Branch A' })
-        : level === 2 ? page.locator('.rt-group-head', { hasText: /cable/i })
-        : page.locator('.rt-group .rt-group-head').nth(1);
+      level === 0 ? page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' })
+        : level === 2 ? page.locator('.rt-drill-list .list-row', { hasText: /cable/i })
+        : page.locator('.rt-drill-list > li > .list-row').nth(1);
     for (let level = 0; level < 4; level++) {
       expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
       heads = heads.concat(await readHeads());
       totals = totals.concat(await readTotals());
-      words = words.concat(await page.locator('.rt-group-head').allTextContents());
+      words = words.concat(await page.locator('.rt-drill-list .list-row').allTextContents());
       if (level === 3) break;
       // Waiting for the row's own words to go stays unreliable here (a sibling row, or the level just chosen's own
       // header, can read close enough to still match): the breadcrumb names exactly the group just chosen, by this
       // same title alone, so waiting for that crumb to appear is the one direct sign the choice actually landed.
       const row = rowAt(level);
-      const title = await row.locator('.rt-group-title').textContent();
+      const title = await row.locator('.list-row-title').textContent();
       await row.click();
       if (title) await page.getByRole('navigation', { name: 'Where you are' }).getByText(title, { exact: true }).waitFor();
       await page.waitForTimeout(300);
@@ -148,7 +146,7 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     expect(heads.length).toBeGreaterThanOrEqual(4);
     for (const h of heads) {
       expect(h.right, 'header inside the phone').toBeLessThanOrEqual(WIDTH);
-      expect(h.height, '48px target').toBeGreaterThanOrEqual(48);
+      expect(h.height, '56px row, as the catalogue (issue #1062)').toBeGreaterThanOrEqual(56);
       expect(h.edges, 'no side or top stripe').toBe(1);
       expect(h.gradient, 'no gradient').toBe(false);
     }

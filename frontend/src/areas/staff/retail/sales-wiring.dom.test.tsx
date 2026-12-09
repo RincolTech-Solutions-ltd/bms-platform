@@ -47,10 +47,10 @@ function screenOf(node: ReactElement) {
 // the day is chosen. Taps the first real group (never All) at each screen in turn until the screen shows rows instead
 // of more groups, as a person would by tapping down the list.
 async function openEveryGroup() {
-  await waitFor(() => expect(document.querySelector('.rt-group-head')).not.toBeNull());
+  await waitFor(() => expect(document.querySelector('.rt-drill-list .list-row')).not.toBeNull());
   for (let guard = 0; guard < 20; guard++) {
     await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
-    const rows = [...document.querySelectorAll<HTMLButtonElement>('li.rt-group > button.rt-group-head')];
+    const rows = [...document.querySelectorAll<HTMLButtonElement>('.rt-drill-list > li > button.list-row')];
     const real = rows.find((b) => !/^All\b/.test(b.textContent ?? ''));
     if (!real) break;
     fireEvent.click(real);
@@ -62,8 +62,8 @@ async function openEveryGroup() {
 // time (issue #1019) shows only one group's rows at once, so finding the one that owes tries each group in turn
 // (deepest first), backing out of one with nothing to show for it and trying the next, instead of assuming the first.
 async function findRecordPayment(): Promise<boolean> {
-  await waitFor(() => expect(document.querySelector('.rt-group-head')).not.toBeNull());
-  const realRows = () => [...document.querySelectorAll<HTMLButtonElement>('li.rt-group > button.rt-group-head')].filter((b) => !/^All\b/.test(b.textContent ?? ''));
+  await waitFor(() => expect(document.querySelector('.rt-drill-list .list-row')).not.toBeNull());
+  const realRows = () => [...document.querySelectorAll<HTMLButtonElement>('.rt-drill-list > li > button.list-row')].filter((b) => !/^All\b/.test(b.textContent ?? ''));
   async function visit(): Promise<boolean> {
     await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
     if (screen.queryAllByRole('button', { name: 'Record payment' }).length > 0) return true;

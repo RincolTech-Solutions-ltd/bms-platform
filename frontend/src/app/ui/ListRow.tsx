@@ -43,13 +43,15 @@ export function ListRow({ title, meta, amount, to, onClick, chevron = to !== und
   /** The spotlight tour anchor of a row that is itself a step's target (a hub page's list, as a tile's own `tour`). */
   tour?: string;
 }) {
+  // The spaces between the parts are for the row's name as a screen reader says it ("Gayaza 3 sales UGX 9,000", not run
+  // together, issue #1062); a flex row draws no gap for them.
   const body = (
     <>
       <span className="list-row-text">
         <span className="list-row-title">{title}</span>
-        {meta && <span className="list-row-meta">{meta}</span>}
+        {meta && <>{' '}<span className="list-row-meta">{meta}</span></>}
       </span>
-      {amount !== undefined && <span className="list-row-amount">{amount}</span>}
+      {amount !== undefined && <>{' '}<span className="list-row-amount">{amount}</span></>}
       {chevron && <span className="list-row-chevron">{icons.chevron}</span>}
     </>
   );

@@ -80,8 +80,8 @@ const head = (name: RegExp | string) => waitFor(() => {
 });
 const trail = () => screen.findByRole('navigation', { name: 'Where you are' });
 // The row titles of the one level list holding the named row (never another list on the page, such as the shop rail).
-const levelTitlesOf = (ul: Element) => [...ul.querySelectorAll('.rt-group-title')].map((t) => t.textContent ?? '');
-const levelTitles = (holding: string) => levelTitlesOf([...document.querySelectorAll('.rt-group-list')].find((ul) => levelTitlesOf(ul).includes(holding)) ?? document.createElement('ul'));
+const levelTitlesOf = (ul: Element) => [...ul.querySelectorAll('.list-row-title')].map((t) => t.textContent ?? '');
+const levelTitles = (holding: string) => levelTitlesOf([...document.querySelectorAll('.rt-drill-list')].find((ul) => levelTitlesOf(ul).includes(holding)) ?? document.createElement('ul'));
 
 beforeEach(() => {
   localStorage.clear();
@@ -109,9 +109,9 @@ describe('the default chain, one level at a time', () => {
     show(<AllSales />);
     const gayaza = await head(/^Test Branch Gayaza /);
     // Issue #1060: the name, the count in small grey text under it and ONE amount, no sentence and no second figure.
-    expect(gayaza.querySelectorAll('.rt-group-total')).toHaveLength(1);
-    expect(gayaza.querySelector('.rt-group-total')?.textContent).toBe('UGX 9,000');
-    expect(gayaza.querySelector('.rt-group-meta')?.textContent).toBe('3 sales');
+    expect(gayaza.querySelectorAll('.list-row-amount')).toHaveLength(1);
+    expect(gayaza.querySelector('.list-row-amount')?.textContent).toBe('UGX 9,000');
+    expect(gayaza.querySelector('.list-row-meta')?.textContent).toBe('3 sales');
     expect(gayaza.textContent).not.toContain('profit');
     expect(gayaza.textContent).not.toContain('Cash 2');
     expect(await head(/^Test Branch Wampewo /)).toBeTruthy();
@@ -127,7 +127,7 @@ describe('the default chain, one level at a time', () => {
     expect(screen.queryByRole('button', { name: /^Test Branch Gayaza / })).toBeNull();
     // Only the current level on screen (issue #1060): the shop chosen is named in the breadcrumb, not left as a card.
     expect(within(await trail()).getByText('Test Branch Gayaza')).toBeTruthy();
-    expect(screen.getAllByText('Test Branch Gayaza').some((el) => el.closest('.rt-group-head'))).toBe(false);
+    expect(screen.getAllByText('Test Branch Gayaza').some((el) => el.closest('.list-row'))).toBe(false);
     expect(await head(/^2026 /)).toBeTruthy();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'year', branchId: 'b1' }));
   });
@@ -142,9 +142,9 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^Test Category Cables /));
 
     const item = (await screen.findByText('Test Product Cable 2m')).closest('li') as HTMLElement;
-    expect(item.querySelector('.rt-group-total')?.textContent).toBe('UGX 8,000');
+    expect(item.querySelector('.list-row-amount')?.textContent).toBe('UGX 8,000');
     // An item's figures sum its lines, and say so: "in 3 sales".
-    expect(item.querySelector('.rt-group-meta')?.textContent).toBe('in 3 sales');
+    expect(item.querySelector('.list-row-meta')?.textContent).toBe('in 3 sales');
     expect(item.textContent).not.toContain('profit');
     expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({
       level: 'item', branchId: 'b1', sellerId: 'u1', categoryId: 'c1', from: '2026-10-19', to: '2026-10-19',
@@ -159,7 +159,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^Test Seller One /));
     // All of the days carries the seller's own figure, then opens onto the categories of every day of the month.
     const allDays = await head(/^All /);
-    expect(allDays.querySelector('.rt-group-total')?.textContent).toBe('UGX 9,000');
+    expect(allDays.querySelector('.list-row-amount')?.textContent).toBe('UGX 9,000');
     fireEvent.click(allDays);
     expect(await head(/^Test Category Cables /)).toBeTruthy();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'category', branchId: 'b1', sellerId: 'u1', from: '2026-10-01', to: '2026-10-31' }));
@@ -607,8 +607,8 @@ describe('the default chain, one level at a time', () => {
     expect(await head(/^Test Category Cables /)).toBeTruthy();
     // The level's own All row, never the shop rail's own All shops button above the page.
     const all = await waitFor(() => {
-      const list = [...document.querySelectorAll('.rt-group-list')].find((ul) => levelTitlesOf(ul).includes('Test Category Cables'));
-      const found = [...(list?.querySelectorAll('.rt-group-head') ?? [])].find((b) => b.querySelector('.rt-group-title')?.textContent === 'All');
+      const list = [...document.querySelectorAll('.rt-drill-list')].find((ul) => levelTitlesOf(ul).includes('Test Category Cables'));
+      const found = [...(list?.querySelectorAll('.list-row') ?? [])].find((b) => b.querySelector('.list-row-title')?.textContent === 'All');
       if (!found) throw new Error('No All row in the level');
       return found;
     });
@@ -1014,17 +1014,37 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
       const target = await head(row);
       const list = target.closest('ul') as HTMLElement;
       // All first, then the rows of this level only, each with exactly one amount.
-      expect(list.querySelector('.rt-group-title')?.textContent).toBe('All');
+      expect(list.querySelector('.list-row-title')?.textContent).toBe('All');
       expect(document.querySelectorAll('.rt-drill-list')).toHaveLength(1);
-      for (const r of list.querySelectorAll('.rt-group-head')) expect(r.querySelectorAll('.rt-group-total').length).toBeLessThanOrEqual(1);
+      for (const r of list.querySelectorAll('.list-row')) expect(r.querySelectorAll('.list-row-amount').length).toBeLessThanOrEqual(1);
       expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level, chain: [...DEFAULT_CHAIN] }));
       fireEvent.click(target);
     }
     // The last level is the items, with their amounts.
     const item = await head(/^Test Product Cable 2m /);
-    expect(item.querySelectorAll('.rt-group-total')).toHaveLength(1);
+    expect(item.querySelectorAll('.list-row-amount')).toHaveLength(1);
     expect(levelTitles('Test Product Cable 2m')).toEqual(['All', 'Test Product Cable 2m']);
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', chain: [...DEFAULT_CHAIN] }));
+  });
+
+  it('draws every level row as the catalogue draws an item: the name alone on its line, one muted line, one amount, a chevron (issue #1062)', async () => {
+    show(<AllSales />);
+    for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Category Cables /]) {
+      fireEvent.click(await head(row));
+    }
+    const item = await head(/^Test Product Cable 2m /);
+    const list = item.closest('ul') as HTMLElement;
+    expect(list.classList.contains('row-list')).toBe(true);
+    for (const r of list.querySelectorAll<HTMLElement>(':scope > li > .list-row')) {
+      expect(r.tagName).toBe('BUTTON');
+      expect([...r.children].map((c) => c.className)).toEqual(['list-row-text', 'list-row-amount', 'list-row-chevron']);
+      expect(r.querySelectorAll('.list-row-meta')).toHaveLength(1);
+    }
+    // The item's name stands in full in its own title, its count under it and its one amount apart, never run together.
+    expect(item.querySelector('.list-row-title')?.textContent).toBe('Test Product Cable 2m');
+    expect(item.querySelector('.list-row-meta')?.textContent).toBe('in 3 sales');
+    expect(item.querySelector('.list-row-amount')?.textContent).toBe('UGX 8,000');
+    expect(item.textContent).toBe('Test Product Cable 2m in 3 sales UGX 8,000');
   });
 
   it('pages the lines under All of every year a page at a time, never reading the whole history first (review of #1060)', async () => {
@@ -1057,9 +1077,9 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     const month = await head(/^October 2026 /);
-    expect(month.querySelector('.rt-group-total')?.textContent).toBe('UGX 9,000');
+    expect(month.querySelector('.list-row-amount')?.textContent).toBe('UGX 9,000');
     fireEvent.click(screen.getByRole('radio', { name: 'Profit' }));
-    await waitFor(async () => expect((await head(/^October 2026 /)).querySelector('.rt-group-total')?.textContent).toBe('UGX 2,500'));
-    expect((await head(/^October 2026 /)).querySelectorAll('.rt-group-total')).toHaveLength(1);
+    await waitFor(async () => expect((await head(/^October 2026 /)).querySelector('.list-row-amount')?.textContent).toBe('UGX 2,500'));
+    expect((await head(/^October 2026 /)).querySelectorAll('.list-row-amount')).toHaveLength(1);
   });
 });

@@ -27,16 +27,16 @@ const kindFor = (f: StockFilter): TreeKind<StockChainLevel, StockSummaryGroup> =
       stockLevel: f.level || undefined, includeClosed: f.includeClosed, includeInactive: f.includeInactive, offset: page.offset,
     }),
   title: (_level, g) => g.label ?? g.key ?? '',
-  figures: (_level, g) => (
-    <>
-      {g.value_minor !== undefined && <span className="rt-group-total">{money(g.value_minor)}</span>}{' '}
-      <span className="rt-group-meta">
+  figures: (_level, g) => ({
+    amount: g.value_minor !== undefined ? money(g.value_minor) : undefined,
+    meta: (
+      <>
         at price, {itemsWord(g.items_count ?? 0)}
         {g.cost_minor !== undefined && <>, {money(g.cost_minor)} at cost</>}
         {(g.negative_count ?? 0) > 0 && <>, {g.negative_count} negative</>}
-      </span>
-    </>
-  ),
+      </>
+    ),
+  }),
   nothing: 'No stock here.',
 });
 

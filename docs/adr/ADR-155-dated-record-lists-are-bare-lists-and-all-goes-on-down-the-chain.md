@@ -5,6 +5,7 @@
 Accepted (issue #1060, the owner's silent screen recording of 8 Dec 2026, compared frame by frame with his AppSheet recording
 of 5 Dec 2026). Amends ADR-140 (decisions 2 and 5) and ADR-139 (decision 5). Frontend only: no migration, no API change, no
 permission added. The service worker, the boot path and the saved copy (ADR-116, ADR-133) are unchanged.
+Amended by issue #1062 (below): every level row is the catalogue's ListRow.
 
 ## Context
 
@@ -84,3 +85,30 @@ level over a whole month reads every sale of that month before the lines show; w
 
 **Watch for:** a future level that is summed over lines must also be narrowed the same way at the end of the chain, or its lines
 will add up to more than its row. Group by amount still lists whole sales; folding it into the lines view is left for later.
+
+## Amendment of 2026-12-09 (issue #1062): every level row is the catalogue's ListRow
+
+The owner (Hatibu) on 8 and 9 Dec 2026: the items sold on a day were still not clear, while the items of the product
+catalogue "display properly in lists"; asked whether the items of a day should show the same way, he said yes. Decision 4's
+bare row put the title, the grey count and the amount in one grid inside `.rt-group-head`, so on a 360px phone a long item
+name and its numbers crowded each other.
+
+1. **Every level row of a dated list is `ListRow`** (`frontend/src/app/ui/ListRow.tsx`, the row `ItemRow` in
+   `phone-find.tsx` draws an item of the catalogue with): on the sales chain (shop, year, month, salesperson, day, Paid by,
+   category, item) and on the shared list chain (`list-chain.tsx`: Savings, Expenses, Purchases, and the stock and usage
+   lists that share it). The title is the name in full on its own line, wrapping when long, never cut; ONE muted line under
+   it (the count, with the few words decision 4 keeps); the one amount at the right in tabular figures (the cash, or the
+   profit with the Profit switch on); a chevron, since every row opens the level below or the rows; at least 56px (the
+   row's own 64px). The level's list is a `row-list` (with `rt-drill-list` kept as its hook), a hairline between rows.
+   `.rt-drill-list`'s own grid in `retail.css` is gone.
+2. **A list kind gives its figures as data.** `TreeKind.figures` and `allFigures` return `{ meta, amount }`
+   (`RowFigures`), which the chain hands to `ListRow`, instead of drawing their own spans; the words and figures are the
+   same as before.
+3. **ListRow reads as words.** A space now sits between the title, the muted line and the amount, so the row's name as a
+   screen reader says it is "Gayaza 3 sales UGX 9,000", not run together; a flex row draws no gap for it.
+
+Everything else of this ADR stands: the full chain, All first and going on down, the filters closed, the Cash and Profit
+switch, the breadcrumb, the saved copy offline, and every total equal to the sum of the rows. The item level shows the
+product name and its count; the item code is not on the row, since the sales summary does not carry it (adding it would be
+an API change, left for a later issue). Tests: `layout/sales-bare-list.layout.test.ts` (360x640 and 412x732: a 60
+character item name at the items of a day shows whole, beside its amount without overlap, All first without scrolling).

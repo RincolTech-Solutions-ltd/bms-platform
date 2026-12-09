@@ -79,8 +79,8 @@ function show(me: typeof admin): ReactElement {
 // One level at a time (issue #1019): only the current screen's own groups are ever in the document at once, so a group's
 // header is found in the whole page, never scoped to a parent's body (there is none any more).
 const head = async (title: RegExp) => {
-  await waitFor(() => expect(screen.getAllByRole('button', { name: title }).some((el) => el.classList.contains('rt-group-head'))).toBe(true));
-  return screen.getAllByRole('button', { name: title }).find((el) => el.classList.contains('rt-group-head')) as HTMLElement;
+  await waitFor(() => expect(screen.getAllByRole('button', { name: title }).some((el) => el.classList.contains('list-row'))).toBe(true));
+  return screen.getAllByRole('button', { name: title }).find((el) => el.classList.contains('list-row')) as HTMLElement;
 };
 
 beforeAll(() => {
@@ -171,7 +171,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
     const lights = await head(/^Test lights/);
     fireEvent.click(lights);
     expect((await head(/^Test bulb/)).textContent).toContain('4 piece taken out');
-    expect(document.querySelector('.rt-group-total')).toBeNull();
+    expect(document.querySelector('.list-row-amount')).toBeNull();
     expect(document.body.textContent).not.toContain('at buying price');
   });
 });

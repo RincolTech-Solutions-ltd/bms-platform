@@ -393,7 +393,9 @@ back to what opened it.
 
 42. A level of a dated record list (Sales, Savings, Expenses, Purchases and the rest of rule 29) is a bare list, not a stack of
     cards (ADR-155): each row is the name on the left, the count in small grey text under it and ONE amount on the right (the
-    money taken, or the profit while the Profit switch is on), with a thin line between rows (`.rt-drill-list`), 48px high.
+    money taken, or the profit while the Profit switch is on), drawn with the catalogue's `ListRow` (issue #1062, as `ItemRow`
+    draws an item): the name in full on its own line, wrapping when long and never cut, the one muted line under it, the
+    amount at the right, a chevron, at least 56px, a hairline between rows (`.row-list.rt-drill-list`).
     No sentence of figures and no second amount on a row; a level adds only what it cannot do without (a Paid by group's
     share and the credit payments it took in, what Credit still owes). Only the current level is on screen: the chosen
     group is named in the breadcrumb and its figure is on the All row, never left as a card above the next level. A level's

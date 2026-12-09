@@ -4,13 +4,18 @@ import { openLayout, settle } from './open';
 
 // All sales as a bare AppSheet list (issue #1060) in a real browser, on a small phone 360 wide and 640 high: the list is
 // the first thing on the screen, so its first row (All) and the first shop are visible without scrolling, the filters
-// stay behind the closed Filters button, and each row is the name on the left, the count in small grey text under it and
-// ONE amount on the right, a 48px target, the page never scrolling sideways. The page is layout/sales-bare-list.html.
+// stay behind the closed Filters button, and each row is the catalogue's ListRow (issue #1062): the name on the left, the
+// count in small grey text under it and ONE amount on the right, at least 56px, the page never scrolling sideways. Down at
+// the items of a day, an item with a 60 character name shows the whole name and its amount without overlap, with the All
+// row visible without scrolling. The page is layout/sales-bare-list.html.
 
 let browser: Browser;
 
 /** The staff top bar and the bottom tab bar of a real phone, together, which the fixture does not draw. */
 const CHROME = 120;
+
+/** The item of 60 characters the fixture lists first under the day's category (issue #1062). */
+const LONG_ITEM = 'Test twin and earth copper cable 2.5mm, grey, 100 metre roll';
 
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -22,7 +27,7 @@ afterAll(async () => {
 
 async function open(width: number, height: number): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  await openLayout(page, 'layout/sales-bare-list.html', page.locator('.rt-drill-list .rt-group-head').first());
+  await openLayout(page, 'layout/sales-bare-list.html', page.locator('.rt-drill-list .list-row').first());
   await settle(page.locator('.rt-drill-list'));
   return page;
 }
@@ -33,7 +38,7 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
     expect(await page.evaluate(() => window.scrollY), 'nothing scrolled').toBe(0);
     expect(await page.locator('details.rt-filters').evaluate((d) => (d as HTMLDetailsElement).open), 'the Filters are closed').toBe(false);
     expect(await page.locator('#sales-buyer').isVisible(), 'the buyer search waits behind Filters').toBe(false);
-    const rows = page.locator('.rt-drill-list .rt-group-head');
+    const rows = page.locator('.rt-drill-list .list-row');
     const first = await rows.first().boundingBox();
     const second = await rows.nth(1).boundingBox();
     expect(await rows.first().innerText()).toMatch(/^All/);
@@ -47,14 +52,14 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
     await page.close();
   });
 
-  it('draws each row as the name, the count in small grey text under it and one amount on the right, 48px high', async () => {
+  it('draws each row as the name, the count in small grey text under it and one amount on the right, 56px high', async () => {
     const page = await open(width, height);
-    const rows = await page.locator('.rt-drill-list .rt-group-head').evaluateAll((els) =>
+    const rows = await page.locator('.rt-drill-list .list-row').evaluateAll((els) =>
       els.map((el) => {
         const box = el.getBoundingClientRect();
-        const title = el.querySelector('.rt-group-title')?.getBoundingClientRect();
-        const meta = el.querySelector<HTMLElement>('.rt-group-meta');
-        const totals = el.querySelectorAll<HTMLElement>('.rt-group-total');
+        const title = el.querySelector('.list-row-title')?.getBoundingClientRect();
+        const meta = el.querySelector<HTMLElement>('.list-row-meta');
+        const totals = el.querySelectorAll<HTMLElement>('.list-row-amount');
         const total = totals[0]?.getBoundingClientRect();
         return {
           height: box.height, right: box.right, amounts: totals.length, text: el.textContent ?? '',
@@ -67,7 +72,7 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
     );
     expect(rows.length, 'All and the three shops').toBe(4);
     for (const r of rows) {
-      expect(r.height, '48px target').toBeGreaterThanOrEqual(48);
+      expect(r.height, 'at least 56px, as the catalogue').toBeGreaterThanOrEqual(56);
       expect(r.right, 'inside the phone').toBeLessThanOrEqual(width);
       expect(r.amounts, 'one amount per row').toBe(1);
       expect(r.metaBelowTitle, 'the count sits under the name').toBe(true);
@@ -76,6 +81,49 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
       expect(r.totalInside, 'the amount stays inside the row').toBe(true);
       expect(r.text, 'no sentence of figures').not.toContain('profit');
     }
+    await page.close();
+  });
+
+  it('shows a 60 character item name whole beside its amount at the items of a day, All first without scrolling (#1062)', async () => {
+    const page = await open(width, height);
+    // Down the chain as the owner taps it: a shop, the year, the month, the salesperson, the day, the category.
+    for (const name of [/^Test Shop North /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Cables and wires /]) {
+      await page.locator('.rt-drill-list .list-row', { hasText: name }).first().click();
+    }
+    const long = page.locator('.rt-drill-list .list-row', { hasText: LONG_ITEM });
+    await long.waitFor();
+    await settle(page.locator('.rt-drill-list'));
+    expect(await page.evaluate(() => window.scrollY), 'nothing scrolled').toBe(0);
+    const rows = page.locator('.rt-drill-list .list-row');
+    expect(await rows.first().locator('.list-row-title').innerText(), 'All first').toBe('All');
+    const all = await rows.first().boundingBox();
+    expect((all?.y ?? height) + (all?.height ?? 0), `the All row is inside the screen, under the bars (top ${all?.y}, height ${all?.height})`).toBeLessThanOrEqual(height - CHROME);
+    const row = await long.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const title = el.querySelector<HTMLElement>('.list-row-title') as HTMLElement;
+      const amount = el.querySelector<HTMLElement>('.list-row-amount') as HTMLElement;
+      const t = title.getBoundingClientRect();
+      const a = amount.getBoundingClientRect();
+      return {
+        height: box.height, left: box.left, right: box.right, text: title.innerText,
+        clipped: title.scrollWidth > title.clientWidth + 1 || title.scrollHeight > title.clientHeight + 1 || getComputedStyle(title).textOverflow === 'ellipsis',
+        titleInside: t.left >= box.left - 0.5 && t.right <= box.right + 0.5 && t.top >= box.top - 0.5 && t.bottom <= box.bottom + 0.5,
+        overlap: !(t.right <= a.left + 0.5 || a.right <= t.left + 0.5 || t.bottom <= a.top + 0.5 || a.bottom <= t.top + 0.5),
+        amountInside: a.right <= box.right + 0.5 && a.left >= box.left - 0.5,
+        amountText: amount.innerText, amounts: el.querySelectorAll('.list-row-amount').length,
+      };
+    });
+    expect(row.text.replace(/\s+/g, ' '), 'the whole name, never cut').toBe(LONG_ITEM);
+    expect(row.clipped, 'the name is neither clipped nor ellipsed').toBe(false);
+    expect(row.titleInside, 'the name stays inside its row').toBe(true);
+    expect(row.overlap, 'the name and the amount never overlap').toBe(false);
+    expect(row.amountInside, 'the amount stays inside the row').toBe(true);
+    expect(row.amounts, 'one amount').toBe(1);
+    expect(row.amountText).toMatch(/987,649,321/);
+    expect(row.height, 'at least 56px').toBeGreaterThanOrEqual(56);
+    expect(row.left, 'inside the phone').toBeGreaterThanOrEqual(0);
+    expect(row.right, 'inside the phone').toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page never scrolls sideways').toBeLessThanOrEqual(width);
     await page.close();
   });
 });
