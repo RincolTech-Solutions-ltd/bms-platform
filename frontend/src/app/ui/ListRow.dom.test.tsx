@@ -45,7 +45,7 @@ describe('ListRow and Card', () => {
     const link = screen.getByRole('link');
     expect(link.className).toBe('list-row');
     expect(link.getAttribute('href')).toBe('/staff/retail/stock');
-    expect(link.textContent).toBe('Sample soap12 leftUGX 3,000');
+    expect(link.textContent).toBe('Sample soap 12 left UGX 3,000');
     expect(link.querySelector('.list-row-chevron svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
