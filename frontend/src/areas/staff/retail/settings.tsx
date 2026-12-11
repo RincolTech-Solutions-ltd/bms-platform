@@ -10,6 +10,7 @@ import {
 import { CreditRecognitionSetting } from './credit-recognition';
 import { ProfitBandsSettings } from './profit-bands';
 import { PurchasingSettings } from './purchasing-settings';
+import { SavingsSettings } from './savings-settings';
 import { SlowMoverSetting } from './slow-movers';
 import { Gate, Problem, changeFailureText, useToast } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -211,6 +212,7 @@ export function RetailSettings() {
       {read.data && <SlowMoverSetting key={`slow-${read.data.version}`} read={read.data} onSaved={() => show('Slow movers setting saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.version}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
+      <SavingsSettings />
       <PurchasingSettings />
     </Gate>
   );

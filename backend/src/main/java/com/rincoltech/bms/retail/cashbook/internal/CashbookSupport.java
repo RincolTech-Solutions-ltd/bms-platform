@@ -408,6 +408,19 @@ class CashbookSupport implements ClosedTills {
         return setting("retail.cashbook.savings_rate_bp", 5000);
     }
 
+    /**
+     * Issue #1065 (ADR-080 decision 7): {@code retail.cashbook.savings_basis}, set by the Owner. {@code true} when the share
+     * is taken from the day's profit before expenses; unset or anything else keeps the rule of ADR-080, profit after
+     * expenses.
+     */
+    boolean savingsBeforeExpenses() {
+        String basis = jdbc.sql("SELECT settings ->> 'retail.cashbook.savings_basis' FROM tenant_settings")
+                .query(String.class)
+                .optional()
+                .orElse(null);
+        return "before".equals(basis);
+    }
+
     /** {@code retail.cashbook.tolerance_minor}; 0 when unset. */
     long toleranceMinor() {
         return setting("retail.cashbook.tolerance_minor", 0);

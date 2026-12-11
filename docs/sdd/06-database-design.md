@@ -3369,7 +3369,10 @@ For a branch and a business date, in the tenant's zone:
   (tenant setting, default 5000), rounded half up per branch and day.
 
 Tenant settings added (chapter 6 `tenant_settings`, default if unset): `retail.cashbook.savings_rate_bp`
-(5000) and `retail.cashbook.tolerance_minor` (0).
+(5000) and `retail.cashbook.tolerance_minor` (0). Issue #1065 (ADR-080 decision 7) adds `retail.cashbook.savings_basis`
+(`after`, or `before`): with `before` the savings suggestion and the cap are worked out on the day's profit alone, never below
+0, instead of the profit less the day's expenses. The Owner writes the rate (0 to 10,000 in steps of 10) and the basis through
+`PATCH /settings` (`savings_rate_bp`, `savings_basis`); no column or migration.
 
 **Import references.** `retail_import_refs.source_file` gains the values `savings`, `expenses`,
 `banking`, `withdrawals`, `advances`, `advance_payments` and `cash_opening` (the CHECK is widened in

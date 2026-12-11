@@ -24,24 +24,63 @@ export function reasonText(pick: string, other: string): string {
   return (SAVINGS_REASONS as readonly string[]).includes(pick) ? pick : '';
 }
 
+/** What the Owner chose the savings to be taken from (issue #1065, ADR-080 decision 7); after expenses unless set. */
+export type SavingsBasis = 'after' | 'before';
+
+/** The basis in words: "profit after expenses" or "profit before expenses". */
+export const basisWords = (basis: SavingsBasis | undefined): string => (basis === 'before' ? 'profit before expenses' : 'profit after expenses');
+
+/** A rate in basis points as people say it: 5000 is "50%", 1250 is "12.5%". */
+export const percentWords = (bp: number): string => `${Number((bp / 100).toFixed(2))}%`;
+
 /**
- * "You can save at most UGX X today (profit UGX P minus expenses UGX E)." The server says the same. Only a caller with profit
- * read gets the cap; a salesperson under the owner's setting (ADR-115) never does, and the server's refusal leaves it out.
+ * What the Owner typed as the share to save, in basis points: 0 to 100, a whole number or one decimal ("50", "12.5"); null for
+ * anything else. The server keeps the same rule (a multiple of 10 basis points, at most 10000).
+ */
+export function percentToBp(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d)?$/.test(t)) return null;
+  const bp = Math.round(Number(t) * 10) * 10;
+  return bp <= 10000 ? bp : null;
+}
+
+/** The saved rate shown in the box: 5000 is "50", 1250 is "12.5". */
+export const bpToPercent = (bp: number): string => String(Number((bp / 100).toFixed(2)));
+
+/**
+ * The suggestion for a day's figures under a rate and basis, as the server works it out (half up, never more than the
+ * available amount, never below 0); the settings card shows it as an example, the server stays the one that decides.
+ */
+export function exampleSuggestion(profit: number, expenses: number, bp: number, basis: SavingsBasis): number {
+  const available = Math.max(0, basis === 'before' ? profit : profit - expenses);
+  return Math.min(available, Math.round((available * bp) / 10000));
+}
+
+/**
+ * "You can save at most UGX X today (profit UGX P minus expenses UGX E)." The server says the same; with the basis "before"
+ * (issue #1065) "(the day's profit before expenses)". Only a caller with profit read gets the cap; a salesperson under the
+ * owner's setting (ADR-115) never does, and the server's refusal leaves it out.
  */
 export function capWords(s: SavingsSuggestion, date: string, today: string): string {
   const when = date === today ? 'today' : `for ${showDate(date)}`;
-  return `You can save at most ${money(s.available_minor ?? 0)} ${when} (profit ${money(s.daily_profit_minor ?? 0)} minus expenses ${money(s.day_expenses_minor ?? 0)}).`;
+  const why = s.savings_basis === 'before'
+    ? "the day's profit before expenses"
+    : `profit ${money(s.daily_profit_minor ?? 0)} minus expenses ${money(s.day_expenses_minor ?? 0)}`;
+  return `You can save at most ${money(s.available_minor ?? 0)} ${when} (${why}).`;
 }
 
 export type SuggestionExplanation =
   | { kind: 'none_sold'; words: string }
   | { kind: 'some'; words: string }
   | { kind: 'small'; words: string }
-  | { kind: 'nothing'; words: string; hint: string };
+  | { kind: 'nothing'; words: string; hint: string }
+  | { kind: 'no_profit'; words: string; hint: string };
 
 /**
  * Issue #1001: one plain line under Suggested savings, from the figures the server built the suggestion from (profit, expenses
- * and the rate it used; the rule itself stays on the server, ADR-080). Null without profit read, or when the server sent no rate.
+ * and the rate it used; the rule itself stays on the server, ADR-080). Since issue #1065 it names the Owner's share and what it
+ * is taken from in words: "50% of profit after expenses" or "30% of profit before expenses". Null without profit read, or when
+ * the server sent no rate.
  */
 export function explainSuggestion(s: SavingsSuggestion, date: string, today: string): SuggestionExplanation | null {
   const { daily_profit_minor: profit, day_expenses_minor: expenses, available_minor: available, savings_rate_bp: rate } = s;
@@ -50,28 +89,38 @@ export function explainSuggestion(s: SavingsSuggestion, date: string, today: str
     return { kind: 'none_sold', words: date === today ? 'No sales recorded today yet.' : `No sales recorded on ${showDate(date)}.` };
   }
   const when = date === today ? 'today' : `on ${showDate(date)}`;
+  const share = `${percentWords(rate)} of ${basisWords(s.savings_basis)}`;
+  const before = s.savings_basis === 'before';
+  // Before expenses the expenses are named but not taken off; after them, the sum is shown.
+  const figures = before
+    ? `Profit ${money(profit)}; expenses ${money(expenses)} are not taken off first.`
+    : `Profit ${money(profit)}, minus expenses ${money(expenses)} = ${money(available)}.`;
   if ((s.suggested_minor ?? 0) > 0) {
-    const pct = `${Number((rate / 100).toFixed(2))}%`;
-    return { kind: 'some', words: `Profit ${money(profit)}, minus expenses ${money(expenses)} = ${money(available)}. ${pct} is ${money(s.suggested_minor ?? 0)}.` };
+    return { kind: 'some', words: `${figures} ${share} is ${money(s.suggested_minor ?? 0)}.` };
   }
   if (available > 0) {
-    // Something is left after expenses but the rate takes none of it (a rate of 0, or a half of one shilling rounded down).
-    const pct = `${Number((rate / 100).toFixed(2))}%`;
-    return { kind: 'small', words: `Profit ${money(profit)}, minus expenses ${money(expenses)} = ${money(available)}. ${pct} of that is ${money(0)}.` };
+    // Something is left but the rate takes none of it (a rate of 0, or a half of one shilling rounded down).
+    return { kind: 'small', words: `${figures} ${share} is ${money(0)}.` };
+  }
+  const hint = 'You can still type an amount to save below.';
+  if (before) {
+    return { kind: 'no_profit', words: `Nothing to suggest ${when}. There is no profit ${when}. Savings are ${share}.`, hint };
   }
   const compare = profit < expenses ? `is less than expenses ${money(expenses)}` : `is not more than expenses ${money(expenses)}`;
-  return { kind: 'nothing', words: `Nothing to suggest ${when}. Profit ${money(profit)} ${compare}.`, hint: 'You can still type an amount to save below.' };
+  return { kind: 'nothing', words: `Nothing to suggest ${when}. Profit ${money(profit)} ${compare}. Savings are ${share}.`, hint };
 }
 
 /**
  * "Saved UGX X; profit less expenses is now UGX Y." for a day whose savings are above what it has now, after an expense
- * or a void entered later (ADR-080 decision 3); null otherwise, and always without profit read.
+ * or a void entered later (ADR-080 decision 3); "the day's profit is now" with the basis "before" (issue #1065); null
+ * otherwise, and always without profit read.
  */
 export function nowAboveWords(s: SavingsSuggestion): string | null {
   const saved = s.existing_amount_minor;
   const available = s.available_minor;
   if (s.existing_id == null || saved === undefined || available === undefined || saved <= available) return null;
-  return `Saved ${money(saved)}; profit less expenses is now ${money(available)}.`;
+  const what = s.savings_basis === 'before' ? "the day's profit" : 'profit less expenses';
+  return `Saved ${money(saved)}; ${what} is now ${money(available)}.`;
 }
 
 /** The toast after a save: "Savings of UGX 4,000 saved for 24 Oct". No amount for a caller who may not see it. */

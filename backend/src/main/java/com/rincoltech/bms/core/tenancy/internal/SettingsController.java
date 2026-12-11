@@ -121,6 +121,17 @@ class SettingsController {
                             "Staff must type why they change a price, a sale or a record (default false: off, the reason is optional and the app keeps a fixed reason such as 'Price changed'; issue #1042, ADR-148)")
             boolean requireChangeReasons,
 
+            @Schema(
+                    description =
+                            "The share of the day's profit suggested as savings, in basis points (5000 is half, the default); stored as retail.cashbook.savings_rate_bp (issue #1065, ADR-080 decision 7)")
+            int savingsRateBp,
+
+            @Schema(
+                    description =
+                            "What the savings share is taken from: after (the day's profit less its expenses, the default) or before (the day's profit before expenses); stored as retail.cashbook.savings_basis (issue #1065, ADR-080 decision 7)",
+                    allowableValues = {"after", "before"})
+            String savingsBasis,
+
             int version) {}
 
     /** Omitted (or null) fields are unchanged (chapter 7 section 7.5). */
@@ -188,6 +199,20 @@ class SettingsController {
                     description =
                             "Ask staff to type a reason when they change a price, a sale or a record. Only the Owner sets it, 403 owner_only otherwise (issue #1042, ADR-148)")
             Boolean requireChangeReasons,
+
+            @Min(0)
+            @Max(10_000)
+            @Schema(
+                    description =
+                            "The share of the day's profit suggested as savings, in basis points, 0 to 10000 in steps of 10 (a whole percent or one decimal). Only the Owner sets it, 403 owner_only otherwise (issue #1065, ADR-080 decision 7)")
+            Integer savingsRateBp,
+
+            @Pattern(regexp = "^(after|before)$")
+            @Schema(
+                    description =
+                            "after: the share is of the day's profit less its expenses; before: of the day's profit before expenses. The cap follows it. Only the Owner sets it, 403 owner_only otherwise (issue #1065, ADR-080 decision 7)",
+                    allowableValues = {"after", "before"})
+            String savingsBasis,
 
             @Size(max = 20)
             @Schema(

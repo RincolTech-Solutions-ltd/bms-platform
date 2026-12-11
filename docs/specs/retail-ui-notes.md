@@ -2273,6 +2273,27 @@ left after expenses and the rate, or why nothing is suggested (with a link, See 
 that day), or that no sales are recorded yet. Only for a caller with profit access, from the suggestion response (`savings_rate_bp`),
 never recomputed on the phone. The Amount to save box is unchanged. Tests: `savings-explain.dom.test.tsx`, `layout/savings-why.layout.test.ts`.
 
+Since issue #1065 the line names the Owner's share and what it is taken from in words: "50% of profit after expenses is UGX S."
+after the sum, or "Profit UGX P; expenses UGX E are not taken off first. 30% of profit before expenses is UGX S." With nothing to
+suggest it adds "Savings are 50% of profit after expenses." (before expenses: "There is no profit today.", no expenses link). The
+limit under the amount and the note on a saved day follow the basis too.
+
+### Retail settings: the Savings card (issue #1065, ADR-080 decision 7)
+
+For the Owner only (`me.is_owner`; the server answers `owner_only` to anyone else), under Minimum profit by cost. Title
+Savings, a Hint ("The Savings screen suggests this share of the day's profit to put aside for the bank..."), then:
+
+- **Share of profit to save (%)**: the kit's `Field`, decimal keypad, 0 to 100, a whole number or one decimal ("50", "12.5"),
+  checked on blur ("Enter a share from 0 to 100, a whole number or with one decimal, such as 50 or 12.5."); sent as basis points.
+- **Take it from**: a `Segmented` of two, "Profit after the day's expenses" (today's rule, the default) and "Profit before
+  expenses", with one plain line under it on what the most that can be saved is.
+- An example in tabular figures on a fabricated day (profit UGX 100,000, expenses UGX 30,000) that follows the draft before it is
+  saved.
+- **Save savings settings** in the kit's sticky `ActionBar`, shown only while something changed; `notReady` while the share is
+  wrong. Saved through `PATCH /settings` with `If-Match`; a 409 says "Someone else changed the settings since you opened them..."
+  and shows the saved values again. No coloured stripe, no status colour. Toast: "Savings settings saved". Tests:
+  `savings-settings.dom.test.tsx`.
+
 ## An All row above a day's categories (issue #1018, ADR-139)
 
 The owner asked for the old AppSheet's All row back: on All sales and Credit sales, opening a day shows only the categories

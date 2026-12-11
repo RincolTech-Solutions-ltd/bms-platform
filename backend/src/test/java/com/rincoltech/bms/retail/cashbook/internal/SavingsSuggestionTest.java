@@ -32,4 +32,29 @@ class SavingsSuggestionTest {
         assertThat(SavingsService.suggested(10_000, 3_000)).isEqualTo(3_000);
         assertThat(SavingsService.suggested(10_000, 0)).isZero();
     }
+
+    @Test
+    void afterExpensesTheAvailableIsProfitLessExpensesNeverBelowZero() {
+        assertThat(SavingsService.available(5_000, 3_000, false)).isEqualTo(2_000);
+        assertThat(SavingsService.available(5_000, 7_000, false)).isZero();
+        assertThat(SavingsService.available(5_000, 3_000)).isEqualTo(2_000);
+    }
+
+    @Test
+    void beforeExpensesTheAvailableIsTheProfitAloneNeverBelowZero() {
+        // Issue #1065: the Owner's basis "before" leaves the expenses out of the suggestion and the cap.
+        assertThat(SavingsService.available(5_000, 3_000, true)).isEqualTo(5_000);
+        assertThat(SavingsService.available(5_000, 7_000, true)).isEqualTo(5_000);
+        assertThat(SavingsService.available(-1_000, 0, true)).isZero();
+    }
+
+    @Test
+    void theSuggestionIsTheAvailableTimesTheRateNeverMoreThanTheAvailable() {
+        assertThat(SavingsService.suggestedWithin(5_000, 3_000)).isEqualTo(1_500);
+        assertThat(SavingsService.suggestedWithin(2_000, 1_250)).isEqualTo(250);
+        assertThat(SavingsService.suggestedWithin(5_000, 10_000)).isEqualTo(5_000);
+        // A rate stored above 100 percent before the screen existed is still clamped to the available amount.
+        assertThat(SavingsService.suggestedWithin(5_000, 12_000)).isEqualTo(5_000);
+        assertThat(SavingsService.suggestedWithin(0, 5_000)).isZero();
+    }
 }

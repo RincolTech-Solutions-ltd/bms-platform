@@ -79,7 +79,7 @@ describe('the explanation under Suggested savings (#1001)', () => {
     listSavings.mockResolvedValue([]);
     open();
     const line = await why();
-    expect(line.textContent).toBe('Profit UGX 146,100, minus expenses UGX 20,000 = UGX 126,100. 50% is UGX 63,050.');
+    expect(line.textContent).toBe('Profit UGX 146,100, minus expenses UGX 20,000 = UGX 126,100. 50% of profit after expenses is UGX 63,050.');
     expect(screen.queryByRole('link', { name: /expenses/ })).toBeNull();
     // directly under Suggested savings, before the amount box
     const figure = screen.getByText('Suggested savings');
@@ -91,7 +91,7 @@ describe('the explanation under Suggested savings (#1001)', () => {
     answer({ savings_rate_bp: 2500, total_sold_minor: 100000, daily_profit_minor: 40000, day_expenses_minor: 0, available_minor: 40000, suggested_minor: 10000 });
     listSavings.mockResolvedValue([]);
     open();
-    expect((await why()).textContent).toBe('Profit UGX 40,000, minus expenses UGX 0 = UGX 40,000. 25% is UGX 10,000.');
+    expect((await why()).textContent).toBe('Profit UGX 40,000, minus expenses UGX 0 = UGX 40,000. 25% of profit after expenses is UGX 10,000.');
   });
 
   it('zero because the expenses are more than the profit: says why, links to that day\'s expenses and says an amount can be typed', async () => {
@@ -112,7 +112,7 @@ describe('the explanation under Suggested savings (#1001)', () => {
     listSavings.mockResolvedValue([]);
     open();
     const line = await why();
-    expect(line.textContent).toBe('Profit UGX 146,101, minus expenses UGX 146,100 = UGX 1. 0% of that is UGX 0.');
+    expect(line.textContent).toBe('Profit UGX 146,101, minus expenses UGX 146,100 = UGX 1. 0% of profit after expenses is UGX 0.');
     expect(line.textContent).not.toMatch(/Nothing to suggest|not more than|less than/);
     expect(within(line).queryByRole('link')).toBeNull();
   });
@@ -178,5 +178,48 @@ describe('the expenses list opened from the link shows that shop only (#1001)', 
     await vi.waitFor(() => expect(listExpenses).toHaveBeenCalled());
     expect(listExpenses.mock.calls[0]?.[0]).toMatchObject({ branchIds: ['shop-2'], from: '2026-12-03', to: '2026-12-03' });
     address.search = {};
+  });
+});
+
+describe('the explanation names the share and what it is taken from (#1065)', () => {
+  it('after expenses: the sum, then the share of profit after expenses', async () => {
+    answer({ savings_rate_bp: 1250, savings_basis: 'after', total_sold_minor: 100000, daily_profit_minor: 40000, day_expenses_minor: 8000, available_minor: 32000, suggested_minor: 4000 });
+    listSavings.mockResolvedValue([]);
+    open();
+    expect((await why()).textContent).toBe('Profit UGX 40,000, minus expenses UGX 8,000 = UGX 32,000. 12.5% of profit after expenses is UGX 4,000.');
+  });
+
+  it('before expenses: the expenses are named but not taken off, and the share is of profit before expenses', async () => {
+    answer({ savings_rate_bp: 3000, savings_basis: 'before', total_sold_minor: 100000, daily_profit_minor: 40000, day_expenses_minor: 8000, available_minor: 40000, suggested_minor: 12000 });
+    listSavings.mockResolvedValue([]);
+    open();
+    const line = await why();
+    expect(line.textContent).toBe('Profit UGX 40,000; expenses UGX 8,000 are not taken off first. 30% of profit before expenses is UGX 12,000.');
+    expect(within(line).queryByRole('link')).toBeNull();
+    expect(line.textContent).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('before expenses with no profit: says so without blaming the expenses or linking to them', async () => {
+    answer({ savings_basis: 'before', total_sold_minor: 90000, daily_profit_minor: 0, day_expenses_minor: 5000, available_minor: 0, suggested_minor: 0 });
+    listSavings.mockResolvedValue([]);
+    open();
+    const line = await why();
+    expect(line.textContent).toContain('Nothing to suggest today. There is no profit today. Savings are 50% of profit before expenses.');
+    expect(line.textContent).toContain('You can still type an amount to save below.');
+    expect(within(line).queryByRole('link')).toBeNull();
+  });
+
+  it('after expenses with nothing left: the reason, then the share in words', async () => {
+    answer({ total_sold_minor: 90000, daily_profit_minor: 30000, day_expenses_minor: 45000, available_minor: 0, suggested_minor: 0 });
+    listSavings.mockResolvedValue([]);
+    open();
+    expect((await why()).textContent).toContain('Profit UGX 30,000 is less than expenses UGX 45,000. Savings are 50% of profit after expenses.');
+  });
+
+  it('the limit under the amount follows the basis', async () => {
+    const { capWords, nowAboveWords } = await import('./savings-state');
+    const before = { ...base, savings_basis: 'before' as const, daily_profit_minor: 40000, day_expenses_minor: 8000, available_minor: 40000 };
+    expect(capWords(before, today, today)).toBe("You can save at most UGX 40,000 today (the day's profit before expenses).");
+    expect(nowAboveWords({ ...before, available_minor: 30000, existing_id: 'sv-1', existing_amount_minor: 35000 })).toBe("Saved UGX 35,000; the day's profit is now UGX 30,000.");
   });
 });

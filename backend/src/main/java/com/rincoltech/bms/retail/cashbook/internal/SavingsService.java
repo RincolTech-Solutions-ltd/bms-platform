@@ -51,7 +51,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Daily savings (FR-RET-18 to FR-RET-20; ADR-022 decisions 11 and 12). The day's available amount is
- * its profit less its recorded expenses, never below zero, and no record may save more (ADR-080). The
+ * its profit less its recorded expenses, never below zero, and no record may save more (ADR-080); with the Owner's basis
+ * "before" (issue #1065) it is the profit alone. The
  * suggestion is that amount times the tenant rate; a savings amount is half the profit, so every figure
  * that carries it is absent without {@code retail.profit.read}, the audit row carries flags only, and a
  * caller without that permission cannot send an amount at all (no equality oracle). ADR-115 (issue #768): when the owner turns
@@ -94,10 +95,6 @@ class SavingsService {
     }
 
     /** The day's profit times the rate, rounded half up; zero when the profit is not positive. */
-    long suggested(long profitMinor) {
-        return suggested(profitMinor, support.savingsRateBp());
-    }
-
     static long suggested(long profitMinor, long rateBp) {
         if (profitMinor <= 0) {
             return 0;
@@ -110,17 +107,32 @@ class SavingsService {
 
     /** The day's profit less its expenses, never below zero: the most the day may save (ADR-080). */
     static long available(long profitMinor, long expensesMinor) {
-        return Math.max(0, profitMinor - expensesMinor);
+        return available(profitMinor, expensesMinor, false);
     }
 
-    /** The day's figures the suggestion and the cap rest on. */
-    private record Day(long profit, long expenses, long available, long suggested) {}
+    /**
+     * The most the day may save, never below zero (ADR-080): the profit less the expenses, or with the Owner's basis
+     * "before" (issue #1065, ADR-080 decision 7) the profit alone. The suggestion is a share of the same figure.
+     */
+    static long available(long profitMinor, long expensesMinor, boolean beforeExpenses) {
+        return Math.max(0, beforeExpenses ? profitMinor : profitMinor - expensesMinor);
+    }
+
+    /** The suggestion for a day: the rate times its available amount, never more than it (ADR-080 decision 2). */
+    static long suggestedWithin(long availableMinor, long rateBp) {
+        return Math.min(availableMinor, suggested(availableMinor, rateBp));
+    }
+
+    /** The day's figures the suggestion and the cap rest on, with the rate and the basis they were worked out with. */
+    private record Day(long profit, long expenses, long available, long suggested, long rate, boolean before) {}
 
     private Day day(UUID branch, LocalDate on) {
         long profit = profits.profitMinor(branch, on);
         long expenses = repo.activeExpensesMinor(branch, on);
-        long available = available(profit, expenses);
-        return new Day(profit, expenses, available, Math.min(available, suggested(available)));
+        long rate = support.savingsRateBp();
+        boolean before = support.savingsBeforeExpenses();
+        long available = available(profit, expenses, before);
+        return new Day(profit, expenses, available, suggestedWithin(available, rate), rate, before);
     }
 
     /**
@@ -246,7 +258,8 @@ class SavingsService {
                 existing,
                 existingAmount,
                 sees && existing == null && mayChangeAmount(branch, on, setting),
-                gate ? (int) support.savingsRateBp() : null);
+                gate ? (int) d.rate() : null,
+                gate ? (d.before() ? "before" : "after") : null);
     }
 
     /**
@@ -468,9 +481,13 @@ class SavingsService {
      */
     private ApiException aboveAvailable(Day d, LocalDate date, boolean profit) {
         boolean today = date.equals(support.today());
+        // Issue #1065: with the basis "before" the cap is the profit alone, said as such.
+        String limit = d.before()
+                ? " (the day's profit before expenses)."
+                : " (profit " + money(d.profit()) + " minus expenses " + money(d.expenses()) + ").";
         String detail = profit
                 ? "You can save at most " + money(d.available()) + " " + (today ? "today" : "for " + date.format(DAY))
-                        + " (profit " + money(d.profit()) + " minus expenses " + money(d.expenses()) + ")."
+                        + limit
                 : "That amount is more than this shop can save " + (today ? "today" : "on " + date.format(DAY))
                         + ". Enter a smaller amount.";
         Map<String, Object> extra = new LinkedHashMap<>();
