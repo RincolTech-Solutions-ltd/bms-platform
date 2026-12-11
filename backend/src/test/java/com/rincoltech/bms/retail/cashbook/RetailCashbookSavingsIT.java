@@ -1114,4 +1114,3 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(s.has("day_expenses_minor")).isFalse();
     }
 }
-
