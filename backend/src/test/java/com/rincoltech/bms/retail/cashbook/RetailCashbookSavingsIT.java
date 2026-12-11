@@ -945,7 +945,7 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(reversedOn).isEqualTo(voidedOn);
     }
 
-    // ------------------------------------------------ issue #1065: the Owner sets the rate and the basis (ADR-080 decision 7)
+    // ---------------------------------------- issue #1065: the Owner sets the rate and the basis (ADR-080 decision 7)
 
     /** A PATCH /settings by {@code by} with the If-Match given, or the current version when null. */
     ResponseEntity<JsonNode> patchSettings(UUID by, Map<String, Object> body, Integer ifMatch) {
@@ -1044,8 +1044,8 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                 patchSettings(owner(), Map.of("savings_rate_bp", 2_000, "savings_basis", "before"), version);
         assertThat(ok.getStatusCode()).as("%s", ok.getBody()).isEqualTo(HttpStatus.OK);
 
-        Map<String, Object> row = TestDatabase.owner()
-                .sql("""
+        Map<String, Object> row =
+                TestDatabase.owner().sql("""
                         SELECT data -> 'before' ->> 'savings_rate_bp' AS rate_was,
                                data -> 'after' ->> 'savings_rate_bp' AS rate_now,
                                data -> 'before' ->> 'savings_basis' AS basis_was,
@@ -1053,10 +1053,7 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                           FROM audit_log
                          WHERE tenant_id = ? AND action = 'core.settings.updated'
                            AND data -> 'after' ->> 'savings_rate_bp' IS NOT NULL
-                        """)
-                .param(t.tenantId())
-                .query()
-                .singleRow();
+                        """).param(t.tenantId()).query().singleRow();
         assertThat(row)
                 .containsEntry("rate_was", "5000")
                 .containsEntry("rate_now", "2000")
@@ -1080,16 +1077,17 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         // One decimal of a percent at most (12.5 percent is 1250), never above 100 percent, and only the two bases.
-        assertThat(patchSettings(owner(), Map.of("savings_rate_bp", 1_255), null).getStatusCode())
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(patchSettings(owner(), Map.of("savings_rate_bp", 10_010), null).getStatusCode())
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(patchSettings(owner(), Map.of("savings_basis", "sometimes"), null).getStatusCode())
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> twoDecimals = patchSettings(owner(), Map.of("savings_rate_bp", 1_255), null);
+        assertThat(twoDecimals.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> aboveAll = patchSettings(owner(), Map.of("savings_rate_bp", 10_010), null);
+        assertThat(aboveAll.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> unknown = patchSettings(owner(), Map.of("savings_basis", "sometimes"), null);
+        assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         JsonNode s = settings();
         assertThat(s.get("savings_rate_bp").asInt()).isEqualTo(5_000);
         assertThat(s.get("savings_basis").asString()).isEqualTo("after");
-        assertThat(ownerSets(Map.of("savings_rate_bp", 1_250)).get("savings_rate_bp").asInt()).isEqualTo(1_250);
+        JsonNode kept = ownerSets(Map.of("savings_rate_bp", 1_250));
+        assertThat(kept.get("savings_rate_bp").asInt()).isEqualTo(1_250);
     }
 
     @Test

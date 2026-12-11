@@ -147,7 +147,7 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
             guard.requireOwner("choose whether to ask for a reason when something changes");
         }
         if (request.savingsRateBp() != null || request.savingsBasis() != null) {
-            // ADR-080 decision 7 (issue #1065): how much of the profit is set aside, and from which figure, is the Owner's.
+            // ADR-080 decision 7 (issue #1065): how much profit is set aside, and from which figure, is the Owner's.
             guard.requireOwner("set the share of profit to save");
         }
         Stored stored = lock();
