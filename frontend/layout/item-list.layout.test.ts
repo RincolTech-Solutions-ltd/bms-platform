@@ -230,6 +230,42 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
   });
 });
 
+describe.each([360, 412])('Item picker with the whole list at %ipx wide, long item names (issue #1068)', (width) => {
+  it('shows every name whole, wrapped: a two line row is taller and ends above the next row, and the figures stay under the name', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    await openLayout(page, 'layout/item-screen.html?long=1', opener(page));
+    await opener(page).click();
+    await page.getByRole('option').first().waitFor();
+    await page.getByRole('combobox').fill('copper ray');
+    await page.waitForFunction(() => document.querySelectorAll('[role=option]').length === 3);
+    await frames(page);
+    const rows = await page.getByRole('option').evaluateAll((els) => els.map((el) => {
+      const name = el.querySelector('.pr-name') as HTMLElement;
+      const meta = el.querySelector('.cb-meta') as HTMLElement;
+      const r = el.getBoundingClientRect();
+      const n = name.getBoundingClientRect();
+      const m = meta.getBoundingClientRect();
+      const style = getComputedStyle(name);
+      return { top: r.top, bottom: r.bottom, right: r.right, height: r.height, name: name.textContent, nameHeight: n.height, nameBottom: n.bottom, metaTop: m.top, metaBottom: m.bottom,
+        lineHeight: parseFloat(style.lineHeight), cut: name.scrollWidth > name.clientWidth + 1 || style.textOverflow === 'ellipsis' || style.whiteSpace === 'nowrap' };
+    }));
+    expect(rows.map((r) => r.name?.replace(/ \(.*\)$/, '')).sort()).toEqual(['Black', 'Red', 'Yellow Green'].map((c) => `Test Brand / Copper Ray Roll 1.5mm x 50m - ${c}`));
+    rows.forEach((r, i) => {
+      expect(r.cut, `row ${i + 1} cuts its name`).toBe(false);
+      // The name wraps onto two lines or more, and the row grows past the least row height to hold it and the figures.
+      expect(r.nameHeight, `row ${i + 1}: the name is on two lines`).toBeGreaterThanOrEqual(r.lineHeight * 2 - 1);
+      expect(r.height).toBeGreaterThan(56);
+      expect(r.metaTop, `row ${i + 1}: the figures sit under the name`).toBeGreaterThanOrEqual(r.nameBottom - 0.5);
+      expect(r.metaBottom, `row ${i + 1}: the figures are inside the row`).toBeLessThanOrEqual(r.bottom + 0.5);
+      expect(r.right).toBeLessThanOrEqual(width + 0.5);
+      const next = rows[i + 1];
+      if (next) expect(r.bottom, `row ${i + 1} runs into row ${i + 2}`).toBeLessThanOrEqual(next.top + 0.5);
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+});
+
 describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboard over a tall layout viewport', (width) => {
   it('shows at least 5 whole rows above the keyboard before anything is typed', async () => {
     const page = await opened(width, true);

@@ -1511,3 +1511,40 @@ describe('design guard, one money input for every amount (issue #1021)', () => {
     }
   });
 });
+
+describe('design guard, an item name in a search list is never cut (issue #1068)', () => {
+  // The classes of an item search or picker row (ItemCombobox, and PickerRow and every renderOption inside it). Two colours of one
+  // roll differ only at the end of the name, so a cut name sold the wrong colour: no ellipsis, no line clamp, no nowrap, and no
+  // fixed or capped row height, which drew a wrapped name over the next row.
+  const ITEM_ROW = /\.(?:pr-name|cb-text|cb-option|cb-list|ip-local)(?![\w-])/;
+  const CUTS = /(?<![\w-])(?:text-overflow\s*:\s*ellipsis|(?:-webkit-)?line-clamp\s*:|white-space\s*:\s*(?:nowrap|pre)\b|(?:max-)?height\s*:)/;
+  /** The selectors of `css` that draw an item row and cut its name or fix its height, each with what it does. */
+  const cutNames = (css: string) =>
+    rulesOf(css).flatMap(({ selectors, body }) => {
+      const cut = body.match(CUTS)?.[0];
+      return cut ? selectors.filter((s) => ITEM_ROW.test(s)).map((s) => `${s} { ${cut} }`) : [];
+    });
+
+  it('finds an ellipsis, a line clamp, a nowrap or a fixed height on an item row, and passes a min-height or another list', () => {
+    expect(cutNames('.ip-box .pr-name { overflow: hidden; text-overflow: ellipsis; }')).toEqual(['.ip-box .pr-name { text-overflow: ellipsis }']);
+    expect(cutNames('.cb-text strong { -webkit-line-clamp: 1; }')).toEqual(['.cb-text strong { -webkit-line-clamp: }']);
+    expect(cutNames('.cb-text { line-clamp: 2; }')).toEqual(['.cb-text { line-clamp: }']);
+    expect(cutNames('@media (min-width: 720px) { .pr-name { white-space: nowrap; } }')).toEqual(['.pr-name { white-space: nowrap }']);
+    expect(cutNames('.ip-local .cb-option { height: 56px; }')).toEqual(['.ip-local .cb-option { height: }']);
+    expect(cutNames('.cb-option { max-height: 72px; }')).toEqual(['.cb-option { max-height: }']);
+    expect(cutNames('.ip-local .cb-option { min-height: 56px; }')).toEqual([]);
+    expect(cutNames('.shop-chip-name { text-overflow: ellipsis; white-space: nowrap; }')).toEqual([]);
+    expect(cutNames('.cb-option-wide { height: 10px; }')).toEqual([]);
+  });
+
+  it('cuts no item name in any stylesheet', () => {
+    for (const file of allStylesheets) expect(cutNames(readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')), relative(SRC, file)).toEqual([]);
+  });
+
+  it('draws the windowed list from measured rows, never from one fixed row height', () => {
+    const picker = code('app/ui/ItemCombobox.tsx');
+    // The spacers above and below the drawn rows are the sums of the rows' heights, not a count times ROW_PX.
+    expect(picker).not.toMatch(/padding(?:Top|Bottom)\s*:[^,}]*\*\s*ROW_PX/);
+    expect(picker).toMatch(/new ResizeObserver/);
+  });
+});

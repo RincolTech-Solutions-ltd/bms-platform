@@ -3,7 +3,8 @@
 ## Status
 
 Accepted (issue #999, HATS owner request of 2 Dec 2026). Amends decision 2 of ADR-135 (results load as the seller types). No
-migration, no endpoint, no permission.
+migration, no endpoint, no permission. Amended by ADR-156 (issue #1068): the rows are not all 56px; each drawn row is measured
+and the window is laid out from those heights (decision 3).
 
 ## Context
 
