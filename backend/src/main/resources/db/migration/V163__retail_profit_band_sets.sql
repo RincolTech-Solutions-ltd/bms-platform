@@ -30,10 +30,13 @@ SELECT bms_grant_app('retail_profit_band_sets', 'SELECT, INSERT, UPDATE, DELETE'
 
 -- A band of a named set; null keeps it a general band (every row V158 wrote). The primary key of V158 becomes two
 -- partial unique indexes: one start per cost within the general bands, and within each set.
+-- The foreign key is added NOT VALID: every existing row has a null band_set_id, so there is nothing to validate, and the
+-- validation scan would run under the forced row-level security of both tables with no app.tenant_id bound (refused when
+-- the migrating role cannot bypass it). Every row written from now on is checked as with any foreign key.
 ALTER TABLE retail_profit_bands ADD COLUMN band_set_id uuid;
 ALTER TABLE retail_profit_bands
     ADD CONSTRAINT retail_profit_bands_set_fk FOREIGN KEY (tenant_id, band_set_id)
-        REFERENCES retail_profit_band_sets (tenant_id, id) ON DELETE CASCADE;
+        REFERENCES retail_profit_band_sets (tenant_id, id) ON DELETE CASCADE NOT VALID;
 ALTER TABLE retail_profit_bands DROP CONSTRAINT retail_profit_bands_pkey;
 CREATE UNIQUE INDEX retail_profit_bands_general ON retail_profit_bands (tenant_id, from_cost_minor)
     WHERE band_set_id IS NULL;
