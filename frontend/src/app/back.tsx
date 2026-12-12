@@ -96,12 +96,13 @@ export function readParam(name: string): string | null {
  * the router hears the change through its own patched history. `tag` marks the pushed step (a record opened here).
  */
 export function writeParams(changes: Record<string, string | null>, push: boolean, tag: Record<string, unknown> = {}): void {
-  const url = new URL(window.location.href);
+  const params = new URLSearchParams(window.location.search);
   for (const [name, value] of Object.entries(changes)) {
-    if (value === null) url.searchParams.delete(name);
-    else url.searchParams.set(name, value);
+    if (value === null) params.delete(name);
+    else params.set(name, value);
   }
-  const href = `${url.pathname}${url.search}${url.hash}`;
+  const search = params.toString();
+  const href = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
   const state = (window.history.state ?? {}) as Record<string, unknown>;
   // A view opened while an overlay's own step is current (a tour card left open) takes that step's place, and the overlay
   // closes (useBackCloses hears DRILL_EVENT), so no step that goes nowhere is left under it.
