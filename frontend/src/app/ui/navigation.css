@@ -898,6 +898,11 @@ img.menu-shop-logo {
     display: none;
   }
 
+  /* The header's back arrow already takes this one step (issue #1075). */
+  .breadcrumbs.breadcrumbs-beside-arrow {
+    display: none;
+  }
+
   .breadcrumbs li.crumb-parent::before {
     content: none;
   }

@@ -18,7 +18,7 @@ import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { RefreshButton } from '../../app/refresh-button';
-import { BackArrow } from '../../app/back';
+import { BackArrow, isHome } from '../../app/back';
 import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
@@ -326,7 +326,7 @@ function StaffLayout() {
               {!mock && <BillingBanner canOpenBilling={(profile.permissions ?? []).includes('core.billing.read')} />}
               {!mock && <PlanNotice />}
               <div className="crumb-row">
-                <StaffBreadcrumbs />
+                <StaffBreadcrumbs besideArrow={!isHome(pathname, LAYOUT_HOME[currentLayout(profile)])} />
                 {!mustSetUp(profile) && <HowDoILink pathname={pathname} me={profile} />}
               </div>
               {!mustSetUp(profile) && <ShopHere me={profile} branch={branch} onChoose={choose} />}

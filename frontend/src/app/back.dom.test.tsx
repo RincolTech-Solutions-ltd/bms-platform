@@ -181,6 +181,8 @@ describe('the header back arrow (issue #1075)', () => {
     const button = await arrow();
     expect(button.textContent).toBe('Back');
     expect(button.className).toContain('back-arrow');
+    // The phone's own "Back to" crumb is not drawn beside it (review of 3b52dde).
+    await waitFor(() => expect(document.querySelector('nav.breadcrumbs')?.classList.contains('breadcrumbs-beside-arrow')).toBe(true));
   });
 });
 
