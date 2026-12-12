@@ -5,6 +5,9 @@
 Proposed (issue #538, 24 Oct 2026). Amends ADR-022 decision 11 (the suggestion is now worked out from the day's available amount,
 not from its profit alone) and adds a cap it did not have; ADR-022 decisions 12 and 13 (the audit flags and the profit gate) are
 unchanged. Migration `V95`. Renumbered at merge if needed (ADR-079, average cost, is merged).
+Amended by issue #1065 (the owner's request): the rate and what it is taken from (after or before the day's
+expenses) are the Owner's settings, on a Savings card under Retail settings (decision 7; decisions 1 to 4 read with it).
+Migration `V166` (each savings record keeps the share and basis it was saved under).
 
 ## Context
 
@@ -67,6 +70,40 @@ they are left for the business owner to decide one by one.
    audit record a business relies on. Each is listed in the pull request of issue #538 (screen, endpoint, check) to be decided one
    by one later; any change to one is its own decision.
 
+7. **The rate and the basis are the Owner's settings (issue #1065).** The tenant rate had no screen and "after expenses" was
+   fixed in code, while the shop's old spreadsheet app saved on the profit before expenses (D16). Two settings in the settings
+   document (`tenant_settings.settings`, no migration), under the keys the cash book already reads:
+   `retail.cashbook.savings_rate_bp` (0 to 10,000 basis points in steps of 10, so a whole percent or one decimal; default
+   5000) and `retail.cashbook.savings_basis` (`after`, the default and the rule of decisions 1 to 3, or `before`). They are
+   written through `PATCH /settings` as `savings_rate_bp` and `savings_basis` under `If-Match` on the settings version (409 on
+   a stale version), only by the Owner (403 `owner_only` for anyone else, an Admin holding `core.settings.manage` included,
+   as ADR-115 decision 1), and audited by `core.settings.updated` with the flags `savings_rate_changed` and
+   `savings_basis_changed` only, never the values: the audit log and its export are read by holders of `core.audit.read`
+   without `retail.profit.read` (review of #1066).
+   `GET /settings` returns both with their defaults, and only to a caller holding `retail.profit.read` (the Owner holds it
+   through `tenant_admin`): with the basis `before`, the profit is the suggestion divided by the rate, so a branch manager,
+   an accountant or an auditor holding `core.settings.read` alone is sent neither (review of #1066). **A saved day keeps its
+   rule:** each savings record stores the share and the basis it was saved under (`V166`: nullable `savings_rate_bp` and
+   `savings_basis` on `retail_daily_savings`, NULL read as 5000 and `after`, the only rule before), and the suggestion of a
+   saved day gives its available amount, rate and basis under those, so changing the settings never changes a past day and
+   the note of decision 3 appears only for a real later expense or void. A voided day is open again and follows the settings
+   of the moment. With `before`, the day's available amount is its profit alone, never below
+   0 (decision 1 without the expenses); the suggestion is that amount times the rate (decision 2) and the cap is the same
+   amount (decision 3), refused in the words "You can save at most UGX X today (the day's profit before expenses)."; the
+   branch-day lock, the token and every check order are unchanged. With `after` nothing changes. The token binds the
+   suggested amount, not the rate or the basis: a rate or basis changed after a form was shown that changes the suggested
+   amount makes its save 409 `suggestion_changed`, as for an expense; one that leaves the amount the same (for example
+   `after` to `before` on a day with no expenses) is not refused, and the record keeps the rate and basis in force at the
+   save, which give that same amount. Adding them to the token was rejected: it would change every token issued before the
+   change, so every open form and every savings entry kept offline would be refused once.
+   The suggestion carries the basis it used as `savings_basis*` beside `savings_rate_bp*`, with the same gate (`retail.profit.read`),
+   and the line of decision 4 names both in words: "Profit UGX P, minus expenses UGX E = UGX A. 50% of profit after expenses is
+   UGX S." or "Profit UGX P; expenses UGX E are not taken off first. 30% of profit before expenses is UGX S."; with nothing to
+   suggest it adds "Savings are 50% of profit after expenses." The ADR-080 note becomes "Saved UGX X; the day's profit is now
+   UGX Y" with `before`. **ADR-115 is unchanged:** a salesperson never gets the rate, the basis, the profit, the expenses or the
+   cap, and never sees the card; with `before` the suggestion they see is a share of the profit, which they could already work
+   out from it (ADR-115, Worse).
+
 ## Consequences
 
 **Better:** The suggestion and the limit match what the day really left after its expenses, on the screen and on the server. A
@@ -77,6 +114,10 @@ shown can change the suggestion and send the person back to look again. An overw
 The cap holds at save time: savings saved in the morning are not undone when that day's expenses grow in the afternoon; the
 screen only says the day now has less. An expense create or void for a branch and day waits for a savings create on the same
 day (and the other way round); both are short.
+
+With decision 7 the owner chooses the share and whether expenses come off first. With `before`, a day whose expenses are larger
+than its profit can still save up to the whole profit, so the savings can be more than the cash the day really left; the owner
+chose this, as the old app did, and the card says what the most that can be saved is.
 
 **Watch for:** Expenses dated on another day than the money was spent move the cap with them; the cap reads `business_date`. A
 tenant rate above 10,000 basis points would suggest more than the day has; the suggestion is clamped to the available amount.

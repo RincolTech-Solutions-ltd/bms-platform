@@ -239,7 +239,12 @@ function StaffLayout() {
   }
 
   const profile = profileNow;
-  if (mock) void loadRetailMock().then((m) => m.setMockProfitAccess(canSeeProfit(profile)));
+  if (mock) {
+    void loadRetailMock().then((m) => {
+      m.setMockProfitAccess(canSeeProfit(profile));
+      m.setMockOwner(profile.is_owner === true);
+    });
+  }
   async function signOut(confirmed = false, everywhere = false) {
     // ADR-067 decision 9: sales still on this phone are never signed out of without asking (Sign out everywhere asks in its sheet).
     if (!confirmed && !everywhere && waitingNow(offline) > 0) {
