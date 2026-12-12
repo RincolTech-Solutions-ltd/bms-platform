@@ -1201,9 +1201,9 @@ class RetailCashbookSavingsIT extends IntegrationTest {
     }
 
     @Test
-    void anAccountantAndAnAuditorReadTheAuditLogAndItsExportWithoutTheRateOrTheBasis() {
+    void aBranchManagerAnAccountantAndAnAuditorReadTheAuditLogAndItsExportWithoutTheRateOrTheBasis() {
         ownerSets(Map.of("savings_rate_bp", 3_250, "savings_basis", "before"));
-        for (String role : java.util.List.of("accountant", "auditor")) {
+        for (String role : java.util.List.of("branch_manager", "accountant", "auditor")) {
             String perms = rolePermissions(role);
             assertThat(perms).as(role).contains("core.audit.read").doesNotContain("retail.profit.read");
             if (!perms.contains("core.audit.export")) {
