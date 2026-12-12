@@ -305,6 +305,29 @@ describe('the minimum profit floor (issue #1022)', () => {
     await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
   });
 
+  it('under a band says minimum profit, never the buying price, and confirms in those words (issue #1064)', async () => {
+    checkPriceFloor.mockResolvedValue({ ok: false, rule: 'minimum_profit' });
+    editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002' });
+    screenOf(belowCostHolder, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '100' } });
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    await waitFor(() => expect(screen.getByTestId('edit-price-floor-0').textContent).toBe('The selling price is below the minimum profit set by the owner.'));
+    fireEvent.click(save());
+    await waitFor(() => expect(screen.getByTestId('edit-confirm-below-floor').textContent).not.toContain('buying price'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sell below the minimum profit anyway' }));
+    await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
+  });
+
+  it('names the lowest price allowed when the server sends it (issue #1064)', async () => {
+    checkPriceFloor.mockResolvedValue({ ok: false, rule: 'minimum_profit', lowest_price_minor: 12500 });
+    screenOf(admin, <EditSaleAction sale={gg2} today={today} />);
+    open();
+    fireEvent.change(price(), { target: { value: '100' } });
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    await waitFor(() => expect(screen.getByTestId('edit-price-floor-0').textContent).toBe('The selling price is too low. The lowest price allowed is UGX 12,500.'));
+  });
+
   it('shows no message when the check cannot be reached, as an offline clash already behaves', async () => {
     checkPriceFloor.mockRejectedValue(new Error('network down'));
     screenOf(admin, <EditSaleAction sale={gg2} today={today} />);

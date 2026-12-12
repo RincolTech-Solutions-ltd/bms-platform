@@ -70,6 +70,7 @@ import com.rincoltech.bms.retail.stock.StockLedger;
 import com.rincoltech.bms.retail.stock.StockLedger.Movement;
 import com.rincoltech.bms.retail.stock.StockLedger.Recorded;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -80,6 +81,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -101,6 +103,9 @@ class SalesService {
 
     static final String SALE = "retail.sale";
     static final String SALE_VOID = "retail.sale_void";
+    /** Who may read cost, and so be told the lowest price a minimum profit band allows (issue #1064). */
+    static final String COST_READ = "retail.profit.read";
+
     static final String PATH = "/api/v1/retail/sales";
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
@@ -986,24 +991,31 @@ class SalesService {
         }
         // ADR-020 decision 5 as amended (issue #1022): the message never carries the cost or the minimum profit,
         // which a sales caller cannot read. The prices of a customer order were held to the floor when it was
-        // taken; a cost that rose since does not block its delivery (issue #385).
+        // taken; a cost that rose since does not block its delivery (issue #385). Issue #1064: the floor is that of
+        // the set the line resolves to (the sale's price list, else the item's category, else the general bands),
+        // and the lowest price allowed is named only to a caller who may read cost (retail.profit.read).
         if (!principal.may("retail.price.below_cost", branch)) {
+            UUID listId = list == null ? null : list.id();
             for (NewLine l : lines) {
                 if (agreements != null && agreements.get(l.lineNo() - 1) != null) {
                     continue;
                 }
-                boolean below = belowProfitFloor(l);
+                Long floorPerPiece = priceLists.profitFloorMinor(l.unitCostMinor(), l.productId(), listId);
+                boolean below = belowProfitFloor(l, floorPerPiece);
                 if (below && offline) {
                     clashes.add(new PendingClash(
                             l.lineNo(),
                             l.productId(),
                             "below_cost",
-                            "The price on line " + l.lineNo() + " is too low; the offline sale is recorded at the"
-                                    + " price the customer paid."));
+                            "The price on line " + l.lineNo()
+                                    + (floorPerPiece == null
+                                            ? " is too low"
+                                            : " is below the minimum profit set by the owner")
+                                    + "; the offline sale is recorded at the price the customer paid."));
                 } else if (below) {
                     throw ApiException.rule(
                             "price_below_cost",
-                            "The price on line " + l.lineNo() + " is too low: it must be above the product's cost.");
+                            floorRefusal(l, floorPerPiece, principal.may(COST_READ, branch), currency));
                 }
             }
         }
@@ -1090,17 +1102,58 @@ class SalesService {
      * Issue #1022, ADR-020 decision 5 as amended: whether this line's price fails the minimum profit floor. A pack
      * line is judged on its line total against the cost of its pieces plus the minimum profit per piece times the
      * pieces, never on the rounded price per base unit (spec 3.3); a plain line on its unit price against the unit
-     * cost. Null from {@link RetailPricing#profitFloorMinor} means the tenant has no band for this cost: today's
-     * rule, a price strictly above cost at whatever level this line compares.
+     * cost. A null {@code floorPerPiece} ({@link RetailPricing#profitFloorMinor}) means no band applies: today's rule,
+     * a price strictly above cost at whatever level this line compares.
      */
-    private boolean belowProfitFloor(NewLine l) {
-        Long floorPerPiece = priceLists.profitFloorMinor(l.unitCostMinor());
+    private static boolean belowProfitFloor(NewLine l, Long floorPerPiece) {
         if (l.saleUnitId() == null) {
             return floorPerPiece != null ? l.unitPriceMinor() < floorPerPiece : l.unitPriceMinor() <= l.unitCostMinor();
         }
         return floorPerPiece != null
                 ? l.lineTotalMinor() < Quantities.value(l.qty(), floorPerPiece)
                 : l.lineTotalMinor() <= l.lineCostMinor();
+    }
+
+    /**
+     * Issue #1064: the words of a refused line. With no band the old words stand (the price must be above cost); with
+     * a band, never "above the buying price", which is not the rule: the lowest price allowed in the unit sold to a
+     * caller who may read cost, otherwise only that the price is below the owner's minimum profit, since the floor
+     * less the band is the cost.
+     */
+    private static String floorRefusal(NewLine l, Long floorPerPiece, boolean mayCost, String currency) {
+        if (floorPerPiece == null) {
+            return "The price on line " + l.lineNo() + " is too low: it must be above the product's cost.";
+        }
+        if (!mayCost) {
+            return "The selling price on line " + l.lineNo() + " is below the minimum profit set by the owner.";
+        }
+        long lowest = l.saleUnitId() == null
+                ? floorPerPiece
+                : lowestUnitPrice(l.saleQty(), Quantities.value(l.qty(), floorPerPiece));
+        return "The selling price on line " + l.lineNo() + " is too low. The lowest price allowed is "
+                + money(lowest, currency) + ".";
+    }
+
+    /** The smallest price per unit sold whose line total, rounded half up, reaches {@code lineFloorMinor}. */
+    static long lowestUnitPrice(BigDecimal qty, long lineFloorMinor) {
+        long p = BigDecimal.valueOf(lineFloorMinor)
+                .divide(qty, 0, RoundingMode.CEILING)
+                .longValueExact();
+        while (p > 0 && Quantities.value(qty, p - 1) >= lineFloorMinor) {
+            p--;
+        }
+        while (Quantities.value(qty, p) < lineFloorMinor) {
+            p++;
+        }
+        return p;
+    }
+
+    /** An amount as people write it: "UGX 12,500"; a currency with cents shows two decimals. */
+    static String money(long minor, String currency) {
+        if ("UGX".equals(currency)) {
+            return String.format(Locale.ROOT, "UGX %,d", minor);
+        }
+        return currency + " " + String.format(Locale.ROOT, "%,.2f", BigDecimal.valueOf(minor, 2));
     }
 
     /** What a sale line's unit comes to: the pack (null for the base unit) and the quantity in base units. */
@@ -1241,9 +1294,10 @@ class SalesService {
     // it checks one line with no sale built around it, so it needs its own small method.
     /**
      * Issue #1022, ADR-020 decision 5 as amended: the Sell screen's live yes or no check, debounced about every
-     * 300ms while a price is typed. Answers only whether the line clears the floor; never the cost or the profit
-     * table, and the same shape whatever permission the caller holds, so a seller and a holder of
-     * {@code retail.price.below_cost} read the same answer and the screen decides what to do with it. Rate limited
+     * 300ms while a price is typed. Answers whether the line clears the floor and which rule applied; never the cost
+     * or the profit table, so a seller and a holder of {@code retail.price.below_cost} read the same answer and the
+     * screen decides what to do with it. Issue #1064: a caller who may read cost is also told the lowest price
+     * allowed when a band refuses the price, so the screen can say it. Rate limited
      * (429 {@code rate_limited}); needs only {@code retail.sale.create} at the branch.
      */
     @Transactional(readOnly = true)
@@ -1264,19 +1318,29 @@ class SalesService {
             throw ApiException.validation(problems);
         }
         long cost = stock.averageCost(branch, p.id());
-        // Null means the tenant has no band for this cost: today's rule, a price strictly above cost at whatever
-        // level this line compares (ADR-020 decision 5 as amended).
-        Long floorPerPiece = priceLists.profitFloorMinor(cost);
+        // Null means no band applies: today's rule, a price strictly above cost at whatever level this line compares
+        // (ADR-020 decision 5 as amended). Issue #1064: the set of the price list the screen priced from, else the
+        // item's category's, else the general bands, as the sale itself resolves it.
+        Long floorPerPiece = priceLists.profitFloorMinor(cost, p.id(), r.priceListId());
         boolean ok;
+        Long lowest = null;
         if (unit.pack() == null) {
             ok = floorPerPiece != null ? r.priceMinor() >= floorPerPiece : r.priceMinor() > cost;
+            lowest = floorPerPiece;
         } else {
             long lineTotal = Quantities.value(r.qty(), r.priceMinor());
             ok = floorPerPiece != null
                     ? lineTotal >= Quantities.value(unit.baseQty(), floorPerPiece)
                     : lineTotal > Quantities.value(unit.baseQty(), cost);
+            lowest = floorPerPiece == null
+                    ? null
+                    : lowestUnitPrice(r.qty(), Quantities.value(unit.baseQty(), floorPerPiece));
         }
-        return new PriceFloorCheckResult(ok);
+        // The lowest price allowed only to a caller who may read cost, and only when the price fails: it is the cost
+        // plus the band, so anyone who knows the band could work the cost out from it.
+        boolean name = !ok && lowest != null && CurrentPrincipal.require().may(COST_READ, branch);
+        return new PriceFloorCheckResult(
+                ok, floorPerPiece == null ? "above_cost" : "minimum_profit", name ? lowest : null);
     }
 
     /** Issue #195: the group and the own price list of a credit buyer, replaced under If-Match. */

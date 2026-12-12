@@ -862,10 +862,33 @@ final class SalesApi {
             @NotNull @Positive @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "2.5")
             BigDecimal qty,
 
-            @NotNull @PositiveOrZero long priceMinor) {}
+            @NotNull @PositiveOrZero long priceMinor,
+
+            @Schema(
+                    description =
+                            "Issue #1064: the price list the sale is priced from, whose band set then applies; absent"
+                                    + " means the item's category's set, else the general bands")
+            UUID priceListId) {}
 
     @Schema(
             name = "RetailPriceFloorCheckResult",
-            description = "Yes or no only; never the cost or the minimum profit (ADR-020 decision 5 as amended)")
-    record PriceFloorCheckResult(boolean ok) {}
+            description =
+                    "Yes or no, and which rule applied; never the cost or the minimum profit (ADR-020 decision 5 as"
+                            + " amended, issue #1064)")
+    record PriceFloorCheckResult(
+            boolean ok,
+
+            @Schema(
+                    description =
+                            "minimum_profit when a band applies (cost plus the band's minimum profit), above_cost when"
+                                    + " none does (the price must be above cost)",
+                    allowableValues = {"minimum_profit", "above_cost"})
+            String rule,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "The lowest price allowed per unit sold, sent only when ok is false, a band applies and"
+                                    + " the caller holds retail.profit.read at the branch")
+            Long lowestPriceMinor) {}
 }

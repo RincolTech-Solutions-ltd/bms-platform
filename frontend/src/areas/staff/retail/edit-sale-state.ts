@@ -82,11 +82,12 @@ const milli = (text: string): bigint | null => {
  * Issue #1022: the live check's question for each line, in the unit it was sold in (a pack keeps its own unit; the
  * edit never changes it). null for a line that is not yet a valid number, so it is not asked.
  */
-export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'lines'>): (FloorCheckLine | null)[] {
+export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'lines' | 'price_list_id'>): (FloorCheckLine | null)[] {
   return form.lines.map((l, i) => {
     const source = sale.lines?.[i];
     const priceMinor = parseMinor(l.price, RETAIL_CURRENCY);
-    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor);
+    // Issue #1064: the edit keeps the sale's price list, so its band set applies, as the server judges it.
+    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor, sale.price_list_id);
   });
 }
 

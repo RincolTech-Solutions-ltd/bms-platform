@@ -1,65 +1,144 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { retail, type ProfitBand, type ProfitBands as Bands } from '../../../api/retail';
+import { retail, type Category, type PriceList, type ProfitBands as Bands, type ProfitBandsUpdate } from '../../../api/retail';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { PRICE_EDIT, holds } from './permissions';
-import { Problem, changeFailureText } from './ui';
+import { PRICELIST_MANAGE, PRICE_EDIT, PRICE_LISTS, capabilityOn, holds } from './permissions';
+import { Problem, changeFailureText, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { FieldsNeededNote } from '../../../app/ui/Field';
+import { DataPicker } from '../../../app/ui/DataPicker';
+import { Field, FieldsNeededNote } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
+import { GENERAL, type Row, type SetDraft, changed, problemWith, rowsOf, setsOf, takenBy, toWords, updateOf } from './profit-bands-state';
 
 // Minimum profit by cost band (issue #1022, ADR-020 decision 5 as amended, the owner's rule of 5 Dec 2026): a plain
 // list of bands, each a cost a band starts from and the minimum profit it asks for, edited under retail.price.edit
-// like any other price setting. Empty means today's rule (a sale only needs to clear the item's cost). The bands
-// must start at 0 (no gap) and never share a starting cost (no overlap); the server checks the same rule and audits
-// every change. The one function every caller reads (the sale, the live check, the price list flag) is
-// bms_retail_profit_floor, read only here through the saved table.
+// like any other price setting. Empty general bands mean today's rule (a sale only needs to clear the item's cost).
+// Issue #1064: each band shows the cost it runs to (the next band's start less one, the last "and above"), and beside
+// the general bands the owner keeps named sets (Cables, Wholesale), each attached to item categories and to price lists.
+// A sale line uses its price list's set, else its category's set, else the general bands. One save, one version, one
+// audit entry for the whole screen; the server checks the same rules. The one function every caller reads (the sale,
+// the live check, the price list flag, the offline clash) is bms_retail_profit_floor.
 
-interface Row { key: number; fromCostMinor: number | null; minProfitMinor: number | null }
-
-const rowsOf = (bands: ProfitBand[]): Row[] =>
-  bands.map((b, i) => ({ key: i, fromCostMinor: b.from_cost_minor, minProfitMinor: b.min_profit_minor }));
-
-/** null: valid (or empty); otherwise what is wrong, in the server's own words. */
-function problemWith(rows: Row[]): string | null {
-  if (rows.length === 0) return null;
-  const starts = new Set<number>();
-  let fromZero = false;
-  for (const r of rows) {
-    if (r.fromCostMinor === null || r.minProfitMinor === null) return 'Fill in every band before saving.';
-    if (starts.has(r.fromCostMinor)) return 'Two bands start at the same cost. Each band must start at its own cost.';
-    starts.add(r.fromCostMinor);
-    fromZero ||= r.fromCostMinor === 0;
-  }
-  if (!fromZero) return 'The bands must cover every cost from 0 upward. Add a band that starts at 0.';
-  return null;
+function BandRows({ rows, prefix, idPrefix, onChange }: {
+  rows: Row[];
+  /** The words before each label: "Band" for the general bands, "Cables band" for a set. */
+  prefix: string;
+  idPrefix: string;
+  onChange: (rows: Row[]) => void;
+}) {
+  const setRow = (key: number, patch: Partial<Row>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  return (
+    <ul className="stack" aria-label={`${prefix}s`}>
+      {rows.map((r, i) => {
+        const to = toWords(rows, r.key, money);
+        return (
+          <li key={r.key} className="rt-card cluster">
+            <MoneyInput
+              id={`${idPrefix}-from-${r.key}`}
+              label={`${prefix} ${i + 1}: cost from`}
+              valueMinor={r.fromCostMinor}
+              onChange={(v) => setRow(r.key, { fromCostMinor: v })}
+              required
+            />
+            <div className="field">
+              <span className="field-label" id={`${idPrefix}-to-${r.key}`}>{`${prefix} ${i + 1}: cost to`}</span>
+              <output aria-labelledby={`${idPrefix}-to-${r.key}`} className="rt-band-to" data-testid={`${idPrefix}-to-${i}`}>{to}</output>
+            </div>
+            <MoneyInput
+              id={`${idPrefix}-profit-${r.key}`}
+              label={`${prefix} ${i + 1}: minimum profit`}
+              valueMinor={r.minProfitMinor}
+              onChange={(v) => setRow(r.key, { minProfitMinor: v })}
+              required
+            />
+            <button type="button" className="btn-ghost" onClick={() => onChange(rows.filter((x) => x.key !== r.key))}>
+              Remove {prefix.toLowerCase()} {i + 1}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
-function changed(saved: Row[], draft: Row[]): boolean {
-  if (saved.length !== draft.length) return true;
-  return saved.some((r, i) => r.fromCostMinor !== draft[i]?.fromCostMinor || r.minProfitMinor !== draft[i]?.minProfitMinor);
+/** The categories or the price lists a set is attached to: one row each with Remove, and a picker to add one more. */
+function Attached({ id, label, noun, options, chosen, takenName, onChange }: {
+  id: string;
+  label: string;
+  noun: { one: string; many: string };
+  options: { value: string; label: string }[] | undefined;
+  chosen: string[];
+  /** The other set an option is already in, if any: picking it there moves it here. */
+  takenName: (value: string) => string | undefined;
+  onChange: (next: string[]) => void;
+}) {
+  const nameOf = (v: string) => options?.find((o) => o.value === v)?.label ?? v;
+  const free = options?.filter((o) => !chosen.includes(o.value)).map((o) => {
+    const other = takenName(o.value);
+    return other ? { ...o, hint: `Now in ${other}` } : o;
+  });
+  return (
+    <div className="stack">
+      {chosen.length > 0 && (
+        <ul className="stack" aria-label={label}>
+          {chosen.map((v) => (
+            <li key={v} className="cluster">
+              <span>{nameOf(v)}</span>
+              <button type="button" className="btn-ghost" onClick={() => onChange(chosen.filter((x) => x !== v))}>
+                Remove {nameOf(v)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {options && options.length === 0 ? (
+        <p className="hint" data-testid={`${id}-empty`}>No {noun.many} yet.</p>
+      ) : (
+        <DataPicker
+          id={id}
+          label={`Add a ${noun.one}`}
+          noun={noun}
+          options={free}
+          value=""
+          placeholder={`Choose a ${noun.one}`}
+          onChange={(v) => v && onChange([...chosen, v])}
+        />
+      )}
+    </div>
+  );
 }
 
-export function ProfitBandsForm({ bands, busy, error, onSave }: {
+export function ProfitBandsForm({ bands, categories, priceLists, busy, error, onSave }: {
   bands: Bands;
+  /** Every category, to attach a set to; undefined while loading. */
+  categories?: Category[];
+  /** Every price list, or null when price lists are off or the session may not read them. */
+  priceLists?: PriceList[] | null;
   busy?: boolean;
   error?: unknown;
-  onSave: (bands: { from_cost_minor: number; min_profit_minor: number }[]) => void;
+  onSave: (update: ProfitBandsUpdate) => void;
 }) {
-  const saved = rowsOf(bands.bands ?? []);
-  const [draft, setDraft] = useState<Row[]>(saved);
-  const [nextKey, setNextKey] = useState(saved.length);
-  const problem = problemWith(draft);
-  const dirty = changed(saved, draft);
-
-  const setRow = (key: number, patch: Partial<Row>) => setDraft((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const removeRow = (key: number) => setDraft((rows) => rows.filter((r) => r.key !== key));
-  const addRow = () => {
-    setDraft((rows) => [...rows, { key: nextKey, fromCostMinor: rows.length === 0 ? 0 : null, minProfitMinor: null }]);
+  const savedRows = rowsOf(bands.bands ?? []);
+  const [general, setGeneral] = useState<Row[]>(savedRows);
+  const [sets, setSets] = useState<SetDraft[]>(() => setsOf(bands.sets, 1000));
+  const [nextKey, setNextKey] = useState(10_000);
+  const problem = problemWith(general, sets);
+  const dirty = changed(bands, general, sets);
+  const take = () => {
     setNextKey((k) => k + 1);
+    return nextKey;
   };
+  const addRow = (rows: Row[]): Row[] => [...rows, { key: take(), fromCostMinor: rows.length === 0 ? 0 : null, minProfitMinor: null }];
+  const setSet = (key: number, patch: Partial<SetDraft>) => setSets((all) => all.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  // One set per category and per price list: adding one here takes it out of the set it was in.
+  const attach = (key: number, kind: 'categoryIds' | 'priceListIds', next: string[]) =>
+    setSets((all) => all.map((s) => (s.key === key ? { ...s, [kind]: next } : { ...s, [kind]: s[kind].filter((v) => !next.includes(v)) })));
+  const categoryOptions = categories?.filter((c) => c.active !== false || sets.some((s) => s.categoryIds.includes(c.id ?? '')))
+    .map((c) => ({ value: c.id ?? '', label: c.name ?? '' }));
+  const listOptions = priceLists?.map((l) => ({ value: l.id ?? '', label: l.name ?? '' }));
+  const setLabel = (s: SetDraft, i: number) => s.name.trim() || `Set ${i + 1}`;
 
   return (
     <form
@@ -67,44 +146,82 @@ export function ProfitBandsForm({ bands, busy, error, onSave }: {
       aria-label="Minimum profit bands"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!problem && dirty && !busy) {
-          onSave(draft.map((r) => ({ from_cost_minor: r.fromCostMinor ?? 0, min_profit_minor: r.minProfitMinor ?? 0 })));
-        }
+        if (!problem && dirty && !busy) onSave(updateOf(general, sets));
       }}
     >
       <h2>Minimum profit by cost</h2>
       <Hint full>
         Set a minimum profit for each band of cost: a sale cannot go below the item&apos;s cost plus the minimum profit of its
-        band. Leave this empty to keep the old rule, where a sale only needs to be above cost.
+        band. Leave the general bands empty to keep the old rule, where a sale only needs to be above cost.
       </Hint>
-      {draft.length === 0 && <p className="hint">Every sale only needs to clear the item&apos;s cost, since no bands are set.</p>}
-      {draft.length > 0 && <FieldsNeededNote />}
-      <ul className="stack" aria-label="Bands">
-        {draft.map((r, i) => (
-          <li key={r.key} className="rt-card cluster">
-            <MoneyInput
-              id={`band-from-${r.key}`}
-              label={`Band ${i + 1}: cost from`}
-              valueMinor={r.fromCostMinor}
-              onChange={(v) => setRow(r.key, { fromCostMinor: v })}
-              required
+      <section className="stack" aria-label="General bands">
+        <h3>{GENERAL}</h3>
+        <p className="hint">Used for every item unless its category or the price list has its own set.</p>
+        {general.length === 0 && <p className="hint">Every sale only needs to clear the item&apos;s cost, since no bands are set.</p>}
+        {(general.length > 0 || sets.length > 0) && <FieldsNeededNote />}
+        <BandRows rows={general} prefix="Band" idPrefix="band" onChange={setGeneral} />
+        <p className="cluster">
+          <button type="button" className="btn-ghost" onClick={() => setGeneral(addRow(general))}>
+            Add a band
+          </button>
+        </p>
+      </section>
+
+      {sets.map((s, i) => {
+        const name = setLabel(s, i);
+        return (
+          <section key={s.key} className="rt-card stack" aria-label={`${name} set`}>
+            <h3>{name}</h3>
+            <Field id={`set-name-${s.key}`} label="Set name" required value={s.name} maxLength={60} onChange={(e) => setSet(s.key, { name: e.target.value })} />
+            <BandRows rows={s.rows} prefix={`${name} band`} idPrefix={`set-${s.key}`} onChange={(rows) => setSet(s.key, { rows })} />
+            <p className="cluster">
+              <button type="button" className="btn-ghost" onClick={() => setSet(s.key, { rows: addRow(s.rows) })}>
+                Add a band to {name}
+              </button>
+            </p>
+            <h4>Categories that use {name}</h4>
+            <Attached
+              id={`set-categories-${s.key}`}
+              label={`Categories that use ${name}`}
+              noun={{ one: 'category', many: 'categories' }}
+              options={categoryOptions}
+              chosen={s.categoryIds}
+              takenName={(v) => { const t = takenBy(sets, 'categoryIds', v, s.key); return t ? setLabel(t, sets.indexOf(t)) : undefined; }}
+              onChange={(next) => attach(s.key, 'categoryIds', next)}
             />
-            <MoneyInput
-              id={`band-profit-${r.key}`}
-              label={`Band ${i + 1}: minimum profit`}
-              valueMinor={r.minProfitMinor}
-              onChange={(v) => setRow(r.key, { minProfitMinor: v })}
-              required
-            />
-            <button type="button" className="btn-ghost" onClick={() => removeRow(r.key)}>
-              Remove band {i + 1}
-            </button>
-          </li>
-        ))}
-      </ul>
+            {priceLists !== null && (
+              <>
+                <h4>Price lists that use {name}</h4>
+                <Hint>Every line sold on one of these lists uses this set, whatever its category.</Hint>
+                <Attached
+                  id={`set-lists-${s.key}`}
+                  label={`Price lists that use ${name}`}
+                  noun={{ one: 'price list', many: 'price lists' }}
+                  options={listOptions}
+                  chosen={s.priceListIds}
+                  takenName={(v) => { const t = takenBy(sets, 'priceListIds', v, s.key); return t ? setLabel(t, sets.indexOf(t)) : undefined; }}
+                  onChange={(next) => attach(s.key, 'priceListIds', next)}
+                />
+              </>
+            )}
+            <p className="cluster">
+              <button type="button" className="btn-ghost" onClick={() => setSets((all) => all.filter((x) => x.key !== s.key))}>
+                Remove the {name} set
+              </button>
+            </p>
+          </section>
+        );
+      })}
       <p className="cluster">
-        <button type="button" className="btn-ghost" onClick={addRow}>
-          Add a band
+        <button
+          type="button"
+          className="btn-ghost"
+          onClick={() => {
+            setSets((all) => [...all, { key: nextKey, name: '', rows: [{ key: nextKey + 1, fromCostMinor: 0, minProfitMinor: null }], categoryIds: [], priceListIds: [] }]);
+            setNextKey((k) => k + 2);
+          }}
+        >
+          Add a set
         </button>
       </p>
       {problem && (
@@ -124,10 +241,12 @@ export function ProfitBandsSettings() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const on = holds(me, PRICE_EDIT);
+  const listsOn = on && capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
   const read = useQuery({ queryKey: ['retail', 'profit-bands'], queryFn: () => retail.profitBands(), enabled: on });
+  const categories = useQuery({ queryKey: ['retail', 'categories'], queryFn: () => retail.listCategories(), enabled: on });
+  const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: listsOn });
   const save = useMutation({
-    mutationFn: (bands: { from_cost_minor: number; min_profit_minor: number }[]) =>
-      retail.changeProfitBands(read.data?.version ?? 0, { bands }),
+    mutationFn: (update: ProfitBandsUpdate) => retail.changeProfitBands(read.data?.version ?? 0, update),
     onSuccess: (next) => queryClient.setQueryData(['retail', 'profit-bands'], next),
     meta: { success: 'Minimum profit bands saved' },
   });
@@ -140,9 +259,11 @@ export function ProfitBandsSettings() {
         <ProfitBandsForm
           key={read.data.version}
           bands={read.data}
+          categories={categories.data}
+          priceLists={listsOn ? lists.data : null}
           busy={save.isPending}
           error={save.error && new Error(changeFailureText(save.error, queryClient))}
-          onSave={(bands) => save.mutate(bands)}
+          onSave={(update) => save.mutate(update)}
         />
       )}
     </section>

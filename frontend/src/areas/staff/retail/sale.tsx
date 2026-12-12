@@ -29,7 +29,7 @@ import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, StockW
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
 import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
-import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
+import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
 import { exceededBy, isConfirmRefusal, isLimitRefusal, limitWords, termsWords } from './account-state';
 import { SaleDocuments } from './documents-ui';
 import { ShareReceipt, useShareReady } from './receipt-share';
@@ -150,7 +150,7 @@ export function SaleBar({ children }: { children: ReactNode }) {
  * One line of the sale being made. The unit choice is drawn only while the tenant has the units capability
  * (`unitsOn`) and the item has active pack sizes; otherwise the line is exactly what it was before packs.
  */
-export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh, slide = false, warnStock = false, notes, floorBelow = false, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
+export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh, slide = false, warnStock = false, notes, floorBelow = false, floorWords, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
   /** Issue #815, Record sale: Out of stock or Only N left under the item's name, from the stock read when it was picked. */
   warnStock?: boolean;
   /** Set on the line just added or topped up, a new number each time: it flashes once (Hillary, 23 Oct 2026). */
@@ -173,6 +173,8 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
   notes?: ReactNode;
   /** Issue #1022: the live check says this line is below the minimum profit floor; never carries the cost. */
   floorBelow?: boolean;
+  /** Issue #1064: the words under that price, by the rule the server applied; the old words when absent. */
+  floorWords?: string | null;
   onQty: (v: string) => void;
   onPrice: (v: string) => void;
   onUnit: (unitId: string) => void;
@@ -209,7 +211,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
         <div>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
           <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={f === null || floorBelow} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
-          {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
+          {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
         </div>
       </div>
       {notes}
@@ -320,7 +322,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     shown.lines.map((l) => {
       const f = lineFigures(l);
       const pack = chosenPack(l.product, l.unitId);
-      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null);
+      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolution.data?.price_list_id : undefined);
     }),
     !offlineMode,
   );
@@ -886,6 +888,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
           notes={entry.notes(`${l.product.id}-${i}`)}
           floorBelow={floorChecks.ok[i] === false}
+          floorWords={floorChecks.words[i]}
         />
       ))}
       {/* Issue #1048: add the next item right here, without scrolling back up to the search. */}
@@ -1067,9 +1070,9 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       <ReceiptPhotoChoice id="sale-receipt" file={receipt} onChange={setReceipt} />
       {confirmBelowFloor && (
         <div role="alert" className="alert alert-warning" data-testid="confirm-below-floor">
-          <p>{floorBadCount > 0 ? PRICE_FLOOR_MESSAGE : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
+          <p>{floorBadCount > 0 ? (floorChecks.words.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
           <div className="cluster">
-            <BusyButton type="submit" className="btn-danger" busy={save.isPending || keep.isPending}>{PRICE_FLOOR_CONFIRM}</BusyButton>
+            <BusyButton type="submit" className="btn-danger" busy={save.isPending || keep.isPending}>{floorChecks.banded ? PRICE_FLOOR_BAND_CONFIRM : PRICE_FLOOR_CONFIRM}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
           </div>
         </div>
