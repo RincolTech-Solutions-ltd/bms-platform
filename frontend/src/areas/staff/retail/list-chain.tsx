@@ -248,7 +248,11 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
     const path = pathOf(parent, level, chosenKey);
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other level
     // only ever becomes "chosen" from a row that was already on screen, so its group is already in hand.
-    if (!group && !isTime(level)) return <p className="loading">Loading</p>;
+    if (!group && !isTime(level)) {
+      // A level that failed with nothing in hand says so with Try again, never Loading for ever (review of 3b52dde).
+      if (!local && query.error) return <><Problem error={query.error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>;
+      return <p className="loading">Loading</p>;
+    }
     const here = selectIn(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     if (last) return <>{renderRows(here)}</>;
     return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group ? { group } : undefined} {...shared} />;

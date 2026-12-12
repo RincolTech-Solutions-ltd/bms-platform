@@ -36,7 +36,8 @@ same on "all screens and pages and views". Four things in our app worked against
    is the person's own layout's Home (ADR-132): `/staff` in the office layout, `/staff/retail` in the phone layout; the other
    layout's home is an ordinary screen with an arrow. On a phone the arrow stands before the menu button, which stays on
    every screen, and the bar then always takes its two lines (the arrow, the menu and the names on the first, the other
-   controls on the second), so the business and branch names keep the room rule 19 asks for at every phone width.
+   controls on the second), so the business and branch names keep the room rule 19 asks for at every phone width. The
+   phone's "Back to" crumb under the bar (rule 20) is not drawn while the arrow is there: the arrow is the one Back.
 2. **One step back is one rule** (`stepBack`): the previous step of this session when there is one (the router numbers its
    history steps from 0 on a fresh open, `__TSR_index`), so the arrow, the phone's own Back button and swipe-back all go to
    the same place in the order opened. With no earlier step (a link opened fresh, the app just started) it goes up instead:
@@ -60,8 +61,12 @@ same on "all screens and pages and views". Four things in our app worked against
    are in the address (`useAddressText`, `useAddressValue`), each change one history step that Back undoes and a reload keeps;
    typed words (a buyer, an item search) are kept there too but replace the step, so Back never undoes letters one by one. A
    record or a table opened in place over a list is its own step (`useAddressRecord`, `useAddressJson`); closing it goes back
-   that step when it was opened here, or replaces it with the list when it was opened by a link or a reload. Built on: All
-   sales (`days`, `paid`, `product`, `view`, `amounts`, `buyer`, `item`), Insights (`tab`, `rows`), Orders (`step`), Advances
+   that step when it was opened here, or replaces it with the list when it was opened by a link or a reload; a link's handoff
+   (`?price=` on Items, `?show=` on Advances) opens its view in place of its own step, so Back leaves the screen. A view
+   parameter belongs to the screen that is mounted: a write to the same screen's address keeps only the parameters that
+   screen holds now, never one another screen used earlier in the session under the same name. Built on: All sales (`days`,
+   `paid`, `product`, `view`, `amounts`, `buyer`, `item`, `shop`), Insights (`tab`, `days`, `grain`, `product`, `officer`,
+   `rows`), Orders (`step`, `source`), Advances
    (`tab`, `advance`), Controls (its groups on `useDrillOpen`, `sale`), Stock moves (`move`), the counts waiting for the owner
    (`review`), Items and a category's page (`item`), and Price lists (`list`). A stale handback from the sale page (the next
    business day, or All sales reached another way, issue #933) starts fresh and clears these from the address.
@@ -71,8 +76,9 @@ same on "all screens and pages and views". Four things in our app worked against
    only the overlay on top when two are stacked (a picker over a sheet). Closed any other way, the overlay takes its step off
    again, counted so it is not read as the person's Back, and only once the router has written any step the same press asked
    for and only while its own step is still current, so a navigation is never undone. A drawer link replaces the drawer's
-   step with the page it opens, and a drill-down level opened while an overlay's step is current takes that step's place and
-   closes the overlay, so no step that goes nowhere is left behind.
+   step with the page it opens, a tour that opens another page for its next step replaces its own step with that page (Back
+   from there closes the tour and returns to where it started), and a drill-down level opened while an overlay's step is
+   current takes that step's place and closes the overlay, so no step that goes nowhere is left behind.
 
 ## Consequences
 

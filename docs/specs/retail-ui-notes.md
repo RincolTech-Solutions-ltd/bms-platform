@@ -2783,11 +2783,15 @@ going back jumped straight to Home, and asked for one step at a time on all scre
   replaces the step. A remembered place or the cash book's newest-first start opens only on a first arrival. A key the level
   no longer has is cut back. On Sales the header arrow is the only Back; the other lists keep their Back under the title.
 - **Views and records.** All sales' period (`days`), way of paying (`paid`), item (`product`), Cash or Profit (`view`), Group
-  by amount (`amounts`) and typed buyer and item words (`buyer`, `item`, replacing the step); Insights' tab (`tab`) and the
-  rows behind a figure (`rows`); Orders' step (`step`); Advances' tab (`tab`) and the advance opened (`advance`); Controls'
+  by amount (`amounts`), shop chip (`shop`) and typed buyer and item words (`buyer`, `item`, replacing the step); Insights'
+  tab (`tab`), period (`days`), grain, product, officer and the rows behind a figure (`rows`); Orders' step (`step`) and
+  source (`source`); Advances' tab (`tab`) and the advance opened (`advance`); Controls'
   sale (`sale`); Stock moves' move (`move`); the counts waiting for the owner (`review`); Items' and a category's form
   (`item`); Price lists' list (`list`).
 - **Overlays first.** Sheets, the menu drawer, the person menu, the tour card, the sync sheet, the sign-out question, the
-  camera and the item picker close on Back first; a drawer link replaces the drawer's step.
+  camera and the item picker close on Back first, the top one only when stacked; a drawer link and a tour's next page
+  replace the overlay's step.
+- **Handoffs.** `?price=` (Items) and `?show=` (Advances) open their view in place of the handoff's step, so Back leaves.
+- **On a phone** the "Back to" crumb is not drawn while the header arrow shows.
 - **Pictures.** 412px phone screenshots of the sales drill-down from the shop to an item's sale lines, fixture data, with the
   arrow: `docs/ui/back-arrow-1075/` (`frontend/scripts/back-arrow-screenshots.mjs`).

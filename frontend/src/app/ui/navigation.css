@@ -898,6 +898,12 @@ img.menu-shop-logo {
     display: none;
   }
 
+  /* The header's back arrow is the one Back on a phone (issue #1075, review of 3b52dde): the "Back to" crumb under it, the only
+     crumb a phone shows, would be a second Back, so the trail is not drawn while the arrow is there. */
+  .nav-layout-main:has(.staff-bar-top > .back-arrow) .breadcrumbs {
+    display: none;
+  }
+
   .breadcrumbs li.crumb-parent::before {
     content: none;
   }

@@ -648,13 +648,13 @@ type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit' | 'price'; id: s
  * issue #1075 review): opening one is a history step, so Back and the header arrow go back to the list, and a reload keeps
  * the form open. Shared by Items and a category's page.
  */
-export function useItemView(): [View, (next: View) => void] {
+export function useItemView(): [View, (next: View, options?: { replace?: boolean }) => void] {
   const [opened, open, close] = useAddressOpen<View>('item', (v) => (v.mode === 'edit' || v.mode === 'price' ? `${v.mode}:${v.id}` : v.mode), (raw) => {
     if (raw === 'new') return { mode: 'new' };
     const [mode, id] = raw.split(':');
     return (mode === 'edit' || mode === 'price') && id ? { mode, id } : undefined;
   });
-  return [opened ?? { mode: 'list' }, (next) => (next.mode === 'list' ? close() : open(next))];
+  return [opened ?? { mode: 'list' }, (next, options) => (next.mode === 'list' ? close() : open(next, options))];
 }
 
 export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
@@ -811,7 +811,8 @@ export function ProductsPage() {
   const priceOf = typeof asked.price === 'string' ? asked.price : '';
   useEffect(() => {
     if (priceOf === '') return;
-    setView({ mode: 'price', id: priceOf });
+    // In place of the handoff's own step, never one more on top of it: Back then leaves Items (review of 3b52dde).
+    setView({ mode: 'price', id: priceOf }, { replace: true });
     go('/staff/retail/catalogue/products', {}, true);
   }, [priceOf, go]);
   const [added, setAdded] = useState<Product | undefined>(undefined);

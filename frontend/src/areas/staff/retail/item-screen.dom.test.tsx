@@ -180,6 +180,33 @@ describe('the full screen item picker on a phone', () => {
     expect(document.body.style.overflow).toBe('');
   });
 
+  it('closes only the picker on one Back when it is open over a sheet, and the sheet on the next (issue #1075, review of 3b52dde)', async () => {
+    await new Promise((r) => setTimeout(r, 300));
+    phone(true);
+    function InSheet() {
+      const [shown, setShown] = useState(true);
+      return (
+        <Sheet open={shown} onClose={() => setShown(false)} title="Test sheet with a picker">
+          <Form onAdd={() => undefined} />
+        </Sheet>
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
+          <InSheet />
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(trigger());
+    expect(document.querySelector('.ip-screen')).not.toBeNull();
+    act(() => window.history.back());
+    await waitFor(() => expect(document.querySelector('.ip-screen')).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Test sheet with a picker' })).toBeTruthy();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Test sheet with a picker' })).toBeNull());
+  });
+
   it('closes on Escape without adding', () => {
     phone(true);
     const onAdd = vi.fn();

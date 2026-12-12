@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { foldText } from './fold';
-import { keepViewParam } from '../back';
+import { useViewParam } from '../back';
 
 // Realtime search for every screen (#241, ADR-039, docs/specs/search.md). One hook owns the text a
 // person types, the term the screen queries with, and the rules between them:
@@ -200,7 +200,7 @@ export interface LiveSearch extends LiveSearchState {
 /** The hook every search box uses. See the notes at the top of this file. */
 export function useLiveSearch(options: LiveSearchOptions = {}): LiveSearch {
   const { delayMs, minLength, urlParam, initialText = '' } = options;
-  if (urlParam) keepViewParam(urlParam);
+  useViewParam(urlParam);
   const [live] = useState(() =>
     createLiveSearch(
       { delayMs, minLength },

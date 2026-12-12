@@ -26,7 +26,7 @@ import { canExport, canManageDigest, canUseAdvisor, ownPortfolioOnly, showInsigh
 import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
-import { useAddressJson, useAddressText } from '../../../app/back';
+import { useAddressJson, useAddressText, useAddressValue } from '../../../app/back';
 
 // Insights (#153, expectation 7): the morning brief, the loan portfolio, revenue from the ledger
 // and member activity, for the branch chosen in the staff bar and the filters here. Numbers are
@@ -78,13 +78,17 @@ function InsightsPage() {
   const { me, branch } = useStaff();
   // Issue #1075 (review of b292d9a): the tab and the rows opened behind a figure are in the address, each a history step.
   const [tab, setTab] = useAddressText<string>('tab', 'brief');
-  const [preset, setPreset] = useState('month');
+  // The period (one step for its name and both ends), the grain, the product and the officer are in the address too (review of
+  // 3b52dde): each change a history step, kept on a reload.
   const initial = presetRange('month', businessToday());
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [grain, setGrain] = useState('');
-  const [productId, setProductId] = useState('');
-  const [officerId, setOfficerId] = useState('');
+  const [period, setPeriod] = useAddressValue<{ preset: string; from: string; to: string }>('days', { preset: 'month', ...initial }, (p) => `${p.preset}~${p.from}~${p.to}`, (raw) => {
+    const [preset, from, to] = raw.split('~');
+    return preset && from && to ? { preset, from, to } : undefined;
+  });
+  const { preset, from, to } = period;
+  const [grain, setGrain] = useAddressText<string>('grain', '');
+  const [productId, setProductId] = useAddressText<string>('product', '');
+  const [officerId, setOfficerId] = useAddressText<string>('officer', '');
   const [opened, openRows, closeRows] = useAddressJson<{ target: DrillTarget; filter?: InsightsFilter }>('rows', isOpenedRows);
   const drill = opened?.target ?? null;
   const drillFilter = opened?.filter ?? null;
@@ -121,12 +125,7 @@ function InsightsPage() {
   const panels = useQuery({ queryKey: ['insights', 'panels', filter], queryFn: () => insights.panels(filter), ...common });
 
   function choosePreset(value: string) {
-    setPreset(value);
-    if (value !== 'custom') {
-      const r = presetRange(value, businessToday());
-      setFrom(r.from);
-      setTo(r.to);
-    }
+    setPeriod(value === 'custom' ? { ...period, preset: value } : { preset: value, ...presetRange(value, businessToday()) });
   }
 
   // Any other card opens its rows for the page's own range.
@@ -184,8 +183,8 @@ function InsightsPage() {
           to={to}
           toMax={businessToday()}
           linked
-          onFrom={(v) => { setPreset('custom'); setFrom(v); }}
-          onTo={(v) => { setPreset('custom'); setTo(v); }}
+          onFrom={(v) => setPeriod({ ...period, preset: 'custom', from: v })}
+          onTo={(v) => setPeriod({ ...period, preset: 'custom', to: v })}
         />
         <label>
           Group by

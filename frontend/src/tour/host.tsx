@@ -171,7 +171,9 @@ export function TourProvider({ me, saveProgress = true, children }: { me: Me; sa
   useEffect(() => {
     if (!active || !step) return;
     if (step.route && !samePage(pathname, step.route)) {
-      void navigate({ to: step.route as never });
+      // In place of the tour's own history step (issue #1075, review of 3b52dde): Back from a page the tour opened closes the
+      // tour and returns to where it started, and an ended tour leaves no step that goes nowhere.
+      void navigate({ to: step.route as never, replace: true });
       return;
     }
     if (!step.target) {

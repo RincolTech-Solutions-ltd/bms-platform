@@ -68,12 +68,27 @@ export const currentDrill = (): Map<string, string> =>
 
 const randomKey = () => Math.random().toString(36).slice(2, 10);
 
-/** Every search parameter that holds a view a person can go back to (registered by useAddressValue): a write to the same
- * screen's address through the router keeps them (screen-link.tsx useAddress), so a filter or an opened sale never drops them. */
-const viewNames = new Set<string>([DRILL_PARAM]);
-export const viewParams = (): ReadonlySet<string> => viewNames;
-/** Marks a search parameter a screen keeps a view in (useLiveSearch's `urlParam`), so same-screen writes keep it too. */
-export const keepViewParam = (name: string): void => void viewNames.add(name);
+/** The search parameters that hold a view of a screen on the page now, each with how many mounted hooks hold it: a write to
+ * the same screen's address through the router keeps them (screen-link.tsx useAddress), so a filter or an opened sale never
+ * drops them. Only while the screen that owns one is mounted (review of 3b52dde): a parameter another screen used earlier in
+ * the session (All sales' `item`, Controls' `sale`) is never carried on a screen where it means something else. */
+const viewNames = new Map<string, number>();
+export const viewParams = (): ReadonlySet<string> => new Set(viewNames.keys());
+
+/** Marks a search parameter a mounted screen keeps a view in; returns the unmark, for the screen's unmount. */
+export function keepViewParam(name: string): () => void {
+  viewNames.set(name, (viewNames.get(name) ?? 0) + 1);
+  return () => {
+    const left = (viewNames.get(name) ?? 1) - 1;
+    if (left > 0) viewNames.set(name, left);
+    else viewNames.delete(name);
+  };
+}
+
+/** Keeps `name` among the view parameters while the calling screen is mounted (useLiveSearch's `urlParam`, the drill-down). */
+export function useViewParam(name: string | undefined): void {
+  useEffect(() => (name ? keepViewParam(name) : undefined), [name]);
+}
 
 /** A search parameter's text; one the router wrote as a quoted JSON string ("10") reads as the string itself. */
 export function readParam(name: string): string | null {
@@ -108,7 +123,9 @@ export function writeParams(changes: Record<string, string | null>, push: boolea
   // closes (useBackCloses hears DRILL_EVENT), so no step that goes nowhere is left under it.
   if (push && typeof state.overlay === 'number' && state.overlay > 0) {
     const key = randomKey();
-    window.history.replaceState({ key, __TSR_key: key, __TSR_index: state.__TSR_index, ...tag }, '', href);
+    // The overlay's step shares the index of the step under it, so the view that takes its place is one further on.
+    const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
+    window.history.replaceState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
   } else if (push) {
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
@@ -130,7 +147,7 @@ export function writeDrill(open: DrillPath, push: boolean): void {
  * typed text passes `push: false`, so Back never undoes letters one by one. `fallback` is the value with no parameter.
  */
 export function useAddressValue<T>(name: string, fallback: T, encode: (value: T) => string | null, decode: (raw: string) => T | undefined, push = true, fresh = false) {
-  keepViewParam(name);
+  useViewParam(name);
   const fallbackNow = useRef(fallback);
   fallbackNow.current = fallback;
   const codec = useRef({ encode, decode });
@@ -181,7 +198,9 @@ export function useAddressText<T extends string>(name: string, fallback: T, vali
  */
 export function useAddressOpen<T>(name: string, encode: (value: T) => string, decode: (raw: string) => T | undefined) {
   const [value, set] = useAddressValue<T | null>(name, null, (v) => (v === null ? null : encode(v)), (raw) => (raw === '' ? undefined : decode(raw)));
-  const open = (next: T) => set(next, { push: true, tag: { openedHere: name } });
+  // `replace`: the view takes the current step's place instead of adding one (a link's handoff, `?price=` or `?show=`, which
+  // must leave no step that opens the same view again on Back; review of 3b52dde).
+  const open = (next: T, { replace = false }: { replace?: boolean } = {}) => set(next, replace ? { push: false } : { push: true, tag: { openedHere: name } });
   const close = () => {
     const state = window.history.state as { openedHere?: unknown } | null;
     if (state?.openedHere === name && readParam(name) !== null) window.history.back();

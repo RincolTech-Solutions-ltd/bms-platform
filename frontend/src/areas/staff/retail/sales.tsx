@@ -576,7 +576,7 @@ export function AllSales() {
   }, true, stale);
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null }, false);
+    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);
   }, [stale]);
   const { from, to } = days;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
@@ -587,7 +587,11 @@ export function AllSales() {
   // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
   // by the money taken or by profit.
   // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
-  const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
+  // In the address (review of 3b52dde), a history step: the top bar's choice it was made under, then the shop chosen.
+  const [shopPick, setShopPick] = useAddressValue<{ key: string; id: string | null }>('shop', { key, id: kept?.shop ?? null }, (p) => `${p.key}~${p.id ?? ''}`, (raw) => {
+    const at = raw.indexOf('~');
+    return at < 0 ? undefined : { key: raw.slice(0, at), id: raw.slice(at + 1) || null };
+  }, true, stale);
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
   // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
