@@ -2736,3 +2736,22 @@ wrapped hint keep every line the height it landed with).
   Correct an item say it at the top in the amber note "You are offline. ... needs the internet. ..." and show none of their
   buttons offline (Approve, Reject, Cancel my request, Invite someone, Change roles and the other person actions, Transfer
   ownership, Save the right quantity, Move to this category).
+
+## Back one step at a time (issue #1075, ADR-159, FR-UXN-17)
+
+The owner (Hatibu, 12 Dec 2026, with the AppSheet "View sales Data by cash" screen and its back arrow circled) found that
+going back jumped straight to Home. Now:
+
+- **The arrow.** Top left of the staff bar on every screen but Home (`/staff`, `/staff/retail`), before the menu button on a
+  phone: `BackArrow` in `frontend/src/app/back.tsx`, the arrow icon with "Back" for a screen reader, 48px.
+- **One step.** The previous step of this session (`stepBack`); with none, one drill-down level up in place, then the
+  breadcrumb parent (Retail for All sales, Catalogue for Categories). The phone's Back and swipe-back are the same step.
+- **Levels in the address.** Sales, Credit sales, Savings, Expenses, the rest of the cash book, Purchases, Stock and Usage keep
+  the open path in `?drill=` (`useDrillOpen`, `drill-ui.tsx`): a JSON list of `[level:key, label]`, All as `*`. Each level
+  opened, crumb tapped, All and Start again is one history step; a changed Group by replaces the step. A remembered place or
+  the cash book's newest-first start is pushed one step per level on arrival. The drill-down's own Back under the title is
+  the same step as the header arrow. Issue #1019's `useDrillHistory` (raw entries with no address) is gone.
+- **Sheets first.** The kit's `Sheet` takes a history step while open (`useBackCloses`): Back closes it, and the screen and
+  its address stay as they were.
+- **Pictures.** 412px phone screenshots of the sales drill-down with the arrow: `docs/ui/back-arrow-1075/`
+  (`frontend/scripts/back-arrow-screenshots.mjs`).

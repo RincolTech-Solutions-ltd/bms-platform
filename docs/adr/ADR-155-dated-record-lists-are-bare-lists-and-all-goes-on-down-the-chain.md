@@ -6,6 +6,7 @@ Accepted (issue #1060, the owner's silent screen recording of 8 Dec 2026, compar
 of 5 Dec 2026). Amends ADR-140 (decisions 2 and 5) and ADR-139 (decision 5). Frontend only: no migration, no API change, no
 permission added. The service worker, the boot path and the saved copy (ADR-116, ADR-133) are unchanged.
 Amended by issue #1062 (below): every level row is the catalogue's ListRow.
+Amended by ADR-159 (issue #1075): All and every other level are a history step in the address (`drill`), not a raw history entry.
 
 ## Context
 

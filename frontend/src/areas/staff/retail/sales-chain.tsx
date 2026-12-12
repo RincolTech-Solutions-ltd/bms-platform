@@ -5,11 +5,11 @@ import { ListRow } from '../../../app/ui/ListRow';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
-  LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, deepestKey, filterByTitle, readDrillPath, useDrillHistory, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, writeDrillPath,
 } from './drill-ui';
 import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
@@ -21,8 +21,8 @@ import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../
 // name, the count in small grey text, one amount), All goes on down the chain with the same choice instead of ending it
 // on a flat list of sales, and the chain ends on the sale lines of the item chosen. Every figure is one the server summed
 // for that group, and each level is one request that carries what was opened above it as filters. What is open lives in
-// the screen and is remembered per user and list (useChainView, drill-ui.tsx), so coming back from an opened sale, a
-// refresh or reopening the page finds the same place. Issue #1062: every row is the catalogue's ListRow, so an item's
+// the address, one history step per level (issue #1075, useDrillOpen in drill-ui.tsx), and is remembered per user and
+// list, so coming back from an opened sale, a refresh or reopening the page finds the same place. Issue #1062: every row is the catalogue's ListRow, so an item's
 // name stands in full on its own line.
 
 /** The list's own filters, passed on to every level. */
@@ -31,15 +31,18 @@ export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | '
 /** The chain this user chose and the groups that are open; changing the chain closes everything. */
 export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups) {
   const [chain, setChainState] = useState<ChainLevel[]>(() => readChain(user, list));
-  // Issue #933: the sale page can hand back exactly what All sales had open (initialOpen) for this same business day, which
-  // wins over a remembered path; otherwise (a fresh visit, a refresh) the remembered path is read, so long as it still
-  // matches the chain in use (a changed Group by order discards it).
-  const [initial] = useState(() => {
-    if (initialOpen) return { open: initialOpen, remembered: false };
-    const remembered = readDrillPath(user, list, chain);
-    return remembered.size > 0 ? { open: remembered, remembered: true } : { open: new Map<string, string>(), remembered: false };
-  });
-  const [open, setOpen] = useState<OpenGroups>(initial.open);
+  // Issue #933: the sale page can hand back exactly what All sales had open (initialOpen) for this same business day (or
+  // nothing, once that handback is stale), which wins over the address and a remembered path; otherwise (a fresh visit) the remembered path is read, so long as it still matches the
+  // chain in use (a changed Group by order discards it). Issue #1075: a path already in the address (a reload, Back from a
+  // sale) wins over both.
+  const drill = useDrillOpen(
+    () => initialOpen ?? readDrillPath(user, list, chain),
+    (open) => pathUsesLevels(open, ALL_LEVELS),
+    initialOpen !== undefined,
+  );
+  // Start again is offered once the screen opened somewhere other than the top on its own (a remembered place, a reload).
+  const [remembered] = useState(() => !initialOpen && drill.open.size > 0);
+  const { open } = drill;
   // A handback (issue #933) starts unremembered, since it is the sale page's own place, not this screen's; the very
   // next choice made here is this screen's own again, so from then on it is remembered exactly as a fresh visit's
   // would be (a refresh after drilling somewhere else must land there, not back on the handback's own day).
@@ -50,24 +53,24 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
     setChain: (next: ChainLevel[]) => {
       setChainState(next);
       writeChain(user, list, next);
-      setOpen(new Map());
+      drill.reset();
       if (persists.current) clearDrillPath(user, list);
       persists.current = true;
     },
     open,
     toggle: (key: string, label: string) => {
       persists.current = true;
-      setOpen((o) => toggleGroup(o, key, label));
+      drill.go((o) => toggleGroup(o, key, label));
     },
     shut: (key: string) => {
       persists.current = true;
-      setOpen((o) => shutGroup(o, key));
+      drill.go((o) => shutGroup(o, key));
     },
     shutAll: () => {
       persists.current = true;
-      setOpen(new Map());
+      drill.go(() => new Map());
     },
-    remembered: initial.remembered,
+    remembered,
   };
 }
 export type ChainView = ReturnType<typeof useChainView>;
@@ -145,15 +148,10 @@ export function GroupTrail({ view, rootLabel }: { view: Pick<ChainView, 'open' |
 export function SalesChain({ range, rootLabel, empty, ...shared }: Shared & { range: Selection; rootLabel: string; empty?: ReactNode }) {
   const { view } = shared;
   const crumbs = trailOf(view.open);
-  const onBack = () => {
-    const key = deepestKey(view.open);
-    if (key) view.shut(key);
-  };
-  useDrillHistory(view.open.size, onBack);
   return (
     <div data-tour="sales-groups" className="rt-groups">
       <DrillTrail
-        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} onBack={onBack}
+        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut}
         startAgain={view.remembered} onStartAgain={view.shutAll}
       />
       <LevelList index={0} sel={range} parent="" root empty={empty} {...shared} />

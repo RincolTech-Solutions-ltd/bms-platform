@@ -18,6 +18,7 @@ import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { RefreshButton } from '../../app/refresh-button';
+import { BackArrow } from '../../app/back';
 import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
@@ -479,7 +480,7 @@ function StaffDrawer({ me, branch, onBranch, busy, onSignOut }: { me: Me; branch
  * The one top bar of the staff area (issue #526, replacing the brand bar and the staff bar of two rows): on a phone the business
  * and the branch in use as the title, which switches branch (from 720px they are at the top of the sidebar only, #564); Search (issue #551); Refresh beside it
  * (issue #631); the Online dot only while it has something to say; and one menu holding who is signed in, Help, Light or dark and Sign out. Below 720px the menu button at its left opens
- * the staff menu's drawer (issue #564), Sign out moves to the drawer and the More tab's page (it stays in the top menu while
+ * the staff menu's drawer (issue #564), the back arrow before it on every screen but Home (issue #1075), Sign out moves to the drawer and the More tab's page (it stays in the top menu while
  * two-step set-up blocks the page, which has no tabs) and Sell is the first bottom tab (issue #539). With StaffSideNav and the tab
  * bar it carries the data-tour anchors the first-run tours light up (tour/tours.ts).
  */
@@ -511,6 +512,8 @@ export function StaffBar({
     <>
       <header className="staff-bar">
         <div className="staff-bar-top">
+          {/* Back one step at a time (issue #1075, ADR-159): at the top left on every screen but Home. */}
+          <BackArrow />
           {phone && <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />}
           {/* From 720px the sidebar's top holds the logo, the business and the branch picker, so the bar does not repeat them (#564). */}
           {phone ? <BranchTitle me={me} branch={branch} onChoose={onBranch} /> : <span className="staff-bar-spacer" />}

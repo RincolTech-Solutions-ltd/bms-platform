@@ -11,7 +11,8 @@ import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, ente
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
-import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
+import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
+import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
 import { Money, Problem, useBranchName, useBranchView } from './ui';
@@ -274,7 +275,21 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
   const { me } = useStaff();
   const shopName = useBranchName();
   const mayVoidIn = useMayVoid();
-  const view = useListView<CashLevel>(listUser(me), list, levels, levels, () => startOpen(rows, [...levels], figures, shopName));
+  // Issue #1075: a path in the address (a reload, Back from a record) opens again only while it still names groups of these rows.
+  const namesRows = (open: OpenGroups) => {
+    let sel: ListSelection = {};
+    for (const key of open.keys()) {
+      const part = key.slice(key.lastIndexOf('/') + 1);
+      const level = part.slice(0, part.indexOf(':')) as CashLevel;
+      const at = part.slice(part.indexOf(':') + 1);
+      if (at === ALL_KEY) continue;
+      const group = cashGroups(rows, level, sel, figures, shopName).find((g) => g.key === at);
+      if (!group) return false;
+      sel = selectIn(sel, level, group);
+    }
+    return true;
+  };
+  const view = useListView<CashLevel>(listUser(me), list, levels, levels, () => startOpen(rows, [...levels], figures, shopName), namesRows);
   const mayVoid = (row: T) => mayVoidIn(row.branch_id);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: `cash-${list}`,

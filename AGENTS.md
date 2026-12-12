@@ -1323,6 +1323,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   lays the window and its spacers out from the running totals (`rowAt`). Rule 44 of `docs/ui-rules.md`. Pictures:
   `docs/ui/full-item-names/` (`frontend/scripts/full-item-names-screenshots.mjs`). Tests: `design-guard.test.ts` (issue #1068
   block), `item-names-whole.dom.test.tsx`, `layout/item-list.layout.test.ts`.
+- **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for HATS):** PWA only, no migration, no API
+  change. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar on every screen but Home, 48px, "Back"
+  for a screen reader; `stepBack` goes to the previous step of the session (`__TSR_index` above 0), else one drill-down level
+  up in place, else the breadcrumb parent (`useParentCrumb`). The drill-down's open path is the `drill` search parameter, one
+  history step per level (`useDrillOpen` in `drill-ui.tsx` replaces `useDrillHistory`), so a reload lands on the level; the
+  kit's `Sheet` takes a history step while open (`useBackCloses`) so Back closes it first. Rule 45 of `docs/ui-rules.md`.
+  Pictures: `docs/ui/back-arrow-1075/`. Tests: `src/app/back.dom.test.tsx`, `sales-chain.dom.test.tsx`,
+  `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`.
 
 ## Reading order
 
@@ -1907,6 +1915,10 @@ Accepted (this list is the ADR index):
   send back ends it with a note; commit stays with the owner and the storekeeper; see_expected also for managers and
   supervisors; blind covers every count route; a difference is applied once; managers read stock and sellers keep My stock
 
+- ADR-159 Back goes back one step at a time, and every view a person can go back to is in the address (Accepted, #1075, HATS
+  owner): a back arrow at the top left of the staff bar on every screen but Home; the previous step of the session, else up
+  one drill-down level, else the breadcrumb parent; drill-down levels in the `drill` search parameter; sheets close first
+  on Back; amends ADR-140 and ADR-155
 Pending (cite only as "pending ADR-NNN"):
 
 - ADR-012 Credit scoring model beyond the rules-based default

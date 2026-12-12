@@ -238,6 +238,21 @@
   color: var(--color-text);
 }
 
+/* The back arrow at the top left (issue #1075): a 48px target in the header's own ghost style, the icon alone, "Back" for a
+   screen reader. No new colour. */
+.staff-bar-top .back-arrow {
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  color: var(--color-text);
+}
+
+.staff-bar-top .back-arrow-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
 .staff-bar-top .refresh-icon svg {
   width: 20px;
   height: 20px;

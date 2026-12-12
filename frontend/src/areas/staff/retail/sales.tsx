@@ -554,7 +554,7 @@ export function AllSales() {
   const user = chainUser(me);
   const router = useRouter({ warn: false });
   const entry = router?.state.location.state.__TSR_key;
-  const [kept] = useState(() => {
+  const [{ kept, stale }] = useState(() => {
     const k = allSalesKept;
     // Never past the business day it was left on: a buyer search, the To date and the open groups are not kept over midnight.
     const fresh = k !== null && ((entry !== undefined && k.entry === entry) || k.adopt === true) && k.day === today && k.user === user && k.key === key && k.chain === JSON.stringify(readChain(user, 'all'));
@@ -562,7 +562,7 @@ export function AllSales() {
     // different entry, shop or chain): the remembered drill-down path (issue #1019) is cleared along with it, so a day
     // that starts fresh, or a list reached another way, never finds a stale place to open on.
     if (k !== null && !fresh) clearDrillPath(user, 'all');
-    return fresh ? k : null;
+    return { kept: fresh ? k : null, stale: k !== null && !fresh };
   });
   useEffect(() => { allSalesKept = null; }, []);
   // Empty to start with: every year shows, grouped by the chain the person chose, with nothing open (issues #328, #341).
@@ -579,7 +579,8 @@ export function AllSales() {
   const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
-  const groups = useChainView(user, 'all', kept?.open);
+  // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
+  const groups = useChainView(user, 'all', kept?.open ?? (stale ? new Map() : undefined));
   const railShown = all && !groups.chain.includes('branch');
   const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();

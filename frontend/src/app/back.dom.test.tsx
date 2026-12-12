@@ -1,0 +1,203 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createBrowserHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../api/retail';
+
+// Back goes back one step at a time (issue #1075, FR-UXN-17, ADR-159), through the real route tree, the staff layout and the
+// browser's own history: the header's back arrow walks the sales drill-down up one level per press (item, category, day,
+// month, year, shop) and then leaves for the screen it came from; a reload on a deep level opens that level; a link opened
+// fresh, with no earlier step, goes up to the breadcrumb parent and not to Home; and an open sheet closes first. The retail
+// mock serves the session; the sales answers are fixed here. Fabricated names and amounts.
+
+configure({ asyncUtilTimeout: 10_000 });
+vi.setConfig({ testTimeout: 60_000 });
+vi.hoisted(() => vi.stubEnv('VITE_RETAIL_MOCK', '1'));
+
+const as = <T,>(value: T): T => value;
+const group = (key: string, label: string, over: Partial<SalesSummaryGroup> = {}) =>
+  as<SalesSummaryGroup>({ key, label, sales_count: 1, total_minor: 3000, voided_count: 0, ...over });
+const LEVELS: Record<string, SalesSummaryGroup[]> = {
+  branch: [group('b1', 'Test Branch Gayaza'), group('b2', 'Test Branch Wampewo')],
+  year: [group('2026', '2026', { period: '2026', from: '2026-01-01', to: '2026-12-31' })],
+  month: [group('2026-10', '2026-10', { period: '2026-10', from: '2026-10-01', to: '2026-10-31' })],
+  day: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19' })],
+  category: [group('c1', 'Test Category Cables')],
+  item: [group('p1', 'Test Product Cable 2m')],
+  variant: [group('p1', 'Test Product Cable 2m')],
+};
+const sale = as<Sale>({
+  id: '5eed0000-0000-4000-8000-000000001075', sale_no: 'S-901075', sale_date: '2026-10-19', payment_method: 'cash', status: 'completed',
+  buyer_name: 'Test Buyer One', total_minor: 3000, paid_minor: 3000, balance_minor: 0, historical: false,
+  lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '1', unit_price_minor: 3000, line_total_minor: 3000 }],
+} as Sale);
+
+vi.mock('../api/retail', async (original) => {
+  const real = await original<typeof import('../api/retail')>();
+  return {
+    ...real,
+    retail: new Proxy(real.retail, {
+      get(target, name, receiver) {
+        if (name === 'salesSummary') {
+          return async (q: SalesSummaryQuery) => {
+            const chain = q.chain ?? [q.level];
+            const next = chain[chain.indexOf(q.level) + 1];
+            return as<SalesSummary>({ group_by: q.level, levels: chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items: LEVELS[q.level] ?? [] });
+          };
+        }
+        if (name === 'listSales') return async () => ({ items: [sale] });
+        if (name === 'getSale') return async () => sale;
+        return Reflect.get(target, name, receiver) as unknown;
+      },
+    }),
+  };
+});
+
+const { router: appRouter } = await import('./router');
+const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
+const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
+const { Sheet } = await import('./ui/Sheet');
+/** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
+const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
+
+/** The app at `path` on the browser's own history, as a fresh open of that address (the router numbers it step 0). */
+function app(path: string) {
+  window.history.replaceState(null, '', path);
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createBrowserHistory() });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const row = (name: RegExp) => screen.findByRole('button', { name });
+const arrow = () => screen.findByTestId('back-arrow');
+const trail = async () => within(await screen.findByRole('navigation', { name: 'Where you are' })).getAllByRole('listitem').map((li) => li.textContent);
+const at = (router: ReturnType<typeof app>, path: string) => waitFor(() => expect(router.state.location.pathname).toBe(path));
+const drillParam = () => JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as [string, string][];
+
+beforeEach(() => {
+  localStorage.clear();
+  writeChain(MOCK_USER, 'all', ['branch', 'year', 'month', 'day', 'category', 'item']);
+  // Every shop at the top of the page, so the shop is the drill-down's first level.
+  saveBranch(MOCK_USER, ALL_BRANCHES);
+});
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('the header back arrow (issue #1075)', () => {
+  it('walks the sales drill-down back one level per press, item to shop, then back to the screen it came from', async () => {
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await router.navigate({ to: '/staff/retail/sales' });
+    await at(router, '/staff/retail/sales');
+    fireEvent.click(await row(/^Test Branch Gayaza /));
+    fireEvent.click(await row(/^2026 /));
+    fireEvent.click(await row(/^October 2026 /));
+    fireEvent.click(await row(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await row(/^Test Category Cables /));
+    fireEvent.click(await row(/^Test Product Cable 2m /));
+    await waitFor(() => expect(drillParam().map(([part]) => part)).toEqual(['branch:b1', 'year:2026', 'month:2026-10', 'day:2026-10-19', 'category:c1', 'item:p1']));
+
+    const steps: [RegExp, number][] = [
+      [/^Test Product Cable 2m /, 6], // the items of the category
+      [/^Test Category Cables /, 5], // the categories of the day
+      [/^[A-Z][a-z]+ 19 October 2026 /, 4], // the days of the month
+      [/^October 2026 /, 3], // the months of the year
+      [/^2026 /, 2], // the years of the shop
+    ];
+    for (const [shown, crumbs] of steps) {
+      fireEvent.click(await arrow());
+      expect(await row(shown)).toBeTruthy();
+      expect(await trail()).toHaveLength(crumbs);
+    }
+    // Then the shops, with nothing chosen and no breadcrumb.
+    fireEvent.click(await arrow());
+    expect(await row(/^Test Branch Wampewo /)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull());
+    // And the screen it came from, never Home.
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail/catalogue');
+  });
+
+  it('opens on the deep level a reload lands on, and Back from there goes up one level in place with no earlier step', async () => {
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026']]);
+    const router = app(`/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    expect(await row(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+    expect(await trail()).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+    fireEvent.click(await arrow());
+    expect(await row(/^October 2026 /)).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/staff/retail/sales');
+    fireEvent.click(await arrow());
+    fireEvent.click(await arrow());
+    expect(await row(/^Test Branch Wampewo /)).toBeTruthy();
+    // With no level left and no earlier step, the breadcrumb parent: Retail, the shop home.
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail');
+  });
+
+  it('goes to the breadcrumb parent when a link is opened fresh, never straight to Home', async () => {
+    const router = app('/staff/retail/catalogue/categories');
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail/catalogue');
+    // Catalogue's own parent is the shop home, which is Home in the phone layout: no arrow there.
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail');
+    await waitFor(() => expect(screen.queryByTestId('back-arrow')).toBeNull());
+  });
+
+  it('has no arrow on Home, and names itself Back for a screen reader with a 48px target class', async () => {
+    const router = app('/staff');
+    await waitFor(() => expect(document.querySelector('.staff-bar')).not.toBeNull());
+    expect(screen.queryByTestId('back-arrow')).toBeNull();
+    await router.navigate({ to: '/staff/retail/sales' });
+    const button = await arrow();
+    expect(button.textContent).toBe('Back');
+    expect(button.className).toContain('back-arrow');
+  });
+});
+
+describe('an open sheet closes first on Back (issue #1075)', () => {
+  function Screen() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>Open the test sheet</button>
+        <Sheet open={open} onClose={() => setOpen(false)} title="Test sheet">
+          <p>Test sheet body</p>
+        </Sheet>
+      </>
+    );
+  }
+
+  it('takes one history step while open, closes on the phone Back, and leaves the address as it was', async () => {
+    window.history.replaceState(null, '', '/staff/retail/sales?drill=x');
+    render(<Screen />);
+    const before = window.location.href;
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the test sheet' }));
+    expect(await screen.findByText('Test sheet body')).toBeTruthy();
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    pushSpy.mockRestore();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
+    expect(window.location.href).toBe(before);
+  });
+
+  it('takes its own step off again when closed another way, so the next Back is a real one', async () => {
+    render(<Screen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open the test sheet' }));
+    expect(await screen.findByText('Test sheet body')).toBeTruthy();
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    backSpy.mockRestore();
+  });
+});

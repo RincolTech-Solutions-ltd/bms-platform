@@ -228,7 +228,7 @@ back to what opened it.
     still on the page (ADR-140, issue #1019): the first screen lists the top level's groups only, choosing one replaces the
     screen with the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto
     (only what was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's
-    own Back going up exactly one level the same way. An All row is the first row of every level, AppSheet's own flow, and
+    own Back going up exactly one level the same way; each level is one history step in the address (rule 45, ADR-159). An All row is the first row of every level, AppSheet's own flow, and
     goes on down the chain with every one of that level's choices (All days, then the categories of every day; ADR-155), never
     ending it on a flat list; only the last level opens onto rows, and below a category or an item it offers All only where
     rule 28 allows: where a level has one above it, All reads that level's own already-summed figure; only the first
@@ -408,6 +408,16 @@ back to what opened it.
     (`details.rt-filters`), closed by default, whose summary carries a short line saying which filter is on and nothing
     when none is. A switch that changes what every row reads (Cash and Profit) stays outside it, above the list, on every
     level. The first row of the list is visible without scrolling on a 360 by 640 phone (`layout/sales-bare-list.layout.test.ts`).
+
+## Back goes back one step at a time (issue #1075)
+
+45. Every staff screen but Home has a back arrow at the top left of the staff bar (ADR-159): the arrow icon in the header's own
+    ghost button, a 48px target, "Back" for a screen reader, no new colour. It is the same step as the phone's Back and
+    swipe-back, in the order the person opened screens and views. A view a person can go back to is in the address: a record
+    is its own path, a drill-down level is the `drill` search parameter (rule 29), so a reload lands where the person was.
+    With no earlier step it goes up: a drill-down level, then the breadcrumb parent, never Home unless Home is the parent. An
+    open sheet or dialog takes its own history step and closes first (the kit's `Sheet` does it; any other overlay calls
+    `useBackCloses`). A filter, a period or a Flat list / Grouped switch only narrows what a list shows, so it is not a step.
 
 ## Item names are never cut in a search (issue #1068)
 

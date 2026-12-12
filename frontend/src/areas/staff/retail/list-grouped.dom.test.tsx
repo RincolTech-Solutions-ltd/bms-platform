@@ -272,9 +272,10 @@ describe('the past restocks, one level at a time', () => {
     const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
     expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past purchases', '2026']);
 
+    // Back is one history step (issue #1075): the address goes back to the years, which the browser answers a moment later.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('button', { name: /Test Supplier 01/ })).toBeNull();
     expect(await head(/^2025/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Test Supplier 01/ })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
   });
 

@@ -2,11 +2,13 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { icons } from '../../components/icons';
 import { hearToasts } from './announce';
+import { useBackCloses } from '../back';
 
 // The one sheet (#520): pickers and confirmations open in it. It is a Radix Dialog styled by our own tokens. On a phone (under
 // 720px) it rises from the bottom edge and a swipe down on its top, by touch only, closes it; on a wider
 // screen it is a centred dialog. Radix makes it modal: focus is trapped inside, Escape, a tap on the dimmed page and the close
-// button close it, the page does not scroll, and focus goes back to what opened it. The rest of the page is hidden from a screen
+// button close it, and so does the phone's Back, swipe-back and the header's back arrow (issue #1075: an open sheet takes a
+// history step of its own, useBackCloses), the page does not scroll, and focus goes back to what opened it. The rest of the page is hidden from a screen
 // reader, but never a live region (aria-live), so a toast already on the page is still heard; a toast that appears after the
 // sheet opened lands under that hiding, so the toast tells the sheet (announceToSheet in announce.ts) and the sheet says it again in a live
 // region of its own. Focus starts on the first control of the
@@ -38,6 +40,7 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
   useLayoutEffect(() => {
     if (open) opener.current = document.activeElement as HTMLElement | null;
   }, [open]);
+  useBackCloses(open, onClose);
   const drag = useRef<{ from: number; by: number } | null>(null);
   // The last toast said again, numbered so the same words twice are said twice; an error is said assertively.
   const [heard, setHeard] = useState<{ text: string; n: number; urgent: boolean } | null>(null);

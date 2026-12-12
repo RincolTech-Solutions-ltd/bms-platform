@@ -106,17 +106,26 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
   );
 }
 
-/** The trail of the open staff screen, read from the router's route table. */
-export function StaffBreadcrumbs() {
+/** The trail of the open staff screen, read from the router's route table, with what the screen added to it. */
+function useStaffTrail(): Crumb[] {
   const router = useRouter();
   const leaf = useRouterState({ select: (s) => s.matches[s.matches.length - 1] });
   const extras = useContext(CrumbContext)?.extras ?? {};
-  const items = useMemo(() => {
+  return useMemo(() => {
     if (!leaf) return [];
     const route = (router.routesById as Record<string, { fullPath: string } | undefined>)[leaf.routeId];
     const byId = router.routesById as unknown as Record<string, { options: { staticData?: { crumb?: string } } } | undefined>;
     const full = (route?.fullPath ?? leaf.pathname).replace(/\/+$/, '') || '/';
     return withExtras(trailFor(full, leaf.params as Record<string, string>, (p) => byId[p]?.options.staticData?.crumb), extras);
   }, [router, leaf, extras]);
-  return <Breadcrumbs items={items} />;
+}
+
+/** The crumb just above the open screen: where the header's back arrow goes when there is no earlier step (issue #1075). */
+export function useParentCrumb(): Crumb | undefined {
+  const items = useStaffTrail();
+  return items.length >= 2 ? items[items.length - 2] : undefined;
+}
+
+export function StaffBreadcrumbs() {
+  return <Breadcrumbs items={useStaffTrail()} />;
 }
