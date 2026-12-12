@@ -34,6 +34,7 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
+import { useAddressText, useAddressValue, writeParams } from '../../../app/back';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -566,13 +567,23 @@ export function AllSales() {
   });
   useEffect(() => { allSalesKept = null; }, []);
   // Empty to start with: every year shows, grouped by the chain the person chose, with nothing open (issues #328, #341).
-  const [from, setFrom] = useState(kept?.from ?? '');
-  const [to, setTo] = useState(kept?.to ?? today);
-  const search = useLiveSearch({ initialText: kept?.buyer });
-  const [method, setMethod] = useState<SalePayment | ''>(kept?.method ?? '');
-  const itemBox = useLiveSearch({ initialText: kept?.item });
+  // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
+  // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
+  // too but replace the step, so Back never undoes letters. A reload keeps them all; what the sale page kept fills any gap.
+  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? today }, (d) => `${d.from}~${d.to}`, (raw) => {
+    const [a, b] = raw.split('~');
+    return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { from: a, to: b } : undefined;
+  }, true, stale);
+  // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
+  useEffect(() => {
+    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null }, false);
+  }, [stale]);
+  const { from, to } = days;
+  const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
+  const [method, setMethod] = useAddressText<SalePayment | ''>('paid', kept?.method ?? '', (raw) => ['cash', 'mobile_money', 'bank', 'credit'].includes(raw), true, stale);
+  const itemBox = useLiveSearch({ initialText: kept?.item, urlParam: stale ? undefined : 'item' });
   const itemSearch = itemBox.term;
-  const [productId, setProductId] = useState(kept?.productId ?? '');
+  const [productId, setProductId] = useAddressText('product', kept?.productId ?? '', undefined, true, stale);
   // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
   // by the money taken or by profit.
   // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
@@ -584,9 +595,9 @@ export function AllSales() {
   const railShown = all && !groups.chain.includes('branch');
   const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
-  const [chosenView, setView] = useState<ReportView>(kept?.view ?? 'cash');
+  const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale);
   // Issue #983: the sales under a group, grouped by their amount (cash view) or their profit (profit view).
-  const [byAmount, setByAmount] = useState(kept?.byAmount ?? false);
+  const [byAmount, setByAmount] = useAddressValue<boolean>('amounts', kept?.byAmount ?? false, (on) => (on ? 'yes' : null), (raw) => raw === 'yes', true, stale);
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
   const searchedItem = useRef(itemSearch);
   useEffect(() => {
@@ -650,7 +661,7 @@ export function AllSales() {
               {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
             </summary>
             <div className="rt-filters-body">
-              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => setDays(range)} />
               <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
               <label htmlFor="sales-method">Paid by</label>
               <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
@@ -677,7 +688,7 @@ export function AllSales() {
             </div>
           </details>
           {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
-          {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
+          {offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />}
           {railShown ? (
             <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
           ) : report}

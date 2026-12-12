@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { icons } from '../components/icons';
 import { useParentCrumb } from '../components/breadcrumbs';
 
@@ -68,29 +68,142 @@ export const currentDrill = (): Map<string, string> =>
 
 const randomKey = () => Math.random().toString(36).slice(2, 10);
 
+/** Every search parameter that holds a view a person can go back to (registered by useAddressValue): a write to the same
+ * screen's address through the router keeps them (screen-link.tsx useAddress), so a filter or an opened sale never drops them. */
+const viewNames = new Set<string>([DRILL_PARAM]);
+export const viewParams = (): ReadonlySet<string> => viewNames;
+/** Marks a search parameter a screen keeps a view in (useLiveSearch's `urlParam`), so same-screen writes keep it too. */
+export const keepViewParam = (name: string): void => void viewNames.add(name);
+
+/** A search parameter's text; one the router wrote as a quoted JSON string ("10") reads as the string itself. */
+export function readParam(name: string): string | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get(name);
+  if (raw !== null && raw.length > 1 && raw.startsWith('"') && raw.endsWith('"')) {
+    try {
+      const value: unknown = JSON.parse(raw);
+      if (typeof value === 'string') return value;
+    } catch {
+      // Not JSON: the text as it is.
+    }
+  }
+  return raw;
+}
+
 /**
- * Writes a drill-down path into the address: `push` adds one history step (a level opened, a crumb tapped), otherwise the
- * current step is replaced. The router's own index travels with the step (`__TSR_index`), so it still knows how far back
- * this session goes; the router hears the change through its own patched history and draws the same screen again.
+ * Writes view parameters into the address (null removes one): `push` adds one history step, otherwise the current step is
+ * replaced. The router's own index travels with the step (`__TSR_index`), so it still knows how far back this session goes;
+ * the router hears the change through its own patched history. `tag` marks the pushed step (a record opened here).
  */
-export function writeDrill(open: DrillPath, push: boolean): void {
+export function writeParams(changes: Record<string, string | null>, push: boolean, tag: Record<string, unknown> = {}): void {
   const url = new URL(window.location.href);
-  url.searchParams.set(DRILL_PARAM, drillToParam(open));
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === null) url.searchParams.delete(name);
+    else url.searchParams.set(name, value);
+  }
   const href = `${url.pathname}${url.search}${url.hash}`;
   const state = (window.history.state ?? {}) as Record<string, unknown>;
-  // A level opened while an overlay's own step is current (a tour card left open) takes that step's place, and the overlay
-  // closes (useBackCloses hears DRILL_EVENT), so no step that goes nowhere is left under the levels.
+  // A view opened while an overlay's own step is current (a tour card left open) takes that step's place, and the overlay
+  // closes (useBackCloses hears DRILL_EVENT), so no step that goes nowhere is left under it.
   if (push && typeof state.overlay === 'number' && state.overlay > 0) {
     const key = randomKey();
-    window.history.replaceState({ key, __TSR_key: key, __TSR_index: state.__TSR_index }, '', href);
+    window.history.replaceState({ key, __TSR_key: key, __TSR_index: state.__TSR_index, ...tag }, '', href);
   } else if (push) {
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
-    window.history.pushState({ key, __TSR_key: key, __TSR_index: index }, '', href);
+    window.history.pushState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
   } else {
     window.history.replaceState(state, '', href);
   }
   window.dispatchEvent(new Event(DRILL_EVENT));
+}
+
+/** Writes a drill-down path into the address: `push` adds one history step (a level opened, a crumb tapped). */
+export function writeDrill(open: DrillPath, push: boolean): void {
+  writeParams({ [DRILL_PARAM]: drillToParam(open) }, push);
+}
+
+/**
+ * A view kept in the address instead of in the screen (issue #1075 review): a tab, a filter that changes what a list shows or
+ * the Cash and Profit switch. `push` (the default) makes each change a history step, so Back undoes it and a reload keeps it;
+ * typed text passes `push: false`, so Back never undoes letters one by one. `fallback` is the value with no parameter.
+ */
+export function useAddressValue<T>(name: string, fallback: T, encode: (value: T) => string | null, decode: (raw: string) => T | undefined, push = true, fresh = false) {
+  keepViewParam(name);
+  const fallbackNow = useRef(fallback);
+  fallbackNow.current = fallback;
+  const codec = useRef({ encode, decode });
+  codec.current = { encode, decode };
+  const read = (): T => {
+    const raw = readParam(name);
+    const value = raw === null ? undefined : codec.current.decode(raw);
+    return value === undefined ? fallbackNow.current : value;
+  };
+  // `fresh`: this mount starts from `fallback` whatever the address still says (the sale page's stale handback, issue #933).
+  const [value, setValue] = useState<T>(() => (fresh ? fallback : read()));
+  const latest = useRef(value);
+  latest.current = value;
+  useEffect(() => {
+    const again = () => {
+      const next = read();
+      if (codec.current.encode(next) !== codec.current.encode(latest.current)) setValue(next);
+    };
+    window.addEventListener('popstate', again);
+    window.addEventListener(DRILL_EVENT, again);
+    return () => {
+      window.removeEventListener('popstate', again);
+      window.removeEventListener(DRILL_EVENT, again);
+    };
+    // Once per mount: the address is read again on every step after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+  const set = (next: T, options: { push?: boolean; tag?: Record<string, unknown> } = {}) => {
+    if (codec.current.encode(next) === codec.current.encode(latest.current)) return;
+    latest.current = next;
+    setValue(next);
+    writeParams({ [name]: codec.current.encode(next) }, options.push ?? push, options.tag);
+  };
+  return [value, set] as const;
+}
+
+const asText = (value: string) => value;
+
+/** A text view in the address (a tab, a period, a way of paying): `useState<string>` kept where Back and a reload find it. */
+export function useAddressText<T extends string>(name: string, fallback: T, valid: (raw: string) => boolean = () => true, push = true, fresh = false) {
+  return useAddressValue<T>(name, fallback, asText, (raw) => (valid(raw) ? (raw as T) : undefined), push, fresh);
+}
+
+/**
+ * Something opened in place over a list (issue #1075 review): a record, a table of rows behind a figure. It is in the address,
+ * opening it one history step. Closing it goes back that step when it was opened here, so the history holds no step that goes
+ * nowhere; opened by a link or a reload, closing it replaces the step with the list instead.
+ */
+export function useAddressOpen<T>(name: string, encode: (value: T) => string, decode: (raw: string) => T | undefined) {
+  const [value, set] = useAddressValue<T | null>(name, null, (v) => (v === null ? null : encode(v)), (raw) => (raw === '' ? undefined : decode(raw)));
+  const open = (next: T) => set(next, { push: true, tag: { openedHere: name } });
+  const close = () => {
+    const state = window.history.state as { openedHere?: unknown } | null;
+    if (state?.openedHere === name && readParam(name) !== null) window.history.back();
+    else set(null, { push: false });
+  };
+  return [value, open, close] as const;
+}
+
+/** A record opened in place by its id (useAddressOpen). */
+export function useAddressRecord(name: string) {
+  return useAddressOpen<string>(name, asText, asText);
+}
+
+/** Something opened in place that is more than an id (useAddressOpen), kept as JSON. */
+export function useAddressJson<T>(name: string, valid: (value: unknown) => value is T) {
+  return useAddressOpen<T>(name, (v) => JSON.stringify(v), (raw) => {
+    try {
+      const value: unknown = JSON.parse(raw);
+      return valid(value) ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  });
 }
 
 /** True when this session has a step of the app's own to go back to (the router numbers its steps from 0 on a fresh open). */

@@ -22,6 +22,7 @@ import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../off
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import type { OutboxItem } from '../../../offline/outbox';
+import { useAddressRecord, useAddressText } from '../../../app/back';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -403,7 +404,8 @@ export function AdvancesScreen() {
     ...(holds(me, ADVANCE_REPAY) ? [{ mode: 'repay' as const, label: 'Repay' }] : []),
     ...(canRead ? [{ mode: 'outstanding' as const, label: 'Who owes' }] : []),
   ];
-  const [mode, setMode] = useState<Mode>(modes[0]?.mode ?? 'list');
+  // Issue #1075 (review of b292d9a): the tab and the advance opened are in the address, each a history step.
+  const [mode, setMode] = useAddressText<Mode>('tab', modes[0]?.mode ?? 'list', (raw) => modes.some((m) => m.mode === raw));
   // Issue #1055: Fix of a refused advance or repayment kept on the phone opens its form, `?show=new` or `?show=repay`, once.
   const { search: asked, go } = useAddress();
   const askedMode = asked.show === 'new' || asked.show === 'repay' ? asked.show : null;
@@ -413,19 +415,19 @@ export function AdvancesScreen() {
     if (offered) setMode(askedMode);
     go('/staff/retail/advances', {}, true);
   }, [askedMode, offered, go]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, openAdvance, closeAdvance] = useAddressRecord('advance');
   const [savedAdvance, setSavedAdvance] = useSavedFor<Advance>(branchId);
   const [savedRepayment, setSavedRepayment] = useSavedFor<{ repayment: Repayment; advance: Advance }>(branchId);
   const [round, setRound] = useState(0);
   const { show, toast } = useToast();
-  const choose = (next: Mode) => { setMode(next); setOpen(null); setSavedAdvance(null); setSavedRepayment(null); };
+  const choose = (next: Mode) => { setMode(next); setSavedAdvance(null); setSavedRepayment(null); };
   return (
     <Gate screen="advances" title="Advances">
       <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink></p>
       <Segmented label="Advances" tour="advance-modes" options={modes.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onChange={choose} />
       <div data-tour="advance-body">
 
-      {mode === 'list' && canRead && (open ? <AdvanceDetail id={open} onClose={() => setOpen(null)} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={setOpen} />)}
+      {mode === 'list' && canRead && (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} />)}
       {mode === 'outstanding' && canRead && <Outstanding />}
 
       {mode === 'new' && (branchId === null ? <BranchRequired permissions={[ADVANCE_CREATE]} /> : savedAdvance ? (

@@ -67,6 +67,7 @@ const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
 const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
 const { saveLayout } = await import('../areas/staff/layout-choice');
 const { Sheet } = await import('./ui/Sheet');
+const { useAddressRecord, useAddressText } = await import('./back');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
@@ -196,6 +197,57 @@ describe('the drill-down level stays in the address (review of b292d9a)', () => 
     expect(drillParam()).toEqual(level);
   });
 
+});
+
+describe('views and records in the address (review of b292d9a)', () => {
+  function Screen() {
+    const [tab, setTab] = useAddressText<'one' | 'two'>('tab', 'one', (raw) => raw === 'one' || raw === 'two');
+    const [record, openRecord, closeRecord] = useAddressRecord('record');
+    return (
+      <>
+        <p>Tab {tab}</p>
+        <button type="button" onClick={() => setTab('two')}>Second tab</button>
+        {record ? <button type="button" onClick={closeRecord}>Close record {record}</button> : <button type="button" onClick={() => openRecord('r1')}>Open record</button>}
+      </>
+    );
+  }
+
+  it('makes a tab a history step that Back undoes, and keeps it on a reload', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/test');
+    render(<Screen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Second tab' }));
+    expect(screen.getByText('Tab two')).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('tab')).toBe('two');
+    cleanup();
+    render(<Screen />);
+    expect(screen.getByText('Tab two')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.getByText('Tab one')).toBeTruthy());
+  });
+
+  it('opens a record as a history step, and closing it goes back that step, leaving nothing ahead to come back to', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/test');
+    render(<Screen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open record' }));
+    expect(new URLSearchParams(window.location.search).get('record')).toBe('r1');
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Close record r1' }));
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    backSpy.mockRestore();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open record' })).toBeTruthy());
+    expect(new URLSearchParams(window.location.search).get('record')).toBeNull();
+  });
+
+  it('closes a record opened by a link in place, with no step to go back to', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/test?record=r9');
+    render(<Screen />);
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Close record r9' }));
+    expect(backSpy).not.toHaveBeenCalled();
+    backSpy.mockRestore();
+    expect(screen.getByRole('button', { name: 'Open record' })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('record')).toBeNull();
+  });
 });
 
 describe('an open sheet closes first on Back (issue #1075)', () => {

@@ -455,6 +455,8 @@ describe('the drawer on a phone (issues #455, #564)', () => {
   });
 
   it('closes on the phone Back first, the page staying where it was (issue #1075)', async () => {
+    // Let the history steps the drawers of earlier tests took off land or expire first.
+    await new Promise((r) => setTimeout(r, 300));
     const { router } = show(officer);
     openMenu();
     window.history.back();

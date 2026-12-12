@@ -19,6 +19,8 @@ import { OpenSale } from './sales';
 import { Gate, Problem, money, useBranchView } from './ui';
 import { PeriodPicker, periodOf } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
+import { useAddressRecord } from '../../../app/back';
+import { useDrillOpen } from './drill-ui';
 
 // The Controls page (issue #357, group 1; ADR-047): what deserves a second look, metrics first. Cards for the chosen
 // days with the trend against the days before, then the same numbers by shop, person, day and reason (the "Group by"
@@ -265,9 +267,11 @@ export function ControlsPage() {
   const [custom, setCustom] = useState({ from: periodRange('month', today, { from: today, to: today }).from, to: today });
   const [within, setWithin] = useState(10);
   const [metric, setMetric] = useState<Metric>('voided_sales');
-  const [openSale, setOpenSale] = useState<string | null>(null);
+  // Issue #1075 (review of b292d9a): the sale opened and the groups opened are in the address, each a history step.
+  const [openSale, setOpenSale, closeSale] = useAddressRecord('sale');
   const [chain, setChainState] = useState<ControlsLevel[]>(() => readControlsChain(chainUser(me)));
-  const [open, setOpen] = useState<OpenGroups>(new Map());
+  const drill = useDrillOpen(() => new Map(), () => true);
+  const { open } = drill;
   const range = periodRange(kind, today, custom);
   const problem = kind === 'custom' ? rangeProblem(range.from, range.to) : null;
   const base: Base = { branchId: all ? undefined : (branchId ?? undefined), from: range.from, to: range.to, withinMinutes: within };
@@ -284,15 +288,15 @@ export function ControlsPage() {
   const setChain = (next: ControlsLevel[]) => {
     setChainState(next);
     writeControlsChain(chainUser(me), next);
-    setOpen(new Map());
+    drill.reset();
   };
-  const view = { open, shut: (key: string) => setOpen((o) => shutGroup(o, key)), shutAll: () => setOpen(new Map()) };
+  const view = { open, shut: (key: string) => drill.go((o) => shutGroup(o, key)), shutAll: () => drill.go(() => new Map()) };
   const words = wordsOf(chosen);
   const canOpenSale = canUse(me, 'salesHistory');
   return (
     <Gate screen="controls" title="Controls" wide>
       {openSale ? (
-        <OpenSale id={openSale} onClose={() => setOpenSale(null)} />
+        <OpenSale id={openSale} onClose={closeSale} />
       ) : (
         <>
           <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>
@@ -306,7 +310,7 @@ export function ControlsPage() {
                 const k = periodOf(next.from, next.to, today);
                 setKind(k);
                 if (k === 'custom') setCustom(next);
-                setOpen(new Map());
+                drill.reset();
               }}
             />
             <Choice id="ctl-within" label="Cancelled at once means within" value={within} options={WITHIN_CHOICES.map((n) => ({ value: n, label: `${n} minutes` }))} onChange={setWithin} />
@@ -316,7 +320,7 @@ export function ControlsPage() {
             {summary.isPending && ready && <SkeletonList label="Loading the figures" />}
             <Problem error={summary.error} />
             {summary.error && <button type="button" onClick={() => void summary.refetch()}>Try again</button>}
-            {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setMetric(m); setOpen(new Map()); }} within={within} />}
+            {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setMetric(m); drill.reset(); }} within={within} />}
           </section>
 
           <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
@@ -328,7 +332,7 @@ export function ControlsPage() {
                   <LevelList
                     key={`${chosen}-${shown.join()}`}
                     index={0} sel={{}} parent="" root base={base} metric={chosen} chain={shown} open={open}
-                    toggle={(key, label) => setOpen((o) => toggleGroup(o, key, label))} onOpenSale={canOpenSale ? setOpenSale : undefined}
+                    toggle={(key, label) => drill.go((o) => toggleGroup(o, key, label))} onOpenSale={canOpenSale ? setOpenSale : undefined}
                   />
                 </div>
               )}

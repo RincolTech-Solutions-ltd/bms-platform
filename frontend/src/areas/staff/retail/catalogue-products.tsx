@@ -41,6 +41,7 @@ import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfi
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { useAddressOpen } from '../../../app/back';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -642,6 +643,20 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
 
 type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit' | 'price'; id: string };
 
+/**
+ * The list, Add an item, or one item's form or price, in the address (`?item=new`, `?item=edit:<id>`, `?item=price:<id>`;
+ * issue #1075 review): opening one is a history step, so Back and the header arrow go back to the list, and a reload keeps
+ * the form open. Shared by Items and a category's page.
+ */
+export function useItemView(): [View, (next: View) => void] {
+  const [opened, open, close] = useAddressOpen<View>('item', (v) => (v.mode === 'edit' || v.mode === 'price' ? `${v.mode}:${v.id}` : v.mode), (raw) => {
+    if (raw === 'new') return { mode: 'new' };
+    const [mode, id] = raw.split(':');
+    return (mode === 'edit' || mode === 'price') && id ? { mode, id } : undefined;
+  });
+  return [opened ?? { mode: 'list' }, (next) => (next.mode === 'list' ? close() : open(next))];
+}
+
 export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
   const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0 });
   // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
@@ -790,7 +805,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
 
 export function ProductsPage() {
   const { me } = useStaff();
-  const [view, setView] = useState<View>({ mode: 'list' });
+  const [view, setView] = useItemView();
   // Issue #1055: Fix of a refused price change kept on the phone opens its item's price form, `?price=<id>`, once.
   const { search: asked, go } = useAddress();
   const priceOf = typeof asked.price === 'string' ? asked.price : '';

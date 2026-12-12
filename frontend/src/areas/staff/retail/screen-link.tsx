@@ -5,7 +5,7 @@ import type { ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { useOptionalStaff, useStaff } from '../context';
 import { canOpenAccount, canUse, type RetailScreen } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
-import { DRILL_PARAM } from '../../../app/back';
+import { DRILL_PARAM, readParam, viewParams } from '../../../app/back';
 
 // A link to another retail screen, drawn only for a session that may open it (issue #336). `to` is a route of the retail area,
 // `search` the query string some screens read, `tour` the optional data-tour anchor of a page tour step. A related screen is a
@@ -90,13 +90,20 @@ export function useAddress(): { routed: boolean; search: Record<string, unknown>
   const read = () => (router ? (router.state.location.search as Record<string, unknown>) : NO_SEARCH);
   // The same read serves a static render (the page tour tests draw screens to a string).
   const search = useSyncExternalStore((changed) => (router ? router.subscribe('onResolved', changed) : () => undefined), read, read);
-  // Issue #1075 (review of b292d9a): a write to the screen's own address keeps the drill-down level open on it (`drill`), so a
-  // period, a branch or an opened sale never drops the level the screen still shows; another screen starts without one.
+  // Issue #1075 (review of b292d9a): a write to the screen's own address keeps the views open on it (the drill-down level,
+  // a tab, a filter: back.tsx viewParams), so a period, a branch or an opened sale never drops them; another screen starts
+  // without them.
   const go = useCallback((to: string, next: Record<string, string>, replace = false) => {
     const here = (path: string) => path.replace(/\/+$/, '') || '/';
-    const drill = new URLSearchParams(window.location.search).get(DRILL_PARAM);
-    const keep = drill !== null && !(DRILL_PARAM in next) && here(to) === here(window.location.pathname);
-    void router?.navigate({ to, search: (keep ? { ...next, [DRILL_PARAM]: JSON.parse(drill) as unknown } : next) as never, replace });
+    const kept: Record<string, unknown> = {};
+    if (here(to) === here(window.location.pathname)) {
+      for (const name of viewParams()) {
+        const raw = readParam(name);
+        if (raw === null || name in next) continue;
+        kept[name] = name === DRILL_PARAM ? (JSON.parse(raw) as unknown) : raw;
+      }
+    }
+    void router?.navigate({ to, search: { ...kept, ...next } as never, replace });
   }, [router]);
   return { routed: router !== undefined && router !== null, search, go };
 }

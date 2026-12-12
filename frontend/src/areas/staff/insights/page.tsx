@@ -26,6 +26,7 @@ import { canExport, canManageDigest, canUseAdvisor, ownPortfolioOnly, showInsigh
 import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { useAddressJson, useAddressText } from '../../../app/back';
 
 // Insights (#153, expectation 7): the morning brief, the loan portfolio, revenue from the ledger
 // and member activity, for the branch chosen in the staff bar and the filters here. Numbers are
@@ -67,9 +68,16 @@ export function Insights() {
   return <InsightsPage />;
 }
 
+/** The rows opened behind a figure, as the address holds them (a link or a hand-typed one that is not is nothing open). */
+function isOpenedRows(value: unknown): value is { target: DrillTarget; filter?: InsightsFilter } {
+  const target = (value as { target?: Partial<DrillTarget> } | null)?.target;
+  return typeof target?.table === 'string' && typeof target.title === 'string' && typeof target.params === 'object' && target.params !== null;
+}
+
 function InsightsPage() {
   const { me, branch } = useStaff();
-  const [tab, setTab] = useState<string>('brief');
+  // Issue #1075 (review of b292d9a): the tab and the rows opened behind a figure are in the address, each a history step.
+  const [tab, setTab] = useAddressText<string>('tab', 'brief');
   const [preset, setPreset] = useState('month');
   const initial = presetRange('month', businessToday());
   const [from, setFrom] = useState(initial.from);
@@ -77,8 +85,9 @@ function InsightsPage() {
   const [grain, setGrain] = useState('');
   const [productId, setProductId] = useState('');
   const [officerId, setOfficerId] = useState('');
-  const [drill, setDrill] = useState<DrillTarget | null>(null);
-  const [drillFilter, setDrillFilter] = useState<InsightsFilter | null>(null);
+  const [opened, openRows, closeRows] = useAddressJson<{ target: DrillTarget; filter?: InsightsFilter }>('rows', isOpenedRows);
+  const drill = opened?.target ?? null;
+  const drillFilter = opened?.filter ?? null;
   const own = ownPortfolioOnly(me);
 
   const filter: InsightsFilter = {
@@ -122,8 +131,7 @@ function InsightsPage() {
 
   // Any other card opens its rows for the page's own range.
   function openDrill(target: DrillTarget) {
-    setDrillFilter(null);
-    setDrill(target);
+    openRows({ target });
   }
 
   // A chip of the assistant card opens the rows behind its metric for the brief's own range (the month so far, ending on
@@ -134,10 +142,7 @@ function InsightsPage() {
     try {
       const figures = await insights.portfolio(range);
       const target = drillOf((figures.metrics ?? []).find((m) => m.key === key) ?? {});
-      if (target) {
-        setDrillFilter(range);
-        setDrill(target);
-      }
+      if (target) openRows({ target, filter: range });
     } catch {
       // A chip that cannot open its rows does nothing; the figure itself is still on the card.
     }
@@ -273,7 +278,7 @@ function InsightsPage() {
           ))}
       {tab === 'digest' && <DigestSettings />}
 
-      {drill && <DrillPanel target={drill} filter={drillFilter ?? filter} exportable={canExport(me)} onClose={() => { setDrill(null); setDrillFilter(null); }} />}
+      {drill && <DrillPanel target={drill} filter={drillFilter ?? filter} exportable={canExport(me)} onClose={closeRows} />}
     </main>
   );
 }

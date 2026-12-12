@@ -15,6 +15,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { GroupedCards, useCategoryGroups } from './category-groups';
 import { monthLabel } from './cash-state';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { useAddressRecord } from '../../../app/back';
 
 // Stock moves (FR-RET-16): transfers from or to the branch chosen at the top of the page (every
 // branch the session may read with "All branches"), newest first. Tapping one shows its items, and
@@ -143,7 +144,8 @@ function TransferDetail({ id, onClose }: { id: string; onClose: () => void }) {
 export function StockMoves() {
   const { me } = useStaff();
   const { branchId } = useSingleBranch();
-  const [open, setOpen] = useState<string | null>(null);
+  // Issue #1075 (review of b292d9a): the move opened is in the address, a history step.
+  const [open, setOpen, closeMove] = useAddressRecord('move');
   const page = useInfiniteQuery({
     queryKey: ['retail', 'transfers', branchId],
     queryFn: ({ pageParam }) => retail.listTransfers({ branchId: branchId ?? undefined, ...(pageParam ? { cursor: pageParam } : {}) }),
@@ -156,7 +158,7 @@ export function StockMoves() {
       {!open && canUse(me, 'transfer') && <p data-tour="transfers-new"><Link className="btn btn-primary" to="/staff/retail/transfer">Move stock to another branch</Link></p>}
       <div data-tour="transfers-list">
       {open ? (
-        <TransferDetail id={open} onClose={() => setOpen(null)} />
+        <TransferDetail id={open} onClose={closeMove} />
       ) : (
         <>
           {page.isError && <Problem error={page.error} />}
