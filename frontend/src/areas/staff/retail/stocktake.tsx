@@ -8,7 +8,7 @@ import { Highlight } from '../../../app/ui/SearchBox';
 import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
-import { businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
+import { RetailError, businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
 import { bigDrop, milliOf, parseCount, parseQty, qtyString, showQty } from './maths';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
@@ -253,6 +253,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     added(id, p.description, now);
   };
   const [draft, setDraft] = useState<Stocktake | null>(null);
+  // Re-review of #1071: the items a save refused because their stock moved, or another count of them was saved, since this
+  // count was made. They come back to the sheet empty, to be counted again.
+  const [recount, setRecount] = useState<string[]>([]);
   // The reviews this sheet made (issue #728), told from a count opened with Finish it.
   const madeHere = useRef(new Set<string>());
   // The line the last scan counted, marked so the counter sees which one went up; the cursor stays in the Scan box.
@@ -409,6 +412,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       // shows it; the count goes straight to the owner, kept on this phone until it is back online.
       if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st });
       madeHere.current.add(st.id ?? '');
+      setRecount([]);
       if (st.status === 'waiting') return sentToOwner(st);
       // Issue #730: a save that failed on the last review says nothing about this one.
       commit.reset();
@@ -493,6 +497,18 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // setDone there is the list of counted items, not a success note
   const commit = useMutation({
     mutationFn: (acknowledged: string[]) => savingCount(draft?.id ?? '', retail.commitStocktake(draft?.id ?? '', acknowledged)),
+    // Re-review of #1071 (ADR-158): the review has no Keep the app number, so the items the server names go back to the sheet
+    // empty, with a line saying so; nothing was saved, and the review made here is thrown away.
+    onError: (e) => {
+      const ids = e instanceof RetailError && e.code === 'stock_moved_since_count' ? e.problem?.['product_ids'] : undefined;
+      if (!Array.isArray(ids) || ids.length === 0 || !draft) return;
+      const moved = new Set(ids.filter((x): x is string => typeof x === 'string'));
+      setRecount((draft.lines ?? []).filter((l) => moved.has(l.product_id ?? '')).map((l) => l.description ?? l.code ?? ''));
+      const drop = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !moved.has(id)));
+      setCounts(drop(counts)); setPackCounts(drop(packCounts)); setDone(done.filter((id) => !moved.has(id))); setKeptAt(drop(keptAt));
+      if (draft.id && madeHere.current.has(draft.id)) void retail.discardStocktake(draft.id).then(() => queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) }), () => undefined);
+      setDraft(null);
+    },
     onSuccess: (st) => {
       // Issue #353: a count is saved when it is committed, so that is when its confirmed warnings are recorded.
       entry.saved();
@@ -784,6 +800,11 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {fixed.why && <p>{fixed.why}</p>}
         </div>
       )}
+      {recount.length > 0 && (
+        <div role="alert" className="alert alert-warning" data-testid="count-recount">
+          <p>{`Stock of ${recount.join(', ')} changed since this count, so the count was not saved. ${recount.length === 1 ? 'It is' : 'They are'} back on the list empty: count ${recount.length === 1 ? 'it' : 'them'} again, then review the count.`}</p>
+        </div>
+      )}
       {goneElsewhere && valid.length === 0 && <p className="hint" data-testid="count-gone">Those counts were saved or cleared in another tab, so this count starts empty.</p>}
       {keptLine && kept && valid.length > 0 && (
         <div className="alert alert-info" data-testid="count-kept">
@@ -844,19 +865,21 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         </div>
       )}
       {/* Review of #1071, owner of 12 Dec: on a phone the one primary action sticks to the bottom of the screen, outside the
-          lists, so it is in reach on a sheet of a thousand items. What it asks or refuses is said inside the bar, in sight. */}
+          lists, so it is in reach on a sheet of a thousand items. */}
+      {/* Re-review of #1071: the longer question and any error sit just above the bar, scrolled into view when they come. */}
+      <Problem error={review.error} />
+      {confirming && uncounted > 0 && (
+        <div role="alert" className="alert alert-warning" data-testid="count-not-done" ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}>
+          <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway?`}</p>
+          <p className="cluster">
+            <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
+            <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>{`${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway`}</BusyButton>
+          </p>
+        </div>
+      )}
+      {/* The bar holds the button and at most one short line. */}
       <ActionBar testId="count-action">
         {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
-        <Problem error={review.error} />
-        {confirming && uncounted > 0 && (
-          <div role="alert" className="alert alert-warning" data-testid="count-not-done">
-            <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway?`}</p>
-            <p className="cluster">
-              <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
-              <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>{`${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway`}</BusyButton>
-            </p>
-          </div>
-        )}
         <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
           {`${commits ? REVIEW_COUNT : SEND_TO_OWNER} (${entered.length} counted)`}
         </BusyButton>

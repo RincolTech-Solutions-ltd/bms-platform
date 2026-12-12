@@ -22,6 +22,7 @@ const waitingStocktakes = vi.fn();
 const ownStocktakes = vi.fn();
 const stocktakeExpected = vi.fn();
 const unfinishedStocktakes = vi.fn();
+const discardStocktake = vi.fn();
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
@@ -38,7 +39,7 @@ vi.mock('../../../api/retail', async (original) => {
       commitStocktake: (...a: unknown[]) => commitStocktake(...a), sendBackStocktake: (...a: unknown[]) => sendBackStocktake(...a),
       getStocktake: (...a: unknown[]) => getStocktake(...a), waitingStocktakes: (...a: unknown[]) => waitingStocktakes(...a),
       ownStocktakes: (...a: unknown[]) => ownStocktakes(...a), stocktakeExpected: (...a: unknown[]) => stocktakeExpected(...a),
-      unfinishedStocktakes: (...a: unknown[]) => unfinishedStocktakes(...a),
+      unfinishedStocktakes: (...a: unknown[]) => unfinishedStocktakes(...a), discardStocktake: (...a: unknown[]) => discardStocktake(...a),
     },
   };
 });
@@ -47,7 +48,8 @@ const { StocktakePage } = await import('./stocktake');
 const { WaitingCounts, WAITING_AT_MOST, appliedWords } = await import('./stocktake-waiting');
 
 const reset = () => {
-  for (const f of [listStock, createStocktake, commitStocktake, sendBackStocktake, getStocktake, waitingStocktakes, ownStocktakes, stocktakeExpected, unfinishedStocktakes]) f.mockReset();
+  for (const f of [listStock, createStocktake, commitStocktake, sendBackStocktake, getStocktake, waitingStocktakes, ownStocktakes, stocktakeExpected, unfinishedStocktakes, discardStocktake]) f.mockReset();
+  discardStocktake.mockResolvedValue({});
   waitingStocktakes.mockResolvedValue([]);
   ownStocktakes.mockResolvedValue([]);
   unfinishedStocktakes.mockResolvedValue([]);
@@ -153,6 +155,18 @@ describe('a count by someone without commit waits for the owner', () => {
     expect(back.textContent).toContain('Note: Count the soap again');
   });
 
+  it('never tells a blind counter whether their waiting count matches the app', async () => {
+    // Re-review of #1071: the server leaves differences out for a seller, so the notice says only how many items.
+    listStock.mockResolvedValue([soap]);
+    const { differences: _left, ...blind } = summary;
+    ownStocktakes.mockResolvedValue([{ ...blind, id: 'w4', lines: 1 }]);
+    openAs(seller());
+    const notice = (await screen.findByTestId('own-count-w4')).textContent ?? '';
+    expect(notice).toContain('(1 item)');
+    expect(notice).not.toContain('match');
+    expect(notice).not.toContain('differ');
+  });
+
   it('keeps the owner count as before: Review the count, never Send to the owner', async () => {
     listStock.mockResolvedValue([soap]);
     openAs(owner());
@@ -194,6 +208,38 @@ describe('the count action is always in reach', () => {
     expect(createStocktake).not.toHaveBeenCalled();
     type('S-1', 'abc');
     expect(within(bar).getByRole('alert').textContent).toBe('Some counts are not valid quantities.');
+  });
+
+  it('keeps the bar to the button and one short line, with the question about items not counted just above it', async () => {
+    listStock.mockResolvedValue([soap, salt]);
+    openAs(owner());
+    await screen.findByText(EMPTY);
+    type('S-1', '10');
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    const question = await screen.findByTestId('count-not-done');
+    const bar = screen.getByTestId('count-action');
+    expect(bar.contains(question)).toBe(false);
+    expect(question.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(bar).getAllByRole('button')).toHaveLength(1);
+    expect(within(bar).queryByRole('alert')).toBeNull();
+  });
+
+  it('sends the items a save refuses as moved back to the sheet, empty and named', async () => {
+    // Re-review of #1071: the owner's own review has no Keep the app number, so a refused item is counted again instead.
+    listStock.mockResolvedValue([soap, salt]);
+    createStocktake.mockResolvedValue({ ...waitingCount, id: 'd2', status: 'draft', lines: waitingCount.lines?.slice(0, 1) });
+    commitStocktake.mockRejectedValue(new RetailError('Stock moved since the count.', 409, 'stock_moved_since_count', { code: 'stock_moved_since_count', product_ids: ['S-1'] }));
+    openAs(owner());
+    await screen.findByText(EMPTY);
+    type('S-1', '10');
+    type('T-1', '5');
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (2 counted)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }));
+    const notice = await screen.findByTestId('count-recount');
+    expect(notice.textContent).toContain('Stock of Test Soap changed since this count');
+    expect((document.getElementById('count-S-1') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('count-T-1') as HTMLInputElement).value).toBe('5');
+    await waitFor(() => expect(discardStocktake).toHaveBeenCalledWith('d2'));
   });
 
   it('offers Review beside Counted items, which opens the same review', async () => {

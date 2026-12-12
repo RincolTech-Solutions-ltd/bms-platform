@@ -30,11 +30,15 @@ export function countedWhen(at: string | undefined, zone: string, now: number = 
   return w.day === 'today' ? `today at ${w.time}` : `on ${w.day} at ${w.time}`;
 }
 
-/** "3 items, 2 differ from the app" for a row of the waiting list. */
+/**
+ * "3 items, 2 differ from the app" for a row of the waiting list. A blind counter is never told how many differ (the server
+ * leaves `differences` out, re-review of #1071), so their row says only "3 items".
+ */
 export function waitingWords(c: Pick<StocktakeSummary, 'lines' | 'differences'>): string {
   const n = c.lines ?? 0;
-  const d = c.differences ?? 0;
   const items = `${n} ${n === 1 ? 'item' : 'items'}`;
+  if (c.differences == null) return items;
+  const d = c.differences;
   if (d === 0) return `${items}, all match the app`;
   return `${items}, ${d} ${d === 1 ? 'differs' : 'differ'} from the app`;
 }
