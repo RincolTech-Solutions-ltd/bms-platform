@@ -166,13 +166,15 @@ final class CashbookApi {
             @Schema(
                     description = PROFIT_ONLY + "; the tenant's savings rate in basis points (5000 is half), the one"
                             + " the suggestion used, so the screen can explain it (issue #1001); set by the Owner"
-                            + " since issue #1065")
+                            + " since issue #1065; for a saved day, the rate the record was saved under (5000 for a"
+                            + " record made before V166)")
             Integer savingsRateBp,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
                     description = PROFIT_ONLY + "; what the suggestion and the cap were taken from: after (profit less"
-                            + " expenses) or before (profit before expenses), the Owner's setting (issue #1065)",
+                            + " expenses) or before (profit before expenses), the Owner's setting (issue #1065); for a"
+                            + " saved day, the basis the record was saved under (after for a record made before V166)",
                     allowableValues = {"after", "before"})
             String savingsBasis) {}
 

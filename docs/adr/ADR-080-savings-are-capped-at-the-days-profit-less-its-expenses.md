@@ -77,7 +77,9 @@ they are left for the business owner to decide one by one.
    5000) and `retail.cashbook.savings_basis` (`after`, the default and the rule of decisions 1 to 3, or `before`). They are
    written through `PATCH /settings` as `savings_rate_bp` and `savings_basis` under `If-Match` on the settings version (409 on
    a stale version), only by the Owner (403 `owner_only` for anyone else, an Admin holding `core.settings.manage` included,
-   as ADR-115 decision 1), and audited by `core.settings.updated` with the old and new values of each, the defaults applied.
+   as ADR-115 decision 1), and audited by `core.settings.updated` with the flags `savings_rate_changed` and
+   `savings_basis_changed` only, never the values: the audit log and its export are read by holders of `core.audit.read`
+   without `retail.profit.read` (review of #1066).
    `GET /settings` returns both with their defaults, and only to a caller holding `retail.profit.read` (the Owner holds it
    through `tenant_admin`): with the basis `before`, the profit is the suggestion divided by the rate, so a branch manager,
    an accountant or an auditor holding `core.settings.read` alone is sent neither (review of #1066). **A saved day keeps its
@@ -88,8 +90,12 @@ they are left for the business owner to decide one by one.
    of the moment. With `before`, the day's available amount is its profit alone, never below
    0 (decision 1 without the expenses); the suggestion is that amount times the rate (decision 2) and the cap is the same
    amount (decision 3), refused in the words "You can save at most UGX X today (the day's profit before expenses)."; the
-   branch-day lock, the token and every check order are unchanged. With `after` nothing changes. A rate or basis changed after
-   a form was shown changes the suggestion, so its save is 409 `suggestion_changed` as for an expense.
+   branch-day lock, the token and every check order are unchanged. With `after` nothing changes. The token binds the
+   suggested amount, not the rate or the basis: a rate or basis changed after a form was shown that changes the suggested
+   amount makes its save 409 `suggestion_changed`, as for an expense; one that leaves the amount the same (for example
+   `after` to `before` on a day with no expenses) is not refused, and the record keeps the rate and basis in force at the
+   save, which give that same amount. Adding them to the token was rejected: it would change every token issued before the
+   change, so every open form and every savings entry kept offline would be refused once.
    The suggestion carries the basis it used as `savings_basis*` beside `savings_rate_bp*`, with the same gate (`retail.profit.read`),
    and the line of decision 4 names both in words: "Profit UGX P, minus expenses UGX E = UGX A. 50% of profit after expenses is
    UGX S." or "Profit UGX P; expenses UGX E are not taken off first. 30% of profit before expenses is UGX S."; with nothing to

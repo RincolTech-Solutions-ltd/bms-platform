@@ -356,7 +356,7 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         return load(true);
     }
 
-    /** Applies changes (a null value clears the key), saves with a new version and audits was and now. */
+    /** Applies changes (a null value clears the key), saves with a new version and audits was and now (the savings rate and basis as flags). */
     private SettingsResponse write(Stored stored, Map<String, Object> changes) {
         SettingsResponse before = resolve(stored.values(), stored.version());
         Map<String, Object> next = new TreeMap<>(stored.values());
@@ -381,7 +381,14 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         STORED_AS.forEach((shown, key) -> shownAs.put(key, shown));
         for (String changed : changes.keySet()) {
             String key = shownAs.getOrDefault(changed, changed);
-            if (!Objects.equals(was.get(key), now.get(key))) {
+            if (Objects.equals(was.get(key), now.get(key))) {
+                continue;
+            }
+            if (shownAs.containsKey(changed)) {
+                // Review of #1066 (ADR-115): the rate and basis reveal the profit, and core.audit.read holders without
+                // retail.profit.read read this row, so it says only that they changed.
+                auditAfter.put(key.replace("_bp", "") + "_changed", true);
+            } else {
                 auditBefore.put(key, was.get(key));
                 auditAfter.put(key, now.get(key));
             }

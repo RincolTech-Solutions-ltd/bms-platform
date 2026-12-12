@@ -20625,13 +20625,13 @@ export interface components {
             /** @description True when this caller may save an amount different from the suggestion: with retail.savings.overwrite, or with salespeople_see_savings_amount on when no saved record of the day was voided (replacing a saved amount needs retail.savings.overwrite; ADR-115); false once the day has an active savings record (issue #799) */
             may_change_amount?: boolean;
             /**
-             * @description Present only with retail.profit.read in the record's branch; what the suggestion and the cap were taken from: after (profit less expenses) or before (profit before expenses), the Owner's setting (issue #1065)
+             * @description Present only with retail.profit.read in the record's branch; what the suggestion and the cap were taken from: after (profit less expenses) or before (profit before expenses), the Owner's setting (issue #1065); for a saved day, the basis the record was saved under (after for a record made before V166)
              * @enum {string}
              */
             savings_basis?: "after" | "before";
             /**
              * Format: int32
-             * @description Present only with retail.profit.read in the record's branch; the tenant's savings rate in basis points (5000 is half), the one the suggestion used, so the screen can explain it (issue #1001); set by the Owner since issue #1065
+             * @description Present only with retail.profit.read in the record's branch; the tenant's savings rate in basis points (5000 is half), the one the suggestion used, so the screen can explain it (issue #1001); set by the Owner since issue #1065; for a saved day, the rate the record was saved under (5000 for a record made before V166)
              */
             savings_rate_bp?: number;
             /**
