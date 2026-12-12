@@ -440,6 +440,77 @@ class RetailStocktakeWaitingIT extends IntegrationTest {
         }
     }
 
+    @Test
+    void theFirstCountOfANeverHeldItemSavedWhileItIsApprovedWaitsForIt() throws Exception {
+        // Review of #1071 at 46d12e0: an item the branch has never held has no balance row, so a count that only locked
+        // an existing row read 0 at once while the item's first count was being approved. The test stands for that
+        // moment: it removes the empty row (as for a count saved before this change) and holds an unfinished insert of
+        // it, so the approval, which makes the row, stops on it while the new count is sent. With the fix the count
+        // makes the row through the ledger too, so it waits, and the item never moves twice.
+        UUID oil = retail.product("WT-3", 2_000, 2_600);
+        UUID first = RetailTestSupport.id(post(
+                "/stocktakes",
+                Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", oil, "counted_qty", "10"))),
+                signIn("manager", new Role("branch_manager", hq))));
+        TestDatabase.owner()
+                .sql("DELETE FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? AND qty = 0")
+                .params(hq, oil)
+                .update();
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        Person owner = owner();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ResponseEntity<JsonNode> approved;
+        UUID second;
+        try (java.sql.Connection hold = TestDatabase.ownerDataSource().getConnection()) {
+            hold.setAutoCommit(false);
+            try (java.sql.PreparedStatement insert = hold.prepareStatement(
+                    "INSERT INTO retail_stock_balances (tenant_id, branch_id, product_id, avg_cost_minor) VALUES (?, ?, ?, 0)")) {
+                insert.setObject(1, t.tenantId());
+                insert.setObject(2, hq);
+                insert.setObject(3, oil);
+                insert.executeUpdate();
+            }
+            Future<ResponseEntity<JsonNode>> approve =
+                    pool.submit(() -> post("/stocktakes/" + first + "/commit", Map.of(), owner));
+            long until = System.currentTimeMillis() + 20_000;
+            while (waitingOnALock() < 1 && System.currentTimeMillis() < until) {
+                Thread.sleep(20);
+            }
+            assertThat(waitingOnALock())
+                    .as("the approval waits to make the balance row")
+                    .isGreaterThanOrEqualTo(1L);
+            Future<ResponseEntity<JsonNode>> count = pool.submit(() -> post(
+                    "/stocktakes",
+                    Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", oil, "counted_qty", "11"))),
+                    seller));
+            until = System.currentTimeMillis() + 20_000;
+            while (!count.isDone() && waitingOnALock() < 2 && System.currentTimeMillis() < until) {
+                Thread.sleep(20);
+            }
+            assertThat(count.isDone())
+                    .as("the count of the never-held item waits too, instead of reading 0")
+                    .isFalse();
+            hold.rollback();
+            approved = approve.get();
+            second = RetailTestSupport.id(count.get());
+        } finally {
+            pool.shutdownNow();
+        }
+        status(approved, HttpStatus.OK);
+        assertThat(stockAt(oil)).isEqualByComparingTo("10");
+
+        ResponseEntity<JsonNode> then = post("/stocktakes/" + second + "/commit", Map.of(), owner);
+        if (then.getStatusCode().value() == 200) {
+            // The count measured against the 10 the approval left, so its 1 more is the only difference taken.
+            assertThat(stockAt(oil)).isEqualByComparingTo("11");
+        } else {
+            // The count made the row first and read 0; the approval then moved the item, so the count is refused.
+            status(then, HttpStatus.CONFLICT);
+            assertThat(then.getBody().get("code").asString()).isEqualTo("stock_moved_since_count");
+            assertThat(stockAt(oil)).isEqualByComparingTo("10");
+        }
+    }
+
     /** The two calls sent at the same moment, each on its own thread and so its own transaction. */
     List<ResponseEntity<JsonNode>> atOnce(
             java.util.concurrent.Callable<ResponseEntity<JsonNode>> a,
