@@ -336,6 +336,15 @@ describe('the default chain, one level at a time', () => {
     expect(screen.queryByText('Loading')).toBeNull();
   });
 
+  it('says the read failed, with Try again, when a chosen level\'s groups never came, never Loading for ever (review of 3b52dde)', async () => {
+    summary.mockImplementation(async (q) => (q.level === 'seller' ? Promise.reject(new Error('Test failure')) : answer(q)));
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026'], ['seller:u1', 'Test Seller One']]);
+    window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    show(<AllSales />);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText('Loading')).toBeNull();
+  });
+
   it('ignores a path in the address with a level this list does not have, starting at the top', async () => {
     const drill = JSON.stringify([['supplier:s1', 'Test Supplier 01']]);
     window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);

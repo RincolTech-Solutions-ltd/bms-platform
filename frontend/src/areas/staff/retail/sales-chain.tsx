@@ -315,7 +315,19 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     const path = pathKey(parent, level, chosenKey);
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other
     // level only ever becomes "chosen" from a row already on screen, so its group is already in hand.
-    if (!group && !isTimeLevel(level)) return <p className="loading">Loading</p>;
+    if (!group && !isTimeLevel(level)) {
+      // The level's read failed with nothing in hand: say so with Try again, never Loading for ever (review of 3b52dde).
+      const failed = query.data === undefined ? shownError(query) : null;
+      if (failed) {
+        return (
+          <>
+            <Problem error={failed} />
+            <button type="button" onClick={() => void query.refetch()}>Try again</button>
+          </>
+        );
+      }
+      return <p className="loading">Loading</p>;
+    }
     const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
     if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
