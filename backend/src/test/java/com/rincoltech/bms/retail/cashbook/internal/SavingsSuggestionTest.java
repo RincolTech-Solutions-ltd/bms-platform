@@ -57,4 +57,36 @@ class SavingsSuggestionTest {
         assertThat(SavingsService.suggestedWithin(5_000, 12_000)).isEqualTo(5_000);
         assertThat(SavingsService.suggestedWithin(0, 5_000)).isZero();
     }
+
+    @Test
+    void aRecordSavedBeforeTheRateAndBasisWereKeptReadsAsHalfAfterExpenses() {
+        // Review of #1066: V166 leaves both NULL on every older record, the only rule there was.
+        CashbookRepository.SavingsRow legacy = row(null, null);
+        assertThat(legacy.rateBp()).isEqualTo(5_000);
+        assertThat(legacy.beforeExpenses()).isFalse();
+        CashbookRepository.SavingsRow kept = row(2_000, "before");
+        assertThat(kept.rateBp()).isEqualTo(2_000);
+        assertThat(kept.beforeExpenses()).isTrue();
+        assertThat(row(3_000, "after").beforeExpenses()).isFalse();
+    }
+
+    private static CashbookRepository.SavingsRow row(Integer rateBp, String basis) {
+        return new CashbookRepository.SavingsRow(
+                java.util.UUID.randomUUID(),
+                java.util.UUID.randomUUID(),
+                java.time.LocalDate.of(2026, 12, 1),
+                1_000,
+                "UGX",
+                1_000L,
+                false,
+                15_000,
+                java.time.Instant.parse("2026-12-01T10:00:00Z"),
+                java.util.UUID.randomUUID(),
+                "Test User 01",
+                null,
+                false,
+                null,
+                rateBp,
+                basis);
+    }
 }

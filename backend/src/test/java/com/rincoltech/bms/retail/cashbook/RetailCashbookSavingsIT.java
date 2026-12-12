@@ -1170,25 +1170,18 @@ class RetailCashbookSavingsIT extends IntegrationTest {
 
         ownerSets(Map.of("savings_rate_bp", 2_000, "savings_basis", "before"));
         JsonNode after = suggestion(PROFIT_RECORDER);
-        for (String field : java.util.List.of(
-                "available_minor",
-                "daily_profit_minor",
-                "day_expenses_minor",
-                "savings_rate_bp",
-                "savings_basis",
-                "existing_amount_minor")) {
+        String[] unchanged = {"available_minor", "daily_profit_minor", "savings_rate_bp", "savings_basis"};
+        String[] alsoUnchanged = {"day_expenses_minor", "existing_amount_minor"};
+        for (String field : unchanged) {
+            assertThat(after.get(field)).as(field).isEqualTo(before.get(field));
+        }
+        for (String field : alsoUnchanged) {
             assertThat(after.get(field)).as(field).isEqualTo(before.get(field));
         }
         assertThat(after.get("savings_basis").asString()).isEqualTo("after");
 
-        // A record made before the rate and basis were kept reads as half after expenses, the only rule there was.
-        TestDatabase.owner()
-                .sql("UPDATE retail_daily_savings SET savings_rate_bp = NULL, savings_basis = NULL WHERE id = ?")
-                .param(id)
-                .update();
-        JsonNode legacy = suggestion(PROFIT_RECORDER);
-        assertThat(legacy.get("savings_rate_bp").asInt()).isEqualTo(5_000);
-        assertThat(legacy.get("available_minor").asLong()).isEqualTo(2_000);
+        // A record made before V166 holds neither and reads as half after expenses (SavingsSuggestionTest); a saved
+        // record cannot be changed but for its void (the table's trigger), so it is not rewritten here.
 
         // Voided, the day is open again and follows the Owner's settings now: 20% of the profit before expenses.
         assertThat(cb.voidIt("/savings/" + id, "Wrong day", ALL).getStatusCode()).isEqualTo(HttpStatus.OK);
