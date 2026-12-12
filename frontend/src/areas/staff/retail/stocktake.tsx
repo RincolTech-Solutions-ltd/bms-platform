@@ -508,9 +508,19 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const ids = e instanceof RetailError && e.code === 'stock_moved_since_count' ? e.problem?.['product_ids'] : undefined;
       if (!Array.isArray(ids) || ids.length === 0 || !draft) return;
       const moved = new Set(ids.filter((x): x is string => typeof x === 'string'));
-      setRecount((draft.lines ?? []).filter((l) => moved.has(l.product_id ?? '')).map((l) => l.description ?? l.code ?? ''));
+      const lines = draft.lines ?? [];
+      setRecount(lines.filter((l) => moved.has(l.product_id ?? '')).map((l) => l.description ?? l.code ?? ''));
       const drop = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !moved.has(id)));
-      setCounts(drop(counts)); setPackCounts(drop(packCounts)); setDone(done.filter((id) => !moved.has(id))); setKeptAt(drop(keptAt));
+      // A count opened with Finish it never held what is on this sheet, so its other counts come to the sheet first (where the
+      // sheet has none of its own for them) and are not lost when it is thrown away; the moved items join the list empty.
+      const reopened = !madeHere.current.has(draft.id ?? '');
+      const carriedOver: Record<string, string> = reopened
+        ? Object.fromEntries(lines.filter((l) => l.product_id && !moved.has(l.product_id) && (counts[l.product_id] ?? '').trim() === '' && !packCounts[l.product_id])
+          .map((l) => [l.product_id ?? '', showQty(l.counted_qty ?? '0')]))
+        : {};
+      setCounts({ ...drop(counts), ...carriedOver }); setPackCounts(drop(packCounts)); setKeptAt(drop(keptAt));
+      setDone([...done.filter((id) => !moved.has(id)), ...Object.keys(carriedOver).filter((id) => !done.includes(id))]);
+      if (reopened) setListed((l) => [...l, ...lines.map((x) => x.product_id ?? '').filter((id) => id !== '' && !l.includes(id))]);
       // A count opened with Finish it is thrown away too: it can no longer be saved as it is (re-review of #1071 at 46d12e0).
       if (draft.id) void retail.discardStocktake(draft.id).then(() => queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) }), () => undefined);
       setDraft(null);

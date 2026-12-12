@@ -82,7 +82,8 @@ who approved.
     a commit is dated when it is written, not when its transaction began (both `clock_timestamp()`). So a count recorded while
     another count of the item is being saved either waits for it and measures against its result, or is recorded first and
     its own approval is refused. On a committer's own review, which has no Keep the app number, the items named go back to
-    the count sheet empty, with a line saying so, to be counted again.
+    the count sheet empty, with a line saying so, to be counted again. The refused review is thrown away; one opened with
+    Finish it puts its other counts on the sheet first (where the sheet has none of its own), so nothing counted is lost.
 12. **Only one answer wins.** Approve and Send back both lock the count first and act only on a waiting count, so two approvers
     at once, or an approval racing a send back, end with one success and one 409 (`stocktake_committed` or
     `stocktake_not_waiting`), and stock moves once at most.

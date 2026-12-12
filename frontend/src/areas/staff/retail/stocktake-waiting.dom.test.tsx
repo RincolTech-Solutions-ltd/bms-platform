@@ -284,6 +284,26 @@ describe('the count action is always in reach', () => {
     await waitFor(() => expect(discardStocktake).toHaveBeenCalledWith('d3'));
   });
 
+  it('keeps the other counts of a count opened with Finish it on the sheet when its save is refused as moved', async () => {
+    // Thrown away whole, the reopened count would lose what was counted for the items that did not move.
+    listStock.mockResolvedValue([soap, salt]);
+    const lines = [
+      { product_id: 'S-1', code: 'S-1', description: 'Test Soap', expected_qty: '12.000', counted_qty: '10.000', variance_qty: '-2.000', kept_app_number: false },
+      { product_id: 'T-1', code: 'T-1', description: 'Test Salt', expected_qty: '5.000', counted_qty: '4.000', variance_qty: '-1.000', kept_app_number: false },
+    ];
+    unfinishedStocktakes.mockResolvedValue([{ id: 'd4', branch_id: owner().branches?.[0]?.id, created_at: new Date().toISOString(), lines: 2 }]);
+    getStocktake.mockResolvedValue({ ...waitingCount, id: 'd4', status: 'draft', lines });
+    commitStocktake.mockRejectedValue(new RetailError('Stock moved since the count.', 409, 'stock_moved_since_count', { code: 'stock_moved_since_count', product_ids: ['S-1'] }));
+    openAs(owner());
+    fireEvent.click(await screen.findByRole('button', { name: /^Finish it/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }));
+    await screen.findByTestId('count-recount');
+    expect((document.getElementById('count-S-1') as HTMLInputElement).value).toBe('');
+    expect((document.getElementById('count-T-1') as HTMLInputElement).value).toBe('4');
+    expect(screen.getByRole('button', { name: 'Review the count (1 counted)' })).toBeTruthy();
+    await waitFor(() => expect(discardStocktake).toHaveBeenCalledWith('d4'));
+  });
+
   it('names at most five refused items, then how many more', () => {
     expect(recountNames(['A', 'B'])).toBe('A, B');
     expect(recountNames(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('A, B, C, D, E and 2 more');
