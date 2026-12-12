@@ -1309,8 +1309,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   owner's list) and `GET /retail/stocktakes/mine` (the counter's). Commit stays with the owner and the storekeeper, so a
   manager or a supervisor never approves. Count stock: `WaitingCounts` and `WaitingReview` (Use the count or Keep the app
   number per line, Approve, Send back with a note) and `OwnCounts` in `stocktake-waiting.tsx`; Send to the owner replaces
-  Review the difference for a counter without commit; page tour `page-stocktake` version 10. Tests: `RetailStocktakeWaitingIT`,
-  `RetailStocktakeExpectedIT`, `MigrationOrderIT`, `PermissionMatrixIT`, `stocktake-waiting.dom.test.tsx`.
+  Review the count for a counter without commit; page tour `page-stocktake` version 11. Review of #1071: `StockService.visible`
+  leaves out `expected_qty` and the differences unless the caller holds see_expected or commit at the branch (`mayKnowExpected`),
+  and offline such a counter skips the phone's review; the commit refuses a line another count saved after this one was recorded
+  (`StockRepository.countedAgainSince`, 409 `stock_moved_since_count` with `product_ids`), and the owner's screen keeps those
+  lines at the app's number; the owner's list covers every branch with `branch_name`, on My stock too; the count's action is the
+  sticky `ActionBar`. Tests: `RetailStocktakeWaitingIT`, `RetailStocktakeExpectedIT`, `MigrationOrderIT`, `PermissionMatrixIT`,
+  `stocktake-waiting.dom.test.tsx`, `offline-counts-and-advances.dom.test.tsx`.
 - **Built (full item names in every item search, issue #1068, ADR-156, FR-UXN-16, for HATS):** PWA only, no migration, no API
   change. Every `ItemCombobox` row shows the item name and code whole, wrapped (`.cb-text` breaks a long word; `.ip-box .pr-name`
   lost its ellipsis), and grows to fit, at least `ROW_PX` (56px) with no fixed height (`.ip-local .cb-option`). The phone's windowed
@@ -1900,7 +1905,7 @@ Accepted (this list is the ADR index):
   `retail.stocktake.count` (`V165`) saves a count, held by the owner, storekeeper, branch manager, supervisor and Sales;
   without `retail.stocktake.commit` it is `waiting` and stock does not change; approve is the commit with `keep_app_number`,
   send back ends it with a note; commit stays with the owner and the storekeeper; see_expected also for managers and
-  supervisors
+  supervisors; blind covers every count route; a difference is applied once; managers read stock and sellers keep My stock
 
 Pending (cite only as "pending ADR-NNN"):
 

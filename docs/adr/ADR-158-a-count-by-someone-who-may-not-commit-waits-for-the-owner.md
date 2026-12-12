@@ -56,10 +56,43 @@ who approved.
    (the actor is who approved) records the status it came from (`waiting` or `draft`), `counted_by` and how many lines were kept
    at the app's number; `retail.stocktake.sent_back` records who sent it back, the counter and the note. The line keeps the old
    (`expected_qty`) and new (`counted_qty`) numbers and the difference written (`committed_variance_qty`).
+8. **Blind means every count route, not only the count sheet** (review of pull request #1071). The app's number
+   (`expected_qty`) and the differences (`variance_qty`, `committed_variance_qty`) of a count are sent only to someone who
+   holds `retail.stocktake.see_expected` or `retail.stocktake.commit` at its branch: on `POST /retail/stocktakes`,
+   `GET /retail/stocktakes/{id}` and the commit and send-back answers. For anyone else they are left out, and
+   `GET /retail/stocktakes/mine` leaves out how many lines differ. Offline, a counter without either permission never sees the
+   review worked out on the phone, which shows what the phone's copy of the sheet holds: the count goes straight to the owner,
+   kept on the phone until it is back online.
+9. **Sales staff keep My stock** (decision recorded in the review of pull request #1071). "Blind" covers the count screen and
+   the count routes only. A seller who holds `retail.stock.read` still reads quantities on My stock, as before this change;
+   hiding them there would be a separate decision.
+10. **Branch managers read stock** (decision recorded in the review of pull request #1071). Giving `branch_manager`
+    `retail.stock.read` (decision 1) is accepted: the owner said on 12 Dec that managers already see stock on My stock and in
+    the daily sales, so it widens nothing the owner had not meant them to see.
+11. **A count's difference is applied once.** Every count measures its difference against the app's number when it was
+    counted. When two counts hold the same item and one is saved (committed or approved) after the other was recorded, saving
+    the other would take its difference on top, and the item would move twice. So the commit refuses, with 409
+    `stock_moved_since_count` naming the items and listing their `product_ids`, any line taken from the count whose item
+    another count at the branch took from its count and saved after this one was recorded. It is asked under the balance
+    locks the commit already takes, so two approvals at the same moment are ordered. The owner's screen sets each item named
+    to Keep the app number and asks for Approve again, so the rest of the count is saved without counting it all again. A
+    line another count kept at the app's number does not count, since it moved nothing.
+12. **Only one answer wins.** Approve and Send back both lock the count first and act only on a waiting count, so two approvers
+    at once, or an approval racing a send back, end with one success and one 409 (`stocktake_committed` or
+    `stocktake_not_waiting`), and stock moves once at most.
+13. **The owner's list is for the whole business.** The owner's screen asks for the waiting counts with no branch, so it lists
+    every branch where they may approve, each row naming its branch (`branch_name`), and it shows on My stock as well as on
+    Count stock. The list holds the oldest 50 and says so when more are waiting.
+14. **Approve says what it does, not a final number.** A line taken from the count reads "Takes away 2 from today's stock" or
+    "Adds 3 to today's stock", since sales and deliveries recorded after the count stay in the stock; a line kept reads
+    "Today's stock does not change."
+15. **The count's one action is in reach.** On a phone, the count sheet's primary action (Review the count, or Send to the
+    owner, with the live number counted) is the shared sticky ActionBar at the bottom of the screen, outside the lists, with the
+    reasons it refuses said inside the bar; a Review link sits beside Counted items at the top.
 
 ## Consequences
 
-**Better:** staff and managers count for the owner without the right to change stock; the owner sees each difference with the
+**Better:** a blind counter reads no app number on any count route; two counts of one item never move it twice; staff and managers count for the owner without the right to change stock; the owner sees each difference with the
 counter's name and answers it line by line; the commit, its checks and its postings are the ones already proven, not a second
 path; the draft flow of committers is untouched.
 
@@ -68,6 +101,8 @@ path; the draft flow of committers is untouched.
 can now count, which is wider than before, though nothing they count moves stock until the owner approves. A waiting count
 blocks a quantity correction of its items until it is answered.
 
-**Watch for:** a counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
+**Watch for:** a count saved by a transaction that started before another count was recorded but finished after it: its
+`committed_at` is earlier than the other's `created_at`, so decision 11 does not see it. The window is the length of one
+commit request; a guard on the balance itself would close it if it is ever seen. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
 committer's own counts never wait); waiting counts left unanswered for long (the list is capped at 50, oldest first, so the
 oldest are always shown).
