@@ -3,7 +3,8 @@
 ## Status
 
 Accepted (issue #996, owner request of 2 Dec 2026 with phone screenshots, clarified by the product owner the same day). Amends
-the item picker of issue #534 (FR-UXN-07). No migration, no endpoint, no permission.
+the item picker of issue #534 (FR-UXN-07). No migration, no endpoint, no permission. Amended by ADR-156 (issue #1068): the name
+and code are never cut; they wrap onto as many lines as they need and the row grows to fit (decision 3).
 
 ## Context
 

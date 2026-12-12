@@ -1,0 +1,39 @@
+# ADR-156: An item name in a search list always shows whole
+
+## Status
+
+Accepted (issue #1068, HATS owner report of 12 Dec 2026 with phone screenshots, Android Chrome). Amends decision 3 of ADR-135 (the
+name and code on one line, cut with an ellipsis) and decision 3 of ADR-136 (every row of the windowed list is 56px). No migration,
+no endpoint, no permission.
+
+## Context
+
+A shop sells three colours of one roll whose names differ only at their end ("... Copper Ray Roll - Black", "... - Yellow Green").
+The full screen item picker cut every name to one line with an ellipsis, so on a phone the colours looked the same, and a seller
+picked the wrong one, which made a wrong sale on 10 Dec. Count stock's search had the opposite fault: its windowed list gave every
+row a fixed 56px, so a name that wrapped to two lines put its "category, unit" line over the next row.
+
+## Decision
+
+1. **An item name in a search or picker list shows whole.** In every item search (the full screen picker of the sale, Buy stock,
+   goods received, usage and damage, Move stock, Count stock, orders, quotations, labels, price lists, the offline sale picker, and
+   the box with its list on a laptop) the name and code wrap onto as many lines as they need. No ellipsis, no line clamp, no
+   nowrap; a long word or code breaks rather than run out of the row (`overflow-wrap: anywhere` on `.cb-text`). The price, stock
+   and badge line stays under the name, wrapping on its own.
+2. **A row grows to fit.** A row is at least 56px (`ROW_PX`) and as tall as its content; no fixed or capped row height.
+3. **The windowed list measures its rows.** The phone's list of 5,000 items stays windowed (ADR-136), but from measured heights:
+   a ResizeObserver reads each drawn row's height after layout and keeps it by the item's key, a row not yet drawn counts as
+   `ROW_PX`, and the spacers above and below the drawn rows are the sums of those heights. The row under the scroll position is
+   found by a binary search over the running totals; the arrow keys scroll the highlighted row into view by the same totals. No key
+   forces a layout of its own: the observer reads sizes the browser has already laid out.
+4. **A guard keeps it.** `design-guard.test.ts` fails any stylesheet rule on an item row (`.pr-name`, `.cb-text`, `.cb-option`,
+   `.cb-list`, `.ip-local`) that sets an ellipsis, a line clamp, a nowrap, or a `height` or `max-height`, and the picker's spacers
+   being a count times `ROW_PX`. `layout/item-list.layout.test.ts` opens the picker at 360 and 412px with three long names and
+   checks each wraps to two lines, its row is taller than 56px and ends above the next, and the figures stay under the name.
+
+## Consequences
+
+- A screen of long names shows fewer rows at once; the owner chose a whole name over a short row.
+- Scrolling up to rows not yet measured can move the list by the difference between `ROW_PX` and their real height; the
+  browser's scroll anchoring absorbs most of it.
+- The per-key timing gates of ADR-136 (`layout/item-list.layout.test.ts`) are unchanged and still pass.
