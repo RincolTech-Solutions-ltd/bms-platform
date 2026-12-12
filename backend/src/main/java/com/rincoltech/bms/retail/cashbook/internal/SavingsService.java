@@ -51,8 +51,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Daily savings (FR-RET-18 to FR-RET-20; ADR-022 decisions 11 and 12). The day's available amount is
- * its profit less its recorded expenses, never below zero, and no record may save more (ADR-080). The
- * suggestion is that amount times the tenant rate; a savings amount is half the profit, so every figure
+ * its profit less its recorded expenses, never below zero, and no record may save more (ADR-080); with the Owner's basis
+ * "before" (issue #1065, ADR-080 decision 7) it is the profit alone. The suggestion is that amount times the Owner's
+ * rate (half unless set); each record keeps the rate and basis it was saved under, so a saved day is explained and
+ * capped with them. A savings amount is a share of the profit, so every figure
  * that carries it is absent without {@code retail.profit.read}, the audit row carries flags only, and a
  * caller without that permission cannot send an amount at all (no equality oracle). ADR-115 (issue #768): when the owner turns
  * on {@code salespeople_see_savings_amount}, such a caller sees the suggestion and the saved amount and may change the amount
@@ -94,10 +96,6 @@ class SavingsService {
     }
 
     /** The day's profit times the rate, rounded half up; zero when the profit is not positive. */
-    long suggested(long profitMinor) {
-        return suggested(profitMinor, support.savingsRateBp());
-    }
-
     static long suggested(long profitMinor, long rateBp) {
         if (profitMinor <= 0) {
             return 0;
@@ -110,17 +108,40 @@ class SavingsService {
 
     /** The day's profit less its expenses, never below zero: the most the day may save (ADR-080). */
     static long available(long profitMinor, long expensesMinor) {
-        return Math.max(0, profitMinor - expensesMinor);
+        return available(profitMinor, expensesMinor, false);
     }
 
-    /** The day's figures the suggestion and the cap rest on. */
-    private record Day(long profit, long expenses, long available, long suggested) {}
+    /**
+     * The most the day may save, never below zero (ADR-080): the profit less the expenses, or with the Owner's basis
+     * "before" (issue #1065, ADR-080 decision 7) the profit alone. The suggestion is a share of the same figure.
+     */
+    static long available(long profitMinor, long expensesMinor, boolean beforeExpenses) {
+        return Math.max(0, beforeExpenses ? profitMinor : profitMinor - expensesMinor);
+    }
+
+    /** The suggestion for a day: the rate times its available amount, never more than it (ADR-080 decision 2). */
+    static long suggestedWithin(long availableMinor, long rateBp) {
+        return Math.min(availableMinor, suggested(availableMinor, rateBp));
+    }
+
+    /** The day's figures the suggestion and the cap rest on, with the rate and the basis they were worked out with. */
+    private record Day(long profit, long expenses, long available, long suggested, long rate, boolean before) {
+
+        /** The same day under another rate and basis: those a saved record was made with (review of #1066). */
+        Day under(long otherRate, boolean otherBefore) {
+            long left = SavingsService.available(profit, expenses, otherBefore);
+            return new Day(profit, expenses, left, suggestedWithin(left, otherRate), otherRate, otherBefore);
+        }
+    }
 
     private Day day(UUID branch, LocalDate on) {
         long profit = profits.profitMinor(branch, on);
         long expenses = repo.activeExpensesMinor(branch, on);
-        long available = available(profit, expenses);
-        return new Day(profit, expenses, available, Math.min(available, suggested(available)));
+        CashbookSupport.SavingsRule rule = support.savingsRule();
+        long rate = rule.rateBp();
+        boolean before = rule.beforeExpenses();
+        long available = available(profit, expenses, before);
+        return new Day(profit, expenses, available, suggestedWithin(available, rate), rate, before);
     }
 
     /**
@@ -225,12 +246,12 @@ class SavingsService {
         boolean gate = mayProfit(branch);
         boolean sees = gate || setting.on();
         UUID existing = repo.activeSavings(branch, on).orElse(null);
-        Long existingAmount = existing == null
-                ? null
-                : repo.savings(existing, false)
-                        .filter(x -> amountShown(x, setting))
-                        .map(SavingsRow::amountMinor)
-                        .orElse(null);
+        SavingsRow saved =
+                existing == null ? null : repo.savings(existing, false).orElse(null);
+        Long existingAmount = saved != null && amountShown(saved, setting) ? saved.amountMinor() : null;
+        // Review of #1066: a saved day is explained and capped with the share and basis it was saved under, so a later
+        // change of the Owner's settings never changes it; the token stays the current suggestion's.
+        Day shown = saved == null ? d : d.under(saved.rateBp(), saved.beforeExpenses());
         return new SavingsSuggestion(
                 branch,
                 on,
@@ -240,13 +261,14 @@ class SavingsService {
                 // the
                 // screen shows only what was saved.
                 sees && existing == null ? d.suggested() : null,
-                gate ? d.profit() : null,
-                gate ? d.expenses() : null,
-                gate ? d.available() : null,
+                gate ? shown.profit() : null,
+                gate ? shown.expenses() : null,
+                gate ? shown.available() : null,
                 existing,
                 existingAmount,
                 sees && existing == null && mayChangeAmount(branch, on, setting),
-                gate ? (int) support.savingsRateBp() : null);
+                gate ? (int) shown.rate() : null,
+                gate ? (shown.before() ? "before" : "after") : null);
     }
 
     /**
@@ -434,7 +456,9 @@ class SavingsService {
                     sold,
                     support.now(),
                     by,
-                    entry);
+                    entry,
+                    d.rate(),
+                    d.before() ? "before" : "after");
         } catch (DuplicateKeyException e) {
             // A simultaneous create won the partial unique index between the check and this insert.
             throw savingsExist();
@@ -468,9 +492,13 @@ class SavingsService {
      */
     private ApiException aboveAvailable(Day d, LocalDate date, boolean profit) {
         boolean today = date.equals(support.today());
+        // Issue #1065: with the basis "before" the cap is the profit alone, said as such.
+        String limit = d.before()
+                ? " (the day's profit before expenses)."
+                : " (profit " + money(d.profit()) + " minus expenses " + money(d.expenses()) + ").";
         String detail = profit
                 ? "You can save at most " + money(d.available()) + " " + (today ? "today" : "for " + date.format(DAY))
-                        + " (profit " + money(d.profit()) + " minus expenses " + money(d.expenses()) + ")."
+                        + limit
                 : "That amount is more than this shop can save " + (today ? "today" : "on " + date.format(DAY))
                         + ". Enter a smaller amount.";
         Map<String, Object> extra = new LinkedHashMap<>();

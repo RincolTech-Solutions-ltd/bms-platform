@@ -36,6 +36,16 @@ export type RetailCapabilities = S['RetailCapabilities'];
 export type CapabilityChange = S['UpdateRetailCapabilitiesRequest'];
 /** The capabilities with the settings version they were read at, the If-Match of the next change. */
 export interface CapabilitiesRead { capabilities: RetailCapabilities; version: number }
+/** Issue #1065 (ADR-080 decision 7): the Owner's share of profit to save and what it is taken from, with the settings version. */
+export interface SavingsSettingsRead { savings_rate_bp: number; savings_basis: 'after' | 'before'; version: number }
+export type SavingsSettingsChange = Pick<SavingsSettingsRead, 'savings_rate_bp' | 'savings_basis'>;
+
+/** The two savings settings out of GET or PATCH /settings; absent (no retail.profit.read) reads as today's rule. */
+const savingsRead = (s: { savings_rate_bp?: number; savings_basis?: string; version?: number }): SavingsSettingsRead => ({
+  savings_rate_bp: s.savings_rate_bp ?? 5000,
+  savings_basis: s.savings_basis === 'before' ? 'before' : 'after',
+  version: s.version ?? 0,
+});
 export type Category = S['RetailCategory'];
 export type Unit = S['RetailUnit'];
 export type UsualPackRequest = S['RetailUsualPackRequest'];
@@ -736,6 +746,10 @@ export interface RetailApi {
   capabilities(): Promise<CapabilitiesRead>;
   /** Switches the profile or flags under If-Match; the server audits the old and new values. */
   changeCapabilities(body: CapabilityChange, version: number): Promise<CapabilitiesRead>;
+  /** Issue #1065: the Owner's savings share and basis from GET /settings (sent only with retail.profit.read). */
+  savingsSettings(): Promise<SavingsSettingsRead>;
+  /** Issue #1065: PATCH /settings under If-Match, Owner only (403 owner_only); 409 when someone saved first. */
+  changeSavingsSettings(change: SavingsSettingsChange, version: number): Promise<SavingsSettingsRead>;
   dailyProfit(q: { branchId?: string; from: string; to: string }): Promise<DailyProfit>;
   createTransfer(body: TransferRequest, idempotencyKey: string): Promise<Transfer>;
   listTransfers(q: { branchId?: string; status?: TransferStatus; cursor?: string }): Promise<TransferPage>;
@@ -1702,6 +1716,14 @@ const realRetail: RetailApi = {
   async changeCapabilities(body, version) {
     const result = await api.PUT('/api/v1/retail/settings/capabilities', { params: { header: { 'If-Match': `"${version}"` } }, body });
     return { capabilities: unwrap(result), version: versionOf(result.response) };
+  },
+
+  async savingsSettings() {
+    return savingsRead(unwrap(await api.GET('/api/v1/settings')));
+  },
+
+  async changeSavingsSettings(change, version) {
+    return savingsRead(unwrap(await api.PATCH('/api/v1/settings', { params: { header: { 'If-Match': `"${version}"` } }, body: change })));
   },
 
   async dailyProfit({ branchId, from, to }) {

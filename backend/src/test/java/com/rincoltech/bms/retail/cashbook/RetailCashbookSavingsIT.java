@@ -944,4 +944,337 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                 .toLocalDate();
         assertThat(reversedOn).isEqualTo(voidedOn);
     }
+
+    // ---------------------------------------- issue #1065: the Owner sets the rate and the basis (ADR-080 decision 7)
+
+    /** A PATCH /settings by {@code by} with the If-Match given, or the current version when null. */
+    ResponseEntity<JsonNode> patchSettings(UUID by, Map<String, Object> body, Integer ifMatch) {
+        org.springframework.http.HttpHeaders h =
+                cb.api.headers("core.settings.manage,core.settings.read,retail.profit.read", "*", Map.of());
+        h.set("X-Dev-User-Id", by.toString());
+        int version = ifMatch != null ? ifMatch : settings().get("version").asInt();
+        h.add("If-Match", "\"" + version + "\"");
+        return http.exchange(
+                "/api/v1/settings",
+                org.springframework.http.HttpMethod.PATCH,
+                new org.springframework.http.HttpEntity<>(body, h),
+                JsonNode.class);
+    }
+
+    JsonNode settings() {
+        return settingsAs("core.settings.read,retail.profit.read");
+    }
+
+    JsonNode settingsAs(String perms) {
+        org.springframework.http.HttpHeaders h = cb.api.headers(perms, "*", Map.of());
+        return http.exchange(
+                        "/api/v1/settings",
+                        org.springframework.http.HttpMethod.GET,
+                        new org.springframework.http.HttpEntity<>(h),
+                        JsonNode.class)
+                .getBody();
+    }
+
+    JsonNode ownerSets(Map<String, Object> body) {
+        ResponseEntity<JsonNode> r = patchSettings(owner(), body, null);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        return r.getBody();
+    }
+
+    @Test
+    void theRateAndBasisDefaultToHalfAfterExpenses() {
+        JsonNode s = settings();
+        assertThat(s.get("savings_rate_bp").asInt()).isEqualTo(5_000);
+        assertThat(s.get("savings_basis").asString()).isEqualTo("after");
+        assertThat(suggestion(PROFIT_RECORDER).get("savings_basis").asString()).isEqualTo("after");
+    }
+
+    @Test
+    void beforeExpensesTheSuggestionAndTheCapAreTheProfitAlone() {
+        JsonNode saved = ownerSets(Map.of("savings_rate_bp", 3_000, "savings_basis", "before"));
+        assertThat(saved.get("savings_rate_bp").asInt()).isEqualTo(3_000);
+        assertThat(saved.get("savings_basis").asString()).isEqualTo("before");
+        // Stored under the keys the cash book has always read.
+        assertThat(TestDatabase.owner()
+                        .sql("""
+                                SELECT (settings ->> 'retail.cashbook.savings_rate_bp')
+                                       || '/' || (settings ->> 'retail.cashbook.savings_basis')
+                                  FROM tenant_settings WHERE tenant_id = ?
+                                """)
+                        .param(t.tenantId())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("3000/before");
+        expense(3_000);
+
+        JsonNode s = suggestion(PROFIT_RECORDER);
+        assertThat(s.get("daily_profit_minor").asLong()).isEqualTo(5_000);
+        assertThat(s.get("day_expenses_minor").asLong()).isEqualTo(3_000);
+        assertThat(s.get("available_minor").asLong()).isEqualTo(5_000);
+        assertThat(s.get("suggested_minor").asLong()).isEqualTo(1_500);
+        assertThat(s.get("savings_rate_bp").asInt()).isEqualTo(3_000);
+        assertThat(s.get("savings_basis").asString()).isEqualTo("before");
+
+        ResponseEntity<JsonNode> above = cb.post("/savings", body(s, 5_001, null), ALL);
+        assertThat(above.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(above.getBody().get("detail").asString())
+                .isEqualTo("You can save at most UGX 5,000 for " + words(day) + " (the day's profit before expenses).");
+        assertThat(above.getBody().get("available_minor").asLong()).isEqualTo(5_000);
+
+        ResponseEntity<JsonNode> at = cb.post("/savings", body(s, 5_000, null), ALL);
+        assertThat(at.getStatusCode()).as("%s", at.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(at.getBody().get("amount_minor").asLong()).isEqualTo(5_000);
+    }
+
+    @Test
+    void afterExpensesTheSuggestionFollowsTheOwnersRate() {
+        ownerSets(Map.of("savings_rate_bp", 1_250));
+        expense(3_000);
+
+        JsonNode s = suggestion(PROFIT_RECORDER);
+        assertThat(s.get("available_minor").asLong()).isEqualTo(2_000);
+        assertThat(s.get("suggested_minor").asLong()).isEqualTo(250);
+        assertThat(s.get("savings_basis").asString()).isEqualTo("after");
+        ResponseEntity<JsonNode> above = cb.post("/savings", body(s, 2_001, null), ALL);
+        assertThat(above.getBody().get("detail").asString())
+                .isEqualTo("You can save at most UGX 2,000 for " + words(day)
+                        + " (profit UGX 5,000 minus expenses UGX 3,000).");
+    }
+
+    @Test
+    void aRateChangeIsAuditedAsFlagsOnlyAndAStaleVersionIs409() {
+        int version = settings().get("version").asInt();
+        ResponseEntity<JsonNode> ok =
+                patchSettings(owner(), Map.of("savings_rate_bp", 2_000, "savings_basis", "before"), version);
+        assertThat(ok.getStatusCode()).as("%s", ok.getBody()).isEqualTo(HttpStatus.OK);
+
+        // Review of #1066: the row says the rate and basis changed, never what they were or are (ADR-115).
+        Map<String, Object> row =
+                TestDatabase.owner().sql("""
+                        SELECT data -> 'after' ->> 'savings_rate_changed' AS rate_changed,
+                               data -> 'after' ->> 'savings_basis_changed' AS basis_changed,
+                               data::text AS payload
+                          FROM audit_log
+                         WHERE tenant_id = ? AND action = 'core.settings.updated'
+                           AND jsonb_exists(data -> 'after', 'savings_rate_changed')
+                        """).param(t.tenantId()).query().singleRow();
+        assertThat(row).containsEntry("rate_changed", "true").containsEntry("basis_changed", "true");
+        assertThat((String) row.get("payload"))
+                .doesNotContain("savings_rate_bp")
+                .doesNotContain("\"savings_basis\"")
+                .doesNotContain("2000")
+                .doesNotContain("5000");
+
+        // The form read before that save is stale: nothing changes.
+        ResponseEntity<JsonNode> stale = patchSettings(owner(), Map.of("savings_rate_bp", 4_000), version);
+        assertThat(stale.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(settings().get("savings_rate_bp").asInt()).isEqualTo(2_000);
+    }
+
+    @Test
+    void onlyTheOwnerSetsTheRateAndBasisAndOnlyValidValuesAreKept() {
+        UUID admin = Api.staff(t, Api.email("sav-rate-admin"), new Api.Role("tenant_admin", null));
+        owner();
+        ResponseEntity<JsonNode> refused = patchSettings(admin, Map.of("savings_rate_bp", 2_000), null);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("owner_only");
+        assertThat(patchSettings(admin, Map.of("savings_basis", "before"), null).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // One decimal of a percent at most (12.5 percent is 1250), never above 100 percent, and only the two bases.
+        ResponseEntity<JsonNode> twoDecimals = patchSettings(owner(), Map.of("savings_rate_bp", 1_255), null);
+        assertThat(twoDecimals.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> aboveAll = patchSettings(owner(), Map.of("savings_rate_bp", 10_010), null);
+        assertThat(aboveAll.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> unknown = patchSettings(owner(), Map.of("savings_basis", "sometimes"), null);
+        assertThat(unknown.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        JsonNode s = settings();
+        assertThat(s.get("savings_rate_bp").asInt()).isEqualTo(5_000);
+        assertThat(s.get("savings_basis").asString()).isEqualTo("after");
+        JsonNode kept = ownerSets(Map.of("savings_rate_bp", 1_250));
+        assertThat(kept.get("savings_rate_bp").asInt()).isEqualTo(1_250);
+    }
+
+    @Test
+    void aChangedRateSendsAFormReadBeforeItBackToLookAgain() {
+        JsonNode s = suggestion(PROFIT_RECORDER);
+        ownerSets(Map.of("savings_basis", "before", "savings_rate_bp", 4_000));
+        ResponseEntity<JsonNode> r = cb.post("/savings", body(s, null, null), PROFIT_RECORDER);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(r.getBody().get("code").asString()).isEqualTo("suggestion_changed");
+        assertThat(r.getBody().get("suggested_minor").asLong()).isEqualTo(2_000);
+    }
+
+    @Test
+    void aSalespersonNeverSeesTheRateOrTheBasisWhicheverIsSet() {
+        ownerSets(Map.of("savings_basis", "before", "salespeople_see_savings_amount", true));
+        expense(3_000);
+        JsonNode s = suggestion(CASHIER);
+        // Before expenses, the suggestion is half the profit: 2,500. The figures behind it stay hidden.
+        assertThat(s.get("suggested_minor").asLong()).isEqualTo(2_500);
+        assertThat(s.has("savings_basis")).isFalse();
+        assertThat(s.has("savings_rate_bp")).isFalse();
+        assertThat(s.has("available_minor")).isFalse();
+        assertThat(s.has("daily_profit_minor")).isFalse();
+        assertThat(s.has("day_expenses_minor")).isFalse();
+    }
+
+    // Review of #1066: the rate and basis reveal the profit, so only a profit reader gets them.
+
+    /** The permissions a role holds, as the database seeds them. */
+    static String rolePermissions(String role) {
+        return TestDatabase.owner()
+                .sql("SELECT string_agg(permission_key, ',') FROM role_permissions WHERE role_key = ?")
+                .param(role)
+                .query(String.class)
+                .single();
+    }
+
+    @Test
+    void aBranchManagerAnAccountantAndAnAuditorReadTheSettingsWithoutTheRateOrTheBasis() {
+        ownerSets(Map.of("savings_rate_bp", 3_000, "savings_basis", "before"));
+        for (String role : java.util.List.of("branch_manager", "accountant", "auditor")) {
+            String perms = rolePermissions(role);
+            assertThat(perms).as(role).contains("core.settings.read").doesNotContain("retail.profit.read");
+            JsonNode s = settingsAs(perms);
+            assertThat(s.has("version")).as(role).isTrue();
+            assertThat(s.has("savings_rate_bp")).as(role).isFalse();
+            assertThat(s.has("savings_basis")).as(role).isFalse();
+        }
+        // The Owner holds retail.profit.read through tenant_admin, so the Savings card reads both.
+        assertThat(rolePermissions("tenant_admin")).contains("retail.profit.read");
+        JsonNode profitReader = settings();
+        assertThat(profitReader.get("savings_rate_bp").asInt()).isEqualTo(3_000);
+        assertThat(profitReader.get("savings_basis").asString()).isEqualTo("before");
+    }
+
+    @Test
+    void theRateTakesZeroAndAHundredPercentButNothingBelowZero() {
+        assertThat(ownerSets(Map.of("savings_rate_bp", 0))
+                        .get("savings_rate_bp")
+                        .asInt())
+                .isZero();
+        assertThat(suggestion(PROFIT_RECORDER).get("suggested_minor").asLong()).isZero();
+        assertThat(ownerSets(Map.of("savings_rate_bp", 10_000))
+                        .get("savings_rate_bp")
+                        .asInt())
+                .isEqualTo(10_000);
+        assertThat(suggestion(PROFIT_RECORDER).get("suggested_minor").asLong()).isEqualTo(5_000);
+        ResponseEntity<JsonNode> negative = patchSettings(owner(), Map.of("savings_rate_bp", -10), null);
+        assertThat(negative.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(settings().get("savings_rate_bp").asInt()).isEqualTo(10_000);
+    }
+
+    @Test
+    void aSavedDayKeepsTheRateAndBasisItWasSavedUnderWhenTheOwnerChangesThem() {
+        expense(3_000);
+        JsonNode form = suggestion(PROFIT_RECORDER);
+        UUID id = RetailTestSupport.id(cb.post("/savings", body(form, null, null), PROFIT_RECORDER));
+        JsonNode before = suggestion(PROFIT_RECORDER);
+        assertThat(before.get("available_minor").asLong()).isEqualTo(2_000);
+        assertThat(before.get("existing_amount_minor").asLong()).isEqualTo(1_000);
+        assertThat(kept(id)).isEqualTo("5000/after");
+
+        ownerSets(Map.of("savings_rate_bp", 2_000, "savings_basis", "before"));
+        JsonNode after = suggestion(PROFIT_RECORDER);
+        String[] unchanged = {"available_minor", "daily_profit_minor", "savings_rate_bp", "savings_basis"};
+        String[] alsoUnchanged = {"day_expenses_minor", "existing_amount_minor"};
+        for (String field : unchanged) {
+            assertThat(after.get(field)).as(field).isEqualTo(before.get(field));
+        }
+        for (String field : alsoUnchanged) {
+            assertThat(after.get(field)).as(field).isEqualTo(before.get(field));
+        }
+        assertThat(after.get("savings_basis").asString()).isEqualTo("after");
+
+        // A record made before V166 holds neither and reads as half after expenses: the IT below and
+        // SavingsSuggestionTest.
+
+        // Voided, the day is open again and follows the Owner's settings now: 20% of the profit before expenses.
+        assertThat(cb.voidIt("/savings/" + id, "Wrong day", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        JsonNode open = suggestion(PROFIT_RECORDER);
+        assertThat(open.get("available_minor").asLong()).isEqualTo(5_000);
+        assertThat(open.get("suggested_minor").asLong()).isEqualTo(1_000);
+        UUID next = RetailTestSupport.id(cb.post("/savings", body(open, null, null), ALL));
+        assertThat(kept(next)).isEqualTo("2000/before");
+    }
+
+    @Test
+    void aBranchManagerAnAccountantAndAnAuditorReadTheAuditLogAndItsExportWithoutTheRateOrTheBasis() {
+        ownerSets(Map.of("savings_rate_bp", 3_250, "savings_basis", "before"));
+        for (String role : java.util.List.of("branch_manager", "accountant", "auditor")) {
+            String perms = rolePermissions(role);
+            assertThat(perms).as(role).contains("core.audit.read").doesNotContain("retail.profit.read");
+            if (!perms.contains("core.audit.export")) {
+                perms += ",core.audit.export";
+            }
+            org.springframework.http.HttpHeaders h = cb.api.headers(perms, "*", Map.of());
+            ResponseEntity<JsonNode> page = http.exchange(
+                    "/api/v1/audit-events?action=core.settings.updated",
+                    org.springframework.http.HttpMethod.GET,
+                    new org.springframework.http.HttpEntity<>(h),
+                    JsonNode.class);
+            assertThat(page.getStatusCode()).as(role).isEqualTo(HttpStatus.OK);
+            String events = page.getBody().toString();
+            assertThat(events).as(role).contains("savings_rate_changed").contains("savings_basis_changed");
+            assertThat(events).as(role).doesNotContain("savings_rate_bp").doesNotContain("3250");
+            assertThat(events).as(role).doesNotContain("\"savings_basis\"");
+
+            ResponseEntity<String> csv = http.exchange(
+                    "/api/v1/audit-events/export",
+                    org.springframework.http.HttpMethod.POST,
+                    new org.springframework.http.HttpEntity<>(Map.of("action", "core.settings.updated"), h),
+                    String.class);
+            assertThat(csv.getStatusCode()).as(role).isEqualTo(HttpStatus.OK);
+            assertThat(csv.getBody()).as(role).contains("savings_rate_changed");
+            assertThat(csv.getBody()).as(role).doesNotContain("savings_rate_bp").doesNotContain("3250");
+            assertThat(csv.getBody()).as(role).doesNotContain("savings_basis\"\"");
+        }
+    }
+
+    @Test
+    void aRecordMadeBeforeV166ReadsAsHalfAfterExpensesWhateverTheOwnerSetsLater() {
+        expense(3_000);
+        // The day's first record is voided, which frees the day; a record as V165 left it (no rate, no basis) takes
+        // its place, inserted as the table owner since no code path writes one any more.
+        UUID first = RetailTestSupport.id(cb.post("/savings", body(suggestion(ALL), null, null), ALL));
+        assertThat(cb.voidIt("/savings/" + first, "Replaced by the old record", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        UUID old = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_daily_savings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                                                          suggested_minor, overwritten, total_sold_minor, occurred_at,
+                                                          recorded_by)
+                        VALUES (?, ?, ?, ?, 1000, 'UGX', 1000, false, 15000, now(), ?)
+                        """)
+                .params(old, t.tenantId(), hq, day, owner())
+                .update();
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT savings_rate_bp IS NULL AND savings_basis IS NULL FROM retail_daily_savings"
+                                + " WHERE id = ?")
+                        .param(old)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+
+        ownerSets(Map.of("savings_rate_bp", 2_000, "savings_basis", "before"));
+        JsonNode s = suggestion(PROFIT_RECORDER);
+        assertThat(s.get("existing_id").asString()).isEqualTo(old.toString());
+        assertThat(s.get("existing_amount_minor").asLong()).isEqualTo(1_000);
+        assertThat(s.get("savings_rate_bp").asInt()).isEqualTo(5_000);
+        assertThat(s.get("savings_basis").asString()).isEqualTo("after");
+        assertThat(s.get("available_minor").asLong()).isEqualTo(2_000);
+    }
+
+    /** The share and basis a savings record was saved under, as "rate/basis". */
+    static String kept(UUID id) {
+        return TestDatabase.owner()
+                .sql("SELECT savings_rate_bp || '/' || savings_basis FROM retail_daily_savings WHERE id = ?")
+                .param(id)
+                .query(String.class)
+                .single();
+    }
 }

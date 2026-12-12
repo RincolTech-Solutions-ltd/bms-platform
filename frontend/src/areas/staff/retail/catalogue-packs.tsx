@@ -410,6 +410,8 @@ export function PacksTurnOn() {
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
       queryClient.setQueriesData<Me>({ queryKey: ['me'] }, (was) => (was ? withPacksOn(was) : was));
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       void queryClient.invalidateQueries({ queryKey: ['me'] });
     },
     meta: { success: 'Packs switched on for the business' },

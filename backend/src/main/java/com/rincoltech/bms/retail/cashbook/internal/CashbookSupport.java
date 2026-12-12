@@ -403,9 +403,29 @@ class CashbookSupport implements ClosedTills {
 
     // ---------------------------------------------------------------------------------- settings
 
-    /** {@code retail.cashbook.savings_rate_bp} from the tenant's settings; 5000 (half) when unset. */
-    long savingsRateBp() {
-        return setting("retail.cashbook.savings_rate_bp", 5000);
+    /**
+     * The Owner's savings rule (issue #1065, ADR-080 decision 7), read in one SELECT so the share and the basis come from the
+     * same settings row: {@code retail.cashbook.savings_rate_bp}, 5000 (half) when unset or not a whole number of at least 0,
+     * and {@code retail.cashbook.savings_basis}, before expenses only when it is {@code before}; unset or anything else keeps
+     * the rule of ADR-080, profit after expenses.
+     */
+    SavingsRule savingsRule() {
+        return jdbc.sql("""
+                        SELECT settings ->> 'retail.cashbook.savings_rate_bp' AS rate,
+                               settings ->> 'retail.cashbook.savings_basis' AS basis
+                          FROM tenant_settings
+                        """)
+                .query((rs, n) -> SavingsRule.of(rs.getString("rate"), rs.getString("basis")))
+                .optional()
+                .orElse(SavingsRule.of(null, null));
+    }
+
+    /** The share to save in basis points and whether it is taken from the day's profit before expenses. */
+    record SavingsRule(long rateBp, boolean beforeExpenses) {
+
+        static SavingsRule of(String rate, String basis) {
+            return new SavingsRule(nonNegative(rate, 5000), "before".equals(basis));
+        }
     }
 
     /** {@code retail.cashbook.tolerance_minor}; 0 when unset. */
@@ -455,6 +475,10 @@ class CashbookSupport implements ClosedTills {
                 .query(String.class)
                 .optional()
                 .orElse(null);
+        return nonNegative(value, fallback);
+    }
+
+    private static long nonNegative(String value, long fallback) {
         if (value == null) {
             return fallback;
         }

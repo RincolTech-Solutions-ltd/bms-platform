@@ -3270,6 +3270,8 @@ record refers to it is blocked, because records snapshot the names they were wri
 | `total_sold_minor` | bigint | Snapshot of the day's completed sales total, shown on the screen (a read-only column in the pilot) |
 | `occurred_at`, `recorded_by` | | Kernel clock instant, user |
 | `journal_entry_id` | uuid | Null when the amount is zero or the row is historical |
+| `savings_rate_bp` | integer | The share the record was saved under, in basis points (`V166`, issue #1065, ADR-080 decision 7); NULL on a record made before it, read as 5000; CHECK `retail_daily_savings_rate_chk` (0 or more) |
+| `savings_basis` | text | `after` or `before`, what the share was taken from (`V166`); NULL read as `after`; CHECK `retail_daily_savings_basis_chk`. A saved day is explained and capped with these two, never with the settings of the moment |
 | `historical`, `voided_at`, `voided_by`, `void_reason` | | |
 
 Index `UNIQUE (tenant_id, branch_id, business_date) WHERE voided_at IS NULL` (one active record per
@@ -3403,7 +3405,10 @@ For a branch and a business date, in the tenant's zone:
   (tenant setting, default 5000), rounded half up per branch and day.
 
 Tenant settings added (chapter 6 `tenant_settings`, default if unset): `retail.cashbook.savings_rate_bp`
-(5000) and `retail.cashbook.tolerance_minor` (0).
+(5000) and `retail.cashbook.tolerance_minor` (0). Issue #1065 (ADR-080 decision 7) adds `retail.cashbook.savings_basis`
+(`after`, or `before`): with `before` the savings suggestion and the cap are worked out on the day's profit alone, never below
+0, instead of the profit less the day's expenses. The Owner writes the rate (0 to 10,000 in steps of 10) and the basis through
+`PATCH /settings` (`savings_rate_bp`, `savings_basis`); no column or migration.
 
 **Import references.** `retail_import_refs.source_file` gains the values `savings`, `expenses`,
 `banking`, `withdrawals`, `advances`, `advance_payments` and `cash_opening` (the CHECK is widened in

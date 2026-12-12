@@ -1,7 +1,9 @@
 package com.rincoltech.bms.core.tenancy.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.core.tenancy.PolicyChangeGuard;
 import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -121,7 +123,55 @@ class SettingsController {
                             "Staff must type why they change a price, a sale or a record (default false: off, the reason is optional and the app keeps a fixed reason such as 'Price changed'; issue #1042, ADR-148)")
             boolean requireChangeReasons,
 
-            int version) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "The share of the day's profit suggested as savings, in basis points (5000 is half, the default); stored as retail.cashbook.savings_rate_bp (issue #1065, ADR-080 decision 7). Present only with retail.profit.read: with the basis before, the profit is the suggestion divided by it")
+            Integer savingsRateBp,
+
+            @Schema(
+                    description =
+                            "What the savings share is taken from: after (the day's profit less its expenses, the default) or before (the day's profit before expenses); stored as retail.cashbook.savings_basis (issue #1065, ADR-080 decision 7). Present only with retail.profit.read",
+                    allowableValues = {"after", "before"})
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            String savingsBasis,
+
+            int version) {
+
+        /**
+         * The settings without the savings rate and basis (review of #1066, ADR-080 decision 7): with the basis
+         * before, the profit is the suggestion divided by the rate, so a reader without {@code retail.profit.read}
+         * (a branch manager, an accountant, an auditor) is sent neither.
+         */
+        SettingsResponse withoutSavings() {
+            return new SettingsResponse(
+                    displayName,
+                    receiptFooter,
+                    approvalThresholdsMinor,
+                    approvalValidityDays,
+                    allowLoansBeforeKycVerified,
+                    maxActiveLoansPerMember,
+                    appraisalWeights,
+                    disabledCollateralTypes,
+                    requireMfaAllStaff,
+                    logoDocumentId,
+                    themePrimary,
+                    displayNameSet,
+                    setupDismissed,
+                    reportsEnabled,
+                    requireMfaRoles,
+                    mfaGraceDays,
+                    mfaEnforceFrom,
+                    timezone,
+                    goLiveDate,
+                    financialYearEndMonth,
+                    salespeopleSeeSavingsAmount,
+                    requireChangeReasons,
+                    null,
+                    null,
+                    version);
+        }
+    }
 
     /** Omitted (or null) fields are unchanged (chapter 7 section 7.5). */
     @Schema(name = "UpdateTenantSettingsRequest")
@@ -189,6 +239,20 @@ class SettingsController {
                             "Ask staff to type a reason when they change a price, a sale or a record. Only the Owner sets it, 403 owner_only otherwise (issue #1042, ADR-148)")
             Boolean requireChangeReasons,
 
+            @Min(0)
+            @Max(10_000)
+            @Schema(
+                    description =
+                            "The share of the day's profit suggested as savings, in basis points, 0 to 10000 in steps of 10 (a whole percent or one decimal). Only the Owner sets it, 403 owner_only otherwise (issue #1065, ADR-080 decision 7)")
+            Integer savingsRateBp,
+
+            @Pattern(regexp = "^(after|before)$")
+            @Schema(
+                    description =
+                            "after: the share is of the day's profit less its expenses; before: of the day's profit before expenses. The cap follows it. Only the Owner sets it, 403 owner_only otherwise (issue #1065, ADR-080 decision 7)",
+                    allowableValues = {"after", "before"})
+            String savingsBasis,
+
             @Size(max = 20)
             @Schema(
                     description =
@@ -201,12 +265,20 @@ class SettingsController {
                             "Needed to turn two-step sign-in off, narrow it or put its date back (a later date, or a date for people required at once), or to change an approval amount, from an administrator with no authenticator: their own current password (ADR-046, ADR-091). Never stored or logged")
             String password) {}
 
+    /** The retail permission that may read profit (ADR-022 decision 13); held through tenant_admin by every Owner. */
+    static final String PROFIT_READ = "retail.profit.read";
+
+    /** The settings as this caller may read them: the savings rate and basis only with {@code retail.profit.read}. */
+    private static SettingsResponse shown(SettingsResponse settings) {
+        return CurrentPrincipal.require().hasPermission(PROFIT_READ) ? settings : settings.withoutSavings();
+    }
+
     @GetMapping
     @RequiresPermission("core.settings.read")
     @Operation(summary = "Tenant settings", operationId = "getSettings")
     ResponseEntity<SettingsResponse> get() {
         SettingsResponse settings = service.current();
-        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(settings);
+        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(shown(settings));
     }
 
     @PatchMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -226,7 +298,7 @@ class SettingsController {
             guard.requireProof(request.totpCode(), request.password());
         }
         SettingsResponse settings = service.update(ifMatch, request, proves);
-        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(settings);
+        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(shown(settings));
     }
 
     @PutMapping(path = "/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -252,7 +324,7 @@ class SettingsController {
                     HttpStatus.BAD_REQUEST, "malformed_request", "Malformed request", "The upload could not be read.");
         }
         SettingsResponse settings = branding.uploadLogo(bytes);
-        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(settings);
+        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(shown(settings));
     }
 
     @DeleteMapping("/logo")
@@ -260,6 +332,6 @@ class SettingsController {
     @Operation(summary = "Remove the business logo; the file is kept (FR-TEN-08)", operationId = "removeLogo")
     ResponseEntity<SettingsResponse> removeLogo() {
         SettingsResponse settings = service.removeLogo();
-        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(settings);
+        return ResponseEntity.ok().eTag(String.valueOf(settings.version())).body(shown(settings));
     }
 }

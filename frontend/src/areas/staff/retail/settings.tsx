@@ -10,6 +10,7 @@ import {
 import { CreditRecognitionSetting } from './credit-recognition';
 import { ProfitBandsSettings } from './profit-bands';
 import { PurchasingSettings } from './purchasing-settings';
+import { SavingsSettings } from './savings-settings';
 import { SlowMoverSetting } from './slow-movers';
 import { Gate, Problem, changeFailureText, useToast } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -106,6 +107,8 @@ function Editor({ read, onSaved }: { read: CapabilitiesRead; onSaved: () => void
       // The menus and tours read /me, so it is read again.
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'branch-roles'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       setDraft(draftOf(next.capabilities));
       setReviewing(false);
       onSaved();
@@ -172,6 +175,8 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
       void queryClient.invalidateQueries({ queryKey: ['retail', 'stock'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       onSaved?.();
     },
   });
@@ -211,6 +216,7 @@ export function RetailSettings() {
       {read.data && <SlowMoverSetting key={`slow-${read.data.version}`} read={read.data} onSaved={() => show('Slow movers setting saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.version}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
+      <SavingsSettings />
       <PurchasingSettings />
     </Gate>
   );

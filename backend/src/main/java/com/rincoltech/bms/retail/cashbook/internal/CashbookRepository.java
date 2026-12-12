@@ -312,7 +312,20 @@ class CashbookRepository {
             String byName,
             UUID journalEntryId,
             boolean historical,
-            Void voided) {}
+            Void voided,
+            Integer savingsRateBp,
+            String savingsBasis) {
+
+        /** The share the record was saved under; 5000 for a record made before V166 kept it (review of #1066). */
+        long rateBp() {
+            return savingsRateBp == null ? 5_000 : savingsRateBp;
+        }
+
+        /** Whether it was saved on the profit before expenses; a record made before V166 was saved after them. */
+        boolean beforeExpenses() {
+            return "before".equals(savingsBasis);
+        }
+    }
 
     record BankingRow(
             UUID id,
@@ -463,7 +476,7 @@ class CashbookRepository {
     private static final String SAVINGS_SELECT = """
             SELECT t.id, t.branch_id, t.business_date, t.amount_minor, t.currency, t.suggested_minor, t.overwritten,
                    t.total_sold_minor, t.created_at, t.recorded_by, u.full_name AS by_name, t.journal_entry_id,
-                   t.historical, t.voided_at, t.voided_by, t.void_reason
+                   t.historical, t.voided_at, t.voided_by, t.void_reason, t.savings_rate_bp, t.savings_basis
               FROM retail_daily_savings t""" + NAME;
 
     private SavingsRow savings(ResultSet rs) throws SQLException {
@@ -481,7 +494,9 @@ class CashbookRepository {
                 rs.getString("by_name"),
                 uuid(rs, "journal_entry_id"),
                 rs.getBoolean("historical"),
-                voidOf(rs));
+                voidOf(rs),
+                rs.getObject("savings_rate_bp", Integer.class),
+                rs.getString("savings_basis"));
     }
 
     void insertSavings(
@@ -496,13 +511,15 @@ class CashbookRepository {
             long totalSold,
             Instant occurredAt,
             UUID by,
-            UUID entryId) {
+            UUID entryId,
+            long rateBp,
+            String basis) {
         jdbc.sql("""
                         INSERT INTO retail_daily_savings (id, tenant_id, branch_id, business_date, amount_minor, currency,
                             suggested_minor, overwritten, overwrite_reason, total_sold_minor, occurred_at, recorded_by,
-                            journal_entry_id)
+                            journal_entry_id, savings_rate_bp, savings_basis)
                         VALUES (:id, current_setting('app.tenant_id')::uuid, :branch, :date, :amount, :currency,
-                            :suggested, :overwritten, :reason, :sold, :at, :by, :entry)
+                            :suggested, :overwritten, :reason, :sold, :at, :by, :entry, :rate, :basis)
                         """)
                 .param("id", id)
                 .param("branch", branch)
@@ -516,6 +533,8 @@ class CashbookRepository {
                 .param("at", Timestamp.from(occurredAt))
                 .param("by", by)
                 .param("entry", entryId)
+                .param("rate", rateBp)
+                .param("basis", basis)
                 .update();
     }
 

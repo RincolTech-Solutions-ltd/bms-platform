@@ -20598,7 +20598,7 @@ export interface components {
         RetailSavingsSuggestion: {
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in the record's branch; profit less expenses, never below 0, the most the day may save
+             * @description Present only with retail.profit.read in the record's branch; the most the day may save, never below 0: profit less expenses, or the profit alone with savings_basis before (issue #1065); for a saved day, under the rate and basis the record was saved with
              */
             available_minor?: number;
             /** Format: uuid */
@@ -20625,8 +20625,13 @@ export interface components {
             /** @description True when this caller may save an amount different from the suggestion: with retail.savings.overwrite, or with salespeople_see_savings_amount on when no saved record of the day was voided (replacing a saved amount needs retail.savings.overwrite; ADR-115); false once the day has an active savings record (issue #799) */
             may_change_amount?: boolean;
             /**
+             * @description Present only with retail.profit.read in the record's branch; what the suggestion and the cap were taken from: after (profit less expenses) or before (profit before expenses), the Owner's setting (issue #1065); for a saved day, the basis the record was saved under (after for a record made before V166)
+             * @enum {string}
+             */
+            savings_basis?: "after" | "before";
+            /**
              * Format: int32
-             * @description Present only with retail.profit.read in the record's branch; the tenant's savings rate in basis points (5000 is half), the one the suggestion used, so the screen can explain it (issue #1001)
+             * @description Present only with retail.profit.read in the record's branch; the tenant's savings rate in basis points (5000 is half), the one the suggestion used, so the screen can explain it (issue #1001); set by the Owner since issue #1065; for a saved day, the rate the record was saved under (5000 for a record made before V166)
              */
             savings_rate_bp?: number;
             /**
@@ -23501,6 +23506,16 @@ export interface components {
             require_mfa_roles?: string[];
             /** @description Salespeople without profit read see the suggested daily savings amount, may change it within the day's cap and see the saved amount (default false; issue #768, ADR-115) */
             salespeople_see_savings_amount?: boolean;
+            /**
+             * @description What the savings share is taken from: after (the day's profit less its expenses, the default) or before (the day's profit before expenses); stored as retail.cashbook.savings_basis (issue #1065, ADR-080 decision 7). Present only with retail.profit.read
+             * @enum {string}
+             */
+            savings_basis?: "after" | "before";
+            /**
+             * Format: int32
+             * @description The share of the day's profit suggested as savings, in basis points (5000 is half, the default); stored as retail.cashbook.savings_rate_bp (issue #1065, ADR-080 decision 7). Present only with retail.profit.read: with the basis before, the profit is the suggestion divided by it
+             */
+            savings_rate_bp?: number;
             /** @description True once the business set-up checklist has been dismissed */
             setup_dismissed?: boolean;
             /** @description Brand colour #RRGGBB, or null for the platform look (FR-TEN-08) */
@@ -23895,6 +23910,16 @@ export interface components {
             require_mfa_roles?: string[];
             /** @description Let salespeople see and change the daily savings amount; they can then work out the day's profit. Only the Owner sets it, 403 owner_only otherwise (issue #768, ADR-115) */
             salespeople_see_savings_amount?: boolean;
+            /**
+             * @description after: the share is of the day's profit less its expenses; before: of the day's profit before expenses. The cap follows it. Only the Owner sets it, 403 owner_only otherwise (issue #1065, ADR-080 decision 7)
+             * @enum {string}
+             */
+            savings_basis?: "after" | "before";
+            /**
+             * Format: int32
+             * @description The share of the day's profit suggested as savings, in basis points, 0 to 10000 in steps of 10 (a whole percent or one decimal). Only the Owner sets it, 403 owner_only otherwise (issue #1065, ADR-080 decision 7)
+             */
+            savings_rate_bp?: number;
             setup_dismissed?: boolean;
             /** @description #RRGGBB, or an empty string to clear it; white or near-black text on it must reach contrast 4.5 (FR-TEN-08) */
             theme_primary?: string;
