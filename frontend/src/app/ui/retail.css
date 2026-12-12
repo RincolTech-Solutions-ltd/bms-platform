@@ -1537,6 +1537,12 @@ th[scope='rowgroup'] .cat-head {
 /* Issue #650: an item counted or moved in cartons and pieces: the two boxes, each under its own label, share the row. */
 .count-packs {
   align-items: flex-end;
+  /* Issue #1069: the wider Finished (0) button goes to its own line on a narrow phone rather than squeezing the boxes. */
+  flex-wrap: wrap;
+}
+
+.count-packs .count-part {
+  min-width: 88px;
 }
 
 .count-part {
