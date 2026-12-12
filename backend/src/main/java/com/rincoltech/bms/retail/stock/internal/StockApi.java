@@ -562,6 +562,9 @@ final class StockApi {
             UUID id,
             UUID branchId,
 
+            @Schema(description = "The branch's name, so a list of every branch says where each count was made")
+            String branchName,
+
             @Schema(description = "waiting or sent_back") String status,
             Instant createdAt,
 
@@ -573,8 +576,10 @@ final class StockApi {
             @Schema(description = "How many items it counted")
             int lines,
 
-            @Schema(description = "How many counted items differ from the app's number when they were counted")
-            int differences,
+            @Schema(
+                    description = "How many counted items differ from the app's number when they were counted; null for"
+                            + " a counter who may not see the app's number (review of #1071)")
+            Integer differences,
 
             Instant sentBackAt,
             String sentBackNote) {}

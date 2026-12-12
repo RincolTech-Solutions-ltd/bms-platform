@@ -23923,6 +23923,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "branch_name" : {
+            "description" : "The branch's name, so a list of every branch says where each count was made",
+            "type" : "string"
+          },
           "counted_by_name" : {
             "description" : "The counter's name, or null when the user is gone",
             "type" : "string"
@@ -23937,7 +23941,7 @@
             "type" : "string"
           },
           "differences" : {
-            "description" : "How many counted items differ from the app's number when they were counted",
+            "description" : "How many counted items differ from the app's number when they were counted; null for a counter who may not see the app's number (review of #1071)",
             "format" : "int32",
             "type" : "integer"
           },

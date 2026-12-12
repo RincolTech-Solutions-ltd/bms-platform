@@ -681,20 +681,22 @@ class StockRepository {
     }
 
     private static final String SUMMARY = """
-            SELECT s.id, s.branch_id, s.status, s.created_at, s.created_by, u.full_name AS counted_by_name,
-                   s.sent_back_at, s.sent_back_note,
+            SELECT s.id, s.branch_id, b.name AS branch_name, s.status, s.created_at, s.created_by,
+                   u.full_name AS counted_by_name, s.sent_back_at, s.sent_back_note,
                    (SELECT count(*) FROM retail_stocktake_lines l
                      WHERE l.tenant_id = s.tenant_id AND l.stocktake_id = s.id) AS lines,
                    (SELECT count(*) FROM retail_stocktake_lines l
                      WHERE l.tenant_id = s.tenant_id AND l.stocktake_id = s.id AND l.counted_qty <> l.expected_qty)
                        AS differences
               FROM retail_stocktakes s LEFT JOIN users u ON u.id = s.created_by
+              JOIN branches b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id
             """;
 
     private static StockApi.StocktakeSummary summary(ResultSet rs) throws SQLException {
         return new StockApi.StocktakeSummary(
                 rs.getObject("id", UUID.class),
                 rs.getObject("branch_id", UUID.class),
+                rs.getString("branch_name"),
                 rs.getString("status"),
                 instant(rs, "created_at"),
                 rs.getObject("created_by", UUID.class),
@@ -738,6 +740,26 @@ class StockRepository {
                         """)
                 .params(branchId, by)
                 .query((rs, n) -> summary(rs))
+                .list();
+    }
+
+    /**
+     * Review of #1071 (ADR-158): of the items given, those another count at the branch took from its count (not kept at the
+     * app's number) and saved after {@code since}, when this count was recorded. Approving this count would move them twice.
+     */
+    List<UUID> countedAgainSince(UUID branchId, Collection<UUID> productIds, Instant since, UUID stocktakeId) {
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT DISTINCT l.product_id
+                          FROM retail_stocktakes s
+                          JOIN retail_stocktake_lines l ON l.tenant_id = s.tenant_id AND l.stocktake_id = s.id
+                         WHERE s.branch_id = ? AND s.status = 'committed' AND s.id <> ? AND s.committed_at > ?
+                           AND NOT l.kept_app_number AND l.product_id = ANY(?)
+                        """)
+                .params(branchId, stocktakeId, Timestamp.from(since), productIds.toArray(UUID[]::new))
+                .query((rs, n) -> rs.getObject("product_id", UUID.class))
                 .list();
     }
 

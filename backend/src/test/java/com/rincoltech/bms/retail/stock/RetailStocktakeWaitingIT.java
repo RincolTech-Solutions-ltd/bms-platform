@@ -11,6 +11,10 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -180,6 +184,164 @@ class RetailStocktakeWaitingIT extends IntegrationTest {
         assertThat(first.get("lines").asInt()).isEqualTo(2);
         assertThat(first.get("differences").asInt()).isEqualTo(2);
         assertThat(first.get("created_at").isNull()).isFalse();
+        // Review of #1071: the owner's list covers every branch when none is named, each row with its branch's name.
+        JsonNode everywhere = get("/stocktakes/waiting", owner()).getBody();
+        assertThat(everywhere).hasSize(2);
+        assertThat(everywhere.get(0).get("branch_id").asString()).isEqualTo(hq.toString());
+        assertThat(everywhere.get(0).get("branch_name").asString()).isNotBlank();
+    }
+
+    /** True when the field is left out or null: a blind counter never reads it. */
+    static boolean absent(JsonNode node, String field) {
+        return node.path(field).isMissingNode() || node.path(field).isNull();
+    }
+
+    @Test
+    void aSellerNeverReadsTheAppNumberOrTheDifferenceOnAnyCountRoute() {
+        // Review of #1071 (ADR-158): blind means the count screen and every count route, not only the expected route.
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        ResponseEntity<JsonNode> saved = count(seller);
+        status(saved, HttpStatus.CREATED);
+        UUID id = RetailTestSupport.id(saved);
+
+        ResponseEntity<JsonNode> byId = get("/stocktakes/" + id, seller);
+        status(byId, HttpStatus.OK);
+        for (JsonNode body : List.of(saved.getBody(), byId.getBody())) {
+            assertThat(body.get("lines")).hasSize(2);
+            for (JsonNode line : body.get("lines")) {
+                assertThat(absent(line, "expected_qty")).as("%s", line).isTrue();
+                assertThat(absent(line, "variance_qty")).as("%s", line).isTrue();
+                assertThat(absent(line, "committed_variance_qty"))
+                        .as("%s", line)
+                        .isTrue();
+                assertThat(line.get("counted_qty").asString()).isNotBlank();
+            }
+            assertThat(body.toString()).doesNotContain("12.000").doesNotContain("5.000");
+        }
+        JsonNode mine = get("/stocktakes/mine?branch_id=" + hq, seller).getBody();
+        assertThat(mine).hasSize(1);
+        assertThat(absent(mine.get(0), "differences")).isTrue();
+        assertThat(mine.get(0).get("lines").asInt()).isEqualTo(2);
+
+        // A manager, who sees the app's number while counting, and the owner, who approves, read both.
+        Person manager = signIn("manager", new Role("branch_manager", hq));
+        JsonNode own = count(manager).getBody();
+        assertThat(own.get("lines").get(0).get("expected_qty").asString()).isNotBlank();
+        assertThat(get("/stocktakes/mine?branch_id=" + hq, manager)
+                        .getBody()
+                        .get(0)
+                        .get("differences")
+                        .asInt())
+                .isEqualTo(2);
+        JsonNode forOwner = get("/stocktakes/" + id, owner()).getBody();
+        assertThat(forOwner.toString()).contains("12.000").contains("-2.000");
+    }
+
+    @Test
+    void twoWaitingCountsOfOneItemMoveItOnceAndTheSecondCanKeepTheAppNumber() {
+        // Review of #1071: both counts measured soap against 12. Approving both would take 2 and then 1 more away.
+        Person manager = signIn("manager", new Role("branch_manager", hq));
+        UUID first = RetailTestSupport.id(count(manager));
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        UUID second = RetailTestSupport.id(post(
+                "/stocktakes",
+                Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", soap, "counted_qty", "11"))),
+                seller));
+        Person owner = owner();
+
+        status(post("/stocktakes/" + second + "/commit", Map.of(), owner), HttpStatus.OK);
+        assertThat(stockAt(soap)).isEqualByComparingTo("11");
+
+        ResponseEntity<JsonNode> refused = post("/stocktakes/" + first + "/commit", Map.of(), owner);
+        status(refused, HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_moved_since_count");
+        assertThat(refused.getBody().get("product_ids").toString()).contains(soap.toString());
+        assertThat(refused.getBody().get("product_ids").toString()).doesNotContain(salt.toString());
+        assertThat(stockAt(soap)).isEqualByComparingTo("11");
+        assertThat(stockAt(salt)).isEqualByComparingTo("5");
+
+        // The owner keeps the app number for soap and approves again: only salt moves.
+        status(
+                post("/stocktakes/" + first + "/commit", Map.of("keep_app_number", List.of(soap)), owner),
+                HttpStatus.OK);
+        assertThat(stockAt(soap)).isEqualByComparingTo("11");
+        assertThat(stockAt(salt)).isEqualByComparingTo("3");
+    }
+
+    /** The two calls sent at the same moment, each on its own thread and so its own transaction. */
+    List<ResponseEntity<JsonNode>> atOnce(
+            java.util.concurrent.Callable<ResponseEntity<JsonNode>> a,
+            java.util.concurrent.Callable<ResponseEntity<JsonNode>> b)
+            throws Exception {
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<ResponseEntity<JsonNode>>> calls = new java.util.ArrayList<>();
+            for (java.util.concurrent.Callable<ResponseEntity<JsonNode>> c : List.of(a, b)) {
+                calls.add(pool.submit(() -> {
+                    go.await();
+                    return c.call();
+                }));
+            }
+            go.countDown();
+            List<ResponseEntity<JsonNode>> out = new java.util.ArrayList<>();
+            for (Future<ResponseEntity<JsonNode>> f : calls) {
+                out.add(f.get());
+            }
+            return out;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    long adjustments(UUID stocktake) {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM retail_stock_movements WHERE source_id = ? AND kind = 'adjustment'")
+                .param(stocktake)
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void twoApproversAtOnceMoveStockOnce() throws Exception {
+        UUID id = RetailTestSupport.id(count(signIn("seller", new Role("retail_sales", hq))));
+        Person owner = owner();
+        Person keeper = signIn("keeper", new Role("retail_storekeeper", hq));
+
+        List<ResponseEntity<JsonNode>> answers = atOnce(
+                () -> post("/stocktakes/" + id + "/commit", Map.of(), owner),
+                () -> post("/stocktakes/" + id + "/commit", Map.of(), keeper));
+
+        assertThat(answers.stream().map(r -> r.getStatusCode().value()))
+                .as("%s", answers)
+                .containsExactlyInAnyOrder(200, 409);
+        assertThat(stockAt(soap)).isEqualByComparingTo("10");
+        assertThat(stockAt(salt)).isEqualByComparingTo("3");
+        assertThat(adjustments(id)).isEqualTo(2L);
+    }
+
+    @Test
+    void anApprovalRacingASendBackLetsOnlyOneWin() throws Exception {
+        UUID id = RetailTestSupport.id(count(signIn("seller", new Role("retail_sales", hq))));
+        Person owner = owner();
+        Person keeper = signIn("keeper", new Role("retail_storekeeper", hq));
+
+        List<ResponseEntity<JsonNode>> answers = atOnce(
+                () -> post("/stocktakes/" + id + "/commit", Map.of(), owner),
+                () -> post("/stocktakes/" + id + "/send-back", Map.of("note", "Count the soap again"), keeper));
+
+        assertThat(answers.stream().map(r -> r.getStatusCode().value()))
+                .as("%s", answers)
+                .containsExactlyInAnyOrder(200, 409);
+        String state = TestDatabase.owner()
+                .sql("SELECT status FROM retail_stocktakes WHERE id = ?")
+                .param(id)
+                .query(String.class)
+                .single();
+        boolean approved = answers.get(0).getStatusCode().value() == 200;
+        assertThat(state).isEqualTo(approved ? "committed" : "sent_back");
+        assertThat(stockAt(soap)).isEqualByComparingTo(approved ? "10" : "12");
+        assertThat(adjustments(id)).isEqualTo(approved ? 2L : 0L);
     }
 
     @Test

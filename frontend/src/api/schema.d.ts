@@ -21291,6 +21291,8 @@ export interface components {
         RetailStocktakeSummary: {
             /** Format: uuid */
             branch_id?: string;
+            /** @description The branch's name, so a list of every branch says where each count was made */
+            branch_name?: string;
             /** @description The counter's name, or null when the user is gone */
             counted_by_name?: string;
             /** Format: date-time */
@@ -21302,7 +21304,7 @@ export interface components {
             created_by?: string;
             /**
              * Format: int32
-             * @description How many counted items differ from the app's number when they were counted
+             * @description How many counted items differ from the app's number when they were counted; null for a counter who may not see the app's number (review of #1071)
              */
             differences?: number;
             /** Format: uuid */

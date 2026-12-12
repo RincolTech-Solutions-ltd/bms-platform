@@ -578,7 +578,7 @@ class StockService {
 
     /**
      * Issue #1069 (ADR-158): the counts waiting for the owner, oldest first, at the branch named or at every branch where the
-     * caller may commit, for the owner's list on Count stock.
+     * caller may commit, each with its branch's name, for the owner's list on My stock and Count stock (review of #1071).
      */
     @Transactional(readOnly = true)
     List<StockApi.StocktakeSummary> waitingStocktakes(UUID branchId) {
@@ -591,8 +591,27 @@ class StockService {
     /** Issue #1069: the caller's own counts at the branch waiting for the owner, and any sent back since their last count. */
     @Transactional(readOnly = true)
     List<StockApi.StocktakeSummary> ownStocktakes(UUID branchId) {
-        return repo.ownStocktakes(
-                branches.resolve(COUNT, branchId), CurrentPrincipal.require().userId());
+        UUID branch = branches.resolve(COUNT, branchId);
+        List<StockApi.StocktakeSummary> own =
+                repo.ownStocktakes(branch, CurrentPrincipal.require().userId());
+        if (mayKnowExpected(branch)) {
+            return own;
+        }
+        // Review of #1071: how many lines differ tells a blind counter which counts were off, so it is left out too.
+        return own.stream()
+                .map(c -> new StockApi.StocktakeSummary(
+                        c.id(),
+                        c.branchId(),
+                        c.branchName(),
+                        c.status(),
+                        c.createdAt(),
+                        c.createdBy(),
+                        c.countedByName(),
+                        c.lines(),
+                        null,
+                        c.sentBackAt(),
+                        c.sentBackNote()))
+                .toList();
     }
 
     /**
@@ -755,14 +774,35 @@ class StockService {
                 gains += value;
             }
         }
-        if (!recount.isEmpty()) {
+        // Review of #1071 (ADR-158): two counts of one item each measured their difference against the stock of their
+        // own
+        // time. When the later one was saved first, this one's difference would be taken on top of it, so the item
+        // would
+        // move twice. Asked under every balance lock just taken, so a count saved at the same moment is seen or waits.
+        List<UUID> taken = lines.stream()
+                .map(StocktakeLine::productId)
+                .filter(p -> !kept.contains(p))
+                .toList();
+        Set<UUID> countedAgain = new HashSet<>(repo.countedAgainSince(s.branchId(), taken, s.createdAt(), id));
+        if (!recount.isEmpty() || !countedAgain.isEmpty()) {
+            List<StocktakeLine> moved = lines.stream()
+                    .filter(l -> countedAgain.contains(l.productId()) || recount.contains(l.code()))
+                    .sorted(Comparator.comparing(StocktakeLine::code, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "stock_moved_since_count",
                     "Stock moved since the count",
-                    "Stock of " + String.join(", ", recount)
-                            + " has moved since it was counted, so the count no longer matches the shelf."
-                            + " Please recount these lines in a new stock count.");
+                    "Stock of "
+                            + firstNames(moved.stream()
+                                    .map(l -> l.description() == null ? l.code() : l.description())
+                                    .toList())
+                            + " has moved or was counted again since this count was made, so the count no longer matches"
+                            + " the shelf. Keep the app number for it, or recount it in a new stock count.",
+                    List.of(),
+                    Map.of(
+                            "product_ids",
+                            moved.stream().map(l -> l.productId().toString()).toList()));
         }
         // A count kept on the phone moves stock and money on the day it was made, never on the day it arrived
         // (ADR-154).
@@ -858,8 +898,15 @@ class StockService {
                 && new BigDecimal(l.countedQty()).multiply(BigDecimal.TWO).compareTo(expected) < 0;
     }
 
+    /**
+     * Cost needs {@code retail.profit.read} at the count's branch. The app's number and the difference need {@code
+     * retail.stocktake.see_expected} or {@code retail.stocktake.commit} there (review of #1071, ADR-158), so a blind count
+     * stays blind on every count route, not only on the count sheet.
+     */
     private Stocktake visible(Stocktake s) {
-        if (mayReadCost(s.branchId())) {
+        boolean cost = mayReadCost(s.branchId());
+        boolean expected = mayKnowExpected(s.branchId());
+        if (cost && expected) {
             return s;
         }
         return new Stocktake(
@@ -873,10 +920,10 @@ class StockService {
                                 l.code(),
                                 l.description(),
                                 l.countedQty(),
-                                l.expectedQty(),
-                                l.varianceQty(),
-                                l.committedVarianceQty(),
-                                null,
+                                expected ? l.expectedQty() : null,
+                                expected ? l.varianceQty() : null,
+                                expected ? l.committedVarianceQty() : null,
+                                cost ? l.unitCostMinor() : null,
                                 l.keptAppNumber()))
                         .toList(),
                 s.createdAt(),
@@ -926,6 +973,12 @@ class StockService {
             throw ApiException.validation(List.of(new FieldProblem("kind", "invalid", "kind is not a movement kind.")));
         }
         return kinds;
+    }
+
+    /** Review of #1071 (ADR-158): who may know what the app holds while counting, or approves what was counted. */
+    static boolean mayKnowExpected(UUID branchId) {
+        Principal principal = CurrentPrincipal.require();
+        return principal.may(SEE_EXPECTED, branchId) || principal.may(COMMIT, branchId);
     }
 
     static boolean mayReadCost(UUID branchId) {

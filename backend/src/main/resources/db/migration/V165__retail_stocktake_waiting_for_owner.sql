@@ -18,8 +18,14 @@
 -- so the line moved nothing (its committed variance is 0).
 --
 -- Expand only, safe on a populated database: new nullable columns, one column with a constant default (no table rewrite),
--- a check replaced by a wider one (added NOT VALID, then validated under SHARE UPDATE EXCLUSIVE), the update guard widened to
--- the new final state. Nothing existing is changed: every existing row is draft, committed or discarded.
+-- a check replaced by a wider one, the update guard widened to the new final state. Nothing existing is changed: every
+-- existing row is draft, committed or discarded.
+--
+-- Locks: Flyway runs this file in one transaction. ADD CONSTRAINT and DROP CONSTRAINT take ACCESS EXCLUSIVE on
+-- retail_stocktakes, and that lock is held until the commit, so the NOT VALID then VALIDATE pair does not let reads and
+-- writes through meanwhile (VALIDATE alone would need only SHARE UPDATE EXCLUSIVE, but here it runs under the lock already
+-- held). The table holds one row per count, so the validation is short, and lock_timeout below stops the migration rather
+-- than queueing behind a long transaction.
 
 SET LOCAL lock_timeout = '5s';
 
