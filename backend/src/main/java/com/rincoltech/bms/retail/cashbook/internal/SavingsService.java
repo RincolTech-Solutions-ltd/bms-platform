@@ -129,7 +129,7 @@ class SavingsService {
 
         /** The same day under another rate and basis: those a saved record was made with (review of #1066). */
         Day under(long otherRate, boolean otherBefore) {
-            long left = available(profit, expenses, otherBefore);
+            long left = SavingsService.available(profit, expenses, otherBefore);
             return new Day(profit, expenses, left, suggestedWithin(left, otherRate), otherRate, otherBefore);
         }
     }
