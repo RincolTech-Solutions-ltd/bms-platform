@@ -63,6 +63,15 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
     private static final String SALESPEOPLE_SINCE = "salespeople_see_savings_amount_since";
     /** When the Owner last turned on {@code require_change_reasons}; an entry kept offline is judged by it (ADR-148). */
     private static final String REASONS_SINCE = "require_change_reasons_since";
+    /**
+     * Issue #1065 (ADR-080 decision 7): the savings rate and basis are stored under the keys the retail cash book has always
+     * read; the request and the answer name them without the prefix.
+     */
+    static final String SAVINGS_RATE = "retail.cashbook.savings_rate_bp";
+
+    static final String SAVINGS_BASIS = "retail.cashbook.savings_basis";
+    private static final Map<String, String> STORED_AS =
+            Map.of("savings_rate_bp", SAVINGS_RATE, "savings_basis", SAVINGS_BASIS);
 
     private static final Pattern ACTION_TYPE = Pattern.compile("^[a-z][a-z0-9_]{2,62}$");
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
@@ -136,6 +145,10 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         if (request.requireChangeReasons() != null) {
             // ADR-148: whether staff must type why they change a price, a sale or a record is the Owner's call.
             guard.requireOwner("choose whether to ask for a reason when something changes");
+        }
+        if (request.savingsRateBp() != null || request.savingsBasis() != null) {
+            // ADR-080 decision 7 (issue #1065): how much profit is set aside, and from which figure, is the Owner's.
+            guard.requireOwner("set the share of profit to save");
         }
         Stored stored = lock();
         if (stored.version() != expected) {
@@ -222,6 +235,11 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
                     request.requireMfaRoles().stream().distinct().sorted().toList());
         }
         placeTwoStepDeadline(stored, changes);
+        STORED_AS.forEach((sent, key) -> {
+            if (changes.containsKey(sent)) {
+                changes.put(key, changes.remove(sent));
+            }
+        });
         return changes;
     }
 
@@ -338,7 +356,7 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         return load(true);
     }
 
-    /** Applies changes (a null value clears the key), saves with a new version and audits was and now. */
+    /** Applies changes (a null value clears the key), saves with a new version and audits was and now (the savings rate and basis as flags). */
     private SettingsResponse write(Stored stored, Map<String, Object> changes) {
         SettingsResponse before = resolve(stored.values(), stored.version());
         Map<String, Object> next = new TreeMap<>(stored.values());
@@ -359,8 +377,18 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
         Map<String, Object> now = mapper.convertValue(after, MAP);
         Map<String, Object> auditBefore = new LinkedHashMap<>();
         Map<String, Object> auditAfter = new LinkedHashMap<>();
-        for (String key : changes.keySet()) {
-            if (!Objects.equals(was.get(key), now.get(key))) {
+        Map<String, String> shownAs = new TreeMap<>();
+        STORED_AS.forEach((shown, key) -> shownAs.put(key, shown));
+        for (String changed : changes.keySet()) {
+            String key = shownAs.getOrDefault(changed, changed);
+            if (Objects.equals(was.get(key), now.get(key))) {
+                continue;
+            }
+            if (shownAs.containsKey(changed)) {
+                // Review of #1066 (ADR-115): the rate and basis reveal the profit, and core.audit.read holders without
+                // retail.profit.read read this row, so it says only that they changed.
+                auditAfter.put(key.replace("_bp", "") + "_changed", true);
+            } else {
                 auditBefore.put(key, was.get(key));
                 auditAfter.put(key, now.get(key));
             }
@@ -779,8 +807,24 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
                             "insufficient_contrast",
                             "Neither white nor near-black text is readable on this colour (contrast 4.5 needed). Pick a lighter or darker one."));
         }
+        if (request.savingsRateBp() != null && request.savingsRateBp() % 10 != 0) {
+            problems.add(new FieldProblem(
+                    "savings_rate_bp",
+                    "invalid",
+                    "Give the share as a whole percent or with one decimal, such as 50 or 12.5."));
+        }
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
+        }
+    }
+
+    /** ADR-080 decision 7: the stored rate, or half when unset or unreadable, as the cash book reads it. */
+    private static int savingsRateBp(Object stored) {
+        try {
+            int bp = stored == null ? -1 : Integer.parseInt(stored.toString().trim());
+            return bp < 0 ? 5_000 : bp;
+        } catch (NumberFormatException e) {
+            return 5_000;
         }
     }
 
@@ -824,6 +868,8 @@ class SettingsService implements TenantSettings, ModuleSettings, GoLiveDate, App
                 // ADR-148 as amended (issue #1042): off unless the Owner turned it on; V159 wrote the
                 // explicit false for every retail business that held no value.
                 Boolean.TRUE.equals(s.get("require_change_reasons")),
+                savingsRateBp(s.get(SAVINGS_RATE)),
+                "before".equals(s.get(SAVINGS_BASIS)) ? "before" : "after",
                 version);
     }
 }

@@ -108,4 +108,17 @@ class CashbookSupportTest {
         String spliced = s.suggestionToken(BRANCH, shown, 0) + "." + parts[1] + "." + parts[2];
         assertThat(s.shownOn(BRANCH, spliced, next, justAfter, yesterday)).isNull();
     }
+
+    @Test
+    void theOwnersSavingsRuleReadsHalfAfterExpensesUnlessSetAndBeforeOnlyWhenSaidSo() {
+        // Review of #1066: the share and the basis come from one row; an unset or broken share is half.
+        assertThat(CashbookSupport.SavingsRule.of(null, null)).isEqualTo(new CashbookSupport.SavingsRule(5000, false));
+        assertThat(CashbookSupport.SavingsRule.of("3000", "before"))
+                .isEqualTo(new CashbookSupport.SavingsRule(3000, true));
+        assertThat(CashbookSupport.SavingsRule.of("0", "after")).isEqualTo(new CashbookSupport.SavingsRule(0, false));
+        assertThat(CashbookSupport.SavingsRule.of("-10", "BEFORE"))
+                .isEqualTo(new CashbookSupport.SavingsRule(5000, false));
+        assertThat(CashbookSupport.SavingsRule.of("half", "sideways"))
+                .isEqualTo(new CashbookSupport.SavingsRule(5000, false));
+    }
 }

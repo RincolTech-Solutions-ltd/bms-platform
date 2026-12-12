@@ -173,11 +173,9 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
                 <div className="rt-suggestion-why" data-testid="suggestion-why">
                   <p>{explained.words}</p>
                   {explained.kind === 'nothing' && (
-                    <>
-                      <p><ScreenLink screen="expenses" to="/staff/retail/expenses" search={{ day, branch: branchId }}>{day === businessToday() ? "See today's expenses" : `See the expenses of ${showDate(day)}`}</ScreenLink></p>
-                      {canOverwrite && <p className="hint">{explained.hint}</p>}
-                    </>
+                    <p><ScreenLink screen="expenses" to="/staff/retail/expenses" search={{ day, branch: branchId }}>{day === businessToday() ? "See today's expenses" : `See the expenses of ${showDate(day)}`}</ScreenLink></p>
                   )}
+                  {(explained.kind === 'nothing' || explained.kind === 'no_profit') && canOverwrite && <p className="hint">{explained.hint}</p>}
                 </div>
               )}
               <label htmlFor="savings-amount">Amount to save (optional, leave blank to save the suggestion)</label>

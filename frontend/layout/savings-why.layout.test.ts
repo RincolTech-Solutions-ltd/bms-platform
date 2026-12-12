@@ -17,7 +17,7 @@ afterAll(async () => {
 });
 
 const CASES = [
-  { name: 'something to save', query: 'some', text: 'Profit UGX 146,100, minus expenses UGX 20,000 = UGX 126,100. 50% is UGX 63,050.', link: false },
+  { name: 'something to save', query: 'some', text: 'Profit UGX 146,100, minus expenses UGX 20,000 = UGX 126,100. 50% of profit after expenses is UGX 63,050.', link: false },
   { name: 'nothing, because expenses are at least the profit', query: 'nothing', text: 'Nothing to suggest today. Profit UGX 146,100 is less than expenses UGX 435,000.', link: true },
   { name: 'no sales yet', query: 'none', text: 'No sales recorded today yet.', link: false },
 ];

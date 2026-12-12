@@ -115,6 +115,8 @@ export function SlowMoverSetting({ read, onSaved }: { read: CapabilitiesRead; on
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
       void queryClient.invalidateQueries({ queryKey: ['retail', 'stock-health'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       onSaved?.();
     },
   });

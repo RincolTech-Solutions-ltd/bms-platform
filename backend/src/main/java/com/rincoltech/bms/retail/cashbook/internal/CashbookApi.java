@@ -140,7 +140,10 @@ final class CashbookApi {
             Long dayExpensesMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = PROFIT_ONLY + "; profit less expenses, never below 0, the most the day may save")
+            @Schema(
+                    description = PROFIT_ONLY + "; the most the day may save, never below 0: profit less expenses, or"
+                            + " the profit alone with savings_basis before (issue #1065); for a saved day, under the"
+                            + " rate and basis the record was saved with")
             Long availableMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID existingId,
@@ -162,8 +165,18 @@ final class CashbookApi {
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
                     description = PROFIT_ONLY + "; the tenant's savings rate in basis points (5000 is half), the one"
-                            + " the suggestion used, so the screen can explain it (issue #1001)")
-            Integer savingsRateBp) {}
+                            + " the suggestion used, so the screen can explain it (issue #1001); set by the Owner"
+                            + " since issue #1065; for a saved day, the rate the record was saved under (5000 for a"
+                            + " record made before V166)")
+            Integer savingsRateBp,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description = PROFIT_ONLY + "; what the suggestion and the cap were taken from: after (profit less"
+                            + " expenses) or before (profit before expenses), the Owner's setting (issue #1065); for a"
+                            + " saved day, the basis the record was saved under (after for a record made before V166)",
+                    allowableValues = {"after", "before"})
+            String savingsBasis) {}
 
     @Schema(name = "RetailSavingsRequest")
     record SavingsRequest(
