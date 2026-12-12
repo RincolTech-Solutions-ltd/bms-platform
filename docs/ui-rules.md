@@ -408,3 +408,10 @@ back to what opened it.
     (`details.rt-filters`), closed by default, whose summary carries a short line saying which filter is on and nothing
     when none is. A switch that changes what every row reads (Cash and Profit) stays outside it, above the list, on every
     level. The first row of the list is visible without scrolling on a 360 by 640 phone (`layout/sales-bare-list.layout.test.ts`).
+
+## Item names are never cut in a search (issue #1068)
+
+44. An item name in an item search or picker list (every `ItemCombobox`, the phone's full screen list included) shows whole: the
+    name and code wrap onto as many lines as they need, never an ellipsis, a line clamp or nowrap, and the row grows to fit
+    (at least 56px, no fixed or capped height). Two colours of one roll differ only at the end of the name. The windowed list
+    lays its rows out from their measured heights (ADR-156). `design-guard.test.ts` and `layout/item-list.layout.test.ts`.

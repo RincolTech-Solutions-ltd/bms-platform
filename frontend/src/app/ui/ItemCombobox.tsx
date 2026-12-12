@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
@@ -102,8 +102,23 @@ export interface ItemComboboxProps<T> {
   required?: boolean;
 }
 
-/** The height of a row of the windowed list, in px (CSS `.ip-local .cb-option`); every row is the same. */
+/**
+ * The least height of a row of the windowed list, in px (CSS `.ip-local .cb-option`), and the height a row not yet drawn is taken
+ * to be. Issue #1068: a row with a long name wraps and is taller; every drawn row is measured and the list is laid out from that.
+ */
 export const ROW_PX = 56;
+
+/** The first index `i` with `offsets[i + 1] > y`: the row under the point `y` px down the list, or the number of rows past its end (offsets has one more entry than rows). */
+export function rowAt(offsets: ArrayLike<number>, y: number): number {
+  let lo = 0;
+  let hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((offsets[mid + 1] ?? 0) > y) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
 /** Rows drawn above and below what is in view. */
 const OVERSCAN = 6;
 
@@ -446,10 +461,50 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
       setView((v) => (v.top === 0 ? v : { top: 0, height: v.height }));
     }
   }, [whole, search.text]);
+  // Issue #1068: rows grow to fit a wrapped name, so each drawn row's height is kept by its key (a row not yet drawn counts as
+  // ROW_PX) and the top of every row is the sum of the heights above it. The observer reads the sizes after layout, so a key never
+  // forces a layout of its own; a changed height draws the list again.
+  const heights = useRef(new Map<string, number>());
+  const [measured, setMeasured] = useState(0);
+  const offsets = useMemo(() => {
+    if (!whole) return null;
+    const o = new Float64Array(shown.length + 1);
+    for (let i = 0; i < shown.length; i++) o[i + 1] = (o[i] ?? 0) + (heights.current.get(optionKey(shown[i] as T)) ?? ROW_PX);
+    return o;
+    // optionKey is a new function on each render of the screen and gives the same keys; measured stands for the heights.
+  }, [whole, shown, measured]);
   const viewHeight = view.height > 0 ? view.height : 800;
-  const first = whole ? Math.max(0, Math.floor(view.top / ROW_PX) - OVERSCAN) : 0;
-  const last = whole ? Math.min(shown.length, Math.ceil((view.top + viewHeight) / ROW_PX) + OVERSCAN) : shown.length;
+  const first = offsets ? Math.max(0, rowAt(offsets, view.top) - OVERSCAN) : 0;
+  const last = offsets ? Math.min(shown.length, rowAt(offsets, view.top + viewHeight) + 1 + OVERSCAN) : shown.length;
   const drawn = whole ? shown.slice(first, last) : shown;
+  const list = useRef<HTMLUListElement>(null);
+  const sizer = useRef<ResizeObserver | null>(null);
+  useLayoutEffect(() => {
+    if (!whole || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const e of entries) {
+        const key = (e.target as HTMLElement).dataset.row;
+        const h = e.borderBoxSize?.[0]?.blockSize ?? (e.target as HTMLElement).getBoundingClientRect().height;
+        if (key === undefined || !(h > 0) || Math.abs((heights.current.get(key) ?? ROW_PX) - h) < 0.5) continue;
+        heights.current.set(key, h);
+        changed = true;
+      }
+      if (changed) setMeasured((n) => n + 1);
+    });
+    sizer.current = ro;
+    return () => {
+      ro.disconnect();
+      sizer.current = null;
+    };
+  }, [whole]);
+  // The rows drawn now are the ones watched: rows scrolled away are let go, so a long scroll holds no element it no longer shows.
+  useLayoutEffect(() => {
+    const ro = sizer.current;
+    if (!ro) return;
+    ro.disconnect();
+    for (const li of list.current?.children ?? []) ro.observe(li);
+  });
 
   // A screen opened with a typed key has that key in the box: the cursor goes after it.
   useEffect(() => {
@@ -461,12 +516,14 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     const el = pop.current;
     if (whole && el) {
       // The row may not be drawn, so the list is moved by arithmetic.
-      const top = active * ROW_PX;
+      const top = offsets?.[active] ?? active * ROW_PX;
+      const bottom = offsets?.[active + 1] ?? top + ROW_PX;
       if (top < el.scrollTop) el.scrollTop = top;
-      else if (top + ROW_PX > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_PX - el.clientHeight;
+      else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
       return;
     }
     document.getElementById(`${optionId}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+    // Only a new highlight moves the list; a row measured later does not pull it back.
   }, [active, optionId, whole]);
 
   const pick = (item: T) => {
@@ -544,13 +601,14 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
         </div>
         {expanded && (
           <div className={whole ? 'cb-pop ip-local' : 'cb-pop'} ref={pop} onScroll={whole ? measure : undefined}>
-            <ul id={listId} role="listbox" aria-labelledby={`${id}-label`} className="cb-list"
-              style={whole ? { paddingTop: first * ROW_PX, paddingBottom: (shown.length - last) * ROW_PX } : undefined}>
+            <ul id={listId} ref={list} role="listbox" aria-labelledby={`${id}-label`} className="cb-list"
+              style={offsets ? { paddingTop: offsets[first], paddingBottom: (offsets[shown.length] ?? 0) - (offsets[last] ?? 0) } : undefined}>
               {drawn.map((item, k) => {
                 const i = first + k;
                 return (
                 <li
                   key={optionKey(item)}
+                  data-row={whole ? optionKey(item) : undefined}
                   id={`${optionId}-${i}`}
                   role="option"
                   aria-selected={i === active}
