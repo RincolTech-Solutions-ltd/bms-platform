@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
 import type { LiveSearch } from './useLiveSearch';
-import { isOwnBack, takeOwnStepOff } from '../back';
+import { backClosesAt, pushOverlayStep, takeOwnStepOff } from '../back';
 
 // The one item picker (issue #534): a search box whose matches show as a short list under it only while something is typed,
 // like a dropdown, and close once one is picked. Picking adds the item, empties the box and puts the cursor back in it for the
@@ -305,10 +305,11 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
     if (!open) return;
     const was = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    window.history.pushState({ itemScreen: id }, '');
+    // One step deeper than whatever it opens over (a sheet), so the one Back closes the picker only (back.tsx, issue #1075).
+    const depth = pushOverlayStep({ itemScreen: id });
     const onPop = () => {
       // The step we took off ourselves lands later, and it must not close a picker reopened in between (a scanner typing on).
-      if (!isOwnBack()) setOpen(false);
+      if (backClosesAt(depth)) setOpen(false);
     };
     window.addEventListener('popstate', onPop);
     return () => {

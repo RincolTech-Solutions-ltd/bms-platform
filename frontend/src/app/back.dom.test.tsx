@@ -28,6 +28,10 @@ const LEVELS: Record<string, SalesSummaryGroup[]> = {
   item: [group('p1', 'Test Product Cable 2m')],
   variant: [group('p1', 'Test Product Cable 2m')],
 };
+const USAGE: Record<string, object[]> = {
+  branch: [{ key: 'b1', label: 'Test Branch Gayaza', records: 2, used: 1, damaged: 1 }],
+  month: [{ key: '2026-10', label: '2026-10', period: '2026-10', from: '2026-10-01', to: '2026-10-31', records: 2, used: 1, damaged: 1 }],
+};
 const sale = as<Sale>({
   id: '5eed0000-0000-4000-8000-000000001075', sale_no: 'S-901075', sale_date: '2026-10-19', payment_method: 'cash', status: 'completed',
   buyer_name: 'Test Buyer One', total_minor: 3000, paid_minor: 3000, balance_minor: 0, historical: false,
@@ -46,6 +50,9 @@ vi.mock('../api/retail', async (original) => {
             const next = chain[chain.indexOf(q.level) + 1];
             return as<SalesSummary>({ group_by: q.level, levels: chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items: LEVELS[q.level] ?? [] });
           };
+        }
+        if (name === 'usageSummary') {
+          return async (q: { level: string; chain?: string[] }) => ({ group_by: q.level, levels: q.chain ?? [q.level], has_more: false, items: USAGE[q.level] ?? [] });
         }
         if (name === 'listSales') return async () => ({ items: [sale] });
         if (name === 'getSale') return async () => sale;
@@ -173,6 +180,23 @@ describe('the header back arrow (issue #1075)', () => {
   });
 });
 
+describe('the drill-down level stays in the address (review of b292d9a)', () => {
+  it('keeps the level open on Past usage and damage when the period changes while drilled', async () => {
+    const router = app('/staff/retail/usage-history?from=2026-10-01&to=2026-10-31');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.rt-drill-list .list-row')].filter((b) => !/^All\b/.test(b.textContent ?? ''));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    fireEvent.click(rows()[0] as HTMLButtonElement);
+    await waitFor(() => expect(drillParam()).toHaveLength(1));
+    const level = drillParam();
+    fireEvent.click(screen.getByRole('radio', { name: 'This week' }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('from')).not.toBe('2026-10-01'));
+    expect(router.state.location.pathname).toBe('/staff/retail/usage-history');
+    expect(drillParam()).toEqual(level);
+  });
+
+});
+
 describe('an open sheet closes first on Back (issue #1075)', () => {
   function Screen() {
     const [open, setOpen] = useState(false);
@@ -198,6 +222,31 @@ describe('an open sheet closes first on Back (issue #1075)', () => {
     window.history.back();
     await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
     expect(window.location.href).toBe(before);
+  });
+
+  it('closes only the overlay on top when two are stacked, one per Back (review of b292d9a)', async () => {
+    function Stacked() {
+      const [outer, setOuter] = useState(true);
+      const [inner, setInner] = useState(false);
+      return (
+        <Sheet open={outer} onClose={() => setOuter(false)} title="Test outer sheet">
+          <p>Test outer body</p>
+          <button type="button" onClick={() => setInner(true)}>Open the inner one</button>
+          <Sheet open={inner} onClose={() => setInner(false)} title="Test inner sheet">
+            <p>Test inner body</p>
+          </Sheet>
+        </Sheet>
+      );
+    }
+    render(<Stacked />);
+    expect(await screen.findByText('Test outer body')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the inner one' }));
+    expect(await screen.findByText('Test inner body')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test inner body')).toBeNull());
+    expect(screen.getByText('Test outer body')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test outer body')).toBeNull());
   });
 
   it('takes its own step off again when closed another way, so the next Back is a real one', async () => {

@@ -112,6 +112,19 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(head(/^September 2026/).textContent).toContain('UGX 6,000');
   });
 
+  it('stays at the top after a remount once the person went back to the top, never opening the newest again (issue #1075 review)', () => {
+    show();
+    expect(trailNames()).toContain('October 2026');
+    fireEvent.click(within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' }));
+    expect(new URLSearchParams(window.location.search).get('drill')).toBe('[]');
+    cleanup();
+    // The same address mounts the list again (Back from a record, the menu's own step): the top, as the person left it.
+    show();
+    expect(document.body.querySelector('nav[aria-label="Where you are"]')).toBeNull();
+    expect(head(/^Test Branch A/)).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('drill')).toBe('[]');
+  });
+
   it('opens the newest groups again when the period brings other records, not the path of rows no longer shown', () => {
     const { rerender } = show();
     expect(trailNames()).toContain('October 2026');

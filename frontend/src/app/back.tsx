@@ -24,10 +24,11 @@ const ALL_IN_URL = '*';
 /** The open groups of a drill-down, a path from the root down: each key `${parent}/${level}:${key}`, in the order opened. */
 export type DrillPath = ReadonlyMap<string, string>;
 
-/** The path as the `drill` parameter's text, or null at the top (nothing open). Only the deepest path is written. */
-export function drillToParam(open: DrillPath): string | null {
+/** The path as the `drill` parameter's text; `[]` is the top, chosen by the person (a list that would otherwise open deep on
+ * arrival, such as the cash book's newest-first start, stays at the top). Only the deepest path is written. */
+export function drillToParam(open: DrillPath): string {
   const last = [...open.keys()].at(-1);
-  if (last === undefined) return null;
+  if (last === undefined) return '[]';
   const parts = last.split('/').slice(1);
   return JSON.stringify(parts.map((part, i) => {
     const key = `/${parts.slice(0, i + 1).join('/')}`;
@@ -40,7 +41,9 @@ export function drillFromParam(text: string | null | undefined): Map<string, str
   const open = new Map<string, string>();
   if (!text) return open;
   try {
-    const parsed: unknown = JSON.parse(text);
+    const once: unknown = JSON.parse(text);
+    // The router writes a string that is itself JSON in quotes; either way round is the same path.
+    const parsed: unknown = typeof once === 'string' ? JSON.parse(once) : once;
     if (!Array.isArray(parsed)) return open;
     let key = '';
     for (const entry of parsed) {
@@ -55,6 +58,10 @@ export function drillFromParam(text: string | null | undefined): Map<string, str
   }
 }
 
+/** True when the address names a drill-down place at all, the top (`[]`) included: only an address without one is a first
+ * arrival that a remembered place or a list's own start may open deep. */
+export const hasDrillParam = (): boolean => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has(DRILL_PARAM);
+
 /** The drill-down path in the address right now. */
 export const currentDrill = (): Map<string, string> =>
   drillFromParam(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(DRILL_PARAM));
@@ -68,9 +75,7 @@ const randomKey = () => Math.random().toString(36).slice(2, 10);
  */
 export function writeDrill(open: DrillPath, push: boolean): void {
   const url = new URL(window.location.href);
-  const param = drillToParam(open);
-  if (param === null) url.searchParams.delete(DRILL_PARAM);
-  else url.searchParams.set(DRILL_PARAM, param);
+  url.searchParams.set(DRILL_PARAM, drillToParam(open));
   const href = `${url.pathname}${url.search}${url.hash}`;
   const state = (window.history.state ?? {}) as Record<string, unknown>;
   if (push) {
@@ -133,6 +138,26 @@ export function takeOwnStepOff(): void {
   window.history.back();
 }
 
+/** How many overlays the history step now current holds open (0 on a screen's own step). */
+const overlayDepth = (): number => {
+  const depth = (window.history.state as { overlay?: unknown } | null)?.overlay;
+  return typeof depth === 'number' ? depth : 0;
+};
+
+/**
+ * Pushes an overlay's own history step, one deeper than the step it opens over, tagged with `tag` (the router's index and key
+ * are kept, so it reads as the same place). Returns the overlay's depth: a Back that lands below it closes it, so one Back
+ * closes only the overlay on top when two are stacked (a picker over a sheet), never both (review of b292d9a).
+ */
+export function pushOverlayStep(tag: Record<string, unknown>): number {
+  const depth = overlayDepth() + 1;
+  window.history.pushState({ ...((window.history.state ?? {}) as Record<string, unknown>), ...tag, overlay: depth }, '');
+  return depth;
+}
+
+/** True when the popstate being handled took the history below an overlay at `depth`, and it was the person's Back. */
+export const backClosesAt = (depth: number): boolean => !ownBack && overlayDepth() < depth;
+
 /**
  * A sheet, dialog or drawer that is open takes one history step of its own (issue #1075): the phone's Back, swipe-back and the
  * header arrow close it first, and the screen under it stays where it was. Closed any other way (its close button, Escape, a
@@ -144,12 +169,9 @@ export function useBackCloses(open: boolean, onClose: () => void): void {
   close.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-    // The same index as the step under it: the router reads the sheet's step as the same place, and a fresh open with a sheet
-    // up still counts as having no earlier step of the app's own.
-    window.history.pushState({ ...state, backCloses: id }, '');
+    const depth = pushOverlayStep({ backCloses: id });
     const onPop = () => {
-      if (!ownBack) close.current();
+      if (backClosesAt(depth)) close.current();
     };
     window.addEventListener('popstate', onPop);
     return () => {

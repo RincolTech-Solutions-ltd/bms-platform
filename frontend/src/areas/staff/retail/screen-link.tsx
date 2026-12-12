@@ -5,6 +5,7 @@ import type { ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { useOptionalStaff, useStaff } from '../context';
 import { canOpenAccount, canUse, type RetailScreen } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { DRILL_PARAM } from '../../../app/back';
 
 // A link to another retail screen, drawn only for a session that may open it (issue #336). `to` is a route of the retail area,
 // `search` the query string some screens read, `tour` the optional data-tour anchor of a page tour step. A related screen is a
@@ -89,7 +90,14 @@ export function useAddress(): { routed: boolean; search: Record<string, unknown>
   const read = () => (router ? (router.state.location.search as Record<string, unknown>) : NO_SEARCH);
   // The same read serves a static render (the page tour tests draw screens to a string).
   const search = useSyncExternalStore((changed) => (router ? router.subscribe('onResolved', changed) : () => undefined), read, read);
-  const go = useCallback((to: string, next: Record<string, string>, replace = false) => void router?.navigate({ to, search: next as never, replace }), [router]);
+  // Issue #1075 (review of b292d9a): a write to the screen's own address keeps the drill-down level open on it (`drill`), so a
+  // period, a branch or an opened sale never drops the level the screen still shows; another screen starts without one.
+  const go = useCallback((to: string, next: Record<string, string>, replace = false) => {
+    const here = (path: string) => path.replace(/\/+$/, '') || '/';
+    const drill = new URLSearchParams(window.location.search).get(DRILL_PARAM);
+    const keep = drill !== null && !(DRILL_PARAM in next) && here(to) === here(window.location.pathname);
+    void router?.navigate({ to, search: (keep ? { ...next, [DRILL_PARAM]: JSON.parse(drill) as unknown } : next) as never, replace });
+  }, [router]);
   return { routed: router !== undefined && router !== null, search, go };
 }
 

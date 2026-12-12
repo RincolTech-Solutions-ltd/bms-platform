@@ -6,7 +6,7 @@ import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, openChildKey, pathUsesLevels, readDrillPath, useDrillOpen, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, openChildKey, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -59,6 +59,8 @@ export function useListView<L extends string>(
     toggle: (key: string, label: string) => drill.go((o) => toggleGroup(o, key, label)),
     shut: (key: string) => drill.go((o) => shutGroup(o, key)),
     shutAll: () => drill.go(() => new Map()),
+    /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
+    trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
     remembered,
   };
 }
@@ -228,6 +230,10 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   const openKey = openChildKey(view.open, parent, level);
   // An All remembered open where none is offered (an old stored path) is read as nothing chosen here.
   const chosenKey = !offersAll && openKey === ALL_KEY ? undefined : openKey;
+  // A choice the rows do not hold (a stale, paged or hand-typed key in the address) is cut back once every page is in (#1075).
+  const missing = chosenKey !== undefined && chosenKey !== ALL_KEY && !isTime(level) && !items.some((g) => (g.key ?? '') === chosenKey);
+  const settled = local || (query.data !== undefined && !query.isPlaceholderData && !query.isFetching);
+  useMissingChoice(missing, { settled, hasNextPage: local ? false : query.hasNextPage, isFetchingNextPage: query.isFetchingNextPage, fetchNextPage: query.fetchNextPage }, () => view.trim(pathOf(parent, level, chosenKey ?? '')));
 
   // Issue #1060: All skips this level and goes on down the chain with the same choice, as the owner's AppSheet does;
   // only at the end of the chain does it open onto the rows themselves.

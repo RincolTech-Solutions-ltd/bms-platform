@@ -9,7 +9,7 @@ import {
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
 import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
@@ -70,6 +70,8 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
       persists.current = true;
       drill.go(() => new Map());
     },
+    /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
+    trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
     remembered,
   };
 }
@@ -249,7 +251,8 @@ function openRealChildKey(open: OpenGroups, parent: string, level: ChainLevel): 
   for (const key of open.keys()) {
     if (!key.startsWith(prefix)) continue;
     const suffix = key.slice(prefix.length);
-    if (suffix !== ALL_KEY) return suffix;
+    // A direct child only: a key further down (under this level's All) also starts with the prefix.
+    if (suffix !== ALL_KEY && !suffix.includes('/')) return suffix;
   }
   return undefined;
 }
@@ -271,6 +274,11 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   const level = chain[index] ?? 'year';
   const { query, items } = useLevel(level, chain, filter, sel, enabled);
   const offline = useReportOffline();
+  // A choice the rows do not hold (a stale, paged or hand-typed key in the address) is cut back once every page is in (#1075).
+  const picked = openRealChildKey(view.open, parent, level);
+  const missing = picked !== undefined && !isTimeLevel(level) && !items.some((g) => (g.key ?? '') === picked);
+  const settled = query.data !== undefined && !query.isPlaceholderData && !query.isFetching;
+  useMissingChoice(missing, { settled, hasNextPage: query.hasNextPage, isFetchingNextPage: query.isFetchingNextPage, fetchNextPage: query.fetchNextPage }, () => view.trim(pathKey(parent, level, picked ?? '')));
   // Offline with no copy of this level on the phone (issue #976): say so instead of loading for ever.
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
   const last = index === chain.length - 1;

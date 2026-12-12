@@ -289,7 +289,7 @@ describe('the default chain, one level at a time', () => {
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
     // Each step replaced the one it was on: the browser's own history is no longer than it was.
     expect(window.history.length).toBe(length);
-    expect(new URLSearchParams(window.location.search).get('drill')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('drill')).toBe('[]');
   });
 
   it('seeds history for a place restored on arrival, never opened this session, so a real phone Back still goes up one level at a time (issue #1075)', async () => {
@@ -325,6 +325,15 @@ describe('the default chain, one level at a time', () => {
     // A real Back afterwards still goes up exactly one level.
     window.history.back();
     expect(await head(/^2026 /)).toBeTruthy();
+  });
+
+  it('cuts a choice the level no longer has back to the deepest part that holds, never Loading for ever (issue #1075 review)', async () => {
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026'], ['seller:u9', 'Test Seller Gone']]);
+    window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    show(<AllSales />);
+    expect(await head(/^Test Seller One /)).toBeTruthy();
+    await waitFor(() => expect(JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]')).toHaveLength(3));
+    expect(screen.queryByText('Loading')).toBeNull();
   });
 
   it('ignores a path in the address with a level this list does not have, starting at the top', async () => {

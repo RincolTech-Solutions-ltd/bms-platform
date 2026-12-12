@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DRILL_EVENT, currentDrill, drillToParam, stepBack, writeDrill } from '../../../app/back';
+import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, stepBack, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch } from '../../../app/ui/useLiveSearch';
 import { periodTitle } from './sales-grouped-state';
@@ -23,7 +23,8 @@ export const ALL_KEY = '\u0000all';
  * child its own row list stops being drawn (nothing else there can be tapped to open a second one). */
 export function openChildKey(open: DrillOpen, parent: string, level: string): string | undefined {
   const prefix = `${parent}/${level}:`;
-  for (const key of open.keys()) if (key.startsWith(prefix)) return key.slice(prefix.length);
+  // A direct child only: a key further down under it also starts with the prefix.
+  for (const key of open.keys()) if (key.startsWith(prefix) && !key.slice(prefix.length).includes('/')) return key.slice(prefix.length);
   return undefined;
 }
 
@@ -137,17 +138,22 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     return open.size > 0 && fitsNow.current(open) ? open : new Map<string, string>();
   };
   const [first] = useState(() => {
-    const url = startWins ? new Map<string, string>() : fromUrl();
-    return url.size > 0 ? { open: url, seed: false } : { open: start(), seed: true };
+    // The address decides whenever it names a place that still fits, the top (`[]`) included: a remount at the top never
+    // opens deep again (review of b292d9a). Only a first arrival (no `drill` at all), a path that no longer fits (the cash
+    // book's rows changed) or the sale page's handback opens `start`.
+    const url = currentDrill();
+    const urlDecides = !startWins && hasDrillParam() && (url.size === 0 || fitsNow.current(url));
+    return urlDecides ? { open: url as DrillOpen, seed: false } : { open: start(), seed: true };
   });
   const [open, setOpen] = useState<DrillOpen>(first.open);
   const latest = useRef(open);
   latest.current = open;
   useEffect(() => {
-    // Seeded once (StrictMode runs this twice; the second finds the path already in the address).
-    // A path in the address that no longer fits (rows no longer shown) is replaced by the top before the start is pushed.
-    if (first.seed && !sameDrill(currentDrill(), first.open)) {
-      if (currentDrill().size > 0) writeDrill(new Map(), false);
+    // Seeded once (StrictMode runs this twice; the second finds the path already in the address): the step under it is the
+    // top, then one pushed step per level, as if each had been tapped in turn.
+    const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
+    if (first.seed && !already && (first.open.size > 0 || hasDrillParam())) {
+      writeDrill(new Map(), false);
       const keys = [...first.open.keys()];
       for (let i = 1; i <= keys.length; i++) writeDrill(new Map([...first.open].slice(0, i)), true);
     }
@@ -173,8 +179,26 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
   return {
     open,
     go: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), true),
+    /** The current step corrected in place (a choice the list no longer has), never a step of its own. */
+    swap: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), false),
     reset: () => write(new Map(), false),
   };
+}
+
+/**
+ * A choice in the address that the level's rows do not hold (issue #1075 review: a stale, paged or hand-typed key): the next
+ * page is asked for while there is one, and once the level has every page and still lacks it, the path is cut back to the
+ * deepest part that holds (`trim`, which replaces the step), never left on Loading for ever.
+ */
+export function useMissingChoice(missing: boolean, level: { settled: boolean; hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage: () => unknown }, trim: () => void): void {
+  const { settled, hasNextPage, isFetchingNextPage, fetchNextPage } = level;
+  const trimNow = useRef(trim);
+  trimNow.current = trim;
+  useEffect(() => {
+    if (!missing || !settled || isFetchingNextPage) return;
+    if (hasNextPage) void fetchNextPage();
+    else trimNow.current();
+  }, [missing, settled, hasNextPage, isFetchingNextPage, fetchNextPage]);
 }
 
 export interface Crumb { key: string; label: string }
