@@ -44,7 +44,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { StocktakePage } = await import('./stocktake');
+const { StocktakePage, recountNames } = await import('./stocktake');
 const { WaitingCounts, WAITING_AT_MOST, appliedWords } = await import('./stocktake-waiting');
 
 const reset = () => {
@@ -236,10 +236,57 @@ describe('the count action is always in reach', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review the count (2 counted)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }));
     const notice = await screen.findByTestId('count-recount');
-    expect(notice.textContent).toContain('Stock of Test Soap changed since this count');
+    expect(notice.textContent).toContain('Stock of Test Soap changed or was counted again since this count');
     expect((document.getElementById('count-S-1') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('count-T-1') as HTMLInputElement).value).toBe('5');
     await waitFor(() => expect(discardStocktake).toHaveBeenCalledWith('d2'));
+  });
+
+  it('brings the question about items not counted into view once, not on every render', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    listStock.mockResolvedValue([soap, salt]);
+    openAs(owner());
+    await screen.findByText(EMPTY);
+    type('S-1', '10');
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    const question = await screen.findByTestId('count-not-done');
+    fireEvent.change(document.getElementById('count-search') as HTMLInputElement, { target: { value: 'Te' } });
+    fireEvent.change(document.getElementById('count-search') as HTMLInputElement, { target: { value: 'Tes' } });
+    expect(scroll.mock.contexts.filter((el) => el === question)).toHaveLength(1);
+  });
+
+  it('brings an error from Review into view on a long sheet', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    listStock.mockResolvedValue([soap, salt]);
+    createStocktake.mockRejectedValue(new RetailError('The count could not be reviewed. Try again.', 500, 'server_error'));
+    openAs(owner());
+    await screen.findByText(EMPTY);
+    type('S-1', '10');
+    type('T-1', '5');
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (2 counted)' }));
+    const at = screen.getByTestId('count-review-error');
+    await waitFor(() => expect(at.textContent).not.toBe(''));
+    expect(scroll.mock.contexts).toContain(at);
+    expect(screen.getByTestId('count-action').contains(at)).toBe(false);
+  });
+
+  it('throws away a count opened with Finish it when its save is refused as moved', async () => {
+    listStock.mockResolvedValue([soap, salt]);
+    unfinishedStocktakes.mockResolvedValue([{ id: 'd3', branch_id: owner().branches?.[0]?.id, created_at: new Date().toISOString(), lines: 1 }]);
+    getStocktake.mockResolvedValue({ ...waitingCount, id: 'd3', status: 'draft', lines: waitingCount.lines?.slice(0, 1) });
+    commitStocktake.mockRejectedValue(new RetailError('Stock moved since the count.', 409, 'stock_moved_since_count', { code: 'stock_moved_since_count', product_ids: ['S-1'] }));
+    openAs(owner());
+    fireEvent.click(await screen.findByRole('button', { name: /^Finish it/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }));
+    expect((await screen.findByTestId('count-recount')).textContent).toContain('Test Soap changed or was counted again');
+    await waitFor(() => expect(discardStocktake).toHaveBeenCalledWith('d3'));
+  });
+
+  it('names at most five refused items, then how many more', () => {
+    expect(recountNames(['A', 'B'])).toBe('A, B');
+    expect(recountNames(['A', 'B', 'C', 'D', 'E', 'F', 'G'])).toBe('A, B, C, D, E and 2 more');
   });
 
   it('offers Review beside Counted items, which opens the same review', async () => {

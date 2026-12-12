@@ -59,6 +59,11 @@ export function dropWords(l: StocktakeLine, unit: string | undefined, pack?: Pac
   return `This removes ${showQty(qtyString(removed))}${word}. Is that right?`;
 }
 
+/** Re-review of #1071: the first five names of the items a save refused, then "and N more", as the server words a refusal. */
+export function recountNames(names: string[]): string {
+  return names.length <= 5 ? names.join(', ') : `${names.slice(0, 5).join(', ')} and ${names.length - 5} more`;
+}
+
 /** Issue #1069 (ADR-157): a typed count beside what the app holds, both in thousandths: "2 fewer than the app". */
 export function appWords(countedMilli: number, appMilli: number): string {
   const d = countedMilli - appMilli;
@@ -506,7 +511,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       setRecount((draft.lines ?? []).filter((l) => moved.has(l.product_id ?? '')).map((l) => l.description ?? l.code ?? ''));
       const drop = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !moved.has(id)));
       setCounts(drop(counts)); setPackCounts(drop(packCounts)); setDone(done.filter((id) => !moved.has(id))); setKeptAt(drop(keptAt));
-      if (draft.id && madeHere.current.has(draft.id)) void retail.discardStocktake(draft.id).then(() => queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) }), () => undefined);
+      // A count opened with Finish it is thrown away too: it can no longer be saved as it is (re-review of #1071 at 46d12e0).
+      if (draft.id) void retail.discardStocktake(draft.id).then(() => queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) }), () => undefined);
       setDraft(null);
     },
     onSuccess: (st) => {
@@ -576,6 +582,16 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     },
   });
   const units = new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r.unit]));
+  // Re-review of #1071 at 46d12e0: on a long sheet the question about items not counted, and an error from Review, are far from
+  // the top; each is brought into view once, when it appears, never on every render.
+  const questionAt = useRef<HTMLDivElement>(null);
+  const reviewErrorAt = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (confirming) questionAt.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [confirming]);
+  useEffect(() => {
+    if (review.error) reviewErrorAt.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [review.error]);
   // JUSTIFICATION-A3: Finish it and Back to the count of issue #728 belong to the sheet that holds the review.
   // Issue #728: Finish it shows the review of a count left unsaved, here or from My stock, ready to save.
   // Issue #730: it is measured against the commits this tab has heard, as a review made here is, so a count saved here earlier
@@ -802,7 +818,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       )}
       {recount.length > 0 && (
         <div role="alert" className="alert alert-warning" data-testid="count-recount">
-          <p>{`Stock of ${recount.join(', ')} changed since this count, so the count was not saved. ${recount.length === 1 ? 'It is' : 'They are'} back on the list empty: count ${recount.length === 1 ? 'it' : 'them'} again, then review the count.`}</p>
+          <p>{`Stock of ${recountNames(recount)} changed or was counted again since this count, so the count was not saved. ${recount.length === 1 ? 'It is' : 'They are'} back on the list empty: count ${recount.length === 1 ? 'it' : 'them'} again, then review the count.`}</p>
         </div>
       )}
       {goneElsewhere && valid.length === 0 && <p className="hint" data-testid="count-gone">Those counts were saved or cleared in another tab, so this count starts empty.</p>}
@@ -866,10 +882,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       )}
       {/* Review of #1071, owner of 12 Dec: on a phone the one primary action sticks to the bottom of the screen, outside the
           lists, so it is in reach on a sheet of a thousand items. */}
-      {/* Re-review of #1071: the longer question and any error sit just above the bar, scrolled into view when they come. */}
-      <Problem error={review.error} />
+      {/* Re-review of #1071: the longer question and any error sit just above the bar, scrolled into view once when they come. */}
+      <div ref={reviewErrorAt} data-testid="count-review-error"><Problem error={review.error} /></div>
       {confirming && uncounted > 0 && (
-        <div role="alert" className="alert alert-warning" data-testid="count-not-done" ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}>
+        <div role="alert" className="alert alert-warning" data-testid="count-not-done" ref={questionAt}>
           <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway?`}</p>
           <p className="cluster">
             <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
