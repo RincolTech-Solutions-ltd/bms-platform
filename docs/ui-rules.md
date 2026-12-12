@@ -412,7 +412,8 @@ back to what opened it.
 ## Back goes back one step at a time (issue #1075)
 
 45. Every staff screen but Home has a back arrow at the top left of the staff bar (ADR-159): the arrow icon in the header's own
-    ghost button, a 48px target, "Back" for a screen reader, no new colour. It is the same step as the phone's Back and
+    ghost button, a 48px target, "Back" for a screen reader, no new colour; on a phone it takes the menu button's place
+    (the drawer opens from Home, the More tab lists every area). It is the same step as the phone's Back and
     swipe-back, in the order the person opened screens and views. A view a person can go back to is in the address: a record
     is its own path, a drill-down level is the `drill` search parameter (rule 29), so a reload lands where the person was.
     With no earlier step it goes up: a drill-down level, then the breadcrumb parent, never Home unless Home is the parent. An

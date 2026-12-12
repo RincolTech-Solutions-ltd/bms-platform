@@ -28,7 +28,9 @@ app worked against that:
 
 1. **A back arrow at the top left of the staff header** on every screen except Home (`/staff`, and `/staff/retail`, the
    phone layout's shop home of ADR-132): the arrow icon in the header's own ghost button, a 48px target, "Back" for a screen
-   reader, no new colour (`BackArrow` in `frontend/src/app/back.tsx`). On a phone it stands before the menu button.
+   reader, no new colour (`BackArrow` in `frontend/src/app/back.tsx`). On a phone it takes the menu button's place on
+   those screens, as AppSheet's does: the bar has no room for one more 48px target at 360px without cutting the business and
+   branch names (rule 19), and the More tab and Home still open every area and the menu's foot.
 2. **One step back is one rule** (`stepBack`): the previous step of this session when there is one (the router numbers its
    history steps from 0 on a fresh open, `__TSR_index`), so the arrow, the phone's own Back button and swipe-back all go to
    the same place in the order opened. With no earlier step (a link opened fresh, the app just started) it goes up instead:
@@ -60,7 +62,7 @@ app worked against that:
 A deep level can be shared or bookmarked. `useDrillHistory`'s tag, depth and reconcile bookkeeping is gone: the address is the
 state, and the tests check it directly. Sheets behave like the native dialogs people know on Android.
 
-**Worse:** the address of a drill-down is long and not pretty (a JSON list, encoded); the labels travel in it so the
+**Worse:** on a phone the menu's drawer opens only from Home; elsewhere the More tab is the way to another area. The address of a drill-down is long and not pretty (a JSON list, encoded); the labels travel in it so the
 breadcrumb can be drawn without a request, which also means a label renamed since the link was made shows its old words
 until the level is tapped again. A sheet whose own action navigates leaves its step under the new screen, so Back from there
 lands once on the screen the sheet was over before going further.

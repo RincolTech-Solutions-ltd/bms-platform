@@ -108,7 +108,9 @@ export function stepBack(toParent?: () => void): void {
   toParent?.();
 }
 
-/** `history.back()` calls of our own whose popstate has not arrived yet, so a real Back press is never confused with them. */
+/** `history.back()` calls of our own whose popstate has not arrived yet, so a real Back press is never confused with them.
+ * One count for every overlay (a sheet, the item picker's full height screen): one closing itself just before another opens
+ * must not have its late popstate close the new one. The listener below is registered first, so it runs before any overlay's. */
 let ownBacks = 0;
 let ownBack = false;
 let ownBacksExpire: ReturnType<typeof setTimeout> | undefined;
@@ -117,6 +119,18 @@ if (typeof window !== 'undefined') {
     ownBack = ownBacks > 0;
     if (ownBack) ownBacks--;
   });
+}
+
+/** True while the popstate being handled is the answer to one of our own `takeOwnStepOff` calls. */
+export const isOwnBack = (): boolean => ownBack;
+
+/** Takes an overlay's own history step off again, counted so its popstate is not read as the person's Back. */
+export function takeOwnStepOff(): void {
+  ownBacks++;
+  // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
+  clearTimeout(ownBacksExpire);
+  ownBacksExpire = setTimeout(() => { ownBacks = 0; }, 250);
+  window.history.back();
 }
 
 /**
@@ -140,12 +154,7 @@ export function useBackCloses(open: boolean, onClose: () => void): void {
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
-      if ((window.history.state as { backCloses?: string } | null)?.backCloses === id) {
-        ownBacks++;
-        clearTimeout(ownBacksExpire);
-        ownBacksExpire = setTimeout(() => { ownBacks = 0; }, 250);
-        window.history.back();
-      }
+      if ((window.history.state as { backCloses?: string } | null)?.backCloses === id) takeOwnStepOff();
     };
   }, [open, id]);
 }

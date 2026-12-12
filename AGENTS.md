@@ -1324,11 +1324,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `docs/ui/full-item-names/` (`frontend/scripts/full-item-names-screenshots.mjs`). Tests: `design-guard.test.ts` (issue #1068
   block), `item-names-whole.dom.test.tsx`, `layout/item-list.layout.test.ts`.
 - **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for HATS):** PWA only, no migration, no API
-  change. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar on every screen but Home, 48px, "Back"
-  for a screen reader; `stepBack` goes to the previous step of the session (`__TSR_index` above 0), else one drill-down level
+  change. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar on every screen but Home (in the menu
+  button's place on a phone), 48px, "Back" for a screen reader; `stepBack` goes to the previous step of the session (`__TSR_index` above 0), else one drill-down level
   up in place, else the breadcrumb parent (`useParentCrumb`). The drill-down's open path is the `drill` search parameter, one
   history step per level (`useDrillOpen` in `drill-ui.tsx` replaces `useDrillHistory`), so a reload lands on the level; the
-  kit's `Sheet` takes a history step while open (`useBackCloses`) so Back closes it first. Rule 45 of `docs/ui-rules.md`.
+  kit's `Sheet` takes a history step while open (`useBackCloses`) so Back closes it first, and the item picker shares its count of own Back steps (`takeOwnStepOff`). Rule 45 of `docs/ui-rules.md`.
   Pictures: `docs/ui/back-arrow-1075/`. Tests: `src/app/back.dom.test.tsx`, `sales-chain.dom.test.tsx`,
   `list-grouped.dom.test.tsx`, `cash-totals.dom.test.tsx`.
 
