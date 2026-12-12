@@ -271,7 +271,8 @@ class RetailSlowMoversIT extends IntegrationTest {
     @Test
     void aStorekeeperSeesNoCostOrPriceKeyEvenWithABetterBranch() {
         // The Storekeeper role's permissions (V73) at both branches, so head office's SLO-1 names branch two.
-        String keeper = "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.usage.report";
+        String keeper =
+                "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.stocktake.count,retail.usage.report";
         JsonNode r = slow(keeper, t.headOffice() + "," + t.secondBranch(), Map.of());
         List<String> order = new ArrayList<>();
         Map<String, JsonNode> rows = byKey(r.get("slow_movers"), order);

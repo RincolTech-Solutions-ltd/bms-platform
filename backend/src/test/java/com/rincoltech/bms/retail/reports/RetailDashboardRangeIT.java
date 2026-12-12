@@ -396,7 +396,8 @@ class RetailDashboardRangeIT extends IntegrationTest {
     /** A Storekeeper reads stock, not sales: the dashboard is refused with a range as without one. */
     @Test
     void aStorekeeperIsRefusedWithARangeToo() {
-        String storekeeper = "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.usage.report";
+        String storekeeper =
+                "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.stocktake.count,retail.usage.report";
         assertThat(api.get("/reports/dashboard", storekeeper).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         for (String q :
                 List.of("period=7d", "period=all", "period=custom&from=" + today().minusDays(3) + "&to=" + today())) {

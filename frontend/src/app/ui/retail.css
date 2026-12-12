@@ -1537,6 +1537,12 @@ th[scope='rowgroup'] .cat-head {
 /* Issue #650: an item counted or moved in cartons and pieces: the two boxes, each under its own label, share the row. */
 .count-packs {
   align-items: flex-end;
+  /* Issue #1069: the wider Finished (0) button goes to its own line on a narrow phone rather than squeezing the boxes. */
+  flex-wrap: wrap;
+}
+
+.count-packs .count-part {
+  min-width: 88px;
 }
 
 .count-part {
@@ -2017,4 +2023,25 @@ td.num.qty-packs {
   /* Two lines of .hint (line-height var(--leading), 1.5) where the lh unit is missing: Safari before 16.4, Chrome before 109. */
   min-height: calc(2 * 1.5em);
   min-height: 2lh;
+}
+
+/* Review of #1071: Counted items (N) and the Review link that opens the count's review from the top of a long sheet. */
+.count-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Review of #1071: on the count sheet, a count that differs from the app and its two answers in one row that wraps. */
+.count-app-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.count-app-row > p {
+  margin: 0;
 }

@@ -82,8 +82,8 @@ async function ready() {
 }
 /** Review the difference, answering the question about items not counted. */
 async function reviewIt(n: number) {
-  fireEvent.click(screen.getByRole('button', { name: `Review the difference (${n} counted)` }));
-  const anyway = screen.queryByRole('button', { name: 'Review the difference anyway' });
+  fireEvent.click(screen.getByRole('button', { name: `Review the count (${n} counted)` }));
+  const anyway = screen.queryByRole('button', { name: 'Review the count anyway' });
   if (anyway) fireEvent.click(anyway);
   await screen.findByRole('heading', { name: 'Review the difference' });
 }
@@ -118,7 +118,7 @@ describe('a count kept on this phone as it is typed', () => {
     expect(countBox('A-1').value).toBe('4');
     expect(screen.getByText('Counted items (1)')).toBeTruthy();
     expect(screen.getByTestId('count-saved-A-1').textContent).toBe('Saved');
-    expect(screen.getByRole('button', { name: 'Review the difference (1 counted)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review the count (1 counted)' })).toBeTruthy();
   });
 
   it('keeps the counts when the connection is lost, and after a reload', async () => {
@@ -210,7 +210,7 @@ describe('the end of a count', () => {
     await ready();
     fireEvent.change(countBox('A-1'), { target: { value: '7' } });
     fireEvent.change(countBox('A-2'), { target: { value: '6' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (2 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (2 counted)' }));
     await screen.findByRole('heading', { name: 'Review the difference' });
     expect(createStocktake).toHaveBeenCalledTimes(1);
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: branchA, lines: [{ product_id: 'A-1', counted_qty: '7.000' }, { product_id: 'A-2', counted_qty: '6.000' }] });
@@ -286,8 +286,8 @@ describe('the end of a count', () => {
     discardStocktake.mockResolvedValue({ id: 'st-r', status: 'discarded', lines: [] });
     await ready();
     fireEvent.change(countBox('A-1'), { target: { value: '7' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
-    const anyway = screen.queryByRole('button', { name: 'Review the difference anyway' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    const anyway = screen.queryByRole('button', { name: 'Review the count anyway' });
     if (anyway) fireEvent.click(anyway);
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     const later = Date.now() + 1000;
@@ -313,7 +313,7 @@ describe('the end of a count', () => {
     expect(commitStocktake).not.toHaveBeenCalled();
     // Round 7: the missed commit is taken in, so the count that went in there leaves this sheet and cannot be reviewed again.
     expect(countBox('A-1').value).toBe('');
-    expect(screen.queryByRole('button', { name: 'Review the difference (1 counted)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review the count (1 counted)' })).toBeNull();
   });
 
   it('says Saved for a newer count typed after a commit it missed, and keeps both in storage (round 8)', async () => {
@@ -334,8 +334,8 @@ describe('the end of a count', () => {
     // Committed in another tab before this one taps Review, with no storage event heard here.
     const later = Date.now() + 1000;
     localStorage.setItem(keyOf(branchA), JSON.stringify({ counts: {}, packCounts: {}, listed: [], done: [], at: { 'A-1': later }, committed: later }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
-    const anyway = screen.queryByRole('button', { name: 'Review the difference anyway' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    const anyway = screen.queryByRole('button', { name: 'Review the count anyway' });
     if (anyway) fireEvent.click(anyway);
     await waitFor(() => expect(countBox('A-1').value).toBe(''));
     expect(createStocktake).not.toHaveBeenCalled();
@@ -428,7 +428,7 @@ describe('a commit and an old count', () => {
     expect(question.textContent).toMatch(/^You have counts from \w+day\. Use them or start again\?/);
     expect(document.getElementById('count-A-1')).toBeNull();
     expect(screen.queryByTestId('count-saved-all')).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Review the difference/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Review the count/ })).toBeNull();
     expect(readStored(branchA).counts).toEqual({ 'A-1': '10' });
     fireEvent.click(screen.getByRole('button', { name: 'Use them' }));
     await screen.findByText(/^Not counted yet/);

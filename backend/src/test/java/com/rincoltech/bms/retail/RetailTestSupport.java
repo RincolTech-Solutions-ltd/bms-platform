@@ -23,7 +23,7 @@ public final class RetailTestSupport {
     /** The admin column of the chapter 8 matrix for retail. */
     public static final String ADMIN = "retail.catalogue.manage,retail.price.edit,retail.customer.manage,"
             + "retail.sale.create,retail.sale.read,retail.sale.void,retail.stock.read,retail.stock.transfer,"
-            + "retail.stocktake.commit,retail.purchase.create,retail.usage.report,retail.profit.read,retail.sale.all_sellers,retail.till.close,"
+            + "retail.stocktake.commit,retail.stocktake.count,retail.purchase.create,retail.usage.report,retail.profit.read,retail.sale.all_sellers,retail.till.close,"
             + "retail.entry.backdate";
 
     /** The fabricated reason {@link #call} adds to an entry a test dates before today (ADR-120). */

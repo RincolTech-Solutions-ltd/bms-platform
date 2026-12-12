@@ -285,18 +285,18 @@ const SHOTS = {
       await page.getByLabel(/^Double socket 13A/).first().fill('0');
       await page.keyboard.press('Tab');
       await page.waitForTimeout(400);
-      // The first taps leave the count box and answer the entry warnings; then the question names Review the difference anyway.
-      const anyway = button(page, 'Review the difference anyway');
+      // The first taps leave the count box and answer the entry warnings; then the question names Review the count anyway.
+      const anyway = button(page, 'Review the count anyway');
       for (let i = 0; i < 6 && !(await anyway.isVisible()); i++) {
         const confirm = button(page, 'Confirm');
         await ((await confirm.isVisible()) ? confirm : tour(page, 'count-review')).click();
         await page.waitForTimeout(900);
       }
-      // The question shows Review the difference anyway; the ring stays on Review the difference, the button the caption names.
+      // The question shows Review the count anyway; the ring stays on Review the count, the button the caption names.
       await shoot(page, 'count-stock-3.webp', tour(page, 'count-review'));
       const commit = button(page, 'Save the count');
       for (let i = 0; i < 6 && !(await commit.isVisible()); i++) {
-        const next = ['Confirm', 'Review the difference anyway'].map((name) => button(page, name));
+        const next = ['Confirm', 'Review the count anyway'].map((name) => button(page, name));
         await ((await next[0].isVisible()) ? next[0] : next[1]).click();
         await page.waitForTimeout(900);
       }
