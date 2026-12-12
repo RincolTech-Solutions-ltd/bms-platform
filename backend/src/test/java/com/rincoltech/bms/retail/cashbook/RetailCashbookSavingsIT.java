@@ -1149,9 +1149,15 @@ class RetailCashbookSavingsIT extends IntegrationTest {
 
     @Test
     void theRateTakesZeroAndAHundredPercentButNothingBelowZero() {
-        assertThat(ownerSets(Map.of("savings_rate_bp", 0)).get("savings_rate_bp").asInt()).isZero();
+        assertThat(ownerSets(Map.of("savings_rate_bp", 0))
+                        .get("savings_rate_bp")
+                        .asInt())
+                .isZero();
         assertThat(suggestion(PROFIT_RECORDER).get("suggested_minor").asLong()).isZero();
-        assertThat(ownerSets(Map.of("savings_rate_bp", 10_000)).get("savings_rate_bp").asInt()).isEqualTo(10_000);
+        assertThat(ownerSets(Map.of("savings_rate_bp", 10_000))
+                        .get("savings_rate_bp")
+                        .asInt())
+                .isEqualTo(10_000);
         assertThat(suggestion(PROFIT_RECORDER).get("suggested_minor").asLong()).isEqualTo(5_000);
         ResponseEntity<JsonNode> negative = patchSettings(owner(), Map.of("savings_rate_bp", -10), null);
         assertThat(negative.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -1184,7 +1190,8 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         // record cannot be changed but for its void (the table's trigger), so it is not rewritten here.
 
         // Voided, the day is open again and follows the Owner's settings now: 20% of the profit before expenses.
-        assertThat(cb.voidIt("/savings/" + id, "Wrong day", ALL).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/savings/" + id, "Wrong day", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
         JsonNode open = suggestion(PROFIT_RECORDER);
         assertThat(open.get("available_minor").asLong()).isEqualTo(5_000);
         assertThat(open.get("suggested_minor").asLong()).isEqualTo(1_000);

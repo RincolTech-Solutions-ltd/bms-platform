@@ -245,7 +245,8 @@ class SavingsService {
         boolean gate = mayProfit(branch);
         boolean sees = gate || setting.on();
         UUID existing = repo.activeSavings(branch, on).orElse(null);
-        SavingsRow saved = existing == null ? null : repo.savings(existing, false).orElse(null);
+        SavingsRow saved =
+                existing == null ? null : repo.savings(existing, false).orElse(null);
         Long existingAmount = saved != null && amountShown(saved, setting) ? saved.amountMinor() : null;
         // Review of #1066: a saved day is explained and capped with the share and basis it was saved under, so a later
         // change of the Owner's settings never changes it; the token stays the current suggestion's.
