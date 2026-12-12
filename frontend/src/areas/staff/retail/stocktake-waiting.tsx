@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { businessZone, retail, type StocktakeLine, type StocktakeSummary } from '../../../api/retail';
+import { RetailError, businessZone, retail, type StocktakeLine, type StocktakeSummary } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Segmented } from '../../../app/ui/Segmented';
 import { useStaff } from '../context';
@@ -12,12 +12,14 @@ import { Problem } from './ui';
 
 // Issue #1069, owner requirements of 12 Dec (ADR-158): anyone who may count but not commit at a branch saves the count as
 // Waiting for the owner, and stock does not change. The owner (a holder of retail.stocktake.commit there) sees the counts
-// waiting on Count stock, opens one, answers each line that differs with Use the count or Keep the app number, then Approve
+// waiting at every branch where they may approve, on My stock and on Count stock (review of #1071), opens one, answers each line that differs with Use the count or Keep the app number, then Approve
 // updates stock for the lines taken. Send back returns it to the counter with a note to count again. The counter sees their
 // own count waiting, or sent back with the note, at the top of Count stock.
 
-/** The queries of the owner's waiting list and of the counter's own counts, read again after each answer. */
-export const waitingKey = (branchId: string) => ['retail', 'stocktakes', 'waiting', branchId];
+/** The queries of the owner's waiting list (every branch) and of the counter's own counts, read again after each answer. */
+export const waitingKey = ['retail', 'stocktakes', 'waiting'];
+/** The most counts the waiting list returns (the server's limit), oldest first. */
+export const WAITING_AT_MOST = 50;
 export const ownKey = (branchId: string) => ['retail', 'stocktakes', 'mine', branchId];
 
 /** "today at 14:05" or "on 29 Oct at 14:05", in the business's zone. */
@@ -62,11 +64,14 @@ export function OwnCounts({ branchId }: { branchId: string }) {
   );
 }
 
-/** The owner's list of counts waiting at this branch; Open shows one to approve or send back. */
-export function WaitingCounts({ branchId }: { branchId: string }) {
+/**
+ * The owner's list of counts waiting at every branch where they may approve, each row naming its branch (review of #1071);
+ * Open shows one to approve or send back. On My stock and on Count stock alike.
+ */
+export function WaitingCounts() {
   const { me } = useStaff();
-  const may = holdsAt(me, COMMIT_COUNT, branchId);
-  const waiting = useQuery({ queryKey: waitingKey(branchId), queryFn: () => retail.waitingStocktakes(branchId), enabled: may });
+  const may = holdsAt(me, COMMIT_COUNT, null);
+  const waiting = useQuery({ queryKey: waitingKey, queryFn: () => retail.waitingStocktakes(), enabled: may });
   const [open, setOpen] = useState<string | null>(null);
   const { show, toast } = useToast();
   if (!may) return null;
@@ -74,17 +79,18 @@ export function WaitingCounts({ branchId }: { branchId: string }) {
   return (
     <>
       {open !== null ? (
-        <WaitingReview id={open} branchId={branchId} onDone={(words) => { setOpen(null); if (words) show(words, 'success'); }} />
+        <WaitingReview id={open} onDone={(words) => { setOpen(null); if (words) show(words, 'success'); }} />
       ) : list.length > 0 && (
         <section className="stack" aria-label="Counts waiting for you" data-testid="waiting-counts">
           <h2>{`Counts waiting for you (${list.length})`}</h2>
           {list.map((c) => (
             <div key={c.id} className="rt-card line-card" data-testid={`waiting-${c.id}`}>
               <p><strong>{c.counted_by_name ?? 'A colleague'}</strong>{` counted ${countedWhen(c.created_at, businessZone())}`}</p>
-              <p className="hint">{waitingWords(c)}</p>
+              <p className="hint">{`${c.branch_name ?? 'A branch'}. ${waitingWords(c)}`}</p>
               <button type="button" onClick={() => setOpen(c.id ?? '')} aria-label={`Open the count by ${c.counted_by_name ?? 'a colleague'}`}>Open</button>
             </div>
           ))}
+          {list.length >= WAITING_AT_MOST && <p className="hint" data-testid="waiting-more">{`These are the oldest ${WAITING_AT_MOST}. More are waiting: approve or send back some to see the rest.`}</p>}
         </section>
       )}
       <Problem error={waiting.error} />
@@ -96,6 +102,17 @@ export function WaitingCounts({ branchId }: { branchId: string }) {
 /** The two answers to a line that differs, as the owner sees them (issue #1069). */
 const LINE_CHOICES = [{ value: 'use', label: 'Use the count' }, { value: 'keep', label: 'Keep the app number' }] as const;
 type Choice = (typeof LINE_CHOICES)[number]['value'];
+
+/**
+ * Review of #1071: what Approve does to an item's stock, said as the difference it applies, never as a final number, since
+ * sales and deliveries since the count stay in the stock: "Takes away 2 from today's stock" or "Adds 3 to today's stock".
+ */
+export function appliedWords(l: Pick<StocktakeLine, 'variance_qty'>): string {
+  const v = milliOf(l.variance_qty ?? '0');
+  if (v === 0) return "Today's stock does not change.";
+  const n = showQty((l.variance_qty ?? '0').replace('-', ''));
+  return v > 0 ? `Adds ${n} to today's stock.` : `Takes away ${n} from today's stock.`;
+}
 
 /** "2 fewer" or "+3 more" for a line's difference. */
 export function differenceWords(l: Pick<StocktakeLine, 'variance_qty'>): string {
@@ -109,10 +126,13 @@ export function differenceWords(l: Pick<StocktakeLine, 'variance_qty'>): string 
  * taken from the count unless Keep the app number is chosen; a big drop (more than half of what the app holds) starts with
  * no answer, so Approve waits until the owner chooses for it. Send back asks for a note first.
  */
-export function WaitingReview({ id, branchId, onDone }: { id: string; branchId: string; onDone: (words?: string) => void }) {
+export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: string) => void }) {
   const queryClient = useQueryClient();
   const count = useQuery({ queryKey: ['retail', 'stocktakes', 'one', id], queryFn: () => retail.getStocktake(id) });
   const [answers, setAnswers] = useState<Record<string, Choice>>({});
+  // Review of #1071: the lines the server refused because their stock moved, or they were counted again, since this count.
+  // Each is set to Keep the app number, so Approve again saves the rest.
+  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   const hintId = useId();
@@ -126,11 +146,18 @@ export function WaitingReview({ id, branchId, onDone }: { id: string; branchId: 
   const who = count.data?.counted_by_name ?? 'the counter';
   const done = () => {
     void queryClient.invalidateQueries({ queryKey: ['retail'] });
-    void queryClient.invalidateQueries({ queryKey: waitingKey(branchId) });
+    void queryClient.invalidateQueries({ queryKey: waitingKey });
   };
   const approve = useMutation({
     // Every big drop taken from the count was chosen on purpose here, so it is sent as ticked (issue #636).
     mutationFn: () => retail.commitStocktake(id, taken.filter((l) => bigDrop(l)).map((l) => l.product_id ?? ''), kept),
+    onError: (e) => {
+      const ids = e instanceof RetailError && e.code === 'stock_moved_since_count' ? e.problem?.['product_ids'] : undefined;
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      const named = ids.filter((x): x is string => typeof x === 'string');
+      setMoved(new Set(named));
+      setAnswers((a) => ({ ...a, ...Object.fromEntries(named.map((x) => [x, 'keep' as Choice])) }));
+    },
     onSuccess: () => {
       done();
       onDone(taken.length === 0 ? `Count approved. Stock stays as the app had it.` : `Count approved. Stock updated for ${taken.length} ${taken.length === 1 ? 'item' : 'items'}.`);
@@ -186,16 +213,19 @@ export function WaitingReview({ id, branchId, onDone }: { id: string; branchId: 
         return (
           <div key={l.product_id} className="rt-card line-card" data-testid={`waiting-line-${l.product_id}`}>
             <p><strong>{l.description ?? l.code}</strong>{`: ${differenceWords(l).toLowerCase()} than the app`}</p>
-            {bigDrop(l) && <p className="hint">This takes away more than half of what the app holds, so choose one.</p>}
+            {moved.has(l.product_id ?? '') && <p className="hint" data-testid={`waiting-moved-${l.product_id}`}>Stock of this item moved or was counted again since this count, so it keeps the app number. Count it again in a new count.</p>}
+            {bigDrop(l) && !moved.has(l.product_id ?? '') && <p className="hint">This takes away more than half of what the app holds, so choose one.</p>}
             <Segmented label={`Your answer for ${l.description ?? 'this item'}`} options={LINE_CHOICES} value={answer}
               onChange={(v) => setAnswers((a) => ({ ...a, [l.product_id ?? '']: v }))} />
-            {answer === 'keep' && <p className="hint">{`Stock stays at ${showQty(l.expected_qty ?? '0')}.`}</p>}
-            {answer === 'use' && <p className="hint">{`Stock becomes ${showQty(l.counted_qty ?? '0')}.`}</p>}
+            {answer === 'keep' && <p className="hint">{"Today's stock does not change."}</p>}
+            {answer === 'use' && <p className="hint">{appliedWords(l)}</p>}
           </div>
         );
       })}
       {open > 0 && <p className="hint" id={hintId}>{open === 1 ? 'Choose an answer for the line marked above.' : `Choose an answer for the ${open} lines marked above.`}</p>}
-      <Problem error={approve.error ?? sendBack.error} />
+      {moved.size > 0 && approve.isError
+        ? <p role="alert" className="alert alert-warning" data-testid="waiting-moved">{`${moved.size === 1 ? 'One item' : `${moved.size} items`} changed since this count, so ${moved.size === 1 ? 'it keeps' : 'they keep'} the app number. Check the lines marked, then approve again.`}</p>
+        : <Problem error={approve.error ?? sendBack.error} />}
       {noting ? (
         <div className="stack" role="group" aria-label="Send the count back">
           <label htmlFor={noteId}>{`Note to ${who}: what to count again`}</label>

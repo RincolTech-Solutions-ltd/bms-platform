@@ -78,14 +78,14 @@ function server(refuse?: (item: OutboxItem) => { status: number; body: unknown }
   };
 }
 
-function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?: (client: QueryClient) => void) {
+function mount(form: ReactNode, offline: ReturnType<typeof testOffline>, prime?: (client: QueryClient) => void, me = admin) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['retail', 'cash-parties'], [{ id: 'o1', name: 'Test Owner 01', kind: 'owner', active: true }]);
   client.setQueryData(['retail', 'stock', branch, '', false], sheet);
   prime?.(client);
   return render(
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me: admin, branch }}>
+      <StaffContext.Provider value={{ me, branch }}>
         <OfflineProvider value={offline}>{form}</OfflineProvider>
       </StaffContext.Provider>
     </QueryClientProvider>,
@@ -101,14 +101,14 @@ async function countOffline(value: string) {
   const box = await screen.findByLabelText('Test Soap (pc)');
   fireEvent.change(box, { target: { value } });
   fireEvent.blur(box);
-  fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
-  const anyway = screen.queryByRole('button', { name: 'Review the difference anyway' });
+  fireEvent.click(screen.getByRole('button', { name: /Review the count/ }));
+  const anyway = screen.queryByRole('button', { name: 'Review the count anyway' });
   if (anyway) fireEvent.click(anyway);
   // A count far below the records is asked about first (issue #353), never blocking.
   const confirm = screen.queryByRole('button', { name: 'Confirm' });
   if (confirm) {
     fireEvent.click(confirm);
-    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Review the count/ }));
   }
   await screen.findByTestId('count-phone-review');
 }
@@ -140,6 +140,30 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     await waitFor(() => expect(screen.getByText('Sent. It is recorded.')).toBeTruthy());
   });
 
+  it('sends a blind counter\'s count straight to the owner, never showing the phone\'s review (review of #1071, ADR-158)', async () => {
+    const seller = mockMe('sales');
+    const offline = testOffline(seller, { online: false });
+    mount(<StocktakePage />, offline, undefined, seller);
+    const box = await screen.findByLabelText('Test Soap (pc)');
+    fireEvent.change(box, { target: { value: '8' } });
+    fireEvent.blur(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Send to the owner (1 counted)' }));
+    const anyway = screen.queryByRole('button', { name: 'Send to the owner anyway' });
+    if (anyway) fireEvent.click(anyway);
+    const confirm = screen.queryByRole('button', { name: 'Confirm' });
+    if (confirm) {
+      fireEvent.click(confirm);
+      fireEvent.click(screen.getByRole('button', { name: 'Send to the owner (1 counted)' }));
+    }
+    await screen.findByTestId('kept-on-phone');
+    // The review, which shows what the app holds, never appeared; the count is kept whole, for the server to put to the owner.
+    expect(screen.queryByTestId('count-phone-review')).toBeNull();
+    expect(screen.queryByText('System')).toBeNull();
+    const [item] = offline?.engine.snapshot().items ?? [];
+    expect(item?.entry?.body).toMatchObject({ branch_id: branch, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] });
+    expect(online).not.toHaveBeenCalled();
+  });
+
   it('keeps when the phone was last online at the review, even when a ping is answered before Save (review of #1059, round 3)', async () => {
     rememberOnline('Tue, 08 Dec 2026 07:00:00 GMT');
     const offline = testOffline(admin, { online: false });
@@ -160,8 +184,8 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     const box = await screen.findByLabelText('Test Soap (pc)');
     fireEvent.change(box, { target: { value: '8' } });
     fireEvent.blur(box);
-    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
-    const anyway = screen.queryByRole('button', { name: 'Review the difference anyway' });
+    fireEvent.click(screen.getByRole('button', { name: /Review the count/ }));
+    const anyway = screen.queryByRole('button', { name: 'Review the count anyway' });
     if (anyway) fireEvent.click(anyway);
     expect((await screen.findByText(NEVER_ONLINE)).getAttribute('role')).toBe('alert');
     expect(screen.queryByTestId('count-phone-review')).toBeNull();
@@ -223,7 +247,7 @@ describe('Fix after the counter\'s own sale was released (review of #1059, round
     const rice = screen.getByLabelText('Test Rice (kg)');
     fireEvent.change(rice, { target: { value: '4' } });
     fireEvent.blur(rice);
-    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Review the count/ }));
     await screen.findByTestId('count-phone-review');
     fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));
     await screen.findByTestId('kept-on-phone');
@@ -262,7 +286,7 @@ describe('a count fixed online (review of #1059, round 5)', () => {
       fireEvent.change(box, { target: { value } });
       fireEvent.blur(box);
     }
-    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Review the count/ }));
     await screen.findByTestId('count-phone-review');
     fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));
     await screen.findByTestId('kept-on-phone');
@@ -282,7 +306,7 @@ describe('a count fixed online (review of #1059, round 5)', () => {
     const rice = screen.getByLabelText('Test Rice (kg)');
     fireEvent.change(rice, { target: { value: '3' } });
     fireEvent.blur(rice);
-    fireEvent.click(screen.getByRole('button', { name: /Review the difference/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Review the count/ }));
     // Online, a count with a carried line is still reviewed on the phone, so it is sent with that line's times.
     await screen.findByTestId('count-phone-review');
     fireEvent.click(screen.getByRole('button', { name: 'Save the count' }));

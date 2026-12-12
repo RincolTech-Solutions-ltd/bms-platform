@@ -152,10 +152,10 @@ describe('counting the sheet', () => {
     open();
     await screen.findByText(EMPTY);
     fireEvent.click(screen.getByRole('button', { name: 'Finished (0): Test Lamp Inactive Held' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
-    expect(screen.getByTestId('count-not-done').textContent).toContain('1 item not counted. Review the difference anyway?');
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    expect(screen.getByTestId('count-not-done').textContent).toContain('1 item not counted. Review the count anyway?');
     expect(createStocktake).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count anyway' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'I-1', counted_qty: '0.000' }] });
   });
@@ -174,29 +174,29 @@ describe('counting the sheet', () => {
     expect(inside(/^Counted items/, (order[0] ?? '').replace('count-', ''))).toBe(true);
   });
 
-  // Review of #535: the question answers the counts it was asked about, and Review the difference anyway keeps the Review button's guards.
-  it('withdraws the question when a count changes, so Review the difference anyway never sends an invalid or empty count', async () => {
+  // Review of #535: the question answers the counts it was asked about, and Review the count anyway keeps the Review button's guards.
+  it('withdraws the question when a count changes, so Review the count anyway never sends an invalid or empty count', async () => {
     listStock.mockResolvedValue([...active, inactiveHeld]);
     open();
     await screen.findByText(EMPTY);
     const held = document.getElementById('count-I-1') as HTMLInputElement;
     fireEvent.change(held, { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     expect(screen.getByTestId('count-not-done')).toBeTruthy();
     fireEvent.change(document.getElementById('count-I-1') as HTMLInputElement, { target: { value: '4x' } });
     expect(screen.queryByTestId('count-not-done')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Review the difference anyway' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review the count anyway' })).toBeNull();
     expect(createStocktake).not.toHaveBeenCalled();
   });
 
-  it('keeps Review the difference anyway to one request however often it is tapped', async () => {
+  it('keeps Review the count anyway to one request however often it is tapped', async () => {
     listStock.mockResolvedValue([...active, inactiveHeld]);
     createStocktake.mockImplementation(() => new Promise(() => {}));
     open();
     await screen.findByText(EMPTY);
     fireEvent.click(screen.getByRole('button', { name: 'Finished (0): Test Lamp Inactive Held' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
-    const go = screen.getByRole('button', { name: 'Review the difference anyway' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    const go = screen.getByRole('button', { name: 'Review the count anyway' });
     fireEvent.click(go);
     fireEvent.click(go);
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
@@ -209,7 +209,7 @@ describe('counting the sheet', () => {
     open();
     await screen.findByText(EMPTY);
     fireEvent.click(screen.getByRole('button', { name: 'Finished (0): Test Lamp Inactive Held' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep counting' }));
     expect(screen.queryByTestId('count-not-done')).toBeNull();
     expect(createStocktake).not.toHaveBeenCalled();
@@ -221,10 +221,10 @@ describe('counting the sheet', () => {
     open();
     await screen.findByText(EMPTY);
     fireEvent.click(screen.getByRole('button', { name: 'Finished (0): Test Lamp Inactive Held' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     const question = screen.getByTestId('count-not-done');
-    expect(question.querySelector('p')?.textContent).toBe('1 item not counted. Review the difference anyway?');
-    expect(screen.getByRole('button', { name: 'Review the difference anyway' })).toBeTruthy();
+    expect(question.querySelector('p')?.textContent).toBe('1 item not counted. Review the count anyway?');
+    expect(screen.getByRole('button', { name: 'Review the count anyway' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Keep counting' })).toBeTruthy();
     // Issue #1069: the zero button reads Finished (0), the owner's label; nothing else says Finish.
     const bare = (t: string) => t.replaceAll('Finished (0)', '');
@@ -238,7 +238,7 @@ describe('counting the sheet', () => {
     open();
     await screen.findByText(EMPTY);
     fireEvent.click(screen.getByRole('button', { name: 'Finished (0): Test Lamp Active' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('count-not-done')).toBeNull();
   });
@@ -278,7 +278,7 @@ describe('a count that wipes or halves stock', () => {
     for (const [id, qty] of [['A-1', '0'], ['A-2', '4'], ['A-3', '6'], ['A-4', '7']] as const) {
       fireEvent.change(document.getElementById(`count-${id}`) as HTMLInputElement, { target: { value: qty } });
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (4 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (4 counted)' }));
     await screen.findByRole('heading', { name: 'Review the difference' });
   }
 
@@ -401,7 +401,7 @@ describe('a count that wipes or halves stock', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Back to the count' }));
     expect(discardStocktake).toHaveBeenCalledWith('st1');
     createStocktake.mockResolvedValue({ ...draft, id: 'st2' });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (4 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (4 counted)' }));
     await screen.findByRole('heading', { name: 'Review the difference' });
     fireEvent.click(screen.getByRole('button', { name: 'Back to the count' }));
     expect(discardStocktake).toHaveBeenCalledWith('st2');
@@ -476,7 +476,7 @@ describe('a count that wipes or halves stock', () => {
     // Issue #728: the review left this way never shows later as a count not finished.
     expect(discardStocktake).toHaveBeenCalledWith(draft.id);
     createStocktake.mockResolvedValue({ ...draft, id: 'st2' });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (4 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (4 counted)' }));
     await screen.findByRole('heading', { name: 'Review the difference' });
     expect((screen.getByRole('checkbox', { name: 'Yes, Test Plug Four Way is right' }) as HTMLInputElement).checked).toBe(false);
   });
@@ -495,8 +495,8 @@ describe('an item left empty', () => {
     fireEvent.change(document.getElementById('count-A-2') as HTMLInputElement, { target: { value: '3' } });
     fireEvent.change(document.getElementById('count-A-2') as HTMLInputElement, { target: { value: '' } });
     fireEvent.change(document.getElementById('count-A-3') as HTMLInputElement, { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count anyway' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'A-1', counted_qty: '7.000' }] });
   });
@@ -523,7 +523,7 @@ describe('counting in cartons and pieces', () => {
     // An item with no pack keeps its one box.
     expect(screen.getByLabelText('Test Lamp Active (piece)')).toBeTruthy();
     fireEvent.change(document.getElementById('count-A-1') as HTMLInputElement, { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (2 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (2 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'S-1', counted_qty: '127.000' }, { product_id: 'A-1', counted_qty: '5.000' }] });
   });
@@ -539,10 +539,10 @@ describe('counting in cartons and pieces', () => {
     fireEvent.change(cartons, { target: { value: '1.5' } });
     expect(screen.getByText('Type whole cartons, and the rest in pieces.').getAttribute('role')).toBe('alert');
     expect(cartons.getAttribute('aria-invalid')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     expect(createStocktake).not.toHaveBeenCalled();
     fireEvent.change(cartons, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'S-1', counted_qty: '130.000' }] });
   });
@@ -559,7 +559,7 @@ describe('counting in cartons and pieces', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Test Socket Boxes' }), { target: { value: '3' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Test Socket Pieces' }), { target: { value: '5' } });
     expect(document.getElementById('count-K-1-total')?.textContent).toBe('Counted 2 cartons, 3 boxes and 5 pieces (275 pieces)');
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'K-1', counted_qty: '275.000' }] });
   });
@@ -583,7 +583,7 @@ describe('counting in cartons and pieces', () => {
     open();
     await screen.findByText(EMPTY);
     fireEvent.change(screen.getByRole('textbox', { name: 'Test Soap Cartons' }), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     await screen.findByRole('heading', { name: 'Review the difference' });
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'S-1', counted_qty: '24.000' }] });
     expect(screen.getByTestId('count-drop-S-1').textContent).toContain('This removes 4 cartons and 10 pieces (106 pieces). Is that right?');
@@ -623,7 +623,7 @@ describe('a pack that changes while counting', () => {
     await screen.findByText('Your count uses cartons of 24, as when you started. This item\'s pack has changed since.');
     expect((screen.getByRole('textbox', { name: 'Test Soap Cartons' }) as HTMLInputElement).value).toBe('5');
     expect(document.getElementById('count-S-1-total')?.textContent).toBe('Counted 5 cartons and 7 pieces (127 pieces)');
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'S-1', counted_qty: '127.000' }] });
   });
@@ -725,7 +725,7 @@ describe('the app number on the count sheet', () => {
     type('T-1', '4');
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Keep the app number' }));
     expect(screen.getByTestId('count-app-T-1').textContent).toContain('Left out of the count. The app keeps 5.');
-    fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review the count (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
     expect(createStocktake.mock.calls[0]?.[0]).toEqual({ branch_id: expect.any(String), lines: [{ product_id: 'S-1', counted_qty: '10.000' }] });
   });
@@ -737,11 +737,11 @@ describe('the app number on the count sheet', () => {
     await screen.findByTestId('count-app-T-1');
     type('T-1', '4');
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Keep the app number' }));
-    expect(screen.getByRole('button', { name: 'Review the difference (0 counted)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review the count (0 counted)' })).toBeTruthy();
     type('T-1', '3');
     expect(screen.getByTestId('count-app-T-1').textContent).toContain('2 fewer than the app');
     expect(within(screen.getByRole('radiogroup', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Use my count' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Review the difference (1 counted)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review the count (1 counted)' })).toBeTruthy();
   });
 
   it('labels the zero button Finished (0) for a blind count and the owner alike', async () => {

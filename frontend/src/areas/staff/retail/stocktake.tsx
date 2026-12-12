@@ -20,6 +20,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { chosenPack, packsAndPieces, packsAndPiecesMilli, samePack, unitWords, type PackSize } from './units-state';
 import { useStaff } from '../context';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { WORDS, plural } from '../../../app/glossary';
 import { icons } from '../../../components/icons';
 import { NewItemHere, type AddedItem } from './new-item-here';
@@ -70,6 +71,8 @@ const APP_CHOICES = [{ value: 'use', label: 'Use my count' }, { value: 'keep', l
 
 /** Issue #1069 (ADR-158): the last button for someone whose count waits for the owner. */
 export const SEND_TO_OWNER = 'Send to the owner';
+/** Review of #1071: the count sheet's one primary action for someone who saves to stock, in the sticky bar. */
+export const REVIEW_COUNT = 'Review the count';
 
 export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveLabel = 'Save the count' }: {
   stocktake: Stocktake;
@@ -402,6 +405,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     },
     onSuccess: (st) => {
       if (!st) return show(CHANGED_ELSEWHERE, 'info');
+      // Review of #1071 (ADR-158): offline, a counter who may not see the app's number never sees the phone's review, which
+      // shows it; the count goes straight to the owner, kept on this phone until it is back online.
+      if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st });
       madeHere.current.add(st.id ?? '');
       if (st.status === 'waiting') return sentToOwner(st);
       // Issue #730: a save that failed on the last review says nothing about this one.
@@ -517,8 +523,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
   const keep = useMutation({
     meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
-    mutationFn: (acknowledged: string[]) => {
-      const lines = (draft?.lines ?? []).map((l) => {
+    mutationFn: ({ acknowledged, from }: { acknowledged: string[]; from: Stocktake }) => {
+      const lines = (from.lines ?? []).map((l) => {
         const since = carried.current[l.product_id ?? ''];
         return { product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0', ...(since ? { since } : {}) };
       });
@@ -529,7 +535,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const fix: CountFix = {
         branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
         madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
-        names: Object.fromEntries((draft?.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
+        names: Object.fromEntries((from.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
         ...(reviewedAt.current?.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}),
         since: Object.fromEntries(lines.flatMap((l) => (l.since ? [[l.product_id, l.since]] : []))),
       };
@@ -538,9 +544,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
       );
     },
-    onSuccess: (answer) => {
+    onSuccess: (answer, { from }) => {
       saving.committed();
-      const sent = new Set((draft?.lines ?? []).map((l) => l.product_id ?? ''));
+      const sent = new Set((from.lines ?? []).map((l) => l.product_id ?? ''));
       const left = (id: string) => !sent.has(id) && !keptAtApp(id);
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
       setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
@@ -634,7 +640,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       <>
         {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review">{PHONE_REVIEW_WORDS}</p>}
         <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
-          if (draft.id === PHONE_REVIEW) return keep.mutate(acknowledged);
+          if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft });
           if (!markMoved()) return commit.mutate(acknowledged);
           // Another tab committed since this review was made, and this tab has not heard yet: that commit is taken in, so the
           // sheet drops what went in, and the review ends instead.
@@ -710,9 +716,12 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {typed !== null && typed === holds && <p className="hint">{appWords(typed, holds)}</p>}
           {typed !== null && typed !== holds && (
             <>
-              <p><strong>{appWords(typed, holds)}</strong></p>
-              <Segmented label={`Your count of ${r.description ?? 'this item'}`} options={APP_CHOICES} value={keptAtApp(id) ? 'keep' : 'use'}
-                onChange={(v) => setKeptAt((k) => { const n = { ...k }; if (v === 'keep') n[id] = totals[id] ?? ''; else delete n[id]; return n; })} />
+              {/* Review of #1071: the difference and its two answers share one row, which wraps on a narrow phone. */}
+              <div className="count-app-row">
+                <p><strong>{appWords(typed, holds)}</strong></p>
+                <Segmented label={`Your count of ${r.description ?? 'this item'}`} options={APP_CHOICES} value={keptAtApp(id) ? 'keep' : 'use'}
+                  onChange={(v) => setKeptAt((k) => { const n = { ...k }; if (v === 'keep') n[id] = totals[id] ?? ''; else delete n[id]; return n; })} />
+              </div>
               {keptAtApp(id) && <p className="hint">{`Left out of the count. The app keeps ${showQty(qtyString(holds))}.`}</p>}
             </>
           )}
@@ -762,7 +771,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   };
   return (
     <>
-      <WaitingCounts branchId={branchId} />
+      <WaitingCounts />
       <OwnCounts branchId={branchId} />
       <UnfinishedCounts branchId={branchId} onFinish={openDraft} />
       <Note>Find or scan each item you count, or work down the list Not counted yet. Type how many you counted, or 0 for an item that is gone. An item kept in cartons takes cartons and pieces, or pieces alone. Leave an item empty if you did not count it.</Note>
@@ -819,8 +828,12 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       {stock.isPending && <SkeletonList label="Loading stock" />}
       <Problem error={stock.error} />
       {stock.data && (
-        <>
-          <h2>Counted items ({counted.length})</h2>
+        <div data-testid="count-lists">
+          {/* Review of #1071: the review is reachable from the top of a long sheet too, beside the counted items. */}
+          <div className="count-head">
+            <h2>Counted items ({counted.length})</h2>
+            {entered.length > 0 && !bad && <button type="button" className="btn-link" onClick={finish} data-testid="count-review-top">Review</button>}
+          </div>
           {counted.length === 0 && <p className="empty-state">No items yet. Find an item above, scan it, or count it in the list below.</p>}
           {counted.map((r) => line(r, false))}
           {/* Issue #1048: count the next item from here; the pick puts the cursor in its count itself, as from the search. */}
@@ -828,22 +841,26 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           <h2>Not counted yet ({notCounted.length})</h2>
           {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
           {notCounted.map((r) => line(r, true))}
-        </>
-      )}
-      {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
-      <Problem error={review.error} />
-      {confirming && uncounted > 0 && (
-        <div role="alert" className="alert alert-warning" data-testid="count-not-done">
-          <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? 'Review the difference' : SEND_TO_OWNER} anyway?`}</p>
-          <p className="cluster">
-            <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
-            <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>{`${commits ? 'Review the difference' : SEND_TO_OWNER} anyway`}</BusyButton>
-          </p>
         </div>
       )}
-      <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
-        {`${commits ? 'Review the difference' : SEND_TO_OWNER} (${entered.length} counted)`}
-      </BusyButton>
+      {/* Review of #1071, owner of 12 Dec: on a phone the one primary action sticks to the bottom of the screen, outside the
+          lists, so it is in reach on a sheet of a thousand items. What it asks or refuses is said inside the bar, in sight. */}
+      <ActionBar testId="count-action">
+        {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
+        <Problem error={review.error} />
+        {confirming && uncounted > 0 && (
+          <div role="alert" className="alert alert-warning" data-testid="count-not-done">
+            <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway?`}</p>
+            <p className="cluster">
+              <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
+              <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>{`${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway`}</BusyButton>
+            </p>
+          </div>
+        )}
+        <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
+          {`${commits ? REVIEW_COUNT : SEND_TO_OWNER} (${entered.length} counted)`}
+        </BusyButton>
+      </ActionBar>
       {from === 'items' && <NextSteps at="countFromAdd" steps={[{ label: 'Back to Items', screen: 'products', to: '/staff/retail/catalogue/products' }]} />}
       {toast}
 

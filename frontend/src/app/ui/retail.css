@@ -2024,3 +2024,24 @@ td.num.qty-packs {
   min-height: calc(2 * 1.5em);
   min-height: 2lh;
 }
+
+/* Review of #1071: Counted items (N) and the Review link that opens the count's review from the top of a long sheet. */
+.count-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Review of #1071: on the count sheet, a count that differs from the app and its two answers in one row that wraps. */
+.count-app-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.count-app-row > p {
+  margin: 0;
+}

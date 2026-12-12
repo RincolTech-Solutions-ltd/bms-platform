@@ -16,7 +16,7 @@ Count what is on the shelf and enter it. BMS shows the difference before anythin
    For an item kept in cartons and pieces, type the full cartons and the pieces left, or all of it in pieces. BMS shows the total in pieces under the boxes, and saves the count in pieces.
    Each count is saved as you type it: **Saved** shows under its box, and the top of the page says "Saved on this phone". If the page reloads or the connection drops, your counts are still there when you open Count stock again on this phone, with the day and time they were saved. Counts from an earlier day are only filled in when you tap **Use them**. To throw them away and count afresh, tap **Start again**.
    ![Type how many you counted](count-stock-2.webp)
-3. Tap **Review the difference**. You see each item where the count and the records differ.
+3. Tap **Review the count** in the bar at the bottom of the screen, or **Review** beside Counted items. You see each item where the count and the records differ.
    ![Review the difference](count-stock-3.webp)
 4. When it looks right, tap **Save the count**. Nothing changes until you do. A line that takes an item to 0, or removes more than half of it, says how many it removes: tick it if that is right, or tap **Back to the count** to fix it.
    A screen then says "Stock updated" for the items you counted, with what went up and what went down. Tap **Start another count** or **Back to My stock**.
@@ -26,6 +26,6 @@ Count what is on the shelf and enter it. BMS shows the difference before anythin
 
 > Staff, branch managers and supervisors who may count but not save to stock tap **Send to the owner** instead. Their count says **Waiting for the owner** and stock does not change. Branch managers and supervisors see "In the app" too; Sales count without it.
 
-> Counts waiting for you show at the top of Count stock, with who counted, when and how many items differ. Tap **Open** to see each item: what the app holds, what was counted, the difference and who counted it. For each item that differs choose **Use the count** or **Keep the app number**, then tap **Approve** to update stock for the items you took. Tap **Send back** and write a note to have it counted again; the person who counted sees your note at the top of Count stock.
+> Counts waiting for you show on My stock and at the top of Count stock, for every branch you approve. Each shows the branch, who counted, when and how many items differ. Tap **Open** to see each item: what the app holds, what was counted, the difference and who counted it. For each item that differs choose **Use the count** or **Keep the app number**, then tap **Approve** to update stock for the items you took. Each item says what it does to today's stock, for example "Takes away 2 from today's stock". If an item was counted again or moved since, it keeps the app number: check it and tap **Approve** again. Tap **Send back** and write a note to have it counted again; the person who counted sees your note at the top of Count stock.
 
 > A count you reviewed and left without saving shows on My stock and Count stock as "You started a count here on 29 Oct and did not finish it". Tap **Finish it** to see its difference again and save it, or **Throw it away** to drop it. Your stock does not change until you save.

@@ -447,7 +447,7 @@ export function createMockRetail(): RetailApi {
   const stocktakes = new Map<string, Stocktake>();
   /** Issue #1069: a count as the waiting list and the counter's own list show it. */
   const summaryOf = (s: Stocktake) => ({
-    id: s.id, branch_id: s.branch_id, status: s.status, created_at: s.created_at, created_by: s.created_by, counted_by_name: s.counted_by_name,
+    id: s.id, branch_id: s.branch_id, branch_name: MOCK_BRANCHES.find((b) => b.id === s.branch_id)?.name, status: s.status, created_at: s.created_at, created_by: s.created_by, counted_by_name: s.counted_by_name,
     lines: s.lines?.length ?? 0, differences: (s.lines ?? []).filter((l) => toMilli(l.variance_qty ?? '0') !== 0).length,
     sent_back_at: s.sent_back_at, sent_back_note: s.sent_back_note,
   });
@@ -1621,7 +1621,7 @@ export function createMockRetail(): RetailApi {
       Object.assign(st, { status: 'sent_back', sent_back_note: note.trim(), sent_back_at: new Date().toISOString() });
       return delay({ ...st });
     },
-    waitingStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => s.branch_id === branchId && s.status === 'waiting').map((s) => summaryOf(s))),
+    waitingStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => (!branchId || s.branch_id === branchId) && s.status === 'waiting').slice(0, 50).map((s) => summaryOf(s))),
     ownStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => s.branch_id === branchId && (s.status === 'waiting' || s.status === 'sent_back')).reverse().slice(0, 10).map((s) => summaryOf(s))),
     // Issue #728, as the server: the drafts of a branch, newest first.
     unfinishedStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => s.branch_id === branchId && s.status === 'draft').reverse()

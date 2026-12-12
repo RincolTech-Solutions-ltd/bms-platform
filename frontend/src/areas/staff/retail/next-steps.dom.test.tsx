@@ -254,7 +254,7 @@ describe('the done screens', () => {
     await screen.findByRole('heading', { name: /^Not counted yet/ });
     fireEvent.change(document.getElementById('count-p1') as HTMLInputElement, { target: { value: '3' } });
     fireEvent.blur(document.getElementById('count-p1') as HTMLInputElement);
-    fireEvent.click(screen.getByRole('button', { name: /^Review the difference/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Review the count/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }));
     await screen.findByRole('heading', { name: 'Stock updated for 1 item' });
     expect(screen.queryByTestId('next-countFromAdd')).toBeNull();

@@ -998,7 +998,8 @@ export const stocktakePage: Tour = {
   // Version 8 names the last button Save the count (issue #728).
   // Version 9 names the zero button Finished (0) and says what the owner sees beside each item (issue #1069, ADR-157).
   // Version 10 splits the owner's sentence and says a count without the right to save goes to the owner (issue #1069, ADR-158).
-  version: 10,
+  // Version 11 names the button in the bar at the bottom Review the count (review of #1071).
+  version: 11,
   title: 'This page: count stock',
   // Issue #1069: whoever may count, with or without the right to save the count to stock.
   audience: (me) => held(me, 'retail.stock.read') && (held(me, 'retail.stocktake.commit') || held(me, 'retail.stocktake.count')),
@@ -1021,7 +1022,7 @@ export const stocktakePage: Tour = {
       id: 'review',
       target: 'count-review',
       title: 'Check before saving',
-      body: 'Tap Review the difference to see what differs. A count far from what the records hold is asked about first: Confirm or Change it. A line that takes an item to 0 or removes more than half needs a tick. Nothing changes until you tap Save the count. Without the right to save, tap Send to the owner: stock changes when the owner approves.',
+      body: 'Tap Review the count at the bottom of the screen to see what differs. A count far from what the records hold is asked about first: Confirm or Change it. A line that takes an item to 0 or removes more than half needs a tick. Nothing changes until you tap Save the count. Without the right to save, tap Send to the owner: stock changes when the owner approves.',
     },
   ],
 };

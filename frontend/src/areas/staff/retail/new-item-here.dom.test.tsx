@@ -303,7 +303,7 @@ describe('Count stock: add an item for its first count', () => {
     await waitFor(() => expect((document.getElementById('count-p9') as HTMLInputElement | null)?.value).toBe('7'));
     expect(createProduct).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: 'Counted items (1)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Review the difference \(1 counted\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Review the count \(1 counted\)/ })).toBeTruthy();
   });
 
   // Review of #552, must-fix 3: an item already counted gets the count added, and one this branch's sheet does not hold is refused.
@@ -333,7 +333,7 @@ describe('Count stock: add an item for its first count', () => {
     save();
     expect((await screen.findByTestId('count-new-note')).textContent).toBe('Test bulb 12W is saved, but it is not on the count sheet of this branch. Find it in the search to count it, or count it at its own branch.');
     expect(document.getElementById('count-p9')).toBeNull();
-    expect(screen.getByRole('button', { name: /Review the difference \(0 counted\)/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Review the count \(0 counted\)/ })).toBeTruthy();
   });
 
   it('tells someone who may not add items to ask their manager', async () => {

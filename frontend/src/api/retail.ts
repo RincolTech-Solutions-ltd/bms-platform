@@ -716,8 +716,11 @@ export interface RetailApi {
   commitStocktake(id: string, acknowledged?: string[], keepAppNumber?: string[]): Promise<Stocktake>;
   /** Issue #1069 (ADR-158): returns a count waiting for the owner to its counter with a note; stock does not change. */
   sendBackStocktake(id: string, note: string): Promise<Stocktake>;
-  /** Issue #1069: the counts waiting for the owner at the branch, oldest first (retail.stocktake.commit there). */
-  waitingStocktakes(branchId: string): Promise<StocktakeSummary[]>;
+  /**
+   * Issue #1069: the counts waiting for the owner, oldest first, at most 50 (retail.stocktake.commit). Without a branch, at every
+   * branch where the caller may approve, each naming its branch (review of #1071).
+   */
+  waitingStocktakes(branchId?: string): Promise<StocktakeSummary[]>;
   /** Issue #1069: this person's counts at the branch waiting for the owner, and those sent back since their last count. */
   ownStocktakes(branchId: string): Promise<StocktakeSummary[]>;
   /** Issue #656: ends a draft count without writing stock; a second call returns it unchanged, a committed one is refused with 409. */
@@ -1663,7 +1666,7 @@ const realRetail: RetailApi = {
     return unwrap(await api.POST('/api/v1/retail/stocktakes/{stocktake_id}/send-back', { params: { path: { stocktake_id: id } }, body: { note } }));
   },
   async waitingStocktakes(branchId) {
-    return unwrap(await api.GET('/api/v1/retail/stocktakes/waiting', { params: { query: { branch_id: branchId } } }));
+    return unwrap(await api.GET('/api/v1/retail/stocktakes/waiting', { params: { query: branchId ? { branch_id: branchId } : {} } }));
   },
   async ownStocktakes(branchId) {
     return unwrap(await api.GET('/api/v1/retail/stocktakes/mine', { params: { query: { branch_id: branchId } } }));
