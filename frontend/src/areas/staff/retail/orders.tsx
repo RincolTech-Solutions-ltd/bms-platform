@@ -364,7 +364,8 @@ export function OrdersPage() {
   const search = useLiveSearch();
   // Issue #1075 (review of b292d9a): the step shown is in the address, each change a history step.
   const [view, setView] = useAddressText<View>('step', 'open', (raw) => VIEW_NAMES.includes(raw as View));
-  const [source, setSource] = useState<OrderSource | ''>('');
+  // Issue #1075 (review of 3b52dde): the source filter is in the address too, each change a history step.
+  const [source, setSource] = useAddressText<OrderSource | ''>('source', '', (raw) => SOURCES.some((s) => s.value === raw));
   const [making, setMaking] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [deliveringId, setDeliveringId] = useState<string | null>(null);

@@ -576,7 +576,7 @@ export function AllSales() {
   }, true, stale);
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null }, false);
+    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);
   }, [stale]);
   const { from, to } = days;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
@@ -587,7 +587,11 @@ export function AllSales() {
   // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
   // by the money taken or by profit.
   // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
-  const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
+  // Issue #1075 (review of 3b52dde): the shop chosen is in the address too, `shop=<top bar choice>|<shop>`, one history step.
+  const [shopPick, setShopPick] = useAddressValue<{ key: string; id: string | null }>('shop', { key, id: kept?.shop ?? null }, (p) => (p.id === null ? null : `${p.key}|${p.id}`), (raw) => {
+    const bar = raw.indexOf('|');
+    return bar < 0 || bar === raw.length - 1 ? undefined : { key: raw.slice(0, bar), id: raw.slice(bar + 1) };
+  }, true, stale);
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
   // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
@@ -690,7 +694,12 @@ export function AllSales() {
           {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
           {offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />}
           {railShown ? (
-            <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
+            <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
+              // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.
+              const before = window.location.href;
+              groups.shutAll();
+              setShopPick({ key, id }, { push: window.location.href === before });
+            }}>{report}</ShopRail>
           ) : report}
         </>
       )}
