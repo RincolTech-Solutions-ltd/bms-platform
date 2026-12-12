@@ -63,6 +63,19 @@
   }
 }
 
+/* With the back arrow before the menu (issue #1075) a phone's bar always takes the two lines: the arrow, the menu and the names
+   on the first, the other controls at the right of the second, so the names keep their room at every phone width. */
+@media (max-width: 719px) {
+  .staff-bar-top:has(> .back-arrow) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .staff-bar-top:has(> .back-arrow) > .top-title {
+    flex-basis: calc(100% - 2 * var(--tap) - 2 * var(--tap-gap));
+  }
+}
+
 .staff-bar-spacer {
   flex: 1 1 0;
 }

@@ -18,7 +18,7 @@ import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { RefreshButton } from '../../app/refresh-button';
-import { BackArrow, isHome } from '../../app/back';
+import { BackArrow } from '../../app/back';
 import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
@@ -31,7 +31,7 @@ import { FOOT_LINKS, roleOf, staffMenu, useMenuCounts } from './menu';
 import { useSells } from './retail/nav';
 import { StaffTabBar } from './tabs';
 import { canSeeProfit, showRetail } from './retail/permissions';
-import { LAYOUT_HOME, layoutOfPath, saveLayout, useMainEntry, type Layout } from './layout-choice';
+import { LAYOUT_HOME, currentLayout, layoutOfPath, saveLayout, useMainEntry, type Layout } from './layout-choice';
 import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
 import { AskButton, HowDoILink } from './help/how-do-i';
@@ -285,7 +285,8 @@ function StaffLayout() {
       setBusinessZone(undefined);
       setAccessToken(null);
       queryClient.clear();
-      await navigate({ to: '/sign-in' });
+      // Replaced, not pushed (issue #1075): Back after signing out never lands on a staff screen.
+      await navigate({ to: '/sign-in', replace: true });
     } finally {
       setSigningOut(false);
     }
@@ -480,7 +481,7 @@ function StaffDrawer({ me, branch, onBranch, busy, onSignOut }: { me: Me; branch
  * The one top bar of the staff area (issue #526, replacing the brand bar and the staff bar of two rows): on a phone the business
  * and the branch in use as the title, which switches branch (from 720px they are at the top of the sidebar only, #564); Search (issue #551); Refresh beside it
  * (issue #631); the Online dot only while it has something to say; and one menu holding who is signed in, Help, Light or dark and Sign out. Below 720px the menu button at its left opens
- * the staff menu's drawer (issue #564), the back arrow in its place on every screen but Home (issue #1075), Sign out moves to the drawer and the More tab's page (it stays in the top menu while
+ * the staff menu's drawer (issue #564), the back arrow before it on every screen but Home (issue #1075), Sign out moves to the drawer and the More tab's page (it stays in the top menu while
  * two-step set-up blocks the page, which has no tabs) and Sell is the first bottom tab (issue #539). With StaffSideNav and the tab
  * bar it carries the data-tour anchors the first-run tours light up (tour/tours.ts).
  */
@@ -508,15 +509,13 @@ export function StaffBar({
   signOutInBar?: boolean;
 }) {
   const phone = useIsPhone();
-  const back = !isHome(useRouterState({ select: (state) => state.location.pathname }));
   return (
     <>
       <header className="staff-bar">
         <div className="staff-bar-top">
-          {/* Back one step at a time (issue #1075, ADR-159): at the top left on every screen but Home; on a phone it takes the
-              menu button's place there, as in AppSheet, so the bar keeps its room (the More tab lists every area). */}
-          <BackArrow />
-          {phone && !back && <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />}
+          {/* Back one step at a time (issue #1075, ADR-159): at the top left on every screen but Home, before the menu button. */}
+          <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />
+          {phone && <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />}
           {/* From 720px the sidebar's top holds the logo, the business and the branch picker, so the bar does not repeat them (#564). */}
           {phone ? <BranchTitle me={me} branch={branch} onChoose={onBranch} /> : <span className="staff-bar-spacer" />}
           <SyncStatus />

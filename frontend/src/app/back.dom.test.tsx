@@ -58,6 +58,7 @@ vi.mock('../api/retail', async (original) => {
 const { router: appRouter } = await import('./router');
 const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
 const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
+const { saveLayout } = await import('../areas/staff/layout-choice');
 const { Sheet } = await import('./ui/Sheet');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
@@ -143,12 +144,21 @@ describe('the header back arrow (issue #1075)', () => {
   });
 
   it('goes to the breadcrumb parent when a link is opened fresh, never straight to Home', async () => {
+    saveLayout(MOCK_USER, 'phone');
     const router = app('/staff/retail/catalogue/categories');
     fireEvent.click(await arrow());
     await at(router, '/staff/retail/catalogue');
     // Catalogue's own parent is the shop home, which is Home in the phone layout: no arrow there.
     fireEvent.click(await arrow());
     await at(router, '/staff/retail');
+    await waitFor(() => expect(screen.queryByTestId('back-arrow')).toBeNull());
+  });
+
+  it('treats the shop home as an ordinary screen in the office layout, whose Home is /staff', async () => {
+    saveLayout(MOCK_USER, 'office');
+    const router = app('/staff/retail');
+    fireEvent.click(await arrow());
+    await at(router, '/staff');
     await waitFor(() => expect(screen.queryByTestId('back-arrow')).toBeNull());
   });
 

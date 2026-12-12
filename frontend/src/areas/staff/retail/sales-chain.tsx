@@ -151,7 +151,7 @@ export function SalesChain({ range, rootLabel, empty, ...shared }: Shared & { ra
   return (
     <div data-tour="sales-groups" className="rt-groups">
       <DrillTrail
-        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut}
+        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} backButton={false}
         startAgain={view.remembered} onStartAgain={view.shutAll}
       />
       <LevelList index={0} sel={range} parent="" root empty={empty} {...shared} />

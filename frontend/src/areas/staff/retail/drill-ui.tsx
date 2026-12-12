@@ -185,20 +185,22 @@ export interface Crumb { key: string; label: string }
  * dropping back to the years. Reuses the exact markup and class of the breadcrumb the sales and grouped lists already
  * drew (rt-group-trail), so no new styling is needed and the existing tests of it still find the same crumbs.
  */
-export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, startAgain, onStartAgain }: {
+export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, backButton = true, startAgain, onStartAgain }: {
   crumbs: Crumb[];
   rootLabel: string;
   onRoot: () => void;
   onJump: (key: string) => void;
   /** One step back; the header arrow's own step (stepBack) unless a screen needs its own. */
   onBack?: () => void;
+  /** False where the header's back arrow is the only Back (Sales, issue #1075 review): the same step, drawn once. */
+  backButton?: boolean;
   startAgain?: boolean;
   onStartAgain?: () => void;
 }) {
   if (crumbs.length === 0) return null;
   return (
     <>
-      <button type="button" onClick={onBack ?? (() => stepBack())}>Back</button>
+      {backButton && <button type="button" onClick={onBack ?? (() => stepBack())}>Back</button>}
       <nav aria-label="Where you are" className="rt-group-trail">
         <ol>
           <li><button type="button" className="btn-link" onClick={onRoot}>{rootLabel}</button></li>

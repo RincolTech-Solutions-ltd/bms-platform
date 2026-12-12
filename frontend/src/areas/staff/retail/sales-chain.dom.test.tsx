@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { stepBack } from '../../../app/back';
 import { DEFAULT_CHAIN, chainUser, readChain, writeChain } from './sales-chain-state';
 
 // The sales lists, one level at a time (issue #1019, on top of the chain of issue #341): the default order opens shop,
@@ -200,6 +201,8 @@ describe('the default chain, one level at a time', () => {
 
   it('shows the open path as a breadcrumb, a crumb shuts what is inside it, and the back arrow goes up one level', async () => {
     show(<AllSales />);
+    // Sales has no Back of its own under the title: the header's back arrow (stepBack) is the one Back (issue #1075 review).
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
@@ -209,17 +212,17 @@ describe('the default chain, one level at a time', () => {
 
     // The back arrow goes up exactly one level: undoing October reopens the months of 2026, with the shop and year
     // still chosen (the undone level's own row is a choice again, not gone).
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^October 2026 /)).toBeTruthy();
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(3);
 
     // Undoing the year the same way reopens the years of Gayaza, with the shop still chosen.
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^2026 /)).toBeTruthy();
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
 
     // Undoing the shop the same way reopens the shops, with nothing chosen and so no breadcrumb left to show.
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
 
@@ -280,9 +283,9 @@ describe('the default chain, one level at a time', () => {
     const length = window.history.length;
     show(<AllSales />);
     expect(await head(/^October 2026 /)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^2026 /)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
     // Each step replaced the one it was on: the browser's own history is no longer than it was.
     expect(window.history.length).toBe(length);

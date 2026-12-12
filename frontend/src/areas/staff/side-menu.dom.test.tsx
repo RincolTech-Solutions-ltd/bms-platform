@@ -447,12 +447,11 @@ describe('the drawer on a phone (issues #455, #564)', () => {
     expect(announcers()[0]?.textContent).toBe('');
   });
 
-  // On a phone the drawer opens from Home; elsewhere the back arrow takes the menu button's place (issue #1075).
   it('marks the current page with aria-current', () => {
-    show(officer);
+    show(officer, { at: '/staff/notifications' });
     const dialog = openMenu();
-    expect(within(dialog).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
-    expect(within(dialog).getByRole('link', { name: 'Notifications' }).getAttribute('aria-current')).toBeNull();
+    expect(within(dialog).getByRole('link', { name: 'Notifications' }).getAttribute('aria-current')).toBe('page');
+    expect(within(dialog).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
   });
 
   it('closes on Escape and gives focus back to the menu button', async () => {
@@ -502,9 +501,7 @@ describe('the drawer on a phone (issues #455, #564)', () => {
     fireEvent.click(within(dialog).getByRole('link', { name: 'Notifications' }));
     expect(drawer()).toBeNull();
     await waitFor(() => expect(router.history.location.pathname).toBe('/staff/notifications'));
-    // Off Home the back arrow stands where the menu button was (issue #1075).
-    expect(await screen.findByTestId('back-arrow')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()));
   });
 
   it('closes on any change of page, the back button or a redirect too, and lets the page scroll again', async () => {
@@ -515,7 +512,7 @@ describe('the drawer on a phone (issues #455, #564)', () => {
     });
     expect(drawer()).toBeNull();
     expect(document.body.classList.contains('side-menu-open')).toBe(false);
-    expect(await screen.findByTestId('back-arrow')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(menuButton()));
   });
 
   it('holds the page where it was while open and gives the scroll position back on close', () => {
@@ -541,8 +538,8 @@ describe('the drawer on a phone (issues #455, #564)', () => {
 
   it('gives the scroll position back when the tapped link is the page already shown', () => {
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 300 });
-    show(officer);
-    fireEvent.click(within(openMenu()).getByRole('link', { name: 'Home' }));
+    show(officer, { at: '/staff/notifications' });
+    fireEvent.click(within(openMenu()).getByRole('link', { name: 'Notifications' }));
     expect(drawer()).toBeNull();
     expect(window.scrollTo).toHaveBeenCalledWith(0, 300);
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });

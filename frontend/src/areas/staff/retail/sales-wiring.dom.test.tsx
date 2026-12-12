@@ -77,7 +77,7 @@ async function findRecordPayment(): Promise<boolean> {
       // Back is one history step (issue #1075): wait until the address is back on this level.
       const depth = () => (JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length;
       const deeper = depth();
-      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      window.history.back();
       await waitFor(() => expect(depth()).toBe(deeper - 1));
       await waitFor(() => expect(realRows().length).toBe(count));
       await waitFor(() => expect(document.querySelector('.loading')).toBeNull());

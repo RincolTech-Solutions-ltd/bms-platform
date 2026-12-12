@@ -159,22 +159,24 @@ export function useBackCloses(open: boolean, onClose: () => void): void {
   }, [open, id]);
 }
 
-/** The screens that are Home, with no arrow: the office layout's Home and the phone layout's shop home (ADR-132). */
-const HOMES = new Set(['/staff', '/staff/retail']);
-export const isHome = (pathname: string): boolean => HOMES.has(pathname.replace(/\/+$/, '') || '/');
+/** Home, where there is no arrow: the person's own layout's Home (ADR-132), `/staff` in the office layout and `/staff/retail`
+ * in the phone layout. The other layout's home is an ordinary screen with an arrow. Staff screens only: the member portal and
+ * the platform console have no arrow (ADR-159). */
+export const isHome = (pathname: string, home: string): boolean => (pathname.replace(/\/+$/, '') || '/') === home;
 
 /**
  * The back arrow at the top left of the staff header (issue #1075): a 48px target, the arrow icon with "Back" for a screen
- * reader, on every screen but Home. No new colour: the header's own ghost button.
+ * reader, on every screen but Home. No new colour: the header's own ghost button. `home` is the person's layout's Home, also
+ * where the arrow goes when a screen has no breadcrumb parent.
  */
-export function BackArrow() {
+export function BackArrow({ home }: { home: string }) {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const parent = useParentCrumb();
-  if (isHome(pathname)) return null;
+  if (isHome(pathname, home)) return null;
   const toParent = () => {
     if (parent?.onSelect) parent.onSelect();
-    else void router.navigate({ to: (parent?.to ?? '/staff') as never, replace: true });
+    else void router.navigate({ to: (parent?.to ?? home) as never, replace: true });
   };
   return (
     <button type="button" className="btn-ghost btn-sm back-arrow" data-testid="back-arrow" onClick={() => stepBack(toParent)}>
