@@ -78,8 +78,8 @@ async function countOffline(page: Page) {
   const count = page.locator('#count');
   await count.getByLabel('Test Count Soap (pc)').fill('8');
   await count.getByLabel('Test Count Soap (pc)').press('Tab');
-  await count.getByRole('button', { name: /^Review the difference/ }).first().click();
-  const anyway = count.getByRole('button', { name: 'Review the difference anyway' });
+  await count.getByRole('button', { name: /^Review the count/ }).first().click();
+  const anyway = count.getByRole('button', { name: 'Review the count anyway' });
   if (await anyway.count()) await anyway.click();
   await count.getByTestId('count-phone-review').waitFor();
   const save = count.getByRole('button', { name: 'Save the count', exact: true });

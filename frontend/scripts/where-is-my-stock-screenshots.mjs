@@ -97,8 +97,8 @@ for (const width of [412, 1366]) {
   await box.fill('3');
   await box.press('Enter');
   await toastGone(page);
-  await page.getByRole('button', { name: /^Review the difference \(/ }).evaluate((e) => e.click());
-  const anyway = page.getByRole('button', { name: 'Review the difference anyway' });
+  await page.getByRole('button', { name: /^Review the count \(/ }).evaluate((e) => e.click());
+  const anyway = page.getByRole('button', { name: 'Review the count anyway' });
   await anyway.waitFor({ timeout: 5000 }).then(() => anyway.evaluate((e) => e.click()), () => undefined);
   const confirm = page.getByRole('button', { name: 'Confirm' });
   if (await confirm.count()) await confirm.first().evaluate((e) => e.click());

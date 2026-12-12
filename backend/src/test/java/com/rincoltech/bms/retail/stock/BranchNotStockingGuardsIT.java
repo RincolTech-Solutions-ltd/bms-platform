@@ -186,10 +186,25 @@ class BranchNotStockingGuardsIT extends IntegrationTest {
         UUID draft = RetailTestSupport.id(api.post("/stocktakes", body, ADMIN));
         setFlag(hq, false);
         assertNotStocking(api.post("/stocktakes/" + draft + "/commit", Map.of(), ADMIN));
+        // Saving the count locks only an existing balance row (re-review of #1071), so no row is made, and nothing is
+        // written.
         assertThat(TestDatabase.owner()
                         .sql("SELECT count(*) FROM retail_stock_balances WHERE tenant_id = ? AND branch_id = ?")
                         .params(t.tenantId(), hq)
                         .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_stock_movements WHERE tenant_id = ? AND branch_id = ?")
+                        .params(t.tenantId(), hq)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT coalesce(sum(abs(qty)), 0) FROM retail_stock_balances WHERE tenant_id = ? AND branch_id = ?")
+                        .params(t.tenantId(), hq)
+                        .query(java.math.BigDecimal.class)
                         .single())
                 .isZero();
     }

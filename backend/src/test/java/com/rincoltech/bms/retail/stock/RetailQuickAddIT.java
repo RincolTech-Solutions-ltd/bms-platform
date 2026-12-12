@@ -223,7 +223,7 @@ class RetailQuickAddIT extends IntegrationTest {
 
     @Test
     void aBuyingPriceFromSomeoneWhoMayNotReadCostIsKeptAsAddingOnItemsKeepsIt() {
-        String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit";
+        String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
         Map<String, Object> body = item("Test Kettle", 9_000, "1", hq);
         body.put("cost_minor", 6_000);
         ResponseEntity<JsonNode> quick =
@@ -420,7 +420,7 @@ class RetailQuickAddIT extends IntegrationTest {
         // Without catalogue manage the route is refused.
         ResponseEntity<JsonNode> seller = quickAdd(
                 item("Test Pen Red", 500, "3", hq),
-                RetailTestSupport.SALES + ",retail.stocktake.commit",
+                RetailTestSupport.SALES + ",retail.stocktake.commit,retail.stocktake.count",
                 "*",
                 UUID.randomUUID().toString());
         assertThat(seller.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -586,7 +586,7 @@ class RetailQuickAddIT extends IntegrationTest {
         body.put("paid_from", "cash");
         // The same body without paid_from is accepted for this caller, so the refusal is the permission and nothing
         // else.
-        String counter = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit";
+        String counter = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
         ResponseEntity<JsonNode> refused =
                 quickAdd(body, counter, "*", UUID.randomUUID().toString());
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.FORBIDDEN);

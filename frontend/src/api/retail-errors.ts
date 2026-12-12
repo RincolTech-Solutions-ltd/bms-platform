@@ -122,6 +122,9 @@ const BY_CODE: Record<string, string> = {
   sale_has_payments: 'This credit sale has had a payment or a return. A sale with payments cannot be deleted.',
   stocktake_committed: 'This stock count has already been saved.',
   stocktake_discarded: 'This stock count was cancelled. Count the items again.',
+  // Issue #1069 (ADR-158): a count waiting for the owner, answered already or still waiting.
+  stocktake_not_waiting: 'This count is no longer waiting for you. It was approved or sent back already.',
+  stocktake_waiting: 'This count is waiting for the owner, who approves it or sends it back.',
   transfer_voided: 'This move has already been undone.',
   received_exceeds_dispatched: 'More arrived than was sent for one of the items. Enter only what was sent.',
   transfer_not_in_transit: 'This stock is not on its way any more: it was received or taken back already. Reload the page.',

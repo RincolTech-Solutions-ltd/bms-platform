@@ -210,7 +210,8 @@ describe('Add an item, then Count it now', () => {
     const steps = within(await screen.findByTestId('next-items')).getAllByRole('link');
     expect(steps.map((s) => [s.textContent, s.className])).toEqual([['Count stock', 'btn'], ['Buy stock', 'btn']]);
     cleanup();
-    show(<ProductsPage />, { me: { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.stocktake.commit' && p !== 'retail.purchase.create') } });
+    // Issue #1069: retail.stocktake.count opens Count stock too, so both are taken away.
+    show(<ProductsPage />, { me: { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.stocktake.commit' && p !== 'retail.stocktake.count' && p !== 'retail.purchase.create') } });
     await screen.findByRole('button', { name: 'Add an item' });
     expect(screen.queryByTestId('next-items')).toBeNull();
   });
@@ -253,7 +254,7 @@ describe('the done screens', () => {
     await screen.findByRole('heading', { name: /^Not counted yet/ });
     fireEvent.change(document.getElementById('count-p1') as HTMLInputElement, { target: { value: '3' } });
     fireEvent.blur(document.getElementById('count-p1') as HTMLInputElement);
-    fireEvent.click(screen.getByRole('button', { name: /^Review the difference/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Review the count/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }));
     await screen.findByRole('heading', { name: 'Stock updated for 1 item' });
     expect(screen.queryByTestId('next-countFromAdd')).toBeNull();

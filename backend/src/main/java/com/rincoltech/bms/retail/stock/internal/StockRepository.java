@@ -514,7 +514,7 @@ class StockRepository {
         return jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM retail_stocktakes s
                                          JOIN retail_stocktake_lines l ON l.tenant_id = s.tenant_id AND l.stocktake_id = s.id
-                                        WHERE s.branch_id = ? AND s.status = 'draft' AND l.product_id = ?)
+                                        WHERE s.branch_id = ? AND s.status IN ('draft', 'waiting') AND l.product_id = ?)
                         """).params(branchId, productId).query(Boolean.class).single();
     }
 
@@ -643,11 +643,12 @@ class StockRepository {
                 > 0;
     }
 
-    void insertStocktake(UUID id, UUID branchId, String note, UUID by) {
+    /** {@code status} is draft, or waiting for a count saved by someone without commit (issue #1069). */
+    void insertStocktake(UUID id, UUID branchId, String status, String note, UUID by) {
         jdbc.sql("""
-                        INSERT INTO retail_stocktakes (id, tenant_id, branch_id, status, note, created_by)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, 'draft', ?, ?)
-                        """).params(id, branchId, note, by).update();
+                        INSERT INTO retail_stocktakes (id, tenant_id, branch_id, status, note, created_by, created_at)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, clock_timestamp())
+                        """).params(id, branchId, status, note, by).update();
     }
 
     void insertStocktakeLine(UUID stocktakeId, UUID productId, BigDecimal counted, BigDecimal expected) {
@@ -659,16 +660,124 @@ class StockRepository {
                 .update();
     }
 
-    void commitLine(UUID stocktakeId, UUID productId, BigDecimal variance, long unitCostMinor) {
+    /** {@code kept}: the approver kept the app's number for the line (issue #1069), so its variance is 0. */
+    void commitLine(UUID stocktakeId, UUID productId, BigDecimal variance, long unitCostMinor, boolean kept) {
         jdbc.sql("""
-                        UPDATE retail_stocktake_lines SET committed_variance_qty = ?, unit_cost_minor = ?
+                        UPDATE retail_stocktake_lines SET committed_variance_qty = ?, unit_cost_minor = ?,
+                               kept_app_number = ?
                          WHERE stocktake_id = ? AND product_id = ?
-                        """).params(variance, unitCostMinor, stocktakeId, productId).update();
+                        """)
+                .params(variance, unitCostMinor, kept, stocktakeId, productId)
+                .update();
+    }
+
+    /** Issue #1069: a count waiting for the owner goes back to its counter with a note; stock never changes. */
+    void markSentBack(UUID id, UUID by, String note) {
+        jdbc.sql("""
+                        UPDATE retail_stocktakes SET status = 'sent_back', sent_back_by = ?, sent_back_at = now(),
+                               sent_back_note = ?, updated_at = now(), version = version + 1
+                         WHERE id = ? AND status = 'waiting'
+                        """).params(by, note, id).update();
+    }
+
+    private static final String SUMMARY = """
+            SELECT s.id, s.branch_id, b.name AS branch_name, s.status, s.created_at, s.created_by,
+                   u.full_name AS counted_by_name, s.sent_back_at, s.sent_back_note,
+                   (SELECT count(*) FROM retail_stocktake_lines l
+                     WHERE l.tenant_id = s.tenant_id AND l.stocktake_id = s.id) AS lines,
+                   (SELECT count(*) FROM retail_stocktake_lines l
+                     WHERE l.tenant_id = s.tenant_id AND l.stocktake_id = s.id AND l.counted_qty <> l.expected_qty)
+                       AS differences
+              FROM retail_stocktakes s LEFT JOIN users u ON u.id = s.created_by
+              JOIN branches b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id
+            """;
+
+    private static StockApi.StocktakeSummary summary(ResultSet rs) throws SQLException {
+        return new StockApi.StocktakeSummary(
+                rs.getObject("id", UUID.class),
+                rs.getObject("branch_id", UUID.class),
+                rs.getString("branch_name"),
+                rs.getString("status"),
+                instant(rs, "created_at"),
+                rs.getObject("created_by", UUID.class),
+                rs.getString("counted_by_name"),
+                rs.getInt("lines"),
+                rs.getInt("differences"),
+                instant(rs, "sent_back_at"),
+                rs.getString("sent_back_note"));
+    }
+
+    // JUSTIFICATION-A3: the owner's list of counts waiting for approval that issue #1069 asks for.
+    /** Issue #1069: the counts of the branches given waiting for the owner, oldest first, at most 50. */
+    List<StockApi.StocktakeSummary> waitingStocktakes(Collection<UUID> branchIds) {
+        if (branchIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(SUMMARY + """
+                         WHERE s.branch_id = ANY(?) AND s.status = 'waiting'
+                         ORDER BY s.created_at, s.id
+                         LIMIT 50
+                        """)
+                .param(branchIds.toArray(UUID[]::new))
+                .query((rs, n) -> summary(rs))
+                .list();
+    }
+
+    /**
+     * Issue #1069: the counter's own counts at the branch still waiting for the owner, and those sent back since the counter
+     * last saved a count there, newest first, at most 10.
+     */
+    List<StockApi.StocktakeSummary> ownStocktakes(UUID branchId, UUID by) {
+        return jdbc.sql(SUMMARY + """
+                         WHERE s.branch_id = ? AND s.created_by = ?
+                           AND (s.status = 'waiting'
+                             OR (s.status = 'sent_back' AND NOT EXISTS (
+                                 SELECT 1 FROM retail_stocktakes later
+                                  WHERE later.branch_id = s.branch_id AND later.created_by = s.created_by
+                                    AND later.created_at > s.created_at)))
+                         ORDER BY s.created_at DESC, s.id
+                         LIMIT 10
+                        """)
+                .params(branchId, by)
+                .query((rs, n) -> summary(rs))
+                .list();
+    }
+
+    /**
+     * Review of #1071 (ADR-158): of the items given, those another count at the branch took from its count (not kept at the
+     * app's number) and saved after {@code since}, when this count was recorded. Approving this count would move them twice.
+     */
+    List<UUID> countedAgainSince(UUID branchId, Collection<UUID> productIds, Instant since, UUID stocktakeId) {
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT DISTINCT l.product_id
+                          FROM retail_stocktakes s
+                          JOIN retail_stocktake_lines l ON l.tenant_id = s.tenant_id AND l.stocktake_id = s.id
+                         WHERE s.branch_id = ? AND s.status = 'committed' AND s.id <> ? AND s.committed_at > ?
+                           AND NOT l.kept_app_number AND l.product_id = ANY(?)
+                        """)
+                .params(branchId, stocktakeId, Timestamp.from(since), productIds.toArray(UUID[]::new))
+                .query((rs, n) -> rs.getObject("product_id", UUID.class))
+                .list();
+    }
+
+    /**
+     * Re-review of #1071: the balance of an item at the branch read under its row's lock, or 0 with no lock when the branch has
+     * no row for it. Unlike the ledger's lock it never creates the row, since recording a count writes no stock.
+     */
+    BigDecimal lockedBalance(UUID branchId, UUID productId) {
+        return jdbc.sql("SELECT qty FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE")
+                .params(branchId, productId)
+                .query(BigDecimal.class)
+                .optional()
+                .orElse(BigDecimal.ZERO.setScale(3));
     }
 
     void markCommitted(UUID id, UUID by, UUID entryId) {
         jdbc.sql("""
-                        UPDATE retail_stocktakes SET status = 'committed', committed_by = ?, committed_at = now(),
+                        UPDATE retail_stocktakes SET status = 'committed', committed_by = ?, committed_at = clock_timestamp(),
                                adjustment_entry_id = ?, updated_at = now(), version = version + 1
                          WHERE id = ?
                         """).params(by, entryId, id).update();
@@ -706,12 +815,22 @@ class StockRepository {
                 .list();
     }
 
+    /** Issue #1069: every balance held at the branch, by product, for the count sheet of a holder of see_expected. */
+    List<StockApi.StocktakeExpected> expectedAt(UUID branchId) {
+        return jdbc.sql("SELECT product_id, qty FROM retail_stock_balances WHERE branch_id = ? ORDER BY product_id")
+                .param(branchId)
+                .query((rs, n) -> new StockApi.StocktakeExpected(
+                        rs.getObject("product_id", UUID.class), Quantities.format(rs.getBigDecimal("qty"))))
+                .list();
+    }
+
     Optional<Stocktake> stocktake(UUID id, boolean lock) {
         Optional<Stocktake> header = jdbc.sql("""
-                        SELECT id, branch_id, status, note, created_at, created_by, committed_at, committed_by,
-                               adjustment_entry_id, version
-                          FROM retail_stocktakes WHERE id = ?
-                        """ + (lock ? " FOR UPDATE" : ""))
+                        SELECT s.id, s.branch_id, s.status, s.note, s.created_at, s.created_by,
+                               u.full_name AS counted_by_name, s.committed_at, s.committed_by, s.adjustment_entry_id,
+                               s.sent_back_at, s.sent_back_by, s.sent_back_note, s.version
+                          FROM retail_stocktakes s LEFT JOIN users u ON u.id = s.created_by WHERE s.id = ?
+                        """ + (lock ? " FOR UPDATE OF s" : ""))
                 .param(id)
                 .query((rs, n) -> new Stocktake(
                         rs.getObject("id", UUID.class),
@@ -721,9 +840,13 @@ class StockRepository {
                         List.of(),
                         instant(rs, "created_at"),
                         rs.getObject("created_by", UUID.class),
+                        rs.getString("counted_by_name"),
                         instant(rs, "committed_at"),
                         rs.getObject("committed_by", UUID.class),
                         rs.getObject("adjustment_entry_id", UUID.class),
+                        instant(rs, "sent_back_at"),
+                        rs.getObject("sent_back_by", UUID.class),
+                        rs.getString("sent_back_note"),
                         rs.getInt("version")))
                 .optional();
         return header.map(h -> new Stocktake(
@@ -734,16 +857,20 @@ class StockRepository {
                 lines(h.id()),
                 h.createdAt(),
                 h.createdBy(),
+                h.countedByName(),
                 h.committedAt(),
                 h.committedBy(),
                 h.adjustmentEntryId(),
+                h.sentBackAt(),
+                h.sentBackBy(),
+                h.sentBackNote(),
                 h.version()));
     }
 
     private List<StocktakeLine> lines(UUID stocktakeId) {
         return jdbc.sql("""
                         SELECT l.product_id, p.code, p.description, l.counted_qty, l.expected_qty,
-                               l.committed_variance_qty, l.unit_cost_minor
+                               l.committed_variance_qty, l.unit_cost_minor, l.kept_app_number
                           FROM retail_stocktake_lines l JOIN retail_products p ON p.id = l.product_id
                          WHERE l.stocktake_id = ? ORDER BY p.code, l.product_id
                         """)
@@ -760,7 +887,8 @@ class StockRepository {
                             Quantities.format(expected),
                             Quantities.format(counted.subtract(expected)),
                             committed == null ? null : Quantities.format(committed),
-                            rs.getObject("unit_cost_minor", Long.class));
+                            rs.getObject("unit_cost_minor", Long.class),
+                            rs.getBoolean("kept_app_number"));
                 })
                 .list();
     }

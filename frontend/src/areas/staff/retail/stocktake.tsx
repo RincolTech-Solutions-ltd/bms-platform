@@ -8,16 +8,19 @@ import { Highlight } from '../../../app/ui/SearchBox';
 import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { matchesSearch, useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
-import { businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
+import { RetailError, businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
 import { bigDrop, milliOf, parseCount, parseQty, qtyString, showQty } from './maths';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, Problem, useProfitAccess, useStockingBranch } from './ui';
-import { UNITS, capabilityOn, needsOf } from './permissions';
+import { COMMIT_COUNT, COUNT_STOCK, SEE_EXPECTED, UNITS, canUse, capabilityOn, holdsAt, needsOf } from './permissions';
+import { OwnCounts, WaitingCounts, ownKey } from './stocktake-waiting';
+import { Segmented } from '../../../app/ui/Segmented';
 import { chosenPack, packsAndPieces, packsAndPiecesMilli, samePack, unitWords, type PackSize } from './units-state';
 import { useStaff } from '../context';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ActionBar } from '../../../app/ui/ActionBar';
 import { WORDS, plural } from '../../../app/glossary';
 import { icons } from '../../../components/icons';
 import { NewItemHere, type AddedItem } from './new-item-here';
@@ -56,8 +59,25 @@ export function dropWords(l: StocktakeLine, unit: string | undefined, pack?: Pac
   return `This removes ${showQty(qtyString(removed))}${word}. Is that right?`;
 }
 
-export function StocktakeReview({ stocktake, onCommit, busy, units, packs }: {
+/** Issue #1069 (ADR-157): a typed count beside what the app holds, both in thousandths: "2 fewer than the app". */
+export function appWords(countedMilli: number, appMilli: number): string {
+  const d = countedMilli - appMilli;
+  if (d === 0) return 'Matches the app';
+  return `${showQty(qtyString(Math.abs(d)))} ${d < 0 ? 'fewer' : 'more'} than the app`;
+}
+
+/** The two answers to a count that differs from the app (issue #1069): take the count, or leave the line out of it. */
+const APP_CHOICES = [{ value: 'use', label: 'Use my count' }, { value: 'keep', label: 'Keep the app number' }] as const;
+
+/** Issue #1069 (ADR-158): the last button for someone whose count waits for the owner. */
+export const SEND_TO_OWNER = 'Send to the owner';
+/** Review of #1071: the count sheet's one primary action for someone who saves to stock, in the sticky bar. */
+export const REVIEW_COUNT = 'Review the count';
+
+export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveLabel = 'Save the count' }: {
   stocktake: Stocktake;
+  /** Issue #1069: Send to the owner for someone whose count waits for the owner. */
+  saveLabel?: string;
   /** Called with the product ids of the big drops ticked as right, which the server checks too (issue #636). */
   onCommit?: (acknowledged: string[]) => void;
   busy?: boolean;
@@ -137,7 +157,7 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs }: {
           <span className="next-step">
             <BusyButton type="button" className="rt-primary" busy={busy === true} notReady={open > 0}
               aria-describedby={open > 0 ? hintId : undefined} onClick={() => onCommit(changed.flatMap((l, i) => (l.product_id && ticked.has(keyOf(l, i)) ? [l.product_id] : [])))}>
-              Save the count
+              {saveLabel}
             </BusyButton>
             <HelpTip tip="saveCount" />
           </span>
@@ -162,6 +182,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const { me, chooseBranch } = useStaff();
   // Issue #700: once a count is committed, Count another branch offers the others that keep goods where this person counts.
   const others = (me.branches ?? []).filter((b) => b.id && b.id !== branchId && mayCountAt(me, b.id));
+  // Issue #1069 (ADR-158): a counter without commit counts too, so a new item may be counted at any branch where they count.
+  const countsAt = (id: string | undefined) => mayCountAt(me, id) || (canUse(me, 'stocktake') && holdsAt(me, COUNT_STOCK, id ?? ''));
+  // Issue #1069 (ADR-158): without commit here the count is sent to the owner and waits; stock changes when it is approved.
+  const commits = holdsAt(me, COMMIT_COUNT, branchId);
   const [choosing, setChoosing] = useState(false);
   // Issue #681: a count in progress is kept on this device for this business, branch and person, and comes back on a reload.
   const saveKey = countKey(typeof window === 'undefined' ? '' : window.location.host, branchId, me.user_id ?? me.email ?? 'staff');
@@ -229,6 +253,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     added(id, p.description, now);
   };
   const [draft, setDraft] = useState<Stocktake | null>(null);
+  // Re-review of #1071: the items a save refused because their stock moved, or another count of them was saved, since this
+  // count was made. They come back to the sheet empty, to be counted again.
+  const [recount, setRecount] = useState<string[]>([]);
   // The reviews this sheet made (issue #728), told from a count opened with Finish it.
   const madeHere = useRef(new Set<string>());
   // The line the last scan counted, marked so the counter sees which one went up; the cursor stays in the Scan box.
@@ -303,6 +330,14 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     }
     return out;
   }, [counts, packCounts]);
+  // Issue #1069 (ADR-157): the owner, and anyone given retail.stocktake.see_expected at this branch, sees what the app holds
+  // beside each item; everyone else counts blind and meets it on Review the difference. A count that differs is taken (Use my
+  // count) unless Keep the app number is chosen for that very count, which leaves the line out; a changed count asks again.
+  const seeExpected = holdsAt(me, SEE_EXPECTED, branchId);
+  const expected = useQuery({ queryKey: ['retail', 'stocktake-expected', branchId], queryFn: () => retail.stocktakeExpected(branchId), enabled: seeExpected });
+  const appHolds = useMemo(() => (seeExpected && expected.data ? new Map(expected.data.map((e) => [e.product_id ?? '', milliOf(e.expected_qty ?? '0')])) : null), [seeExpected, expected.data]);
+  const [keptAt, setKeptAt] = useState<Record<string, string>>({});
+  const keptAtApp = (id: string) => appHolds !== null && keptAt[id] !== undefined && keptAt[id] === totals[id];
   const confirming = askedOn !== null && askedOn === totals;
   const setConfirming = (on: boolean) => setAskedOn(on ? totals : null);
   /** A line leaves Not counted yet once its count is in, and goes back if the count is emptied. */
@@ -341,7 +376,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   };
   // A count restored for an item no longer on the sheet is left out (issue #681), so it is never sent out of sight.
   const onSheet = useMemo(() => (stock.data ? new Set(stock.data.map((r) => r.product_id ?? '')) : null), [stock.data]);
-  const entered = Object.entries(totals).filter(([id, v]) => v.trim() !== '' && (!onSheet || onSheet.has(id)));
+  const entered = Object.entries(totals).filter(([id, v]) => v.trim() !== '' && (!onSheet || onSheet.has(id)) && !keptAtApp(id));
   const bad = entered.some(([, v]) => parseCount(v) === null);
   const valid = entered.flatMap(([productId, v]) => { const c = parseCount(v); return c === null ? [] : [{ product_id: productId, counted_qty: qtyString(c) }]; });
   // The last commit of this count that this tab had taken in when the review was asked for (review of #686), never the one in
@@ -349,7 +384,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // comes back after the mark moved, or a Commit pressed after it, would take the same difference again, so both check it.
   const reviewMark = useRef(0);
   const markMoved = () => (readCount(saveKey)?.committed ?? 0) > reviewMark.current;
-  // toast-exempt: saves nothing: it opens the review of the count and changes no stock; Save the count after it says Stock updated
+  // success-screen: for a holder of commit it opens the review and saves nothing; for anyone else the count is saved as
+  // waiting for the owner (issue #1069) and Sent to the owner replaces the sheet, with a toast
   const review = useMutation({
     mutationFn: async () => {
       // Storage holds a commit this tab missed: it is taken in first, so the sheet drops what went in, and no review is made.
@@ -372,7 +408,12 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     },
     onSuccess: (st) => {
       if (!st) return show(CHANGED_ELSEWHERE, 'info');
+      // Review of #1071 (ADR-158): offline, a counter who may not see the app's number never sees the phone's review, which
+      // shows it; the count goes straight to the owner, kept on this phone until it is back online.
+      if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st });
       madeHere.current.add(st.id ?? '');
+      setRecount([]);
+      if (st.status === 'waiting') return sentToOwner(st);
       // Issue #730: a save that failed on the last review says nothing about this one.
       commit.reset();
       if (!markMoved()) return setDraft(st);
@@ -388,6 +429,23 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     if (!next) setDraft((d) => (d?.status === 'draft' ? null : d));
   }, []);
   const saving = useCountSave({ saveKey, restored, saved: { counts, packCounts, listed, done }, apply, hold: asking });
+  /**
+   * Issue #1069 (ADR-158): a count saved as waiting for the owner is done on this device, as a saved count is: what was sent
+   * leaves the page, a count changed since stays, and the counter sees it is waiting.
+   */
+  const sentToOwner = (st: Stocktake) => {
+    saving.committed();
+    const sent = new Map((st.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
+    const left = (id: string) => !keptAtApp(id) && (!sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id));
+    const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
+    setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
+    setKeptLine(false);
+    setConfirming(false);
+    setDraft(st);
+    const n = st.lines?.length ?? 0;
+    show(`Count of ${n} ${n === 1 ? 'item' : 'items'} sent to the owner`, 'success');
+    void queryClient.invalidateQueries({ queryKey: ownKey(branchId) });
+  };
   // A commit in another tab ends a review here (review of #686): its expected stock is gone, so committing it would take the
   // same difference again. Back on the sheet the person sees what went in there and reviews what is left afresh.
   const otherKind = saving.other?.kind;
@@ -439,6 +497,18 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // setDone there is the list of counted items, not a success note
   const commit = useMutation({
     mutationFn: (acknowledged: string[]) => savingCount(draft?.id ?? '', retail.commitStocktake(draft?.id ?? '', acknowledged)),
+    // Re-review of #1071 (ADR-158): the review has no Keep the app number, so the items the server names go back to the sheet
+    // empty, with a line saying so; nothing was saved, and the review made here is thrown away.
+    onError: (e) => {
+      const ids = e instanceof RetailError && e.code === 'stock_moved_since_count' ? e.problem?.['product_ids'] : undefined;
+      if (!Array.isArray(ids) || ids.length === 0 || !draft) return;
+      const moved = new Set(ids.filter((x): x is string => typeof x === 'string'));
+      setRecount((draft.lines ?? []).filter((l) => moved.has(l.product_id ?? '')).map((l) => l.description ?? l.code ?? ''));
+      const drop = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !moved.has(id)));
+      setCounts(drop(counts)); setPackCounts(drop(packCounts)); setDone(done.filter((id) => !moved.has(id))); setKeptAt(drop(keptAt));
+      if (draft.id && madeHere.current.has(draft.id)) void retail.discardStocktake(draft.id).then(() => queryClient.invalidateQueries({ queryKey: unfinishedKey(branchId) }), () => undefined);
+      setDraft(null);
+    },
     onSuccess: (st) => {
       // Issue #353: a count is saved when it is committed, so that is when its confirmed warnings are recorded.
       entry.saved();
@@ -449,7 +519,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       if (madeHere.current.has(st.id ?? '')) {
         saving.committed();
         const sent = new Map((st.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
-        const left = (id: string) => !sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id);
+        // A line kept at the app's number (issue #1069) is done with too: it leaves the page with the count it was part of.
+        const left = (id: string) => !keptAtApp(id) && (!sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id));
         const keep = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
         setCounts(keep(counts)); setPackCounts(keep(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
         setKeptLine(false);
@@ -467,9 +538,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // count's do; Fix of a refusal brings them back.
   // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
   const keep = useMutation({
-    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `Stock updated for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
-    mutationFn: (acknowledged: string[]) => {
-      const lines = (draft?.lines ?? []).map((l) => {
+    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
+    mutationFn: ({ acknowledged, from }: { acknowledged: string[]; from: Stocktake }) => {
+      const lines = (from.lines ?? []).map((l) => {
         const since = carried.current[l.product_id ?? ''];
         return { product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0', ...(since ? { since } : {}) };
       });
@@ -480,7 +551,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const fix: CountFix = {
         branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
         madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
-        names: Object.fromEntries((draft?.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
+        names: Object.fromEntries((from.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
         ...(reviewedAt.current?.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}),
         since: Object.fromEntries(lines.flatMap((l) => (l.since ? [[l.product_id, l.since]] : []))),
       };
@@ -489,10 +560,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
       );
     },
-    onSuccess: (answer) => {
+    onSuccess: (answer, { from }) => {
       saving.committed();
-      const sent = new Set((draft?.lines ?? []).map((l) => l.product_id ?? ''));
-      const left = (id: string) => !sent.has(id);
+      const sent = new Set((from.lines ?? []).map((l) => l.product_id ?? ''));
+      const left = (id: string) => !sent.has(id) && !keptAtApp(id);
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
       setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
       setKeptLine(false);
@@ -543,6 +614,20 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (entries.kept) {
     return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Start another count" />;
   }
+  if (draft?.status === 'waiting') {
+    const n = draft.lines?.length ?? 0;
+    return (
+      <>
+        <SuccessScreen level={2} title="Sent to the owner"
+          detail={`Your count of ${n} ${n === 1 ? 'item' : 'items'} is waiting for the owner. Stock changes when the owner approves it.`}
+          actions={[
+            { label: 'Start another count', onClick: () => setDraft(null) },
+            { label: 'Back to My stock', to: '/staff/retail/stock' },
+          ]} />
+        {toast}
+      </>
+    );
+  }
   if (draft?.status === 'committed') {
     const n = draft.lines?.length ?? 0;
     const { summary, changes } = changeWords(draft.lines ?? [], units);
@@ -571,14 +656,14 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       <>
         {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review">{PHONE_REVIEW_WORDS}</p>}
         <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
-          if (draft.id === PHONE_REVIEW) return keep.mutate(acknowledged);
+          if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft });
           if (!markMoved()) return commit.mutate(acknowledged);
           // Another tab committed since this review was made, and this tab has not heard yet: that commit is taken in, so the
           // sheet drops what went in, and the review ends instead.
           saving.catchUp();
           setDraft(null);
           show(CHANGED_ELSEWHERE, 'info');
-        }} units={units} packs={packOf} />
+        }} units={units} packs={packOf} saveLabel={commits ? undefined : SEND_TO_OWNER} />
         <Problem error={commit.error ?? keep.error} />
         {draft.status === 'draft' && !commit.isPending && !keep.isPending && <button type="button" onClick={backToCount}>Back to the count</button>}
       </>
@@ -629,11 +714,36 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const next = waiting ? notCounted[notCounted.findIndex((x) => x.product_id === id) + 1]?.product_id : undefined;
       if (next) setFocusOn((f) => ({ id: next, pick: (f?.pick ?? 0) + 1 }));
     };
+    // Issue #1069: the button says what it means, so a bare 0 is never read as the stock.
     const zero = waiting && (
-      <button type="button" className="btn-sm" aria-label={`Count 0 of ${r.description ?? ''}`} onClick={() => { setCounts((c) => ({ ...c, [id]: '0' })); setPackCounts((c) => { const n = { ...c }; delete n[id]; return n; }); setDone((d) => (d.includes(id) ? d : [...d, id])); }}>
-        0
+      <button type="button" className="btn-sm" aria-label={`Finished (0): ${r.description ?? ''}`} onClick={() => { setCounts((c) => ({ ...c, [id]: '0' })); setPackCounts((c) => { const n = { ...c }; delete n[id]; return n; }); setDone((d) => (d.includes(id) ? d : [...d, id])); }}>
+        Finished (0)
       </button>
     );
+    // JUSTIFICATION-A3: issue #1069 asks for the app's number and a differing count's two answers on every count line.
+    // Issue #1069 (ADR-157): what the app holds, and a differing count's two answers, for a holder of see_expected only.
+    const app = appHolds && (() => {
+      const holds = appHolds.get(id) ?? 0;
+      const typed = (totals[id] ?? '').trim() === '' ? null : parseCount(totals[id] ?? '');
+      const unit = r.unit ? ` ${holds === 1000 ? r.unit : plural(r.unit)}` : '';
+      return (
+        <div className="count-app" data-testid={`count-app-${id}`}>
+          <p className="hint">{`In the app: ${showQty(qtyString(holds))}${unit}`}</p>
+          {typed !== null && typed === holds && <p className="hint">{appWords(typed, holds)}</p>}
+          {typed !== null && typed !== holds && (
+            <>
+              {/* Review of #1071: the difference and its two answers share one row, which wraps on a narrow phone. */}
+              <div className="count-app-row">
+                <p><strong>{appWords(typed, holds)}</strong></p>
+                <Segmented label={`Your count of ${r.description ?? 'this item'}`} options={APP_CHOICES} value={keptAtApp(id) ? 'keep' : 'use'}
+                  onChange={(v) => setKeptAt((k) => { const n = { ...k }; if (v === 'keep') n[id] = totals[id] ?? ''; else delete n[id]; return n; })} />
+              </div>
+              {keptAtApp(id) && <p className="hint">{`Left out of the count. The app keeps ${showQty(qtyString(holds))}.`}</p>}
+            </>
+          )}
+        </div>
+      );
+    })();
     if (pack?.unit && r.unit) {
       // Issue #650: an item with a standard pack is counted in cartons and pieces, or pieces alone, and shows its total in pieces.
       return (
@@ -649,6 +759,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {typed && typed.text.trim() !== '' && !samePack(typed.pack, r.standard_pack) && (
             <p className="hint">{`Your count uses ${unitWords(pack.unit).toLowerCase()} of ${showQty(pack.factor ?? '')}, as when you started. This item's pack has changed since.`}</p>
           )}
+          {app}
           {entry.notes(id)}
           {savedMark(id)}
         </div>
@@ -668,6 +779,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
             onKeyDown={enter} />
           {zero}
         </div>
+        {app}
         {entry.notes(id)}
         {savedMark(id)}
       </div>
@@ -675,6 +787,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   };
   return (
     <>
+      <WaitingCounts />
+      <OwnCounts branchId={branchId} />
       <UnfinishedCounts branchId={branchId} onFinish={openDraft} />
       <Note>Find or scan each item you count, or work down the list Not counted yet. Type how many you counted, or 0 for an item that is gone. An item kept in cartons takes cartons and pieces, or pieces alone. Leave an item empty if you did not count it.</Note>
       {/* Issue #681: the person counting always sees that their work is kept, and where. */}
@@ -684,6 +798,11 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         <div role="status" className="alert alert-warning" data-testid="count-fix">
           <p>These are the counts that were not saved. The items named below are back on the list empty: count them again, then review the difference and save the count. A count you leave as it is is checked against what was sold or moved since it was first counted.</p>
           {fixed.why && <p>{fixed.why}</p>}
+        </div>
+      )}
+      {recount.length > 0 && (
+        <div role="alert" className="alert alert-warning" data-testid="count-recount">
+          <p>{`Stock of ${recount.join(', ')} changed since this count, so the count was not saved. ${recount.length === 1 ? 'It is' : 'They are'} back on the list empty: count ${recount.length === 1 ? 'it' : 'them'} again, then review the count.`}</p>
         </div>
       )}
       {goneElsewhere && valid.length === 0 && <p className="hint" data-testid="count-gone">Those counts were saved or cleared in another tab, so this count starts empty.</p>}
@@ -724,37 +843,47 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       </div>
       <ScreenToast.Provider value={show}>
         <NewItemHere id="count-new" counting keepsOffline askCost={profit} qtyLabel="How many you counted" onAdded={addNew}
-          at={{ value: branchId, lead: 'Counted at', places: (me.branches ?? []).filter((b) => b.stocks_goods !== false && mayCountAt(me, b.id)) }} />
+          at={{ value: branchId, lead: 'Counted at', places: (me.branches ?? []).filter((b) => b.stocks_goods !== false && countsAt(b.id)) }} />
       </ScreenToast.Provider>
       <ScanBar id="count-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts />
       {stock.isPending && <SkeletonList label="Loading stock" />}
       <Problem error={stock.error} />
       {stock.data && (
-        <>
-          <h2>Counted items ({counted.length})</h2>
+        <div data-testid="count-lists">
+          {/* Review of #1071: the review is reachable from the top of a long sheet too, beside the counted items. */}
+          <div className="count-head">
+            <h2>Counted items ({counted.length})</h2>
+            {entered.length > 0 && !bad && <button type="button" className="btn-link" onClick={finish} data-testid="count-review-top">Review</button>}
+          </div>
           {counted.length === 0 && <p className="empty-state">No items yet. Find an item above, scan it, or count it in the list below.</p>}
           {counted.map((r) => line(r, false))}
           {/* Issue #1048: count the next item from here; the pick puts the cursor in its count itself, as from the search. */}
           <AddItemBelow picker="count-search" lines={counted.map((r) => r.product_id ?? '')} />
           <h2>Not counted yet ({notCounted.length})</h2>
-          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap 0 for an item that is gone.</p>}
+          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
           {notCounted.map((r) => line(r, true))}
-        </>
+        </div>
       )}
-      {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
+      {/* Review of #1071, owner of 12 Dec: on a phone the one primary action sticks to the bottom of the screen, outside the
+          lists, so it is in reach on a sheet of a thousand items. */}
+      {/* Re-review of #1071: the longer question and any error sit just above the bar, scrolled into view when they come. */}
       <Problem error={review.error} />
       {confirming && uncounted > 0 && (
-        <div role="alert" className="alert alert-warning" data-testid="count-not-done">
-          <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. Review the difference anyway?`}</p>
+        <div role="alert" className="alert alert-warning" data-testid="count-not-done" ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}>
+          <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway?`}</p>
           <p className="cluster">
             <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
-            <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>Review the difference anyway</BusyButton>
+            <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>{`${commits ? REVIEW_COUNT : SEND_TO_OWNER} anyway`}</BusyButton>
           </p>
         </div>
       )}
-      <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
-        {`Review the difference (${entered.length} counted)`}
-      </BusyButton>
+      {/* The bar holds the button and at most one short line. */}
+      <ActionBar testId="count-action">
+        {bad && <p role="alert" className="rt-flag">Some counts are not valid quantities.</p>}
+        <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
+          {`${commits ? REVIEW_COUNT : SEND_TO_OWNER} (${entered.length} counted)`}
+        </BusyButton>
+      </ActionBar>
       {from === 'items' && <NextSteps at="countFromAdd" steps={[{ label: 'Back to Items', screen: 'products', to: '/staff/retail/catalogue/products' }]} />}
       {toast}
 

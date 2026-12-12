@@ -34,7 +34,8 @@ class EntryChecksIT extends IntegrationTest {
 
     static final String SETTINGS = "core.settings.manage";
     /** A storekeeper (ADR-055): reads stock, sees no prices. */
-    static final String STOREKEEPER = "retail.stock.read,retail.stock.transfer,retail.stocktake.commit";
+    static final String STOREKEEPER =
+            "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.stocktake.count";
 
     @Autowired
     TestRestTemplate http;
