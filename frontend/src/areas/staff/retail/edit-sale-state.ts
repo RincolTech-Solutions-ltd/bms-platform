@@ -86,7 +86,9 @@ export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 
   return form.lines.map((l, i) => {
     const source = sale.lines?.[i];
     const priceMinor = parseMinor(l.price, RETAIL_CURRENCY);
-    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor);
+    // Issue #1064: a list's band set applies only to a line priced from that list, so each line sends the list its own
+    // price came from, if any, as the server judges the edited sale.
+    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor, source?.price?.price_list_id);
   });
 }
 

@@ -209,9 +209,10 @@ export type ResolveRequest = S['RetailPriceResolveRequest'];
 export type ProfitBand = S['RetailProfitBand'];
 /** The business's whole table of bands, empty meaning today's rule (above cost), with the version for If-Match. */
 export type ProfitBands = S['RetailProfitBands'];
+export type ProfitBandSet = S['RetailProfitBandSet'];
 export type ProfitBandsUpdate = S['RetailProfitBandsUpdate'];
 export type PriceFloorCheckRequest = S['RetailPriceFloorCheckRequest'];
-/** Yes or no only: never the cost or the minimum profit (ADR-020 decision 5 as amended). */
+/** Yes or no and the rule that applied; the lowest price allowed only to a caller who may read cost (issue #1064). Never the cost. */
 export type PriceFloorCheckResult = S['RetailPriceFloorCheckResult'];
 export type PurchaseRequest = S['RetailPurchaseRequest'];
 export type Purchase = S['RetailPurchase'];

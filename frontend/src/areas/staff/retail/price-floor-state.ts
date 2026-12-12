@@ -1,24 +1,39 @@
 import { useQueries } from '@tanstack/react-query';
-import { retail, type PriceFloorCheckRequest } from '../../../api/retail';
+import { retail, type PriceFloorCheckRequest, type PriceFloorCheckResult } from '../../../api/retail';
 import { useSettledValue } from '../../../app/ui/useLiveSearch';
+import { money } from './ui';
 
 // The minimum profit floor (issue #1022, ADR-020 decision 5 as amended): the live yes or no check the Sell screen and
 // Edit this sale both call, debounced about 300ms while a price is typed. Shared so the two screens ask the same
 // question and show the same words; the server is the one authority (SalesService.priceLines), this only saves a
 // round trip. Never carries or infers the cost: the server's answer is the only source of "too low".
+// Issue #1064: the words follow the rule the server applied. Under a minimum profit band they never say "above the
+// buying price" (that is not the rule): they name the lowest price allowed when the server sent it (only to a caller
+// who may read cost), otherwise only that the price is below the owner's minimum profit.
 
 export const PRICE_FLOOR_DELAY_MS = 300;
 export const PRICE_FLOOR_MESSAGE = 'The selling price is too low. It must be above the buying price.';
 /** Issue #1022 review: a below_cost holder's confirm when the check never actually answered (rate limited or unreachable), so the price is not known to be too low, only unchecked. */
 export const PRICE_FLOOR_UNKNOWN_MESSAGE = 'The selling price could not be checked.';
 export const PRICE_FLOOR_CONFIRM = 'Sell below the buying price anyway';
+/** Issue #1064: a band refused the price and the caller may not see the figure. */
+export const PRICE_FLOOR_BAND_MESSAGE = 'The selling price is below the minimum profit set by the owner.';
+export const PRICE_FLOOR_BAND_CONFIRM = 'Sell below the minimum profit anyway';
+
+/** The words under a refused price, by the rule the server applied (issue #1064). */
+export function floorWords(result: Pick<PriceFloorCheckResult, 'rule' | 'lowest_price_minor'> | null | undefined): string {
+  if (result?.rule !== 'minimum_profit') return PRICE_FLOOR_MESSAGE;
+  if (result.lowest_price_minor !== undefined) return `The selling price is too low. The lowest price allowed is ${money(result.lowest_price_minor)}.`;
+  return PRICE_FLOOR_BAND_MESSAGE;
+}
 
 export type FloorCheckLine = Omit<PriceFloorCheckRequest, 'branch_id'>;
 
 /** One line's question to the live check, or null when the line is not yet complete enough to ask. */
-export function floorCheckLine(productId: string | undefined, unitId: string | undefined, qty: string | null, priceMinor: number | null): FloorCheckLine | null {
+export function floorCheckLine(productId: string | undefined, unitId: string | undefined, qty: string | null, priceMinor: number | null, priceListId?: string): FloorCheckLine | null {
   if (!productId || qty === null || priceMinor === null) return null;
-  return { product_id: productId, ...(unitId ? { unit_id: unitId } : {}), qty, price_minor: priceMinor };
+  // Issue #1064: the price list the line is priced from, whose band set then applies, as on the sale itself.
+  return { product_id: productId, ...(unitId ? { unit_id: unitId } : {}), qty, price_minor: priceMinor, ...(priceListId ? { price_list_id: priceListId } : {}) };
 }
 
 export interface FloorChecks {
@@ -33,9 +48,14 @@ export interface FloorChecks {
    * is not the same as a line the check cleared, so it must not be let through as silently as one.
    */
   askable: boolean[];
+  /** Per line, by position: the words to show under a price the check refused (issue #1064), null otherwise. */
+  words: (string | null)[];
+  /** Whether any refused line was refused by a minimum profit band rather than the plain above cost rule (issue #1064). */
+  banded: boolean;
 }
 
 const noneYet = (lines: unknown[]): (boolean | null)[] => lines.map(() => null);
+const noWords = (lines: unknown[]): (string | null)[] => lines.map(() => null);
 
 /**
  * The live check for every line (issue #1022): debounced, so a flood of keystrokes asks once, and every caller never
@@ -53,10 +73,10 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
       const line = settled[i] ?? null;
       return {
         queryKey: ['retail', 'price-floor', branchId, JSON.stringify(line)],
-        queryFn: async (): Promise<boolean | null> => {
+        queryFn: async (): Promise<PriceFloorCheckResult | null> => {
           if (line === null) return null;
           try {
-            return (await retail.checkPriceFloor({ branch_id: branchId, ...line })).ok ?? null;
+            return await retail.checkPriceFloor({ branch_id: branchId, ...line });
           } catch {
             // Unreachable or rate limited: no message, as an offline clash already behaves (spec step 3).
             return null;
@@ -76,7 +96,16 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
     }),
   });
   const askablePerLine = lines.map((l) => gate && l !== null);
-  if (!askablePerLine.some(Boolean)) return { ok: noneYet(lines), checking: false, askable: askablePerLine };
+  if (!askablePerLine.some(Boolean)) return { ok: noneYet(lines), checking: false, askable: askablePerLine, words: noWords(lines), banded: false };
   const checking = settledJson !== asked || queries.some((q) => q.isFetching);
-  return { ok: checking ? noneYet(lines) : queries.map((q) => q.data ?? null), checking, askable: askablePerLine };
+  if (checking) return { ok: noneYet(lines), checking, askable: askablePerLine, words: noWords(lines), banded: false };
+  const results = queries.map((q) => q.data ?? null);
+  const refused = (r: PriceFloorCheckResult | null) => r !== null && r.ok === false;
+  return {
+    ok: results.map((r) => (r === null ? null : (r.ok ?? null))),
+    checking,
+    askable: askablePerLine,
+    words: results.map((r) => (refused(r) ? floorWords(r) : null)),
+    banded: results.some((r) => refused(r) && r?.rule === 'minimum_profit'),
+  };
 }

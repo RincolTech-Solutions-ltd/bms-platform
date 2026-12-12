@@ -11,7 +11,7 @@ import {
 } from './edit-sale-state';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
-import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
+import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
 import { Problem, money } from './ui';
 import { ReasonField, useChangeReasons } from './change-reasons';
@@ -23,7 +23,7 @@ import { ReasonField, useChangeReasons } from './change-reasons';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
-export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, mayBelowCost, onChange, onSubmit, onCancel }: {
+export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, floorWords, floorBanded, mayBelowCost, onChange, onSubmit, onCancel }: {
   sale: Sale;
   form: EditForm;
   today: string;
@@ -38,6 +38,10 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
    * for (the server would otherwise accept a below-floor price from them silently). A non-holder needs no such wait: the
    * server already refuses a below-floor price from them either way. */
   floorChecking?: boolean;
+  /** Issue #1064: per line, the words under a refused price, by the rule the server applied; the old words when absent. */
+  floorWords?: (string | null)[];
+  /** Issue #1064: a minimum profit band refused at least one line, so the confirm says minimum profit, not buying price. */
+  floorBanded?: boolean;
   /** Issue #1022: retail.price.below_cost at the sale's branch; still needs one more confirm, never silently bypassed. */
   mayBelowCost?: boolean;
   onChange: (form: EditForm) => void;
@@ -89,7 +93,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
             <input id={`${id}-qty-${line.lineNo}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, qty: e.target.value } : l)) })} />
             <label htmlFor={`${id}-price-${line.lineNo}`}>Selling price</label>
             <MoneyAmountInput id={`${id}-price-${line.lineNo}`} value={line.price} aria-invalid={floorBelow} onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })} />
-            {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{PRICE_FLOOR_MESSAGE}</p>}
+            {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{floorWords?.[i] ?? PRICE_FLOOR_MESSAGE}</p>}
             <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total {lineSum === null ? '' : money(lineSum)}</p>
           </fieldset>
         );
@@ -112,9 +116,9 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
       <Problem error={error} />
       {confirmBelowFloor ? (
         <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">
-          <p>{floorBadCount > 0 ? PRICE_FLOOR_MESSAGE : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
+          <p>{floorBadCount > 0 ? (floorWords?.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
           <div className="cluster">
-            <BusyButton type="submit" className="btn-danger" busy={busy === true}>{PRICE_FLOOR_CONFIRM}</BusyButton>
+            <BusyButton type="submit" className="btn-danger" busy={busy === true}>{floorBanded ? PRICE_FLOOR_BAND_CONFIRM : PRICE_FLOOR_CONFIRM}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
           </div>
         </div>
@@ -174,6 +178,8 @@ export function EditSaleAction({ sale, today }: { sale: Sale; today: string }) {
       floorOk={floorChecks.ok}
       floorAskable={floorChecks.askable}
       floorChecking={floorChecks.checking}
+      floorWords={floorChecks.words}
+      floorBanded={floorChecks.banded}
       mayBelowCost={mayBelowCost}
       onChange={setDraft}
       onSubmit={() => {

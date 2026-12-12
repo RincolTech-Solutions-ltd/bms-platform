@@ -187,8 +187,12 @@ class RetailProfitBandsIT extends IntegrationTest {
 
     // ---- the live check: yes or no only, no cost, same shape for every permission -----------
 
+    /**
+     * Issue #1064 amends the shape: every caller is told which rule applied, and only a caller who may read cost
+     * (retail.profit.read) is also told the lowest price allowed, which is the cost plus the band.
+     */
     @Test
-    void theLiveCheckNeverCarriesCostAndAnswersTheSameShapeForEveryPermission() {
+    void theLiveCheckNeverCarriesCostAndNamesTheLowestPriceOnlyToACostReader() {
         seedBand(0, 500);
         // Cost 5,000, floor 5,500.
         ResponseEntity<JsonNode> admin = check(product, null, "1", 5_000, ADMIN);
@@ -198,9 +202,20 @@ class RetailProfitBandsIT extends IntegrationTest {
         for (ResponseEntity<JsonNode> r : List.of(admin, sales, belowCostHolder)) {
             assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(r.getBody().get("ok").asBoolean()).isFalse();
+            assertThat(r.getBody().get("rule").asString()).isEqualTo("minimum_profit");
             assertThat(r.getBody().toString()).doesNotContain("cost");
-            assertThat(r.getBody().propertyNames()).containsExactly("ok");
         }
+        assertThat(sales.getBody().propertyNames()).containsExactly("ok", "rule");
+        assertThat(belowCostHolder.getBody().propertyNames()).containsExactly("ok", "rule");
+        assertThat(admin.getBody().get("lowest_price_minor").asLong()).isEqualTo(5_500);
+        // No band: the old rule, and nothing named.
+        TestDatabase.owner()
+                .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        JsonNode none = check(product, null, "1", 5_000, ADMIN).getBody();
+        assertThat(none.get("rule").asString()).isEqualTo("above_cost");
+        assertThat(none.has("lowest_price_minor")).isFalse();
     }
 
     @Test

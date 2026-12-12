@@ -4,12 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
+import { pickData } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { ProfitBandsSettings } from './profit-bands';
 
 // The minimum profit bands editor on Retail settings (issue #1022, ADR-020 decision 5 as amended): a plain list of
 // bands under retail.price.edit, validated the same way the server does (no gap before the first band, no two bands
-// starting at the same cost). Fabricated amounts.
+// starting at the same cost). Issue #1064: each band shows the cost it runs to, and named sets attach to categories.
+// Fabricated amounts.
 
 beforeEach(() => {
   Object.assign(retail, createMockRetail());
@@ -68,5 +70,72 @@ describe('minimum profit bands (issue #1022)', () => {
     fireEvent.change(screen.getByLabelText(/Band 1: cost from/), { target: { value: '5000' } });
     fireEvent.change(screen.getByLabelText(/Band 1: minimum profit/), { target: { value: '500' } });
     expect(screen.getByRole('alert').textContent).toBe('The bands must cover every cost from 0 upward. Add a band that starts at 0.');
+  });
+});
+
+const LIGHTING = '00000000-0000-4000-8000-0000000c0002';
+
+describe('the cost each band runs to, and named sets (issue #1064)', () => {
+  it('shows each band\'s "to" as the next start less one, and the last as and above', async () => {
+    const read = await retail.profitBands();
+    await retail.changeProfitBands(read.version ?? 0, {
+      bands: [
+        { from_cost_minor: 2001, min_profit_minor: 500 },
+        { from_cost_minor: 0, min_profit_minor: 300 },
+        { from_cost_minor: 5001, min_profit_minor: 2000 },
+      ],
+    });
+    open();
+    await screen.findByRole('form', { name: 'Minimum profit bands' });
+    expect(screen.getByTestId('band-to-0').textContent).toBe('UGX 2,000');
+    expect(screen.getByTestId('band-to-1').textContent).toBe('UGX 5,000');
+    expect(screen.getByTestId('band-to-2').textContent).toBe('and above');
+    // Typing a new start moves the "to" of the band below it at once: 0 to 2,000 is how the owner reads it.
+    fireEvent.change(screen.getByLabelText(/Band 2: cost from/), { target: { value: '3001' } });
+    expect(screen.getByTestId('band-to-0').textContent).toBe('UGX 3,000');
+  });
+
+  it('adds a named set, attaches a category and saves it under the same version', async () => {
+    open();
+    await screen.findByRole('form', { name: 'Minimum profit bands' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a set' }));
+    fireEvent.change(screen.getByLabelText(/Set name/), { target: { value: 'Bulbs' } });
+    fireEvent.change(screen.getByLabelText(/Bulbs band 1: minimum profit/), { target: { value: '200' } });
+    expect(screen.getByTestId('set-10000-to-0').textContent).toBe('and above');
+    await pickData('Add a category', 'Lighting');
+    expect(screen.getByRole('button', { name: 'Remove Lighting' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profit bands' }));
+    await waitFor(async () => {
+      const saved = await retail.profitBands();
+      expect(saved.version).toBe(2);
+      expect(saved.sets).toEqual([
+        expect.objectContaining({ name: 'Bulbs', bands: [{ from_cost_minor: 0, min_profit_minor: 200 }], category_ids: [LIGHTING], price_list_ids: [] }),
+      ]);
+    });
+  });
+
+  it('refuses a set called General and a set with no bands', async () => {
+    open();
+    await screen.findByRole('form', { name: 'Minimum profit bands' });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a set' }));
+    fireEvent.change(screen.getByLabelText(/Set name/), { target: { value: 'general' } });
+    expect(screen.getByRole('alert').textContent).toBe('Another set is already called general. Give each set its own name.');
+    fireEvent.change(screen.getByLabelText(/Set name/), { target: { value: 'Wholesale' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove wholesale band 1' }));
+    expect(screen.getByRole('alert').textContent).toBe('The Wholesale set has no bands. Add a band that starts at 0, or remove the set.');
+    expect(screen.getByRole('button', { name: 'Save profit bands' }).getAttribute('data-not-ready')).toBe('true');
+  });
+
+  it('removes a saved set', async () => {
+    const read = await retail.profitBands();
+    await retail.changeProfitBands(read.version ?? 0, {
+      bands: [],
+      sets: [{ name: 'Bulbs', bands: [{ from_cost_minor: 0, min_profit_minor: 200 }], category_ids: [LIGHTING], price_list_ids: [] }],
+    });
+    open();
+    await screen.findByRole('region', { name: 'Bulbs set' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the Bulbs set' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save profit bands' }));
+    await waitFor(async () => expect((await retail.profitBands()).sets).toEqual([]));
   });
 });

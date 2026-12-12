@@ -96,13 +96,17 @@ class PriceListRepository {
     private static final String SELECT_ITEM = """
             SELECT i.id, i.price_list_id, i.product_id, p.code, p.description, i.unit_id, u.name AS unit, i.min_qty,
                    i.price_minor, i.valid_from, i.valid_to,
-                   -- Issue #1022, ADR-020 decision 5 as amended: the same floor the sale and the live check read.
+                   -- Issue #1022, ADR-020 decision 5 as amended: the same floor the sale and the live check read,
+                   -- issue #1064: of the set this list's lines use (the list's set, else the item's category's).
                    -- bms_retail_profit_floor answers null for a tenant with no band for this cost (an empty
                    -- table), so the inner comparison is null too and the outer coalesce falls back to today's rule
                    -- (strictly above cost).
                    coalesce(
-                       CASE WHEN i.unit_id = p.unit_id THEN i.price_minor < bms_retail_profit_floor(p.cost_minor)
-                            ELSE i.price_minor < round(k.factor * bms_retail_profit_floor(p.cost_minor)) END,
+                       CASE WHEN i.unit_id = p.unit_id
+                            THEN i.price_minor < bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id)
+                            ELSE i.price_minor
+                                 < round(k.factor * bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id))
+                       END,
                        CASE WHEN i.unit_id = p.unit_id THEN i.price_minor <= p.cost_minor
                             ELSE i.price_minor <= round(k.factor * p.cost_minor) END) AS below_cost,
                    lower(p.description) AS sort_key

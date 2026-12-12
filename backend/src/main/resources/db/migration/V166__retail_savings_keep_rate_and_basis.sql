@@ -10,7 +10,8 @@
 -- NULL (every record made before this, imported ones included) reads as 5000 and after, the only rule there was. The share
 -- is not bounded here: a tenant rate stored before the screen existed may be above 10000 (ADR-080, Watch for).
 --
--- V163 to V165 are claimed by open pull requests (#1067, #1071); this takes the next free number after them.
+-- V163 is the profit band sets (#1067, merged); V164 and V165 are claimed by the open pull request #1071; this takes the
+-- next free number after them.
 
 SET LOCAL lock_timeout = '5s';
 

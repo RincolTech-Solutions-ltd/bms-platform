@@ -1,5 +1,5 @@
 import type {
-  Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBands, PriceResolution, ResolvedLine, RetailApi,
+  Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBandSet, ProfitBands, PriceResolution, ResolvedLine, RetailApi,
 } from './retail';
 
 // Fabricated price lists, items and customer groups for VITE_RETAIL_MOCK and for tests (ADR-033, issue #195): the
@@ -22,6 +22,8 @@ export interface PricingEnv {
   product: (id: string) => { sellMinor: number; unitId: string; code: string; description: string; unit: string } | undefined;
   /** The item's cost per piece (issue #1022: the minimum profit floor is judged against it, never shown to the caller). */
   cost: (id: string) => number;
+  /** The item's category id (issue #1064: a category may use a named band set). */
+  category?: (id: string) => string | undefined;
   /** A pack of the item, its unit name and how many base units it holds (issue #1022). */
   pack: (productId: string, unitId: string) => { unit: string; factor: string } | undefined;
 }
@@ -52,10 +54,21 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   // Issue #1022, ADR-020 decision 5 as amended: the owner's minimum profit bands, empty meaning today's rule
   // (strictly above cost). A real business edits this list in Retail settings; the mock keeps it in memory.
   let bands: ProfitBand[] = [];
+  let bandSets: ProfitBandSet[] = [];
   let bandsVersion = 1;
+  /**
+   * Issue #1064: the bands a line uses, as bms_retail_profit_band_set resolves them: the price list's set, else the item's
+   * category's set, else the general bands.
+   */
+  const bandsFor = (productId: string, priceListId: string | undefined): ProfitBand[] => {
+    const category = env.category?.(productId);
+    const set = (priceListId ? bandSets.find((s) => s.price_list_ids?.includes(priceListId)) : undefined)
+      ?? (category ? bandSets.find((s) => s.category_ids?.includes(category)) : undefined);
+    return set ? set.bands ?? [] : bands;
+  };
   /** The floor for a cost per piece: the largest band at or below it, else undefined (no band for this cost). */
-  const floorFor = (costMinor: number): number | undefined => {
-    const hit = [...bands].filter((b) => b.from_cost_minor <= costMinor).sort((a, b) => b.from_cost_minor - a.from_cost_minor)[0];
+  const floorFor = (costMinor: number, productId: string, priceListId?: string): number | undefined => {
+    const hit = [...bandsFor(productId, priceListId)].filter((b) => b.from_cost_minor <= costMinor).sort((a, b) => b.from_cost_minor - a.from_cost_minor)[0];
     return hit ? costMinor + hit.min_profit_minor : undefined;
   };
   const gate = <T>(fn: () => T): Promise<T> => env.run(() => (env.on() ? fn() : env.refuse(404, 'capability_not_enabled', 'This feature is not switched on for your business.')));
@@ -193,7 +206,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     // existing pricing routes carries this state, and each is a direct mirror of its own server endpoint.
     // Issue #1022: the bands and the live check never go through the price_lists gate; they work whatever that
     // capability is, as the server's permission (retail.price.edit, retail.sale.create) does, not a capability.
-    profitBands: (): Promise<ProfitBands> => env.run(() => ({ bands: [...bands], version: bandsVersion })),
+    profitBands: (): Promise<ProfitBands> => env.run(() => ({ bands: [...bands], sets: [...bandSets], version: bandsVersion })),
 
     changeProfitBands: (version, body): Promise<ProfitBands> =>
       env.run(() => {
@@ -210,8 +223,20 @@ export function createPricingMock(env: PricingEnv): PricingMock {
           if (!fromZero) env.refuse(422, 'profit_bands_gap', 'The bands must cover every cost from 0 upward. Add a band that starts at 0.');
         }
         bands = [...next].sort((a, b) => a.from_cost_minor - b.from_cost_minor);
+        // Issue #1064: the named sets replaced as a whole when sent (the server's checks are its own; this keeps the shape).
+        if (body.sets) {
+          bandSets = body.sets
+            .map((s) => ({
+              id: s.id ?? env.nextId('band-set'),
+              name: s.name.trim(),
+              bands: [...s.bands].sort((a, b) => a.from_cost_minor - b.from_cost_minor),
+              category_ids: [...(s.category_ids ?? [])],
+              price_list_ids: [...(s.price_list_ids ?? [])],
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+        }
         bandsVersion += 1;
-        return { bands: [...bands], version: bandsVersion };
+        return { bands: [...bands], sets: [...bandSets], version: bandsVersion };
       }),
 
     checkPriceFloor: (body): Promise<PriceFloorCheckResult> =>
@@ -219,15 +244,19 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const p = env.product(body.product_id);
         if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
         const costPerPiece = env.cost(body.product_id);
-        const floor = floorFor(costPerPiece);
+        const floor = floorFor(costPerPiece, body.product_id, body.price_list_id);
+        // Issue #1064: the rule that applied. The mock has no session, so it answers as to a seller who may not read cost:
+        // never the lowest price allowed (the server sends it only with retail.profit.read); a test of the owner's words
+        // stubs the answer with it.
+        const rule = floor !== undefined ? 'minimum_profit' as const : 'above_cost' as const;
         if (!body.unit_id || body.unit_id === p.unitId) {
-          return { ok: floor !== undefined ? body.price_minor >= floor : body.price_minor > costPerPiece };
+          return { ok: floor !== undefined ? body.price_minor >= floor : body.price_minor > costPerPiece, rule };
         }
         const pack = env.pack(body.product_id, body.unit_id);
         const baseQtyMilli = Math.round(milli(body.qty) * Number(pack?.factor ?? '1'));
         const lineTotalMinor = lineTotal(body.price_minor, milli(body.qty));
         const lineFloor = lineTotal(floor ?? costPerPiece, baseQtyMilli);
-        return { ok: floor !== undefined ? lineTotalMinor >= lineFloor : lineTotalMinor > lineFloor };
+        return { ok: floor !== undefined ? lineTotalMinor >= lineFloor : lineTotalMinor > lineFloor, rule };
       }),
   };
 }

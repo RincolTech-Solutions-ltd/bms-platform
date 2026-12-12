@@ -309,7 +309,7 @@ class SalesController {
     @PostMapping("/sales/price-floor-check")
     @RequiresPermission("retail.sale.create")
     @Operation(
-            summary = "Yes or no only: does this line clear the minimum profit floor? Never the cost (issue #1022)",
+            summary = "Does this line clear the minimum profit floor? Never the cost (issues #1022 and #1064)",
             operationId = "checkRetailPriceFloor")
     PriceFloorCheckResult checkPriceFloor(@Valid @RequestBody PriceFloorCheckRequest request) {
         return service.checkPriceFloor(request);
