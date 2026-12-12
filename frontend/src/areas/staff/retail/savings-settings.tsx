@@ -127,6 +127,8 @@ export function SavingsSettings() {
       // Every other reader of the settings (their version moved) and the Savings screen's suggestion follow at once.
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-suggestion'] });
+      // Review of #1066: the capabilities, credit, slow mover and other shops cards save against the same version.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'capabilities'] });
     },
     onError: (e) => {
       if (e instanceof StaleSettings) void queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });

@@ -72,6 +72,8 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
       // Every figure that depends on the rule is read again.
       void queryClient.invalidateQueries({ queryKey: ['retail', 'dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'profit'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       setReviewing(false);
       onSaved?.();
     },

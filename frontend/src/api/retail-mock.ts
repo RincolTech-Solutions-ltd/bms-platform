@@ -82,6 +82,7 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
 }
 
 let profitAccess = true;
+let ownerAccess = true;
 let transferReceipt = false;
 let storeBranches: string[] = [];
 
@@ -114,6 +115,11 @@ export function mockWaiting(actionType: string, amountMinor: number, id: string)
 /** The staff layout tells the mock what the session may see; the real API decides by itself. */
 export function setMockProfitAccess(allowed: boolean): void {
   profitAccess = allowed;
+}
+
+/** Issue #1065: whether the session is the Owner, the only person who may change the savings share and basis. */
+export function setMockOwner(allowed: boolean): void {
+  ownerAccess = allowed;
 }
 
 let supplierEditAccess = true;
@@ -607,8 +613,9 @@ export function createMockRetail(): RetailApi {
   };
 
   // Issue #1065 (ADR-080 decision 7): the Owner's savings share and basis of this mock instance, kept as GET and PATCH
-  // /settings keep them; the cash book's suggestion and cap follow them.
-  let savingsSettings: SavingsSettingsRead = { savings_rate_bp: 5000, savings_basis: 'after', version: 1 };
+  // /settings keep them; the cash book's suggestion and cap follow them. They live in the same tenant settings row as the
+  // capabilities, so they share its version (review of #1066): a save of either moves the other's version too.
+  let savingsSettings: Omit<SavingsSettingsRead, 'version'> = { savings_rate_bp: 5000, savings_basis: 'after' };
 
   const mock: RetailApi = {
     ...pricingApi,
@@ -1723,16 +1730,18 @@ export function createMockRetail(): RetailApi {
 
     capabilities: () => delay(read()),
 
-    savingsSettings: () => delay({ ...savingsSettings }),
+    savingsSettings: () => delay({ ...savingsSettings, version: caps.version }),
 
-    // The server's rules (SettingsService): If-Match on the version, 0 to 10000 in steps of 10, after or before.
+    // The server's rules (SettingsService): the Owner only, If-Match on the settings version, 0 to 10000 in steps of 10, after or before.
     changeSavingsSettings: (change, version) =>
       run(() => {
-        if (version !== savingsSettings.version) refuse(409, 'version_conflict', 'Someone else changed the settings.');
+        if (!ownerAccess) refuse(403, 'owner_only', 'Only the owner of the business can change this.');
+        if (version !== caps.version) refuse(409, 'version_conflict', 'Someone else changed the settings.');
         const bp = change.savings_rate_bp;
         if (!Number.isInteger(bp) || bp < 0 || bp > 10000 || bp % 10 !== 0) refuse(422, 'validation_failed', 'Give the share as a whole percent or with one decimal, such as 50 or 12.5.');
-        savingsSettings = { savings_rate_bp: bp, savings_basis: change.savings_basis === 'before' ? 'before' : 'after', version: version + 1 };
-        return { ...savingsSettings };
+        savingsSettings = { savings_rate_bp: bp, savings_basis: change.savings_basis === 'before' ? 'before' : 'after' };
+        caps = { ...caps, version: caps.version + 1 };
+        return { ...savingsSettings, version: caps.version };
       }),
 
     // The server's rule (RetailCapabilityGroup): a profile writes its preset first, then the flags sent win.

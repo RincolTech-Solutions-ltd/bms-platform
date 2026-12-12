@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RetailError, businessToday, isWaiting, retail, type SavingsSettingsChange } from '../../../api/retail';
-import { createMockRetail, mockMe, setMockProfitAccess } from '../../../api/retail-mock';
+import { createMockRetail, mockMe, setMockOwner, setMockProfitAccess } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 
 // The Owner's Savings card on Retail settings (issue #1065, ADR-080 decision 7): the share of profit to save in percent and
@@ -26,6 +28,7 @@ const changeSavingsSettings = vi.fn(async (change: SavingsSettingsChange, versio
 
 const { SavingsSettings } = await import('./savings-settings');
 const { bpToPercent, exampleSuggestion, percentToBp } = await import('./savings-state');
+const { RetailSettings } = await import('./settings');
 
 const owner = { ...mockMe('admin'), is_owner: true };
 
@@ -183,5 +186,54 @@ describe('the Savings card against the mock (#1065, review of #1066)', () => {
     // A stale version is refused as the server does.
     const stale = await mock.changeSavingsSettings({ savings_rate_bp: 4000, savings_basis: 'after' }, 1).catch((e: unknown) => e);
     expect((stale as RetailError).status).toBe(409);
+  });
+});
+
+describe('the Savings card beside the other Retail settings (review of #1066)', () => {
+  afterEach(() => setMockOwner(true));
+
+  it('a capabilities save and then a savings save on the same page both go through, with no false 409', async () => {
+    setMockProfitAccess(true);
+    setMockOwner(true);
+    const mock = createMockRetail();
+    Object.assign(retail, mock);
+    const reads = vi.spyOn(retail, 'savingsSettings');
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/settings'] }) });
+    render(
+      <RouterContextProvider router={router}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <StaffContext.Provider value={{ me: owner, branch: '00000000-0000-4000-8000-0000000000a1' }}>
+            <RetailSettings />
+          </StaffContext.Provider>
+        </QueryClientProvider>
+      </RouterContextProvider>,
+    );
+    await screen.findByRole('form', { name: 'Savings' });
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    const shops = screen.getByRole('group', { name: 'Stock in other shops' });
+    fireEvent.click(within(shops).getByRole('checkbox'));
+    fireEvent.click(within(shops).getByRole('button', { name: 'Save' }));
+    // The capabilities save moved the shared settings version, so the Savings card reads it again.
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    expect((await mock.capabilities()).capabilities.other_shops_stock).toBe(false);
+
+    await waitFor(() => expect(share().value).toBe('50'));
+    fireEvent.change(share(), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save savings settings' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save savings settings' })).toBeNull());
+    expect(screen.queryByText(/Someone else changed the settings/)).toBeNull();
+    expect(await mock.savingsSettings()).toEqual({ savings_rate_bp: 3000, savings_basis: 'after', version: 3 });
+    // And the other way round: the capabilities cards hold the version the savings save moved to.
+    expect((await mock.capabilities()).version).toBe(3);
+  });
+
+  it('the mock refuses a change from anyone but the owner, as the server does', async () => {
+    setMockOwner(false);
+    const mock = createMockRetail();
+    const refused = await mock.changeSavingsSettings({ savings_rate_bp: 3000, savings_basis: 'after' }, 1).catch((e: unknown) => e);
+    expect((refused as RetailError).status).toBe(403);
+    expect((refused as RetailError).code).toBe('owner_only');
+    expect(await mock.savingsSettings()).toEqual({ savings_rate_bp: 5000, savings_basis: 'after', version: 1 });
   });
 });

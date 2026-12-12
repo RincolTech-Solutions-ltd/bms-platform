@@ -2300,6 +2300,10 @@ than the figure you choose below (profit after or before expenses)."), then:
   wrong. Saved through `PATCH /settings` with `If-Match`; a 409 says "Someone else changed the settings since you opened them..."
   and shows the saved values again. No coloured stripe, no status colour. Toast: "Savings settings saved". Tests:
   `savings-settings.dom.test.tsx`.
+- **One settings version for the page.** The share and basis live in the same tenant settings row as the capabilities, credit
+  sales, slow movers and other shops settings, so they share its version: a Savings save reads the capabilities again, and
+  every capabilities save reads the Savings card again, so the Owner never gets a false 409 for their own earlier save. The mock
+  keeps one version for both and refuses anyone but the Owner (403 `owner_only`).
 
 ## An All row above a day's categories (issue #1018, ADR-139)
 

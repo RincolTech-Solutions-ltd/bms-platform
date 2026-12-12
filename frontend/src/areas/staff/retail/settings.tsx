@@ -107,6 +107,8 @@ function Editor({ read, onSaved }: { read: CapabilitiesRead; onSaved: () => void
       // The menus and tours read /me, so it is read again.
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'branch-roles'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       setDraft(draftOf(next.capabilities));
       setReviewing(false);
       onSaved();
@@ -173,6 +175,8 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
       void queryClient.invalidateQueries({ queryKey: ['retail', 'stock'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       onSaved?.();
     },
   });
