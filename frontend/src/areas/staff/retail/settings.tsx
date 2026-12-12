@@ -7,7 +7,7 @@ import {
   CAPABILITIES, PROFILE_NAMES, changeOf, chooseProfile, draftOf, isChange, requestOf, sentencesOf, toggle,
   type CapabilityKey, type Change, type Draft, type Profile,
 } from './capabilities-state';
-import { CreditRecognitionSetting } from './credit-recognition';
+import { CreditRecognitionSetting, recognitionOf } from './credit-recognition';
 import { ProfitBandsSettings } from './profit-bands';
 import { PurchasingSettings } from './purchasing-settings';
 import { SavingsSettings } from './savings-settings';
@@ -210,11 +210,24 @@ export function RetailSettings() {
       {read.isPending && <SkeletonList label="Loading settings" />}
       <Problem error={read.error} />
       {read.data && <ReturnsThresholdWarning capabilities={read.data.capabilities} />}
-      {/* Keyed by the version, so a fresh read after someone else's change starts from what is saved. */}
-      {read.data && <Editor key={read.data.version} read={read.data} onSaved={() => show('Kind of business and features saved', 'success')} />}
-      {read.data && <CreditRecognitionSetting key={`credit-${read.data.version}`} read={read.data} onSaved={() => show('Credit sales setting saved', 'success')} />}
-      {read.data && <SlowMoverSetting key={`slow-${read.data.version}`} read={read.data} onSaved={() => show('Slow movers setting saved', 'success')} />}
-      {read.data && <OtherShopsSetting key={`shops-${read.data.version}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
+      {/* Review of #1066: each card is keyed by its own saved values, not the shared settings version, so a save in one card keeps
+          what is typed in the others, and a fresh read after someone else's change to a card starts that card from what is saved. */}
+      {read.data && <Editor key={JSON.stringify(draftOf(read.data.capabilities))} read={read.data} onSaved={() => show('Kind of business and features saved', 'success')} />}
+      {read.data && (
+        <CreditRecognitionSetting
+          key={`credit-${recognitionOf(read.data.capabilities)}-${read.data.capabilities.credit_recognition_effective_from ?? ''}`}
+          read={read.data}
+          onSaved={() => show('Credit sales setting saved', 'success')}
+        />
+      )}
+      {read.data && (
+        <SlowMoverSetting
+          key={`slow-${read.data.capabilities.slow_mover_months ?? ''}-${read.data.capabilities.slow_mover_min_sold ?? ''}`}
+          read={read.data}
+          onSaved={() => show('Slow movers setting saved', 'success')}
+        />
+      )}
+      {read.data && <OtherShopsSetting key={`shops-${read.data.capabilities.other_shops_stock !== false}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
       <SavingsSettings />
       <PurchasingSettings />

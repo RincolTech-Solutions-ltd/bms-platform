@@ -110,6 +110,8 @@ export function SavingsSettings() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const owner = me.is_owner === true;
+  // Bumped after a 409 once the settings are read again, so the form starts from what is saved even when the saved values match.
+  const [reloads, setReloads] = useState(0);
   const read = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => retail.savingsSettings(), enabled: owner });
   const save = useMutation({
     mutationFn: async (change: SavingsSettingsChange) => {
@@ -130,8 +132,10 @@ export function SavingsSettings() {
       // Review of #1066: the capabilities, credit, slow mover and other shops cards save against the same version.
       void queryClient.invalidateQueries({ queryKey: ['retail', 'capabilities'] });
     },
-    onError: (e) => {
-      if (e instanceof StaleSettings) void queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+    onError: async (e) => {
+      if (!(e instanceof StaleSettings)) return;
+      await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+      setReloads((n) => n + 1);
     },
     meta: { success: 'Savings settings saved' },
   });
@@ -142,7 +146,9 @@ export function SavingsSettings() {
       <Problem error={read.error} />
       {read.data && (
         <SavingsSettingsForm
-          key={read.data.version}
+          // Review of #1066: keyed by the saved values, not the shared settings version, so a save in another card on the page
+          // keeps what is typed here; the save itself still sends the latest version. A 409 starts it again from what is saved.
+          key={`${read.data.savings_rate_bp ?? 5000}-${read.data.savings_basis ?? 'after'}-${reloads}`}
           settings={read.data}
           busy={save.isPending}
           error={save.error}

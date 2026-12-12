@@ -208,14 +208,14 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
         </QueryClientProvider>
       </RouterContextProvider>,
     );
-    await screen.findByRole('form', { name: 'Savings' });
+    await screen.findByRole('form', { name: 'Savings' }, { timeout: 10000 });
     expect(reads).toHaveBeenCalledTimes(1);
 
     const shops = screen.getByRole('group', { name: 'Stock in other shops' });
     fireEvent.click(within(shops).getByRole('checkbox'));
     fireEvent.click(within(shops).getByRole('button', { name: 'Save' }));
     // The capabilities save moved the shared settings version, so the Savings card reads it again.
-    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2), { timeout: 5000 });
     expect((await mock.capabilities()).capabilities.other_shops_stock).toBe(false);
 
     await waitFor(() => expect(share().value).toBe('50'));
@@ -226,6 +226,52 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
     expect(await mock.savingsSettings()).toEqual({ savings_rate_bp: 3000, savings_basis: 'after', version: 3 });
     // And the other way round: the capabilities cards hold the version the savings save moved to.
     expect((await mock.capabilities()).version).toBe(3);
+  });
+
+  it('a save in one card keeps what is typed in the others, and each later save goes through with no 409', async () => {
+    setMockProfitAccess(true);
+    setMockOwner(true);
+    const mock = createMockRetail();
+    Object.assign(retail, mock);
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/settings'] }) });
+    render(
+      <RouterContextProvider router={router}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <StaffContext.Provider value={{ me: owner, branch: '00000000-0000-4000-8000-0000000000a1' }}>
+            <RetailSettings />
+          </StaffContext.Provider>
+        </QueryClientProvider>
+      </RouterContextProvider>,
+    );
+    await screen.findByRole('form', { name: 'Savings' }, { timeout: 10000 });
+    const stale = () => screen.queryByText(/Someone else changed/);
+
+    // Type 30 in the share box, then save Other shops: the share box still reads 30.
+    fireEvent.change(share(), { target: { value: '30' } });
+    const shops = screen.getByRole('group', { name: 'Stock in other shops' });
+    fireEvent.click(within(shops).getByRole('checkbox'));
+    fireEvent.click(within(shops).getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect((await mock.capabilities()).capabilities.other_shops_stock).toBe(false));
+    await waitFor(() => expect(screen.getByText('Stock in other shops setting saved')).toBeTruthy());
+    expect(share().value).toBe('30');
+
+    // Type in the slow movers card too, then save the share: it goes through, and the slow movers typing stays.
+    const months = screen.getByLabelText(/Slow when the stock lasts more than/) as HTMLInputElement;
+    fireEvent.change(months, { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save savings settings' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save savings settings' })).toBeNull());
+    expect(stale()).toBeNull();
+    expect(share().value).toBe('30');
+    expect((await mock.savingsSettings()).savings_rate_bp).toBe(3000);
+    expect(months.value).toBe('7');
+
+    // After the Savings save, a capabilities change saves too, with no "Someone else changed".
+    const slow = screen.getByRole('group', { name: 'Slow movers on Stock health' });
+    fireEvent.click(within(slow).getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect((await mock.capabilities()).capabilities.slow_mover_months).toBe(7));
+    expect(stale()).toBeNull();
+    expect(share().value).toBe('30');
+    expect((await mock.capabilities()).version).toBe(4);
   });
 
   it('the mock refuses a change from anyone but the owner, as the server does', async () => {

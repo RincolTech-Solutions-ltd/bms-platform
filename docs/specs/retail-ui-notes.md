@@ -2304,6 +2304,10 @@ than the figure you choose below (profit after or before expenses)."), then:
   sales, slow movers and other shops settings, so they share its version: a Savings save reads the capabilities again, and
   every capabilities save reads the Savings card again, so the Owner never gets a false 409 for their own earlier save. The mock
   keeps one version for both and refuses anyone but the Owner (403 `owner_only`).
+- **Each card keeps its own typing.** Every card on the page is keyed by its own saved values, never the shared version: the
+  Savings card by its share and basis, the kind and features card by its switches, Credit sales by its rule and start day, Slow
+  movers by its two numbers, Stock in other shops by its switch. So saving one card never wipes what is typed in another; each
+  save still sends the latest version. After a 409 the Savings card starts again from the saved values.
 
 ## An All row above a day's categories (issue #1018, ADR-139)
 
