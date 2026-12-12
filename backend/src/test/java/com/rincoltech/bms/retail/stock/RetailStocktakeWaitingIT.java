@@ -328,6 +328,83 @@ class RetailStocktakeWaitingIT extends IntegrationTest {
         }
     }
 
+    long waitingOnALock() {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void aCountSavedWhileTheApprovalHoldsTheItemsLockWaitsForIt() throws Exception {
+        // Review of #1071 at 3fd62d1, the race forced rather than left to timing: the test holds soap's balance lock,
+        // so
+        // the approval stops on it, and the new count is sent meanwhile. Before the fix the count read 12 without the
+        // lock, answered at once and was dated after the approval began, so approving it later took its difference on
+        // top of the first: 12, then 10, then 9. With the fix it waits for the approval's lock.
+        UUID first = RetailTestSupport.id(post(
+                "/stocktakes",
+                Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", soap, "counted_qty", "10"))),
+                signIn("manager", new Role("branch_manager", hq))));
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        Person owner = owner();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ResponseEntity<JsonNode> approved;
+        UUID second;
+        try (java.sql.Connection hold = TestDatabase.ownerDataSource().getConnection()) {
+            hold.setAutoCommit(false);
+            try (java.sql.PreparedStatement lock = hold.prepareStatement(
+                    "SELECT qty FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE")) {
+                lock.setObject(1, hq);
+                lock.setObject(2, soap);
+                lock.executeQuery().close();
+            }
+            Future<ResponseEntity<JsonNode>> approve =
+                    pool.submit(() -> post("/stocktakes/" + first + "/commit", Map.of(), owner));
+            long until = System.currentTimeMillis() + 20_000;
+            while (waitingOnALock() < 1 && System.currentTimeMillis() < until) {
+                Thread.sleep(20);
+            }
+            assertThat(waitingOnALock())
+                    .as("the approval waits on the balance lock")
+                    .isGreaterThanOrEqualTo(1L);
+            Future<ResponseEntity<JsonNode>> count = pool.submit(() -> post(
+                    "/stocktakes",
+                    Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", soap, "counted_qty", "11"))),
+                    seller));
+            until = System.currentTimeMillis() + 20_000;
+            while (!count.isDone() && waitingOnALock() < 2 && System.currentTimeMillis() < until) {
+                Thread.sleep(20);
+            }
+            assertThat(count.isDone())
+                    .as("the count waits for the approval's lock")
+                    .isFalse();
+            hold.rollback();
+            approved = approve.get();
+            second = RetailTestSupport.id(count.get());
+        } finally {
+            pool.shutdownNow();
+        }
+        status(approved, HttpStatus.OK);
+        assertThat(stockAt(soap)).isEqualByComparingTo("10");
+
+        ResponseEntity<JsonNode> then = post("/stocktakes/" + second + "/commit", Map.of(), owner);
+        if (then.getStatusCode().value() == 200) {
+            // The count measured against the 10 the approval left, so its 1 more is the only difference taken.
+            BigDecimal measured = TestDatabase.owner()
+                    .sql("SELECT expected_qty FROM retail_stocktake_lines WHERE stocktake_id = ?")
+                    .param(second)
+                    .query(BigDecimal.class)
+                    .single();
+            assertThat(measured).isEqualByComparingTo("10");
+            assertThat(stockAt(soap)).isEqualByComparingTo("11");
+        } else {
+            status(then, HttpStatus.CONFLICT);
+            assertThat(then.getBody().get("code").asString()).isEqualTo("stock_moved_since_count");
+            assertThat(stockAt(soap)).isEqualByComparingTo("10");
+        }
+    }
+
     /** The two calls sent at the same moment, each on its own thread and so its own transaction. */
     List<ResponseEntity<JsonNode>> atOnce(
             java.util.concurrent.Callable<ResponseEntity<JsonNode>> a,
