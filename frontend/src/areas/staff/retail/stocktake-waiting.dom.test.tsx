@@ -73,7 +73,7 @@ const withPermissions = (me: Me, drop: string[], add: string[]): Me => {
   const scope = { all_branches: true, branch_ids: [] };
   return { ...me, permissions, permission_scopes: Object.fromEntries(permissions.map((p) => [p, me.permission_scopes?.[p] ?? scope])) };
 };
-/** The roles as V163 and V164 seed them, on the mock session. */
+/** The roles as V164 and V165 seed them, on the mock session. */
 const owner = (): Me => withPermissions(mockMe('admin'), [], [COUNT]);
 const manager = (): Me => withPermissions(mockMe('admin'), [COMMIT], [COUNT]);
 const supervisor = (): Me => withPermissions(mockMe('sales'), [], [SEE]);

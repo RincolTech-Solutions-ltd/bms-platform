@@ -45,7 +45,7 @@ const MOCK_BRANCHES = [
 const SALES_PERMISSIONS = [
   'retail.sale.create', 'retail.sale.read', 'retail.stock.read', 'retail.usage.report', 'retail.customer.manage', 'retail.price.override',
   'retail.order.manage',
-  // V164 (issue #1069, ADR-158): staff count too; without commit their count waits for the owner.
+  // V165 (issue #1069, ADR-158): staff count too; without commit their count waits for the owner.
   'retail.stocktake.count',
 ];
 const TILL_PERMISSIONS = ['retail.savings.record', 'retail.banking.record', 'retail.expense.record', 'retail.cashbook.read', 'retail.till.close'];
@@ -513,6 +513,7 @@ export function createMockRetail(): RetailApi {
       return p && { sellMinor: p.sellMinor, unitId: unitRows.find((u) => u.name === p.unit)?.id ?? '', code: p.code, description: p.description, unit: p.unit };
     },
     cost: (id) => products.get(id)?.costMinor ?? 0,
+    category: (id) => categoryOf(id),
     pack: (productId, unitId) => {
       const k = (packs.get(productId) ?? []).find((x) => x.unit_id === unitId);
       return k && { unit: k.unit ?? '', factor: k.factor ?? '1.000' };

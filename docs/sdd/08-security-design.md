@@ -824,20 +824,20 @@ Notes:
   `retail.purchase.voided`, `retail.stock.corrected` and `retail.product.updated` (with the old and new category) carry the reason.
 - Discarding a draft stock count (`POST /retail/stocktakes/{id}/discard`, issue #656) adds no permission: it needs `retail.stocktake.commit`, and
   the count is the caller's own or at a branch where they hold that permission (404 otherwise). The audit entry is `retail.stocktake.discarded`.
-- `retail.stocktake.see_expected` (issue #1069, ADR-157, migration V163) shows what the app holds beside each item while
+- `retail.stocktake.see_expected` (issue #1069, ADR-157, migration V164) shows what the app holds beside each item while
   counting, through `GET /retail/stocktakes/expected`, scoped by branch (403 without it, 404 outside the caller's branches).
-  Not money moving; held by the tenant administrator (V163) and, from V164 (owner requirements of 12 Dec, ADR-158), by the
+  Not money moving; held by the tenant administrator (V164) and, from V165 (owner requirements of 12 Dec, ADR-158), by the
   branch manager and the supervisor. Sales and till staff stay blind: without it a count stays blind until Review the
   difference, the usual practice for a staff count. It is not a secret kept from every staff member: a holder of
   `retail.stock.read` still reads the quantity on My stock.
-- `retail.stocktake.count` (issue #1069, ADR-158, migration V164) saves a count (`POST /retail/stocktakes`, which needed
+- `retail.stocktake.count` (issue #1069, ADR-158, migration V165) saves a count (`POST /retail/stocktakes`, which needed
   `retail.stocktake.commit` before). A holder of `retail.stocktake.commit` at the branch saves it as before; anyone else saves
   it as Waiting for the owner, and stock does not change. Held by the tenant administrator, the storekeeper, the branch manager,
   the supervisor and Sales; not money moving. It also lists the caller's own waiting and sent-back counts
   (`GET /retail/stocktakes/mine`). Approving a waiting count (`POST /retail/stocktakes/{id}/commit`, with each line taken from the
   count or kept at the app's number), sending it back with a note (`POST /retail/stocktakes/{id}/send-back`) and listing the
   waiting counts (`GET /retail/stocktakes/waiting`) need `retail.stocktake.commit` at its branch, held by the tenant
-  administrator and the storekeeper only: **a branch manager and a supervisor can count but never approve**. V164 also gives the
+  administrator and the storekeeper only: **a branch manager and a supervisor can count but never approve**. V165 also gives the
   branch manager `retail.stock.read`, so a manager can open Count stock. The audit names who counted (`counted_by`) and who
   approved (the actor of `retail.stocktake.committed`) or sent back (`retail.stocktake.sent_back`, with the note).
 - Listing a branch's unfinished counts (`GET /retail/stocktakes/unfinished`, issue #728) adds no permission: it needs
@@ -887,7 +887,11 @@ Notes:
   minimum profit; with it, the Sell screen and Edit this sale still ask for one more confirm before going under the floor.
   The bands themselves (`GET`/`PUT /retail/settings/profit-bands`) are edited under `retail.price.edit`, the same
   permission as any other price change, and the live check (`POST /retail/sales/price-floor-check`) needs only
-  `retail.sale.create` at the branch and answers the same yes or no shape whichever permission the caller holds.
+  `retail.sale.create` at the branch and answers the same yes or no shape whichever permission the caller holds. Issue
+  #1064: the named band sets and their categories and price lists are edited on the same screen under `retail.price.edit`.
+  The live check and the 422 of a sale name the lowest price a band allows only to a caller holding `retail.profit.read` at
+  the branch (it is the cost plus the band, so it would reveal the cost); anyone else is told the price is below the
+  minimum profit set by the owner. No permission is added.
 - Write-off approval is deliberately restricted to the tenant admin, the most senior
   role, because write-off removes an asset from the books.
 - The matrix is seeded by migration V2 and `PermissionMatrixIT` asserts the seeded

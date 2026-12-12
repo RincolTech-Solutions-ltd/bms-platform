@@ -7884,7 +7884,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Yes or no only: does this line clear the minimum profit floor? Never the cost (issue #1022) */
+        /** Does this line clear the minimum profit floor? Never the cost (issues #1022 and #1064) */
         post: operations["checkRetailPriceFloor"];
         delete?: never;
         options?: never;
@@ -18676,6 +18676,11 @@ export interface components {
              * @description Defaults to the caller's one branch
              */
             branch_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1064: the price list the sale is priced from, whose band set then applies; absent means the item's category's set, else the general bands
+             */
+            price_list_id?: string;
             /** Format: int64 */
             price_minor: number;
             /** Format: uuid */
@@ -18688,9 +18693,19 @@ export interface components {
              */
             unit_id?: string;
         };
-        /** @description Yes or no only; never the cost or the minimum profit (ADR-020 decision 5 as amended) */
+        /** @description Yes or no, and which rule applied; never the cost or the minimum profit (ADR-020 decision 5 as amended, issue #1064) */
         RetailPriceFloorCheckResult: {
+            /**
+             * Format: int64
+             * @description The lowest price allowed per unit sold, sent only when ok is false, a band applies and the caller holds retail.profit.read at the branch
+             */
+            lowest_price_minor?: number;
             ok?: boolean;
+            /**
+             * @description minimum_profit when a band applies (cost plus the band's minimum profit), above_cost when none does (the price must be above cost)
+             * @enum {string}
+             */
+            rule?: "minimum_profit" | "above_cost";
         };
         RetailPriceHistory: {
             items?: components["schemas"]["RetailPriceChange"][];
@@ -19021,15 +19036,43 @@ export interface components {
              */
             min_profit_minor: number;
         };
-        RetailProfitBands: {
-            /** @description Ordered by from_cost_minor; empty means every sale line only needs to clear the cost, as before this setting existed */
+        /** @description A named set of bands and what it is attached to (issue #1064) */
+        RetailProfitBandSet: {
+            /** @description Ordered by from_cost_minor; never empty, the first band starts at 0 */
             bands?: components["schemas"]["RetailProfitBand"][];
+            /** @description The item categories that use this set, unless the sale's price list has a set */
+            category_ids?: string[];
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** @description The price lists whose every line uses this set */
+            price_list_ids?: string[];
+        };
+        /** @description One named set as saved; no id means a new set */
+        RetailProfitBandSetUpdate: {
+            bands: components["schemas"]["RetailProfitBand"][];
+            category_ids?: string[];
+            /**
+             * Format: uuid
+             * @description The set being kept; absent for a new set
+             */
+            id?: string;
+            name: string;
+            price_list_ids?: string[];
+        };
+        RetailProfitBands: {
+            /** @description The general bands, ordered by from_cost_minor; empty means a sale line with no set only needs to clear the cost, as before this setting existed */
+            bands?: components["schemas"]["RetailProfitBand"][];
+            /** @description The named sets, by name (issue #1064) */
+            sets?: components["schemas"]["RetailProfitBandSet"][];
             /** Format: int32 */
             version?: number;
         };
         /** @description The whole table, replacing what was saved */
         RetailProfitBandsUpdate: {
             bands?: components["schemas"]["RetailProfitBand"][];
+            /** @description Every named set, replacing what was saved: a set left out is removed. Absent leaves the sets as they are, so an older screen that only knows the general bands keeps working */
+            sets?: components["schemas"]["RetailProfitBandSetUpdate"][];
         };
         RetailPurchase: {
             /** Format: date-time */

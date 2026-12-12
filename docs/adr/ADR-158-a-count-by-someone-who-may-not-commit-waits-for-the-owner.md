@@ -4,7 +4,7 @@
 
 Accepted (issue #1069, the owner's requirements of 12 Dec 2026 added to pull request #1071). Builds on ADR-157 and keeps its
 decisions; changes who holds `retail.stocktake.see_expected` (decision 1 of ADR-157 named the owner alone by default). Adds the
-permission `retail.stocktake.count`, the count states `waiting` and `sent_back`, and three routes (migration `V164`).
+permission `retail.stocktake.count`, the count states `waiting` and `sent_back`, and three routes (migration `V165`).
 
 ## Context
 

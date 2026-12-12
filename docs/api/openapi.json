@@ -18912,6 +18912,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "price_list_id" : {
+            "description" : "Issue #1064: the price list the sale is priced from, whose band set then applies; absent means the item's category's set, else the general bands",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "price_minor" : {
             "format" : "int64",
             "minimum" : 0,
@@ -18934,10 +18939,20 @@
         "required" : [ "price_minor", "product_id", "qty" ]
       },
       "RetailPriceFloorCheckResult" : {
-        "description" : "Yes or no only; never the cost or the minimum profit (ADR-020 decision 5 as amended)",
+        "description" : "Yes or no, and which rule applied; never the cost or the minimum profit (ADR-020 decision 5 as amended, issue #1064)",
         "properties" : {
+          "lowest_price_minor" : {
+            "description" : "The lowest price allowed per unit sold, sent only when ok is false, a band applies and the caller holds retail.profit.read at the branch",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "ok" : {
             "type" : "boolean"
+          },
+          "rule" : {
+            "description" : "minimum_profit when a band applies (cost plus the band's minimum profit), above_cost when none does (the price must be above cost)",
+            "enum" : [ "minimum_profit", "above_cost" ],
+            "type" : "string"
           }
         }
       },
@@ -19559,12 +19574,98 @@
         },
         "required" : [ "from_cost_minor", "min_profit_minor" ]
       },
+      "RetailProfitBandSet" : {
+        "description" : "A named set of bands and what it is attached to (issue #1064)",
+        "properties" : {
+          "bands" : {
+            "description" : "Ordered by from_cost_minor; never empty, the first band starts at 0",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitBand"
+            },
+            "type" : "array"
+          },
+          "category_ids" : {
+            "description" : "The item categories that use this set, unless the sale's price list has a set",
+            "items" : {
+              "description" : "The item categories that use this set, unless the sale's price list has a set",
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "price_list_ids" : {
+            "description" : "The price lists whose every line uses this set",
+            "items" : {
+              "description" : "The price lists whose every line uses this set",
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailProfitBandSetUpdate" : {
+        "description" : "One named set as saved; no id means a new set",
+        "properties" : {
+          "bands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitBand"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "category_ids" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "id" : {
+            "description" : "The set being kept; absent for a new set",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "price_list_ids" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "bands", "name" ]
+      },
       "RetailProfitBands" : {
         "properties" : {
           "bands" : {
-            "description" : "Ordered by from_cost_minor; empty means every sale line only needs to clear the cost, as before this setting existed",
+            "description" : "The general bands, ordered by from_cost_minor; empty means a sale line with no set only needs to clear the cost, as before this setting existed",
             "items" : {
               "$ref" : "#/components/schemas/RetailProfitBand"
+            },
+            "type" : "array"
+          },
+          "sets" : {
+            "description" : "The named sets, by name (issue #1064)",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitBandSet"
             },
             "type" : "array"
           },
@@ -19582,6 +19683,15 @@
               "$ref" : "#/components/schemas/RetailProfitBand"
             },
             "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "sets" : {
+            "description" : "Every named set, replacing what was saved: a set left out is removed. Absent leaves the sets as they are, so an older screen that only knows the general bands keeps working",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitBandSetUpdate"
+            },
+            "maxItems" : 20,
             "minItems" : 0,
             "type" : "array"
           }
@@ -49897,7 +50007,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Yes or no only: does this line clear the minimum profit floor? Never the cost (issue #1022)",
+        "summary" : "Does this line clear the minimum profit floor? Never the cost (issues #1022 and #1064)",
         "tags" : [ "retail-sales" ]
       }
     },

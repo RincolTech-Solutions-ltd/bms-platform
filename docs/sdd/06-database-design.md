@@ -2736,13 +2736,13 @@ commit that would leave a balance negative is refused with `stock_moved_since_co
 lines are refused any UPDATE (trigger `retail_stocktake_guard_update`, V14, review F10). Since `V113`
 (issue #656) a draft can also be `discarded` (with `discarded_by` and `discarded_at`, set together with that status):
 it never wrote stock, no longer blocks a correction or the closing of its branch, and is refused any UPDATE as a committed
-one is. Issue #1069 (ADR-157, `V163`) adds no table or column: the permission `retail.stocktake.see_expected` (not money
+one is. Issue #1069 (ADR-157, `V164`) adds no table or column: the permission `retail.stocktake.see_expected` (not money
 moving, granted to `tenant_admin`) reads the branch's `retail_stock_balances` for the count sheet, and a line kept at the
-app's number is simply not sent, so it has no row. Since `V164` (issue #1069, owner requirements, ADR-158) a count saved by
+app's number is simply not sent, so it has no row. Since `V165` (issue #1069, owner requirements, ADR-158) a count saved by
 someone without `retail.stocktake.commit` at the branch is `waiting` (for the owner): it holds its items as a draft does and
 never wrote stock; approving it is the commit. A waiting count sent back is `sent_back`, with `sent_back_by`, `sent_back_at`
 and `sent_back_note varchar(300)` (CHECK `retail_stocktakes_sent_back_chk`: all set, the note not blank, exactly with that
-status), and is final like a committed one (the guard trigger, replaced in V164). The status CHECK is
+status), and is final like a committed one (the guard trigger, replaced in V165). The status CHECK is
 `retail_stocktakes_state_chk` (`draft`, `waiting`, `committed`, `discarded`, `sent_back`). A line gains
 `kept_app_number boolean NOT NULL DEFAULT false`: true when the approver chose Keep the app number, so its
 `committed_variance_qty` is 0 and it moved nothing. Who counted is `created_by`, who approved `committed_by`.
@@ -3066,6 +3066,8 @@ The tenant settings group `notifications` (in `tenant_settings.settings.module_g
 
 ### 6.11.3e Minimum profit by cost band (ADR-020 decision 5 as amended, issue #1022, V158)
 
+Issue #1064 (V163, section 6.11.3e2) keeps these rows as the general bands and adds named sets beside them.
+
 Built: migration `V158`. Two tables, forced row-level security with the standard policy, and one plain SQL function.
 
 `retail_profit_bands` (`bms_app` SELECT, INSERT, UPDATE, DELETE): `tenant_id`, `from_cost_minor bigint NOT NULL CHECK (>= 0)`,
@@ -3088,6 +3090,38 @@ shares that code), the live check (`POST /retail/sales/price-floor-check`, `reta
 cost, at whatever level it compares: a unit price, or a pack's whole line total); a caller that gets a value refuses a price below
 it and allows the exact floor. No permission is added: the bands are edited under `retail.price.edit`, the permission that already
 edits any other price, and `retail.price.below_cost` (migration `V13`) is unchanged.
+
+### 6.11.3e2 Named minimum profit band sets (ADR-020 decision 5 as amended again, issue #1064, V163)
+
+Built: migration `V163`, expand only. The rows of `retail_profit_bands` stay where they are as the general bands; named sets sit
+beside them, attached to categories and price lists, all under the one version of `retail_profit_band_settings`.
+
+`retail_profit_band_sets` (`bms_app` SELECT, INSERT, UPDATE, DELETE): `id` primary key, `tenant_id`, `name varchar(60) NOT NULL`
+(not blank), `created_at`, `created_by`, `UNIQUE (tenant_id, id)`, unique index `(tenant_id, lower(name))`. A set's name is never
+"General" (refused `profit_band_set_name_taken` by the service, as a repeated name is).
+
+`retail_profit_bands` gains `band_set_id uuid` (nullable; a foreign key `(tenant_id, band_set_id)` to the set, `ON DELETE CASCADE`).
+Null is a general band, so every V158 row is a general band with nothing moved. The V158 primary key becomes two partial unique
+indexes: `(tenant_id, from_cost_minor) WHERE band_set_id IS NULL` and `(tenant_id, band_set_id, from_cost_minor) WHERE band_set_id
+IS NOT NULL`. A named set is never empty and starts at 0 (validated in Java, `profit_bands_gap`, `profit_bands_overlap`).
+
+`retail_profit_band_set_categories` and `retail_profit_band_set_price_lists` (`bms_app` SELECT, INSERT, DELETE): `tenant_id`,
+`category_id` or `price_list_id`, `band_set_id`; primary key `(tenant_id, category_id)` or `(tenant_id, price_list_id)`, so a
+category or a list is in at most one set; composite foreign keys to the category or list and to the set (`ON DELETE CASCADE`).
+
+`bms_retail_profit_band_set(p_product_id uuid, p_price_list_id uuid) RETURNS uuid`, `LANGUAGE sql STABLE`, run as the caller: the
+set of the price list, else of the product's category, else null (the general bands). `bms_retail_profit_floor(p_cost_minor
+bigint, p_product_id uuid, p_price_list_id uuid)` reads the bands of that set as the one argument form of 6.11.3e read the whole
+table; every caller now uses it (`SalesService.priceLines` with the list each line's price came from, none for a line at the item's own price, the live
+check with the list the screen
+priced from, `PriceListRepository.SELECT_ITEM` with each item's own list). When the resolved set has no band at or below the
+cost, the general bands answer instead, so a line never drops to "strictly above cost" while the business has general bands;
+`NULL` only when neither has such a band. The live check passes over a `price_list_id` while price lists are off or the list is
+switched off or unknown, as the sale does. The one argument form is replaced to read the general bands only
+(`band_set_id IS NULL`), so a server on the previous release keeps its meaning until the swap. The migration sets
+`lock_timeout` to five seconds: the `ALTER TABLE` takes ACCESS EXCLUSIVE on `retail_profit_bands`, which every sale reads. The
+foreign key of `band_set_id` is added `NOT VALID`: every existing row is null, and the validation scan would run under forced
+row-level security with no tenant bound.
 
 ### 6.11.3f New items added on a phone offline (issue #1055, ADR-151, V160)
 

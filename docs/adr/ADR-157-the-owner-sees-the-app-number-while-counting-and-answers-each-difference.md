@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (issue #1069, the owner's request of 12 Dec 2026). Adds the permission `retail.stocktake.see_expected` (migration
-`V163`) and one read route, `GET /retail/stocktakes/expected`. The count, the review, the commit and their trail (FR-RET-08,
+`V164`) and one read route, `GET /retail/stocktakes/expected`. The count, the review, the commit and their trail (FR-RET-08,
 ADR-154) are unchanged.
 
 ## Context

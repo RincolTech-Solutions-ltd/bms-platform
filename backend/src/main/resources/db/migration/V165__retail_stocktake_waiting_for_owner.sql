@@ -1,4 +1,4 @@
--- V164: a count waits for the owner (issue #1069, owner requirements of 12 Dec, ADR-158). Directly after V163.
+-- V165: a count waits for the owner (issue #1069, owner requirements of 12 Dec, ADR-158). Directly after V164.
 --
 -- retail.stocktake.count: save a count. Someone who holds retail.stocktake.commit at the branch saves it as before (a draft
 -- to review, then committed). Anyone else who may count saves it as "Waiting for the owner" (status waiting): the counts and
@@ -9,7 +9,7 @@
 -- Grants (system roles are global rows, so every business has them from this migration):
 --   retail.stocktake.count         tenant_admin, retail_storekeeper (who already commit), branch_manager, retail_supervisor
 --                                  and retail_sales (staff count; their counts wait for the owner).
---   retail.stocktake.see_expected  branch_manager and retail_supervisor too (V163 gave it to tenant_admin). Sales stay blind.
+--   retail.stocktake.see_expected  branch_manager and retail_supervisor too (V164 gave it to tenant_admin). Sales stay blind.
 --   retail.stock.read              branch_manager, which held no retail permission, so a manager can open Count stock.
 -- retail.stocktake.commit is NOT given to branch_manager or retail_supervisor: only tenant_admin and retail_storekeeper hold
 -- it, so a manager or a supervisor can count but never approve. PermissionMatrixIT compares the rows with chapter 8.

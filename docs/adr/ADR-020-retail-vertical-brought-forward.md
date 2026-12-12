@@ -15,6 +15,10 @@ the last price paid; decision 8's revaluation difference is mostly removed (ADR-
 Amended (2026-12-05, issue #1022, the owner's rule of 5 Dec 2026): decision 5's "not above cost" test is replaced by a per
 business minimum profit floor; see the amendment at the end.
 
+Amended (2026-12-12, issue #1064, the owner's requests of 11 and 12 Dec 2026): the one table of bands becomes the general
+bands beside named band sets attached to item categories and price lists, and the words of a refusal follow the rule that
+applied; see the second amendment at the end.
+
 ## Context
 
 ADR-001 named retail as the second vertical and deferred it. A multi-shop electrical retailer
@@ -183,3 +187,50 @@ more round trip while the price is typed (saved, not required, by the live check
 **Watch for:** `bms_retail_profit_floor` must stay the only place the band lookup is computed; a caller that reimplements
 the arithmetic (especially the bandless margin, which is one minor unit at the line's own level, not per piece) will drift
 from it the next time a band is added. Migration V158 takes the next free Flyway number at merge time.
+
+## Amendment: named band sets for categories and price lists, and the words of a refusal (2026-12-12, issue #1064)
+
+Accepted on the merge of the pull request that closes #1064. Two requests from the HATS owner followed the first amendment.
+Cables need their own minimum profit, smaller than the general bands on a cheap cable and larger on a drum. And a wholesale
+price list was held to the same floor as a walk-in price, so wholesale could not be priced at all. He also could not read
+the bands screen as he writes his own list ("0 to 2,000"), and was refused a price above cost with words that said it must
+be above the buying price. The first amendment stands, with these changes:
+
+- **Named band sets beside the general bands.** `retail_profit_band_sets` (tenant scoped, forced row-level security, a name
+  unique in the business) holds sets such as Cables or Wholesale. A band row of `retail_profit_bands` now names its set; a row
+  whose set is null is a general band, so every row the first amendment stored stays exactly where it is, as the general bands,
+  with no data moved and nothing lost. A named set always starts at a cost of 0 and is never empty; only the general bands may
+  be empty (decision 5's plain "above cost").
+- **A set is attached** to item categories (`retail_profit_band_set_categories`) and to price lists
+  (`retail_profit_band_set_price_lists`), each category and each list in at most one set. A sale line priced from a price list
+  (the item has a price on that list) uses that list's set, whatever its category; any other line, including a line on a list
+  sale that falls back to the item's own selling price, uses the set of its item's category, else the general bands (the
+  decision of 12 Dec 2026 on pull request #1067, reversible, being confirmed with the owner). `bms_retail_profit_band_set(product, price_list)` resolves the set and the three argument
+  `bms_retail_profit_floor(cost, product, price_list)` reads its bands; every caller reads the three argument form: the sale
+  rule and the offline clash (`SalesService.priceLines`, with the list each line's price came from), the live check (which
+  takes the list the line's price came from, and passes it over when that list has no price for the item) and the price list `below_cost` flag (each item judged with its own list). The one argument
+  form reads the general bands only, so a server on the previous release keeps its old meaning until the swap. A resolved set
+  with no band at or below the cost falls back to the general bands, never to "strictly above cost". The live check passes
+  over a price list while price lists are off or the list is switched off, as the sale does.
+- **One screen, one version, one audit entry.** The sets and their attachments are edited on the same Retail settings block as
+  the general bands, under `retail.price.edit` (the owner's), saved in the same `PUT /retail/settings/profit-bands` under the
+  same `If-Match` version of `retail_profit_band_settings` and audited in the same `retail.profit_bands.changed` entry with the
+  sets before and after. A save that leaves `sets` out leaves the sets alone, so a screen of the previous release still saves
+  the general bands. Each band shows the cost it runs to, derived and never stored: the next band's start less one, the last
+  band "and above".
+- **The words of a refusal follow the rule that applied.** With no band, the old words stand ("it must be above the buying
+  price"). Under a band they never say that: a caller who may read cost (`retail.profit.read` at the branch) is told the lowest
+  price allowed in the unit sold ("The lowest price allowed is UGX 5,500"), anyone else only that the price is below the minimum
+  profit set by the owner, because the floor less the band is the cost. The live check answers `rule` (`minimum_profit` or
+  `above_cost`) to everyone and `lowest_price_minor` only to a cost reader whose price failed; the offline clash says minimum
+  profit and never a figure. The confirm of a `retail.price.below_cost` holder says "Sell below the minimum profit anyway".
+
+**Better:** one floor per kind of goods and per way of selling, still resolved in one SQL function every caller shares; the
+bands screen reads like the owner's own list; no refusal blames the buying price when the rule was a minimum profit.
+
+**Worse:** three more tables; a category in two sets or a list in two sets has to be refused by the screen and the server;
+the live check's answer now differs by permission (a cost reader sees one more field).
+
+**Watch for:** a new caller of the floor must pass the product and the price list, or it silently judges by the general
+bands; `bms_retail_profit_band_set` stays the only place the precedence (list, then category, then general) is written down.
+Migration V163 takes the next free Flyway number at merge time.

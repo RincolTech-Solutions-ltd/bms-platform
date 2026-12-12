@@ -103,7 +103,7 @@ class RetailStocktakeExpectedIT extends IntegrationTest {
 
     @Test
     void theOwnerManagerAndSupervisorRolesHoldItAndSalesDoNot() {
-        // V163 gave it to the owner; V164 to the branch manager and the supervisor (owner requirements, ADR-158).
+        // V164 gave it to the owner; V165 to the branch manager and the supervisor (owner requirements, ADR-158).
         assertThat(TestDatabase.owner()
                         .sql("SELECT role_key FROM role_permissions WHERE permission_key = ? ORDER BY role_key")
                         .param(SEE)

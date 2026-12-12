@@ -269,7 +269,7 @@ class RetailCatalogueIT extends IntegrationTest {
                         "retail.sale.create",
                         "retail.sale.read",
                         "retail.stock.read",
-                        // Migration V164 (#1069, ADR-158): staff count; their count waits for the owner.
+                        // Migration V165 (#1069, ADR-158): staff count; their count waits for the owner.
                         "retail.stocktake.count",
                         "retail.usage.report");
 
