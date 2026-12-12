@@ -45,7 +45,7 @@ const MOCK_BRANCHES = [
 const SALES_PERMISSIONS = [
   'retail.sale.create', 'retail.sale.read', 'retail.stock.read', 'retail.usage.report', 'retail.customer.manage', 'retail.price.override',
   'retail.order.manage',
-  // V164 (issue #1069, ADR-157): staff count too; without commit their count waits for the owner.
+  // V164 (issue #1069, ADR-158): staff count too; without commit their count waits for the owner.
   'retail.stocktake.count',
 ];
 const TILL_PERMISSIONS = ['retail.savings.record', 'retail.banking.record', 'retail.expense.record', 'retail.cashbook.read', 'retail.till.close'];
@@ -1585,7 +1585,7 @@ export function createMockRetail(): RetailApi {
       if (st.status === 'committed') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_committed' }, 409), 409, 'stocktake_committed'));
       if (st.status === 'discarded') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_discarded' }, 409), 409, 'stocktake_discarded'));
       if (st.status === 'sent_back') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_not_waiting' }, 409), 409, 'stocktake_not_waiting'));
-      // Issue #1069 (ADR-157), as the server: a line kept at the app's number moves nothing and needs no tick.
+      // Issue #1069 (ADR-158), as the server: a line kept at the app's number moves nothing and needs no tick.
       (st.lines ?? []).forEach((l) => { l.kept_app_number = keepAppNumber.includes(l.product_id ?? ''); });
       // Issue #636, as the server: a big drop left out of the acknowledged lines refuses the commit.
       const unticked = (st.lines ?? []).filter((l) => bigDrop(l) && !l.kept_app_number && !acknowledged.includes(l.product_id ?? '')).map((l) => l.description ?? l.code);
@@ -1609,9 +1609,9 @@ export function createMockRetail(): RetailApi {
       const st = stocktakes.get(id);
       return st ? delay({ ...st }) : Promise.reject(new RetailError('That could not be found.', 404, 'not_found'));
     },
-    // Issue #1069 (ADR-156), as the server: every balance at the branch; the mock session's owner holds the permission.
+    // Issue #1069 (ADR-157), as the server: every balance at the branch; the mock session's owner holds the permission.
     stocktakeExpected: (branchId) => delay([...products.values()].map((p) => ({ product_id: p.id, expected_qty: fromMilli(bal(branchId, p.id)) }))),
-    // Issue #1069 (ADR-157), as the server: a waiting count goes back with a note; the mock owner commits, so none waits here
+    // Issue #1069 (ADR-158), as the server: a waiting count goes back with a note; the mock owner commits, so none waits here
     // unless a test or a later slice makes one.
     sendBackStocktake: (id, note) => {
       const st = stocktakes.get(id);

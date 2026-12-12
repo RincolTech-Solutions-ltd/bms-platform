@@ -8447,7 +8447,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154). Without retail.stocktake.commit at the branch the count is saved as waiting for the owner and stock does not change (issue #1069, ADR-157) */
+        /** Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154). Without retail.stocktake.commit at the branch the count is saved as waiting for the owner and stock does not change (issue #1069, ADR-158) */
         post: operations["createRetailStocktake"];
         delete?: never;
         options?: never;
@@ -8462,7 +8462,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-156); needs retail.stocktake.see_expected at that branch, so a count without it stays blind */
+        /** What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-157); needs retail.stocktake.see_expected at that branch, so a count without it stays blind */
         get: operations["listRetailStocktakeExpected"];
         put?: never;
         post?: never;
@@ -8479,7 +8479,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's own counts at the branch waiting for the owner, and those sent back since their last count there, newest first (issue #1069, ADR-157) */
+        /** The caller's own counts at the branch waiting for the owner, and those sent back since their last count there, newest first (issue #1069, ADR-158) */
         get: operations["listRetailOwnStocktakes"];
         put?: never;
         post?: never;
@@ -8513,7 +8513,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch where the caller may commit (issue #1069, ADR-157) */
+        /** The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch where the caller may commit (issue #1069, ADR-158) */
         get: operations["listRetailWaitingStocktakes"];
         put?: never;
         post?: never;
@@ -8549,7 +8549,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636). Also approves a count waiting for the owner, each line in keep_app_number kept at the app's number (issue #1069, ADR-157) */
+        /** Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636). Also approves a count waiting for the owner, each line in keep_app_number kept at the app's number (issue #1069, ADR-158) */
         post: operations["commitRetailStocktake"];
         delete?: never;
         options?: never;
@@ -8583,7 +8583,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Return a count waiting for the owner to its counter with a note to count again; stock does not change (issue #1069, ADR-157) */
+        /** Return a count waiting for the owner to its counter with a note to count again; stock does not change (issue #1069, ADR-158) */
         post: operations["sendBackRetailStocktake"];
         delete?: never;
         options?: never;
@@ -21188,10 +21188,10 @@ export interface components {
         RetailStocktakeCommitRequest: {
             /** @description The product ids of the lines that take an item holding stock to 0, or to less than half of it, that were ticked as right. Every such line must be here, or the commit is refused with 409 big_drop_not_acknowledged */
             acknowledged?: string[];
-            /** @description Issue #1069 (ADR-157): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count) */
+            /** @description Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count) */
             keep_app_number?: string[];
         };
-        /** @description Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0 */
+        /** @description Issue #1069 (ADR-157): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0 */
         RetailStocktakeExpected: {
             /** @description The quantity the app holds, in the base unit */
             expected_qty?: string;
@@ -21206,7 +21206,7 @@ export interface components {
             description?: string;
             /** @description The balance when the count was recorded */
             expected_qty?: string;
-            /** @description Issue #1069 (ADR-157): true when the approver kept the app's number for this line, so it moved no stock */
+            /** @description Issue #1069 (ADR-158): true when the approver kept the app's number for this line, so it moved no stock */
             kept_app_number?: boolean;
             /** Format: uuid */
             product_id?: string;
@@ -21239,12 +21239,12 @@ export interface components {
             note?: string;
             offline?: components["schemas"]["RetailOfflineEntry"];
         };
-        /** @description Issue #1069 (ADR-157): the note to the counter of a count waiting for the owner */
+        /** @description Issue #1069 (ADR-158): the note to the counter of a count waiting for the owner */
         RetailStocktakeSendBackRequest: {
             /** @description What to count again, said to the counter */
             note: string;
         };
-        /** @description Issue #1069 (ADR-157): a count waiting for the owner, or one sent back to its counter */
+        /** @description Issue #1069 (ADR-158): a count waiting for the owner, or one sent back to its counter */
         RetailStocktakeSummary: {
             /** Format: uuid */
             branch_id?: string;

@@ -21,7 +21,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Issue #1069, owner requirements of 12 Dec (ADR-157), with the seeded roles signed in for real: the owner, a branch manager
+ * Issue #1069, owner requirements of 12 Dec (ADR-158), with the seeded roles signed in for real: the owner, a branch manager
  * and a supervisor see the app's number while counting, a seller stays blind; anyone who may count but not commit saves the
  * count as waiting for the owner and stock does not change; the owner lists the waiting counts, approves one with each line
  * taken from the count or kept at the app's number, or sends it back with a note; a manager or a supervisor can never approve

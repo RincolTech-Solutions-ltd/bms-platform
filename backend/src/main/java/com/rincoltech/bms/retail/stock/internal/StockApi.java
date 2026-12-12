@@ -543,21 +543,21 @@ final class StockApi {
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Size(max = 2000)
             @Schema(
-                    description = "Issue #1069 (ADR-157): the product ids of the lines the approver keeps at the app's"
+                    description = "Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's"
                             + " number (Keep the app number). Each moves no stock and is marked kept_app_number; a big"
                             + " drop kept so needs no tick. Every other line is taken from the count (Use the count)")
             List<@NotNull UUID> keepAppNumber) {}
 
     @Schema(
             name = "RetailStocktakeSendBackRequest",
-            description = "Issue #1069 (ADR-157): the note to the counter of a count waiting for the owner")
+            description = "Issue #1069 (ADR-158): the note to the counter of a count waiting for the owner")
     record StocktakeSendBackRequest(
             @NotBlank @Size(max = 300) @Schema(description = "What to count again, said to the counter")
             String note) {}
 
     @Schema(
             name = "RetailStocktakeSummary",
-            description = "Issue #1069 (ADR-157): a count waiting for the owner, or one sent back to its counter")
+            description = "Issue #1069 (ADR-158): a count waiting for the owner, or one sent back to its counter")
     record StocktakeSummary(
             UUID id,
             UUID branchId,
@@ -600,7 +600,7 @@ final class StockApi {
             Long unitCostMinor,
 
             @Schema(
-                    description = "Issue #1069 (ADR-157): true when the approver kept the app's number for this line,"
+                    description = "Issue #1069 (ADR-158): true when the approver kept the app's number for this line,"
                             + " so it moved no stock")
             boolean keptAppNumber) {}
 
@@ -621,7 +621,7 @@ final class StockApi {
 
     @Schema(
             name = "RetailStocktakeExpected",
-            description = "Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of"
+            description = "Issue #1069 (ADR-157): what the app holds of an item at the branch, for a holder of"
                     + " retail.stocktake.see_expected there; an item missing from the list holds 0")
     record StocktakeExpected(
             UUID productId,

@@ -6,7 +6,7 @@ import type { StockRow, Stocktake } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 
-// Issue #1069, owner requirements of 12 Dec (ADR-157): the owner, a branch manager and a supervisor see the app's number while
+// Issue #1069, owner requirements of 12 Dec (ADR-158): the owner, a branch manager and a supervisor see the app's number while
 // counting, Sales stay blind; a count by anyone without retail.stocktake.commit is sent to the owner and waits; the owner lists
 // the waiting counts, answers each line that differs (Use the count or Keep the app number), approves, or sends the count back
 // with a note; a manager never sees Approve. Fabricated names and amounts.

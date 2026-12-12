@@ -647,7 +647,7 @@ describe('Count stock on a phone', () => {
   });
 });
 
-// Issue #1069 (ADR-156): the owner, and anyone given retail.stocktake.see_expected at the branch, sees what the app holds beside
+// Issue #1069 (ADR-157): the owner, and anyone given retail.stocktake.see_expected at the branch, sees what the app holds beside
 // each item and answers a count that differs on its own line; everyone else counts blind as before, the app's number left for
 // Review the difference. The 0 button says Finished (0) for everyone. Fabricated names and amounts.
 describe('the app number on the count sheet', () => {

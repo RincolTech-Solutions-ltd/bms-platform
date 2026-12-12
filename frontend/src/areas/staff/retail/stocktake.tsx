@@ -58,7 +58,7 @@ export function dropWords(l: StocktakeLine, unit: string | undefined, pack?: Pac
   return `This removes ${showQty(qtyString(removed))}${word}. Is that right?`;
 }
 
-/** Issue #1069 (ADR-156): a typed count beside what the app holds, both in thousandths: "2 fewer than the app". */
+/** Issue #1069 (ADR-157): a typed count beside what the app holds, both in thousandths: "2 fewer than the app". */
 export function appWords(countedMilli: number, appMilli: number): string {
   const d = countedMilli - appMilli;
   if (d === 0) return 'Matches the app';
@@ -68,7 +68,7 @@ export function appWords(countedMilli: number, appMilli: number): string {
 /** The two answers to a count that differs from the app (issue #1069): take the count, or leave the line out of it. */
 const APP_CHOICES = [{ value: 'use', label: 'Use my count' }, { value: 'keep', label: 'Keep the app number' }] as const;
 
-/** Issue #1069 (ADR-157): the last button for someone whose count waits for the owner. */
+/** Issue #1069 (ADR-158): the last button for someone whose count waits for the owner. */
 export const SEND_TO_OWNER = 'Send to the owner';
 
 export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveLabel = 'Save the count' }: {
@@ -179,9 +179,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const { me, chooseBranch } = useStaff();
   // Issue #700: once a count is committed, Count another branch offers the others that keep goods where this person counts.
   const others = (me.branches ?? []).filter((b) => b.id && b.id !== branchId && mayCountAt(me, b.id));
-  // Issue #1069 (ADR-157): a counter without commit counts too, so a new item may be counted at any branch where they count.
+  // Issue #1069 (ADR-158): a counter without commit counts too, so a new item may be counted at any branch where they count.
   const countsAt = (id: string | undefined) => mayCountAt(me, id) || (canUse(me, 'stocktake') && holdsAt(me, COUNT_STOCK, id ?? ''));
-  // Issue #1069 (ADR-157): without commit here the count is sent to the owner and waits; stock changes when it is approved.
+  // Issue #1069 (ADR-158): without commit here the count is sent to the owner and waits; stock changes when it is approved.
   const commits = holdsAt(me, COMMIT_COUNT, branchId);
   const [choosing, setChoosing] = useState(false);
   // Issue #681: a count in progress is kept on this device for this business, branch and person, and comes back on a reload.
@@ -324,7 +324,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     }
     return out;
   }, [counts, packCounts]);
-  // Issue #1069 (ADR-156): the owner, and anyone given retail.stocktake.see_expected at this branch, sees what the app holds
+  // Issue #1069 (ADR-157): the owner, and anyone given retail.stocktake.see_expected at this branch, sees what the app holds
   // beside each item; everyone else counts blind and meets it on Review the difference. A count that differs is taken (Use my
   // count) unless Keep the app number is chosen for that very count, which leaves the line out; a changed count asks again.
   const seeExpected = holdsAt(me, SEE_EXPECTED, branchId);
@@ -420,7 +420,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   }, []);
   const saving = useCountSave({ saveKey, restored, saved: { counts, packCounts, listed, done }, apply, hold: asking });
   /**
-   * Issue #1069 (ADR-157): a count saved as waiting for the owner is done on this device, as a saved count is: what was sent
+   * Issue #1069 (ADR-158): a count saved as waiting for the owner is done on this device, as a saved count is: what was sent
    * leaves the page, a count changed since stays, and the counter sees it is waiting.
    */
   const sentToOwner = (st: Stocktake) => {
@@ -699,7 +699,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       </button>
     );
     // JUSTIFICATION-A3: issue #1069 asks for the app's number and a differing count's two answers on every count line.
-    // Issue #1069 (ADR-156): what the app holds, and a differing count's two answers, for a holder of see_expected only.
+    // Issue #1069 (ADR-157): what the app holds, and a differing count's two answers, for a holder of see_expected only.
     const app = appHolds && (() => {
       const holds = appHolds.get(id) ?? 0;
       const typed = (totals[id] ?? '').trim() === '' ? null : parseCount(totals[id] ?? '');

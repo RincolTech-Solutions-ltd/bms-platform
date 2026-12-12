@@ -1,4 +1,4 @@
--- V163: who sees the app's stock beside each item while counting (issue #1069, ADR-156). Directly after V162.
+-- V163: who sees the app's stock beside each item while counting (issue #1069, ADR-157). Directly after V162.
 --
 -- retail.stocktake.see_expected: on Count stock, each item shows "In the app: N" (what the app holds at the branch) and a
 -- typed count that differs shows the difference at once, with "Use my count" or "Keep the app number". Without it the count

@@ -133,6 +133,8 @@
 .cb-text {
   flex: 1 1 auto;
   min-width: 0;
+  /* Issue #1068: an item name always shows whole; a long word or code breaks rather than run out of the row. */
+  overflow-wrap: anywhere;
 }
 
 .cb-meta {
@@ -272,12 +274,10 @@
   padding-block: var(--space-1);
 }
 
-/* One line for the name and code, cut with an ellipsis, so every row is short and the same height. */
+/* Issue #1068: the whole name and code, wrapped onto as many lines as it needs. Two colours of one roll differ only at the end
+   of the name, so a name is never cut; the row grows to fit. */
 .ip-box .pr-name {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .ip-box .cb-meta {
@@ -506,13 +506,12 @@
   box-shadow: none;
 }
 
-/* Issue #999: the windowed list of the full screen picker. Every row is the same height (ROW_PX in ItemCombobox.tsx) so the rows
-   that are not drawn can be stood for by padding; a row is one name line and one line of figures, cut rather than wrapped. */
+/* Issue #999: the windowed list of the full screen picker; the rows that are not drawn are stood for by padding. Issue #1068: a
+   row is as tall as its wrapped name needs, at least ROW_PX (ItemCombobox.tsx), which measures every drawn row; never a fixed
+   height, which drew a two line name over the next row. */
 .ip-local .cb-option {
   box-sizing: border-box;
-  height: 56px;
   min-height: 56px;
-  overflow: hidden;
 }
 
 /* Issue #1008: a value picker opened on a laptop is the same screen as a card in the middle of the page, over a backdrop that dims

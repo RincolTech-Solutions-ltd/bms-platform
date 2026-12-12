@@ -14,7 +14,7 @@ describe('retail permission gating', () => {
     expect(canSeeProfit(sales)).toBe(false);
     expect(canUse(sales, 'profit')).toBe(false);
     expect(canUse(sales, 'restock')).toBe(false);
-    // Issue #1069 (ADR-157): a seller counts; the count waits for the owner.
+    // Issue #1069 (ADR-158): a seller counts; the count waits for the owner.
     expect(canUse(sales, 'stocktake')).toBe(true);
     // Stock value, even at the selling price, is the owner's figure (ADR-055), so the seller has no Stock value tile.
     // Since V74 the cash book is the till's (ADR-055), so the seeded sales role has no cash book tile.

@@ -20,7 +20,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Issue #1069 (ADR-156): on Count stock the owner, and anyone given retail.stocktake.see_expected, sees what the app holds
+ * Issue #1069 (ADR-157): on Count stock the owner, and anyone given retail.stocktake.see_expected, sees what the app holds
  * beside each item; everyone else counts blind and meets the app's number only on Review the difference. The app's number
  * comes from GET /retail/stocktakes/expected, refused to a counter without the permission or outside their branches, so no
  * quantity leaks to a blind count. A line kept at the app's number is left out of the count; a line taken from the count
@@ -103,7 +103,7 @@ class RetailStocktakeExpectedIT extends IntegrationTest {
 
     @Test
     void theOwnerManagerAndSupervisorRolesHoldItAndSalesDoNot() {
-        // V163 gave it to the owner; V164 to the branch manager and the supervisor (owner requirements, ADR-157).
+        // V163 gave it to the owner; V164 to the branch manager and the supervisor (owner requirements, ADR-158).
         assertThat(TestDatabase.owner()
                         .sql("SELECT role_key FROM role_permissions WHERE permission_key = ? ORDER BY role_key")
                         .param(SEE)

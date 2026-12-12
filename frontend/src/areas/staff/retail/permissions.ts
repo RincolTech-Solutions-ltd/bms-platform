@@ -16,9 +16,9 @@ export const PROFIT = 'retail.profit.read';
 export const ALL_SELLERS = 'retail.sale.all_sellers';
 /** See how far from the shop each sale and usage entry was made (issue #826, ADR-122): the owner's; sellers never see it. */
 export const ENTRY_LOCATION = 'retail.entry_location.read';
-/** Issue #1069 (ADR-156): the app's stock beside each item while counting; without it the count is blind until the review. */
+/** Issue #1069 (ADR-157): the app's stock beside each item while counting; without it the count is blind until the review. */
 export const SEE_EXPECTED = 'retail.stocktake.see_expected';
-/** Issue #1069 (ADR-157): save a count; without COMMIT_COUNT at the branch it waits for the owner. */
+/** Issue #1069 (ADR-158): save a count; without COMMIT_COUNT at the branch it waits for the owner. */
 export const COUNT_STOCK = 'retail.stocktake.count';
 /** Save a count to stock, and approve or send back a count waiting for the owner (issue #1069). */
 export const COMMIT_COUNT = 'retail.stocktake.commit';
@@ -131,7 +131,7 @@ const NEEDS: Record<RetailScreen, string[]> = {
   restock: ['retail.purchase.create'],
   usage: ['retail.usage.report'],
   stock: ['retail.stock.read'],
-  // Issue #1069 (ADR-157): whoever may count opens it (see ANY_OF); a count by someone without commit waits for the owner.
+  // Issue #1069 (ADR-158): whoever may count opens it (see ANY_OF); a count by someone without commit waits for the owner.
   stocktake: ['retail.stock.read'],
   // Moving stock needs the transfer permission; the list of transfers is a stock read.
   transfer: [TRANSFER, 'retail.stock.read'],

@@ -65,7 +65,7 @@ class StockService {
     static final String STOCKTAKE = "retail.stocktake";
     static final String PROFIT_READ = "retail.profit.read";
     static final String SEE_EXPECTED = "retail.stocktake.see_expected";
-    /** Issue #1069 (ADR-157): save a count; without {@link #COMMIT} at the branch it waits for the owner. */
+    /** Issue #1069 (ADR-158): save a count; without {@link #COMMIT} at the branch it waits for the owner. */
     static final String COUNT = "retail.stocktake.count";
     /** Save a count to stock, and approve or send back a count waiting for the owner (issue #1069). */
     static final String COMMIT = "retail.stocktake.commit";
@@ -448,7 +448,7 @@ class StockService {
     }
 
     /**
-     * Issue #1069 (ADR-157): a count saved by someone who may count at the branch but not commit there waits for the owner,
+     * Issue #1069 (ADR-158): a count saved by someone who may count at the branch but not commit there waits for the owner,
      * with or without {@code commit}: it keeps the counts and the app's number at the time, and stock does not change.
      */
     private Stocktake createAndCommit(StocktakeRequest r) {
@@ -577,7 +577,7 @@ class StockService {
     }
 
     /**
-     * Issue #1069 (ADR-157): the counts waiting for the owner, oldest first, at the branch named or at every branch where the
+     * Issue #1069 (ADR-158): the counts waiting for the owner, oldest first, at the branch named or at every branch where the
      * caller may commit, for the owner's list on Count stock.
      */
     @Transactional(readOnly = true)
@@ -596,7 +596,7 @@ class StockService {
     }
 
     /**
-     * Issue #1069 (ADR-157): a holder of commit at the branch returns a count waiting for the owner to its counter with a
+     * Issue #1069 (ADR-158): a holder of commit at the branch returns a count waiting for the owner to its counter with a
      * note saying what to count again. Stock never changes and the count is final; the counter counts again. Anything but a
      * waiting count is refused with 409 {@code stocktake_not_waiting}.
      */
@@ -628,7 +628,7 @@ class StockService {
     }
 
     /**
-     * Issue #1069 (ADR-156): what the app holds at a branch, for the count sheet of a holder of {@code
+     * Issue #1069 (ADR-157): what the app holds at a branch, for the count sheet of a holder of {@code
      * retail.stocktake.see_expected} there. Anyone else is refused (403 without it, 404 outside their branches), so a blind
      * count stays blind.
      */
@@ -665,7 +665,7 @@ class StockService {
     }
 
     /**
-     * As {@link #commit(UUID, List)}, which also approves a count waiting for the owner (issue #1069, ADR-157): each line in
+     * As {@link #commit(UUID, List)}, which also approves a count waiting for the owner (issue #1069, ADR-158): each line in
      * {@code kept} is kept at the app's number (Keep the app number), moves nothing and needs no tick; every other line is
      * taken from the count.
      */

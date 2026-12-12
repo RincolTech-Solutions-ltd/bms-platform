@@ -10,7 +10,7 @@ import { COMMIT_COUNT, COUNT_STOCK, holdsAt } from './permissions';
 import { useToast } from './toast';
 import { Problem } from './ui';
 
-// Issue #1069, owner requirements of 12 Dec (ADR-157): anyone who may count but not commit at a branch saves the count as
+// Issue #1069, owner requirements of 12 Dec (ADR-158): anyone who may count but not commit at a branch saves the count as
 // Waiting for the owner, and stock does not change. The owner (a holder of retail.stocktake.commit there) sees the counts
 // waiting on Count stock, opens one, answers each line that differs with Use the count or Keep the app number, then Approve
 // updates stock for the lines taken. Send back returns it to the counter with a note to count again. The counter sees their

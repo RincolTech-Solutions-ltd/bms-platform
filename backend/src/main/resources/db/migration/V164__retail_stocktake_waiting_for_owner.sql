@@ -1,4 +1,4 @@
--- V164: a count waits for the owner (issue #1069, owner requirements of 12 Dec, ADR-157). Directly after V163.
+-- V164: a count waits for the owner (issue #1069, owner requirements of 12 Dec, ADR-158). Directly after V163.
 --
 -- retail.stocktake.count: save a count. Someone who holds retail.stocktake.commit at the branch saves it as before (a draft
 -- to review, then committed). Anyone else who may count saves it as "Waiting for the owner" (status waiting): the counts and

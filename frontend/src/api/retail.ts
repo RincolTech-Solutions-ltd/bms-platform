@@ -224,9 +224,9 @@ export type UsageUndone = S['RetailUsageUndone'];
 export type StocktakeRequest = S['RetailStocktakeRequest'];
 export type Stocktake = S['RetailStocktake'];
 export type OpenStocktake = S['RetailOpenStocktake'];
-/** Issue #1069 (ADR-156): what the app holds of an item at a branch, for a holder of retail.stocktake.see_expected there. */
+/** Issue #1069 (ADR-157): what the app holds of an item at a branch, for a holder of retail.stocktake.see_expected there. */
 export type StocktakeExpected = S['RetailStocktakeExpected'];
-/** Issue #1069 (ADR-157): a count waiting for the owner, or one sent back to its counter with a note. */
+/** Issue #1069 (ADR-158): a count waiting for the owner, or one sent back to its counter with a note. */
 export type StocktakeSummary = S['RetailStocktakeSummary'];
 /** Quick add (issue #632): an item, its prices and how many there are at a branch, in one request. */
 export type QuickAddRequest = S['RetailQuickAddRequest'];
@@ -710,10 +710,10 @@ export interface RetailApi {
   createStocktake(body: StocktakeRequest, idempotencyKey?: string): Promise<Stocktake>;
   /**
    * Issue #636: `acknowledged` names the big drops ticked on the review; the server refuses with 409 while one is left out.
-   * Issue #1069 (ADR-157): it also approves a count waiting for the owner; `keepAppNumber` names the lines kept at the app's number.
+   * Issue #1069 (ADR-158): it also approves a count waiting for the owner; `keepAppNumber` names the lines kept at the app's number.
    */
   commitStocktake(id: string, acknowledged?: string[], keepAppNumber?: string[]): Promise<Stocktake>;
-  /** Issue #1069 (ADR-157): returns a count waiting for the owner to its counter with a note; stock does not change. */
+  /** Issue #1069 (ADR-158): returns a count waiting for the owner to its counter with a note; stock does not change. */
   sendBackStocktake(id: string, note: string): Promise<Stocktake>;
   /** Issue #1069: the counts waiting for the owner at the branch, oldest first (retail.stocktake.commit there). */
   waitingStocktakes(branchId: string): Promise<StocktakeSummary[]>;
@@ -724,7 +724,7 @@ export interface RetailApi {
   getStocktake(id: string): Promise<Stocktake>;
   /** Issue #728: the counts started at a branch and neither saved nor thrown away, newest first (retail.stocktake.commit there). */
   unfinishedStocktakes(branchId: string): Promise<OpenStocktake[]>;
-  /** Issue #1069 (ADR-156): what the app holds of each item at the branch (retail.stocktake.see_expected there); an item not listed holds 0. */
+  /** Issue #1069 (ADR-157): what the app holds of each item at the branch (retail.stocktake.see_expected there); an item not listed holds 0. */
   stocktakeExpected(branchId: string): Promise<StocktakeExpected[]>;
   /** Quick add (issue #632): makes the item and adds its stock at the branch as opening stock in one transaction; takes the Idempotency-Key of its form. */
   quickAdd(body: QuickAddRequest, idempotencyKey: string): Promise<QuickAdd>;

@@ -23674,9 +23674,9 @@
             "type" : "array"
           },
           "keep_app_number" : {
-            "description" : "Issue #1069 (ADR-157): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count)",
+            "description" : "Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count)",
             "items" : {
-              "description" : "Issue #1069 (ADR-157): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count)",
+              "description" : "Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count)",
               "format" : "uuid",
               "type" : "string"
             },
@@ -23687,7 +23687,7 @@
         }
       },
       "RetailStocktakeExpected" : {
-        "description" : "Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0",
+        "description" : "Issue #1069 (ADR-157): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0",
         "properties" : {
           "expected_qty" : {
             "description" : "The quantity the app holds, in the base unit",
@@ -23719,7 +23719,7 @@
             "type" : "string"
           },
           "kept_app_number" : {
-            "description" : "Issue #1069 (ADR-157): true when the approver kept the app's number for this line, so it moved no stock",
+            "description" : "Issue #1069 (ADR-158): true when the approver kept the app's number for this line, so it moved no stock",
             "type" : "boolean"
           },
           "product_id" : {
@@ -23795,7 +23795,7 @@
         "required" : [ "lines" ]
       },
       "RetailStocktakeSendBackRequest" : {
-        "description" : "Issue #1069 (ADR-157): the note to the counter of a count waiting for the owner",
+        "description" : "Issue #1069 (ADR-158): the note to the counter of a count waiting for the owner",
         "properties" : {
           "note" : {
             "description" : "What to count again, said to the counter",
@@ -23807,7 +23807,7 @@
         "required" : [ "note" ]
       },
       "RetailStocktakeSummary" : {
-        "description" : "Issue #1069 (ADR-157): a count waiting for the owner, or one sent back to its counter",
+        "description" : "Issue #1069 (ADR-158): a count waiting for the owner, or one sent back to its counter",
         "properties" : {
           "branch_id" : {
             "format" : "uuid",
@@ -51741,7 +51741,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154). Without retail.stocktake.commit at the branch the count is saved as waiting for the owner and stock does not change (issue #1069, ADR-157)",
+        "summary" : "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154). Without retail.stocktake.commit at the branch the count is saved as waiting for the owner and stock does not change (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51772,7 +51772,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-156); needs retail.stocktake.see_expected at that branch, so a count without it stays blind",
+        "summary" : "What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-157); needs retail.stocktake.see_expected at that branch, so a count without it stays blind",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51803,7 +51803,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The caller's own counts at the branch waiting for the owner, and those sent back since their last count there, newest first (issue #1069, ADR-157)",
+        "summary" : "The caller's own counts at the branch waiting for the owner, and those sent back since their last count there, newest first (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51865,7 +51865,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch where the caller may commit (issue #1069, ADR-157)",
+        "summary" : "The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch where the caller may commit (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51930,7 +51930,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636). Also approves a count waiting for the owner, each line in keep_app_number kept at the app's number (issue #1069, ADR-157)",
+        "summary" : "Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636). Also approves a count waiting for the owner, each line in keep_app_number kept at the app's number (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51996,7 +51996,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Return a count waiting for the owner to its counter with a note to count again; stock does not change (issue #1069, ADR-157)",
+        "summary" : "Return a count waiting for the owner to its counter with a note to count again; stock does not change (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },

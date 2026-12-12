@@ -1,9 +1,9 @@
-# ADR-157: A count by someone who may not commit waits for the owner
+# ADR-158: A count by someone who may not commit waits for the owner
 
 ## Status
 
-Accepted (issue #1069, the owner's requirements of 12 Dec 2026 added to pull request #1071). Builds on ADR-156 and keeps its
-decisions; changes who holds `retail.stocktake.see_expected` (decision 1 of ADR-156 named the owner alone by default). Adds the
+Accepted (issue #1069, the owner's requirements of 12 Dec 2026 added to pull request #1071). Builds on ADR-157 and keeps its
+decisions; changes who holds `retail.stocktake.see_expected` (decision 1 of ADR-157 named the owner alone by default). Adds the
 permission `retail.stocktake.count`, the count states `waiting` and `sent_back`, and three routes (migration `V164`).
 
 ## Context
@@ -17,7 +17,7 @@ owner now asks: it holds a count without touching stock, and a committer finishe
 - Anyone without commit could not save a count at all, so staff and managers could not count for the owner.
 - The draft list is for finishing one's own work, not for approving someone else's: it names no counter, no differences, and has
   no way to answer a line or send the count back.
-- Branch managers and supervisors did not see the app's number while counting (ADR-156 gave it to the owner alone).
+- Branch managers and supervisors did not see the app's number while counting (ADR-157 gave it to the owner alone).
 
 The owner asked (12 Dec): managers and supervisors see the app's number, sales and till staff stay blind; anyone who may count
 saves the count as Waiting for the owner, without touching stock; only a holder of commit approves, line by line (Use the count

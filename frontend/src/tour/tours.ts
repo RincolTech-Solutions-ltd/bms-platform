@@ -996,8 +996,8 @@ export const stocktakePage: Tour = {
   // Version 6 says an empty box is not counted and a count that removes most of an item asks for a tick (issue #629).
   // Version 7 says each count is saved as it is typed and comes back after a reload (issue #681).
   // Version 8 names the last button Save the count (issue #728).
-  // Version 9 names the zero button Finished (0) and says what the owner sees beside each item (issue #1069, ADR-156).
-  // Version 10 splits the owner's sentence and says a count without the right to save goes to the owner (issue #1069, ADR-157).
+  // Version 9 names the zero button Finished (0) and says what the owner sees beside each item (issue #1069, ADR-157).
+  // Version 10 splits the owner's sentence and says a count without the right to save goes to the owner (issue #1069, ADR-158).
   version: 10,
   title: 'This page: count stock',
   // Issue #1069: whoever may count, with or without the right to save the count to stock.

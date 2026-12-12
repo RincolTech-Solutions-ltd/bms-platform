@@ -577,7 +577,7 @@ describe('selling or buying in cartons (issue #630)', () => {
 // Issue #629: a help caption said Finish where the button says Save the count (Commit the count until issue #728). The count article, its pictures' captions and
 // the count tour name the buttons the count screen shows, and none of them says Finish for committing the count.
 describe('the count stock words (issue #629)', () => {
-  // Issue #1069 (ADR-157): the owner's waiting list and the counter's notices are part of the count screen.
+  // Issue #1069 (ADR-158): the owner's waiting list and the counter's notices are part of the count screen.
   const screen = readFileSync(new URL('../areas/staff/retail/stocktake.tsx', import.meta.url), 'utf8')
     + readFileSync(new URL('../areas/staff/retail/stocktake-waiting.tsx', import.meta.url), 'utf8');
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -1,4 +1,4 @@
-# ADR-156: The owner sees the app's number while counting and answers each difference on its line
+# ADR-157: The owner sees the app's number while counting and answers each difference on its line
 
 ## Status
 
