@@ -8447,7 +8447,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154) */
+        /** Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154). Without retail.stocktake.commit at the branch the count is saved as waiting for the owner and stock does not change (issue #1069, ADR-157) */
         post: operations["createRetailStocktake"];
         delete?: never;
         options?: never;
@@ -8472,6 +8472,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/stocktakes/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own counts at the branch waiting for the owner, and those sent back since their last count there, newest first (issue #1069, ADR-157) */
+        get: operations["listRetailOwnStocktakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/stocktakes/unfinished": {
         parameters: {
             query?: never;
@@ -8481,6 +8498,23 @@ export interface paths {
         };
         /** The counts started at a branch and neither saved nor thrown away, newest first, at most 20 (issue #728); needs retail.stocktake.commit at that branch */
         get: operations["listRetailUnfinishedStocktakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/stocktakes/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch where the caller may commit (issue #1069, ADR-157) */
+        get: operations["listRetailWaitingStocktakes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8515,7 +8549,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636) */
+        /** Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636). Also approves a count waiting for the owner, each line in keep_app_number kept at the app's number (issue #1069, ADR-157) */
         post: operations["commitRetailStocktake"];
         delete?: never;
         options?: never;
@@ -8534,6 +8568,23 @@ export interface paths {
         put?: never;
         /** End a draft count without writing stock; idempotent, a committed count is refused (issue #656) */
         post: operations["discardRetailStocktake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/stocktakes/{stocktake_id}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return a count waiting for the owner to its counter with a note to count again; stock does not change (issue #1069, ADR-157) */
+        post: operations["sendBackRetailStocktake"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21105,16 +21156,30 @@ export interface components {
             branch_id?: string;
             /** Format: date-time */
             committed_at?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Who saved it, or approved it when it waited for the owner
+             */
             committed_by?: string;
+            /** @description The counter's name, or null when the user is gone */
+            counted_by_name?: string;
             /** Format: date-time */
             created_at?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Who counted
+             */
             created_by?: string;
             /** Format: uuid */
             id?: string;
             lines?: components["schemas"]["RetailStocktakeLine"][];
             note?: string;
+            /** Format: date-time */
+            sent_back_at?: string;
+            /** Format: uuid */
+            sent_back_by?: string;
+            sent_back_note?: string;
+            /** @description draft (to review and save), waiting (saved by someone without commit, waiting for the owner, issue #1069), committed, discarded, or sent_back (returned to the counter with a note) */
             status?: string;
             /** Format: int32 */
             version?: number;
@@ -21123,6 +21188,8 @@ export interface components {
         RetailStocktakeCommitRequest: {
             /** @description The product ids of the lines that take an item holding stock to 0, or to less than half of it, that were ticked as right. Every such line must be here, or the commit is refused with 409 big_drop_not_acknowledged */
             acknowledged?: string[];
+            /** @description Issue #1069 (ADR-157): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count) */
+            keep_app_number?: string[];
         };
         /** @description Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0 */
         RetailStocktakeExpected: {
@@ -21139,6 +21206,8 @@ export interface components {
             description?: string;
             /** @description The balance when the count was recorded */
             expected_qty?: string;
+            /** @description Issue #1069 (ADR-157): true when the approver kept the app's number for this line, so it moved no stock */
+            kept_app_number?: boolean;
             /** Format: uuid */
             product_id?: string;
             /**
@@ -21169,6 +21238,42 @@ export interface components {
             lines: components["schemas"]["RetailStocktakeLineRequest"][];
             note?: string;
             offline?: components["schemas"]["RetailOfflineEntry"];
+        };
+        /** @description Issue #1069 (ADR-157): the note to the counter of a count waiting for the owner */
+        RetailStocktakeSendBackRequest: {
+            /** @description What to count again, said to the counter */
+            note: string;
+        };
+        /** @description Issue #1069 (ADR-157): a count waiting for the owner, or one sent back to its counter */
+        RetailStocktakeSummary: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** @description The counter's name, or null when the user is gone */
+            counted_by_name?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /**
+             * Format: uuid
+             * @description Who counted
+             */
+            created_by?: string;
+            /**
+             * Format: int32
+             * @description How many counted items differ from the app's number when they were counted
+             */
+            differences?: number;
+            /** Format: uuid */
+            id?: string;
+            /**
+             * Format: int32
+             * @description How many items it counted
+             */
+            lines?: number;
+            /** Format: date-time */
+            sent_back_at?: string;
+            sent_back_note?: string;
+            /** @description waiting or sent_back */
+            status?: string;
         };
         RetailSupplier: {
             active?: boolean;
@@ -38535,6 +38640,28 @@ export interface operations {
             };
         };
     };
+    listRetailOwnStocktakes: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailStocktakeSummary"][];
+                };
+            };
+        };
+    };
     listRetailUnfinishedStocktakes: {
         parameters: {
             query?: {
@@ -38553,6 +38680,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailOpenStocktake"][];
+                };
+            };
+        };
+    };
+    listRetailWaitingStocktakes: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailStocktakeSummary"][];
                 };
             };
         };
@@ -38615,6 +38764,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailStocktake"];
+                };
+            };
+        };
+    };
+    sendBackRetailStocktake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stocktake_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailStocktakeSendBackRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

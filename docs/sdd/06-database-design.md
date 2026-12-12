@@ -2738,7 +2738,14 @@ lines are refused any UPDATE (trigger `retail_stocktake_guard_update`, V14, revi
 it never wrote stock, no longer blocks a correction or the closing of its branch, and is refused any UPDATE as a committed
 one is. Issue #1069 (ADR-156, `V163`) adds no table or column: the permission `retail.stocktake.see_expected` (not money
 moving, granted to `tenant_admin`) reads the branch's `retail_stock_balances` for the count sheet, and a line kept at the
-app's number is simply not sent, so it has no row.
+app's number is simply not sent, so it has no row. Since `V164` (issue #1069, owner requirements, ADR-157) a count saved by
+someone without `retail.stocktake.commit` at the branch is `waiting` (for the owner): it holds its items as a draft does and
+never wrote stock; approving it is the commit. A waiting count sent back is `sent_back`, with `sent_back_by`, `sent_back_at`
+and `sent_back_note varchar(300)` (CHECK `retail_stocktakes_sent_back_chk`: all set, the note not blank, exactly with that
+status), and is final like a committed one (the guard trigger, replaced in V164). The status CHECK is
+`retail_stocktakes_state_chk` (`draft`, `waiting`, `committed`, `discarded`, `sent_back`). A line gains
+`kept_app_number boolean NOT NULL DEFAULT false`: true when the approver chose Keep the app number, so its
+`committed_variance_qty` is 0 and it moved nothing. Who counted is `created_by`, who approved `committed_by`.
 
 ### `retail_customers` (RLS; `bms_app` SELECT, INSERT, UPDATE)
 

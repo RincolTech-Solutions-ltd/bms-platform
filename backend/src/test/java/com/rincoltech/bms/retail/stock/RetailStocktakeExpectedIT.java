@@ -55,8 +55,7 @@ class RetailStocktakeExpectedIT extends IntegrationTest {
     }
 
     ResponseEntity<JsonNode> expected(String permissions, String scope, UUID branch) {
-        return api.call(
-                HttpMethod.GET, "/stocktakes/expected?branch_id=" + branch, null, permissions, scope, Map.of());
+        return api.call(HttpMethod.GET, "/stocktakes/expected?branch_id=" + branch, null, permissions, scope, Map.of());
     }
 
     String qtyOf(JsonNode lines, UUID product) {
@@ -103,13 +102,14 @@ class RetailStocktakeExpectedIT extends IntegrationTest {
     }
 
     @Test
-    void theOwnersRoleHoldsItAndNoOtherSeededRoleDoes() {
+    void theOwnerManagerAndSupervisorRolesHoldItAndSalesDoNot() {
+        // V163 gave it to the owner; V164 to the branch manager and the supervisor (owner requirements, ADR-157).
         assertThat(TestDatabase.owner()
-                        .sql("SELECT role_key FROM role_permissions WHERE permission_key = ?")
+                        .sql("SELECT role_key FROM role_permissions WHERE permission_key = ? ORDER BY role_key")
                         .param(SEE)
                         .query(String.class)
                         .list())
-                .containsExactly("tenant_admin");
+                .containsExactly("branch_manager", "retail_supervisor", "tenant_admin");
         assertThat(TestDatabase.owner()
                         .sql("SELECT is_money_moving FROM permissions WHERE key = ?")
                         .param(SEE)
@@ -142,8 +142,9 @@ class RetailStocktakeExpectedIT extends IntegrationTest {
         assertThat(line.get("counted_qty").asString()).isEqualTo("10.000");
         assertThat(line.get("committed_variance_qty").asString()).isEqualTo("-2.000");
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.stocktake.committed'"
-                                + " AND entity_id = ?")
+                        .sql(
+                                "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.stocktake.committed'"
+                                        + " AND entity_id = ?")
                         .params(t.tenantId(), id)
                         .query(Long.class)
                         .single())

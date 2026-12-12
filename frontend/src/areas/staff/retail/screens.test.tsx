@@ -45,7 +45,8 @@ const products: Product[] = [
 
 describe('gating', () => {
   it('shows a sales user nothing of the profit and restock screens', () => {
-    for (const screen of ['profit', 'restock', 'stocktake'] as const) {
+    // Issue #1069 (ADR-157): a seller may count now (the count waits for the owner), so Count stock is not in this list.
+    for (const screen of ['profit', 'restock'] as const) {
       const html = page('sales', <Gate screen={screen} title="Secret"><p>SECRET-CONTENT</p></Gate>);
       expect(html).toContain('You do not have access');
       expect(html).not.toContain('SECRET-CONTENT');

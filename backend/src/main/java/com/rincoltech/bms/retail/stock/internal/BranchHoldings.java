@@ -48,8 +48,11 @@ class BranchHoldings implements BranchClosingCheck {
         if (road.count() > 0) {
             found.add(road);
         }
-        // A count started and not committed: committing it later would write stock into the branch.
-        int drafts = jdbc.sql("SELECT count(*) FROM retail_stocktakes WHERE status = 'draft' AND branch_id = ?")
+        // A count started and not committed, or waiting for the owner (issue #1069): committing it later would write
+        // stock
+        // into the branch.
+        int drafts = jdbc.sql(
+                        "SELECT count(*) FROM retail_stocktakes WHERE status IN ('draft', 'waiting') AND branch_id = ?")
                 .param(branchId)
                 .query(Integer.class)
                 .single();

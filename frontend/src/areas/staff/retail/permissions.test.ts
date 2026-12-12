@@ -14,10 +14,11 @@ describe('retail permission gating', () => {
     expect(canSeeProfit(sales)).toBe(false);
     expect(canUse(sales, 'profit')).toBe(false);
     expect(canUse(sales, 'restock')).toBe(false);
-    expect(canUse(sales, 'stocktake')).toBe(false);
+    // Issue #1069 (ADR-157): a seller counts; the count waits for the owner.
+    expect(canUse(sales, 'stocktake')).toBe(true);
     // Stock value, even at the selling price, is the owner's figure (ADR-055), so the seller has no Stock value tile.
     // Since V74 the cash book is the till's (ADR-055), so the seeded sales role has no cash book tile.
-    expect(screensFor(sales).map((s) => s.screen)).toEqual(['sale', 'creditSales', 'salesHistory', 'orders', 'usage', 'stock', 'transfers', 'stockHealth', 'creditControl', 'catalogue']);
+    expect(screensFor(sales).map((s) => s.screen)).toEqual(['sale', 'creditSales', 'salesHistory', 'orders', 'usage', 'stock', 'stocktake', 'transfers', 'stockHealth', 'creditControl', 'catalogue']);
     expect(canUse(sales, 'transfer')).toBe(false);
   });
 
@@ -131,7 +132,7 @@ describe('the shop rows of the staff menu', () => {
     expect(rows(mockMe('cashier'))).toEqual([
       ['home', ['Home', 'How do I?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Items and categories']],
+      ['stock', ['My stock', 'Count stock', 'Items and categories']],
       ['money', ['Cash book', 'Expenses', 'Customers who owe', 'Savings and advances']],
       ['wholesale', []],
       ['lending', []],
@@ -158,7 +159,7 @@ describe('the shop rows of the staff menu', () => {
     expect(rows(mockMe('sales'))).toEqual([
       ['home', ['Home', 'How do I?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Items and categories']],
+      ['stock', ['My stock', 'Count stock', 'Items and categories']],
       ['money', ['Customers who owe']],
       ['wholesale', []],
       ['lending', []],

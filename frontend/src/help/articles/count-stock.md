@@ -5,7 +5,7 @@ order: 10
 module: retail
 needs: retail.stocktake.commit, retail.stock.read
 screens: /staff/retail/stocktake
-words: count, counting, shelf, check stock, missing, stock check, difference, save the count, commit the count, not counted, started a count, throw it away, empty, cartons and pieces, carton, pieces, saved, lost my count, reload, offline, stock updated
+words: count, counting, shelf, check stock, missing, stock check, difference, save the count, commit the count, not counted, started a count, throw it away, empty, cartons and pieces, carton, pieces, saved, lost my count, reload, offline, stock updated, waiting for the owner, approve, send back, send to the owner
 ---
 Count what is on the shelf and enter it. BMS shows the difference before anything changes.
 
@@ -23,5 +23,9 @@ Count what is on the shelf and enter it. BMS shows the difference before anythin
    ![Save the count](count-stock-4.webp)
 
 > A count far from what the records hold is asked about first: tap **Confirm** if it is right, or **Change** to fix it.
+
+> Staff, branch managers and supervisors who may count but not save to stock tap **Send to the owner** instead. Their count says **Waiting for the owner** and stock does not change. Branch managers and supervisors see "In the app" too; Sales count without it.
+
+> Counts waiting for you show at the top of Count stock, with who counted, when and how many items differ. Tap **Open** to see each item: what the app holds, what was counted, the difference and who counted it. For each item that differs choose **Use the count** or **Keep the app number**, then tap **Approve** to update stock for the items you took. Tap **Send back** and write a note to have it counted again; the person who counted sees your note at the top of Count stock.
 
 > A count you reviewed and left without saving shows on My stock and Count stock as "You started a count here on 29 Oct and did not finish it". Tap **Finish it** to see its difference again and save it, or **Throw it away** to drop it. Your stock does not change until you save.

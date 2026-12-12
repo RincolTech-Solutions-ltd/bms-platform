@@ -226,6 +226,8 @@ export type Stocktake = S['RetailStocktake'];
 export type OpenStocktake = S['RetailOpenStocktake'];
 /** Issue #1069 (ADR-156): what the app holds of an item at a branch, for a holder of retail.stocktake.see_expected there. */
 export type StocktakeExpected = S['RetailStocktakeExpected'];
+/** Issue #1069 (ADR-157): a count waiting for the owner, or one sent back to its counter with a note. */
+export type StocktakeSummary = S['RetailStocktakeSummary'];
 /** Quick add (issue #632): an item, its prices and how many there are at a branch, in one request. */
 export type QuickAddRequest = S['RetailQuickAddRequest'];
 export type QuickAdd = S['RetailQuickAdd'];
@@ -706,8 +708,17 @@ export interface RetailApi {
   createUsage(body: UsageRequest, idempotencyKey: string): Promise<Usage>;
   /** Issue #1055 (ADR-154): with `commit` the count is committed in the same request; a count kept on the phone has a key. */
   createStocktake(body: StocktakeRequest, idempotencyKey?: string): Promise<Stocktake>;
-  /** Issue #636: `acknowledged` names the big drops ticked on the review; the server refuses with 409 while one is left out. */
-  commitStocktake(id: string, acknowledged?: string[]): Promise<Stocktake>;
+  /**
+   * Issue #636: `acknowledged` names the big drops ticked on the review; the server refuses with 409 while one is left out.
+   * Issue #1069 (ADR-157): it also approves a count waiting for the owner; `keepAppNumber` names the lines kept at the app's number.
+   */
+  commitStocktake(id: string, acknowledged?: string[], keepAppNumber?: string[]): Promise<Stocktake>;
+  /** Issue #1069 (ADR-157): returns a count waiting for the owner to its counter with a note; stock does not change. */
+  sendBackStocktake(id: string, note: string): Promise<Stocktake>;
+  /** Issue #1069: the counts waiting for the owner at the branch, oldest first (retail.stocktake.commit there). */
+  waitingStocktakes(branchId: string): Promise<StocktakeSummary[]>;
+  /** Issue #1069: this person's counts at the branch waiting for the owner, and those sent back since their last count. */
+  ownStocktakes(branchId: string): Promise<StocktakeSummary[]>;
   /** Issue #656: ends a draft count without writing stock; a second call returns it unchanged, a committed one is refused with 409. */
   discardStocktake(id: string): Promise<Stocktake>;
   getStocktake(id: string): Promise<Stocktake>;
@@ -1644,8 +1655,17 @@ const realRetail: RetailApi = {
     return unwrap(await api.POST('/api/v1/retail/stocktakes', { body, ...(key ? { params: { header: { 'Idempotency-Key': key } } } : {}) }));
   },
 
-  async commitStocktake(id, acknowledged = []) {
-    return unwrap(await api.POST('/api/v1/retail/stocktakes/{stocktake_id}/commit', { params: { path: { stocktake_id: id } }, body: { acknowledged } }));
+  async commitStocktake(id, acknowledged = [], keepAppNumber) {
+    return unwrap(await api.POST('/api/v1/retail/stocktakes/{stocktake_id}/commit', { params: { path: { stocktake_id: id } }, body: { acknowledged, ...(keepAppNumber ? { keep_app_number: keepAppNumber } : {}) } }));
+  },
+  async sendBackStocktake(id, note) {
+    return unwrap(await api.POST('/api/v1/retail/stocktakes/{stocktake_id}/send-back', { params: { path: { stocktake_id: id } }, body: { note } }));
+  },
+  async waitingStocktakes(branchId) {
+    return unwrap(await api.GET('/api/v1/retail/stocktakes/waiting', { params: { query: { branch_id: branchId } } }));
+  },
+  async ownStocktakes(branchId) {
+    return unwrap(await api.GET('/api/v1/retail/stocktakes/mine', { params: { query: { branch_id: branchId } } }));
   },
   async discardStocktake(id) {
     return unwrap(await api.POST('/api/v1/retail/stocktakes/{stocktake_id}/discard', { params: { path: { stocktake_id: id } } }));

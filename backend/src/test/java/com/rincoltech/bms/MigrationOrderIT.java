@@ -1900,7 +1900,9 @@ class MigrationOrderIT {
                                         // V152 (loan renewal, #918).
                                         + " 'lending.loans.renew_request', 'lending.loans.renew_approve',"
                                         // V163 (the app's stock on the count sheet, #1069).
-                                        + " 'retail.stocktake.see_expected')")
+                                        + " 'retail.stocktake.see_expected',"
+                                        // V164 (a count waits for the owner, #1069).
+                                        + " 'retail.stocktake.count')")
                         .query(Long.class)
                         .single())
                 .as("no permission is added")
@@ -2193,7 +2195,8 @@ class MigrationOrderIT {
                                     """).query(String.class).single())
                     .isEqualTo("retail_purchasing:retail.purchase.create,retail_purchasing:retail.stock.read,"
                             + "retail_storekeeper:retail.stock.read,retail_storekeeper:retail.stock.transfer,"
-                            + "retail_storekeeper:retail.stocktake.commit,retail_storekeeper:retail.usage.report");
+                            + "retail_storekeeper:retail.stocktake.commit,retail_storekeeper:retail.stocktake.count,"
+                            + "retail_storekeeper:retail.usage.report");
             // V74 (slice 2): seeing every seller's sales is the administrator's alone; the Sales role sees its own.
             assertThat(owner.sql("SELECT string_agg(role_key, ',' ORDER BY role_key) FROM role_permissions"
                                     + " WHERE permission_key = 'retail.sale.all_sellers'")
@@ -4271,16 +4274,20 @@ class MigrationOrderIT {
                             .success)
                     .isTrue();
 
-            // V152 (loan renewal, #918) adds its own two and V163 (the count sheet, #1069) its one, which are not V149's
+            // V152 (loan renewal, #918) adds its own two and V163 (the count sheet, #1069) its one, which are not
+            // V149's
             // to answer for.
             assertThat(owner.sql("SELECT count(*) FROM permissions WHERE key NOT LIKE 'lending.loans.renew\\_%'"
-                                    + " AND key <> 'retail.stocktake.see_expected'")
+                                    + " AND key NOT IN ('retail.stocktake.see_expected', 'retail.stocktake.count')")
                             .query(Long.class)
                             .single())
                     .isEqualTo(permissions + 1);
             assertThat(owner.sql(
                                     "SELECT count(*) FROM role_permissions WHERE permission_key NOT LIKE 'lending.loans.renew\\_%'"
-                                            + " AND permission_key <> 'retail.stocktake.see_expected'")
+                                            + " AND permission_key NOT IN ('retail.stocktake.see_expected',"
+                                            + " 'retail.stocktake.count')"
+                                            // V164 also lets a branch manager open Count stock.
+                                            + " AND NOT (role_key = 'branch_manager' AND permission_key = 'retail.stock.read')")
                             .query(Long.class)
                             .single())
                     .isEqualTo(grants + 1);

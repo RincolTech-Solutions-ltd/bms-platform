@@ -14,7 +14,8 @@ import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, Problem, useProfitAccess, useStockingBranch } from './ui';
-import { SEE_EXPECTED, UNITS, capabilityOn, holdsAt, needsOf } from './permissions';
+import { COMMIT_COUNT, COUNT_STOCK, SEE_EXPECTED, UNITS, canUse, capabilityOn, holdsAt, needsOf } from './permissions';
+import { OwnCounts, WaitingCounts, ownKey } from './stocktake-waiting';
 import { Segmented } from '../../../app/ui/Segmented';
 import { chosenPack, packsAndPieces, packsAndPiecesMilli, samePack, unitWords, type PackSize } from './units-state';
 import { useStaff } from '../context';
@@ -67,8 +68,13 @@ export function appWords(countedMilli: number, appMilli: number): string {
 /** The two answers to a count that differs from the app (issue #1069): take the count, or leave the line out of it. */
 const APP_CHOICES = [{ value: 'use', label: 'Use my count' }, { value: 'keep', label: 'Keep the app number' }] as const;
 
-export function StocktakeReview({ stocktake, onCommit, busy, units, packs }: {
+/** Issue #1069 (ADR-157): the last button for someone whose count waits for the owner. */
+export const SEND_TO_OWNER = 'Send to the owner';
+
+export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveLabel = 'Save the count' }: {
   stocktake: Stocktake;
+  /** Issue #1069: Send to the owner for someone whose count waits for the owner. */
+  saveLabel?: string;
   /** Called with the product ids of the big drops ticked as right, which the server checks too (issue #636). */
   onCommit?: (acknowledged: string[]) => void;
   busy?: boolean;
@@ -148,7 +154,7 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs }: {
           <span className="next-step">
             <BusyButton type="button" className="rt-primary" busy={busy === true} notReady={open > 0}
               aria-describedby={open > 0 ? hintId : undefined} onClick={() => onCommit(changed.flatMap((l, i) => (l.product_id && ticked.has(keyOf(l, i)) ? [l.product_id] : [])))}>
-              Save the count
+              {saveLabel}
             </BusyButton>
             <HelpTip tip="saveCount" />
           </span>
@@ -173,6 +179,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const { me, chooseBranch } = useStaff();
   // Issue #700: once a count is committed, Count another branch offers the others that keep goods where this person counts.
   const others = (me.branches ?? []).filter((b) => b.id && b.id !== branchId && mayCountAt(me, b.id));
+  // Issue #1069 (ADR-157): a counter without commit counts too, so a new item may be counted at any branch where they count.
+  const countsAt = (id: string | undefined) => mayCountAt(me, id) || (canUse(me, 'stocktake') && holdsAt(me, COUNT_STOCK, id ?? ''));
+  // Issue #1069 (ADR-157): without commit here the count is sent to the owner and waits; stock changes when it is approved.
+  const commits = holdsAt(me, COMMIT_COUNT, branchId);
   const [choosing, setChoosing] = useState(false);
   // Issue #681: a count in progress is kept on this device for this business, branch and person, and comes back on a reload.
   const saveKey = countKey(typeof window === 'undefined' ? '' : window.location.host, branchId, me.user_id ?? me.email ?? 'staff');
@@ -368,7 +378,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // comes back after the mark moved, or a Commit pressed after it, would take the same difference again, so both check it.
   const reviewMark = useRef(0);
   const markMoved = () => (readCount(saveKey)?.committed ?? 0) > reviewMark.current;
-  // toast-exempt: saves nothing: it opens the review of the count and changes no stock; Save the count after it says Stock updated
+  // success-screen: for a holder of commit it opens the review and saves nothing; for anyone else the count is saved as
+  // waiting for the owner (issue #1069) and Sent to the owner replaces the sheet, with a toast
   const review = useMutation({
     mutationFn: async () => {
       // Storage holds a commit this tab missed: it is taken in first, so the sheet drops what went in, and no review is made.
@@ -392,6 +403,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     onSuccess: (st) => {
       if (!st) return show(CHANGED_ELSEWHERE, 'info');
       madeHere.current.add(st.id ?? '');
+      if (st.status === 'waiting') return sentToOwner(st);
       // Issue #730: a save that failed on the last review says nothing about this one.
       commit.reset();
       if (!markMoved()) return setDraft(st);
@@ -407,6 +419,23 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     if (!next) setDraft((d) => (d?.status === 'draft' ? null : d));
   }, []);
   const saving = useCountSave({ saveKey, restored, saved: { counts, packCounts, listed, done }, apply, hold: asking });
+  /**
+   * Issue #1069 (ADR-157): a count saved as waiting for the owner is done on this device, as a saved count is: what was sent
+   * leaves the page, a count changed since stays, and the counter sees it is waiting.
+   */
+  const sentToOwner = (st: Stocktake) => {
+    saving.committed();
+    const sent = new Map((st.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
+    const left = (id: string) => !keptAtApp(id) && (!sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id));
+    const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
+    setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
+    setKeptLine(false);
+    setConfirming(false);
+    setDraft(st);
+    const n = st.lines?.length ?? 0;
+    show(`Count of ${n} ${n === 1 ? 'item' : 'items'} sent to the owner`, 'success');
+    void queryClient.invalidateQueries({ queryKey: ownKey(branchId) });
+  };
   // A commit in another tab ends a review here (review of #686): its expected stock is gone, so committing it would take the
   // same difference again. Back on the sheet the person sees what went in there and reviews what is left afresh.
   const otherKind = saving.other?.kind;
@@ -487,7 +516,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // count's do; Fix of a refusal brings them back.
   // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
   const keep = useMutation({
-    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `Stock updated for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
+    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : `${answer.status === 'waiting' ? 'Count sent to the owner' : 'Stock updated'} for ${answer.lines?.length ?? 0} ${answer.lines?.length === 1 ? 'item' : 'items'}`) },
     mutationFn: (acknowledged: string[]) => {
       const lines = (draft?.lines ?? []).map((l) => {
         const since = carried.current[l.product_id ?? ''];
@@ -563,6 +592,20 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (entries.kept) {
     return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Start another count" />;
   }
+  if (draft?.status === 'waiting') {
+    const n = draft.lines?.length ?? 0;
+    return (
+      <>
+        <SuccessScreen level={2} title="Sent to the owner"
+          detail={`Your count of ${n} ${n === 1 ? 'item' : 'items'} is waiting for the owner. Stock changes when the owner approves it.`}
+          actions={[
+            { label: 'Start another count', onClick: () => setDraft(null) },
+            { label: 'Back to My stock', to: '/staff/retail/stock' },
+          ]} />
+        {toast}
+      </>
+    );
+  }
   if (draft?.status === 'committed') {
     const n = draft.lines?.length ?? 0;
     const { summary, changes } = changeWords(draft.lines ?? [], units);
@@ -598,7 +641,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           saving.catchUp();
           setDraft(null);
           show(CHANGED_ELSEWHERE, 'info');
-        }} units={units} packs={packOf} />
+        }} units={units} packs={packOf} saveLabel={commits ? undefined : SEND_TO_OWNER} />
         <Problem error={commit.error ?? keep.error} />
         {draft.status === 'draft' && !commit.isPending && !keep.isPending && <button type="button" onClick={backToCount}>Back to the count</button>}
       </>
@@ -719,6 +762,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   };
   return (
     <>
+      <WaitingCounts branchId={branchId} />
+      <OwnCounts branchId={branchId} />
       <UnfinishedCounts branchId={branchId} onFinish={openDraft} />
       <Note>Find or scan each item you count, or work down the list Not counted yet. Type how many you counted, or 0 for an item that is gone. An item kept in cartons takes cartons and pieces, or pieces alone. Leave an item empty if you did not count it.</Note>
       {/* Issue #681: the person counting always sees that their work is kept, and where. */}
@@ -768,7 +813,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       </div>
       <ScreenToast.Provider value={show}>
         <NewItemHere id="count-new" counting keepsOffline askCost={profit} qtyLabel="How many you counted" onAdded={addNew}
-          at={{ value: branchId, lead: 'Counted at', places: (me.branches ?? []).filter((b) => b.stocks_goods !== false && mayCountAt(me, b.id)) }} />
+          at={{ value: branchId, lead: 'Counted at', places: (me.branches ?? []).filter((b) => b.stocks_goods !== false && countsAt(b.id)) }} />
       </ScreenToast.Provider>
       <ScanBar id="count-scan" branchId={branchId} onFound={scanAdd} autoFocus toasts />
       {stock.isPending && <SkeletonList label="Loading stock" />}
@@ -789,15 +834,15 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       <Problem error={review.error} />
       {confirming && uncounted > 0 && (
         <div role="alert" className="alert alert-warning" data-testid="count-not-done">
-          <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. Review the difference anyway?`}</p>
+          <p>{`${uncounted} ${uncounted === 1 ? 'item' : 'items'} not counted. ${commits ? 'Review the difference' : SEND_TO_OWNER} anyway?`}</p>
           <p className="cluster">
             <button type="button" className="btn-sm" onClick={() => setConfirming(false)}>Keep counting</button>
-            <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>Review the difference anyway</BusyButton>
+            <BusyButton type="button" className="btn-sm" busy={review.isPending} disabled={entered.length === 0 || bad} onClick={finish}>{`${commits ? 'Review the difference' : SEND_TO_OWNER} anyway`}</BusyButton>
           </p>
         </div>
       )}
       <BusyButton type="button" className="rt-primary" busy={review.isPending} notReady={entered.length === 0 || bad} onClick={finish} data-tour="count-review">
-        {`Review the difference (${entered.length} counted)`}
+        {`${commits ? 'Review the difference' : SEND_TO_OWNER} (${entered.length} counted)`}
       </BusyButton>
       {from === 'items' && <NextSteps at="countFromAdd" steps={[{ label: 'Back to Items', screen: 'products', to: '/staff/retail/catalogue/products' }]} />}
       {toast}

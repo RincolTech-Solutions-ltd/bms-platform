@@ -252,11 +252,13 @@ class StockController {
     }
 
     @PostMapping("/stocktakes")
-    @RequiresPermission("retail.stocktake.commit")
+    @RequiresPermission("retail.stocktake.count")
     @Operation(
             summary =
                     "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in"
-                            + " the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154)",
+                            + " the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154)."
+                            + " Without retail.stocktake.commit at the branch the count is saved as waiting for the owner"
+                            + " and stock does not change (issue #1069, ADR-157)",
             operationId = "createRetailStocktake")
     ResponseEntity<Stocktake> create(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
@@ -290,6 +292,28 @@ class StockController {
         return service.openStocktakes(branchId);
     }
 
+    @GetMapping("/stocktakes/waiting")
+    @RequiresPermission("retail.stocktake.commit")
+    @Operation(
+            summary =
+                    "The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch"
+                            + " where the caller may commit (issue #1069, ADR-157)",
+            operationId = "listRetailWaitingStocktakes")
+    List<StockApi.StocktakeSummary> waiting(@RequestParam(name = "branch_id", required = false) UUID branchId) {
+        return service.waitingStocktakes(branchId);
+    }
+
+    @GetMapping("/stocktakes/mine")
+    @RequiresPermission("retail.stocktake.count")
+    @Operation(
+            summary =
+                    "The caller's own counts at the branch waiting for the owner, and those sent back since their last"
+                            + " count there, newest first (issue #1069, ADR-157)",
+            operationId = "listRetailOwnStocktakes")
+    List<StockApi.StocktakeSummary> mine(@RequestParam(name = "branch_id", required = false) UUID branchId) {
+        return service.ownStocktakes(branchId);
+    }
+
     @GetMapping("/stocktakes/{stocktake_id}")
     @RequiresPermission("retail.stock.read")
     @Operation(summary = "A stock-take, draft or committed", operationId = "getRetailStocktake")
@@ -301,13 +325,27 @@ class StockController {
     @RequiresPermission("retail.stocktake.commit")
     @Operation(
             summary = "Write the adjustment movements and post the variance (FR-RET-08); every big drop must be"
-                    + " acknowledged (issue #636)",
+                    + " acknowledged (issue #636). Also approves a count waiting for the owner, each line in"
+                    + " keep_app_number kept at the app's number (issue #1069, ADR-157)",
             operationId = "commitRetailStocktake")
     Stocktake commit(
             @PathVariable("stocktake_id") UUID id,
             @Valid @RequestBody(required = false) StocktakeCommitRequest request) {
         return service.commit(
-                id, request == null || request.acknowledged() == null ? List.of() : request.acknowledged());
+                id,
+                request == null || request.acknowledged() == null ? List.of() : request.acknowledged(),
+                request == null || request.keepAppNumber() == null ? List.of() : request.keepAppNumber());
+    }
+
+    @PostMapping("/stocktakes/{stocktake_id}/send-back")
+    @RequiresPermission("retail.stocktake.commit")
+    @Operation(
+            summary = "Return a count waiting for the owner to its counter with a note to count again; stock does not"
+                    + " change (issue #1069, ADR-157)",
+            operationId = "sendBackRetailStocktake")
+    Stocktake sendBack(
+            @PathVariable("stocktake_id") UUID id, @Valid @RequestBody StockApi.StocktakeSendBackRequest request) {
+        return service.sendBack(id, request.note());
     }
 
     @PostMapping("/stocktakes/{stocktake_id}/discard")

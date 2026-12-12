@@ -226,8 +226,10 @@ describe('counting the sheet', () => {
     expect(question.querySelector('p')?.textContent).toBe('1 item not counted. Review the difference anyway?');
     expect(screen.getByRole('button', { name: 'Review the difference anyway' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Keep counting' })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/finish/i);
-    expect([...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ')).not.toMatch(/finish/i);
+    // Issue #1069: the zero button reads Finished (0), the owner's label; nothing else says Finish.
+    const bare = (t: string) => t.replaceAll('Finished (0)', '');
+    expect(bare(document.body.textContent ?? '')).not.toMatch(/finish/i);
+    expect(bare([...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' '))).not.toMatch(/finish/i);
   });
 
   it('finishes at once when every line is counted', async () => {
@@ -680,15 +682,15 @@ describe('the app number on the count sheet', () => {
     expect(stocktakeExpected).toHaveBeenCalledWith(holder().branches?.[0]?.id);
     expect((await screen.findByTestId('count-app-S-1')).textContent).toContain('In the app: 12 pieces');
     expect(screen.getByTestId('count-app-T-1').textContent).toContain('In the app: 1 piece');
-    expect(screen.queryByRole('group', { name: 'Your count of Test Soap' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Your count of Test Soap' })).toBeNull();
     type('S-1', '10');
     expect(screen.getByTestId('count-app-S-1').textContent).toContain('2 fewer than the app');
-    const choice = within(screen.getByRole('group', { name: 'Your count of Test Soap' }));
+    const choice = within(screen.getByRole('radiogroup', { name: 'Your count of Test Soap' }));
     expect(choice.getByRole('radio', { name: 'Use my count' }).getAttribute('aria-checked')).toBe('true');
     expect(choice.getByRole('radio', { name: 'Keep the app number' }).getAttribute('aria-checked')).toBe('false');
     type('S-1', '12');
     expect(screen.getByTestId('count-app-S-1').textContent).toContain('Matches the app');
-    expect(screen.queryByRole('group', { name: 'Your count of Test Soap' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Your count of Test Soap' })).toBeNull();
   });
 
   it('counts a person without the permission blind, as before, and never asks for the app number', async () => {
@@ -721,7 +723,7 @@ describe('the app number on the count sheet', () => {
     await screen.findByTestId('count-app-T-1');
     type('S-1', '10');
     type('T-1', '4');
-    fireEvent.click(within(screen.getByRole('group', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Keep the app number' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Keep the app number' }));
     expect(screen.getByTestId('count-app-T-1').textContent).toContain('Left out of the count. The app keeps 5.');
     fireEvent.click(screen.getByRole('button', { name: 'Review the difference (1 counted)' }));
     await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
@@ -734,11 +736,11 @@ describe('the app number on the count sheet', () => {
     openAs(holder());
     await screen.findByTestId('count-app-T-1');
     type('T-1', '4');
-    fireEvent.click(within(screen.getByRole('group', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Keep the app number' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Keep the app number' }));
     expect(screen.getByRole('button', { name: 'Review the difference (0 counted)' })).toBeTruthy();
     type('T-1', '3');
     expect(screen.getByTestId('count-app-T-1').textContent).toContain('2 fewer than the app');
-    expect(within(screen.getByRole('group', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Use my count' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(screen.getByRole('radiogroup', { name: 'Your count of Test Salt' })).getByRole('radio', { name: 'Use my count' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('button', { name: 'Review the difference (1 counted)' })).toBeTruthy();
   });
 

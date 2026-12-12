@@ -65,6 +65,12 @@ class StockService {
     static final String STOCKTAKE = "retail.stocktake";
     static final String PROFIT_READ = "retail.profit.read";
     static final String SEE_EXPECTED = "retail.stocktake.see_expected";
+    /** Issue #1069 (ADR-157): save a count; without {@link #COMMIT} at the branch it waits for the owner. */
+    static final String COUNT = "retail.stocktake.count";
+    /** Save a count to stock, and approve or send back a count waiting for the owner (issue #1069). */
+    static final String COMMIT = "retail.stocktake.commit";
+    /** Issue #1069: a count saved by someone without commit, kept for the owner; stock does not change. */
+    static final String WAITING = "waiting";
     /**
      * A product at or below this quantity is low stock (#145). One constant for every tenant until a
      * retail settings group exists; the settings catalogue holds only core and lending keys today.
@@ -441,16 +447,21 @@ class StockService {
         return new StocktakeRequest(r.branchId(), lines, r.note(), r.commit(), acknowledged, r.offline());
     }
 
+    /**
+     * Issue #1069 (ADR-157): a count saved by someone who may count at the branch but not commit there waits for the owner,
+     * with or without {@code commit}: it keeps the counts and the app's number at the time, and stock does not change.
+     */
     private Stocktake createAndCommit(StocktakeRequest r) {
         Stocktake s = record(r);
-        if (!r.commitNow()) {
+        if (!r.commitNow() || s.status().equals(WAITING)) {
             return s;
         }
-        return commit(s.id(), r.acknowledged() == null ? List.of() : r.acknowledged(), r.offline());
+        return commit(s.id(), r.acknowledged() == null ? List.of() : r.acknowledged(), List.of(), r.offline());
     }
 
     private Stocktake record(StocktakeRequest r) {
-        UUID branch = branches.resolveStocking("retail.stocktake.commit", r.branchId());
+        UUID branch = branches.resolveStocking(COUNT, r.branchId());
+        String status = CurrentPrincipal.require().may(COMMIT, branch) ? "draft" : WAITING;
         Set<UUID> seen = new HashSet<>();
         List<FieldProblem> problems = new ArrayList<>();
         for (int i = 0; i < r.lines().size(); i++) {
@@ -474,7 +485,7 @@ class StockService {
         if (r.offline() != null || r.lines().stream().anyMatch(l -> l.since() != null)) {
             refuseIfMovedSince(branch, r, by);
         }
-        repo.insertStocktake(id, branch, blankToNull(r.note()), by);
+        repo.insertStocktake(id, branch, status, blankToNull(r.note()), by);
         for (StocktakeLineRequest line : r.lines()) {
             repo.insertStocktakeLine(id, line.productId(), line.countedQty(), ledger.balance(branch, line.productId()));
         }
@@ -483,7 +494,7 @@ class StockService {
                 STOCKTAKE,
                 id,
                 branch,
-                Map.of("lines", r.lines().size())));
+                Map.of("lines", r.lines().size(), "status", status)));
         return visible(repo.stocktake(id, false).orElseThrow());
     }
 
@@ -562,7 +573,58 @@ class StockService {
      */
     @Transactional(readOnly = true)
     List<OpenStocktake> openStocktakes(UUID branchId) {
-        return repo.openStocktakes(branches.resolve("retail.stocktake.commit", branchId));
+        return repo.openStocktakes(branches.resolve(COMMIT, branchId));
+    }
+
+    /**
+     * Issue #1069 (ADR-157): the counts waiting for the owner, oldest first, at the branch named or at every branch where the
+     * caller may commit, for the owner's list on Count stock.
+     */
+    @Transactional(readOnly = true)
+    List<StockApi.StocktakeSummary> waitingStocktakes(UUID branchId) {
+        List<UUID> at = branchId != null
+                ? List.of(branches.resolve(COMMIT, branchId))
+                : branches.visible(COMMIT).stream().map(Branch::id).toList();
+        return repo.waitingStocktakes(at);
+    }
+
+    /** Issue #1069: the caller's own counts at the branch waiting for the owner, and any sent back since their last count. */
+    @Transactional(readOnly = true)
+    List<StockApi.StocktakeSummary> ownStocktakes(UUID branchId) {
+        return repo.ownStocktakes(
+                branches.resolve(COUNT, branchId), CurrentPrincipal.require().userId());
+    }
+
+    /**
+     * Issue #1069 (ADR-157): a holder of commit at the branch returns a count waiting for the owner to its counter with a
+     * note saying what to count again. Stock never changes and the count is final; the counter counts again. Anything but a
+     * waiting count is refused with 409 {@code stocktake_not_waiting}.
+     */
+    @Transactional
+    Stocktake sendBack(UUID id, String note) {
+        Principal principal = CurrentPrincipal.require();
+        Stocktake s = repo.stocktake(id, true)
+                .filter(x -> principal.may(COMMIT, x.branchId()))
+                .orElseThrow(ApiException::notFound);
+        if (!s.status().equals(WAITING)) {
+            throw notWaiting();
+        }
+        repo.markSentBack(id, principal.userId(), note.trim());
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", "sent_back");
+        after.put("counted_by", s.createdBy());
+        after.put("note", note.trim());
+        audit.record(new AuditLog.Entry(
+                "retail.stocktake.sent_back", STOCKTAKE, id, s.branchId(), Map.of("status", WAITING), after));
+        return visible(repo.stocktake(id, false).orElseThrow());
+    }
+
+    private static ApiException notWaiting() {
+        return new ApiException(
+                HttpStatus.CONFLICT,
+                "stocktake_not_waiting",
+                "Count not waiting",
+                "This count is no longer waiting for the owner. It was approved or sent back already.");
     }
 
     /**
@@ -599,14 +661,24 @@ class StockService {
      */
     @Transactional
     Stocktake commit(UUID id, List<UUID> acknowledged) {
-        return commit(id, acknowledged, null);
+        return commit(id, acknowledged, List.of(), null);
     }
 
-    /** As {@link #commit(UUID, List)}; a count kept on the phone (issue #1055, ADR-154) is dated the day it was made. */
-    private Stocktake commit(UUID id, List<UUID> acknowledged, OfflineEntry offline) {
+    /**
+     * As {@link #commit(UUID, List)}, which also approves a count waiting for the owner (issue #1069, ADR-157): each line in
+     * {@code kept} is kept at the app's number (Keep the app number), moves nothing and needs no tick; every other line is
+     * taken from the count.
+     */
+    @Transactional
+    Stocktake commit(UUID id, List<UUID> acknowledged, List<UUID> kept) {
+        return commit(id, acknowledged, kept, null);
+    }
+
+    /** As {@link #commit(UUID, List, List)}; a count kept on the phone (issue #1055, ADR-154) is dated the day it was made. */
+    private Stocktake commit(UUID id, List<UUID> acknowledged, List<UUID> keptAtApp, OfflineEntry offline) {
         Principal principal = CurrentPrincipal.require();
         Stocktake s = repo.stocktake(id, true)
-                .filter(x -> principal.may("retail.stocktake.commit", x.branchId()))
+                .filter(x -> principal.may(COMMIT, x.branchId()))
                 .orElseThrow(ApiException::notFound);
         if (s.status().equals("discarded")) {
             throw new ApiException(
@@ -615,20 +687,24 @@ class StockService {
                     "Stock count cancelled",
                     "This stock count was cancelled, so it cannot be committed. Count the items again.");
         }
-        if (!s.status().equals("draft")) {
+        if (s.status().equals("sent_back")) {
+            throw notWaiting();
+        }
+        if (!s.status().equals("draft") && !s.status().equals(WAITING)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "stocktake_committed",
                     "Stock count committed",
                     "This stock count has been committed already.");
         }
+        Set<UUID> kept = new HashSet<>(keptAtApp);
         // A draft made before the branch was closed or marked as not stocking must not write stock there (issue #329,
         // ADR-041).
         branches.requireStocks(s.branchId(), "branch_id");
         Set<UUID> ticked = new HashSet<>(acknowledged);
         // Issue #656: sorted by item code, so a refusal capped at five names the same five every time.
         List<String> unticked = s.lines().stream()
-                .filter(l -> bigDrop(l) && !ticked.contains(l.productId()))
+                .filter(l -> bigDrop(l) && !ticked.contains(l.productId()) && !kept.contains(l.productId()))
                 .sorted(Comparator.comparing(StocktakeLine::code, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(l -> l.description() == null ? l.code() : l.description())
                 .toList();
@@ -649,6 +725,16 @@ class StockService {
         List<String> recount = new ArrayList<>();
         for (StocktakeLine line : lines) {
             BigDecimal balance = ledger.lock(s.branchId(), line.productId());
+            if (kept.contains(line.productId())) {
+                // Issue #1069: Keep the app number; the line moves nothing, and says it was kept.
+                repo.commitLine(
+                        id,
+                        line.productId(),
+                        BigDecimal.ZERO,
+                        ledger.averageCost(s.branchId(), line.productId()),
+                        true);
+                continue;
+            }
             BigDecimal variance = new BigDecimal(line.countedQty()).subtract(new BigDecimal(line.expectedQty()));
             if (balance.add(variance).signum() < 0) {
                 recount.add(line.code());
@@ -656,7 +742,7 @@ class StockService {
             }
             // ADR-079: a count's difference is valued at the branch's average, read under the balance lock just taken.
             long cost = ledger.averageCost(s.branchId(), line.productId());
-            repo.commitLine(id, line.productId(), variance, cost);
+            repo.commitLine(id, line.productId(), variance, cost, false);
             if (variance.signum() == 0) {
                 continue;
             }
@@ -704,8 +790,12 @@ class StockService {
                 id, principal.userId(), entry.map(PostedEntry::entryId).orElse(null));
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("adjusted_lines", movements.size());
+        // Issue #1069: who counted and how many lines were kept at the app's number; the entry's actor is who approved.
+        after.put("counted_by", s.createdBy());
+        after.put("kept_app_number_lines", (int)
+                s.lines().stream().filter(l -> kept.contains(l.productId())).count());
         audit.record(new AuditLog.Entry(
-                "retail.stocktake.committed", STOCKTAKE, id, s.branchId(), Map.of("status", "draft"), after));
+                "retail.stocktake.committed", STOCKTAKE, id, s.branchId(), Map.of("status", s.status()), after));
         entryDates.auditOffline(offline, today, STOCKTAKE, id, s.branchId());
         return visible(repo.stocktake(id, false).orElseThrow());
     }
@@ -728,6 +818,14 @@ class StockService {
                     "stocktake_committed",
                     "Stock count committed",
                     "This stock count has been committed already, so it cannot be discarded.");
+        }
+        if (s.status().equals(WAITING)) {
+            // Issue #1069: a count waiting for the owner ends only by approval or by being sent back.
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "stocktake_waiting",
+                    "Count waiting for the owner",
+                    "This count is waiting for the owner, who approves it or sends it back.");
         }
         if (s.status().equals("draft")) {
             repo.markDiscarded(id, principal.userId());
@@ -778,13 +876,18 @@ class StockService {
                                 l.expectedQty(),
                                 l.varianceQty(),
                                 l.committedVarianceQty(),
-                                null))
+                                null,
+                                l.keptAppNumber()))
                         .toList(),
                 s.createdAt(),
                 s.createdBy(),
+                s.countedByName(),
                 s.committedAt(),
                 s.committedBy(),
                 s.adjustmentEntryId(),
+                s.sentBackAt(),
+                s.sentBackBy(),
+                s.sentBackNote(),
                 s.version());
     }
 

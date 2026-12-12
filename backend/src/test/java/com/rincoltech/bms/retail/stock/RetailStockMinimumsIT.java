@@ -30,7 +30,8 @@ import tools.jackson.databind.JsonNode;
 class RetailStockMinimumsIT extends IntegrationTest {
 
     /** A storekeeper's permissions: counts, moves and reads stock, no catalogue. */
-    static final String COUNTS = "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.usage.report";
+    static final String COUNTS =
+            "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.stocktake.count,retail.usage.report";
 
     @Autowired
     TestRestTemplate http;
