@@ -454,6 +454,22 @@ describe('the drawer on a phone (issues #455, #564)', () => {
     expect(within(dialog).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
   });
 
+  it('closes on the phone Back first, the page staying where it was (issue #1075)', async () => {
+    const { router } = show(officer);
+    openMenu();
+    window.history.back();
+    await waitFor(() => expect(drawer()).toBeNull());
+    expect(router.history.location.pathname).toBe('/staff');
+  });
+
+  it('replaces its own history step with the page a link opens, leaving no step behind (issue #1075)', async () => {
+    const { router } = show(officer);
+    const length = router.history.length;
+    fireEvent.click(within(openMenu()).getByRole('link', { name: 'Notifications' }));
+    await waitFor(() => expect(router.history.location.pathname).toBe('/staff/notifications'));
+    expect(router.history.length).toBe(length);
+  });
+
   it('closes on Escape and gives focus back to the menu button', async () => {
     show(officer);
     openMenu();

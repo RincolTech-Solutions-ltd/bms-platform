@@ -317,7 +317,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
       window.removeEventListener('popstate', onPop);
       // Closed by Back, a pick or Escape: take our own history step off again.
       // Counted in the one count of our own Back steps (back.tsx, issue #1075), shared with the sheets.
-      if ((window.history.state as { itemScreen?: string } | null)?.itemScreen === id) takeOwnStepOff();
+      takeOwnStepOff(() => (window.history.state as { itemScreen?: string } | null)?.itemScreen === id);
     };
   }, [open, id]);
   // The phone's keyboard: the screen is as tall as what the person can see. Chrome Android resizes only the visual viewport

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useBackCloses } from '../../../app/back';
 
 // The phone camera as a barcode reader (ADR-070, issue #345). Loaded only when Scan is tapped, so it never weighs on
 // the first load. The browser's own BarcodeDetector reads the frames where it exists (Chrome and Edge on Android);
@@ -73,6 +74,8 @@ export default function CameraScanner({ onCode, onClose }: { onCode: (code: stri
   // The parent's callback changes on every render; the camera opens once.
   const found = useRef(onCode);
   found.current = onCode;
+  // The phone's Back closes the camera first, not the screen under it (issue #1075).
+  useBackCloses(true, onClose);
 
   useEffect(() => {
     let stream: MediaStream | null = null;

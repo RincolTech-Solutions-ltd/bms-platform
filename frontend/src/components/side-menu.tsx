@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { BusyAnnouncer, BusyButton } from '../app/ui/BusyButton';
 import { useTour } from '../tour/host';
 import { icons } from './icons';
+import { useBackCloses } from '../app/back';
 
 // The side menu (issue #455, docs/ui/design-system.md "Navigation"): one list of areas, each with an icon, on every screen size.
 // From 720px it is a fixed sidebar at the left of the page (SideNav); below 720px a menu button at the top left of the bar opens
@@ -73,6 +74,8 @@ const SWIPE = 50;
 
 // Closes the drawer from inside it (a footer button that opens a sheet); does nothing in the sidebar.
 const CloseMenu = createContext<() => void>(() => undefined);
+/** True inside the open drawer, whose own history step a chosen link replaces (issue #1075): no step is left behind it. */
+const InDrawer = createContext(false);
 
 /** Closes the phone drawer this is drawn in; in the sidebar it does nothing. */
 export function useCloseMenu(): () => void {
@@ -81,8 +84,9 @@ export function useCloseMenu(): () => void {
 
 /** One link of the side menu: its icon, its label and its count, read out together as "Orders, 3". */
 export function MenuItemLink({ to, label, icon, tour, exact, count, badge }: Omit<MenuLink, 'section'>) {
+  const replace = useContext(InDrawer);
   return (
-    <Link to={to as never} activeOptions={exact ? { exact: true } : undefined} data-tour={tour}>
+    <Link to={to as never} replace={replace} activeOptions={exact ? { exact: true } : undefined} data-tour={tour}>
       {icon}
       <span className="side-menu-label">{label}</span>
       {badge}
@@ -201,6 +205,8 @@ export function SideMenu({
     setOpen(false);
     window.setTimeout(() => button.current?.focus(), 0);
   }
+  // The open drawer takes a history step of its own: the phone's Back closes it first (issue #1075).
+  useBackCloses(open, close);
 
   // Any change of page closes the menu: a chosen link, the back button, a tour or a redirect.
   // Closed by a new page, the page behind keeps the new page's scroll instead of getting the old position back.
@@ -310,10 +316,12 @@ export function SideMenu({
             </button>
           </div>
         )}
-        <MenuLinks label={label} tour={tour} groups={list} />
+        <InDrawer.Provider value={open}>
+          <MenuLinks label={label} tour={tour} groups={list} />
+        </InDrawer.Provider>
         <div className="side-menu-foot">
           {foot ? (
-            <CloseMenu.Provider value={close}>{foot}</CloseMenu.Provider>
+            <CloseMenu.Provider value={close}><InDrawer.Provider value={open}>{foot}</InDrawer.Provider></CloseMenu.Provider>
           ) : (
             <>
               <span className="staff-user">

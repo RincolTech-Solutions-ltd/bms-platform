@@ -131,6 +131,7 @@ describe('the header back arrow (issue #1075)', () => {
     await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull());
     // And the screen it came from, never Home.
     fireEvent.click(await arrow());
+
     await at(router, '/staff/retail/catalogue');
   });
 
@@ -249,6 +250,15 @@ describe('an open sheet closes first on Back (issue #1075)', () => {
     await waitFor(() => expect(screen.queryByText('Test outer body')).toBeNull());
   });
 
+  it('closes the camera scanner first on the phone Back, leaving the screen under it (review of b292d9a)', async () => {
+    const { default: CameraScanner } = await import('../areas/staff/retail/camera-scan');
+    const onClose = vi.fn();
+    render(<CameraScanner onCode={() => undefined} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Scan with the camera' })).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   it('takes its own step off again when closed another way, so the next Back is a real one', async () => {
     render(<Screen />);
     fireEvent.click(screen.getByRole('button', { name: 'Open the test sheet' }));
@@ -256,7 +266,7 @@ describe('an open sheet closes first on Back (issue #1075)', () => {
     const backSpy = vi.spyOn(window.history, 'back');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
-    expect(backSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(backSpy).toHaveBeenCalledTimes(1));
     backSpy.mockRestore();
   });
 });

@@ -21,6 +21,7 @@ import {
   trapFocus,
 } from './model';
 import { TourBackdrop, TourCard } from './spotlight';
+import { useBackCloses } from '../app/back';
 import { TOURS } from './tours';
 
 // The tour runtime (issue #19, ADR-025): starts the user's first-run tour once, goes to each
@@ -145,6 +146,9 @@ export function TourProvider({ me, saveProgress = true, children }: { me: Me; sa
     },
     [active, remember, record],
   );
+
+  // A tour card open over the page closes on the phone's Back first (issue #1075), as its Close does.
+  useBackCloses(active !== null, () => end(false));
 
   const go = useCallback(
     (direction: 1 | -1) => {

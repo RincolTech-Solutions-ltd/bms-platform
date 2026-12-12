@@ -78,7 +78,12 @@ export function writeDrill(open: DrillPath, push: boolean): void {
   url.searchParams.set(DRILL_PARAM, drillToParam(open));
   const href = `${url.pathname}${url.search}${url.hash}`;
   const state = (window.history.state ?? {}) as Record<string, unknown>;
-  if (push) {
+  // A level opened while an overlay's own step is current (a tour card left open) takes that step's place, and the overlay
+  // closes (useBackCloses hears DRILL_EVENT), so no step that goes nowhere is left under the levels.
+  if (push && typeof state.overlay === 'number' && state.overlay > 0) {
+    const key = randomKey();
+    window.history.replaceState({ key, __TSR_key: key, __TSR_index: state.__TSR_index }, '', href);
+  } else if (push) {
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
     window.history.pushState({ key, __TSR_key: key, __TSR_index: index }, '', href);
@@ -126,16 +131,21 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** True while the popstate being handled is the answer to one of our own `takeOwnStepOff` calls. */
-export const isOwnBack = (): boolean => ownBack;
 
-/** Takes an overlay's own history step off again, counted so its popstate is not read as the person's Back. */
-export function takeOwnStepOff(): void {
-  ownBacks++;
-  // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
-  clearTimeout(ownBacksExpire);
-  ownBacksExpire = setTimeout(() => { ownBacks = 0; }, 250);
-  window.history.back();
+/**
+ * Takes an overlay's own history step off again, counted so its popstate is not read as the person's Back. Decided a moment
+ * later, once the router has written any step the same press asked for (a sheet's button or a menu link that opens another
+ * screen): only while the overlay's own step is still the current one, so a navigation is never undone by it.
+ */
+export function takeOwnStepOff(stillOurs: () => boolean): void {
+  window.setTimeout(() => {
+    if (!stillOurs()) return;
+    ownBacks++;
+    // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
+    clearTimeout(ownBacksExpire);
+    ownBacksExpire = setTimeout(() => { ownBacks = 0; }, 250);
+    window.history.back();
+  }, 0);
 }
 
 /** How many overlays the history step now current holds open (0 on a screen's own step). */
@@ -173,10 +183,16 @@ export function useBackCloses(open: boolean, onClose: () => void): void {
     const onPop = () => {
       if (backClosesAt(depth)) close.current();
     };
+    // A drill-down step that took this overlay's place (writeDrill) closes it too.
+    const onDrill = () => {
+      if (overlayDepth() < depth) close.current();
+    };
     window.addEventListener('popstate', onPop);
+    window.addEventListener(DRILL_EVENT, onDrill);
     return () => {
       window.removeEventListener('popstate', onPop);
-      if ((window.history.state as { backCloses?: string } | null)?.backCloses === id) takeOwnStepOff();
+      window.removeEventListener(DRILL_EVENT, onDrill);
+      takeOwnStepOff(() => (window.history.state as { backCloses?: string } | null)?.backCloses === id);
     };
   }, [open, id]);
 }
