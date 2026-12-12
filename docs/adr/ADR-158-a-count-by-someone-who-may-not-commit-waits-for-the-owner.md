@@ -77,7 +77,8 @@ who approved.
     locks the commit already takes, so two approvals at the same moment are ordered. The owner's screen sets each item named
     to Keep the app number and asks for Approve again, so the rest of the count is saved without counting it all again. A
     line another count kept at the app's number does not count, since it moved nothing. Recording a count reads each app's
-    number under the same balance lock, taken in product order as the commit takes them, and dates the count after the locks;
+    number under the same balance lock (made at 0 for an item the branch never held), taken in product order as the commit
+    takes them, and dates the count after the locks;
     a commit is dated when it is written, not when its transaction began (both `clock_timestamp()`). So a count recorded while
     another count of the item is being saved either waits for it and measures against its result, or is recorded first and
     its own approval is refused. On a committer's own review, which has no Keep the app number, the items named go back to
@@ -107,8 +108,7 @@ can now count, which is wider than before, though nothing they count moves stock
 blocks a quantity correction of its items until it is answered.
 
 **Watch for:** recording a count now takes the balance lock of every counted item, so a count of a thousand items waits
-behind a sale of one of them, and the other way round, for as long as either takes. An item the branch has never held has no
-balance row to lock (recording a count never creates one), so a count of it recorded while its first count is approved can
-still be measured against 0. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
+behind a sale of one of them, and the other way round, for as long as either takes. Recording a count of an item the branch
+has never held makes its balance row at 0 so there is a row to lock; the row holds no stock. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
 committer's own counts never wait); waiting counts left unanswered for long (the list is capped at 50, oldest first, so the
 oldest are always shown).

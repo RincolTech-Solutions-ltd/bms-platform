@@ -491,12 +491,13 @@ class StockService {
         // takes them, so a count recorded while another count of the item is being saved waits for it and reads its
         // result.
         // The count is then dated after the locks (clock_timestamp), so it is never dated before a save it already
-        // includes. Only an existing balance row is locked: a count writes no stock, so it never creates one.
+        // includes. The ledger's lock makes a zero row for an item the branch never held, so even a first count is
+        // ordered.
         Map<UUID, BigDecimal> expected = new HashMap<>();
         r.lines().stream()
                 .map(StocktakeLineRequest::productId)
                 .sorted()
-                .forEach(p -> expected.put(p, repo.lockedBalance(branch, p)));
+                .forEach(p -> expected.put(p, ledger.lock(branch, p)));
         repo.insertStocktake(id, branch, status, blankToNull(r.note()), by);
         for (StocktakeLineRequest line : r.lines()) {
             repo.insertStocktakeLine(id, line.productId(), line.countedQty(), expected.get(line.productId()));

@@ -405,6 +405,41 @@ class RetailStocktakeWaitingIT extends IntegrationTest {
         }
     }
 
+    @Test
+    void theFirstCountOfANeverHeldItemRacingAnApprovalNeverMovesItTwice() throws Exception {
+        // Re-review of #1071 at 46d12e0: an item the branch never held has no balance row, so recording a count makes
+        // one at 0
+        // to lock. A second count recorded while the first is approved waits for it, or is refused on its own approval.
+        Person owner = owner();
+        Person manager = signIn("manager", new Role("branch_manager", hq));
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        for (int round = 0; round < 6; round++) {
+            UUID item = retail.product("WN-" + round, 1_000, 1_500);
+            UUID first = RetailTestSupport.id(post(
+                    "/stocktakes",
+                    Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", item, "counted_qty", "3"))),
+                    manager));
+
+            List<ResponseEntity<JsonNode>> answers = atOnce(
+                    () -> post("/stocktakes/" + first + "/commit", Map.of(), owner),
+                    () -> post(
+                            "/stocktakes",
+                            Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", item, "counted_qty", "4"))),
+                            seller));
+            status(answers.get(0), HttpStatus.OK);
+            status(answers.get(1), HttpStatus.CREATED);
+            UUID second = RetailTestSupport.id(answers.get(1));
+
+            ResponseEntity<JsonNode> approved = post("/stocktakes/" + second + "/commit", Map.of(), owner);
+            assertThat(approved.getStatusCode().value())
+                    .as("%s", approved.getBody())
+                    .isIn(200, 409);
+            assertThat(stockAt(item))
+                    .as("round %d, %s", round, approved.getBody())
+                    .isEqualByComparingTo(approved.getStatusCode().value() == 200 ? "4" : "3");
+        }
+    }
+
     /** The two calls sent at the same moment, each on its own thread and so its own transaction. */
     List<ResponseEntity<JsonNode>> atOnce(
             java.util.concurrent.Callable<ResponseEntity<JsonNode>> a,
