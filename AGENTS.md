@@ -1277,6 +1277,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   every online-only starting button offline and head the wholly online screens. Tests: `RetailOfflineCountsAndAdvancesIT`,
   `offline/counts-and-advances.test.ts`, `offline/offline-counts-and-advances.dom.test.tsx`,
   `layout/offline-counts.layout.test.ts`.
+- **Built (full item names in every item search, issue #1068, ADR-156, FR-UXN-16, for HATS):** PWA only, no migration, no API
+  change. Every `ItemCombobox` row shows the item name and code whole, wrapped (`.cb-text` breaks a long word; `.ip-box .pr-name`
+  lost its ellipsis), and grows to fit, at least `ROW_PX` (56px) with no fixed height (`.ip-local .cb-option`). The phone's windowed
+  list measures each drawn row with a ResizeObserver (heights kept by the item's key, an unmeasured row counts as `ROW_PX`) and
+  lays the window and its spacers out from the running totals (`rowAt`). Rule 44 of `docs/ui-rules.md`. Pictures:
+  `docs/ui/full-item-names/` (`frontend/scripts/full-item-names-screenshots.mjs`). Tests: `design-guard.test.ts` (issue #1068
+  block), `item-names-whole.dom.test.tsx`, `layout/item-list.layout.test.ts`.
 
 ## Reading order
 

@@ -17,14 +17,18 @@ import { layoutRouter } from './router';
 // of help and the item search, which on a phone opens the full screen item picker. The whole list of 5,000 items is put in the query
 // cache, so nothing is asked of a server. With ?copy=1 the page is the sale screen's real path instead: an OfflineProvider holds the
 // 5,000 items as the branch's offline copy (ADR-067), so the picker sorts and folds them itself when it mounts, and the query cache
-// is empty. window.mountMs is the time the whole synchronous mount took. Every item is invented.
+// is empty. window.mountMs is the time the whole synchronous mount took. With ?long=1 the first three items are three colours of one roll with long
+// names (issue #1068). Every item is invented.
 
 const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
+const query = new URLSearchParams(window.location.search);
+// Issue #1068, ?long=1: three colours of one roll whose names differ only at their end and wrap onto two lines on a phone.
+const LONG = ['Black', 'Yellow Green', 'Red'].map((colour) => `Test Brand / Copper Ray Roll 1.5mm x 50m - ${colour}`);
 const items: Product[] = Array.from({ length: 14 }, (_, i) => ({
   id: `id-${i}`,
   code: `TST-${String(i + 1).padStart(4, '0')}`,
-  description: i % 4 === 0 ? `Test Energy Saving Bulb With A Long Name ${i}W` : `Test item ${i + 1}`,
+  description: query.has('long') && i < LONG.length ? LONG[i] : i % 4 === 0 ? `Test Energy Saving Bulb With A Long Name ${i}W` : `Test item ${i + 1}`,
   unit: 'piece',
   category: 'Test Lighting',
   sell_minor: 1000 * (i + 1),
@@ -38,7 +42,6 @@ for (let i = items.length; i < 5000; i++) {
 }
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // As the picker's own read leaves it: the text of every item folded once.
-const query = new URLSearchParams(window.location.search);
 const copy = query.has('copy');
 if (!copy) client.setQueryData(['retail', 'products', 'all-active', branch], warmProducts(items));
 const offline = copy ? testOffline(me, { online: !query.has('offline'), catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: items }, customers: [] } }) : null;
