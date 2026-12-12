@@ -763,6 +763,18 @@ class StockRepository {
                 .list();
     }
 
+    /**
+     * Re-review of #1071: the balance of an item at the branch read under its row's lock, or 0 with no lock when the branch has
+     * no row for it. Unlike the ledger's lock it never creates the row, since recording a count writes no stock.
+     */
+    BigDecimal lockedBalance(UUID branchId, UUID productId) {
+        return jdbc.sql("SELECT qty FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE")
+                .params(branchId, productId)
+                .query(BigDecimal.class)
+                .optional()
+                .orElse(BigDecimal.ZERO.setScale(3));
+    }
+
     void markCommitted(UUID id, UUID by, UUID entryId) {
         jdbc.sql("""
                         UPDATE retail_stocktakes SET status = 'committed', committed_by = ?, committed_at = clock_timestamp(),

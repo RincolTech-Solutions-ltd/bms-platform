@@ -107,6 +107,8 @@ can now count, which is wider than before, though nothing they count moves stock
 blocks a quantity correction of its items until it is answered.
 
 **Watch for:** recording a count now takes the balance lock of every counted item, so a count of a thousand items waits
-behind a sale of one of them, and the other way round, for as long as either takes. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
+behind a sale of one of them, and the other way round, for as long as either takes. An item the branch has never held has no
+balance row to lock (recording a count never creates one), so a count of it recorded while its first count is approved can
+still be measured against 0. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
 committer's own counts never wait); waiting counts left unanswered for long (the list is capped at 50, oldest first, so the
 oldest are always shown).
