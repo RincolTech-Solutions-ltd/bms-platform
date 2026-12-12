@@ -159,7 +159,8 @@ back to what opened it.
     waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
     shows only on More and the settings pages, and the page colour fills the viewport.
-20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash; a screen never adds a second Back to
+20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash, only where the header has no back arrow
+    (Home; issue #1075: the arrow is the one Back elsewhere, rule 45); a screen never adds a second Back to
     link under its title, nor a "Branch: X" line, since the top bar and the shop label the staff layout draws above every page
     (`ShopHere`, issue #680) name the branch: a write screen records at exactly that
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).

@@ -211,7 +211,8 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
     await screen.findByRole('form', { name: 'Savings' }, { timeout: 10000 });
     expect(reads).toHaveBeenCalledTimes(1);
 
-    const shops = screen.getByRole('group', { name: 'Stock in other shops' });
+    // The capabilities card loads from its own read, which can land after the Savings card's: wait for it too.
+    const shops = await screen.findByRole('group', { name: 'Stock in other shops' }, { timeout: 10000 });
     fireEvent.click(within(shops).getByRole('checkbox'));
     fireEvent.click(within(shops).getByRole('button', { name: 'Save' }));
     // The capabilities save moved the shared settings version, so the Savings card reads it again.
@@ -248,7 +249,8 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
 
     // Type 30 in the share box, then save Other shops: the share box still reads 30.
     fireEvent.change(share(), { target: { value: '30' } });
-    const shops = screen.getByRole('group', { name: 'Stock in other shops' });
+    // The capabilities card loads from its own read, which can land after the Savings card's: wait for it too.
+    const shops = await screen.findByRole('group', { name: 'Stock in other shops' }, { timeout: 10000 });
     fireEvent.click(within(shops).getByRole('checkbox'));
     fireEvent.click(within(shops).getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect((await mock.capabilities()).capabilities.other_shops_stock).toBe(false));

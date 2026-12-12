@@ -254,6 +254,28 @@ describe('views and records in the address (review of b292d9a)', () => {
   });
 });
 
+describe('a view parameter belongs to the screen that keeps it (review of 3b52dde)', () => {
+  it('lets Stock leave its one item after a visit to All sales, whose own item search is also `item`', async () => {
+    const router = app('/staff/retail/sales?item=cable');
+    await screen.findByRole('heading', { name: 'All sales' });
+    await router.navigate({ to: '/staff/retail/stock', search: { item: 'p-test' } as never });
+    await at(router, '/staff/retail/stock');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show every item' }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('one-item')).toBeNull());
+  });
+
+  it('opens a handed-off price form in place of the handoff, so Back leaves Items (review of 3b52dde)', async () => {
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await router.navigate({ to: '/staff/retail/catalogue/products', search: { price: 'p-test' } as never });
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBe('price:p-test'));
+    expect(new URLSearchParams(window.location.search).get('price')).toBeNull();
+    window.history.back();
+    await at(router, '/staff/retail/catalogue');
+  });
+});
+
 describe('an open sheet closes first on Back (issue #1075)', () => {
   function Screen() {
     const [open, setOpen] = useState(false);
