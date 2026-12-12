@@ -87,8 +87,8 @@ for (const width of [412, 1366]) {
   // The Added toast sits over the button at the bottom until it goes.
   await toastGone(page);
   // Pressed in the page: the phone's bottom tabs sit over the end of the sheet in a headless window.
-  await page.getByRole('button', { name: /^Review the difference \(/ }).evaluate((e) => e.click());
-  const anyway = page.getByRole('button', { name: 'Review the difference anyway' });
+  await page.getByRole('button', { name: /^Review the count \(/ }).evaluate((e) => e.click());
+  const anyway = page.getByRole('button', { name: 'Review the count anyway' });
   // The other items of the mock are not counted, so the sheet asks first.
   await anyway.waitFor({ timeout: 5000 }).then(() => anyway.evaluate((e) => e.click()), () => undefined);
   await page.getByRole('button', { name: 'Save the count' }).evaluate((e) => e.click());
