@@ -4,7 +4,7 @@ import type {
   AllBranchesRow, Category, EntryConfirmation, EntryNorms, NameHints, CapabilitiesRead, Family, Pack, Customer, InFlightReport, LocationRow, PriceChange, DailyProfit, DailyProfitRow, Product, Purchase, RetailApi, Sale, SaleLine, SimilarProduct, StockMovement, Stocktake, StockByLocation, StockRow,
   Supplier, SupplierDelivery, SupplierDetails, Transfer, Unit, Usage, UsualPackRequest, Valuation, ValuationRow,
 } from './retail';
-import type { SalesQuery } from './retail';
+import type { SalesQuery, SavingsSettingsRead } from './retail';
 import { NO_SUPPLIER, RetailError, businessToday, daysBefore } from './retail';
 import { summariseChain } from './retail-chain-mock';
 import { summarisePurchases, summariseStock, summariseUsage } from './retail-grouping-mock';
@@ -606,13 +606,17 @@ export function createMockRetail(): RetailApi {
     };
   };
 
+  // Issue #1065 (ADR-080 decision 7): the Owner's savings share and basis of this mock instance, kept as GET and PATCH
+  // /settings keep them; the cash book's suggestion and cap follow them.
+  let savingsSettings: SavingsSettingsRead = { savings_rate_bp: 5000, savings_basis: 'after', version: 1 };
+
   const mock: RetailApi = {
     ...pricingApi,
     ...accountsApi,
     ...documentsApi,
     ...returnsApi,
     ...purchasingApi,
-    ...createCashbookMock({ profit: () => profitAccess, today, sold, branchIds: MOCK_BRANCHES.map((b) => b.id), delay, run, once, nextId, waiting: (type, amount) => mockWaiting(type, amount, nextId('apr')) }),
+    ...createCashbookMock({ profit: () => profitAccess, today, sold, savingsSettings: () => ({ rateBp: savingsSettings.savings_rate_bp, basis: savingsSettings.savings_basis }), branchIds: MOCK_BRANCHES.map((b) => b.id), delay, run, once, nextId, waiting: (type, amount) => mockWaiting(type, amount, nextId('apr')) }),
 
     listProducts: ({ query, branchId }) =>
       delay([...products.values()].filter((p) => p.active !== false && matches(p, query)).map((p): Product => {
@@ -1718,6 +1722,18 @@ export function createMockRetail(): RetailApi {
     },
 
     capabilities: () => delay(read()),
+
+    savingsSettings: () => delay({ ...savingsSettings }),
+
+    // The server's rules (SettingsService): If-Match on the version, 0 to 10000 in steps of 10, after or before.
+    changeSavingsSettings: (change, version) =>
+      run(() => {
+        if (version !== savingsSettings.version) refuse(409, 'version_conflict', 'Someone else changed the settings.');
+        const bp = change.savings_rate_bp;
+        if (!Number.isInteger(bp) || bp < 0 || bp > 10000 || bp % 10 !== 0) refuse(422, 'validation_failed', 'Give the share as a whole percent or with one decimal, such as 50 or 12.5.');
+        savingsSettings = { savings_rate_bp: bp, savings_basis: change.savings_basis === 'before' ? 'before' : 'after', version: version + 1 };
+        return { ...savingsSettings };
+      }),
 
     // The server's rule (RetailCapabilityGroup): a profile writes its preset first, then the flags sent win.
     changeCapabilities: (body, version) => {

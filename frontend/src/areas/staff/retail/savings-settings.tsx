@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, fetchSettings, problemOf, type TenantSettings } from '../../../api/client';
-import { RETAIL_CURRENCY } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, retail, type SavingsSettingsChange, type SavingsSettingsRead } from '../../../api/retail';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, focusFirstMissing } from '../../../app/ui/Field';
@@ -17,7 +16,7 @@ import { Problem } from './ui';
 // The Owner's savings settings (issue #1065, ADR-080 decision 7): the share of the day's profit the Savings screen suggests
 // putting aside for the bank, and whether it is taken from the profit after the day's expenses (the rule of ADR-080, the
 // default) or before them. The cap any record may save follows the same choice. Saved through PATCH /settings under If-Match on
-// the settings version, Owner only (403 owner_only for anyone else), audited by the server with the old and new values. A
+// the settings version, Owner only (403 owner_only for anyone else), audited by the server as a change only (never the values). A
 // salesperson never sees this card nor the figures behind it (ADR-115).
 
 const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
@@ -32,11 +31,13 @@ const EXAMPLE = { profit: 100000, expenses: 30000 };
 
 class StaleSettings extends Error {}
 
+const SETTINGS_KEY = ['retail', 'savings-settings'];
+
 export function SavingsSettingsForm({ settings, busy, error, onSave }: {
-  settings: Pick<TenantSettings, 'savings_rate_bp' | 'savings_basis'>;
+  settings: Pick<SavingsSettingsRead, 'savings_rate_bp' | 'savings_basis'>;
   busy?: boolean;
   error?: unknown;
-  onSave: (change: { savings_rate_bp: number; savings_basis: SavingsBasis }) => void;
+  onSave: (change: SavingsSettingsChange) => void;
 }) {
   const savedBp = settings.savings_rate_bp ?? 5000;
   const savedBasis: SavingsBasis = settings.savings_basis === 'before' ? 'before' : 'after';
@@ -109,26 +110,26 @@ export function SavingsSettings() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const owner = me.is_owner === true;
-  const read = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: owner });
+  const read = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => retail.savingsSettings(), enabled: owner });
   const save = useMutation({
-    mutationFn: async (change: { savings_rate_bp: number; savings_basis: SavingsBasis }) => {
-      const { data, error, response } = await api.PATCH('/api/v1/settings', {
-        params: { header: { 'If-Match': `"${read.data?.version ?? 0}"` } },
-        body: change,
-      });
-      if (response.status === 409) {
-        throw new StaleSettings('Someone else changed the settings since you opened them. The saved values are shown again: check them and save.');
+    mutationFn: async (change: SavingsSettingsChange) => {
+      try {
+        return await retail.changeSavingsSettings(change, read.data?.version ?? 0);
+      } catch (e) {
+        if (e instanceof RetailError && e.status === 409) {
+          throw new StaleSettings('Someone else changed the settings since you opened them. The saved values are shown again: check them and save.');
+        }
+        throw e;
       }
-      if (error || !data) throw new Error(problemOf(error).detail ?? 'Could not save the savings settings.');
-      return data;
     },
     onSuccess: (next) => {
-      queryClient.setQueryData(['settings'], next);
-      // The Savings screen's suggestion follows the new share at once.
+      queryClient.setQueryData(SETTINGS_KEY, next);
+      // Every other reader of the settings (their version moved) and the Savings screen's suggestion follow at once.
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-suggestion'] });
     },
     onError: (e) => {
-      if (e instanceof StaleSettings) void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      if (e instanceof StaleSettings) void queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
     },
     meta: { success: 'Savings settings saved' },
   });
