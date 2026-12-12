@@ -202,12 +202,13 @@ be above the buying price. The first amendment stands, with these changes:
   with no data moved and nothing lost. A named set always starts at a cost of 0 and is never empty; only the general bands may
   be empty (decision 5's plain "above cost").
 - **A set is attached** to item categories (`retail_profit_band_set_categories`) and to price lists
-  (`retail_profit_band_set_price_lists`), each category and each list in at most one set. A sale line uses the set of the price
-  list it is sold on (every line on that list, whatever its category), else the set of its item's category, else the general
-  bands. `bms_retail_profit_band_set(product, price_list)` resolves the set and the three argument
+  (`retail_profit_band_set_price_lists`), each category and each list in at most one set. A sale line priced from a price list
+  (the item has a price on that list) uses that list's set, whatever its category; any other line, including a line on a list
+  sale that falls back to the item's own selling price, uses the set of its item's category, else the general bands (the
+  decision of 12 Dec 2026 on pull request #1067, reversible, being confirmed with the owner). `bms_retail_profit_band_set(product, price_list)` resolves the set and the three argument
   `bms_retail_profit_floor(cost, product, price_list)` reads its bands; every caller reads the three argument form: the sale
-  rule and the offline clash (`SalesService.priceLines`, with the sale's chosen list), the live check (which now takes the
-  price list the screen priced from) and the price list `below_cost` flag (each item judged with its own list). The one argument
+  rule and the offline clash (`SalesService.priceLines`, with the list each line's price came from), the live check (which
+  takes the list the line's price came from, and passes it over when that list has no price for the item) and the price list `below_cost` flag (each item judged with its own list). The one argument
   form reads the general bands only, so a server on the previous release keeps its old meaning until the swap. A resolved set
   with no band at or below the cost falls back to the general bands, never to "strictly above cost". The live check passes
   over a price list while price lists are off or the list is switched off, as the sale does.

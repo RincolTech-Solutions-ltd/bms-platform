@@ -992,14 +992,16 @@ class SalesService {
         // ADR-020 decision 5 as amended (issue #1022): the message never carries the cost or the minimum profit,
         // which a sales caller cannot read. The prices of a customer order were held to the floor when it was
         // taken; a cost that rose since does not block its delivery (issue #385). Issue #1064: the floor is that of
-        // the set the line resolves to (the sale's price list, else the item's category, else the general bands),
-        // and the lowest price allowed is named only to a caller who may read cost (retail.profit.read).
+        // the set the line resolves to (the price list's set when the line is priced from that list, else the item's
+        // category's, else the general bands), and the lowest price allowed is named only to a caller who may read cost
+        // (retail.profit.read). A line on a list sale that falls back to the item's own selling price is not priced
+        // from the list, so the list's set does not apply to it (the decision of 12 Dec 2026 on #1067).
         if (!principal.may("retail.price.below_cost", branch)) {
-            UUID listId = list == null ? null : list.id();
             for (NewLine l : lines) {
                 if (agreements != null && agreements.get(l.lineNo() - 1) != null) {
                     continue;
                 }
+                UUID listId = l.pricing() == null ? null : l.pricing().priceListId();
                 Long floorPerPiece = priceLists.profitFloorMinor(l.unitCostMinor(), l.productId(), listId);
                 boolean below = belowProfitFloor(l, floorPerPiece);
                 if (below && offline) {
@@ -1321,12 +1323,24 @@ class SalesService {
         // Null means no band applies: today's rule, a price strictly above cost at whatever level this line compares
         // (ADR-020 decision 5 as amended). Issue #1064: the set of the price list the screen priced from, else the
         // item's category's, else the general bands, as the sale itself resolves it. A list is passed over, as the sale
-        // passes it over, while price lists are off or the list is switched off or unknown.
+        // passes it over, while price lists are off or the list is switched off or unknown, and when the list has no
+        // price for this item in this unit at this quantity today: such a line takes the item's own selling price, so
+        // it is not priced from the list and the list's set does not apply (the decision of 12 Dec 2026 on #1067).
         UUID listId = r.priceListId() != null
                         && pricing.on()
                         && priceLists
                                 .priceList(r.priceListId())
                                 .filter(l -> l.active())
+                                .isPresent()
+                        && priceLists
+                                .price(
+                                        r.priceListId(),
+                                        p.id(),
+                                        unit.pack() == null
+                                                ? p.unitId()
+                                                : unit.pack().unitId(),
+                                        r.qty(),
+                                        clock.today(tenant.profile().timezone()))
                                 .isPresent()
                 ? r.priceListId()
                 : null;

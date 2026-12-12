@@ -74,7 +74,8 @@ CREATE INDEX retail_profit_band_set_price_lists_set ON retail_profit_band_set_pr
 SELECT bms_apply_tenant_rls('retail_profit_band_set_price_lists');
 SELECT bms_grant_app('retail_profit_band_set_price_lists', 'SELECT, INSERT, DELETE');
 
--- The set a sale line uses: the price list's set, else the item's category's set, else null (the general bands).
+-- The set a sale line uses: the price list's set, else the item's category's set, else null (the general bands). The caller
+-- passes a list only for a line priced from it; a line at the item's own price passes none.
 -- Row-level security supplies the tenant: a plain function, run as the caller, never SECURITY DEFINER.
 CREATE FUNCTION bms_retail_profit_band_set(p_product_id uuid, p_price_list_id uuid) RETURNS uuid
 LANGUAGE sql STABLE AS $$

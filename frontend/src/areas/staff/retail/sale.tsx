@@ -319,10 +319,12 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   // (after price lists). Disabled offline: spec step 3, no message, the existing offline clash is unchanged.
   const floorChecks = useFloorChecks(
     branchId,
-    shown.lines.map((l) => {
+    shown.lines.map((l, i) => {
       const f = lineFigures(l);
       const pack = chosenPack(l.product, l.unitId);
-      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolution.data?.price_list_id : undefined);
+      // Issue #1064: a list's band set applies only to a line priced from that list, so each line sends its own list,
+      // and none when it fell back to the item's own selling price (the decision of 12 Dec 2026 on #1067).
+      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined);
     }),
     !offlineMode,
   );

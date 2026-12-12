@@ -88,13 +88,18 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
     /** An item of this cost in the category, stocked up. */
     UUID item(String code, UUID category, long costMinor) {
+        return item(code, category, costMinor, costMinor + 100_000);
+    }
+
+    /** As above, with its own selling price: what a line takes when its list has no price for it. */
+    UUID item(String code, UUID category, long costMinor, long sellMinor) {
         UUID unit = api.unit("u-" + code.toLowerCase());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "Test Product " + code);
         body.put("category_id", category);
         body.put("unit_id", unit);
         body.put("cost_minor", costMinor);
-        body.put("sell_minor", costMinor + 100_000);
+        body.put("sell_minor", sellMinor);
         UUID id = RetailTestSupport.id(api.post("/products", body, ADMIN));
         api.stockUp(t.headOffice(), id, "20");
         unitOf.put(id, unit);
@@ -247,6 +252,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         assertThat(ok(check(drill, 5_500, null, SELLER))).isTrue();
         assertThat(ok(check(cable, 5_299, null, SELLER))).isFalse();
         assertThat(ok(check(cable, 5_300, null, SELLER))).isTrue();
+        listPrice(drill, 5_100);
         assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isTrue();
         assertThat(ok(check(drill, 5_099, wholesale, SELLER))).isFalse();
 
@@ -390,6 +396,9 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     void theOfflineClashOnAListUsesTheListSet() {
         standardSets();
         UUID cable = item("BS-OFF-LIST-CABLE", cables, 5_000);
+        UUID cableLow = item("BS-OFF-LIST-LOW", cables, 5_000);
+        listPrice(cable, 5_200);
+        listPrice(cableLow, 5_099);
         Instant at = Instant.now().minus(Duration.ofHours(2));
 
         ResponseEntity<JsonNode> fine = api.postKeyed(
@@ -403,7 +412,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
         ResponseEntity<JsonNode> low = api.postKeyed(
                 "/sales",
-                offline(cable, 5_099, wholesale, at),
+                offline(cableLow, 5_099, wholesale, at),
                 SELLER,
                 "*",
                 UUID.randomUUID().toString());
@@ -498,6 +507,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     void theLiveCheckIgnoresTheListWhilePriceListsAreOff() {
         standardSets();
         UUID drill = item("BS-OFF-CAP-DRILL", tools, 5_000);
+        listPrice(drill, 5_100);
         assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isTrue();
         capability("price_lists", false);
         assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isFalse();
@@ -509,6 +519,8 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     void theLiveCheckIgnoresAListThatIsSwitchedOff() {
         standardSets();
         UUID drill = item("BS-INACTIVE-DRILL", tools, 5_000);
+        listPrice(drill, 5_100);
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isTrue();
         ResponseEntity<JsonNode> off = api.call(
                 HttpMethod.PATCH,
                 "/price-lists/" + wholesale,
@@ -696,5 +708,74 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     void theSetsNeedThePermissionToEditPrices() {
         assertThat(api.get("/settings/profit-bands", RetailTestSupport.SALES).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * The decision of 12 Dec 2026 on #1067: a price list's set applies only to a line priced from that list. In one sale
+     * on the Wholesale list, an item with a Wholesale price is held to the Wholesale floor (5,100), and a cable with no
+     * Wholesale price takes its own selling price and is held to its category's floor (Cables, 5,300). The same for the
+     * live check and the offline clash; the price list flag only ever judges items on the list, by the list's set.
+     */
+    @Test
+    void aListSetAppliesOnlyToLinesPricedFromTheList() {
+        standardSets();
+        UUID drill = item("BS-MIX-DRILL", tools, 5_000);
+        UUID cableLow = item("BS-MIX-CABLE-LOW", cables, 5_000, 5_200);
+        UUID cableOk = item("BS-MIX-CABLE-OK", cables, 5_000, 5_300);
+        listPrice(drill, 5_100);
+
+        // The sale: the drill at its list price passes, the cable at its own 5,200 is under the Cables floor.
+        ResponseEntity<JsonNode> mixed = sellLines(List.of(drill, cableLow), wholesale, SELLER);
+        assertThat(mixed.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(mixed.getBody().get("code").asString()).isEqualTo("price_below_cost");
+        assertThat(mixed.getBody().get("detail").asString()).contains("line 2");
+        ResponseEntity<JsonNode> fine = sellLines(List.of(drill, cableOk), wholesale, SELLER);
+        assertThat(fine.getStatusCode()).as("%s", fine.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        // The live check.
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isTrue();
+        assertThat(ok(check(cableLow, 5_200, wholesale, SELLER))).isFalse();
+        assertThat(ok(check(cableLow, 5_300, wholesale, SELLER))).isTrue();
+
+        // The offline clash: the drill on its list price raises none, the cable at its own price does.
+        Instant at = Instant.now().minus(Duration.ofHours(2));
+        ResponseEntity<JsonNode> onList = api.postKeyed(
+                "/sales",
+                offline(drill, 5_100, wholesale, at),
+                SELLER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(onList.getStatusCode()).as("%s", onList.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(belowCostClashes(onList)).isEmpty();
+        ResponseEntity<JsonNode> offList = api.postKeyed(
+                "/sales",
+                offline(cableLow, 5_200, wholesale, at),
+                SELLER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(offList.getStatusCode()).as("%s", offList.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(belowCostClashes(offList)).hasSize(1);
+
+        // The price list flag: the drill is on the list and clears its set; the cable is not on it to be judged.
+        Map<String, Boolean> flags = new HashMap<>();
+        for (JsonNode i : api.get("/price-lists/" + wholesale + "/items", MANAGER)
+                .getBody()
+                .get("items")) {
+            flags.put(i.get("product_id").asString(), i.get("below_cost").asBoolean());
+        }
+        assertThat(flags).containsEntry(drill.toString(), false).doesNotContainKey(cableLow.toString());
+    }
+
+    ResponseEntity<JsonNode> sellLines(List<UUID> products, UUID priceList, String permissions) {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (UUID p : products) {
+            lines.add(Map.of("product_id", p, "qty", "1"));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("payment_method", "cash");
+        body.put("price_list_id", priceList);
+        body.put("lines", lines);
+        return api.postKeyed("/sales", body, permissions, "*", UUID.randomUUID().toString());
     }
 }

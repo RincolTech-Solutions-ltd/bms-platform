@@ -314,7 +314,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   and 12 Dec 2026):** migration `V163` (directly after `V162`, expand only): the rows of `retail_profit_bands` stay as the general
   bands (`band_set_id` null), and `retail_profit_band_sets` (Cables, Wholesale) sit beside them, attached to categories
   (`retail_profit_band_set_categories`) and price lists (`retail_profit_band_set_price_lists`), one set per category and per list.
-  `bms_retail_profit_band_set(product, price_list)` resolves the price list's set, else the category's, else the general bands, and
+  `bms_retail_profit_band_set(product, price_list)` resolves the price list's set (only for a line priced from that list), else the category's, else the general bands, and
   the three argument `bms_retail_profit_floor(cost, product, price_list)` is what every caller reads (the sale and the offline clash
   in `SalesService.priceLines`, the live check, `PriceListRepository` below_cost); the one argument form reads the general bands only.
   `GET`/`PUT /retail/settings/profit-bands` adds `sets` (absent on a PUT leaves them alone), same `If-Match` version and audit entry,

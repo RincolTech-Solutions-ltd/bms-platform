@@ -17,7 +17,7 @@ import { GENERAL, type Row, type SetDraft, changed, problemWith, rowsOf, setsOf,
 // like any other price setting. Empty general bands mean today's rule (a sale only needs to clear the item's cost).
 // Issue #1064: each band shows the cost it runs to (the next band's start less one, the last "and above"), and beside
 // the general bands the owner keeps named sets (Cables, Wholesale), each attached to item categories and to price lists.
-// A sale line uses its price list's set, else its category's set, else the general bands. One save, one version, one
+// A sale line priced from a price list uses that list's set, else its category's set, else the general bands. One save, one version, one
 // audit entry for the whole screen; the server checks the same rules. The one function every caller reads (the sale,
 // the live check, the price list flag, the offline clash) is bms_retail_profit_floor.
 
@@ -192,7 +192,7 @@ export function ProfitBandsForm({ bands, categories, priceLists, busy, error, on
             {priceLists !== null && (
               <>
                 <h4>Price lists that use {name}</h4>
-                <Hint>Every line sold on one of these lists uses this set, whatever its category.</Hint>
+                <Hint>An item priced from one of these lists uses this set, whatever its category.</Hint>
                 <Attached
                   id={`set-lists-${s.key}`}
                   label={`Price lists that use ${name}`}

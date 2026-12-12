@@ -2343,7 +2343,8 @@ tried. Tests: `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, the 
 
 Minimum profit by cost now has a General section (the bands every item uses unless its category or the price list has its own
 set) and one card per named set below it: Set name, its own rows, "Categories that use Cables" and, with price lists on and for
-whoever may manage them, "Price lists that use Cables", each a list with Remove per row and the shared `DataPicker` to add one
+whoever may manage them, "Price lists that use Cables" (a line priced from one of them uses the set; a line on a list sale at the
+item's own price does not), each a list with Remove per row and the shared `DataPicker` to add one
 more (rule 27); an entry already in another set is marked "Now in Wholesale" and moves when picked. Add a set, Remove the Cables
 set. Every row shows "cost to" between its two amounts, derived and never typed: the next band's start less one, "and above" on
 the top band, so "0 to 2,000" reads as the owner writes it. One Save profit bands for the whole block, one version, one audit
