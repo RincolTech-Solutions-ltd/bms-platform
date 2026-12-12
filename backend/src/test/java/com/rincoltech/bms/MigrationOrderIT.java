@@ -1898,7 +1898,9 @@ class MigrationOrderIT {
                                         // V149 (the raw row of the import screens, #141).
                                         + " 'core.imports.view_raw',"
                                         // V152 (loan renewal, #918).
-                                        + " 'lending.loans.renew_request', 'lending.loans.renew_approve')")
+                                        + " 'lending.loans.renew_request', 'lending.loans.renew_approve',"
+                                        // V163 (the app's stock on the count sheet, #1069).
+                                        + " 'retail.stocktake.see_expected')")
                         .query(Long.class)
                         .single())
                 .as("no permission is added")
@@ -4269,13 +4271,16 @@ class MigrationOrderIT {
                             .success)
                     .isTrue();
 
-            // V152 (loan renewal, #918) adds its own two, which are not V149's to answer for.
-            assertThat(owner.sql("SELECT count(*) FROM permissions WHERE key NOT LIKE 'lending.loans.renew\\_%'")
+            // V152 (loan renewal, #918) adds its own two and V163 (the count sheet, #1069) its one, which are not V149's
+            // to answer for.
+            assertThat(owner.sql("SELECT count(*) FROM permissions WHERE key NOT LIKE 'lending.loans.renew\\_%'"
+                                    + " AND key <> 'retail.stocktake.see_expected'")
                             .query(Long.class)
                             .single())
                     .isEqualTo(permissions + 1);
             assertThat(owner.sql(
-                                    "SELECT count(*) FROM role_permissions WHERE permission_key NOT LIKE 'lending.loans.renew\\_%'")
+                                    "SELECT count(*) FROM role_permissions WHERE permission_key NOT LIKE 'lending.loans.renew\\_%'"
+                                            + " AND permission_key <> 'retail.stocktake.see_expected'")
                             .query(Long.class)
                             .single())
                     .isEqualTo(grants + 1);

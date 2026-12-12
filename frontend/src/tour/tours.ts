@@ -996,7 +996,8 @@ export const stocktakePage: Tour = {
   // Version 6 says an empty box is not counted and a count that removes most of an item asks for a tick (issue #629).
   // Version 7 says each count is saved as it is typed and comes back after a reload (issue #681).
   // Version 8 names the last button Save the count (issue #728).
-  version: 8,
+  // Version 9 names the zero button Finished (0) and says what the owner sees beside each item (issue #1069, ADR-156).
+  version: 9,
   title: 'This page: count stock',
   audience: (me) => STOCKTAKE.every((p) => held(me, p)),
   autoStart: false,
@@ -1006,7 +1007,7 @@ export const stocktakePage: Tour = {
       id: 'count',
       target: 'count-search',
       title: 'Count each item',
-      body: 'Find an item by typing part of its name, or work down the list Not counted yet. Type how many you counted, or tap 0 for an item that is gone. Leave an item empty if you did not count it. Each count is saved as you type it, so a reload never loses it.',
+      body: 'Find an item by typing part of its name, or work down the list Not counted yet. Type how many you counted, or tap Finished (0) for an item that is gone. Leave an item empty if you did not count it. Each count is saved as you type it, so a reload never loses it. The owner also sees what the app holds beside each item, and for a count that differs chooses Use my count or Keep the app number.',
     },
     {
       id: 'scan',

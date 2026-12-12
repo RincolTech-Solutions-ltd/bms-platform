@@ -2736,7 +2736,9 @@ commit that would leave a balance negative is refused with `stock_moved_since_co
 lines are refused any UPDATE (trigger `retail_stocktake_guard_update`, V14, review F10). Since `V113`
 (issue #656) a draft can also be `discarded` (with `discarded_by` and `discarded_at`, set together with that status):
 it never wrote stock, no longer blocks a correction or the closing of its branch, and is refused any UPDATE as a committed
-one is.
+one is. Issue #1069 (ADR-156, `V163`) adds no table or column: the permission `retail.stocktake.see_expected` (not money
+moving, granted to `tenant_admin`) reads the branch's `retail_stock_balances` for the count sheet, and a line kept at the
+app's number is simply not sent, so it has no row.
 
 ### `retail_customers` (RLS; `bms_app` SELECT, INSERT, UPDATE)
 

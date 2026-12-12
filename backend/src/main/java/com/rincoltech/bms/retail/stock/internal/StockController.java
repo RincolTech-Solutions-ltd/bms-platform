@@ -270,6 +270,16 @@ class StockController {
         return response.body(outcome.body());
     }
 
+    @GetMapping("/stocktakes/expected")
+    @RequiresPermission("retail.stocktake.see_expected")
+    @Operation(
+            summary = "What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-156); needs"
+                    + " retail.stocktake.see_expected at that branch, so a count without it stays blind",
+            operationId = "listRetailStocktakeExpected")
+    List<StockApi.StocktakeExpected> expected(@RequestParam(name = "branch_id", required = false) UUID branchId) {
+        return service.expected(branchId);
+    }
+
     @GetMapping("/stocktakes/unfinished")
     @RequiresPermission("retail.stocktake.commit")
     @Operation(

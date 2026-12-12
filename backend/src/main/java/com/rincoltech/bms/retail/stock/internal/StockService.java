@@ -64,6 +64,7 @@ class StockService {
 
     static final String STOCKTAKE = "retail.stocktake";
     static final String PROFIT_READ = "retail.profit.read";
+    static final String SEE_EXPECTED = "retail.stocktake.see_expected";
     /**
      * A product at or below this quantity is low stock (#145). One constant for every tenant until a
      * retail settings group exists; the settings catalogue holds only core and lending keys today.
@@ -562,6 +563,16 @@ class StockService {
     @Transactional(readOnly = true)
     List<OpenStocktake> openStocktakes(UUID branchId) {
         return repo.openStocktakes(branches.resolve("retail.stocktake.commit", branchId));
+    }
+
+    /**
+     * Issue #1069 (ADR-156): what the app holds at a branch, for the count sheet of a holder of {@code
+     * retail.stocktake.see_expected} there. Anyone else is refused (403 without it, 404 outside their branches), so a blind
+     * count stays blind.
+     */
+    @Transactional(readOnly = true)
+    List<StockApi.StocktakeExpected> expected(UUID branchId) {
+        return repo.expectedAt(branches.resolve(SEE_EXPECTED, branchId));
     }
 
     @Transactional(readOnly = true)

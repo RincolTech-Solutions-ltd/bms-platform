@@ -14,7 +14,8 @@ import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, Note, PacksAndPiecesFields, Problem, useProfitAccess, useStockingBranch } from './ui';
-import { UNITS, capabilityOn, needsOf } from './permissions';
+import { SEE_EXPECTED, UNITS, capabilityOn, holdsAt, needsOf } from './permissions';
+import { Segmented } from '../../../app/ui/Segmented';
 import { chosenPack, packsAndPieces, packsAndPiecesMilli, samePack, unitWords, type PackSize } from './units-state';
 import { useStaff } from '../context';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -55,6 +56,16 @@ export function dropWords(l: StocktakeLine, unit: string | undefined, pack?: Pac
   const word = unit ? ` ${removed === 1000 ? unit : plural(unit)}` : '';
   return `This removes ${showQty(qtyString(removed))}${word}. Is that right?`;
 }
+
+/** Issue #1069 (ADR-156): a typed count beside what the app holds, both in thousandths: "2 fewer than the app". */
+export function appWords(countedMilli: number, appMilli: number): string {
+  const d = countedMilli - appMilli;
+  if (d === 0) return 'Matches the app';
+  return `${showQty(qtyString(Math.abs(d)))} ${d < 0 ? 'fewer' : 'more'} than the app`;
+}
+
+/** The two answers to a count that differs from the app (issue #1069): take the count, or leave the line out of it. */
+const APP_CHOICES = [{ value: 'use', label: 'Use my count' }, { value: 'keep', label: 'Keep the app number' }] as const;
 
 export function StocktakeReview({ stocktake, onCommit, busy, units, packs }: {
   stocktake: Stocktake;
@@ -303,6 +314,14 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     }
     return out;
   }, [counts, packCounts]);
+  // Issue #1069 (ADR-156): the owner, and anyone given retail.stocktake.see_expected at this branch, sees what the app holds
+  // beside each item; everyone else counts blind and meets it on Review the difference. A count that differs is taken (Use my
+  // count) unless Keep the app number is chosen for that very count, which leaves the line out; a changed count asks again.
+  const seeExpected = holdsAt(me, SEE_EXPECTED, branchId);
+  const expected = useQuery({ queryKey: ['retail', 'stocktake-expected', branchId], queryFn: () => retail.stocktakeExpected(branchId), enabled: seeExpected });
+  const appHolds = useMemo(() => (seeExpected && expected.data ? new Map(expected.data.map((e) => [e.product_id ?? '', milliOf(e.expected_qty ?? '0')])) : null), [seeExpected, expected.data]);
+  const [keptAt, setKeptAt] = useState<Record<string, string>>({});
+  const keptAtApp = (id: string) => appHolds !== null && keptAt[id] !== undefined && keptAt[id] === totals[id];
   const confirming = askedOn !== null && askedOn === totals;
   const setConfirming = (on: boolean) => setAskedOn(on ? totals : null);
   /** A line leaves Not counted yet once its count is in, and goes back if the count is emptied. */
@@ -341,7 +360,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   };
   // A count restored for an item no longer on the sheet is left out (issue #681), so it is never sent out of sight.
   const onSheet = useMemo(() => (stock.data ? new Set(stock.data.map((r) => r.product_id ?? '')) : null), [stock.data]);
-  const entered = Object.entries(totals).filter(([id, v]) => v.trim() !== '' && (!onSheet || onSheet.has(id)));
+  const entered = Object.entries(totals).filter(([id, v]) => v.trim() !== '' && (!onSheet || onSheet.has(id)) && !keptAtApp(id));
   const bad = entered.some(([, v]) => parseCount(v) === null);
   const valid = entered.flatMap(([productId, v]) => { const c = parseCount(v); return c === null ? [] : [{ product_id: productId, counted_qty: qtyString(c) }]; });
   // The last commit of this count that this tab had taken in when the review was asked for (review of #686), never the one in
@@ -449,7 +468,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       if (madeHere.current.has(st.id ?? '')) {
         saving.committed();
         const sent = new Map((st.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
-        const left = (id: string) => !sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id);
+        // A line kept at the app's number (issue #1069) is done with too: it leaves the page with the count it was part of.
+        const left = (id: string) => !keptAtApp(id) && (!sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id));
         const keep = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
         setCounts(keep(counts)); setPackCounts(keep(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
         setKeptLine(false);
@@ -492,7 +512,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     onSuccess: (answer) => {
       saving.committed();
       const sent = new Set((draft?.lines ?? []).map((l) => l.product_id ?? ''));
-      const left = (id: string) => !sent.has(id);
+      const left = (id: string) => !sent.has(id) && !keptAtApp(id);
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
       setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
       setKeptLine(false);
@@ -629,11 +649,33 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const next = waiting ? notCounted[notCounted.findIndex((x) => x.product_id === id) + 1]?.product_id : undefined;
       if (next) setFocusOn((f) => ({ id: next, pick: (f?.pick ?? 0) + 1 }));
     };
+    // Issue #1069: the button says what it means, so a bare 0 is never read as the stock.
     const zero = waiting && (
-      <button type="button" className="btn-sm" aria-label={`Count 0 of ${r.description ?? ''}`} onClick={() => { setCounts((c) => ({ ...c, [id]: '0' })); setPackCounts((c) => { const n = { ...c }; delete n[id]; return n; }); setDone((d) => (d.includes(id) ? d : [...d, id])); }}>
-        0
+      <button type="button" className="btn-sm" aria-label={`Finished (0): ${r.description ?? ''}`} onClick={() => { setCounts((c) => ({ ...c, [id]: '0' })); setPackCounts((c) => { const n = { ...c }; delete n[id]; return n; }); setDone((d) => (d.includes(id) ? d : [...d, id])); }}>
+        Finished (0)
       </button>
     );
+    // JUSTIFICATION-A3: issue #1069 asks for the app's number and a differing count's two answers on every count line.
+    // Issue #1069 (ADR-156): what the app holds, and a differing count's two answers, for a holder of see_expected only.
+    const app = appHolds && (() => {
+      const holds = appHolds.get(id) ?? 0;
+      const typed = (totals[id] ?? '').trim() === '' ? null : parseCount(totals[id] ?? '');
+      const unit = r.unit ? ` ${holds === 1000 ? r.unit : plural(r.unit)}` : '';
+      return (
+        <div className="count-app" data-testid={`count-app-${id}`}>
+          <p className="hint">{`In the app: ${showQty(qtyString(holds))}${unit}`}</p>
+          {typed !== null && typed === holds && <p className="hint">{appWords(typed, holds)}</p>}
+          {typed !== null && typed !== holds && (
+            <>
+              <p><strong>{appWords(typed, holds)}</strong></p>
+              <Segmented label={`Your count of ${r.description ?? 'this item'}`} options={APP_CHOICES} value={keptAtApp(id) ? 'keep' : 'use'}
+                onChange={(v) => setKeptAt((k) => { const n = { ...k }; if (v === 'keep') n[id] = totals[id] ?? ''; else delete n[id]; return n; })} />
+              {keptAtApp(id) && <p className="hint">{`Left out of the count. The app keeps ${showQty(qtyString(holds))}.`}</p>}
+            </>
+          )}
+        </div>
+      );
+    })();
     if (pack?.unit && r.unit) {
       // Issue #650: an item with a standard pack is counted in cartons and pieces, or pieces alone, and shows its total in pieces.
       return (
@@ -649,6 +691,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {typed && typed.text.trim() !== '' && !samePack(typed.pack, r.standard_pack) && (
             <p className="hint">{`Your count uses ${unitWords(pack.unit).toLowerCase()} of ${showQty(pack.factor ?? '')}, as when you started. This item's pack has changed since.`}</p>
           )}
+          {app}
           {entry.notes(id)}
           {savedMark(id)}
         </div>
@@ -668,6 +711,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
             onKeyDown={enter} />
           {zero}
         </div>
+        {app}
         {entry.notes(id)}
         {savedMark(id)}
       </div>
@@ -737,7 +781,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           {/* Issue #1048: count the next item from here; the pick puts the cursor in its count itself, as from the search. */}
           <AddItemBelow picker="count-search" lines={counted.map((r) => r.product_id ?? '')} />
           <h2>Not counted yet ({notCounted.length})</h2>
-          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap 0 for an item that is gone.</p>}
+          {notCounted.length === 0 ? <p className="empty-state">Every item on the sheet is counted.</p> : <p className="hint">Type how many are on the shelf, or tap Finished (0) for an item that is gone.</p>}
           {notCounted.map((r) => line(r, true))}
         </>
       )}

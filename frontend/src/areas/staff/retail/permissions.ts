@@ -16,6 +16,8 @@ export const PROFIT = 'retail.profit.read';
 export const ALL_SELLERS = 'retail.sale.all_sellers';
 /** See how far from the shop each sale and usage entry was made (issue #826, ADR-122): the owner's; sellers never see it. */
 export const ENTRY_LOCATION = 'retail.entry_location.read';
+/** Issue #1069 (ADR-156): the app's stock beside each item while counting; without it the count is blind until the review. */
+export const SEE_EXPECTED = 'retail.stocktake.see_expected';
 
 export type RetailScreen =
   | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'

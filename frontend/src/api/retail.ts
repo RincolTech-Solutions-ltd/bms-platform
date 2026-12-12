@@ -224,6 +224,8 @@ export type UsageUndone = S['RetailUsageUndone'];
 export type StocktakeRequest = S['RetailStocktakeRequest'];
 export type Stocktake = S['RetailStocktake'];
 export type OpenStocktake = S['RetailOpenStocktake'];
+/** Issue #1069 (ADR-156): what the app holds of an item at a branch, for a holder of retail.stocktake.see_expected there. */
+export type StocktakeExpected = S['RetailStocktakeExpected'];
 /** Quick add (issue #632): an item, its prices and how many there are at a branch, in one request. */
 export type QuickAddRequest = S['RetailQuickAddRequest'];
 export type QuickAdd = S['RetailQuickAdd'];
@@ -711,6 +713,8 @@ export interface RetailApi {
   getStocktake(id: string): Promise<Stocktake>;
   /** Issue #728: the counts started at a branch and neither saved nor thrown away, newest first (retail.stocktake.commit there). */
   unfinishedStocktakes(branchId: string): Promise<OpenStocktake[]>;
+  /** Issue #1069 (ADR-156): what the app holds of each item at the branch (retail.stocktake.see_expected there); an item not listed holds 0. */
+  stocktakeExpected(branchId: string): Promise<StocktakeExpected[]>;
   /** Quick add (issue #632): makes the item and adds its stock at the branch as opening stock in one transaction; takes the Idempotency-Key of its form. */
   quickAdd(body: QuickAddRequest, idempotencyKey: string): Promise<QuickAdd>;
   /** Every product with its balance in each branch the caller may read (#144). */
@@ -1651,6 +1655,9 @@ const realRetail: RetailApi = {
   },
   async unfinishedStocktakes(branchId) {
     return unwrap(await api.GET('/api/v1/retail/stocktakes/unfinished', { params: { query: { branch_id: branchId } } }));
+  },
+  async stocktakeExpected(branchId) {
+    return unwrap(await api.GET('/api/v1/retail/stocktakes/expected', { params: { query: { branch_id: branchId } } }));
   },
 
   async quickAdd(body, key) {

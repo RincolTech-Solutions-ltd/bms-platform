@@ -590,7 +590,8 @@ describe('the count stock words (issue #629)', () => {
   // Issue #728: the count screen's line about a count left unsaved, with Finish it and Throw it away, is drawn from its own file.
   const unfinished = readFileSync(new URL('../areas/staff/retail/unfinished-counts.tsx', import.meta.url), 'utf8');
   // Issue #728: Finish it goes back to a count left unsaved; it is not the word for saving one, which the tests below forbid.
-  const notSaving = (t: string) => t.replace(/did not finish it|\bFinish it\b/g, '');
+  // Issue #1069: nor is Finished (0), the button for an item that is gone.
+  const notSaving = (t: string) => t.replace(/did not finish it|\bFinish it\b|\bFinished \(0\)/g, '');
 
   it('put in bold, and as captions, only labels the count screen shows, Save the count among them', () => {
     const count = articleById('count-stock')!;
@@ -608,7 +609,7 @@ describe('the count stock words (issue #629)', () => {
       expect(a.words.join(' '), a.id).not.toMatch(/\bfinish/i);
     }
     const tour = stocktakePage.steps.map((s) => `${s.title} ${s.body}`).join('\n');
-    expect(tour).not.toMatch(/\bfinish/i);
+    expect(notSaving(tour)).not.toMatch(/\bfinish/i);
     expect(tour).toContain('Save the count');
   });
 

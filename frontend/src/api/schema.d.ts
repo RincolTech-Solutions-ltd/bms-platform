@@ -8455,6 +8455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/stocktakes/expected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-156); needs retail.stocktake.see_expected at that branch, so a count without it stays blind */
+        get: operations["listRetailStocktakeExpected"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/stocktakes/unfinished": {
         parameters: {
             query?: never;
@@ -21106,6 +21123,13 @@ export interface components {
         RetailStocktakeCommitRequest: {
             /** @description The product ids of the lines that take an item holding stock to 0, or to less than half of it, that were ticked as right. Every such line must be here, or the commit is refused with 409 big_drop_not_acknowledged */
             acknowledged?: string[];
+        };
+        /** @description Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0 */
+        RetailStocktakeExpected: {
+            /** @description The quantity the app holds, in the base unit */
+            expected_qty?: string;
+            /** Format: uuid */
+            product_id?: string;
         };
         RetailStocktakeLine: {
             code?: string;
@@ -38485,6 +38509,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailStocktake"];
+                };
+            };
+        };
+    };
+    listRetailStocktakeExpected: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailStocktakeExpected"][];
                 };
             };
         };

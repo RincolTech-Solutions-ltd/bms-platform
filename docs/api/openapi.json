@@ -23657,6 +23657,19 @@
           }
         }
       },
+      "RetailStocktakeExpected" : {
+        "description" : "Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0",
+        "properties" : {
+          "expected_qty" : {
+            "description" : "The quantity the app holds, in the base unit",
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }
+      },
       "RetailStocktakeLine" : {
         "properties" : {
           "code" : {
@@ -51637,6 +51650,37 @@
           }
         },
         "summary" : "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stocktakes/expected" : {
+      "get" : {
+        "operationId" : "listRetailStocktakeExpected",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RetailStocktakeExpected"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-156); needs retail.stocktake.see_expected at that branch, so a count without it stays blind",
         "tags" : [ "retail-stock" ]
       }
     },

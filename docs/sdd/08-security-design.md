@@ -427,6 +427,7 @@ platform API and holds no tenant permissions.
 | `retail.stock.read` | Y | | | | | | | Y | Y | Y | | Y |
 | `retail.stock.transfer` | Y | | | | | | | | Y | | | |
 | `retail.stocktake.commit` | Y | | | | | | | | Y | | | |
+| `retail.stocktake.see_expected` | Y | | | | | | | | | | | |
 | `retail.purchase.create` | Y | | | | | | | | | Y | | |
 | `retail.usage.report` | Y | | | | | | | Y | Y | | | |
 | `retail.profit.read` | Y | | | | | | | | | | | |
@@ -822,6 +823,12 @@ Notes:
   `retail.purchase.voided`, `retail.stock.corrected` and `retail.product.updated` (with the old and new category) carry the reason.
 - Discarding a draft stock count (`POST /retail/stocktakes/{id}/discard`, issue #656) adds no permission: it needs `retail.stocktake.commit`, and
   the count is the caller's own or at a branch where they hold that permission (404 otherwise). The audit entry is `retail.stocktake.discarded`.
+- `retail.stocktake.see_expected` (issue #1069, ADR-156, migration V163) shows what the app holds beside each item while
+  counting, through `GET /retail/stocktakes/expected`, scoped by branch (403 without it, 404 outside the caller's branches).
+  Not money moving; the tenant administrator's alone by default, and a business gives it to a manager's role on purpose.
+  Without it a count stays blind until Review the difference, the usual practice for a staff count. It is not a secret kept
+  from every staff member: a holder of `retail.stock.read` still reads the quantity on My stock. Saving a count still needs
+  `retail.stocktake.commit`.
 - Listing a branch's unfinished counts (`GET /retail/stocktakes/unfinished`, issue #728) adds no permission: it needs
   `retail.stocktake.commit` at that branch, the permission that saves or throws away a count there, so the screens offer Finish it and
   Throw it away only to someone who may do both. My stock and the item's page name another shop holding an item ("0 here. 456 at Test

@@ -574,6 +574,15 @@ final class StockApi {
             @Schema(description = "The count's note; Sell's count of a new item carries its own (review of #729)")
             String note) {}
 
+    @Schema(
+            name = "RetailStocktakeExpected",
+            description = "Issue #1069 (ADR-156): what the app holds of an item at the branch, for a holder of"
+                    + " retail.stocktake.see_expected there; an item missing from the list holds 0")
+    record StocktakeExpected(
+            UUID productId,
+
+            @Schema(description = "The quantity the app holds, in the base unit") String expectedQty) {}
+
     @Schema(name = "RetailStocktake")
     record Stocktake(
             UUID id,

@@ -706,6 +706,15 @@ class StockRepository {
                 .list();
     }
 
+    /** Issue #1069: every balance held at the branch, by product, for the count sheet of a holder of see_expected. */
+    List<StockApi.StocktakeExpected> expectedAt(UUID branchId) {
+        return jdbc.sql("SELECT product_id, qty FROM retail_stock_balances WHERE branch_id = ? ORDER BY product_id")
+                .param(branchId)
+                .query((rs, n) -> new StockApi.StocktakeExpected(
+                        rs.getObject("product_id", UUID.class), Quantities.format(rs.getBigDecimal("qty"))))
+                .list();
+    }
+
     Optional<Stocktake> stocktake(UUID id, boolean lock) {
         Optional<Stocktake> header = jdbc.sql("""
                         SELECT id, branch_id, status, note, created_at, created_by, committed_at, committed_by,
