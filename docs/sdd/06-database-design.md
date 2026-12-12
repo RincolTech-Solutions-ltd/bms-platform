@@ -3109,7 +3109,9 @@ cost, the general bands answer instead, so a line never drops to "strictly above
 `NULL` only when neither has such a band. The live check passes over a `price_list_id` while price lists are off or the list is
 switched off or unknown, as the sale does. The one argument form is replaced to read the general bands only
 (`band_set_id IS NULL`), so a server on the previous release keeps its meaning until the swap. The migration sets
-`lock_timeout` to five seconds: the `ALTER TABLE` takes ACCESS EXCLUSIVE on `retail_profit_bands`, which every sale reads.
+`lock_timeout` to five seconds: the `ALTER TABLE` takes ACCESS EXCLUSIVE on `retail_profit_bands`, which every sale reads. The
+foreign key of `band_set_id` is added `NOT VALID`: every existing row is null, and the validation scan would run under forced
+row-level security with no tenant bound.
 
 ### 6.11.3f New items added on a phone offline (issue #1055, ADR-151, V160)
 
