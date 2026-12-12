@@ -2774,7 +2774,7 @@ going back jumped straight to Home, and asked for one step at a time on all scre
 
 - **The arrow.** Top left of the staff bar on every screen but the person's Home (`/staff` office, `/staff/retail` phone),
   before the menu button: `BackArrow` in `frontend/src/app/back.tsx`, the arrow icon with "Back" for a screen reader, 48px.
-  On a phone the bar takes two lines while the arrow shows.
+  On a phone the bar takes two lines while the arrow shows, and the "Back to" crumb under it is not drawn.
 - **One step.** The previous step of this session (`stepBack`); with none, one drill-down level up in place, then the
   breadcrumb parent (Retail for All sales, Catalogue for Categories). The phone's Back and swipe-back are the same step.
 - **Levels in the address.** Sales, Credit sales, Savings, Expenses, the rest of the cash book, Purchases, Stock, Usage and
@@ -2783,11 +2783,15 @@ going back jumped straight to Home, and asked for one step at a time on all scre
   replaces the step. A remembered place or the cash book's newest-first start opens only on a first arrival. A key the level
   no longer has is cut back. On Sales the header arrow is the only Back; the other lists keep their Back under the title.
 - **Views and records.** All sales' period (`days`), way of paying (`paid`), item (`product`), Cash or Profit (`view`), Group
-  by amount (`amounts`) and typed buyer and item words (`buyer`, `item`, replacing the step); Insights' tab (`tab`) and the
-  rows behind a figure (`rows`); Orders' step (`step`); Advances' tab (`tab`) and the advance opened (`advance`); Controls'
+  by amount (`amounts`), shop chip (`shop`) and typed buyer and item words (`buyer`, `item`, replacing the step); Insights'
+  tab (`tab`), range (`range`), Group by (`grain`), product (`product`), officer (`officer`) and the rows behind a figure
+  (`rows`); Orders' step (`step`) and source (`source`); Advances' tab (`tab`) and the advance opened (`advance`); Controls'
   sale (`sale`); Stock moves' move (`move`); the counts waiting for the owner (`review`); Items' and a category's form
-  (`item`); Price lists' list (`list`).
+  (`item`); Price lists' list (`list`). A same-screen write keeps only the parameters of the screens open now, so one left
+  by a screen visited earlier is cleared. Fix on a refused entry (`?price=`, `?show=`) opens its form in place of that
+  step, so one Back leaves the screen.
 - **Overlays first.** Sheets, the menu drawer, the person menu, the tour card, the sync sheet, the sign-out question, the
-  camera and the item picker close on Back first; a drawer link replaces the drawer's step.
+  camera and the item picker close on Back first; a drawer link replaces the drawer's step. The tour card closes first on
+  every screen it moves to.
 - **Pictures.** 412px phone screenshots of the sales drill-down from the shop to an item's sale lines, fixture data, with the
   arrow: `docs/ui/back-arrow-1075/` (`frontend/scripts/back-arrow-screenshots.mjs`).

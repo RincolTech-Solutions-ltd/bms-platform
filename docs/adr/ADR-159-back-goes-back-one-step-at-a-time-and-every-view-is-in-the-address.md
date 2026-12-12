@@ -36,7 +36,9 @@ same on "all screens and pages and views". Four things in our app worked against
    is the person's own layout's Home (ADR-132): `/staff` in the office layout, `/staff/retail` in the phone layout; the other
    layout's home is an ordinary screen with an arrow. On a phone the arrow stands before the menu button, which stays on
    every screen, and the bar then always takes its two lines (the arrow, the menu and the names on the first, the other
-   controls on the second), so the business and branch names keep the room rule 19 asks for at every phone width.
+   controls on the second), so the business and branch names keep the room rule 19 asks for at every phone width. While the
+   arrow shows, a phone draws no breadcrumb under the bar: its one "Back to" crumb would be a second way back next to the
+   arrow (review of 3b52dde). Wide screens keep the whole trail.
 2. **One step back is one rule** (`stepBack`): the previous step of this session when there is one (the router numbers its
    history steps from 0 on a fresh open, `__TSR_index`), so the arrow, the phone's own Back button and swipe-back all go to
    the same place in the order opened. With no earlier step (a link opened fresh, the app just started) it goes up instead:
@@ -52,16 +54,24 @@ same on "all screens and pages and views". Four things in our app worked against
    and a reload land on the same level. Only a first arrival (no `drill` at all), a path that no longer fits (the cash book's
    rows changed) or the sale page's handback opens a remembered place or a list's own start (the cash book's newest-first),
    pushed one step per level over the top; a remount at `[]` stays at the top. A write to the same screen's address through
-   the router (a period, a branch, an opened sale) keeps every view parameter (`useAddress` in `screen-link.tsx`). A choice the
+   the router (a period, a branch, an opened sale) keeps `drill` and the view parameters of the screens open now
+   (`useAddress` in `screen-link.tsx`): a parameter is held only while a screen that reads it is mounted (`useViewParam`), so
+   one a screen visited earlier left in the address (`item`, `sale`) is cleared by `go(path, {})` (review of 3b52dde). A
+   `drill` that is not JSON is dropped there, never thrown. A choice the
    level's rows do not hold (a stale, paged or hand-typed key) asks for the next page while there is one, then cuts the path
-   back to its deepest part that holds, replacing the step (`useMissingChoice`), never Loading for ever. On Sales the header
+   back to its deepest part that holds, replacing the step (`useMissingChoice`), never Loading for ever; a level whose read
+   failed with nothing in hand says so with Try again. On Sales the header
    arrow is the only Back; the other lists keep their Back under the title, which takes the same `stepBack`.
 4. **Views and records are history steps too.** A tab, a filter that changes what a list shows and the Cash or Profit switch
    are in the address (`useAddressText`, `useAddressValue`), each change one history step that Back undoes and a reload keeps;
    typed words (a buyer, an item search) are kept there too but replace the step, so Back never undoes letters one by one. A
    record or a table opened in place over a list is its own step (`useAddressRecord`, `useAddressJson`); closing it goes back
-   that step when it was opened here, or replaces it with the list when it was opened by a link or a reload. Built on: All
-   sales (`days`, `paid`, `product`, `view`, `amounts`, `buyer`, `item`), Insights (`tab`, `rows`), Orders (`step`), Advances
+   that step when it was opened here, or replaces it with the list when it was opened by a link or a reload. A handoff from
+   another screen (`?price=` on Items, `?show=` on Advances, from Fix on an entry the server refused) opens its view in place
+   of the handoff's own step, so one Back leaves the screen (review of 3b52dde). Built on: All sales (`days`, `paid`,
+   `product`, `view`, `amounts`, `buyer`, `item`, and `shop`, the shop chip as `<top bar choice>|<shop>`), Insights (`tab`,
+   `rows`, `range` (a preset by name, whose days follow today on a reload, or `custom~<from>~<to>`), `grain`, `product`,
+   `officer`), Orders (`step`, `source`), Advances
    (`tab`, `advance`), Controls (its groups on `useDrillOpen`, `sale`), Stock moves (`move`), the counts waiting for the owner
    (`review`), Items and a category's page (`item`), and Price lists (`list`). A stale handback from the sale page (the next
    business day, or All sales reached another way, issue #933) starts fresh and clears these from the address.
@@ -70,7 +80,10 @@ same on "all screens and pages and views". Four things in our app worked against
    item picker's full height screen does the same through the same helpers. Each step carries its depth, so one Back closes
    only the overlay on top when two are stacked (a picker over a sheet). Closed any other way, the overlay takes its step off
    again, counted so it is not read as the person's Back, and only once the router has written any step the same press asked
-   for and only while its own step is still current, so a navigation is never undone. A drawer link replaces the drawer's
+   for and only while its own step is still current, so a navigation is never undone. The tour card, which moves from
+   screen to screen, takes its step off before each move and pushes it again on top of the new screen (`leaveOverlayStep`),
+   so Back closes the card first there too and leaves no step behind that reopens the screen before (review of 3b52dde).
+   A view that takes an overlay step's place gets the router index after the step under it. A drawer link replaces the drawer's
    step with the page it opens, and a drill-down level opened while an overlay's step is current takes that step's place and
    closes the overlay, so no step that goes nowhere is left behind.
 

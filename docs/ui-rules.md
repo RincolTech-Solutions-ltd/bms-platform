@@ -413,7 +413,7 @@ back to what opened it.
 
 45. Every staff screen but Home (the person's layout's Home) has a back arrow at the top left of the staff bar, before the
     menu button (ADR-159): the arrow icon in the header's own ghost button, a 48px target, "Back" for a screen reader, no new
-    colour; on a phone the bar then takes its two lines. It is the same step as the phone's Back and swipe-back, in the order
+    colour; on a phone the bar then takes its two lines and draws no "Back to" crumb under it. It is the same step as the phone's Back and swipe-back, in the order
     the person opened screens and views. A view a person can go back to is in the address, never only in `useState`: a record
     is its own path or parameter (`useAddressRecord`), a drill-down level is `drill` (rule 29), and a tab, a filter that
     changes what a list shows or a view switch is its own parameter (`useAddressText`), each one history step; typed words
