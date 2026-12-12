@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RetailError, type Sale } from '../../../api/retail';
-import { blankEdit, buildEditRequest, editBlocked, editChanged, editFailureWords, editMovedOn, editProblem, editedWords, lineTotal, newTotal, qtyText } from './edit-sale-state';
+import { blankEdit, buildEditRequest, editBlocked, editChanged, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, qtyText } from './edit-sale-state';
 
 // The rules of Edit this sale (issue #1010) that the form shows before anything is sent. Fabricated names and amounts.
 
@@ -150,5 +150,22 @@ describe('what is said about a refusal', () => {
   it('says what was replaced by what', () => {
     expect(editedWords('RS00000001', 'RS00000002')).toBe('Sale RS00000001 was replaced by sale RS00000002, with the same date.');
     expect(editedWords(undefined, undefined)).toBe('The sale was replaced by the corrected sale, with the same date.');
+  });
+});
+
+describe('the live floor check of an edited sale (issue #1064)', () => {
+  it('sends each line the list its own price came from, and none for a line at the item\'s own price', () => {
+    const sale: Sale = {
+      ...gg2,
+      price_list_id: 'wholesale',
+      lines: [
+        { ...gg2.lines![0]!, line_no: 1, product_id: 'p1', price: { source: 'list', price_list_id: 'wholesale' } },
+        { ...gg2.lines![0]!, line_no: 2, product_id: 'p2', price: { source: 'retail' } },
+      ],
+    };
+    const asked = floorCheckLines(blankEdit(sale), sale);
+    expect(asked[0]).toMatchObject({ product_id: 'p1', price_list_id: 'wholesale' });
+    expect(asked[1]).toMatchObject({ product_id: 'p2' });
+    expect(asked[1]).not.toHaveProperty('price_list_id');
   });
 });

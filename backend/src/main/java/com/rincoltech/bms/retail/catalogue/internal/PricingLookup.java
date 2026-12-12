@@ -42,11 +42,11 @@ class PricingLookup implements RetailPricing {
 
     @Override
     @Transactional(readOnly = true)
-    public Long profitFloorMinor(long costMinor) {
+    public Long profitFloorMinor(long costMinor, UUID productId, UUID priceListId) {
         // The function itself answers null for a tenant with no band for this cost (an empty table): this query
         // still reads exactly one row, that row's one column simply holding null.
-        return jdbc.sql("SELECT bms_retail_profit_floor(?)")
-                .param(costMinor)
+        return jdbc.sql("SELECT bms_retail_profit_floor(?::bigint, ?::uuid, ?::uuid)")
+                .params(costMinor, productId, priceListId)
                 .query(Long.class)
                 .optional()
                 .orElse(null);

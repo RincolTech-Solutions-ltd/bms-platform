@@ -869,7 +869,11 @@ Notes:
   minimum profit; with it, the Sell screen and Edit this sale still ask for one more confirm before going under the floor.
   The bands themselves (`GET`/`PUT /retail/settings/profit-bands`) are edited under `retail.price.edit`, the same
   permission as any other price change, and the live check (`POST /retail/sales/price-floor-check`) needs only
-  `retail.sale.create` at the branch and answers the same yes or no shape whichever permission the caller holds.
+  `retail.sale.create` at the branch and answers the same yes or no shape whichever permission the caller holds. Issue
+  #1064: the named band sets and their categories and price lists are edited on the same screen under `retail.price.edit`.
+  The live check and the 422 of a sale name the lowest price a band allows only to a caller holding `retail.profit.read` at
+  the branch (it is the cost plus the band, so it would reveal the cost); anyone else is told the price is below the
+  minimum profit set by the owner. No permission is added.
 - Write-off approval is deliberately restricted to the tenant admin, the most senior
   role, because write-off removes an asset from the books.
 - The matrix is seeded by migration V2 and `PermissionMatrixIT` asserts the seeded

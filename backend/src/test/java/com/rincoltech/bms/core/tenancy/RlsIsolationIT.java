@@ -1305,6 +1305,23 @@ public class RlsIsolationIT {
         owner.sql("INSERT INTO retail_profit_band_settings (tenant_id, version) VALUES (?, 1)")
                 .param(t.tenantId())
                 .update();
+        // Named band sets (issue #1064): one set with one band, attached to a category and a price list.
+        UUID bandSet = UUID.randomUUID();
+        owner.sql("INSERT INTO retail_profit_band_sets (id, tenant_id, name) VALUES (?, ?, 'Test Cables')")
+                .params(bandSet, t.tenantId())
+                .update();
+        owner.sql("INSERT INTO retail_profit_bands (tenant_id, band_set_id, from_cost_minor, min_profit_minor)"
+                        + " VALUES (?, ?, 0, 300)")
+                .params(t.tenantId(), bandSet)
+                .update();
+        owner.sql("INSERT INTO retail_profit_band_set_categories (tenant_id, category_id, band_set_id)"
+                        + " SELECT tenant_id, id, ? FROM retail_categories WHERE tenant_id = ? LIMIT 1")
+                .params(bandSet, t.tenantId())
+                .update();
+        owner.sql("INSERT INTO retail_profit_band_set_price_lists (tenant_id, price_list_id, band_set_id)"
+                        + " SELECT tenant_id, id, ? FROM retail_price_lists WHERE tenant_id = ? LIMIT 1")
+                .params(bandSet, t.tenantId())
+                .update();
         // An item added on a phone offline (issue #1055, ADR-151): the temporary id the phone gave it and the item it
         // became.
         owner.sql(
