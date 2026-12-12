@@ -66,7 +66,7 @@ export function SavingsSettingsForm({ settings, busy, error, onSave }: {
       <h2>Savings</h2>
       <Hint full>
         The Savings screen suggests this share of the day&apos;s profit to put aside for the bank. No one can save more than the
-        profit you choose below. Only you, the owner, can change this.
+        figure you choose below (profit after or before expenses). Only you, the owner, can change this.
       </Hint>
       <Field
         id="savings-rate"

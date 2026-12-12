@@ -52,8 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Daily savings (FR-RET-18 to FR-RET-20; ADR-022 decisions 11 and 12). The day's available amount is
  * its profit less its recorded expenses, never below zero, and no record may save more (ADR-080); with the Owner's basis
- * "before" (issue #1065) it is the profit alone. The
- * suggestion is that amount times the tenant rate; a savings amount is half the profit, so every figure
+ * "before" (issue #1065, ADR-080 decision 7) it is the profit alone. The suggestion is that amount times the Owner's
+ * rate (half unless set); each record keeps the rate and basis it was saved under, so a saved day is explained and
+ * capped with them. A savings amount is a share of the profit, so every figure
  * that carries it is absent without {@code retail.profit.read}, the audit row carries flags only, and a
  * caller without that permission cannot send an amount at all (no equality oracle). ADR-115 (issue #768): when the owner turns
  * on {@code salespeople_see_savings_amount}, such a caller sees the suggestion and the saved amount and may change the amount
@@ -124,7 +125,14 @@ class SavingsService {
     }
 
     /** The day's figures the suggestion and the cap rest on, with the rate and the basis they were worked out with. */
-    private record Day(long profit, long expenses, long available, long suggested, long rate, boolean before) {}
+    private record Day(long profit, long expenses, long available, long suggested, long rate, boolean before) {
+
+        /** The same day under another rate and basis: those a saved record was made with (review of #1066). */
+        Day under(long otherRate, boolean otherBefore) {
+            long left = available(profit, expenses, otherBefore);
+            return new Day(profit, expenses, left, suggestedWithin(left, otherRate), otherRate, otherBefore);
+        }
+    }
 
     private Day day(UUID branch, LocalDate on) {
         long profit = profits.profitMinor(branch, on);
@@ -237,12 +245,11 @@ class SavingsService {
         boolean gate = mayProfit(branch);
         boolean sees = gate || setting.on();
         UUID existing = repo.activeSavings(branch, on).orElse(null);
-        Long existingAmount = existing == null
-                ? null
-                : repo.savings(existing, false)
-                        .filter(x -> amountShown(x, setting))
-                        .map(SavingsRow::amountMinor)
-                        .orElse(null);
+        SavingsRow saved = existing == null ? null : repo.savings(existing, false).orElse(null);
+        Long existingAmount = saved != null && amountShown(saved, setting) ? saved.amountMinor() : null;
+        // Review of #1066: a saved day is explained and capped with the share and basis it was saved under, so a later
+        // change of the Owner's settings never changes it; the token stays the current suggestion's.
+        Day shown = saved == null ? d : d.under(saved.rateBp(), saved.beforeExpenses());
         return new SavingsSuggestion(
                 branch,
                 on,
@@ -252,14 +259,14 @@ class SavingsService {
                 // the
                 // screen shows only what was saved.
                 sees && existing == null ? d.suggested() : null,
-                gate ? d.profit() : null,
-                gate ? d.expenses() : null,
-                gate ? d.available() : null,
+                gate ? shown.profit() : null,
+                gate ? shown.expenses() : null,
+                gate ? shown.available() : null,
                 existing,
                 existingAmount,
                 sees && existing == null && mayChangeAmount(branch, on, setting),
-                gate ? (int) d.rate() : null,
-                gate ? (d.before() ? "before" : "after") : null);
+                gate ? (int) shown.rate() : null,
+                gate ? (shown.before() ? "before" : "after") : null);
     }
 
     /**
@@ -447,7 +454,9 @@ class SavingsService {
                     sold,
                     support.now(),
                     by,
-                    entry);
+                    entry,
+                    d.rate(),
+                    d.before() ? "before" : "after");
         } catch (DuplicateKeyException e) {
             // A simultaneous create won the partial unique index between the check and this insert.
             throw savingsExist();

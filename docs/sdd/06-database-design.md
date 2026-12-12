@@ -3236,6 +3236,8 @@ record refers to it is blocked, because records snapshot the names they were wri
 | `total_sold_minor` | bigint | Snapshot of the day's completed sales total, shown on the screen (a read-only column in the pilot) |
 | `occurred_at`, `recorded_by` | | Kernel clock instant, user |
 | `journal_entry_id` | uuid | Null when the amount is zero or the row is historical |
+| `savings_rate_bp` | integer | The share the record was saved under, in basis points (`V166`, issue #1065, ADR-080 decision 7); NULL on a record made before it, read as 5000; CHECK `retail_daily_savings_rate_chk` (0 or more) |
+| `savings_basis` | text | `after` or `before`, what the share was taken from (`V166`); NULL read as `after`; CHECK `retail_daily_savings_basis_chk`. A saved day is explained and capped with these two, never with the settings of the moment |
 | `historical`, `voided_at`, `voided_by`, `void_reason` | | |
 
 Index `UNIQUE (tenant_id, branch_id, business_date) WHERE voided_at IS NULL` (one active record per

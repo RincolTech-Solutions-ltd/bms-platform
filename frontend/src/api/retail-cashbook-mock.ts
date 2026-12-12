@@ -16,6 +16,8 @@ export interface CashbookEnv {
   /** True when the session holds retail.profit.read. */
   profit: () => boolean;
   today: () => string;
+  /** Issue #1065: the Owner's share to save (basis points) and what it is taken from; 5000 after expenses when not given. */
+  savingsSettings?: () => { rateBp: number; basis: 'after' | 'before' };
   /** The day's sales at a branch: the total sold, the part paid in cash, and what it cost. */
   sold: (branchId: string, date: string) => { total: number; cash: number; cost: number };
   branchIds: string[];
@@ -45,7 +47,7 @@ interface Rec { id: string; branch_id: string; business_date: string; at: string
 
 export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
   const { delay, run, once, nextId } = env;
-  const savings: (Rec & { amount: number; total_sold: number; suggested: number; overwritten: boolean; reason?: string })[] = [];
+  const savings: (Rec & { amount: number; total_sold: number; suggested: number; overwritten: boolean; reason?: string; rateBp: number; basis: 'after' | 'before' })[] = [];
   const bankings: (Rec & { amount: number; expected: number; banked_at: string; reference?: string; entryBy: typeof USER })[] = [];
   const withdrawals: (Rec & { amount: number; purpose?: string; withdrawn_at: string })[] = [];
   const expenses: (Rec & { amount: number; category_id: string; item_id: string; party_id?: string; explanation?: string })[] = [];
@@ -103,13 +105,16 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     return { sold, expensesMinor, advancesOut, repaymentsIn, savingsMinor, cashExpected, expected: cashExpected - savingsMinor, banked: sum(bankings), withdrawn: sum(withdrawals) };
   };
   const flagOf = (expected: number, banked: number): 'ok' | 'shortfall' | 'surplus' | 'not_banked' => (banked === 0 ? 'not_banked' : banked === expected ? 'ok' : banked < expected ? 'shortfall' : 'surplus');
-  const suggestion = (branch: string, date: string) => {
+  const suggestion = (branch: string, date: string, under?: { rateBp: number; basis: 'after' | 'before' }) => {
     const f = figures(branch, date);
     const profit = f.sold.total - f.sold.cost;
-    // ADR-080: the day may save at most its profit less its expenses, never below 0; the suggestion is half that.
-    const available = Math.max(0, profit - f.expensesMinor);
-    const suggested = Math.round(available / 2);
-    return { total: f.sold.total, profit, expenses: f.expensesMinor, available, suggested, token: `tok-${branch.slice(-2)}-${date}-${suggested}` };
+    // ADR-080: the day may save at most its profit less its expenses, never below 0; with the Owner's basis before (issue
+    // #1065) its profit alone. The suggestion is the Owner's share of that (half unless set); a saved day is read `under`
+    // the share and basis it was saved with.
+    const { rateBp, basis } = under ?? env.savingsSettings?.() ?? { rateBp: 5000, basis: 'after' as const };
+    const available = Math.max(0, basis === 'before' ? profit : profit - f.expensesMinor);
+    const suggested = Math.min(available, Math.round((available * rateBp) / 10000));
+    return { total: f.sold.total, profit, expenses: f.expensesMinor, available, suggested, rateBp, basis, token: `tok-${branch.slice(-2)}-${date}-${suggested}` };
   };
 
   const savingsRow = (r: (typeof savings)[number]): Savings => ({
@@ -172,9 +177,10 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
       run(() => {
         const s = suggestion(branchId, date);
         const existing = savings.find((r) => !r.voided && r.branch_id === branchId && r.business_date === date);
+        const shown = existing ? suggestion(branchId, date, existing) : s;
         return {
           branch_id: branchId, business_date: date, total_sold_minor: s.total, suggestion_token: s.token, ...(existing ? { existing_id: existing.id, ...(env.profit() ? { existing_amount_minor: existing.amount } : {}) } : {}),
-          ...(env.profit() ? { suggested_minor: s.suggested, daily_profit_minor: s.profit, day_expenses_minor: s.expenses, available_minor: s.available } : {}),
+          ...(env.profit() ? { suggested_minor: s.suggested, daily_profit_minor: shown.profit, day_expenses_minor: shown.expenses, available_minor: shown.available, savings_rate_bp: shown.rateBp, savings_basis: shown.basis } : {}),
         };
       }),
 
@@ -188,12 +194,13 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         if (savings.some((x) => !x.voided && x.branch_id === r.branch_id && x.business_date === r.business_date)) refuse(409, 'savings_exists', 'Savings exist for that day.');
         const amount = body.amount_minor ?? s.suggested;
         if (amount > s.available) {
-          const detail = `You can save at most ${formatMinor(s.available, 'UGX')} ${r.business_date === env.today() ? 'today' : `for ${showDate(r.business_date)}`} (profit ${formatMinor(s.profit, 'UGX')} minus expenses ${formatMinor(s.expenses, 'UGX')}).`;
+          const why = s.basis === 'before' ? "the day's profit before expenses" : `profit ${formatMinor(s.profit, 'UGX')} minus expenses ${formatMinor(s.expenses, 'UGX')}`;
+          const detail = `You can save at most ${formatMinor(s.available, 'UGX')} ${r.business_date === env.today() ? 'today' : `for ${showDate(r.business_date)}`} (${why}).`;
           refuse(422, 'savings_above_available', detail, { available_minor: s.available, daily_profit_minor: s.profit, day_expenses_minor: s.expenses });
         }
         const overwritten = amount !== s.suggested;
         const reason = (body.overwrite_reason ?? '').trim();
-        const row = { ...r, amount, total_sold: s.total, suggested: s.suggested, overwritten, ...(overwritten && reason !== '' ? { reason } : {}) };
+        const row = { ...r, amount, total_sold: s.total, suggested: s.suggested, overwritten, rateBp: s.rateBp, basis: s.basis, ...(overwritten && reason !== '' ? { reason } : {}) };
         savings.push(row);
         // savingsRow shows the amount only with profit access, as the server's view does, so a default taken without it
         // is not echoed and a profit reader sees what was saved.

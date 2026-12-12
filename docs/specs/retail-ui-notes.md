@@ -2281,7 +2281,8 @@ limit under the amount and the note on a saved day follow the basis too.
 ### Retail settings: the Savings card (issue #1065, ADR-080 decision 7)
 
 For the Owner only (`me.is_owner`; the server answers `owner_only` to anyone else), under Minimum profit by cost. Title
-Savings, a Hint ("The Savings screen suggests this share of the day's profit to put aside for the bank..."), then:
+Savings, a Hint ("The Savings screen suggests this share of the day's profit to put aside for the bank. No one can save more
+than the figure you choose below (profit after or before expenses)."), then:
 
 - **Share of profit to save (%)**: the kit's `Field`, decimal keypad, 0 to 100, a whole number or one decimal ("50", "12.5"),
   checked on blur ("Enter a share from 0 to 100, a whole number or with one decimal, such as 50 or 12.5."); sent as basis points.

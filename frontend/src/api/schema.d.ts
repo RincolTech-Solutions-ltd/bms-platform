@@ -20555,7 +20555,7 @@ export interface components {
         RetailSavingsSuggestion: {
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in the record's branch; profit less expenses, never below 0, the most the day may save
+             * @description Present only with retail.profit.read in the record's branch; the most the day may save, never below 0: profit less expenses, or the profit alone with savings_basis before (issue #1065); for a saved day, under the rate and basis the record was saved with
              */
             available_minor?: number;
             /** Format: uuid */
@@ -23464,13 +23464,13 @@ export interface components {
             /** @description Salespeople without profit read see the suggested daily savings amount, may change it within the day's cap and see the saved amount (default false; issue #768, ADR-115) */
             salespeople_see_savings_amount?: boolean;
             /**
-             * @description What the savings share is taken from: after (the day's profit less its expenses, the default) or before (the day's profit before expenses); stored as retail.cashbook.savings_basis (issue #1065, ADR-080 decision 7)
+             * @description What the savings share is taken from: after (the day's profit less its expenses, the default) or before (the day's profit before expenses); stored as retail.cashbook.savings_basis (issue #1065, ADR-080 decision 7). Present only with retail.profit.read
              * @enum {string}
              */
             savings_basis?: "after" | "before";
             /**
              * Format: int32
-             * @description The share of the day's profit suggested as savings, in basis points (5000 is half, the default); stored as retail.cashbook.savings_rate_bp (issue #1065, ADR-080 decision 7)
+             * @description The share of the day's profit suggested as savings, in basis points (5000 is half, the default); stored as retail.cashbook.savings_rate_bp (issue #1065, ADR-080 decision 7). Present only with retail.profit.read: with the basis before, the profit is the suggestion divided by it
              */
             savings_rate_bp?: number;
             /** @description True once the business set-up checklist has been dismissed */

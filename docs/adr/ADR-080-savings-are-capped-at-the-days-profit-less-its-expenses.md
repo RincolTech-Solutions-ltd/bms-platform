@@ -6,8 +6,8 @@ Proposed (issue #538, 24 Oct 2026). Amends ADR-022 decision 11 (the suggestion i
 not from its profit alone) and adds a cap it did not have; ADR-022 decisions 12 and 13 (the audit flags and the profit gate) are
 unchanged. Migration `V95`. Renumbered at merge if needed (ADR-079, average cost, is merged).
 Amended by issue #1065 (the owner's request): the rate and what it is taken from (after or before the day's
-expenses) are the Owner's settings, on a Savings card under Retail settings (decision 7; decisions 1 to 4 read with it). No
-migration.
+expenses) are the Owner's settings, on a Savings card under Retail settings (decision 7; decisions 1 to 4 read with it).
+Migration `V166` (each savings record keeps the share and basis it was saved under).
 
 ## Context
 
@@ -78,7 +78,14 @@ they are left for the business owner to decide one by one.
    written through `PATCH /settings` as `savings_rate_bp` and `savings_basis` under `If-Match` on the settings version (409 on
    a stale version), only by the Owner (403 `owner_only` for anyone else, an Admin holding `core.settings.manage` included,
    as ADR-115 decision 1), and audited by `core.settings.updated` with the old and new values of each, the defaults applied.
-   `GET /settings` returns both with their defaults. With `before`, the day's available amount is its profit alone, never below
+   `GET /settings` returns both with their defaults, and only to a caller holding `retail.profit.read` (the Owner holds it
+   through `tenant_admin`): with the basis `before`, the profit is the suggestion divided by the rate, so a branch manager,
+   an accountant or an auditor holding `core.settings.read` alone is sent neither (review of #1066). **A saved day keeps its
+   rule:** each savings record stores the share and the basis it was saved under (`V166`: nullable `savings_rate_bp` and
+   `savings_basis` on `retail_daily_savings`, NULL read as 5000 and `after`, the only rule before), and the suggestion of a
+   saved day gives its available amount, rate and basis under those, so changing the settings never changes a past day and
+   the note of decision 3 appears only for a real later expense or void. A voided day is open again and follows the settings
+   of the moment. With `before`, the day's available amount is its profit alone, never below
    0 (decision 1 without the expenses); the suggestion is that amount times the rate (decision 2) and the cap is the same
    amount (decision 3), refused in the words "You can save at most UGX X today (the day's profit before expenses)."; the
    branch-day lock, the token and every check order are unchanged. With `after` nothing changes. A rate or basis changed after

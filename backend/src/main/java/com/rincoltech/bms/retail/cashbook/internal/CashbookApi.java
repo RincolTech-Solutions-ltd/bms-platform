@@ -140,7 +140,10 @@ final class CashbookApi {
             Long dayExpensesMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = PROFIT_ONLY + "; profit less expenses, never below 0, the most the day may save")
+            @Schema(
+                    description = PROFIT_ONLY + "; the most the day may save, never below 0: profit less expenses, or"
+                            + " the profit alone with savings_basis before (issue #1065); for a saved day, under the"
+                            + " rate and basis the record was saved with")
             Long availableMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID existingId,

@@ -950,7 +950,7 @@ class RetailCashbookSavingsIT extends IntegrationTest {
     /** A PATCH /settings by {@code by} with the If-Match given, or the current version when null. */
     ResponseEntity<JsonNode> patchSettings(UUID by, Map<String, Object> body, Integer ifMatch) {
         org.springframework.http.HttpHeaders h =
-                cb.api.headers("core.settings.manage,core.settings.read", "*", Map.of());
+                cb.api.headers("core.settings.manage,core.settings.read,retail.profit.read", "*", Map.of());
         h.set("X-Dev-User-Id", by.toString());
         int version = ifMatch != null ? ifMatch : settings().get("version").asInt();
         h.add("If-Match", "\"" + version + "\"");
@@ -962,7 +962,11 @@ class RetailCashbookSavingsIT extends IntegrationTest {
     }
 
     JsonNode settings() {
-        org.springframework.http.HttpHeaders h = cb.api.headers("core.settings.read", "*", Map.of());
+        return settingsAs("core.settings.read,retail.profit.read");
+    }
+
+    JsonNode settingsAs(String perms) {
+        org.springframework.http.HttpHeaders h = cb.api.headers(perms, "*", Map.of());
         return http.exchange(
                         "/api/v1/settings",
                         org.springframework.http.HttpMethod.GET,
@@ -1112,5 +1116,95 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(s.has("available_minor")).isFalse();
         assertThat(s.has("daily_profit_minor")).isFalse();
         assertThat(s.has("day_expenses_minor")).isFalse();
+    }
+
+    // Review of #1066: the rate and basis reveal the profit, so only a profit reader gets them.
+
+    /** The permissions a role holds, as the database seeds them. */
+    static String rolePermissions(String role) {
+        return TestDatabase.owner()
+                .sql("SELECT string_agg(permission_key, ',') FROM role_permissions WHERE role_key = ?")
+                .param(role)
+                .query(String.class)
+                .single();
+    }
+
+    @Test
+    void aBranchManagerAnAccountantAndAnAuditorReadTheSettingsWithoutTheRateOrTheBasis() {
+        ownerSets(Map.of("savings_rate_bp", 3_000, "savings_basis", "before"));
+        for (String role : java.util.List.of("branch_manager", "accountant", "auditor")) {
+            String perms = rolePermissions(role);
+            assertThat(perms).as(role).contains("core.settings.read").doesNotContain("retail.profit.read");
+            JsonNode s = settingsAs(perms);
+            assertThat(s.has("version")).as(role).isTrue();
+            assertThat(s.has("savings_rate_bp")).as(role).isFalse();
+            assertThat(s.has("savings_basis")).as(role).isFalse();
+        }
+        // The Owner holds retail.profit.read through tenant_admin, so the Savings card reads both.
+        assertThat(rolePermissions("tenant_admin")).contains("retail.profit.read");
+        JsonNode profitReader = settings();
+        assertThat(profitReader.get("savings_rate_bp").asInt()).isEqualTo(3_000);
+        assertThat(profitReader.get("savings_basis").asString()).isEqualTo("before");
+    }
+
+    @Test
+    void theRateTakesZeroAndAHundredPercentButNothingBelowZero() {
+        assertThat(ownerSets(Map.of("savings_rate_bp", 0)).get("savings_rate_bp").asInt()).isZero();
+        assertThat(suggestion(PROFIT_RECORDER).get("suggested_minor").asLong()).isZero();
+        assertThat(ownerSets(Map.of("savings_rate_bp", 10_000)).get("savings_rate_bp").asInt()).isEqualTo(10_000);
+        assertThat(suggestion(PROFIT_RECORDER).get("suggested_minor").asLong()).isEqualTo(5_000);
+        ResponseEntity<JsonNode> negative = patchSettings(owner(), Map.of("savings_rate_bp", -10), null);
+        assertThat(negative.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(settings().get("savings_rate_bp").asInt()).isEqualTo(10_000);
+    }
+
+    @Test
+    void aSavedDayKeepsTheRateAndBasisItWasSavedUnderWhenTheOwnerChangesThem() {
+        expense(3_000);
+        JsonNode form = suggestion(PROFIT_RECORDER);
+        UUID id = RetailTestSupport.id(cb.post("/savings", body(form, null, null), PROFIT_RECORDER));
+        JsonNode before = suggestion(PROFIT_RECORDER);
+        assertThat(before.get("available_minor").asLong()).isEqualTo(2_000);
+        assertThat(before.get("existing_amount_minor").asLong()).isEqualTo(1_000);
+        assertThat(kept(id)).isEqualTo("5000/after");
+
+        ownerSets(Map.of("savings_rate_bp", 2_000, "savings_basis", "before"));
+        JsonNode after = suggestion(PROFIT_RECORDER);
+        for (String field : java.util.List.of(
+                "available_minor",
+                "daily_profit_minor",
+                "day_expenses_minor",
+                "savings_rate_bp",
+                "savings_basis",
+                "existing_amount_minor")) {
+            assertThat(after.get(field)).as(field).isEqualTo(before.get(field));
+        }
+        assertThat(after.get("savings_basis").asString()).isEqualTo("after");
+
+        // A record made before the rate and basis were kept reads as half after expenses, the only rule there was.
+        TestDatabase.owner()
+                .sql("UPDATE retail_daily_savings SET savings_rate_bp = NULL, savings_basis = NULL WHERE id = ?")
+                .param(id)
+                .update();
+        JsonNode legacy = suggestion(PROFIT_RECORDER);
+        assertThat(legacy.get("savings_rate_bp").asInt()).isEqualTo(5_000);
+        assertThat(legacy.get("available_minor").asLong()).isEqualTo(2_000);
+
+        // Voided, the day is open again and follows the Owner's settings now: 20% of the profit before expenses.
+        assertThat(cb.voidIt("/savings/" + id, "Wrong day", ALL).getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode open = suggestion(PROFIT_RECORDER);
+        assertThat(open.get("available_minor").asLong()).isEqualTo(5_000);
+        assertThat(open.get("suggested_minor").asLong()).isEqualTo(1_000);
+        UUID next = RetailTestSupport.id(cb.post("/savings", body(open, null, null), ALL));
+        assertThat(kept(next)).isEqualTo("2000/before");
+    }
+
+    /** The share and basis a savings record was saved under, as "rate/basis". */
+    static String kept(UUID id) {
+        return TestDatabase.owner()
+                .sql("SELECT savings_rate_bp || '/' || savings_basis FROM retail_daily_savings WHERE id = ?")
+                .param(id)
+                .query(String.class)
+                .single();
     }
 }
