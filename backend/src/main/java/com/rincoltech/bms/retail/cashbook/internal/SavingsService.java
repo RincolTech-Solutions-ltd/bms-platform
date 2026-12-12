@@ -137,8 +137,9 @@ class SavingsService {
     private Day day(UUID branch, LocalDate on) {
         long profit = profits.profitMinor(branch, on);
         long expenses = repo.activeExpensesMinor(branch, on);
-        long rate = support.savingsRateBp();
-        boolean before = support.savingsBeforeExpenses();
+        CashbookSupport.SavingsRule rule = support.savingsRule();
+        long rate = rule.rateBp();
+        boolean before = rule.beforeExpenses();
         long available = available(profit, expenses, before);
         return new Day(profit, expenses, available, suggestedWithin(available, rate), rate, before);
     }
