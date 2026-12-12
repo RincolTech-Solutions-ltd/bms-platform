@@ -28,7 +28,7 @@ class StockServiceBigDropTest {
         "3.000, 7.000, false",
     })
     void aBigDropTakesAnItemHoldingStockToBelowHalf(String expected, String counted, boolean big) {
-        StocktakeLine line = new StocktakeLine(null, "SKT-1", "Test Item", counted, expected, null, null, null);
+        StocktakeLine line = new StocktakeLine(null, "SKT-1", "Test Item", counted, expected, null, null, null, false);
         assertThat(StockService.bigDrop(line)).isEqualTo(big);
     }
 

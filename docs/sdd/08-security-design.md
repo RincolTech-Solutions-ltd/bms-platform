@@ -424,9 +424,11 @@ platform API and holds no tenant permissions.
 | `retail.sale.all_sellers` | Y | | | | | | | | | | | Y |
 | `retail.offline.resolve` | Y | | | | | | | | | | | Y |
 | `retail.till.close` | Y | | | | | | | | | | Y | |
-| `retail.stock.read` | Y | | | | | | | Y | Y | Y | | Y |
+| `retail.stock.read` | Y | Y | | | | | | Y | Y | Y | | Y |
 | `retail.stock.transfer` | Y | | | | | | | | Y | | | |
 | `retail.stocktake.commit` | Y | | | | | | | | Y | | | |
+| `retail.stocktake.count` | Y | Y | | | | | | Y | Y | | | Y |
+| `retail.stocktake.see_expected` | Y | Y | | | | | | | | | | Y |
 | `retail.purchase.create` | Y | | | | | | | | | Y | | |
 | `retail.usage.report` | Y | | | | | | | Y | Y | | | |
 | `retail.profit.read` | Y | | | | | | | | | | | |
@@ -822,6 +824,29 @@ Notes:
   `retail.purchase.voided`, `retail.stock.corrected` and `retail.product.updated` (with the old and new category) carry the reason.
 - Discarding a draft stock count (`POST /retail/stocktakes/{id}/discard`, issue #656) adds no permission: it needs `retail.stocktake.commit`, and
   the count is the caller's own or at a branch where they hold that permission (404 otherwise). The audit entry is `retail.stocktake.discarded`.
+- `retail.stocktake.see_expected` (issue #1069, ADR-157, migration V164) shows what the app holds beside each item while
+  counting, through `GET /retail/stocktakes/expected`, scoped by branch (403 without it, 404 outside the caller's branches).
+  Not money moving; held by the tenant administrator (V164) and, from V165 (owner requirements of 12 Dec, ADR-158), by the
+  branch manager and the supervisor. Sales and till staff stay blind: without it a count stays blind until Review the
+  difference, the usual practice for a staff count. It is not a secret kept from every staff member: a holder of
+  `retail.stock.read` still reads the quantity on My stock (ADR-158 decision 9). Review of #1071: blind covers every count
+  route, not only the count sheet. A count's `expected_qty`, `variance_qty` and `committed_variance_qty`, and the number of
+  differing lines on `GET /retail/stocktakes/mine`, are sent only to a holder of `retail.stocktake.see_expected` or
+  `retail.stocktake.commit` at its branch; offline, a counter with neither sends the count to the owner without the phone's
+  review.
+- `retail.stocktake.count` (issue #1069, ADR-158, migration V165) saves a count (`POST /retail/stocktakes`, which needed
+  `retail.stocktake.commit` before). A holder of `retail.stocktake.commit` at the branch saves it as before; anyone else saves
+  it as Waiting for the owner, and stock does not change. Held by the tenant administrator, the storekeeper, the branch manager,
+  the supervisor and Sales; not money moving. It also lists the caller's own waiting and sent-back counts
+  (`GET /retail/stocktakes/mine`). Approving a waiting count (`POST /retail/stocktakes/{id}/commit`, with each line taken from the
+  count or kept at the app's number), sending it back with a note (`POST /retail/stocktakes/{id}/send-back`) and listing the
+  waiting counts (`GET /retail/stocktakes/waiting`) need `retail.stocktake.commit` at its branch, held by the tenant
+  administrator and the storekeeper only: **a branch manager and a supervisor can count but never approve**. V165 also gives the
+  branch manager `retail.stock.read`, so a manager can open Count stock (accepted in the review of #1071: managers already see
+  stock on My stock and in the daily sales, ADR-158 decision 10). Approve and Send back lock the count, so only one of two
+  answers at once succeeds, and a line whose item another count saved after this one was recorded is refused (409
+  `stock_moved_since_count`) so a difference is never applied twice. The audit names who counted (`counted_by`) and who
+  approved (the actor of `retail.stocktake.committed`) or sent back (`retail.stocktake.sent_back`, with the note).
 - Listing a branch's unfinished counts (`GET /retail/stocktakes/unfinished`, issue #728) adds no permission: it needs
   `retail.stocktake.commit` at that branch, the permission that saves or throws away a count there, so the screens offer Finish it and
   Throw it away only to someone who may do both. My stock and the item's page name another shop holding an item ("0 here. 456 at Test

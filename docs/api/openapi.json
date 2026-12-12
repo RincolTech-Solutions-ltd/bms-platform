@@ -23718,7 +23718,12 @@
             "type" : "string"
           },
           "committed_by" : {
+            "description" : "Who saved it, or approved it when it waited for the owner",
             "format" : "uuid",
+            "type" : "string"
+          },
+          "counted_by_name" : {
+            "description" : "The counter's name, or null when the user is gone",
             "type" : "string"
           },
           "created_at" : {
@@ -23726,6 +23731,7 @@
             "type" : "string"
           },
           "created_by" : {
+            "description" : "Who counted",
             "format" : "uuid",
             "type" : "string"
           },
@@ -23742,7 +23748,19 @@
           "note" : {
             "type" : "string"
           },
+          "sent_back_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sent_back_by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sent_back_note" : {
+            "type" : "string"
+          },
           "status" : {
+            "description" : "draft (to review and save), waiting (saved by someone without commit, waiting for the owner, issue #1069), committed, discarded, or sent_back (returned to the counter with a note)",
             "type" : "string"
           },
           "version" : {
@@ -23764,6 +23782,30 @@
             "maxItems" : 2000,
             "minItems" : 0,
             "type" : "array"
+          },
+          "keep_app_number" : {
+            "description" : "Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count)",
+            "items" : {
+              "description" : "Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's number (Keep the app number). Each moves no stock and is marked kept_app_number; a big drop kept so needs no tick. Every other line is taken from the count (Use the count)",
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 2000,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        }
+      },
+      "RetailStocktakeExpected" : {
+        "description" : "Issue #1069 (ADR-157): what the app holds of an item at the branch, for a holder of retail.stocktake.see_expected there; an item missing from the list holds 0",
+        "properties" : {
+          "expected_qty" : {
+            "description" : "The quantity the app holds, in the base unit",
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
           }
         }
       },
@@ -23785,6 +23827,10 @@
           "expected_qty" : {
             "description" : "The balance when the count was recorded",
             "type" : "string"
+          },
+          "kept_app_number" : {
+            "description" : "Issue #1069 (ADR-158): true when the approver kept the app's number for this line, so it moved no stock",
+            "type" : "boolean"
           },
           "product_id" : {
             "format" : "uuid",
@@ -23857,6 +23903,69 @@
           }
         },
         "required" : [ "lines" ]
+      },
+      "RetailStocktakeSendBackRequest" : {
+        "description" : "Issue #1069 (ADR-158): the note to the counter of a count waiting for the owner",
+        "properties" : {
+          "note" : {
+            "description" : "What to count again, said to the counter",
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "note" ]
+      },
+      "RetailStocktakeSummary" : {
+        "description" : "Issue #1069 (ADR-158): a count waiting for the owner, or one sent back to its counter",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "description" : "The branch's name, so a list of every branch says where each count was made",
+            "type" : "string"
+          },
+          "counted_by_name" : {
+            "description" : "The counter's name, or null when the user is gone",
+            "type" : "string"
+          },
+          "created_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "created_by" : {
+            "description" : "Who counted",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "differences" : {
+            "description" : "How many counted items differ from the app's number when they were counted; null for a counter who may not see the app's number (review of #1071)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "How many items it counted",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sent_back_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sent_back_note" : {
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "waiting or sent_back",
+            "type" : "string"
+          }
+        }
       },
       "RetailSupplier" : {
         "properties" : {
@@ -51746,7 +51855,69 @@
             "description" : "OK"
           }
         },
-        "summary" : "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154)",
+        "summary" : "Record a count; returns the variance per line (FR-RET-08). With commit, the count is committed in the same request; an Idempotency-Key, optional, records it once (issue #1055, ADR-154). Without retail.stocktake.commit at the branch the count is saved as waiting for the owner and stock does not change (issue #1069, ADR-158)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stocktakes/expected" : {
+      "get" : {
+        "operationId" : "listRetailStocktakeExpected",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RetailStocktakeExpected"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "What the app holds of each item at a branch, for the count sheet (issue #1069, ADR-157); needs retail.stocktake.see_expected at that branch, so a count without it stays blind",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stocktakes/mine" : {
+      "get" : {
+        "operationId" : "listRetailOwnStocktakes",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RetailStocktakeSummary"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The caller's own counts at the branch waiting for the owner, and those sent back since their last count there, newest first (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51778,6 +51949,37 @@
           }
         },
         "summary" : "The counts started at a branch and neither saved nor thrown away, newest first, at most 20 (issue #728); needs retail.stocktake.commit at that branch",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stocktakes/waiting" : {
+      "get" : {
+        "operationId" : "listRetailWaitingStocktakes",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RetailStocktakeSummary"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The counts waiting for the owner, oldest first, at most 50, at the branch named or at every branch where the caller may commit (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51842,7 +52044,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636)",
+        "summary" : "Write the adjustment movements and post the variance (FR-RET-08); every big drop must be acknowledged (issue #636). Also approves a count waiting for the owner, each line in keep_app_number kept at the app's number (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },
@@ -51871,6 +52073,44 @@
           }
         },
         "summary" : "End a draft count without writing stock; idempotent, a committed count is refused (issue #656)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stocktakes/{stocktake_id}/send-back" : {
+      "post" : {
+        "operationId" : "sendBackRetailStocktake",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "stocktake_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailStocktakeSendBackRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailStocktake"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Return a count waiting for the owner to its counter with a note to count again; stock does not change (issue #1069, ADR-158)",
         "tags" : [ "retail-stock" ]
       }
     },

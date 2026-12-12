@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { whenSaved } from './count-save-state';
 import { mayCountAt } from './next-steps';
+import { COMMIT_COUNT, holdsAt } from './permissions';
 import { ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { Problem } from './ui';
@@ -53,7 +54,8 @@ export function unfinishedWords(count: Pick<OpenStocktake, 'created_at' | 'creat
 /** The unfinished counts of `branchId`; `onFinish` opens one on this screen, otherwise Finish it opens Count stock with it. */
 export function UnfinishedCounts({ branchId, onFinish }: { branchId: string; onFinish?: (id: string) => void }) {
   const { me } = useStaff();
-  const may = mayCountAt(me, branchId);
+  // The drafts are a committer's: a count by anyone else waits for the owner instead (issue #1069).
+  const may = mayCountAt(me, branchId) && holdsAt(me, COMMIT_COUNT, branchId);
   const counts = useQuery({ queryKey: unfinishedKey(branchId), queryFn: () => retail.unfinishedStocktakes(branchId), enabled: may });
   // The toast stays drawn after the last count is thrown away, so its words are seen.
   const { show, toast } = useToast();

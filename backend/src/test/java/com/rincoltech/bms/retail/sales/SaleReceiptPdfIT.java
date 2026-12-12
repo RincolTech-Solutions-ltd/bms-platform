@@ -40,7 +40,7 @@ import tools.jackson.databind.JsonNode;
 class SaleReceiptPdfIT extends IntegrationTest {
 
     static final String STOREKEEPER =
-            "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.usage.report";
+            "retail.stock.read,retail.stock.transfer,retail.stocktake.commit,retail.stocktake.count,retail.usage.report";
     static final String SUPERVISOR = "retail.sale.read,retail.sale.all_sellers,retail.stock.read";
     static final String SETTINGS = "core.settings.manage";
     static final String MANAGER = ADMIN

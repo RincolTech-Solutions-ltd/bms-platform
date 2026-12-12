@@ -45,12 +45,14 @@ const MOCK_BRANCHES = [
 const SALES_PERMISSIONS = [
   'retail.sale.create', 'retail.sale.read', 'retail.stock.read', 'retail.usage.report', 'retail.customer.manage', 'retail.price.override',
   'retail.order.manage',
+  // V165 (issue #1069, ADR-158): staff count too; without commit their count waits for the owner.
+  'retail.stocktake.count',
 ];
 const TILL_PERMISSIONS = ['retail.savings.record', 'retail.banking.record', 'retail.expense.record', 'retail.cashbook.read', 'retail.till.close'];
 const CASHIER_PERMISSIONS = [...SALES_PERMISSIONS, ...TILL_PERMISSIONS];
 const ADMIN_PERMISSIONS = [
   ...SALES_PERMISSIONS, 'retail.catalogue.manage', 'retail.price.edit', 'retail.sale.void',
-  'retail.stocktake.commit', 'retail.purchase.create', 'retail.stock.transfer', 'retail.profit.read', 'core.settings.manage', 'retail.branch_role.manage', 'retail.pricelist.manage', 'retail.pricelist.use', 'retail.credit.manage', 'retail.credit.write_off', 'retail.credit.override', 'retail.document.issue', 'retail.sale.return', 'retail.controls.read', 'retail.sale.all_sellers', 'core.billing.read', 'retail.entry_location.read',
+  'retail.stocktake.commit', 'retail.purchase.create', 'retail.stock.transfer', 'retail.profit.read', 'core.settings.manage', 'retail.branch_role.manage', 'retail.pricelist.manage', 'retail.pricelist.use', 'retail.credit.manage', 'retail.credit.write_off', 'retail.credit.override', 'retail.document.issue', 'retail.sale.return', 'retail.controls.read', 'retail.sale.all_sellers', 'core.billing.read', 'retail.entry_location.read', 'retail.stocktake.see_expected',
   'retail.savings.record', 'retail.savings.overwrite', 'retail.banking.record', 'retail.expense.record', 'retail.expense.manage',
   'retail.withdrawal.record', 'retail.advance.create', 'retail.advance.repay', 'retail.cashbook.read', 'retail.cashbook.void', 'retail.payable.manage',
   'retail.till.close', 'retail.entry.backdate',
@@ -443,6 +445,12 @@ export function createMockRetail(): RetailApi {
     return { ...s, details, ...(last ? { last_delivery_on: last } : {}) };
   };
   const stocktakes = new Map<string, Stocktake>();
+  /** Issue #1069: a count as the waiting list and the counter's own list show it. */
+  const summaryOf = (s: Stocktake) => ({
+    id: s.id, branch_id: s.branch_id, branch_name: MOCK_BRANCHES.find((b) => b.id === s.branch_id)?.name, status: s.status, created_at: s.created_at, created_by: s.created_by, counted_by_name: s.counted_by_name,
+    lines: s.lines?.length ?? 0, differences: (s.lines ?? []).filter((l) => toMilli(l.variance_qty ?? '0') !== 0).length,
+    sent_back_at: s.sent_back_at, sent_back_note: s.sent_back_note,
+  });
   const sales: (Sale & { costTotal: number })[] = [];
   const usageCostByDay = new Map<string, number>();
   seedSales(sales);
@@ -1572,18 +1580,21 @@ export function createMockRetail(): RetailApi {
       stocktakes.set(st.id ?? '', st);
       return delay(st);
     },
-    commitStocktake: (id, acknowledged = []) => {
+    commitStocktake: (id, acknowledged = [], keepAppNumber = []) => {
       const st = stocktakes.get(id);
       if (!st) return Promise.reject(new RetailError('That could not be found.', 404, 'not_found'));
       if (st.status === 'committed') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_committed' }, 409), 409, 'stocktake_committed'));
       if (st.status === 'discarded') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_discarded' }, 409), 409, 'stocktake_discarded'));
+      if (st.status === 'sent_back') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_not_waiting' }, 409), 409, 'stocktake_not_waiting'));
+      // Issue #1069 (ADR-158), as the server: a line kept at the app's number moves nothing and needs no tick.
+      (st.lines ?? []).forEach((l) => { l.kept_app_number = keepAppNumber.includes(l.product_id ?? ''); });
       // Issue #636, as the server: a big drop left out of the acknowledged lines refuses the commit.
-      const unticked = (st.lines ?? []).filter((l) => bigDrop(l) && !acknowledged.includes(l.product_id ?? '')).map((l) => l.description ?? l.code);
+      const unticked = (st.lines ?? []).filter((l) => bigDrop(l) && !l.kept_app_number && !acknowledged.includes(l.product_id ?? '')).map((l) => l.description ?? l.code);
       if (unticked.length > 0) {
         const detail = `The count of ${unticked.join(', ')} removes more than half of what was there. Review the difference again and tick each line marked before you save the count.`;
         return Promise.reject(new RetailError(retailMessage({ code: 'big_drop_not_acknowledged', detail }, 409), 409, 'big_drop_not_acknowledged'));
       }
-      (st.lines ?? []).forEach((l) => move(st.branch_id ?? BRANCH_A, l.product_id ?? '', toMilli(l.variance_qty ?? '0')));
+      (st.lines ?? []).forEach((l) => { if (!l.kept_app_number) move(st.branch_id ?? BRANCH_A, l.product_id ?? '', toMilli(l.variance_qty ?? '0')); });
       st.status = 'committed';
       return delay({ ...st });
     },
@@ -1599,6 +1610,19 @@ export function createMockRetail(): RetailApi {
       const st = stocktakes.get(id);
       return st ? delay({ ...st }) : Promise.reject(new RetailError('That could not be found.', 404, 'not_found'));
     },
+    // Issue #1069 (ADR-157), as the server: every balance at the branch; the mock session's owner holds the permission.
+    stocktakeExpected: (branchId) => delay([...products.values()].map((p) => ({ product_id: p.id, expected_qty: fromMilli(bal(branchId, p.id)) }))),
+    // Issue #1069 (ADR-158), as the server: a waiting count goes back with a note; the mock owner commits, so none waits here
+    // unless a test or a later slice makes one.
+    sendBackStocktake: (id, note) => {
+      const st = stocktakes.get(id);
+      if (!st) return Promise.reject(new RetailError('That could not be found.', 404, 'not_found'));
+      if (st.status !== 'waiting') return Promise.reject(new RetailError(retailMessage({ code: 'stocktake_not_waiting' }, 409), 409, 'stocktake_not_waiting'));
+      Object.assign(st, { status: 'sent_back', sent_back_note: note.trim(), sent_back_at: new Date().toISOString() });
+      return delay({ ...st });
+    },
+    waitingStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => (!branchId || s.branch_id === branchId) && s.status === 'waiting').slice(0, 50).map((s) => summaryOf(s))),
+    ownStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => s.branch_id === branchId && (s.status === 'waiting' || s.status === 'sent_back')).reverse().slice(0, 10).map((s) => summaryOf(s))),
     // Issue #728, as the server: the drafts of a branch, newest first.
     unfinishedStocktakes: (branchId) => delay([...stocktakes.values()].filter((s) => s.branch_id === branchId && s.status === 'draft').reverse()
       .map((s) => ({ id: s.id, branch_id: s.branch_id, created_at: s.created_at, lines: s.lines?.length ?? 0 }))),

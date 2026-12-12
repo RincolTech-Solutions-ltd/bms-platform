@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -537,7 +538,51 @@ final class StockApi {
                             "The product ids of the lines that take an item holding stock to 0, or to less than half of"
                                     + " it, that were ticked as right. Every such line must be here, or the commit is"
                                     + " refused with 409 big_drop_not_acknowledged")
-            List<@NotNull UUID> acknowledged) {}
+            List<@NotNull UUID> acknowledged,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Size(max = 2000)
+            @Schema(
+                    description = "Issue #1069 (ADR-158): the product ids of the lines the approver keeps at the app's"
+                            + " number (Keep the app number). Each moves no stock and is marked kept_app_number; a big"
+                            + " drop kept so needs no tick. Every other line is taken from the count (Use the count)")
+            List<@NotNull UUID> keepAppNumber) {}
+
+    @Schema(
+            name = "RetailStocktakeSendBackRequest",
+            description = "Issue #1069 (ADR-158): the note to the counter of a count waiting for the owner")
+    record StocktakeSendBackRequest(
+            @NotBlank @Size(max = 300) @Schema(description = "What to count again, said to the counter")
+            String note) {}
+
+    @Schema(
+            name = "RetailStocktakeSummary",
+            description = "Issue #1069 (ADR-158): a count waiting for the owner, or one sent back to its counter")
+    record StocktakeSummary(
+            UUID id,
+            UUID branchId,
+
+            @Schema(description = "The branch's name, so a list of every branch says where each count was made")
+            String branchName,
+
+            @Schema(description = "waiting or sent_back") String status,
+            Instant createdAt,
+
+            @Schema(description = "Who counted") UUID createdBy,
+
+            @Schema(description = "The counter's name, or null when the user is gone")
+            String countedByName,
+
+            @Schema(description = "How many items it counted")
+            int lines,
+
+            @Schema(
+                    description = "How many counted items differ from the app's number when they were counted; null for"
+                            + " a counter who may not see the app's number (review of #1071)")
+            Integer differences,
+
+            Instant sentBackAt,
+            String sentBackNote) {}
 
     @Schema(name = "RetailStocktakeLine")
     record StocktakeLine(
@@ -557,7 +602,12 @@ final class StockApi {
             String committedVarianceQty,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
-            Long unitCostMinor) {}
+            Long unitCostMinor,
+
+            @Schema(
+                    description = "Issue #1069 (ADR-158): true when the approver kept the app's number for this line,"
+                            + " so it moved no stock")
+            boolean keptAppNumber) {}
 
     @Schema(
             name = "RetailOpenStocktake",
@@ -574,17 +624,43 @@ final class StockApi {
             @Schema(description = "The count's note; Sell's count of a new item carries its own (review of #729)")
             String note) {}
 
+    @Schema(
+            name = "RetailStocktakeExpected",
+            description = "Issue #1069 (ADR-157): what the app holds of an item at the branch, for a holder of"
+                    + " retail.stocktake.see_expected there; an item missing from the list holds 0")
+    record StocktakeExpected(
+            UUID productId,
+
+            @Schema(description = "The quantity the app holds, in the base unit")
+            String expectedQty) {}
+
     @Schema(name = "RetailStocktake")
     record Stocktake(
             UUID id,
             UUID branchId,
+
+            @Schema(
+                    description = "draft (to review and save), waiting (saved by someone without commit, waiting"
+                            + " for the owner, issue #1069), committed, discarded, or sent_back (returned to the"
+                            + " counter with a note)")
             String status,
+
             String note,
             List<StocktakeLine> lines,
             Instant createdAt,
-            UUID createdBy,
+            @Schema(description = "Who counted") UUID createdBy,
+
+            @Schema(description = "The counter's name, or null when the user is gone")
+            String countedByName,
+
             Instant committedAt,
+
+            @Schema(description = "Who saved it, or approved it when it waited for the owner")
             UUID committedBy,
+
             UUID adjustmentEntryId,
+            Instant sentBackAt,
+            UUID sentBackBy,
+            String sentBackNote,
             int version) {}
 }

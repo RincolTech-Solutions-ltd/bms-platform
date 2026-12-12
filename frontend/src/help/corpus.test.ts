@@ -577,7 +577,9 @@ describe('selling or buying in cartons (issue #630)', () => {
 // Issue #629: a help caption said Finish where the button says Save the count (Commit the count until issue #728). The count article, its pictures' captions and
 // the count tour name the buttons the count screen shows, and none of them says Finish for committing the count.
 describe('the count stock words (issue #629)', () => {
-  const screen = readFileSync(new URL('../areas/staff/retail/stocktake.tsx', import.meta.url), 'utf8');
+  // Issue #1069 (ADR-158): the owner's waiting list and the counter's notices are part of the count screen.
+  const screen = readFileSync(new URL('../areas/staff/retail/stocktake.tsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('../areas/staff/retail/stocktake-waiting.tsx', import.meta.url), 'utf8');
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const whole = (label: string) => new RegExp(`(^|[>'"\`])\\s*${escape(label)}\\s*($|[<'"\`(])`, 'm');
   // Issue #636: every article that mentions a stock count, not only the count's own, since Ask BMS reads them all.
@@ -590,7 +592,8 @@ describe('the count stock words (issue #629)', () => {
   // Issue #728: the count screen's line about a count left unsaved, with Finish it and Throw it away, is drawn from its own file.
   const unfinished = readFileSync(new URL('../areas/staff/retail/unfinished-counts.tsx', import.meta.url), 'utf8');
   // Issue #728: Finish it goes back to a count left unsaved; it is not the word for saving one, which the tests below forbid.
-  const notSaving = (t: string) => t.replace(/did not finish it|\bFinish it\b/g, '');
+  // Issue #1069: nor is Finished (0), the button for an item that is gone.
+  const notSaving = (t: string) => t.replace(/did not finish it|\bFinish it\b|\bFinished \(0\)/g, '');
 
   it('put in bold, and as captions, only labels the count screen shows, Save the count among them', () => {
     const count = articleById('count-stock')!;
@@ -608,7 +611,7 @@ describe('the count stock words (issue #629)', () => {
       expect(a.words.join(' '), a.id).not.toMatch(/\bfinish/i);
     }
     const tour = stocktakePage.steps.map((s) => `${s.title} ${s.body}`).join('\n');
-    expect(tour).not.toMatch(/\bfinish/i);
+    expect(notSaving(tour)).not.toMatch(/\bfinish/i);
     expect(tour).toContain('Save the count');
   });
 
