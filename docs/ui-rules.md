@@ -411,14 +411,15 @@ back to what opened it.
 
 ## Back goes back one step at a time (issue #1075)
 
-45. Every staff screen but Home has a back arrow at the top left of the staff bar (ADR-159): the arrow icon in the header's own
-    ghost button, a 48px target, "Back" for a screen reader, no new colour; on a phone it takes the menu button's place
-    (the drawer opens from Home, the More tab lists every area). It is the same step as the phone's Back and
-    swipe-back, in the order the person opened screens and views. A view a person can go back to is in the address: a record
-    is its own path, a drill-down level is the `drill` search parameter (rule 29), so a reload lands where the person was.
-    With no earlier step it goes up: a drill-down level, then the breadcrumb parent, never Home unless Home is the parent. An
-    open sheet or dialog takes its own history step and closes first (the kit's `Sheet` does it; any other overlay calls
-    `useBackCloses`). A filter, a period or a Flat list / Grouped switch only narrows what a list shows, so it is not a step.
+45. Every staff screen but Home (the person's layout's Home) has a back arrow at the top left of the staff bar, before the
+    menu button (ADR-159): the arrow icon in the header's own ghost button, a 48px target, "Back" for a screen reader, no new
+    colour; on a phone the bar then takes its two lines. It is the same step as the phone's Back and swipe-back, in the order
+    the person opened screens and views. A view a person can go back to is in the address, never only in `useState`: a record
+    is its own path or parameter (`useAddressRecord`), a drill-down level is `drill` (rule 29), and a tab, a filter that
+    changes what a list shows or a view switch is its own parameter (`useAddressText`), each one history step; typed words
+    replace the step. With no earlier step it goes up: a drill-down level, then the breadcrumb parent, never Home unless Home
+    is the parent. Every overlay (sheet, dialog, drawer, menu, tour card, camera) takes its own history step and closes first,
+    the top one only when two are stacked (the kit's `Sheet` does it; any other overlay calls `useBackCloses`).
 
 ## Item names are never cut in a search (issue #1068)
 

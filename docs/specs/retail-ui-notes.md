@@ -2740,18 +2740,24 @@ wrapped hint keep every line the height it landed with).
 ## Back one step at a time (issue #1075, ADR-159, FR-UXN-17)
 
 The owner (Hatibu, 12 Dec 2026, with the AppSheet "View sales Data by cash" screen and its back arrow circled) found that
-going back jumped straight to Home. Now:
+going back jumped straight to Home, and asked for one step at a time on all screens, pages and views. Now:
 
-- **The arrow.** Top left of the staff bar on every screen but Home (`/staff`, `/staff/retail`), in the menu button's place
-  on a phone (the drawer opens from Home; the More tab lists every area): `BackArrow` in `frontend/src/app/back.tsx`, the arrow icon with "Back" for a screen reader, 48px.
+- **The arrow.** Top left of the staff bar on every screen but the person's Home (`/staff` office, `/staff/retail` phone),
+  before the menu button: `BackArrow` in `frontend/src/app/back.tsx`, the arrow icon with "Back" for a screen reader, 48px.
+  On a phone the bar takes two lines while the arrow shows.
 - **One step.** The previous step of this session (`stepBack`); with none, one drill-down level up in place, then the
   breadcrumb parent (Retail for All sales, Catalogue for Categories). The phone's Back and swipe-back are the same step.
-- **Levels in the address.** Sales, Credit sales, Savings, Expenses, the rest of the cash book, Purchases, Stock and Usage keep
-  the open path in `?drill=` (`useDrillOpen`, `drill-ui.tsx`): a JSON list of `[level:key, label]`, All as `*`. Each level
-  opened, crumb tapped, All and Start again is one history step; a changed Group by replaces the step. A remembered place or
-  the cash book's newest-first start is pushed one step per level on arrival. The drill-down's own Back under the title is
-  the same step as the header arrow. Issue #1019's `useDrillHistory` (raw entries with no address) is gone.
-- **Sheets first.** The kit's `Sheet` takes a history step while open (`useBackCloses`): Back closes it, and the screen and
-  its address stay as they were.
-- **Pictures.** 412px phone screenshots of the sales drill-down with the arrow: `docs/ui/back-arrow-1075/`
-  (`frontend/scripts/back-arrow-screenshots.mjs`).
+- **Levels in the address.** Sales, Credit sales, Savings, Expenses, the rest of the cash book, Purchases, Stock, Usage and
+  Controls keep the open path in `?drill=` (`useDrillOpen`, `drill-ui.tsx`): a JSON list of `[level:key, label]`, All as
+  `*`, `[]` for the top. Each level opened, crumb tapped, All and Start again is one history step; a changed Group by
+  replaces the step. A remembered place or the cash book's newest-first start opens only on a first arrival. A key the level
+  no longer has is cut back. On Sales the header arrow is the only Back; the other lists keep their Back under the title.
+- **Views and records.** All sales' period (`days`), way of paying (`paid`), item (`product`), Cash or Profit (`view`), Group
+  by amount (`amounts`) and typed buyer and item words (`buyer`, `item`, replacing the step); Insights' tab (`tab`) and the
+  rows behind a figure (`rows`); Orders' step (`step`); Advances' tab (`tab`) and the advance opened (`advance`); Controls'
+  sale (`sale`); Stock moves' move (`move`); the counts waiting for the owner (`review`); Items' and a category's form
+  (`item`); Price lists' list (`list`).
+- **Overlays first.** Sheets, the menu drawer, the person menu, the tour card, the sync sheet, the sign-out question, the
+  camera and the item picker close on Back first; a drawer link replaces the drawer's step.
+- **Pictures.** 412px phone screenshots of the sales drill-down from the shop to an item's sale lines, fixture data, with the
+  arrow: `docs/ui/back-arrow-1075/` (`frontend/scripts/back-arrow-screenshots.mjs`).

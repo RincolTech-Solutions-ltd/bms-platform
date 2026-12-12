@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stepBack } from '../../../app/back';
 import type { AllBranchesStock, Purchase, PurchasesSummary, PurchasesSummaryGroup, PurchasesSummaryQuery, StockRow, StockSummary, StockSummaryGroup, StockSummaryQuery } from '../../../api/retail';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
@@ -277,6 +278,35 @@ describe('the past restocks, one level at a time', () => {
     expect(await head(/^2025/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Test Supplier 01/ })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+  });
+
+  // Issue #1075 (FR-UXN-17): Back one step at a time on Purchases, a reload on a deep level and the no-history fallback.
+  it('walks back one level per phone Back, opens a reloaded level, and goes up in place with no earlier step (issue #1075)', async () => {
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/restocks');
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^Test Supplier 01/));
+    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    act(() => window.history.back());
+    expect(await head(/^Test Supplier 01/)).toBeTruthy();
+    act(() => window.history.back());
+    expect(await head(/^2025/)).toBeTruthy();
+    cleanup();
+
+    // A reload on the supplier level opens it, and with no earlier step Back goes up in place, then to the parent.
+    const drill = JSON.stringify([['year:2026', '2026'], ['supplier:s1', 'Test Supplier 01']]);
+    window.history.replaceState({ __TSR_index: 0 }, '', `/staff/retail/restocks?drill=${encodeURIComponent(drill)}`);
+    show(<RestocksPage />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    const toParent = vi.fn();
+    act(() => stepBack(toParent));
+    expect(await head(/^Test Supplier 01/)).toBeTruthy();
+    act(() => stepBack(toParent));
+    expect(await head(/^2025/)).toBeTruthy();
+    act(() => stepBack(toParent));
+    expect(toParent).toHaveBeenCalledTimes(1);
   });
 
   it('the All row shows the restocks directly, skipping the supplier grouping', async () => {
