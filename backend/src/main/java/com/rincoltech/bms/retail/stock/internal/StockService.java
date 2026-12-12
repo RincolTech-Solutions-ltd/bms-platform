@@ -44,6 +44,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -485,9 +486,20 @@ class StockService {
         if (r.offline() != null || r.lines().stream().anyMatch(l -> l.since() != null)) {
             refuseIfMovedSince(branch, r, by);
         }
+        // Re-review of #1071 (ADR-158): each app's number is read under its balance lock, taken in product order as the
+        // commit
+        // takes them, so a count recorded while another count of the item is being saved waits for it and reads its
+        // result.
+        // The count is then dated after the locks (clock_timestamp), so it is never dated before a save it already
+        // includes.
+        Map<UUID, BigDecimal> expected = new HashMap<>();
+        r.lines().stream()
+                .map(StocktakeLineRequest::productId)
+                .sorted()
+                .forEach(p -> expected.put(p, ledger.lock(branch, p)));
         repo.insertStocktake(id, branch, status, blankToNull(r.note()), by);
         for (StocktakeLineRequest line : r.lines()) {
-            repo.insertStocktakeLine(id, line.productId(), line.countedQty(), ledger.balance(branch, line.productId()));
+            repo.insertStocktakeLine(id, line.productId(), line.countedQty(), expected.get(line.productId()));
         }
         audit.record(AuditLog.Entry.created(
                 "retail.stocktake.created",

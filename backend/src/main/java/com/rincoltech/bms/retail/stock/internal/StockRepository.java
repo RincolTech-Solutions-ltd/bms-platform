@@ -646,8 +646,8 @@ class StockRepository {
     /** {@code status} is draft, or waiting for a count saved by someone without commit (issue #1069). */
     void insertStocktake(UUID id, UUID branchId, String status, String note, UUID by) {
         jdbc.sql("""
-                        INSERT INTO retail_stocktakes (id, tenant_id, branch_id, status, note, created_by)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?)
+                        INSERT INTO retail_stocktakes (id, tenant_id, branch_id, status, note, created_by, created_at)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, clock_timestamp())
                         """).params(id, branchId, status, note, by).update();
     }
 
@@ -765,7 +765,7 @@ class StockRepository {
 
     void markCommitted(UUID id, UUID by, UUID entryId) {
         jdbc.sql("""
-                        UPDATE retail_stocktakes SET status = 'committed', committed_by = ?, committed_at = now(),
+                        UPDATE retail_stocktakes SET status = 'committed', committed_by = ?, committed_at = clock_timestamp(),
                                adjustment_entry_id = ?, updated_at = now(), version = version + 1
                          WHERE id = ?
                         """).params(by, entryId, id).update();

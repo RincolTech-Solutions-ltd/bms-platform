@@ -76,7 +76,12 @@ who approved.
     another count at the branch took from its count and saved after this one was recorded. It is asked under the balance
     locks the commit already takes, so two approvals at the same moment are ordered. The owner's screen sets each item named
     to Keep the app number and asks for Approve again, so the rest of the count is saved without counting it all again. A
-    line another count kept at the app's number does not count, since it moved nothing.
+    line another count kept at the app's number does not count, since it moved nothing. Recording a count reads each app's
+    number under the same balance lock, taken in product order as the commit takes them, and dates the count after the locks;
+    a commit is dated when it is written, not when its transaction began (both `clock_timestamp()`). So a count recorded while
+    another count of the item is being saved either waits for it and measures against its result, or is recorded first and
+    its own approval is refused. On a committer's own review, which has no Keep the app number, the items named go back to
+    the count sheet empty, with a line saying so, to be counted again.
 12. **Only one answer wins.** Approve and Send back both lock the count first and act only on a waiting count, so two approvers
     at once, or an approval racing a send back, end with one success and one 409 (`stocktake_committed` or
     `stocktake_not_waiting`), and stock moves once at most.
@@ -101,8 +106,7 @@ path; the draft flow of committers is untouched.
 can now count, which is wider than before, though nothing they count moves stock until the owner approves. A waiting count
 blocks a quantity correction of its items until it is answered.
 
-**Watch for:** a count saved by a transaction that started before another count was recorded but finished after it: its
-`committed_at` is earlier than the other's `created_at`, so decision 11 does not see it. The window is the length of one
-commit request; a guard on the balance itself would close it if it is ever seen. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
+**Watch for:** recording a count now takes the balance lock of every counted item, so a count of a thousand items waits
+behind a sale of one of them, and the other way round, for as long as either takes. A counter who later gains commit and approves their own waiting count (no rule forbids it today, since a
 committer's own counts never wait); waiting counts left unanswered for long (the list is capped at 50, oldest first, so the
 oldest are always shown).

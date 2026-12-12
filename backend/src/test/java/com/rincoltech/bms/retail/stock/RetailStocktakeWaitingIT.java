@@ -268,6 +268,66 @@ class RetailStocktakeWaitingIT extends IntegrationTest {
         assertThat(stockAt(salt)).isEqualByComparingTo("3");
     }
 
+    @Test
+    void twoWaitingCountsOfOneItemMoveItOnceWhicheverIsApprovedFirst() {
+        // Re-review of #1071: the older count approved first, then the newer one, which measured soap against the same
+        // 12.
+        Person manager = signIn("manager", new Role("branch_manager", hq));
+        UUID older = RetailTestSupport.id(count(manager));
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        UUID newer = RetailTestSupport.id(post(
+                "/stocktakes",
+                Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", soap, "counted_qty", "11"))),
+                seller));
+        Person owner = owner();
+
+        status(post("/stocktakes/" + older + "/commit", Map.of(), owner), HttpStatus.OK);
+        assertThat(stockAt(soap)).isEqualByComparingTo("10");
+
+        ResponseEntity<JsonNode> refused = post("/stocktakes/" + newer + "/commit", Map.of(), owner);
+        status(refused, HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_moved_since_count");
+        assertThat(refused.getBody().get("product_ids").toString()).contains(soap.toString());
+        assertThat(stockAt(soap)).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void aCountRecordedWhileAnotherCountOfTheItemIsApprovedNeverMovesItTwice() throws Exception {
+        // Re-review of #1071: the new count reads the app's number under the balance lock, so it either waits for the
+        // approval
+        // and measures against its result, or is recorded first and its own approval is refused. Soap is never taken to
+        // 9.
+        Person owner = owner();
+        Person manager = signIn("manager", new Role("branch_manager", hq));
+        Person seller = signIn("seller", new Role("retail_sales", hq));
+        for (int round = 0; round < 6; round++) {
+            UUID item = retail.product("WR-" + round, 1_000, 1_500);
+            retail.stockUp(hq, item, "12");
+            UUID first = RetailTestSupport.id(post(
+                    "/stocktakes",
+                    Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", item, "counted_qty", "10"))),
+                    manager));
+
+            List<ResponseEntity<JsonNode>> answers = atOnce(
+                    () -> post("/stocktakes/" + first + "/commit", Map.of(), owner),
+                    () -> post(
+                            "/stocktakes",
+                            Map.of("branch_id", hq, "lines", List.of(Map.of("product_id", item, "counted_qty", "11"))),
+                            seller));
+            status(answers.get(0), HttpStatus.OK);
+            status(answers.get(1), HttpStatus.CREATED);
+            UUID second = RetailTestSupport.id(answers.get(1));
+
+            ResponseEntity<JsonNode> approved = post("/stocktakes/" + second + "/commit", Map.of(), owner);
+            assertThat(approved.getStatusCode().value())
+                    .as("%s", approved.getBody())
+                    .isIn(200, 409);
+            assertThat(stockAt(item))
+                    .as("round %d, %s", round, approved.getBody())
+                    .isEqualByComparingTo(approved.getStatusCode().value() == 200 ? "11" : "10");
+        }
+    }
+
     /** The two calls sent at the same moment, each on its own thread and so its own transaction. */
     List<ResponseEntity<JsonNode>> atOnce(
             java.util.concurrent.Callable<ResponseEntity<JsonNode>> a,
