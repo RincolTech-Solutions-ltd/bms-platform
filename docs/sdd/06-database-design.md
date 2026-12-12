@@ -3104,8 +3104,12 @@ category or a list is in at most one set; composite foreign keys to the category
 set of the price list, else of the product's category, else null (the general bands). `bms_retail_profit_floor(p_cost_minor
 bigint, p_product_id uuid, p_price_list_id uuid)` reads the bands of that set as the one argument form of 6.11.3e read the whole
 table; every caller now uses it (`SalesService.priceLines` with the sale's chosen list, the live check with the list the screen
-priced from, `PriceListRepository.SELECT_ITEM` with each item's own list). The one argument form is replaced to read the general
-bands only (`band_set_id IS NULL`), so a server on the previous release keeps its meaning until the swap.
+priced from, `PriceListRepository.SELECT_ITEM` with each item's own list). When the resolved set has no band at or below the
+cost, the general bands answer instead, so a line never drops to "strictly above cost" while the business has general bands;
+`NULL` only when neither has such a band. The live check passes over a `price_list_id` while price lists are off or the list is
+switched off or unknown, as the sale does. The one argument form is replaced to read the general bands only
+(`band_set_id IS NULL`), so a server on the previous release keeps its meaning until the swap. The migration sets
+`lock_timeout` to five seconds: the `ALTER TABLE` takes ACCESS EXCLUSIVE on `retail_profit_bands`, which every sale reads.
 
 ### 6.11.3f New items added on a phone offline (issue #1055, ADR-151, V160)
 

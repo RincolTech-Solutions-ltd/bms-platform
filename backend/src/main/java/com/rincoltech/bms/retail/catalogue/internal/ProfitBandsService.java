@@ -75,7 +75,10 @@ class ProfitBandsService {
         }
         List<Band> before = bandRows(null);
         UUID by = CurrentPrincipal.require().userId();
-        jdbc.sql("DELETE FROM retail_profit_bands WHERE band_set_id IS NULL").update();
+        // Every DELETE also names the tenant: row-level security already scopes it, this is defence in depth.
+        jdbc.sql(
+                        "DELETE FROM retail_profit_bands WHERE band_set_id IS NULL AND tenant_id = current_setting('app.tenant_id')::uuid")
+                .update();
         insertBands(null, bands);
         if (sets != null) {
             replaceSets(sets, setsBefore, by);
@@ -89,7 +92,7 @@ class ProfitBandsService {
         was.put("bands", before);
         was.put("sets", setsBefore);
         Map<String, Object> now = new LinkedHashMap<>();
-        now.put("bands", bands);
+        now.put("bands", after.bands());
         now.put("sets", after.sets());
         audit.record(new AuditLog.Entry(
                 "retail.profit_bands.changed",
@@ -115,15 +118,21 @@ class ProfitBandsService {
         }
         for (BandSet old : setsBefore) {
             if (!kept.contains(old.id())) {
-                jdbc.sql("DELETE FROM retail_profit_band_sets WHERE id = ?")
+                jdbc.sql(
+                                "DELETE FROM retail_profit_band_sets WHERE id = ? AND tenant_id = current_setting('app.tenant_id')::uuid")
                         .param(old.id())
                         .update();
             }
         }
-        jdbc.sql("DELETE FROM retail_profit_bands WHERE band_set_id IS NOT NULL")
+        jdbc.sql(
+                        "DELETE FROM retail_profit_bands WHERE band_set_id IS NOT NULL AND tenant_id = current_setting('app.tenant_id')::uuid")
                 .update();
-        jdbc.sql("DELETE FROM retail_profit_band_set_categories").update();
-        jdbc.sql("DELETE FROM retail_profit_band_set_price_lists").update();
+        jdbc.sql(
+                        "DELETE FROM retail_profit_band_set_categories WHERE tenant_id = current_setting('app.tenant_id')::uuid")
+                .update();
+        jdbc.sql(
+                        "DELETE FROM retail_profit_band_set_price_lists WHERE tenant_id = current_setting('app.tenant_id')::uuid")
+                .update();
         for (UUID id : kept) {
             jdbc.sql("UPDATE retail_profit_band_sets SET name = id::text WHERE id = ?")
                     .param(id)

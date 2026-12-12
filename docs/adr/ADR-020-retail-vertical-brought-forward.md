@@ -208,7 +208,9 @@ be above the buying price. The first amendment stands, with these changes:
   `bms_retail_profit_floor(cost, product, price_list)` reads its bands; every caller reads the three argument form: the sale
   rule and the offline clash (`SalesService.priceLines`, with the sale's chosen list), the live check (which now takes the
   price list the screen priced from) and the price list `below_cost` flag (each item judged with its own list). The one argument
-  form reads the general bands only, so a server on the previous release keeps its old meaning until the swap.
+  form reads the general bands only, so a server on the previous release keeps its old meaning until the swap. A resolved set
+  with no band at or below the cost falls back to the general bands, never to "strictly above cost". The live check passes
+  over a price list while price lists are off or the list is switched off, as the sale does.
 - **One screen, one version, one audit entry.** The sets and their attachments are edited on the same Retail settings block as
   the general bands, under `retail.price.edit` (the owner's), saved in the same `PUT /retail/settings/profit-bands` under the
   same `If-Match` version of `retail_profit_band_settings` and audited in the same `retail.profit_bands.changed` entry with the

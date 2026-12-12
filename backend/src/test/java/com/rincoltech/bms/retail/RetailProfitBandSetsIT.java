@@ -102,11 +102,15 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     void listPrice(UUID product, long priceMinor) {
+        listPrice(wholesale, product, priceMinor);
+    }
+
+    void listPrice(UUID priceList, UUID product, long priceMinor) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("product_id", product);
         body.put("unit_id", unitOf.get(product));
         body.put("price_minor", priceMinor);
-        ResponseEntity<JsonNode> r = api.post("/price-lists/" + wholesale + "/items", body, MANAGER);
+        ResponseEntity<JsonNode> r = api.post("/price-lists/" + priceList + "/items", body, MANAGER);
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
     }
 
@@ -132,8 +136,12 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     ResponseEntity<JsonNode> save(List<Map<String, Object>> sets, String etag) {
+        return save(List.of(band(0, 500)), sets, etag);
+    }
+
+    ResponseEntity<JsonNode> save(List<Map<String, Object>> bands, List<Map<String, Object>> sets, String etag) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("bands", List.of(band(0, 500)));
+        body.put("bands", bands);
         if (sets != null) {
             body.put("sets", sets);
         }
@@ -190,6 +198,16 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
     static boolean ok(ResponseEntity<JsonNode> r) {
         return r.getBody().get("ok").asBoolean();
+    }
+
+    Map<String, Boolean> flags(UUID priceList) {
+        Map<String, Boolean> flags = new HashMap<>();
+        for (JsonNode i : api.get("/price-lists/" + priceList + "/items", MANAGER)
+                .getBody()
+                .get("items")) {
+            flags.put(i.get("product_id").asString(), i.get("below_cost").asBoolean());
+        }
+        return flags;
     }
 
     // ---- precedence, caller by caller --------------------------------------------------------
@@ -300,8 +318,15 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     Map<String, Object> offline(UUID product, long priceMinor, Instant at) {
+        return offline(product, priceMinor, null, at);
+    }
+
+    Map<String, Object> offline(UUID product, long priceMinor, UUID priceList, Instant at) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", t.headOffice());
+        if (priceList != null) {
+            body.put("price_list_id", priceList);
+        }
         body.put("payment_method", "cash");
         body.put("lines", List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", priceMinor)));
         body.put("client_sale_id", UUID.randomUUID());
@@ -309,6 +334,195 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         body.put("recorded_offline", true);
         body.put("prices_as_of", at.minus(Duration.ofHours(1)).toString());
         return body;
+    }
+
+    static List<String> belowCostClashes(ResponseEntity<JsonNode> r) {
+        List<String> words = new ArrayList<>();
+        r.getBody().get("device").get("clashes").forEach(c -> {
+            if (c.get("kind").asString().equals("below_cost")) {
+                words.add(c.get("words").asString());
+            }
+        });
+        return words;
+    }
+
+    /**
+     * Review of #1067: on a price list with no set, a cable falls through to its category's set (floor 5,300), never
+     * to the general bands (5,500) or to "above cost", for the sale, the live check and the price list flag alike.
+     */
+    @Test
+    void aListWithNoSetFallsThroughToTheCategorySet() {
+        standardSets();
+        UUID plain = list("Test Plain");
+        UUID cable = item("BS-FALL-CABLE", cables, 5_000);
+        UUID cableLow = item("BS-FALL-CABLE-LOW", cables, 5_000);
+        UUID drill = item("BS-FALL-DRILL", tools, 5_000);
+        listPrice(plain, cable, 5_300);
+        listPrice(plain, cableLow, 5_299);
+        listPrice(plain, drill, 5_300);
+
+        // The sale.
+        assertThat(sell(cable, null, plain, SELLER).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> low = sell(cableLow, null, plain, SELLER);
+        assertThat(low.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(low.getBody().get("code").asString()).isEqualTo("price_below_cost");
+        assertThat(sell(drill, null, plain, SELLER).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+
+        // The live check.
+        assertThat(ok(check(cable, 5_299, plain, SELLER))).isFalse();
+        assertThat(ok(check(cable, 5_300, plain, SELLER))).isTrue();
+        assertThat(check(cable, 5_000, plain, ADMIN)
+                        .getBody()
+                        .get("lowest_price_minor")
+                        .asLong())
+                .isEqualTo(5_300);
+        assertThat(ok(check(drill, 5_300, plain, SELLER))).isFalse();
+
+        // The price list flag.
+        assertThat(flags(plain))
+                .containsEntry(cable.toString(), false)
+                .containsEntry(cableLow.toString(), true)
+                .containsEntry(drill.toString(), true);
+    }
+
+    /** Review of #1067: offline on the wholesale list, the list's set (5,100) wins over the cable's category (5,300). */
+    @Test
+    void theOfflineClashOnAListUsesTheListSet() {
+        standardSets();
+        UUID cable = item("BS-OFF-LIST-CABLE", cables, 5_000);
+        Instant at = Instant.now().minus(Duration.ofHours(2));
+
+        ResponseEntity<JsonNode> fine = api.postKeyed(
+                "/sales",
+                offline(cable, 5_200, wholesale, at),
+                SELLER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(fine.getStatusCode()).as("%s", fine.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(belowCostClashes(fine)).isEmpty();
+
+        ResponseEntity<JsonNode> low = api.postKeyed(
+                "/sales",
+                offline(cable, 5_099, wholesale, at),
+                SELLER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(low.getStatusCode()).as("%s", low.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(belowCostClashes(low))
+                .singleElement()
+                .asString()
+                .contains("below the minimum profit set by the owner");
+    }
+
+    /**
+     * Review of #1067: a pack of 12 cables (Cables set, floor 5,300 a piece) floors at 63,600 a pack. A cost reader is
+     * refused and told that figure, the stated price is accepted and one less is refused.
+     */
+    @Test
+    void aPackLineNamesItsLowestPriceAndThatPriceIsAccepted() {
+        standardSets();
+        UUID cable = item("BS-PACK-CABLE", cables, 5_000);
+        api.stockUp(t.headOffice(), cable, "40");
+        capability("units", true);
+        UUID dozen = api.unit("dozen-bs");
+        assertThat(api.post("/products/" + cable + "/units", Map.of("unit_id", dozen, "factor", "12"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> refused = sellPack(cable, dozen, 50_000);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        String detail = refused.getBody().get("detail").asString();
+        assertThat(detail).isEqualTo("The selling price on line 1 is too low. The lowest price allowed is UGX 63,600.");
+
+        assertThat(sellPack(cable, dozen, 63_599).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sellPack(cable, dozen, 63_600).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // The live check names the same figure to a cost reader.
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("product_id", cable);
+        body.put("unit_id", dozen);
+        body.put("qty", "1");
+        body.put("price_minor", 50_000);
+        JsonNode live = api.post("/sales/price-floor-check", body, ADMIN).getBody();
+        assertThat(live.get("ok").asBoolean()).isFalse();
+        assertThat(live.get("lowest_price_minor").asLong()).isEqualTo(63_600);
+    }
+
+    ResponseEntity<JsonNode> sellPack(UUID product, UUID unit, long priceMinor) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("product_id", product);
+        line.put("unit_id", unit);
+        line.put("qty", "1");
+        line.put("unit_price_minor", priceMinor);
+        line.put("price_override_reason", "Agreed with the owner in a test");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("payment_method", "cash");
+        body.put("lines", List.of(line));
+        return api.postKeyed("/sales", body, OWNER, "*", UUID.randomUUID().toString());
+    }
+
+    /**
+     * Review of #1067: a resolved set with no band at or below the cost (here emptied behind the service, as a
+     * rollback could leave it) falls back to the general bands, never to "above cost".
+     */
+    @Test
+    void aSetWithNoBandForTheCostFallsBackToTheGeneralBands() {
+        standardSets();
+        UUID cable = item("BS-EMPTY-CABLE", cables, 5_000);
+        TestDatabase.owner()
+                .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ? AND band_set_id IS NOT NULL")
+                .param(t.tenantId())
+                .update();
+
+        assertThat(ok(check(cable, 5_499, null, SELLER))).isFalse();
+        assertThat(ok(check(cable, 5_500, null, SELLER))).isTrue();
+        assertThat(check(cable, 5_001, null, ADMIN)
+                        .getBody()
+                        .get("lowest_price_minor")
+                        .asLong())
+                .isEqualTo(5_500);
+        assertThat(sell(cable, 5_001L, null, OWNER).getBody().get("detail").asString())
+                .isEqualTo("The selling price on line 1 is too low. The lowest price allowed is UGX 5,500.");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT bms_retail_profit_floor(5000::bigint, ?::uuid, ?::uuid)")
+                        .params(cable, wholesale)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(5_500);
+    }
+
+    /** Review of #1067: the live check passes over a list, as the sale does, when price lists are off. */
+    @Test
+    void theLiveCheckIgnoresTheListWhilePriceListsAreOff() {
+        standardSets();
+        UUID drill = item("BS-OFF-CAP-DRILL", tools, 5_000);
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isTrue();
+        capability("price_lists", false);
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isFalse();
+        assertThat(ok(check(drill, 5_500, wholesale, SELLER))).isTrue();
+    }
+
+    /** Review of #1067: the live check passes over a list that is switched off, as the sale does. */
+    @Test
+    void theLiveCheckIgnoresAListThatIsSwitchedOff() {
+        standardSets();
+        UUID drill = item("BS-INACTIVE-DRILL", tools, 5_000);
+        ResponseEntity<JsonNode> off = api.call(
+                HttpMethod.PATCH,
+                "/price-lists/" + wholesale,
+                Map.of("active", false),
+                MANAGER,
+                "*",
+                Map.of(
+                        "If-Match",
+                        api.get("/price-lists/" + wholesale, MANAGER)
+                                .getHeaders()
+                                .getETag()));
+        assertThat(off.getStatusCode()).as("%s", off.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isFalse();
+        assertThat(ok(check(drill, 5_500, wholesale, SELLER))).isTrue();
     }
 
     // ---- the words of a refusal ------------------------------------------------------------
@@ -371,6 +585,59 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /** Review of #1067: the audit's "after" holds the general bands as saved, ordered by cost, whatever order was sent. */
+    @Test
+    void theAuditHoldsTheBandsInCostOrder() {
+        ResponseEntity<JsonNode> r = save(
+                List.of(band(5_001, 2_000), band(0, 500)),
+                List.of(),
+                read().getHeaders().getETag());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        List<Long> from = TestDatabase.owner()
+                .sql("""
+                        SELECT coalesce(b ->> 'from_cost_minor', b ->> 'fromCostMinor')::bigint
+                          FROM audit_log a, jsonb_array_elements(a.data -> 'after' -> 'bands') WITH ORDINALITY AS x(b, n)
+                         WHERE a.tenant_id = ? AND a.action = 'retail.profit_bands.changed'
+                         ORDER BY x.n
+                        """)
+                .param(t.tenantId())
+                .query(Long.class)
+                .list();
+        assertThat(from).containsExactly(0L, 5_001L);
+    }
+
+    /** Review of #1067: a save replaces only this business's sets; another business's sets are untouched. */
+    @Test
+    void aSaveLeavesAnotherBusinessesSetsAlone() {
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-band-sets-other", false, true);
+        RetailTestSupport otherApi = new RetailTestSupport(http, other);
+        UUID otherCategory = otherApi.category("Test Other Cables");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("bands", List.of(band(0, 500)));
+        body.put("sets", List.of(set(null, "Cables", List.of(band(0, 300)), List.of(otherCategory), List.of())));
+        String etag = otherApi.get("/settings/profit-bands", ADMIN).getHeaders().getETag();
+        assertThat(otherApi.call(HttpMethod.PUT, "/settings/profit-bands", body, ADMIN, "*", Map.of("If-Match", etag))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        standardSets();
+        assertThat(save(List.of(), read().getHeaders().getETag()).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        long otherBands = TestDatabase.owner()
+                .sql("SELECT count(*) FROM retail_profit_bands WHERE tenant_id = ? AND band_set_id IS NOT NULL")
+                .param(other.tenantId())
+                .query(Long.class)
+                .single();
+        long otherAttached = TestDatabase.owner()
+                .sql("SELECT count(*) FROM retail_profit_band_set_categories WHERE tenant_id = ?")
+                .param(other.tenantId())
+                .query(Long.class)
+                .single();
+        assertThat(otherBands).isEqualTo(1);
+        assertThat(otherAttached).isEqualTo(1);
     }
 
     @Test

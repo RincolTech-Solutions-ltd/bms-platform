@@ -15,6 +15,12 @@
 -- one argument bms_retail_profit_floor narrowed to the general bands. No permission is added: sets and their
 -- attachments are edited under retail.price.edit with the general bands, under the one version of
 -- retail_profit_band_settings, audited as one change.
+--
+-- Locks, said plainly. The ALTER TABLE on retail_profit_bands takes ACCESS EXCLUSIVE on a table every sale reads, and
+-- the new foreign keys take SHARE ROW EXCLUSIVE on retail_categories, retail_price_lists and tenants, all until the
+-- commit. lock_timeout is five seconds as in V69 and V159, so a busy table fails the deploy instead of queueing sales.
+
+SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE retail_profit_band_sets (
     id         uuid        NOT NULL PRIMARY KEY,
@@ -83,20 +89,28 @@ LANGUAGE sql STABLE AS $$
 $$;
 GRANT EXECUTE ON FUNCTION bms_retail_profit_band_set(uuid, uuid) TO bms_app;
 
--- The floor of a sale line: cost plus the minimum profit of the band the cost falls in, within the resolved set; null
--- when that set has no band at or below the cost (only the general bands can be empty: the caller keeps the old
--- "strictly above cost" rule). The one floor every caller reads: the sale, the offline clash, the live check and
+-- The floor of a sale line: cost plus the minimum profit of the band the cost falls in, within the resolved set. When
+-- the resolved set has no band at or below the cost (a set whose first band starts above it, or a set emptied by a
+-- rollback of the new release), the general bands answer, so a line never drops to the "strictly above cost" rule
+-- while the business has general bands. Null only when the general bands have no band at or below the cost either:
+-- the caller keeps the old rule. The one floor every caller reads: the sale, the offline clash, the live check and
 -- the price list below_cost flag.
 CREATE FUNCTION bms_retail_profit_floor(p_cost_minor bigint, p_product_id uuid, p_price_list_id uuid)
 RETURNS bigint
 LANGUAGE sql STABLE AS $$
-    WITH s AS (SELECT public.bms_retail_profit_band_set(p_product_id, p_price_list_id) AS id)
-    SELECT p_cost_minor + b.min_profit_minor
-      FROM public.retail_profit_bands b, s
-     WHERE b.band_set_id IS NOT DISTINCT FROM s.id
-       AND b.from_cost_minor <= p_cost_minor
-     ORDER BY b.from_cost_minor DESC
-     LIMIT 1
+    SELECT coalesce(
+        (SELECT p_cost_minor + b.min_profit_minor
+           FROM public.retail_profit_bands b
+          WHERE b.band_set_id = public.bms_retail_profit_band_set(p_product_id, p_price_list_id)
+            AND b.from_cost_minor <= p_cost_minor
+          ORDER BY b.from_cost_minor DESC
+          LIMIT 1),
+        (SELECT p_cost_minor + b.min_profit_minor
+           FROM public.retail_profit_bands b
+          WHERE b.band_set_id IS NULL
+            AND b.from_cost_minor <= p_cost_minor
+          ORDER BY b.from_cost_minor DESC
+          LIMIT 1))
 $$;
 GRANT EXECUTE ON FUNCTION bms_retail_profit_floor(bigint, uuid, uuid) TO bms_app;
 

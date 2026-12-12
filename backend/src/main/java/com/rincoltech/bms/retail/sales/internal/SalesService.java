@@ -1320,8 +1320,17 @@ class SalesService {
         long cost = stock.averageCost(branch, p.id());
         // Null means no band applies: today's rule, a price strictly above cost at whatever level this line compares
         // (ADR-020 decision 5 as amended). Issue #1064: the set of the price list the screen priced from, else the
-        // item's category's, else the general bands, as the sale itself resolves it.
-        Long floorPerPiece = priceLists.profitFloorMinor(cost, p.id(), r.priceListId());
+        // item's category's, else the general bands, as the sale itself resolves it. A list is passed over, as the sale
+        // passes it over, while price lists are off or the list is switched off or unknown.
+        UUID listId = r.priceListId() != null
+                        && pricing.on()
+                        && priceLists
+                                .priceList(r.priceListId())
+                                .filter(l -> l.active())
+                                .isPresent()
+                ? r.priceListId()
+                : null;
+        Long floorPerPiece = priceLists.profitFloorMinor(cost, p.id(), listId);
         boolean ok;
         Long lowest = null;
         if (unit.pack() == null) {
