@@ -100,7 +100,15 @@ export function useAddress(): { routed: boolean; search: Record<string, unknown>
       for (const name of viewParams()) {
         const raw = readParam(name);
         if (raw === null || name in next) continue;
-        kept[name] = name === DRILL_PARAM ? (JSON.parse(raw) as unknown) : raw;
+        if (name !== DRILL_PARAM) kept[name] = raw;
+        else {
+          // A cut or hand typed level is dropped here, never thrown (review of 3b52dde): the screen then opens at the top.
+          try {
+            kept[name] = JSON.parse(raw) as unknown;
+          } catch {
+            /* not kept */
+          }
+        }
       }
     }
     void router?.navigate({ to, search: { ...kept, ...next } as never, replace });

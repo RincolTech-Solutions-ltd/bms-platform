@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { icons } from '../components/icons';
 import { useParentCrumb } from '../components/breadcrumbs';
 
@@ -68,12 +68,28 @@ export const currentDrill = (): Map<string, string> =>
 
 const randomKey = () => Math.random().toString(36).slice(2, 10);
 
-/** Every search parameter that holds a view a person can go back to (registered by useAddressValue): a write to the same
- * screen's address through the router keeps them (screen-link.tsx useAddress), so a filter or an opened sale never drops them. */
-const viewNames = new Set<string>([DRILL_PARAM]);
-export const viewParams = (): ReadonlySet<string> => viewNames;
-/** Marks a search parameter a screen keeps a view in (useLiveSearch's `urlParam`), so same-screen writes keep it too. */
-export const keepViewParam = (name: string): void => void viewNames.add(name);
+/** The search parameters that hold a view on a screen that is open now (useAddressValue, useLiveSearch's `urlParam`), each
+ * counted by the screens holding it: a write to the same screen's address through the router keeps them (screen-link.tsx
+ * useAddress), so a filter or an opened sale never drops them. A parameter is held only while a screen that reads it is
+ * mounted, so one registered by a screen visited earlier (`item` on All sales, `sale` on Controls) is not kept on another
+ * screen and `go(path, {})` clears it (review of 3b52dde). The drill-down level is always kept. */
+const viewHolders = new Map<string, number>();
+export const viewParams = (): ReadonlySet<string> => new Set([DRILL_PARAM, ...viewHolders.keys()]);
+const hold = (name: string) => viewHolders.set(name, (viewHolders.get(name) ?? 0) + 1);
+const release = (name: string) => {
+  const left = (viewHolders.get(name) ?? 0) - 1;
+  if (left > 0) viewHolders.set(name, left);
+  else viewHolders.delete(name);
+};
+/** Holds the search parameter `name` (none when undefined) as a view of the screen while the calling component is mounted.
+ * A layout effect, so it is held before any effect of the same screen writes its address. */
+export function useViewParam(name: string | undefined): void {
+  useLayoutEffect(() => {
+    if (name === undefined) return;
+    hold(name);
+    return () => release(name);
+  }, [name]);
+}
 
 /** A search parameter's text; one the router wrote as a quoted JSON string ("10") reads as the string itself. */
 export function readParam(name: string): string | null {
@@ -107,8 +123,11 @@ export function writeParams(changes: Record<string, string | null>, push: boolea
   // A view opened while an overlay's own step is current (a tour card left open) takes that step's place, and the overlay
   // closes (useBackCloses hears DRILL_EVENT), so no step that goes nowhere is left under it.
   if (push && typeof state.overlay === 'number' && state.overlay > 0) {
+    // The overlay's step kept the index of the step under it, but sits one place further on, so the view that takes its place
+    // is one on from that index (review of 3b52dde).
     const key = randomKey();
-    window.history.replaceState({ key, __TSR_key: key, __TSR_index: state.__TSR_index, ...tag }, '', href);
+    const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
+    window.history.replaceState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
   } else if (push) {
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
@@ -130,7 +149,7 @@ export function writeDrill(open: DrillPath, push: boolean): void {
  * typed text passes `push: false`, so Back never undoes letters one by one. `fallback` is the value with no parameter.
  */
 export function useAddressValue<T>(name: string, fallback: T, encode: (value: T) => string | null, decode: (raw: string) => T | undefined, push = true, fresh = false) {
-  keepViewParam(name);
+  useViewParam(name);
   const fallbackNow = useRef(fallback);
   fallbackNow.current = fallback;
   const codec = useRef({ encode, decode });
@@ -181,7 +200,8 @@ export function useAddressText<T extends string>(name: string, fallback: T, vali
  */
 export function useAddressOpen<T>(name: string, encode: (value: T) => string, decode: (raw: string) => T | undefined) {
   const [value, set] = useAddressValue<T | null>(name, null, (v) => (v === null ? null : encode(v)), (raw) => (raw === '' ? undefined : decode(raw)));
-  const open = (next: T) => set(next, { push: true, tag: { openedHere: name } });
+  // `push: false` opens it in place of the current step (a handoff from another screen, `?price=`), so Back leaves the screen.
+  const open = (next: T, options: { push?: boolean } = {}) => set(next, options.push === false ? { push: false } : { push: true, tag: { openedHere: name } });
   const close = () => {
     const state = window.history.state as { openedHere?: unknown } | null;
     if (state?.openedHere === name && readParam(name) !== null) window.history.back();
@@ -253,13 +273,35 @@ if (typeof window !== 'undefined') {
  */
 export function takeOwnStepOff(stillOurs: () => boolean): void {
   window.setTimeout(() => {
-    if (!stillOurs()) return;
-    ownBacks++;
-    // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
-    clearTimeout(ownBacksExpire);
-    ownBacksExpire = setTimeout(() => { ownBacks = 0; }, 250);
-    window.history.back();
+    if (stillOurs()) ownHistoryBack();
   }, 0);
+}
+
+/** `history.back()` of our own, counted so its popstate is not read as the person's Back. */
+function ownHistoryBack(): void {
+  ownBacks++;
+  // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
+  clearTimeout(ownBacksExpire);
+  ownBacksExpire = setTimeout(() => { ownBacks = 0; }, 250);
+  window.history.back();
+}
+
+/**
+ * Runs `then` (a navigation an open overlay asks for, the tour moving to its next screen) once the overlay's own step is off
+ * the history, so the new screen is pushed where the overlay's step was and never on top of it (review of 3b52dde): a Back on
+ * the new screen then never lands on a step that only reopens the old one. With no overlay step current, `then` runs at once.
+ */
+export function leaveOverlayStep(then: () => void): void {
+  if (overlayDepth() === 0) {
+    then();
+    return;
+  }
+  const onPop = () => {
+    window.removeEventListener('popstate', onPop);
+    then();
+  };
+  window.addEventListener('popstate', onPop);
+  ownHistoryBack();
 }
 
 /** How many overlays the history step now current holds open (0 on a screen's own step). */
@@ -287,13 +329,16 @@ export const backClosesAt = (depth: number): boolean => !ownBack && overlayDepth
  * header arrow close it first, and the screen under it stays where it was. Closed any other way (its close button, Escape, a
  * choice), the step is taken off again so the history never holds a step that goes nowhere.
  */
-export function useBackCloses(open: boolean, onClose: () => void): void {
+export function useBackCloses(open: boolean, onClose: () => void, place?: string): void {
   const id = useId();
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const depth = pushOverlayStep({ backCloses: id });
+    // Its own mark for each step it pushes: the step of a screen it moved off is taken off once that screen's is gone, and the
+    // step it has just pushed on the next screen is never taken for it (review of 3b52dde).
+    const mark = `${id}:${randomKey()}`;
+    const depth = pushOverlayStep({ backCloses: mark });
     const onPop = () => {
       if (backClosesAt(depth)) close.current();
     };
@@ -306,9 +351,10 @@ export function useBackCloses(open: boolean, onClose: () => void): void {
     return () => {
       window.removeEventListener('popstate', onPop);
       window.removeEventListener(DRILL_EVENT, onDrill);
-      takeOwnStepOff(() => (window.history.state as { backCloses?: string } | null)?.backCloses === id);
+      takeOwnStepOff(() => (window.history.state as { backCloses?: string } | null)?.backCloses === mark);
     };
-  }, [open, id]);
+    // `place` (the tour's screen): a new screen the overlay moved to gets the overlay's step again, on top of that screen.
+  }, [open, id, place]);
 }
 
 /** Home, where there is no arrow: the person's own layout's Home (ADR-132), `/staff` in the office layout and `/staff/retail`

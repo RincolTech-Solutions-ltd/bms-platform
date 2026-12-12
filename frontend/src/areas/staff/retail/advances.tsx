@@ -412,7 +412,8 @@ export function AdvancesScreen() {
   const offered = modes.some((m) => m.mode === askedMode);
   useEffect(() => {
     if (askedMode === null) return;
-    if (offered) setMode(askedMode);
+    // In place of the handoff's own step, never one more on top of it: Back then leaves Advances (review of 3b52dde).
+    if (offered) setMode(askedMode, { push: false });
     go('/staff/retail/advances', {}, true);
   }, [askedMode, offered, go]);
   const [open, openAdvance, closeAdvance] = useAddressRecord('advance');
