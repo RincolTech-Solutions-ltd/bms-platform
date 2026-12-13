@@ -276,6 +276,7 @@ export function stepBack(toParent?: () => void): void {
 let ownBacks = 0;
 let ownBack = false;
 let ownBacksExpire: ReturnType<typeof setTimeout> | undefined;
+let ownBacksExpireAt = 0;
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     ownBack = ownBacks > 0;
@@ -301,9 +302,17 @@ export function takeOwnStepOff(stillOurs: () => boolean): void {
  */
 function ownHistoryBack(expireMs = 250): void {
   ownBacks++;
-  // A step that never reports (the browser dropped it) must not make the next real Back look like ours.
-  clearTimeout(ownBacksExpire);
-  ownBacksExpire = setTimeout(() => { ownBacks = 0; }, expireMs);
+  // A step that never reports (the browser dropped it) must not make the next real Back look like ours. One timer for every
+  // count, kept to the latest deadline asked for, so a short one never cuts a longer wait short (review of 18b8eea).
+  const at = performance.now() + expireMs;
+  if (at > ownBacksExpireAt) {
+    ownBacksExpireAt = at;
+    clearTimeout(ownBacksExpire);
+    ownBacksExpire = setTimeout(() => {
+      ownBacks = 0;
+      ownBacksExpireAt = 0;
+    }, expireMs);
+  }
   window.history.back();
 }
 
@@ -325,11 +334,14 @@ export function leaveOverlayStep(then: () => void): void {
   let done = false;
   let waited = 0;
   let fallback: ReturnType<typeof setTimeout> | undefined;
-  const go = () => {
+  const go = (popped?: Event) => {
     if (done) return;
     done = true;
     window.removeEventListener('popstate', go);
     clearTimeout(fallback);
+    // Seen gone with no popstate (another step replaced the overlay's): ours never comes, so it no longer counts, and the
+    // person's next Back is read as theirs (review of 18b8eea).
+    if (popped === undefined && overlayDepth() < from && ownBacks > 0) ownBacks--;
     then();
   };
   // Issue #1079: no fixed timeout, which a slow phone's late popstate could beat and then undo the navigation. Until the
@@ -337,7 +349,7 @@ export function leaveOverlayStep(then: () => void): void {
   // popstate the browser never sends), and only after LEAVE_GIVE_UP_MS does it run with the step still there, so it never
   // waits for ever (review of 01ace95).
   const look = () => {
-    if (overlayDepth() < from || waited >= LEAVE_GIVE_UP_MS) return go();
+    if (overlayDepth() < from || waited >= LEAVE_GIVE_UP_MS) return go(undefined);
     waited += LEAVE_POLL_MS;
     fallback = setTimeout(look, LEAVE_POLL_MS);
   };

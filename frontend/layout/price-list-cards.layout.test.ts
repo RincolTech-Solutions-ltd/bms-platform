@@ -27,7 +27,7 @@ describe('A price list on a phone, issue #1077', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(412);
     const first = page.locator('.price-card').first();
     await expect.poll(() => first.textContent()).toContain('Below the lowest allowed price (UGX 105,000)');
-    for (const words of ['Roll', 'Any quantity', 'UGX 100,000', 'First day', '2026-12-13', 'In force', 'End']) expect(await first.textContent()).toContain(words);
+    for (const words of ['Roll', 'Any quantity', 'UGX 100,000', 'First day', '13 Dec 2026', 'In force', 'End']) expect(await first.textContent()).toContain(words);
     // Issue #1081: each card has its own border, so the list round them draws none (no double border).
     const frame = await page.locator('.price-cards').evaluate((e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderLeftWidth, c.paddingLeft]; });
     expect(frame, 'border and padding of the list round the cards').toEqual(['0px', '0px', '0px']);

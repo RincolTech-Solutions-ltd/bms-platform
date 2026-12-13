@@ -67,7 +67,7 @@ const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
 const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
 const { saveLayout } = await import('../areas/staff/layout-choice');
 const { Sheet } = await import('./ui/Sheet');
-const { LEAVE_GIVE_UP_MS, LEAVE_POLL_MS, leaveOverlayStep, useAddressRecord, useAddressText } = await import('./back');
+const { LEAVE_GIVE_UP_MS, LEAVE_POLL_MS, backClosesAt, leaveOverlayStep, takeOwnStepOff, useAddressRecord, useAddressText } = await import('./back');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
@@ -447,6 +447,16 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
     expect(await trail()).toEqual(['All sales', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
+
+    // Review of 18b8eea: the sale page's handback held the same views, and the list took it on that first Back. Forward to
+    // the sale and Back again (no handback now, the sale was not opened anew): only the address can bring them back.
+    window.history.forward();
+    await at(router, `/staff/retail/sales/${sale.id}`);
+    window.history.back();
+    await at(router, '/staff/retail/sales');
+    await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
+    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
   });
 });
 
@@ -462,6 +472,8 @@ describe('leaving an overlay step before a navigation (issue #1079)', () => {
     if (event) window.dispatchEvent(new PopStateEvent('popstate'));
   };
   afterEach(() => {
+    // Every count's expiry runs before the real timers are back, so none is left over for the next test.
+    if (vi.isFakeTimers()) vi.advanceTimersByTime(LEAVE_GIVE_UP_MS * 2);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -479,13 +491,29 @@ describe('leaving an overlay step before a navigation (issue #1079)', () => {
     expect(then).toHaveBeenCalledTimes(1);
   });
 
-  it('navigates at the next look once the step is gone, though the browser sent no popstate', () => {
+  it('navigates at the next look when another step replaced the overlay\'s, and reads the person\'s next Back as theirs', () => {
     overlayStep();
     const then = vi.fn();
     leaveOverlayStep(then);
+    // Another navigation replaced the overlay's step before our Back landed: no popstate of ours will come.
     stepGone(false);
     vi.advanceTimersByTime(LEAVE_POLL_MS);
     expect(then).toHaveBeenCalledTimes(1);
+    // The person's own Back a moment later closes an overlay opened there; it is not taken for ours.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(backClosesAt(5)).toBe(true);
+  });
+
+  it('keeps its Back counted for the whole wait, though a sheet takes its own step off meanwhile', () => {
+    overlayStep();
+    leaveOverlayStep(() => undefined);
+    takeOwnStepOff(() => true);
+    vi.advanceTimersByTime(1000);
+    // Both late popstates, a second after: each is ours, never the person's Back.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(backClosesAt(5)).toBe(false);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(backClosesAt(5)).toBe(false);
   });
 
   it('never waits for ever: with the step still there it navigates after the longest wait', () => {

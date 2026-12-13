@@ -12,6 +12,7 @@ import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion }
 import { ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields } from '../../../app/ui/DateField';
+import { showDate } from '../../../app/ui/PeriodPicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { useAddressRecord } from '../../../app/back';
@@ -76,8 +77,8 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
       <td>{item.unit}</td>
       <td>{fromQty(item.min_qty)}</td>
       <td className="num">{money(item.price_minor ?? 0)}{flag && <> <span className="badge badge-warning">{flag}</span></>}</td>
-      <td>{item.valid_from}</td>
-      <td>{item.valid_to ?? 'No end'}</td>
+      <td>{showDate(item.valid_from)}</td>
+      <td>{item.valid_to ? showDate(item.valid_to) : 'No end'}</td>
       <td>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}</td>
       <td>
         {!item.valid_to && item.status !== 'ended' && (
@@ -99,8 +100,8 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
         <div><dt>Unit</dt><dd>{item.unit}</dd></div>
         <div><dt>Quantity</dt><dd>{fromQty(item.min_qty)}</dd></div>
         <div><dt>Selling price</dt><dd className="num">{money(item.price_minor ?? 0)}</dd></div>
-        {item.valid_from && <div><dt>First day</dt><dd>{item.valid_from}</dd></div>}
-        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${item.valid_to}` : ''}</dd></div>
+        {item.valid_from && <div><dt>First day</dt><dd>{showDate(item.valid_from)}</dd></div>}
+        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${showDate(item.valid_to)}` : ''}</dd></div>
       </dl>
       {flag && <p><span className="badge badge-warning">{flag}</span></p>}
       {!item.valid_to && item.status !== 'ended' && (

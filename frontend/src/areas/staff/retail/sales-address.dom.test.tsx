@@ -158,24 +158,30 @@ describe('a sale opened from All sales', () => {
     }
   });
 
-  it('keeps the To date of the day the list opened on while it stays open over midnight (issue #1079)', async () => {
+  it('keeps the empty period open-ended over midnight: the new day\'s sales, no "Up to", an explicit period unchanged (issue #1079)', async () => {
     window.history.replaceState(null, '', '/staff/retail/sales');
     const opened = businessToday();
     show();
     await head(/^Test Branch Gayaza /);
+    expect(summary.mock.lastCall?.[0].to).toBe(opened);
+    expect(new URLSearchParams(window.location.search).get('days')).toBeNull();
     // A period chosen, one step on; then midnight passes with the list still open.
-    window.history.pushState(null, '', `/staff/retail/sales?days=${encodeURIComponent(`2026-10-01~${opened}`)}`);
+    window.history.pushState(null, '', `/staff/retail/sales?days=${encodeURIComponent('2026-10-01~2026-10-31')}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
-    await waitFor(() => expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: opened })));
+    await waitFor(() => expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-31' })));
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
     try {
-      expect(businessToday()).not.toBe(opened);
-      fireEvent.change(buyerBox(), { target: { value: 'Test' } });
-      // Back to the step with no period: the empty period, which still ends on the day the list opened on.
+      const next = businessToday();
+      expect(next).not.toBe(opened);
+      // Back to the step with no period: every day up to the new business day, and no filter words nobody chose.
       window.history.back();
       await waitFor(() => expect(summary.mock.lastCall?.[0].from).toBeFalsy());
-      expect(summary.mock.lastCall?.[0].to).toBe(opened);
+      expect(summary.mock.lastCall?.[0].to).toBe(next);
+      expect(document.querySelector('.rt-filters-now')).toBeNull();
+      // Forward to the explicit period: as it was chosen.
+      window.history.forward();
+      await waitFor(() => expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-31' })));
     } finally {
       vi.useRealTimers();
       window.history.replaceState(null, '', '/');
