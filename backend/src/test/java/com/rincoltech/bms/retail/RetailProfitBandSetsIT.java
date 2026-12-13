@@ -533,6 +533,42 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         assertThat(sellPack(cable, pack, "3", 1_202).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
+    /**
+     * Review of #1086 (N5): with no band, a list's pack price is flagged "Not above cost" at the rounded cost of its
+     * pieces, the very line the sale refuses at one pack. Cost 1,001 and a pack of 1.5 cost 1,501.5, rounded half up
+     * to 1,502 as the sale's line cost is: one pack at 1,502 is refused, so 1,502 must carry the flag (floor() would
+     * name it fine), and one pack at 1,503 is accepted.
+     */
+    @Test
+    void withNoBandAListPackPriceAtTheRoundedCostIsFlaggedAsTheSaleRefusesIt() {
+        TestDatabase.owner()
+                .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        UUID plain = list("Test Pack Cost");
+        UUID cable = item("BS-PACK-HALF", tools, 1_001);
+        capability("units", true);
+        UUID pack = api.unit("pack-1-5-bs");
+        assertThat(api.post("/products/" + cable + "/units", Map.of("unit_id", pack, "factor", "1.5"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> price = new LinkedHashMap<>();
+        price.put("product_id", cable);
+        price.put("unit_id", pack);
+        price.put("price_minor", 1_502);
+        ResponseEntity<JsonNode> listed = api.post("/price-lists/" + plain + "/items", price, MANAGER);
+        assertThat(listed.getStatusCode()).as("%s", listed.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode row = api.get("/price-lists/" + plain + "/items", MANAGER)
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(row.get("below_cost").asBoolean()).isTrue();
+
+        assertThat(sellPack(cable, pack, "1", 1_502).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sellPack(cable, pack, "1", 1_503).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
     ResponseEntity<JsonNode> sellPack(UUID product, UUID unit, long priceMinor) {
         return sellPack(product, unit, "1", priceMinor);
     }
