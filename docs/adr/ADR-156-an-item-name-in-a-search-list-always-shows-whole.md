@@ -53,7 +53,11 @@ From the review of #1070. The decisions stand; four gaps are closed:
   step (a 22px jump). A second check climbs 180px at a time and reads the top row a fixed three frames after each step, not once
   the frames settle, as a person scrolling sees it; it found the spacers lagging a frame under reduced motion (`base.css` gives
   every element a 1ms transition, and with the default `transition-property: all` each new padding of the list was a transition),
-  a jump of a row, so the list's spacers take no transition (`transition-property: none` on `.ip-local .cb-list`).
+  a jump of a row, so the list's spacers take no transition (`transition-property: none` on `.ip-local .cb-list`). In WebKit it
+  also found the observer's report arriving after the new rows were painted (a jump of one or two rows), so rows newly drawn
+  above the view while scrolling up are measured in the same commit and the top row is put back before paint; the observer
+  still measures every other row. Only rows above the top row are read, and only while the list is scrolled down, so a key never
+  forces a layout.
   Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
   shows; that stays the check on a phone before the HATS rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is

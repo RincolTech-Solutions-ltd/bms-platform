@@ -528,6 +528,28 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     }
     // Only a measurement runs this; a new highlight is moved by the effect below.
   }, [measured]);
+  // Review of #1087 (WebKit): rows newly drawn above the view while scrolling up are measured in the same commit, not left to the
+  // observer, whose report WebKit can deliver a frame or more later, after the rows have been painted taller than counted (a jump of
+  // a row or two on an iPhone). Only when the list is scrolled down and only rows above the top row are read, so a key, which
+  // starts the list again at its top, never forces a layout here; the read is one layout the browser was about to do anyway.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!whole || !el || !offsets || el.scrollTop <= 0) return;
+    const row = rowAt(offsets, el.scrollTop);
+    const fresh: [string, number][] = [];
+    for (const li of list.current?.children ?? []) {
+      const i = Number(li.getAttribute('aria-posinset')) - 1;
+      const key = (li as HTMLElement).dataset.row;
+      if (i >= row || key === undefined || heights.current.has(key)) continue;
+      fresh.push([key, li.getBoundingClientRect().height]);
+    }
+    const grown = fresh.filter(([, h]) => h > 0 && Math.abs(h - ROW_PX) >= 0.5);
+    if (grown.length === 0) return;
+    pin.current = { row, into: el.scrollTop - (offsets[row] ?? 0) };
+    for (const [key, h] of grown) heights.current.set(key, h);
+    // An update from a layout effect is laid out before the browser paints, and the effect above puts the top row back.
+    setMeasured((n) => n + 1);
+  });
   // The rows drawn now are the ones watched: rows scrolled away are let go, so a long scroll holds no element it no longer shows.
   useLayoutEffect(() => {
     const ro = sizer.current;
