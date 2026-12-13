@@ -102,7 +102,14 @@ final class PriceListApi {
             String status,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
-            Boolean belowCost) {}
+            Boolean belowCost,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description = "Issue #1077: the lowest price allowed per unit for a sale priced from this list (the"
+                            + " list's band set, else the category's, else the general bands), sent only when"
+                            + " below_cost is true, a band applies and the caller holds retail.profit.read")
+            Long lowestPriceMinor) {}
 
     @Schema(name = "RetailPriceListItemPage")
     record ItemPage(List<Item> items, String nextCursor) {}

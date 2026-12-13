@@ -1,0 +1,48 @@
+import { chromium, type Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// A price list's prices laid out in Chromium (issue #1077): on a phone 412 wide each price is a card (item, unit, from quantity,
+// price, status, End) and the page never scrolls sideways; from 601px the table is back. SHOT=1 writes the 412px screenshot.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+describe('A price list on a phone, issue #1077', () => {
+  it('shows one card per price and no sideways scroll at 412px', async () => {
+    const page = await browser.newPage({ viewport: { width: 412, height: 900 }, deviceScaleFactor: process.env.SHOT === '1' ? 2 : 1, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/price-list-cards.html', page.getByRole('button', { name: 'Prices in Test Wholesale' }));
+    await page.getByRole('button', { name: 'Prices in Test Wholesale' }).click();
+    await settle(page.locator('.price-cards'));
+    expect(await page.locator('table').count(), 'a table on the phone').toBe(0);
+    expect(await page.locator('.price-card').count()).toBe(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(412);
+    const first = page.locator('.price-card').first();
+    await expect.poll(() => first.textContent()).toContain('Below the lowest allowed price (UGX 105,000)');
+    for (const words of ['Roll', 'Any quantity', 'UGX 100,000', 'In force', 'End']) expect(await first.textContent()).toContain(words);
+    const over = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.price-card, .price-card *')].filter((e) => e.getBoundingClientRect().right > 412 + 0.5).map((e) => e.className || e.tagName));
+    expect(over, 'past the right edge').toEqual([]);
+    if (process.env.SHOT === '1') {
+      await page.locator('[aria-label="Prices in Test Wholesale"] h2').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: '../docs/ui/price-list-cards-1077/price-list-cards-412.png', fullPage: true });
+    }
+    await page.close();
+  });
+
+  it('keeps the table from 601px', async () => {
+    const page = await browser.newPage({ viewport: { width: 601, height: 900 } });
+    await openLayout(page, 'layout/price-list-cards.html', page.getByRole('button', { name: 'Prices in Test Wholesale' }));
+    await page.getByRole('button', { name: 'Prices in Test Wholesale' }).click();
+    await settle(page.locator('table'));
+    expect(await page.locator('.price-card').count()).toBe(0);
+    expect(await page.locator('tr[data-testid="price-item"]').count()).toBe(3);
+    await page.close();
+  });
+});

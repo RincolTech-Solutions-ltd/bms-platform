@@ -9,7 +9,8 @@ import { StaffContext } from '../context';
 import { BuyerPricing } from './buyer-pricing';
 import { PersonRow } from './catalogue-people';
 import { CustomerGroups, GroupCard } from './customer-groups';
-import { AddPriceForm, ItemRow, ListCard, PriceLists } from './price-lists';
+import { AddPriceForm, ItemRow, ListCard, PriceCard, PriceLists } from './price-lists';
+import { priceFlag } from './price-list-state';
 import { Receipt, SaleForm, SaleLineCard } from './sale';
 import { newLine } from './sale-state';
 
@@ -95,6 +96,33 @@ describe('a price in a list', () => {
   it('shows the warning for a price not above cost only to someone who may read cost', () => {
     expect(row(item, true)).toContain('Not above cost');
     expect(row(item, false)).not.toContain('Not above cost');
+  });
+
+  // Issue #1077: cost 95,000 priced at 100,000. The server judges it against the floor a sale from the list uses.
+  const cable: PriceListItem = { ...item, description: 'Test cable', code: 'T-CBL', unit: 'roll', min_qty: '0.000', price_minor: 100_000 };
+  it('shows nothing on a price the list band set allows (set minimum 3,000, floor 98,000)', () => {
+    const allowed = { ...cable, below_cost: false };
+    expect(priceFlag(allowed)).toBeNull();
+    expect(row(allowed, true)).not.toContain('badge-warning');
+  });
+
+  it('names the floor of the general bands for a list without a set (minimum 10,000, floor 105,000)', () => {
+    const under = { ...cable, below_cost: true, lowest_price_minor: 105_000 };
+    expect(priceFlag(under)).toBe('Below the lowest allowed price (UGX 105,000)');
+    expect(row(under, true)).toContain('Below the lowest allowed price (UGX 105,000)');
+    expect(row(under, true)).not.toContain('Not above cost');
+    expect(row(under, false)).not.toContain('Below the lowest');
+  });
+
+  it('shows a price as a card on a phone: item, unit, quantity, price, status and End', () => {
+    const card = (i: PriceListItem, showCost: boolean) => renderToString(<ul><PriceCard item={i} showCost={showCost} onEnd={() => undefined} /></ul>);
+    const html = card({ ...cable, below_cost: true, lowest_price_minor: 105_000 }, true);
+    for (const words of ['Test cable', 'T-CBL', 'roll', 'Any quantity', 'UGX 100,000', 'In force', 'Below the lowest allowed price (UGX 105,000)', 'aria-label="End the price of Test cable in roll"']) {
+      expect(html).toContain(words);
+    }
+    expect(html).not.toContain('<table');
+    expect(card({ ...cable, below_cost: true, lowest_price_minor: 105_000 }, false)).not.toContain('Below the lowest');
+    expect(card({ ...cable, status: 'ended', valid_to: '2026-10-01' }, false)).not.toContain('>End<');
   });
 
   it('offers no end on a price that has ended or has an end date', () => {

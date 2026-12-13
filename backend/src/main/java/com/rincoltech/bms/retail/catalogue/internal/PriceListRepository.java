@@ -102,18 +102,21 @@ class PriceListRepository {
                    -- table), so the inner comparison is null too and the outer coalesce falls back to today's rule
                    -- (strictly above cost).
                    coalesce(
-                       CASE WHEN i.unit_id = p.unit_id
-                            THEN i.price_minor < bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id)
-                            ELSE i.price_minor
-                                 < round(k.factor * bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id))
-                       END,
+                       i.price_minor < f.lowest_minor,
                        CASE WHEN i.unit_id = p.unit_id THEN i.price_minor <= p.cost_minor
                             ELSE i.price_minor <= round(k.factor * p.cost_minor) END) AS below_cost,
+                   -- Issue #1077: the lowest price a sale from this list allows in this unit, named by the badge.
+                   f.lowest_minor,
                    lower(p.description) AS sort_key
               FROM retail_price_list_items i
               JOIN retail_products p ON p.id = i.product_id
               JOIN retail_units u ON u.id = i.unit_id
               LEFT JOIN retail_product_units k ON k.product_id = i.product_id AND k.unit_id = i.unit_id
+              CROSS JOIN LATERAL (
+                  SELECT CASE WHEN i.unit_id = p.unit_id THEN g.floor_minor
+                              ELSE round(k.factor * g.floor_minor)::bigint END AS lowest_minor
+                    FROM (SELECT bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id) AS floor_minor) g
+              ) f
             """;
 
     /** The cost flag is computed here and removed by the service for a caller who may not read cost. */
@@ -138,7 +141,9 @@ class PriceListRepository {
                         from,
                         end,
                         status,
-                        rs.getBoolean("below_cost")),
+                        rs.getBoolean("below_cost"),
+                        // Named only for a price under a band's floor: a price that is allowed needs no figure.
+                        rs.getBoolean("below_cost") ? rs.getObject("lowest_minor", Long.class) : null),
                 rs.getString("sort_key"));
     }
 

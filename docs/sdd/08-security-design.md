@@ -900,7 +900,8 @@ Notes:
   #1064: the named band sets and their categories and price lists are edited on the same screen under `retail.price.edit`.
   The live check and the 422 of a sale name the lowest price a band allows only to a caller holding `retail.profit.read` at
   the branch (it is the cost plus the band, so it would reveal the cost); anyone else is told the price is below the
-  minimum profit set by the owner. No permission is added.
+  minimum profit set by the owner. No permission is added. Issue #1077: a price list item's `lowest_price_minor` follows
+  the same rule as its `below_cost`, sent only with `retail.profit.read`.
 - Write-off approval is deliberately restricted to the tenant admin, the most senior
   role, because write-off removes an asset from the books.
 - The matrix is seeded by migration V2 and `PermissionMatrixIT` asserts the seeded

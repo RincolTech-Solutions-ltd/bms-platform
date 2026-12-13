@@ -171,6 +171,44 @@
   font-weight: 600;
 }
 
+/* Issue #1077: a price list's prices on a phone (up to 600px), a card per price with its facts as label and value. */
+.price-cards {
+  list-style: none;
+  padding: 0;
+}
+
+.price-card {
+  overflow-wrap: anywhere;
+}
+
+.price-card-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0;
+}
+
+.price-card-facts div {
+  display: contents;
+}
+
+.price-card-facts dt {
+  color: var(--color-text-muted);
+}
+
+.price-card-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.price-card-facts .num {
+  text-align: start;
+}
+
+.price-card .badge {
+  white-space: normal;
+}
+
 /* Issue #680: one shop's stock on a phone, a card per item with the quantity large and the prices small under it. */
 .stock-cards {
   list-style: none;
