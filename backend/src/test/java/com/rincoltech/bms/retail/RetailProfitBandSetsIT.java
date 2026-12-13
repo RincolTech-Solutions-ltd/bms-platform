@@ -7,6 +7,8 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -39,6 +41,8 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     static final String OWNER = ADMIN + ",retail.price.override";
 
     static final String TYPER = RetailTestSupport.SALES + ",retail.price.override";
+
+    static final ZoneId KAMPALA = ZoneId.of("Africa/Kampala");
 
     @Autowired
     TestRestTemplate http;
@@ -238,6 +242,17 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         return id;
     }
 
+    /**
+     * When an offline sale was made: two hours ago, but never before today's start in Africa/Kampala. A list price added
+     * now is valid from today, so an offline sale dated yesterday (two hours ago, just after midnight) would not be priced
+     * from the list, and the test would depend on the hour it runs.
+     */
+    static Instant earlierToday() {
+        Instant twoHoursAgo = Instant.now().minus(Duration.ofHours(2));
+        Instant startOfToday = LocalDate.now(KAMPALA).atStartOfDay(KAMPALA).toInstant();
+        return twoHoursAgo.isBefore(startOfToday) ? startOfToday : twoHoursAgo;
+    }
+
     static boolean ok(ResponseEntity<JsonNode> r) {
         return r.getBody().get("ok").asBoolean();
     }
@@ -425,7 +440,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     void theOfflineClashUsesTheCategorySetAndSaysMinimumProfit() {
         standardSets();
         UUID cable = item("BS-OFF-CABLE", cables, 5_000);
-        Instant at = Instant.now().minus(Duration.ofHours(2));
+        Instant at = earlierToday();
 
         ResponseEntity<JsonNode> low = api.postKeyed(
                 "/sales",
@@ -533,7 +548,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         UUID cableLow = item("BS-OFF-LIST-LOW", cables, 5_000);
         listPrice(cable, 5_200);
         listPrice(cableLow, 5_099);
-        Instant at = Instant.now().minus(Duration.ofHours(2));
+        Instant at = earlierToday();
 
         ResponseEntity<JsonNode> fine = api.postKeyed(
                 "/sales",
@@ -872,7 +887,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         assertThat(ok(check(cableLow, 5_300, wholesale, SELLER))).isTrue();
 
         // The offline clash: the drill on its list price raises none, the cable at its own price does.
-        Instant at = Instant.now().minus(Duration.ofHours(2));
+        Instant at = earlierToday();
         ResponseEntity<JsonNode> onList = api.postKeyed(
                 "/sales",
                 offline(drill, 5_100, wholesale, at),
