@@ -185,6 +185,17 @@ describe('a unit opens its items (#863)', () => {
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ unitId: '' })));
   });
 
+  // Issue #1080: the menu's Cartons and boxes opens Items with packs=yes, whose list says in one line how a pack is added; Items
+  // opened any other way has no such line.
+  it('says how a carton or box is added when opened from Cartons and boxes, and only then (issue #1080)', async () => {
+    show(<ProductsPage />, '/staff/retail/catalogue/products?packs=yes');
+    expect((await screen.findByTestId('packs-hint')).textContent).toBe('Tap an item to add its carton or box.');
+    cleanup();
+    show(<ProductsPage />, '/staff/retail/catalogue/products');
+    await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
+    expect(screen.queryByTestId('packs-hint')).toBeNull();
+  });
+
   it('says so when the unit in the address is not in the list, and shows every unit', async () => {
     const GONE = '00000000-0000-4000-8000-0000000d00ff';
     const list = vi.spyOn(retail, 'listCatalogue');

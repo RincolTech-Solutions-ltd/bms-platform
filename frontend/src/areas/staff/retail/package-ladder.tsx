@@ -7,12 +7,14 @@ import { HelpTip } from '../../../app/ui/HelpTip';
 import { Hint } from '../../../app/ui/Hint';
 import { Stepper } from '../../../app/ui/Stepper';
 import { icons } from '../../../components/icons';
-import { asPurpose, usualFactor } from './catalogue-packs';
+import { MoneyInput } from '../../../app/ui/MoneyInput';
+import { Segmented } from '../../../app/ui/Segmented';
+import { PURPOSES, factorForUnit, factorProblem, packBelowCostHint, purposeForUnit, suggestedHint, usualFactor, type Purpose } from './catalogue-packs';
 import { LOOP_WORDS, chain, changeWords, changesOf, hasLoop, holdsChain, holdsProblem, ladderOf, many, one, shown, soOne, type Rung } from './ladder-state';
 import { Problem } from './ui';
 import { UnitPicker } from './unit-picker';
 import { showQty } from './maths';
-import { hasOwnPrice, unitWord } from './units-state';
+import { factorMilli, hasOwnPrice, unitWord } from './units-state';
 
 // Issue #699 (ADR-107): the package ladder, the same on the item page and on Add an item. Since issue #709 (D99 = A, ADR-107
 // rule 8) it is built smallest first: the single unit, then each bigger package, one line per level,
@@ -366,32 +368,66 @@ export function ItemLadder({ product, packs, mayManage, mayPrice = true }: {
         </div>
       )}
       <Problem error={remove.error} />
-      {adding && <AddBigger product={product} rungs={rungs} onDone={() => setAdding(false)} />}
+      {adding && <AddBigger product={product} rungs={rungs} taken={packs.map((k) => k.unit_id ?? '')} mayPrice={mayPrice} onDone={() => setAdding(false)} />}
       {rungs.length > 0 && <LookInside rungs={rungs} smallest={smallest} />}
     </section>
   );
 }
 
-/** Add a bigger package on top of the ladder: its unit and how many of the biggest it holds. */
-function AddBigger({ product, rungs, onDone }: { product: Product; rungs: Rung[]; onDone: () => void }) {
+/** "Boxes" for boxes: a unit's words as an option's label, whatever case the shop typed the unit in. */
+const asLabel = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/**
+ * The one way the item page adds a pack (issue #1080, which took away the second Add a pack form): Add a bigger package on top of
+ * the ladder, its unit and how many of the biggest it holds. Nothing that form did is lost: once the item has a package, It holds
+ * may be the single unit instead, for a pack beside the others (a box of 6 and a box of 25), whose size may then be 1 or have a
+ * part (a sack of 12.5 kilograms, sent as a factor); Used for starts at the unit's usual one (ADR-099, ADR-100); and someone who
+ * may change prices gives it its own selling price, the piece price times the size suggested.
+ */
+function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
+  product: Product;
+  rungs: Rung[];
+  /** Every pack unit of the item, switched off ones too: a unit is a pack of an item once, so it is not offered again. */
+  taken: string[];
+  mayPrice: boolean;
+  onDone: () => void;
+}) {
   const queryClient = useQueryClient();
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits() });
   const top = rungs[0];
-  const holdsUnitId = top?.unitId ?? product.unit_id ?? '';
-  const holdsUnit = top?.unit ?? product.unit ?? '';
+  const [holds, setHolds] = useState<'top' | 'single'>('top');
+  const onTop = holds === 'top' && top !== undefined;
+  const holdsUnitId = onTop ? top.unitId : (product.unit_id ?? '');
+  const holdsUnit = onTop ? top.unit : (product.unit ?? '');
   const [unitId, setUnitId] = useState('');
   const [typed, setValue] = useState('');
   const [tried, setTried] = useState(false);
-  const used = new Set([product.unit_id, ...rungs.map((r) => r.unitId)]);
+  const [purpose, setPurpose] = useState<Purpose>('both');
+  // The size and Used for last filled in from a unit's usual pack: another unit replaces them, but never what the owner chose
+  // (issue #625, review of #628).
+  const [filled, setFilled] = useState<{ size: string; purpose: Purpose }>({ size: '', purpose: 'both' });
+  const [priceMinor, setPriceMinor] = useState<number | null>(null);
+  const used = new Set([product.unit_id, ...taken]);
   const choices = (units.data ?? []).filter((u) => u.active !== false && !used.has(u.id));
   const chosen = choices.find((u) => u.id === unitId);
   const name = one(chosen?.name) || 'package';
   // Issue #709 (ADR-110): a dozen always holds 12, filled in and not changed.
   const fixed = chosen?.fixed_count;
   const value = fixed ? String(fixed) : typed;
-  const problem = holdsProblem(value, { unit: name, holdsUnit });
+  const whole = holdsProblem(value, { unit: name, holdsUnit }) === null;
+  // Held in single units, any size the server takes (1 or more, up to three places); held in a package, a whole 2 or more.
+  const problem = onTop || whole ? holdsProblem(value, { unit: name, holdsUnit }) : factorProblem(value);
+  const pieces = problem !== null ? null : onTop ? top.pieces * BigInt(value.trim()) : factorMilli(value.trim());
+  const factor = pieces === null ? '' : shown(pieces).replace(/,/g, '');
+  const sold = purpose !== 'buy';
+  const low = sold && pieces !== null ? packBelowCostHint(product, factor, mayPrice ? priceMinor : null) : null;
   const add = useMutation({
-    mutationFn: () => retail.addPack(product.id ?? '', { unit_id: unitId, holds_unit_id: holdsUnitId, holds_qty: Number(value.trim()), purpose: asPurpose(chosen?.usual_pack?.purpose) }),
+    mutationFn: () => retail.addPack(product.id ?? '', {
+      unit_id: unitId,
+      ...(whole ? { holds_unit_id: holdsUnitId, holds_qty: Number(value.trim()) } : { factor: value.trim() }),
+      purpose,
+      ...(mayPrice && sold && priceMinor !== null ? { sell_minor: priceMinor } : {}),
+    }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onDone();
@@ -401,8 +437,12 @@ function AddBigger({ product, rungs, onDone }: { product: Product; rungs: Rung[]
   const choose = (next: string) => {
     setUnitId(next);
     const unit: Unit | undefined = choices.find((u) => u.id === next);
-    const usual = usualFactor(unit, { unit_id: holdsUnitId });
-    if (usual && typed.trim() === '') setValue(usual);
+    const nextSize = factorForUnit(typed, filled.size, usualFactor(unit, { unit_id: holdsUnitId }));
+    const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
+    setValue(nextSize);
+    setPurpose(nextPurpose);
+    // Only what changed counts as filled in, so a size or Used for the owner chose is never taken for one the app filled.
+    setFilled({ size: nextSize === typed ? filled.size : nextSize, purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
   };
   return (
     <div className="stack ladder-add" data-testid="ladder-add">
@@ -419,11 +459,26 @@ function AddBigger({ product, rungs, onDone }: { product: Product; rungs: Rung[]
         error={unitId === '' ? 'Choose the package.' : null}
         showError={tried}
       />
+      {top && (
+        <>
+          <p className="field-label">It holds</p>
+          <Segmented label="It holds" options={[{ value: 'top', label: asLabel(many(top.unit)) }, { value: 'single', label: asLabel(many(product.unit)) }]} value={holds} onChange={setHolds} />
+        </>
+      )}
       {fixed
         ? <p data-testid="ladder-add-fixed">{`1 ${name} holds ${fixed} ${many(holdsUnit)}. A ${name} always holds ${fixed}.`}</p>
-        : <Stepper id={`ladder-add-holds-${product.id ?? ''}`} label={`How many ${many(holdsUnit)} in one ${name}`} value={value} min={2} onChange={setValue} invalid={tried && problem !== null} />}
+        : <Stepper id={`ladder-add-holds-${product.id ?? ''}`} label={`How many ${many(holdsUnit)} in one ${name}`} value={value} min={onTop ? 2 : 1} inputMode={onTop ? 'numeric' : 'decimal'} onChange={setValue} invalid={tried && problem !== null} />}
       {tried && problem !== null && <p className="rt-flag">{problem}</p>}
-      {problem === null && <p className="ladder-says">So 1 {name} = <strong>{shown((top?.pieces ?? 1000n) * BigInt(value.trim()))}</strong> {many(product.unit)}</p>}
+      {pieces !== null && <p className="ladder-says">So 1 {name} = <strong>{shown(pieces)}</strong> {many(product.unit)}</p>}
+      <p className="field-label">Used for</p>
+      <Segmented label="Used for" options={PURPOSES} value={purpose} onChange={setPurpose} />
+      {sold && mayPrice && (
+        <MoneyInput id={`ladder-add-price-${product.id ?? ''}`} label={`Selling price of one ${name}`} valueMinor={priceMinor} onChange={setPriceMinor}
+          hint={(pieces !== null ? suggestedHint(product, factor) : null) ?? 'Leave it empty to sell at the piece price times the size.'} />
+      )}
+      {sold && !mayPrice && <Hint>Only someone who may change prices sets a pack&apos;s price; until then it sells at the piece price times the size.</Hint>}
+      {!sold && <Hint>A pack only for buying is not offered when selling, so it has no selling price.</Hint>}
+      {low !== null && <p className="rt-flag">{low}</p>}
       <Problem error={add.error} />
       <div className="ladder-actions">
         <BusyButton busy={add.isPending} type="button" className="rt-primary" onClick={() => { setTried(true); if (unitId !== '' && problem === null) add.mutate(); }}>Add it</BusyButton>

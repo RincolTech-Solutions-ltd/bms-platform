@@ -52,7 +52,7 @@ function AreaCard({ title, label = title ?? 'Areas', links }: { title?: string; 
     <Card title={title}>
       <RowList label={label}>
         {links.map((l) => (
-          <ListRow key={l.to} to={l.to} title={<>{l.label}{l.badge}</>} meta={l.to === '/staff/retail' ? 'Every shop page' : undefined} />
+          <ListRow key={l.to} to={l.to} search={l.search} title={<>{l.label}{l.badge}</>} meta={l.to === '/staff/retail' ? 'Every shop page' : l.hint} />
         ))}
       </RowList>
     </Card>

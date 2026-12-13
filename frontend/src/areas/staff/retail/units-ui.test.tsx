@@ -38,8 +38,18 @@ describe('pack sizes on the item', () => {
   it('is offered to a catalogue manager once the capability is on', () => {
     const html = page(withUnits, <PackEditor product={pen} />);
     expect(html).toContain('Cartons, boxes and other packs');
-    expect(html).toContain('Add pack');
-    expect(html).toContain('for="pack-factor"');
+  });
+
+  // Issue #1080: one control adds a pack, the ladder's Add a bigger package; the second Add a pack form is gone.
+  it('has one control that adds a pack, never a second Add a pack form', () => {
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'packs', 'p1'], []);
+    const html = page(withUnits, <PackEditor product={pen} />, client);
+    expect(html.match(/<span>Add a bigger package<\/span>/g)).toHaveLength(1);
+    expect(html).not.toContain('Add a pack');
+    expect(html).not.toContain('>Add pack<');
+    expect(html).not.toContain('for="pack-unit"');
+    expect(html).not.toContain('for="pack-factor"');
   });
 });
 
@@ -128,15 +138,6 @@ describe('a sale line', () => {
     const html = card(pen, true);
     expect(html).not.toContain('Sell by');
     expect(html).toContain('>Selling price</label>');
-  });
-});
-
-describe('pack sizes on the item, accessibly', () => {
-  it('names each button for its pack and links a problem to its field', () => {
-    // The row is drawn from the query data; the editor's own markup is checked through the fixed labels.
-    const html = page(withUnits, <PackEditor product={pen} />);
-    expect(html).toContain('for="pack-unit"');
-    expect(html).toContain('for="pack-factor"');
   });
 });
 

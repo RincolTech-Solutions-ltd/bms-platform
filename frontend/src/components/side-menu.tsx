@@ -51,6 +51,10 @@ export interface MenuLink {
   section?: string;
   /** Drawn after the label, such as the New pill of a new feature (issue #603). */
   badge?: ReactNode;
+  /** Issue #1080: one muted line under the label that says what the page is for, read as the link's description. */
+  hint?: string;
+  /** Issue #1080: the address's search of the page, so a row can open a list with a line of its own (Items with packs=yes). */
+  search?: Record<string, string>;
 }
 
 /** A module of the business (Shop, Lending): the Home cards and the More page head their parts with it (issue #471). */
@@ -83,12 +87,21 @@ export function useCloseMenu(): () => void {
 }
 
 /** One link of the side menu: its icon, its label and its count, read out together as "Orders, 3". */
-export function MenuItemLink({ to, label, icon, tour, exact, count, badge }: Omit<MenuLink, 'section'>) {
+export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint, search }: Omit<MenuLink, 'section'>) {
   const replace = useContext(InDrawer);
+  const hintId = useId();
   return (
-    <Link to={to as never} replace={replace} activeOptions={exact ? { exact: true } : undefined} data-tour={tour}>
+    <Link to={to as never} search={search as never} replace={replace} activeOptions={exact ? { exact: true } : undefined} data-tour={tour} aria-describedby={hint ? hintId : undefined}>
       {icon}
-      <span className="side-menu-label">{label}</span>
+      {hint ? (
+        // The label stays the link's name ("Price lists"); the line under it is its description, so a screen reader says both.
+        <span className="side-menu-text">
+          <span className="side-menu-label">{label}</span>
+          <span id={hintId} className="side-menu-hint" aria-hidden="true">{hint}</span>
+        </span>
+      ) : (
+        <span className="side-menu-label">{label}</span>
+      )}
       {badge}
       {count && (
         <span className="side-menu-count">
@@ -105,7 +118,7 @@ function MenuItems({ links }: { links: MenuLink[] }) {
     <ul>
       {links.map((l) => (
         <li key={l.to}>
-          <MenuItemLink to={l.to} label={l.label} icon={l.icon} tour={l.tour} exact={l.exact} count={l.count} badge={l.badge} />
+          <MenuItemLink to={l.to} label={l.label} icon={l.icon} tour={l.tour} exact={l.exact} count={l.count} badge={l.badge} hint={l.hint} search={l.search} />
         </li>
       ))}
     </ul>

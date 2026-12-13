@@ -81,3 +81,28 @@ describe('the Retail page groups (issue #1026)', () => {
     for (const s of expected) expect(rows.filter((p) => p === s.path), s.screen).toHaveLength(1);
   });
 });
+
+// Issue #1080 (ADR-160): Price lists and Cartons and boxes sit under Prices and packs, each with its one line, as in the menu; the
+// other wholesale tools keep the Wholesale heading, so the two are never taken for two wholesale features.
+describe('the Prices and packs heading of the Retail page (issue #1080)', () => {
+  const tools = (retail: string[]): Me => ({ ...admin, module_capabilities: { retail } });
+
+  it('lists Price lists and Cartons and boxes with their one lines, and Price lists no longer under Wholesale', () => {
+    show(tools(['units', 'price_lists', 'customer_accounts']));
+    const prices = screen.getByRole('list', { name: 'Prices and packs' });
+    const rows = within(prices).getAllByRole('link');
+    expect(rows.map((r) => r.querySelector('.list-row-title')?.textContent)).toEqual(['Price lists', 'Cartons and boxes']);
+    expect(rows.map((r) => r.querySelector('.list-row-meta')?.textContent)).toEqual(['Lower prices for wholesale buyers', 'How many pieces are in a box']);
+    expect(rows[1]?.getAttribute('href')).toBe('/staff/retail/catalogue/products?packs=yes');
+    const wholesale = screen.getByRole('list', { name: 'Wholesale pages' });
+    expect(within(wholesale).queryByText('Price lists')).toBeNull();
+  });
+
+  it('shows Cartons and boxes alone for a shop with packs on and no price lists, and nothing with packs off', () => {
+    show(tools(['units']));
+    expect(within(screen.getByRole('list', { name: 'Prices and packs' })).getAllByRole('link')).toHaveLength(1);
+    cleanup();
+    show(tools([]));
+    expect(screen.queryByRole('list', { name: 'Prices and packs' })).toBeNull();
+  });
+});

@@ -136,6 +136,47 @@ describe('the package ladder on the item page (issue #699)', () => {
     await waitFor(() => expect(updatePack).toHaveBeenCalledWith('p-1', 'u-ctn', 5, { active: false }));
   });
 
+  // Issue #1080: the ladder's add is the item page's one way to add a pack, so it does all the Add a pack form did.
+  it('adds a pack with its own selling price and what it is for, the piece price times the size suggested (issue #1080)', async () => {
+    addPack.mockResolvedValue({});
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The bigger package/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
+    fireEvent.change(picker, { target: { value: 'u-bale' } });
+    fireEvent.change(within(form).getByLabelText('How many cartons in one bale'), { target: { value: '2' } });
+    expect(within(form).getByText(/Suggested UGX 1,560,000: 240 at UGX 6,500 each/)).toBeTruthy();
+    fireEvent.click(within(within(form).getByRole('radiogroup', { name: 'Used for' })).getByRole('radio', { name: 'Selling' }));
+    fireEvent.change(within(form).getByLabelText(/^Selling price of one bale/), { target: { value: '1500000' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-bale', holds_unit_id: 'u-ctn', holds_qty: 2, purpose: 'sell', sell_minor: 1_500_000 }));
+  });
+
+  it('adds a pack of single units beside the others, with a size that has a part sent as a size (issue #1080)', async () => {
+    addPack.mockResolvedValue({});
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The bigger package/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
+    fireEvent.change(picker, { target: { value: 'u-bale' } });
+    fireEvent.click(within(within(form).getByRole('radiogroup', { name: 'It holds' })).getByRole('radio', { name: 'Pieces' }));
+    fireEvent.change(within(form).getByLabelText('How many pieces in one bale'), { target: { value: '12.5' } });
+    expect(within(form).getByText('12.5')).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-bale', factor: '12.5', purpose: 'both' }));
+  });
+
+  it('asks someone who may not change prices for no price, and sends none (issue #1080)', async () => {
+    addPack.mockResolvedValue({});
+    draw(<ItemLadder product={socket} packs={packs} mayManage mayPrice={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    const form = screen.getByTestId('ladder-add');
+    expect(within(form).queryByLabelText(/^Selling price of one/)).toBeNull();
+    expect(within(form).getByText(/Only someone who may change prices sets a pack/)).toBeTruthy();
+  });
+
   // JUSTIFICATION-A3: the review of #710 asks for the drawing cap and the price warning; these are their tests.
   it('draws at most 60 of what a package holds and 1,500 marks in all, saying how many more (review of #710)', () => {
     const huge: Pack[] = [

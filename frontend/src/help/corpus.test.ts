@@ -386,7 +386,8 @@ describe('adding a unit (a tester asked, issue #625)', () => {
     ['areas/staff/retail/catalogue-lists.tsx'],
     ['app/glossary.ts', 'areas/staff/retail/unit-picker.tsx'],
     ['app/glossary.ts'],
-    ['app/glossary.ts', 'areas/staff/retail/catalogue-packs.tsx'],
+    // Issue #1080: a pack is added on the item with the ladder's Add a bigger package.
+    ['app/glossary.ts', 'areas/staff/retail/catalogue-packs.tsx', 'areas/staff/retail/package-ladder.tsx'],
     ['areas/staff/retail/catalogue-lists.tsx', 'areas/staff/retail/unit-usual-pack.tsx'],
     ['areas/staff/retail/catalogue-lists.tsx'],
   ];
@@ -510,10 +511,11 @@ describe('an empty list (issue #619)', () => {
 describe('selling packs at their own prices (issue #624)', () => {
   const PACKS = 'sell-packs-at-their-own-price';
   // The code of the screens each part walks through (its steps in order, then its note).
+  // Issue #1080: the pack is added with the ladder's Add a bigger package, which asks It holds, Used for and the price.
   const PARTS = [
-    ['areas/staff/retail/catalogue-products.tsx', 'app/glossary.ts', 'areas/staff/retail/catalogue-packs.tsx'],
-    ['areas/staff/retail/catalogue-packs.tsx'],
-    ['areas/staff/retail/catalogue-packs.tsx'],
+    ['areas/staff/retail/catalogue-products.tsx', 'app/glossary.ts', 'areas/staff/retail/catalogue-packs.tsx', 'areas/staff/retail/package-ladder.tsx'],
+    ['areas/staff/retail/catalogue-packs.tsx', 'areas/staff/retail/package-ladder.tsx'],
+    ['areas/staff/retail/catalogue-packs.tsx', 'areas/staff/retail/package-ladder.tsx'],
     ['areas/staff/retail/catalogue-packs.tsx'],
     ['areas/staff/retail/sale.tsx'],
     ['areas/staff/retail/catalogue-packs.tsx'],
@@ -556,7 +558,8 @@ describe('selling or buying in cartons (issue #630)', () => {
   const boldIn = (runs: Inline[]) => [...new Set(runs.flat().filter((r) => r.strong).map((r) => r.text))];
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const whole = (label: string) => new RegExp(`(^|[>'"])\\s*${escape(label)}\\s*($|[<'"])`, 'm');
-  const screens = source(['areas/staff/retail/catalogue-products.tsx', 'areas/staff/retail/catalogue-packs.tsx', 'areas/staff/retail/new-item-packs.tsx', 'areas/staff/retail/unit-picker.tsx', 'app/glossary.ts', 'app/router.tsx']);
+  // Issue #1080: the ladder's Add a bigger package on the item, and the menu's Prices and packs, Cartons and boxes.
+  const screens = source(['areas/staff/retail/catalogue-products.tsx', 'areas/staff/retail/catalogue-packs.tsx', 'areas/staff/retail/package-ladder.tsx', 'areas/staff/retail/new-item-packs.tsx', 'areas/staff/retail/unit-picker.tsx', 'areas/staff/retail/permissions.ts', 'app/glossary.ts', 'app/router.tsx']);
 
   it('has the article the item form links to, for whoever manages the catalogue, found with the words a shop owner types', () => {
     const cartons = articleById(CARTONS)!;

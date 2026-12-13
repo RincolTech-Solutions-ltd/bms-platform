@@ -122,12 +122,32 @@ describe('the restock card', () => {
     expect(screen.getByText(/200 metre/)).toBeTruthy();
     expect(unitHint({ unit: 'roll', base_unit: 'roll' })).toBeNull();
     expect(unitHint({ base_unit: 'roll' })).toBeNull();
-    // The same words on the restock form, where the unit is the one chosen for the line.
-    expect(chosenUnitHint('metre', 'roll')).toBe('Entered in metres but this item is kept in rolls? If that is wrong, correct this purchase and enter it again in the right unit.');
-    expect(chosenUnitHint(undefined, 'roll')).toBeNull();
-    expect(chosenUnitHint('roll', 'roll')).toBeNull();
     // Review of #687: a short code a shop typed reads as its full word.
-    expect(chosenUnitHint('ctn', 'pc')).toBe('Entered in cartons but this item is kept in pieces? If that is wrong, correct this purchase and enter it again in the right unit.');
+    expect(unitHint({ unit: 'ctn', base_unit: 'pc' })).toBe('Entered in cartons but this item is kept in pieces? If that is wrong, correct this purchase and enter it again in the right unit.');
+  });
+});
+
+// Issue #1080: on Buy stock the hint shows only when the item has no pack of the chosen unit; a box that is set up is never doubted.
+describe('the unit hint on Buy stock (issue #1080)', () => {
+  const packed = (active: boolean): Product => ({
+    id: 'p2', code: 'TP-01', description: 'Test pens', unit: 'pc', sell_minor: 500, cost_minor: 300, active: true, version: 1,
+    packs: [{ id: 'k1', product_id: 'p2', unit_id: 'u-box', unit: 'box', factor: '12.000', active, version: 1 }],
+  });
+  const withUnits = { ...admin, module_capabilities: { retail: ['units'] } };
+  const draft = (product: Product) => ({ supplierId: '', purchasedOn: '2026-10-05', method: 'cash' as const, lines: [{ product, cost: '3600', sell: '500', qtyByBranch: { [branch]: '2' }, unitId: 'u-box' }] });
+
+  it('never shows the hint when the item has the box set up, and shows it when the item has no such box', () => {
+    expect(chosenUnitHint(packed(true), 'u-box')).toBeNull();
+    expect(chosenUnitHint(packed(true), undefined)).toBeNull();
+    expect(chosenUnitHint(packed(false), 'u-box')).toBe('Entered in boxes but this item is kept in pieces? If that is wrong, correct this purchase and enter it again in the right unit.');
+    expect(chosenUnitHint({ unit: 'pc', packs: [] }, 'u-gone')).toBeNull();
+  });
+
+  it('draws no hint on a line bought by a box the item has', async () => {
+    screenOf(withUnits, <RestockForm initial={draft(packed(true))} />);
+    expect(await screen.findByLabelText('Bought by')).toBeTruthy();
+    expect((screen.getByLabelText('Bought by') as HTMLSelectElement).value).toBe('u-box');
+    expect(screen.queryByTestId('unit-hint')).toBeNull();
   });
 });
 

@@ -1345,6 +1345,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`useBackCloses`, `pushOverlayStep`) and closes first. Rule 45 of `docs/ui-rules.md`. Pictures: `docs/ui/back-arrow-1075/`.
   Tests: `src/app/back.dom.test.tsx`, `sales-chain.dom.test.tsx`, `cash-totals.dom.test.tsx`, `list-grouped.dom.test.tsx`,
   `side-menu.dom.test.tsx`.
+- **Built (prices and packs, issue #1080, ADR-160, FR-RET-33, FR-RET-35, FR-RET-45, for HATS):** PWA only, no migration, no
+  API change. The menu's Prices and packs group (Price lists, Cartons and boxes, each with a muted line, `MenuLink.hint`,
+  read as the link's description) before Wholesale; the same on More and on the Retail page (`PRICES_AND_PACKS` in
+  `retail/permissions.ts`). Cartons and boxes opens Items with `packs=yes` and the line "Tap an item to add its carton or
+  box." The item page adds a pack only with the ladder's Add a bigger package (`AddBigger` in `package-ladder.tsx`: It
+  holds, Used for, the selling price); the Add a pack form of `PackEditor` is gone. Buy stock's unit hint shows only when the
+  item has no active pack of the chosen unit (`chosenUnitHint`). Pictures: `docs/ui/prices-and-packs-1080/`. Tests:
+  `side-menu.dom.test.tsx`, `home.dom.test.tsx`, `record-links.dom.test.tsx`, `package-ladder.dom.test.tsx`,
+  `usual-pack.dom.test.tsx`, `units-ui.test.tsx`, `restocks.dom.test.tsx`.
 
 ## Reading order
 
@@ -1933,6 +1942,10 @@ Accepted (this list is the ADR index):
   owner): a back arrow before the menu on every staff screen but the person's Home; the previous step of the session, else up
   one drill-down level, else the breadcrumb parent; drill-down levels, tabs, view filters and records opened in place in the
   address, each a history step; every overlay closes first on Back; amends ADR-140 and ADR-155
+- ADR-160 Prices and packs is its own menu group, and a pack is added in one place (Accepted, #1080, HATS owner): Price lists
+  and Cartons and boxes under Prices and packs, each with one line, in the menu, on More and on the Retail page; Cartons and
+  boxes opens Items with a line that says a pack is added inside its item; the ladder's Add a bigger package is the item
+  page's one add, with It holds, Used for and the price; Buy stock's unit hint only without such a pack; amends ADR-092
 
 Pending (cite only as "pending ADR-NNN"):
 

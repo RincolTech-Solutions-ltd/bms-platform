@@ -498,7 +498,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 </select>
               </div>
             )}
-            {pack && chosenUnitHint(pack.unit, l.product.unit) && <p className="hint" data-testid="unit-hint">{chosenUnitHint(pack.unit, l.product.unit)}</p>}
+            {unitsOn && chosenUnitHint(l.product, l.unitId) && <p className="hint" data-testid="unit-hint">{chosenUnitHint(l.product, l.unitId)}</p>}
             {pack && (
               <div data-testid={`pack-size-${i}`}>
                 <Field id={`size-${i}`} required inputMode="decimal" label={howManyInEach(unitWord(l.product.unit) || 'item', unitWord(pack.unit) || 'pack')}

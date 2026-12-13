@@ -803,6 +803,9 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   );
 }
 
+/** Issue #1080: the one line Items shows when opened from the menu's Cartons and boxes. */
+export const PACKS_HINT = 'Tap an item to add its carton or box.';
+
 export function ProductsPage() {
   const { me } = useStaff();
   const [view, setView] = useItemView();
@@ -815,6 +818,8 @@ export function ProductsPage() {
     setView({ mode: 'price', id: priceOf }, { push: false });
     go('/staff/retail/catalogue/products', {}, true);
   }, [priceOf, go]);
+  // Issue #1080: opened from the menu's Cartons and boxes, the list says in one line that a pack is set up inside its item.
+  const fromPacks = asked.packs === 'yes';
   const [added, setAdded] = useState<Product | undefined>(undefined);
   const { show, toast } = useToast();
   const back = () => setView({ mode: 'list' });
@@ -824,6 +829,7 @@ export function ProductsPage() {
     <Gate screen="products" title="Items">
       {/* Issue #700: once Add an item saves, its next steps lead the list until another item is saved or opened. */}
       {view.mode === 'list' && added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
+      {view.mode === 'list' && fromPacks && <p data-testid="packs-hint">{PACKS_HINT}</p>}
       {view.mode === 'list' && <ProductList added={added} onAdd={() => setView({ mode: 'new' })} onEdit={open} onPrice={(id) => setView({ mode: 'price', id })} />}
       {/* Issue #690: a phone row opens the item, so its price is changed from here as well as from the list. */}
       {view.mode === 'edit' && (me.permissions ?? []).includes(PRICE) && (

@@ -3,7 +3,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { useStaff } from '../context';
 import { RetailDashboard } from './dashboard';
 import { OwnSales } from './own-sales';
-import { ALL_SELLERS, HOME_GROUPS, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, screensFor, showRetail } from './permissions';
+import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, UNITS, WHOLESALE_SCREENS, canUse, capabilityOn, holds, homeGroupOf, screensFor, showRetail } from './permissions';
 import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
@@ -11,14 +11,17 @@ import { NoAccess } from '../../../app/ui/EmptyState';
 // menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
 // seller's own sales) follows it, so the list is what a tap on the Retail tab shows without scrolling, the owner's figures
 // included. The wholesale tools' pages keep their own Wholesale heading after the groups (issue #424), the same words as
-// the menu's Wholesale group.
+// the menu's Wholesale group. Issue #1080 (ADR-160): before it, Prices and packs holds Price lists and Cartons and boxes, each with
+// its one line, as the menu does, so the two are never taken for two wholesale features.
 
 export function RetailHome() {
   const { me } = useStaff();
   const sells = useCanSellAnywhere(me);
   const all = showRetail(me) ? screensFor(me, { sells }) : [];
   const screens = all.filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
-  const wholesale = all.filter((s) => WHOLESALE_SCREENS.includes(s.screen));
+  const priceLists = all.filter((s) => s.screen === 'priceLists');
+  const wholesale = all.filter((s) => WHOLESALE_SCREENS.includes(s.screen) && s.screen !== 'priceLists');
+  const packs = showRetail(me) && capabilityOn(me, 'retail', UNITS) && canUse(me, 'products');
   // The dashboard adds up every seller's sales, so it is the owner's (ADR-055); its profit and stock parts depend on the other
   // permissions. A seller who sees only their own figures gets their own sales instead.
   const dashboard = showRetail(me) && canUse(me, 'salesHistory') && holds(me, ALL_SELLERS);
@@ -48,6 +51,19 @@ export function RetailHome() {
             );
           })}
         </div>
+      )}
+      {(priceLists.length > 0 || packs) && (
+        <section aria-labelledby="retail-prices-heading" data-tour="retail-prices-tiles">
+          <h2 id="retail-prices-heading">{PRICES_AND_PACKS.label}</h2>
+          <Card>
+            <RowList label={PRICES_AND_PACKS.label}>
+              {priceLists.map((s) => (
+                <ListRow key={s.screen} to={s.path} title={s.label} meta={s.hint} tour={`retail-${s.screen}`} />
+              ))}
+              {packs && <ListRow to={PRICES_AND_PACKS.packs.path} search={PRICES_AND_PACKS.packs.search} title={PRICES_AND_PACKS.packs.label} meta={PRICES_AND_PACKS.packs.hint} tour="retail-packs" />}
+            </RowList>
+          </Card>
+        </section>
       )}
       {wholesale.length > 0 && (
         <section aria-labelledby="retail-wholesale-heading" data-tour="retail-wholesale-tiles">
