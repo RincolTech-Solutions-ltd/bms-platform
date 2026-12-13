@@ -14,7 +14,7 @@ import { showLending } from './lending/permissions';
 import { showSavings } from './lending/savings-permissions';
 import { showReceivePayments, showReconciliation, showUnallocated } from './payments/state';
 import { holdsReports, showReports } from './reports/permissions';
-import { CATALOGUE_LINKS, SCREENS, UNITS, canUse, capabilityOn, showRetail, type RetailScreen } from './retail/permissions';
+import { CATALOGUE_LINKS, PRICES_AND_PACKS, SCREENS, canUse, mayAddPacks, showRetail, type RetailScreen } from './retail/permissions';
 import { showSms } from './sms/state';
 import { showUsers } from './users/state';
 
@@ -110,17 +110,26 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       ],
     },
     {
-      // The wholesale tools (issue #424, ADR-092): shown while one of their switches is on, whatever kind of business was chosen,
-      // since the menu reads the switches and never the kind (ADR-033). A business of shops only has none of them on, so no group.
+      // Issue #1080 (ADR-160): Price lists and the cartons and boxes of items together, each with one line that says what it is, so
+      // an owner never takes them for two wholesale features. Cartons and boxes opens Items with the line that says how a pack is added.
+      id: 'prices',
+      label: PRICES_AND_PACKS.label,
+      tour: 'nav-prices-packs',
+      links: [
+        shopRow(me, PRICES_AND_PACKS.priceLists.label, 'priceLists', ['priceLists', 'customerGroups'], { hint: PRICES_AND_PACKS.priceLists.hint }),
+        mayAddPacks(me) && shopRow(me, PRICES_AND_PACKS.packs.label, 'units', ['products'], { hint: PRICES_AND_PACKS.packs.hint, search: PRICES_AND_PACKS.packs.search }),
+      ],
+    },
+    {
+      // The other wholesale tools (issue #424, ADR-092): shown while one of their switches is on, whatever kind of business was
+      // chosen, since the menu reads the switches and never the kind (ADR-033). A business of shops only has none of them on.
       id: 'wholesale',
       label: 'Wholesale',
       tour: 'nav-wholesale',
       links: [
-        shopRow(me, 'Price lists', 'priceLists', ['priceLists', 'customerGroups']),
         shopRow(me, 'Credit to shops', 'customerAccounts', ['customerAccounts', 'customerAgeing']),
         shopRow(me, 'Quotations', 'quotations', ['quotations']),
         shopRow(me, 'Invoices and delivery notes', 'documents', ['documents']),
-        capabilityOn(me, 'retail', UNITS) && shopRow(me, WORDS.packs, 'units', ['products']),
         shopRow(me, 'Purchase orders', 'purchaseOrders', ['purchaseOrders', 'goodsReceived', 'supplierBills']),
       ],
     },

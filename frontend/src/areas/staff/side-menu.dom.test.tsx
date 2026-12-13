@@ -196,7 +196,9 @@ describe('the groups and their order (issue #564)', () => {
     expect(within(sidebar()).queryByRole('link', { name: 'Controls' })).toBeNull();
   });
 
-  it('adds a Wholesale group after Money while a wholesale tool is on, and none for shops only (issue #424)', () => {
+  // Issue #1080 (ADR-160): Price lists and Cartons and boxes sit under Prices and packs, each with its one line; the other tools stay
+  // under Wholesale, so an owner never sees two wholesale features.
+  it('adds Prices and packs, then Wholesale, after Money while a tool is on, and none for shops only (issues #424 and #1080)', () => {
     const scope = { all_branches: true, branch_ids: [] };
     const permissions = [...new Set([...(admin.permissions ?? []), ...SCREENS.flatMap((s) => needsOf(s.screen)), 'retail.catalogue.manage'])];
     const wholesaler = (tools: string[]) =>
@@ -204,22 +206,27 @@ describe('the groups and their order (issue #564)', () => {
     widthIs(false);
     show(wholesaler(['units', 'price_lists', 'customer_accounts', 'documents', 'purchasing']));
     const groups = groupsOf(sidebar());
-    expect(groups.map(([heading]) => heading)).toEqual(['', 'Today', 'Stock', 'Money', 'Wholesale', 'Business']);
-    expect(groups[4]).toEqual([
-      'Wholesale',
-      ['Price lists', 'Credit to shops', 'Quotations', 'Invoices and delivery notes', 'Cartons, boxes and other packs', 'Purchase orders'],
-    ]);
-    const wholesale = within(sidebar()).getByRole('group', { name: 'Wholesale' });
-    expect(within(wholesale).getByRole('link', { name: 'Price lists' }).getAttribute('href')).toBe('/staff/retail/price-lists');
-    expect(within(wholesale).getByRole('link', { name: 'Cartons, boxes and other packs' }).getAttribute('href')).toBe('/staff/retail/catalogue/products');
+    expect(groups.map(([heading]) => heading)).toEqual(['', 'Today', 'Stock', 'Money', 'Prices and packs', 'Wholesale', 'Business']);
+    expect(groups[4]).toEqual(['Prices and packs', ['Price lists', 'Cartons and boxes']]);
+    expect(groups[5]).toEqual(['Wholesale', ['Credit to shops', 'Quotations', 'Invoices and delivery notes', 'Purchase orders']]);
+    const prices = within(sidebar()).getByRole('group', { name: 'Prices and packs' });
+    const priceLists = within(prices).getByRole('link', { name: 'Price lists' });
+    expect(priceLists.getAttribute('href')).toBe('/staff/retail/price-lists');
+    expect(document.getElementById(priceLists.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Lower prices for wholesale buyers');
+    const packs = within(prices).getByRole('link', { name: 'Cartons and boxes' });
+    // Part 1 of #1080: the row opens Items with packs=yes, whose list says how a carton or box is added.
+    expect(packs.getAttribute('href')).toBe('/staff/retail/catalogue/products?packs=yes');
+    expect(document.getElementById(packs.getAttribute('aria-describedby') ?? '')?.textContent).toBe('How many pieces are in a box');
     cleanup();
-    // The group reads the switches, never the kind: one tool on shows its row alone; a store and shop business with only the two-step
-    // move on, or shops only, has no Wholesale group.
+    // The groups read the switches, never the kind: one tool on shows its row alone; a store and shop business with only the
+    // two-step move on, or shops only, has neither group.
     show(wholesaler(['price_lists']));
-    expect(groupsOf(sidebar()).find(([heading]) => heading === 'Wholesale')).toEqual(['Wholesale', ['Price lists']]);
+    expect(groupsOf(sidebar()).find(([heading]) => heading === 'Prices and packs')).toEqual(['Prices and packs', ['Price lists']]);
+    expect(groupsOf(sidebar()).map(([heading]) => heading)).not.toContain('Wholesale');
     cleanup();
     show(wholesaler(['transfer_receipt']));
     expect(groupsOf(sidebar()).map(([heading]) => heading)).not.toContain('Wholesale');
+    expect(groupsOf(sidebar()).map(([heading]) => heading)).not.toContain('Prices and packs');
     cleanup();
     show(wholesaler([]));
     expect(groupsOf(sidebar()).map(([heading]) => heading)).not.toContain('Wholesale');
@@ -228,6 +235,7 @@ describe('the groups and their order (issue #564)', () => {
   it('shows a seller no Wholesale group even with every wholesale tool on', () => {
     const seller = { ...mockMe('sales'), tours: TOURS_OFF, module_capabilities: { retail: ['units', 'price_lists', 'customer_accounts', 'documents', 'purchasing'] } } as unknown as Me;
     expect(staffMenu(seller, { sells: true }).find((g) => g.id === 'wholesale')?.links).toEqual([]);
+    expect(staffMenu(seller, { sells: true }).find((g) => g.id === 'prices')?.links).toEqual([]);
   });
 
   it('names each group by its heading for a screen reader', () => {

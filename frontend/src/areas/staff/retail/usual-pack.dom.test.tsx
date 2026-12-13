@@ -165,16 +165,22 @@ describe('a usual pack on the Units page (issue #637)', () => {
   });
 });
 
-describe('the pack form of an item fills in a unit only where the app filled it (review of #628)', () => {
+// Issue #1080: the item page's one way to add a pack is the ladder's Add a bigger package, so the pack form's checks moved to it.
+describe('adding a pack on an item fills in a unit only where the app filled it (review of #628, issue #1080)', () => {
   const pen: Product = { id: 'p1', code: 'T-PEN', description: 'Test pen', unit: 'Piece', unit_id: 'u-pc', sell_minor: 100, cost_minor: 83, active: true, version: 1 };
   const usedFor = () => within(screen.getByRole('radiogroup', { name: 'Used for' }));
   const chosen = () => usedFor().getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent;
-  const size = () => (screen.getByLabelText('Items in one pack') as HTMLInputElement).value;
+  const sizeField = () => document.getElementById('ladder-add-holds-p1') as HTMLInputElement;
+  const size = () => sizeField().value;
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a bigger package' }));
+    return screen.findByLabelText(/^The bigger package/);
+  };
 
   it('choosing A, then B, then typing a size, then choosing C keeps the typed size', async () => {
     units = [piece, carton, box, dozen];
     draw(<PackEditor product={pen} />);
-    const unit = await screen.findByLabelText('Add a pack');
+    const unit = await open();
     await screen.findByRole('option', { name: 'Dozen' });
     fireEvent.change(unit, { target: { value: 'u-ctn' } });
     expect(size()).toBe('24');
@@ -182,7 +188,7 @@ describe('the pack form of an item fills in a unit only where the app filled it 
     fireEvent.change(unit, { target: { value: 'u-box' } });
     expect(size()).toBe('10');
     expect(chosen()).toBe('Selling');
-    fireEvent.change(screen.getByLabelText('Items in one pack'), { target: { value: '12' } });
+    fireEvent.change(sizeField(), { target: { value: '12' } });
     fireEvent.change(unit, { target: { value: 'u-dz' } });
     expect(size()).toBe('12');
     // Used for was filled in by Box, so Dozen, with no usual pack, makes it Both again.
@@ -193,34 +199,60 @@ describe('the pack form of an item fills in a unit only where the app filled it 
     units = [piece, carton];
     addPack.mockResolvedValue({});
     draw(<PackEditor product={pen} />);
-    const unit = await screen.findByLabelText('Add a pack');
+    const unit = await open();
     await screen.findByRole('option', { name: 'Carton' });
-    fireEvent.change(screen.getByLabelText(/Selling price of one pack/), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/Selling price of one package/), { target: { value: '2000' } });
     fireEvent.change(unit, { target: { value: 'u-ctn' } });
     expect(chosen()).toBe('Buying');
-    expect(screen.queryByLabelText(/Selling price of one pack/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add pack' }));
+    expect(screen.queryByLabelText(/Selling price of one/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
     await waitFor(() => expect(addPack).toHaveBeenCalledTimes(1));
-    expect(addPack).toHaveBeenCalledWith('p1', { unit_id: 'u-ctn', factor: '24', purpose: 'buy' });
+    expect(addPack).toHaveBeenCalledWith('p1', { unit_id: 'u-ctn', holds_unit_id: 'u-pc', holds_qty: 24, purpose: 'buy' });
   });
 
-  // JUSTIFICATION-A3: issue #688 asks for one test per converted picker; this is the pack form's unit.
+  // JUSTIFICATION-A3: issue #688 asks for one test per converted picker; this is the pack's unit on the item page.
   it('adds the pack\'s unit in place (issue #688): chosen at once, and the size typed is kept', async () => {
     units = [piece, dozen];
     createUnit.mockResolvedValue({ id: 'u-tray', name: 'Tray', active: true, version: 1 });
     addPack.mockResolvedValue({});
     draw(<PackEditor product={pen} />);
-    const unit = await screen.findByLabelText('Add a pack');
+    const unit = await open();
     await screen.findByRole('option', { name: 'Dozen' });
-    fireEvent.change(screen.getByLabelText('Items in one pack'), { target: { value: '30' } });
+    fireEvent.change(sizeField(), { target: { value: '30' } });
     fireEvent.change(unit, { target: { value: ADD_CHOICE } });
     const sheet = await screen.findByRole('dialog', { name: 'Add a unit' });
     fireEvent.change(within(sheet).getByLabelText(/^Name of the new unit/), { target: { value: 'Tray' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add unit' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((screen.getByLabelText('Add a pack') as HTMLSelectElement).selectedOptions[0]?.text).toBe('Tray');
+    expect((screen.getByLabelText(/^The bigger package/) as HTMLSelectElement).selectedOptions[0]?.text).toBe('Tray');
     expect(size()).toBe('30');
-    fireEvent.click(screen.getByRole('button', { name: 'Add pack' }));
-    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p1', expect.objectContaining({ unit_id: 'u-tray', factor: '30' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p1', expect.objectContaining({ unit_id: 'u-tray', holds_unit_id: 'u-pc', holds_qty: 30 })));
+  });
+});
+
+// Review of #1082: the pack fields sit inside the item form, so Enter (a phone's Go) in them must neither add the pack nor save the
+// item and leave the page with the pack half typed.
+describe('Enter in the pack fields on the item form (review of #1082)', () => {
+  const pen: Product = { id: 'p1', code: 'T-PEN', description: 'Test pen', unit: 'Piece', unit_id: 'u-pc', sell_minor: 100, cost_minor: 83, active: true, version: 1 };
+
+  it('neither adds the pack nor saves the item', async () => {
+    units = [piece, carton];
+    const save = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    draw(<form onSubmit={save}><PackEditor product={pen} /></form>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a bigger package' }));
+    const unit = await screen.findByLabelText(/^The bigger package/);
+    await screen.findByRole('option', { name: 'Carton' });
+    fireEvent.change(unit, { target: { value: 'u-ctn' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Used for' })).getByRole('radio', { name: 'Both' }));
+    const price = screen.getByLabelText(/^Selling price of one carton/);
+    fireEvent.change(price, { target: { value: '2000' } });
+    for (const field of [price, document.getElementById('ladder-add-holds-p1') as HTMLInputElement]) {
+      // fireEvent returns false when the keydown's default, the form's implicit submit, was prevented.
+      expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
+    }
+    expect(addPack).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ladder-add')).toBeTruthy();
   });
 });

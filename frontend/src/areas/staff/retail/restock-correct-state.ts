@@ -15,15 +15,26 @@ export function voidReasonOf(text: string): string | null {
   return reason.length >= MIN_VOID_REASON ? reason : null;
 }
 
-/** "Entered in metres but this item is kept in rolls?" for a line entered in a unit that is not the item's usual one. */
-export function unitHint(line: { unit?: string; base_unit?: string }): string | null {
-  if (!line.unit || !line.base_unit || line.unit === line.base_unit) return null;
+/**
+ * "Entered in metres but this item is kept in rolls?" for a line entered in a unit that is not the item's usual one. Never on a
+ * saved line that names its pack (`unit_id`, review of #1082): the server takes only a pack the item had switched on, so such a
+ * line was bought by a pack that was set up, never by mistake.
+ */
+export function unitHint(line: { unit?: string; base_unit?: string; unit_id?: string }): string | null {
+  if (line.unit_id || !line.unit || !line.base_unit || line.unit === line.base_unit) return null;
   return `Entered in ${unitWords(line.unit)} but this item is kept in ${unitWords(line.base_unit)}? If that is wrong, correct this purchase and enter it again in the right unit.`;
 }
 
-/** The same hint on the restock form, where the unit is the one chosen for the line. */
-export function chosenUnitHint(enteredUnit: string | undefined, usualUnit: string | undefined): string | null {
-  return unitHint({ unit: enteredUnit, base_unit: usualUnit });
+/**
+ * The same hint on the Buy stock form, for the unit chosen for the line (issue #1080): only when the item has no active pack of
+ * that unit, since a box that is set up is a box the item is bought in, never a mistake. The unit's name comes from the pack the
+ * line names, switched off or not.
+ */
+export function chosenUnitHint(product: Pick<Product, 'unit' | 'packs'>, unitId: string | undefined): string | null {
+  if (!unitId) return null;
+  const packs = (product.packs ?? []).filter((k) => k.unit_id === unitId);
+  if (packs.some((k) => k.active)) return null;
+  return unitHint({ unit: packs[0]?.unit, base_unit: product.unit });
 }
 
 /**

@@ -7,12 +7,9 @@ import { RetailError, retail, type Pack, type Product, type Unit } from '../../.
 import { useStaff } from '../context';
 import { showQty } from './maths';
 import { Money, Problem, money } from './ui';
-import { SETTINGS_MANAGE, UNITS, capabilityOn, holds } from './permissions';
-import { factorMilli, hasOwnPrice, orExistingUnit, packPriceMinor, quantityIn, unitWord, unitWords, type AddedUnit } from './units-state';
+import { SETTINGS_MANAGE, UNITS, capabilityOn, holds, mayAddPacks } from './permissions';
+import { factorMilli, hasOwnPrice, packPriceMinor, quantityIn, unitWord, unitWords } from './units-state';
 import { WORDS } from '../../../app/glossary';
-import { AddByName } from '../../../app/ui/EmptyChoice';
-import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
-import { HelpTip } from '../../../app/ui/HelpTip';
 import { Hint } from '../../../app/ui/Hint';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
@@ -25,6 +22,8 @@ import { ItemLadder } from './package-ladder';
 // walk-in sale takes; the app suggests the piece price times the size. Edit item shows them in one small table (pack, size,
 // price), and Change opens the pack in a sheet. Offered only while /me lists the units capability and the user may manage
 // the catalogue; the price is set only by someone who may change prices (retail.price.edit).
+// Issue #1080: a pack is added only by the ladder's Add a bigger package (package-ladder.tsx), which asks the size, Used for
+// and the selling price; the second Add a pack form that sat under the table is gone.
 
 /** What a pack is for, the one list (issue #637): its values, its Used for label and its words in a sentence. The first is the default. */
 export const PURPOSES = [
@@ -203,71 +202,27 @@ export function purposeForUnit(purpose: Purpose, filled: Purpose, unit: Unit | u
 
 export function PackEditor({ product }: { product: Product }) {
   const { me } = useStaff();
-  const queryClient = useQueryClient();
-  const allowed = capabilityOn(me, 'retail', UNITS) && holds(me, 'retail.catalogue.manage');
+  const allowed = mayAddPacks(me);
   const mayPrice = holds(me, 'retail.price.edit');
   const id = product.id ?? '';
   const packs = useQuery({ queryKey: ['retail', 'packs', id], queryFn: () => retail.listPacks(id), enabled: allowed });
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits(), enabled: allowed });
-  const [unitId, setUnitId] = useState('');
-  const [factor, setFactor] = useState('');
-  const [purpose, setPurpose] = useState<Purpose>('both');
-  const [priceMinor, setPriceMinor] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  // The size and Used for last filled in from a unit's usual pack (issue #625): another unit replaces them, but never what the
-  // owner chose.
-  const [filled, setFilled] = useState<{ factor: string; purpose: Purpose }>({ factor: '', purpose: 'both' });
-  const chooseUnit = (unit: Unit | undefined) => {
-    setUnitId(unit?.id ?? '');
-    // Issue #709 (ADR-110): a dozen always holds 12, filled in and not changed.
-    const nextFactor = unit?.fixed_count ? String(unit.fixed_count) : factorForUnit(factor, filled.factor, usualFactor(unit, product));
-    const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
-    setFactor(nextFactor);
-    setPurpose(nextPurpose);
-    // Only what changed counts as filled in, so a size or Used for the owner chose is never taken for one the app filled.
-    setFilled({ factor: nextFactor === factor ? filled.factor : nextFactor, purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
-  };
-  const add = useMutation({
-    mutationFn: () =>
-      retail.addPack(id, {
-        unit_id: unitId,
-        factor: factor.trim(),
-        purpose,
-        ...(mayPrice && purpose !== 'buy' && priceMinor !== null ? { sell_minor: priceMinor } : {}),
-      }),
-    onSuccess: () => {
-      setUnitId('');
-      setFactor('');
-      setPurpose('both');
-      setPriceMinor(null);
-      setFilled({ factor: '', purpose: 'both' });
-      void queryClient.invalidateQueries({ queryKey: ['retail'] });
-    },
-    meta: {
-      success: () => {
-        const unit = unitWord((units.data ?? []).find((u) => u.id === unitId)?.name);
-        return unit ? `${unit} added as a pack of ${product.description ?? 'the item'}` : `Pack added to ${product.description ?? 'the item'}`;
-      },
-    },
-  });
   if (!allowed) return null;
   const rows = packs.data ?? [];
-  const used = new Set(rows.map((k) => k.unit_id));
-  // The item's own unit and the units that are packs already are not offered; a switched-off unit cannot be chosen.
-  const choices = (units.data ?? []).filter((u) => u.active !== false && u.id !== product.unit_id && !used.has(u.id));
-  const problem = factorProblem(factor);
-  const fixed = choices.find((u) => u.id === unitId)?.fixed_count;
   const open = rows.find((k) => k.unit_id === editing);
-  const low = purpose === 'buy' ? null : packBelowCostHint(product, factor, mayPrice ? priceMinor : null);
+  // Review of #1082: the ladder's fields sit inside the item form, so Enter (a phone's Go) in them neither adds the pack nor saves
+  // the item and leaves the page.
   return (
     <fieldset data-testid="pack-editor" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}>
       <legend>{WORDS.packs}</legend>
       <Hint full>Sell or buy this item by the pack, each with its own price. Stock is always kept in {unitWords(product.unit ?? '')}.</Hint>
       {packs.isPending && <p className="loading">Loading</p>}
       <Problem error={packs.error} />
-      {packs.data && rows.length === 0 && <p className="empty-state">No cartons, boxes or other packs yet.</p>}
+      {packs.data && rows.length === 0 && <p className="empty-state">No cartons or boxes yet.</p>}
       {/* Issue #699 (ADR-107): the packs as a ladder, single unit first since issue #709 (D99), each saying what it holds. */}
-      {/* Only someone who manages the catalogue reaches this editor (`allowed` above), so the ladder is editable here. */}
+      {/* Only someone who manages the catalogue reaches this editor (`allowed` above), so the ladder is editable here. Its Add a */}
+      {/* bigger package is the one way to add a pack here (issue #1080): the separate Add a pack form under the table is gone. */}
       {packs.data && <ItemLadder product={product} packs={rows} mayManage={allowed} mayPrice={mayPrice} />}
       {rows.length > 0 && (
         <div className="table-wrap" tabIndex={0}>
@@ -321,57 +276,6 @@ export function PackEditor({ product }: { product: Product }) {
         </div>
       )}
       {open && <PackSheet key={`${open.unit_id}-${open.version}`} product={product} pack={open} mayPrice={mayPrice} onClose={() => setEditing(null)} fixed={(units.data ?? []).find((u) => u.id === open.unit_id)?.fixed_count} />}
-      {/* The pack's unit, with "+ Add a unit" in a sheet over the pack form (issue #688). */}
-      <PickerWithAdd
-        id="pack-unit"
-        label="Add a pack"
-        tip={<HelpTip tip="package" />}
-        addText="+ Add your own"
-        thing="unit"
-        placeholder="Choose a unit"
-        options={choices.map((u) => ({ value: u.id ?? '', label: u.name ?? '' }))}
-        value={unitId}
-        onChange={(next) => chooseUnit(choices.find((u) => u.id === next) ?? (next ? { id: next } : undefined))}
-        canAdd
-        loading={units.data === undefined}
-        load={units}
-        empty="No other unit to make a pack of yet."
-        form={(done, cancel) => (
-          <AddByName id="pack-unit-add" onCancel={cancel} add={{
-            label: 'Add a unit', name: 'Name of the new unit, such as carton', send: 'Add unit', maxLength: 50,
-            create: (name) => orExistingUnit(retail.createUnit(name)),
-            onAdded: (unit: AddedUnit) => {
-              if (!unit.reused) queryClient.setQueryData<Unit[]>(['retail', 'catalogue', 'units'], (was) => [...(was ?? []).filter((u) => u.id !== unit.id), unit]);
-              void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue', 'units'] });
-              done({ value: unit.id ?? '', label: unit.name ?? '' });
-            },
-          }} />
-        )}
-      />
-      <label htmlFor="pack-factor">Items in one pack</label>
-      <input
-        id="pack-factor"
-        inputMode="decimal"
-        value={factor}
-        readOnly={fixed !== undefined}
-        onChange={(e) => setFactor(e.target.value)}
-        aria-invalid={factor.trim() !== '' && problem !== null}
-        aria-describedby={factor.trim() !== '' && problem !== null ? 'pack-factor-problem' : undefined}
-        placeholder="12"
-      />
-      {factor.trim() !== '' && problem !== null && <p id="pack-factor-problem" className="rt-flag">{problem}</p>}
-      {fixed && <p className="hint">{`A ${unitWord(choices.find((u) => u.id === unitId)?.name).toLowerCase()} always holds ${fixed}. For another number, use a box.`}</p>}
-      <p className="field-label">Used for</p>
-      <Segmented label="Used for" options={PURPOSES} value={purpose} onChange={setPurpose} />
-      {mayPrice && purpose !== 'buy' && (
-        <MoneyInput id="pack-price" label="Selling price of one pack" valueMinor={priceMinor} onChange={setPriceMinor} hint={suggestedHint(product, factor) ?? 'Leave it empty to sell at the piece price times the size.'} />
-      )}
-      {!mayPrice && purpose !== 'buy' && <Hint>Only someone who may change prices sets a pack&apos;s price; until then it sells at the piece price times the size.</Hint>}
-      {low !== null && <p className="rt-flag">{low}</p>}
-      <Problem error={add.error} />
-      <BusyButton busy={add.isPending} type="button" disabled={unitId === '' || problem !== null} onClick={() => add.mutate()}>
-        Add pack
-      </BusyButton>
     </fieldset>
   );
 }

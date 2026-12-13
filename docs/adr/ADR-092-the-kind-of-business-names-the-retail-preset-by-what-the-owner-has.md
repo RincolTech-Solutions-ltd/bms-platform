@@ -6,6 +6,9 @@ Proposed (issue #424, owner request of 21 October 2026 and pilot feedback of 25 
 `shop` or `trade` profile) and the menu of ADR-086 (a Wholesale group). Builds on ADR-048 (a store is a branch flag). Migration
 `V103`. Renumbered at merge if needed.
 
+Amended by ADR-160 (issue #1080): Price lists and Cartons and boxes moved from the Wholesale group of decision 4 to a Prices
+and packs group of their own, in the menu and on the Retail page; the other wholesale tools stay under Wholesale.
+
 ## Context
 
 The owner asked whether the app shows the difference between retail and wholesale. It does not: the wholesale tools (price lists

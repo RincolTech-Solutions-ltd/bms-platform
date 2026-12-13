@@ -358,6 +358,25 @@ export const MONEY_SCREENS: RetailScreen[] = [
   'cashSummary', 'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'creditSales', 'creditControl', 'customerAccounts', 'customerAgeing', 'supplierPayables',
 ];
 
+/**
+ * Issue #1080 (ADR-160): Price lists and the cartons and boxes of items sit together under Prices and packs, in the menu and on the
+ * Retail page, each with one line that says what it is, so an owner never takes them for two wholesale features. The packs row
+ * opens Items with `packs=yes`, whose list then says that a carton or box is added inside its item.
+ */
+export const PRICES_AND_PACKS = {
+  label: 'Prices and packs',
+  priceLists: { label: 'Price lists', hint: 'Lower prices for wholesale buyers' },
+  packs: { label: 'Cartons and boxes', hint: 'How many pieces are in a box', path: '/staff/retail/catalogue/products', search: { packs: 'yes' } },
+} as const;
+
+/**
+ * Review of #1082: Cartons and boxes leads to adding a pack inside an item, so the menu, the Retail page and the Items hint offer it
+ * only to someone the item's pack section lets add one (the units capability and retail.catalogue.manage), never a stock clerk.
+ */
+export function mayAddPacks(me: Pick<Me, 'permissions' | 'module_capabilities'>): boolean {
+  return capabilityOn(me, 'retail', UNITS) && holds(me, 'retail.catalogue.manage');
+}
+
 export const SCREENS: { screen: RetailScreen; path: string; label: string; hint: string }[] = [
   { screen: 'sale', path: '/staff/retail/sale', label: 'Record a sale', hint: 'Sell items and take payment' },
   { screen: 'creditSales', path: '/staff/retail/credit-sales', label: 'Credit sales', hint: 'Who owes, how much, and by when' },
@@ -391,7 +410,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'bankingReport', path: '/staff/retail/banking-report', label: 'Banking report', hint: 'Expected, banked and unbanked' },
   { screen: 'expensesReport', path: '/staff/retail/expenses-report', label: 'Expenses report', hint: 'Spending by category and item' },
   { screen: 'expenseSetup', path: '/staff/retail/expense-lists', label: 'Expense lists', hint: 'Categories and items' },
-  { screen: 'priceLists', path: '/staff/retail/price-lists', label: 'Price lists', hint: 'Different prices for different customers, with quantity discounts' },
+  { screen: 'priceLists', path: '/staff/retail/price-lists', label: PRICES_AND_PACKS.priceLists.label, hint: PRICES_AND_PACKS.priceLists.hint },
   { screen: 'customerGroups', path: '/staff/retail/customer-groups', label: 'Customer groups', hint: 'Group customers that share a price list' },
   { screen: 'customerAccounts', path: '/staff/retail/accounts', label: 'Customer accounts', hint: 'Credit limits, statements and payments from customers' },
   { screen: 'customerAgeing', path: '/staff/retail/customer-ageing', label: 'Customer ageing', hint: 'What each customer who owes has to pay, by how late it is' },

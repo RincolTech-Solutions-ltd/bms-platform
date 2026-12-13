@@ -184,6 +184,10 @@ means tablets should have the tabs too waits for the owner's sign-off (#544), an
   figure is 0. The count is read with the row ("Orders, 3": a `visually-hidden` comma). The one coloured mark is the New pill of a
   new feature (`NewBadge`, below), read as "Ask BMS, New". The only shadow is the drawer's
   (`--shadow-lg`); no gradients, no coloured stripes at a side or the top, no emoji.
+- **A row that says what it is for (issue #1080, ADR-160).** A row may carry one muted line under its label (`MenuLink.hint`,
+  `.side-menu-hint`, `--text-xs`, `--color-text-muted`), the link's description, so its name stays the label: Price lists
+  ("Lower prices for wholesale buyers") and Cartons and boxes ("How many pieces are in a box") under Prices and packs. More
+  shows the same line as the row's meta. Only rows that are easily confused carry one, and the label keeps its one line.
 - **Top and foot.** The top (`MenuShop` in `areas/staff/branch-picker.tsx`) shows the shop's logo, else the business's own logo
   (ADR-068), else the business's initials on a tint, never the platform's logo or name: the name is the loaded branding's
   non-empty `display_name` (`useBusinessName`), and off a business's host, while the branding loads, when it fails or when it

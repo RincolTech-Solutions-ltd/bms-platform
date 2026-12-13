@@ -30,13 +30,15 @@ export function RowList({ label, children }: { label?: string; children: ReactNo
   );
 }
 
-export function ListRow({ title, meta, amount, to, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
+export function ListRow({ title, meta, amount, to, search, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
   title: ReactNode;
   /** The one muted line: a date and a buyer, a stock count, a role. */
   meta?: ReactNode;
   /** Already formatted with money(), so the one formatter draws it. */
   amount?: ReactNode;
   to?: string;
+  /** Issue #1080: the search of the page `to` opens (Items with packs=yes). */
+  search?: Record<string, string>;
   onClick?: () => void;
   /** Shown by default when the row opens something. */
   chevron?: boolean;
@@ -58,7 +60,7 @@ export function ListRow({ title, meta, amount, to, onClick, chevron = to !== und
   return (
     <li>
       {to !== undefined ? (
-        <Link className="list-row" to={to as never} data-tour={tour}>
+        <Link className="list-row" to={to as never} search={search as never} data-tour={tour}>
           {body}
         </Link>
       ) : onClick ? (

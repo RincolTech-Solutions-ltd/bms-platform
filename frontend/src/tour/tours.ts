@@ -1658,36 +1658,37 @@ export const branchRolesCapability: Tour = {
 };
 
 // The Wholesale group of the menu (issue #424, ADR-092): it starts once for the administrator of a business with price lists on,
-// the first of the wholesale tools, so a wholesaler who had them before the group existed is shown where they are now.
+// the first of the wholesale tools, so a wholesaler who had them before the group existed is shown where they are now. Version 2
+// (issue #1080, ADR-160): Price lists and Cartons and boxes moved to their own Prices and packs group, so it is shown once more.
 export const wholesaleGroup: Tour = {
   id: 'capability-wholesale',
-  version: 1,
-  title: 'New: your wholesale pages together',
+  version: 2,
+  title: 'New: prices and packs together',
   audience: (me) => held(me, 'core.settings.manage'),
   autoStart: true,
   capability: { module: 'retail', key: 'price_lists' },
   steps: [
     {
       id: 'intro',
-      title: 'Wholesale is in the menu',
-      body: 'Price lists, credit to shops, quotations, invoices and delivery notes, packs and purchase orders are now together under Wholesale.',
+      title: 'Prices and packs is in the menu',
+      body: 'Price lists and cartons and boxes are now together under Prices and packs. Credit to shops, quotations, invoices and purchase orders stay under Wholesale.',
     },
     {
       id: 'menu',
-      target: 'nav-wholesale',
+      target: 'nav-prices-packs',
       module: 'retail',
       optional: true,
-      title: 'Your wholesale pages',
-      body: 'Open the menu and look under Wholesale. Each page shows while its feature is on in Retail settings.',
+      title: 'Prices and packs',
+      body: 'Open the menu and look under Prices and packs. Each page says in one line what it is for.',
     },
     {
       id: 'tiles',
       route: '/staff/retail',
-      target: 'retail-wholesale-tiles',
+      target: 'retail-prices-tiles',
       module: 'retail',
       optional: true,
       title: 'On the Retail page too',
-      body: 'The same pages are under the Wholesale heading on the Retail page.',
+      body: 'The same pages are under the Prices and packs heading on the Retail page.',
     },
   ],
 };
