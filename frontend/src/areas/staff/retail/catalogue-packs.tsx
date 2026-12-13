@@ -212,9 +212,9 @@ export function PackEditor({ product }: { product: Product }) {
   const rows = packs.data ?? [];
   const open = rows.find((k) => k.unit_id === editing);
   // Review of #1082: the ladder's fields sit inside the item form, so Enter (a phone's Go) in them neither adds the pack nor saves
-  // the item and leaves the page.
+  // the item and leaves the page. Issue #1083: only in a field; Enter on a button (Add it, Cancel, Change) still presses it.
   return (
-    <fieldset data-testid="pack-editor" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}>
+    <fieldset data-testid="pack-editor" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
       <legend>{WORDS.packs}</legend>
       <Hint full>Sell or buy this item by the pack, each with its own price. Stock is always kept in {unitWords(product.unit ?? '')}.</Hint>
       {packs.isPending && <p className="loading">Loading</p>}
