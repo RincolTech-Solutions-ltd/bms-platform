@@ -188,10 +188,16 @@ describe('a unit opens its items (#863)', () => {
   // Issue #1080: the menu's Cartons and boxes opens Items with packs=yes, whose list says in one line how a pack is added; Items
   // opened any other way has no such line.
   it('says how a carton or box is added when opened from Cartons and boxes, and only then (issue #1080)', async () => {
-    show(<ProductsPage />, '/staff/retail/catalogue/products?packs=yes');
+    const me = { ...mockMe('admin'), module_capabilities: { retail: ['units'] } };
+    show(<ProductsPage />, '/staff/retail/catalogue/products?packs=yes', { me });
     expect((await screen.findByTestId('packs-hint')).textContent).toBe('Tap an item to add its carton or box.');
     cleanup();
-    show(<ProductsPage />, '/staff/retail/catalogue/products');
+    show(<ProductsPage />, '/staff/retail/catalogue/products', { me });
+    await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
+    expect(screen.queryByTestId('packs-hint')).toBeNull();
+    cleanup();
+    // Review of #1082: a stock clerk (retail.stock.read, no retail.catalogue.manage) cannot add a pack, so is not told to tap one.
+    show(<ProductsPage />, '/staff/retail/catalogue/products?packs=yes', { me: { ...me, permissions: ['retail.stock.read'] } });
     await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
     expect(screen.queryByTestId('packs-hint')).toBeNull();
   });

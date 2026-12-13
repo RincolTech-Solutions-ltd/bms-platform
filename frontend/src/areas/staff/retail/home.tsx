@@ -3,7 +3,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { useStaff } from '../context';
 import { RetailDashboard } from './dashboard';
 import { OwnSales } from './own-sales';
-import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, UNITS, WHOLESALE_SCREENS, canUse, capabilityOn, holds, homeGroupOf, screensFor, showRetail } from './permissions';
+import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
 import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
@@ -21,7 +21,7 @@ export function RetailHome() {
   const screens = all.filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
   const priceLists = all.filter((s) => s.screen === 'priceLists');
   const wholesale = all.filter((s) => WHOLESALE_SCREENS.includes(s.screen) && s.screen !== 'priceLists');
-  const packs = showRetail(me) && capabilityOn(me, 'retail', UNITS) && canUse(me, 'products');
+  const packs = showRetail(me) && mayAddPacks(me) && canUse(me, 'products');
   // The dashboard adds up every seller's sales, so it is the owner's (ADR-055); its profit and stock parts depend on the other
   // permissions. A seller who sees only their own figures gets their own sales instead.
   const dashboard = showRetail(me) && canUse(me, 'salesHistory') && holds(me, ALL_SELLERS);

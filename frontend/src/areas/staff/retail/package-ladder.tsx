@@ -26,6 +26,12 @@ import { factorMilli, hasOwnPrice, unitWord } from './units-state';
 /** Issue #709 (D99 = A): the question that adds the next level up, on the item page and on Add an item. */
 export const BIGGER_QUESTION = 'Does it come in a bigger pack?';
 
+/**
+ * Review of #1082: once the item has a package, the item page's add is for any pack, bigger, beside the others or smaller, so its
+ * question, button and picker say so in plain words. Before that the first package is always bigger than the single unit.
+ */
+export const ANY_PACK = { question: 'Does it come in another pack?', button: 'Add a carton, box or other pack', picker: 'The pack', name: 'pack' };
+
 /** The colour role of a level: the smallest unit is muted, the packages take the chart colours in turn. */
 const LEVEL_COLOURS = ['--color-text-muted', '--viz-1-value', '--viz-2-value', '--viz-3-value', '--color-link'];
 const colourOf = (level: number) => LEVEL_COLOURS[level === 0 ? 0 : ((level - 1) % (LEVEL_COLOURS.length - 1)) + 1] as string;
@@ -353,13 +359,13 @@ export function ItemLadder({ product, packs, mayManage, mayPrice = true }: {
         </div>
       )}
       <LadderSum rungs={rungs} smallest={smallest} />
-      {mayManage && !adding && <p className="field-label">{BIGGER_QUESTION}</p>}
+      {mayManage && !adding && <p className="field-label">{top ? ANY_PACK.question : BIGGER_QUESTION}</p>}
       {mayManage && (
         <div className="ladder-actions">
           {!adding && (
             <button type="button" className="btn" onClick={() => setAdding(true)}>
               {icons.plus}
-              <span>Add a bigger package</span>
+              <span>{top ? ANY_PACK.button : 'Add a bigger package'}</span>
             </button>
           )}
           {top && !adding && (
@@ -410,7 +416,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
   const used = new Set([product.unit_id, ...taken]);
   const choices = (units.data ?? []).filter((u) => u.active !== false && !used.has(u.id));
   const chosen = choices.find((u) => u.id === unitId);
-  const name = one(chosen?.name) || 'package';
+  const name = one(chosen?.name) || (top ? ANY_PACK.name : 'package');
   // Issue #709 (ADR-110): a dozen always holds 12, filled in and not changed.
   const fixed = chosen?.fixed_count;
   const value = fixed ? String(fixed) : typed;
@@ -441,6 +447,9 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
     const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
     setValue(nextSize);
     setPurpose(nextPurpose);
+    // Review of #1082: a dozen is 12 single units, as the old Add a pack form sent it, never 12 of the biggest package (1,440
+    // pieces on a carton of boxes); the owner may still switch It holds after.
+    if (unit?.fixed_count) setHolds('single');
     // Only what changed counts as filled in, so a size or Used for the owner chose is never taken for one the app filled.
     setFilled({ size: nextSize === typed ? filled.size : nextSize, purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
   };
@@ -449,7 +458,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       <UnitPicker
         id={`ladder-add-unit-${product.id ?? ''}`}
         kind="package"
-        label="The bigger package"
+        label={top ? ANY_PACK.picker : 'The bigger package'}
         hint="For example carton, bale or crate."
         units={choices}
         loading={units.data === undefined}
@@ -467,8 +476,8 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       )}
       {fixed
         ? <p data-testid="ladder-add-fixed">{`1 ${name} holds ${fixed} ${many(holdsUnit)}. A ${name} always holds ${fixed}.`}</p>
-        : <Stepper id={`ladder-add-holds-${product.id ?? ''}`} label={`How many ${many(holdsUnit)} in one ${name}`} value={value} min={onTop ? 2 : 1} inputMode={onTop ? 'numeric' : 'decimal'} onChange={setValue} invalid={tried && problem !== null} />}
-      {tried && problem !== null && <p className="rt-flag">{problem}</p>}
+        : <Stepper id={`ladder-add-holds-${product.id ?? ''}`} label={`How many ${many(holdsUnit)} in one ${name}`} name={`${one(holdsUnit)} in a ${name}`} value={value} min={onTop ? 2 : 1} inputMode={onTop ? 'numeric' : 'decimal'} onChange={setValue} invalid={tried && problem !== null} describedBy={tried && problem !== null ? `ladder-add-problem-${product.id ?? ''}` : undefined} />}
+      {tried && problem !== null && <p id={`ladder-add-problem-${product.id ?? ''}`} className="rt-flag">{problem}</p>}
       {pieces !== null && <p className="ladder-says">So 1 {name} = <strong>{shown(pieces)}</strong> {many(product.unit)}</p>}
       <p className="field-label">Used for</p>
       <Segmented label="Used for" options={PURPOSES} value={purpose} onChange={setPurpose} />

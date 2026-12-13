@@ -27,7 +27,7 @@ import { unitWord } from './units-state';
 import { ItemPhoto, PhotoChoice, PhotoEditor, sendNewPhoto, shownPhoto } from './item-photo';
 import { ItemAddedNext, NextSteps } from './next-steps';
 import { ScreenLink, useAddress } from './screen-link';
-import { UNITS, canUse, capabilityOn, holds, holdsAt } from './permissions';
+import { UNITS, canUse, capabilityOn, holds, holdsAt, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
 import { StockMinimumEditor } from './stock-minimum';
 import { ItemElsewhere } from './stock-elsewhere';
@@ -819,7 +819,7 @@ export function ProductsPage() {
     go('/staff/retail/catalogue/products', {}, true);
   }, [priceOf, go]);
   // Issue #1080: opened from the menu's Cartons and boxes, the list says in one line that a pack is set up inside its item.
-  const fromPacks = asked.packs === 'yes';
+  const fromPacks = asked.packs === 'yes' && mayAddPacks(me);
   const [added, setAdded] = useState<Product | undefined>(undefined);
   const { show, toast } = useToast();
   const back = () => setView({ mode: 'list' });
@@ -829,7 +829,7 @@ export function ProductsPage() {
     <Gate screen="products" title="Items">
       {/* Issue #700: once Add an item saves, its next steps lead the list until another item is saved or opened. */}
       {view.mode === 'list' && added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
-      {view.mode === 'list' && fromPacks && <p data-testid="packs-hint">{PACKS_HINT}</p>}
+      {view.mode === 'list' && fromPacks && <div data-testid="packs-hint"><Hint full>{PACKS_HINT}</Hint></div>}
       {view.mode === 'list' && <ProductList added={added} onAdd={() => setView({ mode: 'new' })} onEdit={open} onPrice={(id) => setView({ mode: 'price', id })} />}
       {/* Issue #690: a phone row opens the item, so its price is changed from here as well as from the list. */}
       {view.mode === 'edit' && (me.permissions ?? []).includes(PRICE) && (

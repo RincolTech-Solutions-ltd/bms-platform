@@ -15,9 +15,13 @@ export function voidReasonOf(text: string): string | null {
   return reason.length >= MIN_VOID_REASON ? reason : null;
 }
 
-/** "Entered in metres but this item is kept in rolls?" for a line entered in a unit that is not the item's usual one. */
-export function unitHint(line: { unit?: string; base_unit?: string }): string | null {
-  if (!line.unit || !line.base_unit || line.unit === line.base_unit) return null;
+/**
+ * "Entered in metres but this item is kept in rolls?" for a line entered in a unit that is not the item's usual one. Never on a
+ * saved line that names its pack (`unit_id`, review of #1082): the server takes only a pack the item had switched on, so such a
+ * line was bought by a pack that was set up, never by mistake.
+ */
+export function unitHint(line: { unit?: string; base_unit?: string; unit_id?: string }): string | null {
+  if (line.unit_id || !line.unit || !line.base_unit || line.unit === line.base_unit) return null;
   return `Entered in ${unitWords(line.unit)} but this item is kept in ${unitWords(line.base_unit)}? If that is wrong, correct this purchase and enter it again in the right unit.`;
 }
 

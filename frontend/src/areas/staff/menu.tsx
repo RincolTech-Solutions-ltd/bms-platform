@@ -14,7 +14,7 @@ import { showLending } from './lending/permissions';
 import { showSavings } from './lending/savings-permissions';
 import { showReceivePayments, showReconciliation, showUnallocated } from './payments/state';
 import { holdsReports, showReports } from './reports/permissions';
-import { CATALOGUE_LINKS, PRICES_AND_PACKS, SCREENS, UNITS, canUse, capabilityOn, showRetail, type RetailScreen } from './retail/permissions';
+import { CATALOGUE_LINKS, PRICES_AND_PACKS, SCREENS, canUse, mayAddPacks, showRetail, type RetailScreen } from './retail/permissions';
 import { showSms } from './sms/state';
 import { showUsers } from './users/state';
 
@@ -117,7 +117,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       tour: 'nav-prices-packs',
       links: [
         shopRow(me, PRICES_AND_PACKS.priceLists.label, 'priceLists', ['priceLists', 'customerGroups'], { hint: PRICES_AND_PACKS.priceLists.hint }),
-        capabilityOn(me, 'retail', UNITS) && shopRow(me, PRICES_AND_PACKS.packs.label, 'units', ['products'], { hint: PRICES_AND_PACKS.packs.hint, search: PRICES_AND_PACKS.packs.search }),
+        mayAddPacks(me) && shopRow(me, PRICES_AND_PACKS.packs.label, 'units', ['products'], { hint: PRICES_AND_PACKS.packs.hint, search: PRICES_AND_PACKS.packs.search }),
       ],
     },
     {

@@ -230,3 +230,29 @@ describe('adding a pack on an item fills in a unit only where the app filled it 
     await waitFor(() => expect(addPack).toHaveBeenCalledWith('p1', expect.objectContaining({ unit_id: 'u-tray', holds_unit_id: 'u-pc', holds_qty: 30 })));
   });
 });
+
+// Review of #1082: the pack fields sit inside the item form, so Enter (a phone's Go) in them must neither add the pack nor save the
+// item and leave the page with the pack half typed.
+describe('Enter in the pack fields on the item form (review of #1082)', () => {
+  const pen: Product = { id: 'p1', code: 'T-PEN', description: 'Test pen', unit: 'Piece', unit_id: 'u-pc', sell_minor: 100, cost_minor: 83, active: true, version: 1 };
+
+  it('neither adds the pack nor saves the item', async () => {
+    units = [piece, carton];
+    const save = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    draw(<form onSubmit={save}><PackEditor product={pen} /></form>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a bigger package' }));
+    const unit = await screen.findByLabelText(/^The bigger package/);
+    await screen.findByRole('option', { name: 'Carton' });
+    fireEvent.change(unit, { target: { value: 'u-ctn' } });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Used for' })).getByRole('radio', { name: 'Both' }));
+    const price = screen.getByLabelText(/^Selling price of one carton/);
+    fireEvent.change(price, { target: { value: '2000' } });
+    for (const field of [price, document.getElementById('ladder-add-holds-p1') as HTMLInputElement]) {
+      // fireEvent returns false when the keydown's default, the form's implicit submit, was prevented.
+      expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
+    }
+    expect(addPack).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ladder-add')).toBeTruthy();
+  });
+});

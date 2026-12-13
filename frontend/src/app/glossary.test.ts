@@ -96,7 +96,7 @@ describe('glossary (issue #547)', () => {
     expect(WORDS.customersWhoOwe).toBe('Customers who owe');
     expect(WORDS.singleUnit).toBe('Single unit');
     expect(WORDS.package).toBe('Package');
-    expect(WORDS.packs).toBe('Cartons, boxes and other packs');
+    expect(WORDS.packs).toBe('Cartons and boxes');
   });
 
   it('uses no banned or retired word and no dash in its own words', () => {

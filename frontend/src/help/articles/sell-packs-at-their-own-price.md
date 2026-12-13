@@ -9,7 +9,7 @@ words: carton, box, dozen, half carton, pack, pack price, carton price, box pric
 ---
 An item can come in packs, like a carton of 24 or a dozen. Each pack you sell can have its own price, so a carton does not have to cost 24 times a piece. Stock and profit are still counted per piece.
 
-1. Tap **Edit** on the item. Under **Cartons, boxes and other packs**, tap **Add a bigger package**, choose the package and type how many it holds. For a pack beside the others, such as a half carton, choose pieces under **It holds**.
+1. Tap **Edit** on the item. Under **Cartons and boxes**, tap **Add a carton, box or other pack** (an item with no pack yet says **Add a bigger package**). Choose it under **The pack**, then say what is inside it under **It holds**: pieces, or the biggest pack the item has. A half carton or a box of 6 holds pieces. Type how many; a dozen always holds 12 pieces.
 2. Under **Used for**, choose **Selling** for a pack you only sell, like a half carton, **Buying** for one you only buy, or **Both**.
 3. Type the selling price of one pack. The app suggests the piece price times the size; leave it empty to use that. Then tap **Add it**.
 4. The table shows each pack with its size and selling price. To change one, tap **Change** on its row, then **Save**.

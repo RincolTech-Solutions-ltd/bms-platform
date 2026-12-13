@@ -70,22 +70,52 @@ describe('the package ladder on the item page (issue #699)', () => {
     expect(screen.getByLabelText('So 1 carton = 120 pieces')).toBeTruthy();
     expect(screen.getByText(/1 carton → 12 boxes → each 10 pieces/)).toBeTruthy();
     expect(screen.getByText('The one thing a customer can buy on its own. Stock is kept in pieces.')).toBeTruthy();
-    expect(screen.getByText('Does it come in a bigger pack?')).toBeTruthy();
+    expect(screen.getByText('Does it come in another pack?')).toBeTruthy();
   });
 
-  // Issue #709 (ADR-110, D98): a dozen always holds 12, filled in and never typed.
-  it('adds a dozen holding 12 of the biggest, with no number to type', async () => {
+  // Issue #709 (ADR-110, D98): a dozen always holds 12, filled in and never typed. Review of #1082: 12 pieces, as the old Add a
+  // pack form sent it, never 12 cartons; the owner may still switch It holds.
+  it('adds a dozen holding 12 pieces, with no number to type', async () => {
     addPack.mockResolvedValue({});
     draw(<ItemLadder product={socket} packs={packs} mayManage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
     const form = screen.getByTestId('ladder-add');
-    const picker = await within(form).findByLabelText(/^The bigger package/);
+    const picker = await within(form).findByLabelText(/^The pack/);
     await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Dozen' })).toBeTruthy());
     fireEvent.change(picker, { target: { value: 'u-dz' } });
-    expect(within(form).getByTestId('ladder-add-fixed').textContent).toBe('1 dozen holds 12 cartons. A dozen always holds 12.');
-    expect(within(form).queryByLabelText('How many cartons in one dozen')).toBeNull();
+    expect(within(form).getByTestId('ladder-add-fixed').textContent).toBe('1 dozen holds 12 pieces. A dozen always holds 12.');
+    const holds = within(within(form).getByRole('radiogroup', { name: 'It holds' })).getByRole('radio', { name: 'Pieces' });
+    expect(holds.getAttribute('aria-checked')).toBe('true');
+    expect(within(form).queryByLabelText('How many pieces in one dozen')).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
-    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-dz', holds_unit_id: 'u-ctn', holds_qty: 12, purpose: 'both' }));
+    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-dz', holds_unit_id: 'u-pc', holds_qty: 12, purpose: 'both' }));
+  });
+
+  // Review of #1082: before the item has a package, the first one is always bigger, so the add still says so.
+  it('says bigger package only while the item has none, then any pack', () => {
+    draw(<ItemLadder product={socket} packs={[]} mayManage />);
+    expect(screen.getByText('Does it come in a bigger pack?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    expect(screen.getByLabelText(/^The bigger package/)).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'It holds' })).toBeNull();
+  });
+
+  // Ported from the old Add a pack form's accessibility test (units-ui.test.tsx), deleted with that form in #1080.
+  it('names each field and button for its pack and links a problem to its field', async () => {
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The pack/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
+    fireEvent.change(picker, { target: { value: 'u-bale' } });
+    const size = within(form).getByLabelText('How many cartons in one bale');
+    expect(within(form).getByRole('button', { name: 'One more carton in a bale' })).toBeTruthy();
+    fireEvent.change(size, { target: { value: '1' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
+    expect(size.getAttribute('aria-invalid')).toBe('true');
+    const said = document.getElementById(size.getAttribute('aria-describedby') ?? '');
+    expect(said?.textContent).toMatch(/A bale must hold 2 or more whole cartons/);
+    expect(addPack).not.toHaveBeenCalled();
   });
 
   it('keeps Look inside biggest first (D99 = A)', () => {
@@ -121,9 +151,9 @@ describe('the package ladder on the item page (issue #699)', () => {
     addPack.mockResolvedValue({});
     updatePack.mockResolvedValue({ ...packs[1], active: false, version: 6 });
     draw(<ItemLadder product={socket} packs={packs} mayManage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
     const form = screen.getByTestId('ladder-add');
-    const picker = await within(form).findByLabelText(/^The bigger package/);
+    const picker = await within(form).findByLabelText(/^The pack/);
     await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
     expect(within(picker).queryByRole('option', { name: 'Carton' })).toBeNull();
     fireEvent.change(picker, { target: { value: 'u-bale' } });
@@ -140,9 +170,9 @@ describe('the package ladder on the item page (issue #699)', () => {
   it('adds a pack with its own selling price and what it is for, the piece price times the size suggested (issue #1080)', async () => {
     addPack.mockResolvedValue({});
     draw(<ItemLadder product={socket} packs={packs} mayManage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
     const form = screen.getByTestId('ladder-add');
-    const picker = await within(form).findByLabelText(/^The bigger package/);
+    const picker = await within(form).findByLabelText(/^The pack/);
     await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
     fireEvent.change(picker, { target: { value: 'u-bale' } });
     fireEvent.change(within(form).getByLabelText('How many cartons in one bale'), { target: { value: '2' } });
@@ -156,9 +186,9 @@ describe('the package ladder on the item page (issue #699)', () => {
   it('adds a pack of single units beside the others, with a size that has a part sent as a size (issue #1080)', async () => {
     addPack.mockResolvedValue({});
     draw(<ItemLadder product={socket} packs={packs} mayManage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
     const form = screen.getByTestId('ladder-add');
-    const picker = await within(form).findByLabelText(/^The bigger package/);
+    const picker = await within(form).findByLabelText(/^The pack/);
     await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
     fireEvent.change(picker, { target: { value: 'u-bale' } });
     fireEvent.click(within(within(form).getByRole('radiogroup', { name: 'It holds' })).getByRole('radio', { name: 'Pieces' }));
@@ -171,7 +201,7 @@ describe('the package ladder on the item page (issue #699)', () => {
   it('asks someone who may not change prices for no price, and sends none (issue #1080)', async () => {
     addPack.mockResolvedValue({});
     draw(<ItemLadder product={socket} packs={packs} mayManage mayPrice={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a bigger package' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
     const form = screen.getByTestId('ladder-add');
     expect(within(form).queryByLabelText(/^Selling price of one/)).toBeNull();
     expect(within(form).getByText(/Only someone who may change prices sets a pack/)).toBeTruthy();

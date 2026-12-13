@@ -8,6 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { RetailHome } from './home';
+import { staffMenu } from '../menu';
 import { HOME_GROUPS, WHOLESALE_SCREENS, screensFor } from './permissions';
 
 // The Retail page's groups (issue #1026, ADR-143): a plain list under headings that match the staff menu, Buy stock
@@ -104,5 +105,15 @@ describe('the Prices and packs heading of the Retail page (issue #1080)', () => 
     cleanup();
     show(tools([]));
     expect(screen.queryByRole('list', { name: 'Prices and packs' })).toBeNull();
+  });
+  // Review of #1082: retail.stock.read alone opens Items, but the item's pack section needs retail.catalogue.manage, so a stock
+  // clerk is never sent to add a carton they cannot add: no Cartons and boxes on the Retail page or in the menu.
+  it('shows a stock clerk who may not manage the catalogue no Cartons and boxes, on the page or in the menu', () => {
+    const clerk: Me = { ...admin, permissions: ['retail.stock.read'], module_capabilities: { retail: ['units', 'price_lists'] } };
+    show(clerk);
+    expect(screen.queryByText('Cartons and boxes')).toBeNull();
+    const labels = staffMenu(clerk, { sells: false }).flatMap((g) => g.links.map((l) => l.label));
+    expect(labels).not.toContain('Cartons and boxes');
+    expect(staffMenu(tools(['units']), { sells: false }).flatMap((g) => g.links.map((l) => l.label))).toContain('Cartons and boxes');
   });
 });

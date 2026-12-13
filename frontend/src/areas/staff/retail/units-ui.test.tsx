@@ -37,7 +37,7 @@ describe('pack sizes on the item', () => {
 
   it('is offered to a catalogue manager once the capability is on', () => {
     const html = page(withUnits, <PackEditor product={pen} />);
-    expect(html).toContain('Cartons, boxes and other packs');
+    expect(html).toContain('Cartons and boxes');
   });
 
   // Issue #1080: one control adds a pack, the ladder's Add a bigger package; the second Add a pack form is gone.

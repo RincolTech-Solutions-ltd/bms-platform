@@ -369,6 +369,14 @@ export const PRICES_AND_PACKS = {
   packs: { label: 'Cartons and boxes', hint: 'How many pieces are in a box', path: '/staff/retail/catalogue/products', search: { packs: 'yes' } },
 } as const;
 
+/**
+ * Review of #1082: Cartons and boxes leads to adding a pack inside an item, so the menu, the Retail page and the Items hint offer it
+ * only to someone the item's pack section lets add one (the units capability and retail.catalogue.manage), never a stock clerk.
+ */
+export function mayAddPacks(me: Pick<Me, 'permissions' | 'module_capabilities'>): boolean {
+  return capabilityOn(me, 'retail', UNITS) && holds(me, 'retail.catalogue.manage');
+}
+
 export const SCREENS: { screen: RetailScreen; path: string; label: string; hint: string }[] = [
   { screen: 'sale', path: '/staff/retail/sale', label: 'Record a sale', hint: 'Sell items and take payment' },
   { screen: 'creditSales', path: '/staff/retail/credit-sales', label: 'Credit sales', hint: 'Who owes, how much, and by when' },

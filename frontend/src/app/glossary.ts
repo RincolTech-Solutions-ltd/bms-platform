@@ -30,7 +30,7 @@ export const WORDS = {
   /** Issue #709: what holds several single units, such as a box; a pack of an item. */
   package: 'Package',
   /** The packs an item also comes in, each a number of the smallest unit; was "Pack sizes". */
-  packs: 'Cartons, boxes and other packs',
+  packs: 'Cartons and boxes',
   moveStock: 'Move stock',
   suppliers: 'Suppliers',
   buyingPrice: 'Buying price',

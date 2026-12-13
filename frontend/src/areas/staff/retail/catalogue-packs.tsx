@@ -7,7 +7,7 @@ import { RetailError, retail, type Pack, type Product, type Unit } from '../../.
 import { useStaff } from '../context';
 import { showQty } from './maths';
 import { Money, Problem, money } from './ui';
-import { SETTINGS_MANAGE, UNITS, capabilityOn, holds } from './permissions';
+import { SETTINGS_MANAGE, UNITS, capabilityOn, holds, mayAddPacks } from './permissions';
 import { factorMilli, hasOwnPrice, packPriceMinor, quantityIn, unitWord, unitWords } from './units-state';
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
@@ -202,7 +202,7 @@ export function purposeForUnit(purpose: Purpose, filled: Purpose, unit: Unit | u
 
 export function PackEditor({ product }: { product: Product }) {
   const { me } = useStaff();
-  const allowed = capabilityOn(me, 'retail', UNITS) && holds(me, 'retail.catalogue.manage');
+  const allowed = mayAddPacks(me);
   const mayPrice = holds(me, 'retail.price.edit');
   const id = product.id ?? '';
   const packs = useQuery({ queryKey: ['retail', 'packs', id], queryFn: () => retail.listPacks(id), enabled: allowed });
@@ -211,13 +211,15 @@ export function PackEditor({ product }: { product: Product }) {
   if (!allowed) return null;
   const rows = packs.data ?? [];
   const open = rows.find((k) => k.unit_id === editing);
+  // Review of #1082: the ladder's fields sit inside the item form, so Enter (a phone's Go) in them neither adds the pack nor saves
+  // the item and leaves the page.
   return (
-    <fieldset data-testid="pack-editor">
+    <fieldset data-testid="pack-editor" onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}>
       <legend>{WORDS.packs}</legend>
       <Hint full>Sell or buy this item by the pack, each with its own price. Stock is always kept in {unitWords(product.unit ?? '')}.</Hint>
       {packs.isPending && <p className="loading">Loading</p>}
       <Problem error={packs.error} />
-      {packs.data && rows.length === 0 && <p className="empty-state">No cartons, boxes or other packs yet.</p>}
+      {packs.data && rows.length === 0 && <p className="empty-state">No cartons or boxes yet.</p>}
       {/* Issue #699 (ADR-107): the packs as a ladder, single unit first since issue #709 (D99), each saying what it holds. */}
       {/* Only someone who manages the catalogue reaches this editor (`allowed` above), so the ladder is editable here. Its Add a */}
       {/* bigger package is the one way to add a pack here (issue #1080): the separate Add a pack form under the table is gone. */}
