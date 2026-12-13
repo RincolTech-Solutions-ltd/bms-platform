@@ -1,7 +1,7 @@
 // Issue #1080: the pictures in docs/ui/prices-and-packs-1080, at 412x900 (phone, 2x, touch), from the retail mock, with reduced
 // motion: the menu's Prices and packs group with a line under each row, the same heading on the Retail page, Items opened from
 // Cartons and boxes with its one line, the item page's one way to add a pack, and Buy stock with a box that is set up and no
-// hint. Fabricated data only: an invented socket with a box of 10 pieces is added through the mock's own API in the page.
+// hint; issue #1083 adds feature search finding Cartons and boxes. Fabricated data only: an invented socket with a box of 10 pieces is added through the mock's own API in the page.
 //
 //   VITE_DEV_TENANT=demo VITE_RETAIL_MOCK=1 VITE_RETAIL_MOCK_CAPS=units,price_lists,customer_accounts,documents,purchasing npx vite --port 5174
 //   node scripts/prices-and-packs-screenshots.mjs
@@ -111,6 +111,14 @@ await page.waitForTimeout(800);
 await toastGone();
 await at('#unit-0', 0, 'center');
 await shot('06-buy-stock-box-no-hint');
+
+// 7. Issue #1083: feature search keeps Cartons and boxes beside Items, with the menu's line, and opens Items with packs=yes.
+await spa('/staff');
+await page.locator('[data-tour="feature-search"]').first().click();
+await page.waitForTimeout(600);
+await page.keyboard.type('carton');
+await page.waitForTimeout(800);
+await shot('07-feature-search-cartons-and-boxes');
 
 await ctx.close();
 await browser.close();

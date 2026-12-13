@@ -26,13 +26,20 @@ An owner and the dev lead both found packs and price lists confusing at the same
    (the `priceLists` or `customerGroups` screen) and Cartons and boxes (while the `units` capability is on and the person holds
    `retail.catalogue.manage`, `mayAddPacks`, the same gate as the item's pack section, so a stock clerk is never sent to add a
    pack they cannot add; review of #1082). Each row has one
-   muted line under its label that says what it is for: "Lower prices for wholesale buyers" and "How many pieces are in a box"
-   (`PRICES_AND_PACKS` in `retail/permissions.ts`, the one source). The line is the link's description, so a screen reader
+   muted line under its label that says what it is for: "Lower prices for wholesale buyers" and "How many pieces, kg or metres
+   are in a pack" (`PRICES_AND_PACKS` in `retail/permissions.ts`, the one source). Issue #1083: the packs line names pieces, kg and
+   metres, so it reads true for a shop selling by weight, length or the roll; the first wording, "How many pieces are in a box",
+   did not. The line is the link's description, so a screen reader
    reads the label as the name and the line after it. The More page shows the same line as the row's meta. Wholesale keeps
    Credit to shops, Quotations, Invoices and delivery notes and Purchase orders, and is left out when none is open. The
-   Retail page has the same Prices and packs heading, with the same two rows and lines, before its Wholesale heading.
+   Retail page has the same Prices and packs heading, with the same two rows and lines, before its Wholesale heading. The
+   short Price lists line is only these rows': the screen list (`SCREENS`), and with it feature search, keeps the full "Different
+   prices for different customers, with quantity discounts" (issue #1083), so a search for a quantity discount or a customer price
+   still finds it.
 2. **Cartons and boxes opens Items with a line.** The row opens Items with `packs=yes`; while that is in the address the list
-   starts with the shared Hint "Tap an item to add its carton or box.", for someone `mayAddPacks` lets add one. A separate packs screen was not built: the line is the smaller change
+   starts with the shared Hint "Tap an item to add its carton or box.", for someone `mayAddPacks` lets add one. Feature search lists Cartons and boxes as its own entry beside Items, with the menu's line,
+   opening Items with `packs=yes` too (issue #1083: an entry is one page and its search, so the two are not merged by their path).
+   A separate packs screen was not built: the line is the smaller change
    and the place a pack is set up stays the item.
 3. **One way to add a pack on the item page: the ladder's Add a bigger package.** The Add a pack form is removed. The ladder's
    add asks, besides the package and how many it holds: It holds (the biggest package, or the single unit for a pack beside the
@@ -44,14 +51,19 @@ An owner and the dev lead both found packs and price lists confusing at the same
    The pack table with Change stays for changing a pack. Review of #1082: once the item has a package the add is worded for
    any pack ("Does it come in another pack?", **Add a carton, box or other pack**, **The pack**), since it now adds packs
    beside the others too; before that it still says Add a bigger package. A unit with a fixed count (a dozen) switches It holds
-   to the single unit, so a dozen is 12 pieces, as the old form sent it, never 12 of the biggest package. The pack section
-   keeps Enter from submitting the item form around it, so a phone's Go key in a pack field neither adds the pack nor saves
-   the item. The feature has one name in the screens, Cartons and boxes (`WORDS.packs`, the item's section, the menu, the
-   Retail page and the Retail settings switch).
+   to the single unit, so a dozen is 12 pieces, as the old form sent it, never 12 of the biggest package. Issue #1083: any
+   other unit puts It holds back to the biggest package, and a size the app filled in from a unit's usual pack follows It holds
+   (the usual pack counts single units, so it is filled in for the single unit and taken away again for the biggest package),
+   while a size the owner typed stays. The pack section keeps Enter in a field from submitting the item form around it, so a
+   phone's Go key in a pack field neither adds the pack nor saves the item; Enter on one of its buttons still presses it (issue
+   #1083). The feature has one name in the screens, Cartons and boxes (`WORDS.packs`, the item's section, the menu, the
+   Retail page, the Retail settings switch, feature search and, since issue #1083, the cartons tour, version 4).
 4. **The Buy stock hint only when the item has no such pack.** `chosenUnitHint` takes the item and the chosen unit and says
-   nothing when the item has an active pack of that unit. The past purchases card (`unitHint`) says nothing on a saved line
-   that names its pack (`unit_id`): the server takes only an active pack, so such a line was bought by a pack that was set up
-   (review of #1082). The hint stays for a line in another unit with no pack named.
+   nothing when the item has an active pack of that unit. A unit is chosen on Buy stock only from the item's active buying
+   packs, so the hint can still show in one case: a purchase entered again (Correct, then Enter it again) whose line keeps a box
+   that has been switched off since. The past purchases card has no hint (issue #1083): the server names a saved line's unit
+   only through the pack it was bought by (`unit_id`, joined to `retail_units`), and takes only an active pack, so every saved
+   line in another unit was bought by a pack that was set up, and a line in another unit with no pack named cannot come back.
 
 ## Consequences
 

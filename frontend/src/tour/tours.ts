@@ -1786,8 +1786,9 @@ export const unitsCapability: Tour = {
   id: 'capability-units',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 3: stock is kept in the single unit (issue #709, ADR-110).
-  version: 3,
-  title: 'New: cartons, boxes and other packs',
+  // Version 4: the feature has one name, Cartons and boxes, as in the menu and the item page (issue #1083, ADR-160 decision 3).
+  version: 4,
+  title: 'New: Cartons and boxes',
   audience: (me) => held(me, 'retail.catalogue.manage'),
   autoStart: true,
   capability: { module: 'retail', key: 'units' },
@@ -1804,7 +1805,7 @@ export const unitsCapability: Tour = {
       module: 'retail',
       optional: true,
       title: 'Add the packs',
-      body: 'Open Catalogue, then Items. Choose Edit on an item and add its cartons, boxes and other packs. Then the sale and buy stock screens offer them.',
+      body: 'Open Catalogue, then Items. Choose Edit on an item and add its packs under Cartons and boxes. Then the sale and buy stock screens offer them.',
     },
   ],
 };
