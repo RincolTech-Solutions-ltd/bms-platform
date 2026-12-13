@@ -84,6 +84,16 @@ describe('Breadcrumbs', () => {
     expect(html).toContain('<span class="crumb-back">Back to </span>');
   });
 
+  it('marks a trail drawn beside the header back arrow, which a phone then leaves out (review of 3b52dde)', () => {
+    expect(html).toContain('<nav aria-label="Breadcrumb" class="breadcrumbs">');
+    const beside = renderToStaticMarkup(
+      <RouterContextProvider router={memory('/sign-in')}>
+        <Breadcrumbs besideArrow items={[{ label: 'Retail', to: '/staff/retail' }, { label: 'All sales' }]} />
+      </RouterContextProvider>,
+    );
+    expect(beside).toContain('class="breadcrumbs breadcrumbs-beside-arrow"');
+  });
+
   it('draws nothing for a trail of one', () => {
     expect(renderToStaticMarkup(<Breadcrumbs items={[{ label: 'Home' }]} />)).toBe('');
   });

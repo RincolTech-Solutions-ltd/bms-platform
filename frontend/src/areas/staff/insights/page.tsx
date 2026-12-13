@@ -26,6 +26,7 @@ import { canExport, canManageDigest, canUseAdvisor, ownPortfolioOnly, showInsigh
 import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { useAddressJson, useAddressText, useAddressValue } from '../../../app/back';
 
 // Insights (#153, expectation 7): the morning brief, the loan portfolio, revenue from the ledger
 // and member activity, for the branch chosen in the staff bar and the filters here. Numbers are
@@ -67,18 +68,33 @@ export function Insights() {
   return <InsightsPage />;
 }
 
+/** The rows opened behind a figure, as the address holds them (a link or a hand-typed one that is not is nothing open). */
+function isOpenedRows(value: unknown): value is { target: DrillTarget; filter?: InsightsFilter } {
+  const target = (value as { target?: Partial<DrillTarget> } | null)?.target;
+  return typeof target?.table === 'string' && typeof target.title === 'string' && typeof target.params === 'object' && target.params !== null;
+}
+
 function InsightsPage() {
   const { me, branch } = useStaff();
-  const [tab, setTab] = useState<string>('brief');
-  const [preset, setPreset] = useState('month');
-  const initial = presetRange('month', businessToday());
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [grain, setGrain] = useState('');
-  const [productId, setProductId] = useState('');
-  const [officerId, setOfficerId] = useState('');
-  const [drill, setDrill] = useState<DrillTarget | null>(null);
-  const [drillFilter, setDrillFilter] = useState<InsightsFilter | null>(null);
+  // Issue #1075 (review of b292d9a): the tab and the rows opened behind a figure are in the address, each a history step.
+  const [tab, setTab] = useAddressText<string>('tab', 'brief');
+  // Issue #1075 (review of 3b52dde): the range, Group by, product and officer are in the address, each change a history step,
+  // so Back undoes a filter and a reload keeps it. A preset is kept by its name, and its days follow today on a reload; only
+  // chosen days are kept as days (`custom~<from>~<to>`). This month, the start, leaves the address clean.
+  const [range, setRange] = useAddressValue<{ preset: string; from: string; to: string }>('range', { preset: 'month', ...presetRange('month', businessToday()) },
+    (r) => (r.preset === 'custom' ? `custom~${r.from}~${r.to}` : r.preset === 'month' ? null : r.preset),
+    (raw) => {
+      const [name, a, b] = raw.split('~');
+      if (name === 'custom') return a && b && /^\d{4}-\d{2}-\d{2}$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { preset: 'custom', from: a, to: b } : undefined;
+      return PRESETS.some((p) => p.value === name && p.value !== 'custom') ? { preset: raw, ...presetRange(raw, businessToday()) } : undefined;
+    });
+  const { preset, from, to } = range;
+  const [grain, setGrain] = useAddressText<string>('grain', '', (raw) => ['day', 'week', 'month', 'year'].includes(raw));
+  const [productId, setProductId] = useAddressText<string>('product', '');
+  const [officerId, setOfficerId] = useAddressText<string>('officer', '');
+  const [opened, openRows, closeRows] = useAddressJson<{ target: DrillTarget; filter?: InsightsFilter }>('rows', isOpenedRows);
+  const drill = opened?.target ?? null;
+  const drillFilter = opened?.filter ?? null;
   const own = ownPortfolioOnly(me);
 
   const filter: InsightsFilter = {
@@ -112,18 +128,12 @@ function InsightsPage() {
   const panels = useQuery({ queryKey: ['insights', 'panels', filter], queryFn: () => insights.panels(filter), ...common });
 
   function choosePreset(value: string) {
-    setPreset(value);
-    if (value !== 'custom') {
-      const r = presetRange(value, businessToday());
-      setFrom(r.from);
-      setTo(r.to);
-    }
+    setRange(value === 'custom' ? { preset: 'custom', from, to } : { preset: value, ...presetRange(value, businessToday()) });
   }
 
   // Any other card opens its rows for the page's own range.
   function openDrill(target: DrillTarget) {
-    setDrillFilter(null);
-    setDrill(target);
+    openRows({ target });
   }
 
   // A chip of the assistant card opens the rows behind its metric for the brief's own range (the month so far, ending on
@@ -134,10 +144,7 @@ function InsightsPage() {
     try {
       const figures = await insights.portfolio(range);
       const target = drillOf((figures.metrics ?? []).find((m) => m.key === key) ?? {});
-      if (target) {
-        setDrillFilter(range);
-        setDrill(target);
-      }
+      if (target) openRows({ target, filter: range });
     } catch {
       // A chip that cannot open its rows does nothing; the figure itself is still on the card.
     }
@@ -179,8 +186,8 @@ function InsightsPage() {
           to={to}
           toMax={businessToday()}
           linked
-          onFrom={(v) => { setPreset('custom'); setFrom(v); }}
-          onTo={(v) => { setPreset('custom'); setTo(v); }}
+          onFrom={(v) => setRange({ preset: 'custom', from: v, to })}
+          onTo={(v) => setRange({ preset: 'custom', from, to: v })}
         />
         <label>
           Group by
@@ -273,7 +280,7 @@ function InsightsPage() {
           ))}
       {tab === 'digest' && <DigestSettings />}
 
-      {drill && <DrillPanel target={drill} filter={drillFilter ?? filter} exportable={canExport(me)} onClose={() => { setDrill(null); setDrillFilter(null); }} />}
+      {drill && <DrillPanel target={drill} filter={drillFilter ?? filter} exportable={canExport(me)} onClose={closeRows} />}
     </main>
   );
 }

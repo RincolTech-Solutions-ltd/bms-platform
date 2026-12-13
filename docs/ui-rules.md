@@ -159,7 +159,8 @@ back to what opened it.
     waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
     shows only on More and the settings pages, and the page colour fills the viewport.
-20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash; a screen never adds a second Back to
+20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash, only where the header has no back arrow
+    (Home; issue #1075: the arrow is the one Back elsewhere, rule 45); a screen never adds a second Back to
     link under its title, nor a "Branch: X" line, since the top bar and the shop label the staff layout draws above every page
     (`ShopHere`, issue #680) name the branch: a write screen records at exactly that
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).
@@ -228,7 +229,7 @@ back to what opened it.
     still on the page (ADR-140, issue #1019): the first screen lists the top level's groups only, choosing one replaces the
     screen with the next level's groups, and a breadcrumb above them names the path, each part a link to what it opened onto
     (only what was chosen under it closes, the part itself stays chosen), with a back arrow and the phone's and browser's
-    own Back going up exactly one level the same way. An All row is the first row of every level, AppSheet's own flow, and
+    own Back going up exactly one level the same way; each level is one history step in the address (rule 45, ADR-159). An All row is the first row of every level, AppSheet's own flow, and
     goes on down the chain with every one of that level's choices (All days, then the categories of every day; ADR-155), never
     ending it on a flat list; only the last level opens onto rows, and below a category or an item it offers All only where
     rule 28 allows: where a level has one above it, All reads that level's own already-summed figure; only the first
@@ -408,6 +409,18 @@ back to what opened it.
     (`details.rt-filters`), closed by default, whose summary carries a short line saying which filter is on and nothing
     when none is. A switch that changes what every row reads (Cash and Profit) stays outside it, above the list, on every
     level. The first row of the list is visible without scrolling on a 360 by 640 phone (`layout/sales-bare-list.layout.test.ts`).
+
+## Back goes back one step at a time (issue #1075)
+
+45. Every staff screen but Home (the person's layout's Home) has a back arrow at the top left of the staff bar, before the
+    menu button (ADR-159): the arrow icon in the header's own ghost button, a 48px target, "Back" for a screen reader, no new
+    colour; on a phone the bar then takes its two lines and draws no "Back to" crumb under it. It is the same step as the phone's Back and swipe-back, in the order
+    the person opened screens and views. A view a person can go back to is in the address, never only in `useState`: a record
+    is its own path or parameter (`useAddressRecord`), a drill-down level is `drill` (rule 29), and a tab, a filter that
+    changes what a list shows or a view switch is its own parameter (`useAddressText`), each one history step; typed words
+    replace the step. With no earlier step it goes up: a drill-down level, then the breadcrumb parent, never Home unless Home
+    is the parent. Every overlay (sheet, dialog, drawer, menu, tour card, camera) takes its own history step and closes first,
+    the top one only when two are stacked (the kit's `Sheet` does it; any other overlay calls `useBackCloses`).
 
 ## Item names are never cut in a search (issue #1068)
 

@@ -9,6 +9,7 @@ import { bigDrop, milliOf, showQty } from './maths';
 import { COMMIT_COUNT, COUNT_STOCK, holdsAt } from './permissions';
 import { useToast } from './toast';
 import { Problem } from './ui';
+import { useAddressRecord } from '../../../app/back';
 
 // Issue #1069, owner requirements of 12 Dec (ADR-158): anyone who may count but not commit at a branch saves the count as
 // Waiting for the owner, and stock does not change. The owner (a holder of retail.stocktake.commit there) sees the counts
@@ -76,14 +77,15 @@ export function WaitingCounts() {
   const { me } = useStaff();
   const may = holdsAt(me, COMMIT_COUNT, null);
   const waiting = useQuery({ queryKey: waitingKey, queryFn: () => retail.waitingStocktakes(), enabled: may });
-  const [open, setOpen] = useState<string | null>(null);
+  // Issue #1075 (review of b292d9a): the count opened is in the address, a history step.
+  const [open, setOpen, closeReview] = useAddressRecord('review');
   const { show, toast } = useToast();
   if (!may) return null;
   const list = waiting.data ?? [];
   return (
     <>
       {open !== null ? (
-        <WaitingReview id={open} onDone={(words) => { setOpen(null); if (words) show(words, 'success'); }} />
+        <WaitingReview id={open} onDone={(words) => { closeReview(); if (words) show(words, 'success'); }} />
       ) : list.length > 0 && (
         <section className="stack" aria-label="Counts waiting for you" data-testid="waiting-counts">
           <h2>{`Counts waiting for you (${list.length})`}</h2>

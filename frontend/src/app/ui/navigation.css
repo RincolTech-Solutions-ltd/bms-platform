@@ -63,6 +63,19 @@
   }
 }
 
+/* With the back arrow before the menu (issue #1075) a phone's bar always takes the two lines: the arrow, the menu and the names
+   on the first, the other controls at the right of the second, so the names keep their room at every phone width. */
+@media (max-width: 719px) {
+  .staff-bar-top:has(> .back-arrow) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .staff-bar-top:has(> .back-arrow) > .top-title {
+    flex-basis: calc(100% - 2 * var(--tap) - 2 * var(--tap-gap));
+  }
+}
+
 .staff-bar-spacer {
   flex: 1 1 0;
 }
@@ -236,6 +249,21 @@
   min-width: var(--tap);
   min-height: var(--tap);
   color: var(--color-text);
+}
+
+/* The back arrow at the top left (issue #1075): a 48px target in the header's own ghost style, the icon alone, "Back" for a
+   screen reader. No new colour. */
+.staff-bar-top .back-arrow {
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  color: var(--color-text);
+}
+
+.staff-bar-top .back-arrow-icon svg {
+  width: 24px;
+  height: 24px;
 }
 
 .staff-bar-top .refresh-icon svg {
@@ -867,6 +895,11 @@ img.menu-shop-logo {
 
 @media (max-width: 719px) {
   .breadcrumbs li:not(.crumb-parent) {
+    display: none;
+  }
+
+  /* The header's back arrow already takes this one step (issue #1075). */
+  .breadcrumbs.breadcrumbs-beside-arrow {
     display: none;
   }
 

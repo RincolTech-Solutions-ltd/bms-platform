@@ -74,6 +74,8 @@ const rail = () => screen.findByRole('group', { name: 'Shops' });
 
 beforeEach(() => {
   localStorage.clear();
+  // The shop chosen is in the address (issue #1075); jsdom keeps the address between tests, so each starts on All.
+  window.history.replaceState(null, '', '/');
   summary.mockImplementation(answer);
   analysis.mockImplementation(async (q) => analysed(q));
 });
@@ -153,6 +155,21 @@ describe('All sales with the shop list (issue #975)', () => {
     expect((await screen.findByRole('button', { name: /^2026 / })).textContent).toContain('UGX 125,000');
     // The shop list keeps every shop's figures while one shop is shown.
     expect(within(shops).getByRole('button', { name: 'Test Branch B (BR2), sales UGX 75,000' })).toBeTruthy();
+  });
+
+  it('keeps the shop chosen in the address, one history step that Back undoes, and a reload keeps it (issue #1075)', async () => {
+    writeChain(chainUser(admin), 'all', ['year']);
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/sales');
+    show(<AllSales />);
+    const shops = await rail();
+    fireEvent.click(await within(shops).findByRole('button', { name: 'Test Branch A (BR1), sales UGX 125,000' }));
+    expect(new URLSearchParams(window.location.search).get('shop')).toBe(`${ALL_BRANCHES}|${A}`);
+    cleanup();
+    show(<AllSales />);
+    expect((await within(await rail()).findByRole('button', { name: 'Test Branch A (BR1), sales UGX 125,000' })).getAttribute('aria-pressed')).toBe('true');
+    window.history.back();
+    await waitFor(async () => expect((await within(await rail()).findByRole('button', { name: 'All, sales UGX 200,000' })).getAttribute('aria-pressed')).toBe('true'));
+    expect(new URLSearchParams(window.location.search).get('shop')).toBeNull();
   });
 
   it('switches to profit: the shop totals and the groups lead with the profit', async () => {

@@ -31,9 +31,10 @@ import { forgetResetToken, submitNewPassword, takeResetToken } from './reset-pas
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const replaceState = vi.fn();
+const ROUTER_STEP = { key: 'k1', __TSR_key: 'k1', __TSR_index: 2 };
 
 function openAddress(hash: string) {
-  vi.stubGlobal('window', { location: { hash, pathname: '/reset-password' }, history: { replaceState } });
+  vi.stubGlobal('window', { location: { hash, pathname: '/reset-password' }, history: { replaceState, state: ROUTER_STEP } });
 }
 
 beforeEach(() => {
@@ -49,7 +50,8 @@ describe('the token in the address', () => {
     openAddress(`#token=${TOKEN}`);
     expect(takeResetToken()).toBe(TOKEN);
     expect(replaceState).toHaveBeenCalledTimes(1);
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/reset-password');
+    // The router's own step stays (issue #1075): its count of earlier steps holds.
+    expect(replaceState).toHaveBeenCalledWith(ROUTER_STEP, '', '/reset-password');
   });
 
   it('is still there on a second read after the address was cleared, as when React runs an initialiser twice', () => {

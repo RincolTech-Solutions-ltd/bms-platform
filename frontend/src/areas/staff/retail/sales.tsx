@@ -34,6 +34,7 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
+import { useAddressText, useAddressValue, writeParams } from '../../../app/back';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -554,7 +555,7 @@ export function AllSales() {
   const user = chainUser(me);
   const router = useRouter({ warn: false });
   const entry = router?.state.location.state.__TSR_key;
-  const [kept] = useState(() => {
+  const [{ kept, stale }] = useState(() => {
     const k = allSalesKept;
     // Never past the business day it was left on: a buyer search, the To date and the open groups are not kept over midnight.
     const fresh = k !== null && ((entry !== undefined && k.entry === entry) || k.adopt === true) && k.day === today && k.user === user && k.key === key && k.chain === JSON.stringify(readChain(user, 'all'));
@@ -562,30 +563,45 @@ export function AllSales() {
     // different entry, shop or chain): the remembered drill-down path (issue #1019) is cleared along with it, so a day
     // that starts fresh, or a list reached another way, never finds a stale place to open on.
     if (k !== null && !fresh) clearDrillPath(user, 'all');
-    return fresh ? k : null;
+    return { kept: fresh ? k : null, stale: k !== null && !fresh };
   });
   useEffect(() => { allSalesKept = null; }, []);
   // Empty to start with: every year shows, grouped by the chain the person chose, with nothing open (issues #328, #341).
-  const [from, setFrom] = useState(kept?.from ?? '');
-  const [to, setTo] = useState(kept?.to ?? today);
-  const search = useLiveSearch({ initialText: kept?.buyer });
-  const [method, setMethod] = useState<SalePayment | ''>(kept?.method ?? '');
-  const itemBox = useLiveSearch({ initialText: kept?.item });
+  // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
+  // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
+  // too but replace the step, so Back never undoes letters. A reload keeps them all; what the sale page kept fills any gap.
+  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? today }, (d) => `${d.from}~${d.to}`, (raw) => {
+    const [a, b] = raw.split('~');
+    return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { from: a, to: b } : undefined;
+  }, true, stale, { from: '', to: today });
+  // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
+  useEffect(() => {
+    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);
+  }, [stale]);
+  const { from, to } = days;
+  const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
+  const [method, setMethod] = useAddressText<SalePayment | ''>('paid', kept?.method ?? '', (raw) => ['cash', 'mobile_money', 'bank', 'credit'].includes(raw), true, stale, '');
+  const itemBox = useLiveSearch({ initialText: kept?.item, urlParam: stale ? undefined : 'item' });
   const itemSearch = itemBox.term;
-  const [productId, setProductId] = useState(kept?.productId ?? '');
+  const [productId, setProductId] = useAddressText('product', kept?.productId ?? '', undefined, true, stale, '');
   // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
   // by the money taken or by profit.
   // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
-  const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: kept?.shop ?? null });
+  // Issue #1075 (review of 3b52dde): the shop chosen is in the address too, `shop=<top bar choice>|<shop>`, one history step.
+  const [shopPick, setShopPick] = useAddressValue<{ key: string; id: string | null }>('shop', { key, id: kept?.shop ?? null }, (p) => (p.id === null ? null : `${p.key}|${p.id}`), (raw) => {
+    const bar = raw.indexOf('|');
+    return bar < 0 || bar === raw.length - 1 ? undefined : { key: raw.slice(0, bar), id: raw.slice(bar + 1) };
+  }, true, stale, { key, id: null });
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
-  const groups = useChainView(user, 'all', kept?.open);
+  // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
+  const groups = useChainView(user, 'all', kept?.open ?? (stale ? new Map() : undefined));
   const railShown = all && !groups.chain.includes('branch');
   const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
-  const [chosenView, setView] = useState<ReportView>(kept?.view ?? 'cash');
+  const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale, 'cash');
   // Issue #983: the sales under a group, grouped by their amount (cash view) or their profit (profit view).
-  const [byAmount, setByAmount] = useState(kept?.byAmount ?? false);
+  const [byAmount, setByAmount] = useAddressValue<boolean>('amounts', kept?.byAmount ?? false, (on) => (on ? 'yes' : null), (raw) => raw === 'yes', true, stale, false);
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
   const searchedItem = useRef(itemSearch);
   useEffect(() => {
@@ -649,7 +665,7 @@ export function AllSales() {
               {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
             </summary>
             <div className="rt-filters-body">
-              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => setDays(range)} />
               <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
               <label htmlFor="sales-method">Paid by</label>
               <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
@@ -676,9 +692,14 @@ export function AllSales() {
             </div>
           </details>
           {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
-          {offerProfit && <ReportViewSwitch view={view} onChange={setView} />}
+          {offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />}
           {railShown ? (
-            <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => { setShopPick({ key, id }); groups.shutAll(); }}>{report}</ShopRail>
+            <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
+              // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.
+              const before = window.location.href;
+              groups.shutAll();
+              setShopPick({ key, id }, { push: window.location.href === before });
+            }}>{report}</ShopRail>
           ) : report}
         </>
       )}

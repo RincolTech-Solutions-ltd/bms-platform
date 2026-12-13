@@ -32,7 +32,8 @@ export function takeResetToken(): string | null {
   const found = invitationToken(window.location.hash);
   if (found) {
     kept = found;
-    window.history.replaceState(null, '', window.location.pathname);
+    // The router's own step index and key stay on the step (issue #1075), so its count of earlier steps holds.
+    window.history.replaceState(window.history.state, '', window.location.pathname);
   }
   return kept;
 }

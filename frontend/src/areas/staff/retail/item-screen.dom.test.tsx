@@ -174,8 +174,9 @@ describe('the full screen item picker on a phone', () => {
     fireEvent.click(trigger());
     expect(document.body.style.overflow).toBe('hidden');
     expect((window.history.state as { itemScreen?: string } | null)?.itemScreen).toBe('t-search');
-    act(() => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // The real Back: the history goes below the picker's own step, and only then does it close (issue #1075, back.tsx).
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.body.style.overflow).toBe('');
   });
 

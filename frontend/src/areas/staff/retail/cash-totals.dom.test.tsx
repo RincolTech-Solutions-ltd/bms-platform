@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, waitFor } from '@testing-library/react';
+import { stepBack } from '../../../app/back';
 import type { Expense, Savings } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -112,6 +114,19 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(head(/^September 2026/).textContent).toContain('UGX 6,000');
   });
 
+  it('stays at the top after a remount once the person went back to the top, never opening the newest again (issue #1075 review)', () => {
+    show();
+    expect(trailNames()).toContain('October 2026');
+    fireEvent.click(within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' }));
+    expect(new URLSearchParams(window.location.search).get('drill')).toBe('[]');
+    cleanup();
+    // The same address mounts the list again (Back from a record, the menu's own step): the top, as the person left it.
+    show();
+    expect(document.body.querySelector('nav[aria-label="Where you are"]')).toBeNull();
+    expect(head(/^Test Branch A/)).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('drill')).toBe('[]');
+  });
+
   it('opens the newest groups again when the period brings other records, not the path of rows no longer shown', () => {
     const { rerender } = show();
     expect(trailNames()).toContain('October 2026');
@@ -175,3 +190,53 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(months.map((g) => [g.key, g.from, g.to])).toEqual([['2026-10', '2026-10-01', '2026-10-31'], ['2026-09', '2026-09-01', '2026-09-30']]);
   });
 });
+
+// Issue #1075 (FR-UXN-17): Back goes back one step at a time on Expenses and Savings too. The open level is in the address
+// (`drill`), so the phone's Back walks it up one level per press, a reload opens the same level, and with no earlier step in
+// the session the arrow's step goes up one level in place, then to the screen's parent.
+describe.each([
+  { list: 'expenses' as const, levels: EXPENSE_ORDER, deep: [[`branch:${a}`, 'Test Branch A (BR1)'], ['year:2026', '2026'], ['month:2026-09', 'September 2026']] },
+  { list: 'savings' as const, levels: undefined, deep: [[`branch:${a}`, 'Test Branch A (BR1)'], ['year:2026', '2026'], ['month:2026-09', 'September 2026']] },
+])('Back one step at a time on $list (issue #1075)', ({ list, levels, deep }) => {
+  const draw = () => render(
+    <QueryClientProvider client={new QueryClient()}>
+      <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
+        <RecordsByShop list={list} levels={levels} figures={FIGURES} totalWord="Spent" rows={rows} empty="Nothing." what="record" renderRow={(r) => <span>{r.item_name}</span>} />
+      </StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+  const depth = () => (JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length;
+  const crumbs = () => document.body.querySelector('nav[aria-label="Where you are"]') ? trailNames().length - 1 : 0;
+
+  it('walks the newest place opened on arrival back one level per phone Back, to the shops', async () => {
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/test');
+    draw();
+    const start = depth();
+    expect(start).toBe((levels ?? ['branch', 'year', 'month']).length);
+    for (let d = start - 1; d >= 0; d--) {
+      act(() => window.history.back());
+      await waitFor(() => expect(crumbs()).toBe(d));
+    }
+    expect(head(/^Test Branch B/)).toBeTruthy();
+  });
+
+  it('opens the level a reload lands on, not the newest', () => {
+    window.history.replaceState(null, '', `/staff/retail/test?drill=${encodeURIComponent(JSON.stringify(deep))}`);
+    draw();
+    expect(trailNames()).toEqual(['All records', ...deep.map(([, label]) => label)]);
+  });
+
+  it('goes up one level in place with no earlier step, then to the parent', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', `/staff/retail/test?drill=${encodeURIComponent(JSON.stringify(deep))}`);
+    draw();
+    const toParent = vi.fn();
+    for (let d = deep.length - 1; d >= 0; d--) {
+      act(() => stepBack(toParent));
+      await waitFor(() => expect(crumbs()).toBe(d));
+    }
+    expect(toParent).not.toHaveBeenCalled();
+    act(() => stepBack(toParent));
+    expect(toParent).toHaveBeenCalledTimes(1);
+  });
+});
+

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useBackCloses } from '../app/back';
 import { waiting } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 
@@ -18,23 +19,28 @@ export function SignOutWarning({ ask, onSignOut }: { ask: number; onSignOut: () 
   // Every item on the phone, one a form still waits on too, as `waitingNow` counts it (issue #844).
   const count = waiting(outbox.items).length;
 
+  // Open or not, for the phone's Back (issue #1075): the question closes first and the person stays signed in.
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     const d = dialog.current;
     if (ask === 0 || !d) return;
     if (typeof d.showModal === 'function') d.showModal();
     else d.setAttribute('open', '');
+    setShown(true);
   }, [ask]);
 
   const close = () => {
+    setShown(false);
     const d = dialog.current;
     if (!d) return;
     if (typeof d.close === 'function') d.close();
     else d.removeAttribute('open');
   };
+  useBackCloses(shown, close);
 
   if (!offline) return null;
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby="sign-out-title" data-testid="sign-out-warning">
+    <dialog ref={dialog} className="sheet" aria-labelledby="sign-out-title" data-testid="sign-out-warning" onClose={() => setShown(false)}>
       <div className="stack">
         <h2 id="sign-out-title">Sales are still on this phone</h2>
         <p>{waitingSentence(count)} They have not reached the server yet.</p>

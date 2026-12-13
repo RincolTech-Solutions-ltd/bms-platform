@@ -1,0 +1,420 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createBrowserHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../api/retail';
+
+// Back goes back one step at a time (issue #1075, FR-UXN-17, ADR-159), through the real route tree, the staff layout and the
+// browser's own history: the header's back arrow walks the sales drill-down up one level per press (item, category, day,
+// month, year, shop) and then leaves for the screen it came from; a reload on a deep level opens that level; a link opened
+// fresh, with no earlier step, goes up to the breadcrumb parent and not to Home; and an open sheet closes first. The retail
+// mock serves the session; the sales answers are fixed here. Fabricated names and amounts.
+
+configure({ asyncUtilTimeout: 10_000 });
+vi.setConfig({ testTimeout: 60_000 });
+vi.hoisted(() => vi.stubEnv('VITE_RETAIL_MOCK', '1'));
+
+const as = <T,>(value: T): T => value;
+const group = (key: string, label: string, over: Partial<SalesSummaryGroup> = {}) =>
+  as<SalesSummaryGroup>({ key, label, sales_count: 1, total_minor: 3000, voided_count: 0, ...over });
+const LEVELS: Record<string, SalesSummaryGroup[]> = {
+  branch: [group('b1', 'Test Branch Gayaza'), group('b2', 'Test Branch Wampewo')],
+  year: [group('2026', '2026', { period: '2026', from: '2026-01-01', to: '2026-12-31' })],
+  month: [group('2026-10', '2026-10', { period: '2026-10', from: '2026-10-01', to: '2026-10-31' })],
+  day: [group('2026-10-19', '2026-10-19', { period: '2026-10-19', from: '2026-10-19', to: '2026-10-19' })],
+  category: [group('c1', 'Test Category Cables')],
+  item: [group('p1', 'Test Product Cable 2m')],
+  variant: [group('p1', 'Test Product Cable 2m')],
+};
+const USAGE: Record<string, object[]> = {
+  branch: [{ key: 'b1', label: 'Test Branch Gayaza', records: 2, used: 1, damaged: 1 }],
+  month: [{ key: '2026-10', label: '2026-10', period: '2026-10', from: '2026-10-01', to: '2026-10-31', records: 2, used: 1, damaged: 1 }],
+};
+const sale = as<Sale>({
+  id: '5eed0000-0000-4000-8000-000000001075', sale_no: 'S-901075', sale_date: '2026-10-19', payment_method: 'cash', status: 'completed',
+  buyer_name: 'Test Buyer One', total_minor: 3000, paid_minor: 3000, balance_minor: 0, historical: false,
+  lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Product Cable 2m', qty: '1', unit_price_minor: 3000, line_total_minor: 3000 }],
+} as Sale);
+
+vi.mock('../api/retail', async (original) => {
+  const real = await original<typeof import('../api/retail')>();
+  return {
+    ...real,
+    retail: new Proxy(real.retail, {
+      get(target, name, receiver) {
+        if (name === 'salesSummary') {
+          return async (q: SalesSummaryQuery) => {
+            const chain = q.chain ?? [q.level];
+            const next = chain[chain.indexOf(q.level) + 1];
+            return as<SalesSummary>({ group_by: q.level, levels: chain, ...(next ? { next_level: next } : {}), currency: 'UGX', has_more: false, items: LEVELS[q.level] ?? [] });
+          };
+        }
+        if (name === 'usageSummary') {
+          return async (q: { level: string; chain?: string[] }) => ({ group_by: q.level, levels: q.chain ?? [q.level], has_more: false, items: USAGE[q.level] ?? [] });
+        }
+        if (name === 'listSales') return async () => ({ items: [sale] });
+        if (name === 'getSale') return async () => sale;
+        return Reflect.get(target, name, receiver) as unknown;
+      },
+    }),
+  };
+});
+
+const { router: appRouter } = await import('./router');
+const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
+const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
+const { saveLayout } = await import('../areas/staff/layout-choice');
+const { Sheet } = await import('./ui/Sheet');
+const { useAddressRecord, useAddressText } = await import('./back');
+/** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
+const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
+
+/** The app at `path` on the browser's own history, as a fresh open of that address (the router numbers it step 0). */
+function app(path: string) {
+  window.history.replaceState(null, '', path);
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createBrowserHistory() });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const row = (name: RegExp) => screen.findByRole('button', { name });
+const arrow = () => screen.findByTestId('back-arrow');
+const trail = async () => within(await screen.findByRole('navigation', { name: 'Where you are' })).getAllByRole('listitem').map((li) => li.textContent);
+const at = (router: ReturnType<typeof app>, path: string) => waitFor(() => expect(router.state.location.pathname).toBe(path));
+const drillParam = () => JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as [string, string][];
+
+beforeEach(() => {
+  localStorage.clear();
+  writeChain(MOCK_USER, 'all', ['branch', 'year', 'month', 'day', 'category', 'item']);
+  // Every shop at the top of the page, so the shop is the drill-down's first level.
+  saveBranch(MOCK_USER, ALL_BRANCHES);
+});
+afterEach(async () => {
+  cleanup();
+  // An overlay closed by the cleanup takes its own step off a moment later; let it land before the next test opens the app.
+  await new Promise((r) => setTimeout(r, 300));
+  window.history.replaceState(null, '', '/');
+});
+
+describe('the header back arrow (issue #1075)', () => {
+  it('walks the sales drill-down back one level per press, item to shop, then back to the screen it came from', async () => {
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await router.navigate({ to: '/staff/retail/sales' });
+    await at(router, '/staff/retail/sales');
+    fireEvent.click(await row(/^Test Branch Gayaza /));
+    fireEvent.click(await row(/^2026 /));
+    fireEvent.click(await row(/^October 2026 /));
+    fireEvent.click(await row(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await row(/^Test Category Cables /));
+    fireEvent.click(await row(/^Test Product Cable 2m /));
+    await waitFor(() => expect(drillParam().map(([part]) => part)).toEqual(['branch:b1', 'year:2026', 'month:2026-10', 'day:2026-10-19', 'category:c1', 'item:p1']));
+
+    const steps: [RegExp, number][] = [
+      [/^Test Product Cable 2m /, 6], // the items of the category
+      [/^Test Category Cables /, 5], // the categories of the day
+      [/^[A-Z][a-z]+ 19 October 2026 /, 4], // the days of the month
+      [/^October 2026 /, 3], // the months of the year
+      [/^2026 /, 2], // the years of the shop
+    ];
+    for (const [shown, crumbs] of steps) {
+      fireEvent.click(await arrow());
+      expect(await row(shown)).toBeTruthy();
+      expect(await trail()).toHaveLength(crumbs);
+    }
+    // Then the shops, with nothing chosen and no breadcrumb.
+    fireEvent.click(await arrow());
+    expect(await row(/^Test Branch Wampewo /)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull());
+    // And the screen it came from, never Home.
+    fireEvent.click(await arrow());
+
+    await at(router, '/staff/retail/catalogue');
+  });
+
+  it('opens on the deep level a reload lands on, and Back from there goes up one level in place with no earlier step', async () => {
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026']]);
+    const router = app(`/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    expect(await row(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+    expect(await trail()).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+    fireEvent.click(await arrow());
+    expect(await row(/^October 2026 /)).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/staff/retail/sales');
+    fireEvent.click(await arrow());
+    fireEvent.click(await arrow());
+    expect(await row(/^Test Branch Wampewo /)).toBeTruthy();
+    // With no level left and no earlier step, the breadcrumb parent: Retail, the shop home.
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail');
+  });
+
+  it('goes to the breadcrumb parent when a link is opened fresh, never straight to Home', async () => {
+    saveLayout(MOCK_USER, 'phone');
+    const router = app('/staff/retail/catalogue/categories');
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail/catalogue');
+    // Catalogue's own parent is the shop home, which is Home in the phone layout: no arrow there.
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail');
+    await waitFor(() => expect(screen.queryByTestId('back-arrow')).toBeNull());
+  });
+
+  it('treats the shop home as an ordinary screen in the office layout, whose Home is /staff', async () => {
+    saveLayout(MOCK_USER, 'office');
+    const router = app('/staff/retail');
+    fireEvent.click(await arrow());
+    await at(router, '/staff');
+    await waitFor(() => expect(screen.queryByTestId('back-arrow')).toBeNull());
+  });
+
+  it('has no arrow on Home, and names itself Back for a screen reader with a 48px target class', async () => {
+    const router = app('/staff');
+    await waitFor(() => expect(document.querySelector('.staff-bar')).not.toBeNull());
+    expect(screen.queryByTestId('back-arrow')).toBeNull();
+    await router.navigate({ to: '/staff/retail/sales' });
+    const button = await arrow();
+    expect(button.textContent).toBe('Back');
+    expect(button.className).toContain('back-arrow');
+    // The phone's own "Back to" crumb is not drawn beside it (review of 3b52dde).
+    await waitFor(() => expect(document.querySelector('nav.breadcrumbs')?.classList.contains('breadcrumbs-beside-arrow')).toBe(true));
+  });
+});
+
+describe('the drill-down level stays in the address (review of b292d9a)', () => {
+  it('keeps the level open on Past usage and damage when the period changes while drilled', async () => {
+    const router = app('/staff/retail/usage-history?from=2026-10-01&to=2026-10-31');
+    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.rt-drill-list .list-row')].filter((b) => !/^All\b/.test(b.textContent ?? ''));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    fireEvent.click(rows()[0] as HTMLButtonElement);
+    await waitFor(() => expect(drillParam()).toHaveLength(1));
+    const level = drillParam();
+    fireEvent.click(screen.getByRole('radio', { name: 'This week' }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('from')).not.toBe('2026-10-01'));
+    expect(router.state.location.pathname).toBe('/staff/retail/usage-history');
+    expect(drillParam()).toEqual(level);
+  });
+
+});
+
+describe('views and records in the address (review of b292d9a)', () => {
+  function Screen() {
+    const [tab, setTab] = useAddressText<'one' | 'two'>('tab', 'one', (raw) => raw === 'one' || raw === 'two');
+    const [record, openRecord, closeRecord] = useAddressRecord('record');
+    return (
+      <>
+        <p>Tab {tab}</p>
+        <button type="button" onClick={() => setTab('two')}>Second tab</button>
+        {record ? <button type="button" onClick={closeRecord}>Close record {record}</button> : <button type="button" onClick={() => openRecord('r1')}>Open record</button>}
+      </>
+    );
+  }
+
+  it('makes a tab a history step that Back undoes, and keeps it on a reload', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/test');
+    render(<Screen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Second tab' }));
+    expect(screen.getByText('Tab two')).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('tab')).toBe('two');
+    cleanup();
+    render(<Screen />);
+    expect(screen.getByText('Tab two')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.getByText('Tab one')).toBeTruthy());
+  });
+
+  it('opens a record as a history step, and closing it goes back that step, leaving nothing ahead to come back to', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/test');
+    render(<Screen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open record' }));
+    expect(new URLSearchParams(window.location.search).get('record')).toBe('r1');
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Close record r1' }));
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    backSpy.mockRestore();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open record' })).toBeTruthy());
+    expect(new URLSearchParams(window.location.search).get('record')).toBeNull();
+  });
+
+  it('closes a record opened by a link in place, with no step to go back to', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/test?record=r9');
+    render(<Screen />);
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Close record r9' }));
+    expect(backSpy).not.toHaveBeenCalled();
+    backSpy.mockRestore();
+    expect(screen.getByRole('button', { name: 'Open record' })).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('record')).toBeNull();
+  });
+});
+
+describe('a view parameter of a screen left behind (review of 01ace95)', () => {
+  it('closes a sale on Credit sales after a visit to Controls, whose own opened sale is also `sale`', async () => {
+    const router = app('/staff/retail/controls');
+    await screen.findByRole('heading', { name: 'Controls' });
+    await router.navigate({ to: '/staff/retail/credit-sales', search: { sale: sale.id } as never });
+    await at(router, '/staff/retail/credit-sales');
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to the list' }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('sale')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull());
+  });
+});
+
+describe('an open sheet closes first on Back (issue #1075)', () => {
+  function Screen() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>Open the test sheet</button>
+        <Sheet open={open} onClose={() => setOpen(false)} title="Test sheet">
+          <p>Test sheet body</p>
+        </Sheet>
+      </>
+    );
+  }
+
+  it('takes one history step while open, closes on the phone Back, and leaves the address as it was', async () => {
+    window.history.replaceState(null, '', '/staff/retail/sales?drill=x');
+    render(<Screen />);
+    const before = window.location.href;
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the test sheet' }));
+    expect(await screen.findByText('Test sheet body')).toBeTruthy();
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    pushSpy.mockRestore();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
+    expect(window.location.href).toBe(before);
+  });
+
+  it('closes only the overlay on top when two are stacked, one per Back (review of b292d9a)', async () => {
+    function Stacked() {
+      const [outer, setOuter] = useState(true);
+      const [inner, setInner] = useState(false);
+      return (
+        <Sheet open={outer} onClose={() => setOuter(false)} title="Test outer sheet">
+          <p>Test outer body</p>
+          <button type="button" onClick={() => setInner(true)}>Open the inner one</button>
+          <Sheet open={inner} onClose={() => setInner(false)} title="Test inner sheet">
+            <p>Test inner body</p>
+          </Sheet>
+        </Sheet>
+      );
+    }
+    render(<Stacked />);
+    expect(await screen.findByText('Test outer body')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the inner one' }));
+    expect(await screen.findByText('Test inner body')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test inner body')).toBeNull());
+    expect(screen.getByText('Test outer body')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test outer body')).toBeNull());
+  });
+
+  it('closes the camera scanner first on the phone Back, leaving the screen under it (review of b292d9a)', async () => {
+    const { default: CameraScanner } = await import('../areas/staff/retail/camera-scan');
+    const onClose = vi.fn();
+    render(<CameraScanner onCode={() => undefined} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Scan with the camera' })).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('takes its own step off again when closed another way, so the next Back is a real one', async () => {
+    render(<Screen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open the test sheet' }));
+    expect(await screen.findByText('Test sheet body')).toBeTruthy();
+    const backSpy = vi.spyOn(window.history, 'back');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
+    await waitFor(() => expect(backSpy).toHaveBeenCalledTimes(1));
+    backSpy.mockRestore();
+  });
+});
+
+/** The welcome tour starts by itself once per page load (tour/host.tsx); these tests close it first, so its card and its own
+ * history step are not what Back closes. */
+async function closeAnyTour() {
+  await new Promise((r) => setTimeout(r, 500));
+  const close = screen.queryByRole('button', { name: 'Close the tour' });
+  if (close) fireEvent.click(close);
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Close the tour' })).toBeNull());
+  await new Promise((r) => setTimeout(r, 50));
+}
+
+describe('Back after a handoff from another screen (review of 3b52dde)', () => {
+  const ITEM = '00000000-0000-4000-8000-0000000b0001';
+
+  it('leaves Items in one Back after Fix opened an item price form with ?price=', async () => {
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await closeAnyTour();
+    await router.navigate({ to: '/staff/retail/catalogue/products', search: { price: ITEM } as never });
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBe(`price:${ITEM}`));
+    expect(new URLSearchParams(window.location.search).get('price')).toBeNull();
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail/catalogue');
+  });
+
+  it('leaves Advances in one Back after Fix opened a form with ?show=', async () => {
+    const router = app('/staff/retail/cash-summary');
+    await arrow();
+    await closeAnyTour();
+    await router.navigate({ to: '/staff/retail/advances', search: { show: 'new' } as never });
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('new'));
+    expect(new URLSearchParams(window.location.search).get('show')).toBeNull();
+    fireEvent.click(await arrow());
+    await at(router, '/staff/retail/cash-summary');
+  });
+});
+
+describe('a screen keeps only its own views (review of 3b52dde)', () => {
+  it('lets Stock "Every item" drop the one item after a visit to Items, which keeps an item of its own in the address', async () => {
+    const router = app('/staff/retail/catalogue/products');
+    await screen.findByRole('heading', { name: 'Items' });
+    await closeAnyTour();
+    await router.navigate({ to: '/staff/retail/stock', search: { item: '00000000-0000-4000-8000-0000000b0001' } as never });
+    fireEvent.click(await screen.findByRole('button', { name: /every item/i }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBeNull());
+    expect(router.state.location.pathname).toBe('/staff/retail/stock');
+  });
+});
+
+describe('the item picker over a sheet (review of 3b52dde)', () => {
+  it('closes only the picker on one Back, and the sheet on the next', async () => {
+    const { ItemCombobox } = await import('./ui/ItemCombobox');
+    const { useLiveSearch } = await import('./ui/useLiveSearch');
+    if (typeof window.ResizeObserver === 'undefined') {
+      vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    }
+    function SheetWithPicker() {
+      const [open, setOpen] = useState(true);
+      const search = useLiveSearch();
+      return (
+        <Sheet open={open} onClose={() => setOpen(false)} title="Test sheet with a picker">
+          <p>Test sheet body</p>
+          <ItemCombobox id="t-sheet-item" label="Find an item" search={search} results={['Test Bulb 9W']} optionKey={(i) => i} renderOption={(i) => i}
+            onPick={() => undefined} fullScreen local modal />
+        </Sheet>
+      );
+    }
+    render(<SheetWithPicker />);
+    expect(await screen.findByText('Test sheet body')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Find an item/ }));
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText('Test sheet body')).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
+    vi.unstubAllGlobals();
+  });
+});
