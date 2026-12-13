@@ -112,6 +112,20 @@ describe('retail permission gating', () => {
   });
 });
 
+// Review of #1082: Cartons and boxes leads to the item's pack section, drawn only for retail.catalogue.manage; Items itself needs
+// that permission with retail.stock.read, so someone who only reads stock is offered neither the row nor the Items screen.
+describe('who is offered Cartons and boxes (issue #1080)', () => {
+  const packsOn = (permissions: string[]) => ({ ...mockMe('admin'), permissions, module_capabilities: { retail: ['units'] } });
+  const packsRow = (me: ReturnType<typeof mockMe>) => staffMenu(me, { sells: true }).find((g) => g.id === 'prices')?.links.map((l) => l.label) ?? [];
+
+  it('offers it to someone who may add a pack, and not to someone who only reads stock', () => {
+    expect(packsRow(packsOn(['retail.stock.read', 'retail.catalogue.manage']))).toEqual(['Cartons and boxes']);
+    const reader = packsOn(['retail.stock.read']);
+    expect(canUse(reader, 'products')).toBe(false);
+    expect(packsRow(reader)).toEqual([]);
+  });
+});
+
 // The shop rows of the staff menu (issue #564): every page the session may use, by the same rules as the screens, with no cap.
 describe('the shop rows of the staff menu', () => {
   const rows = (me: ReturnType<typeof mockMe>) => staffMenu(me, { sells: true }).map((g) => [g.id, g.links.map((l) => l.label)]);

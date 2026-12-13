@@ -1351,7 +1351,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `retail/permissions.ts`). Cartons and boxes opens Items with `packs=yes` and the line "Tap an item to add its carton or
   box." The item page adds a pack only with the ladder's Add a bigger package (`AddBigger` in `package-ladder.tsx`: It
   holds, Used for, the selling price); the Add a pack form of `PackEditor` is gone. Buy stock's unit hint shows only when the
-  item has no active pack of the chosen unit (`chosenUnitHint`). Pictures: `docs/ui/prices-and-packs-1080/`. Tests:
+  item has no active pack of the chosen unit (`chosenUnitHint`), and past purchases never on a line saved in a pack (`unitHint`). Pictures: `docs/ui/prices-and-packs-1080/`. Tests:
   `side-menu.dom.test.tsx`, `home.dom.test.tsx`, `record-links.dom.test.tsx`, `package-ladder.dom.test.tsx`,
   `usual-pack.dom.test.tsx`, `units-ui.test.tsx`, `restocks.dom.test.tsx`.
 
