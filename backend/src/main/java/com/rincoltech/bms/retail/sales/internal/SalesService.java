@@ -1323,11 +1323,17 @@ class SalesService {
         LocalDate today = clock.today(tenant.profile().timezone());
         LocalDate pricedOn = r.saleDate() == null ? today : r.saleDate();
         if (pricedOn.isAfter(today)) {
-            throw ApiException.validation(
-                    List.of(new FieldProblem("sale_date", "invalid", "A sale cannot be dated in the future.")));
+            problems.add(new FieldProblem("sale_date", "invalid", "A sale cannot be dated in the future."));
         }
         Customer buyer =
                 r.customerId() == null ? null : repo.customer(r.customerId()).orElse(null);
+        // #1087 review: an unknown buyer is refused as resolve and the sale refuse it, never checked as no buyer.
+        if (r.customerId() != null && buyer == null) {
+            problems.add(new FieldProblem("customer_id", "unknown_customer", "No such customer."));
+        }
+        if (!problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
         long cost = stock.averageCost(branch, p.id());
         // Null means no band applies: today's rule, a price strictly above cost at whatever level this line compares
         // (ADR-020 decision 5 as amended). Issue #1064: the set of the price list the screen priced from, else the

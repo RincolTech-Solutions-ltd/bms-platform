@@ -2232,6 +2232,8 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   `layout/item-list.layout.test.ts`.
   Issue #1072: the list keeps the row at the top of the view where it was when rows above it are measured (iOS Safari has no
   scroll anchoring), keeps an arrow key highlight in view as its row grows, and measures again after the phone is turned.
+  #1087 review: the put back is tested by scrolling up through rows not yet measured in Chromium and in WebKit as an iPhone
+  (`layout/item-scroll-checks.ts`, `layout/item-screen.html?wrap=1`), and typing new words lets go of an arrow key highlight.
 - **One picker for every data list (issue #1008, ADR-138).** Every drop-down that chooses from data is meant to behave like the
   item search: all entries A to Z on open, typing filters. The audit of every select, datalist and custom dropdown, with what
   stays (fixed short lists) and the area that converts each, is `docs/specs/picker-audit.md`; the design guard (rule 27) holds

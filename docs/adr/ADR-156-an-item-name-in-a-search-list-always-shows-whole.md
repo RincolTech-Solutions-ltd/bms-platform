@@ -45,7 +45,13 @@ From the review of #1070. The decisions stand; four gaps are closed:
 - **The list keeps its place itself.** iOS Safari has no scroll anchoring, so the second consequence above did not hold there.
   When rows above the view are measured, the list notes the row at the top of the view and how far into it the view starts, lays
   the new heights out before the browser paints, and puts that row back at the top. The browser's own anchoring is off for this
-  list (`overflow-anchor: none`), so the two never both move it.
+  list (`overflow-anchor: none`), so the two never both move it. Since this takes Chrome's anchoring away on Android too, the
+  put back is tested in a real browser on both engines (#1087 review): `layout/item-scroll-checks.ts`, run in Chromium by
+  `item-list.layout.test.ts` and in WebKit as an iPhone by `item-scroll.webkit.layout.test.ts`, fills the list with names that
+  all wrap, moves it far down, climbs back up 40px at a time through rows never measured, and asserts the top visible row and
+  how far the view starts into it are the same within 1px once the frames settle. Without the put back it fails at the first
+  step (a 22px jump). Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
+  shows; that stays the check on a phone before the HATS rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is
   measured is scrolled up into view, its top kept in view. A highlight under the pointer, or a row the person scrolled away
   from, is not moved.

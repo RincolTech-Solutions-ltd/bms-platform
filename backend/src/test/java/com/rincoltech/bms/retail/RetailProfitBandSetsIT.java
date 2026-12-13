@@ -379,6 +379,24 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         assertThat(future.getBody().toString()).contains("sale_date");
     }
 
+    /** #1087 review: an unknown buyer is a 422 unknown_customer, as resolve answers it, never checked as no buyer. */
+    @Test
+    void theLiveCheckRefusesAnUnknownCustomerAsResolveDoes() {
+        standardSets();
+        UUID drill = item("BS-NOBUYER-DRILL", tools, 5_000);
+        UUID nobody = UUID.randomUUID();
+        ResponseEntity<JsonNode> check = checkRaw(drill, 5_100, null, nobody, null, SELLER);
+        assertThat(check.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(check.getBody().toString()).contains("customer_id").contains("unknown_customer");
+        Map<String, Object> resolve = new LinkedHashMap<>();
+        resolve.put("branch_id", t.headOffice());
+        resolve.put("customer_id", nobody);
+        resolve.put("lines", List.of(Map.of("product_id", drill, "qty", "1")));
+        ResponseEntity<JsonNode> resolved = api.post("/prices/resolve", resolve, MANAGER);
+        assertThat(resolved.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(resolved.getBody().toString()).contains("unknown_customer");
+    }
+
     @Test
     void thePriceListFlagUsesTheListSet() {
         standardSets();

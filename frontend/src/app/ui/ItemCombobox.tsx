@@ -617,6 +617,8 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
             aria-activedescendant={expanded && active >= 0 ? `${optionId}-${active}` : undefined}
             aria-describedby={`${id}-status`}
             onChange={(e) => {
+              // #1087 review: new words are a new list, so a highlight the arrow keys moved no longer pulls the view after a measurement.
+              keyed.current = false;
               search.setText(e.target.value);
               setOpen(true);
             }}

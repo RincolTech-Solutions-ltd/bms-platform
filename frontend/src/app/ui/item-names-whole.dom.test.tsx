@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../../api/retail';
 import { PickerRow } from '../../areas/staff/retail/ui';
@@ -154,6 +155,32 @@ describe('the windowed list keeps its place as rows are measured (issue #1072)',
     tall = true;
     report();
     expect(box.top()).toBe(7 * ROW_PX + ROW_PX - 400);
+  });
+
+  it('typing after the arrow keys lets the highlight go: a measurement no longer scrolls to it (#1087 review)', () => {
+    let tall = false;
+    const report = sizes((el) => (tall && el.getAttribute('aria-posinset') === '7' ? 2 * ROW_PX : ROW_PX));
+    function Typed() {
+      const [text, setText] = useState('');
+      return (
+        <ItemCombobox id="names" label="Find an item" search={{ ...search, text, term: text, setText, inputProps: { ...search.inputProps, value: text } }} results={many}
+          optionKey={(p) => p.id ?? ''} onPick={() => undefined} fullScreen local modal renderOption={(p) => <PickerRow product={p} term="" showPrice showStock warnStock />} />
+      );
+    }
+    render(<Typed />);
+    fireEvent.click(screen.getByRole('button', { name: /Find an item/ }));
+    const box = scrollBox();
+    report();
+    const input = screen.getByRole('combobox');
+    for (let i = 0; i < 10 && screen.getAllByRole('option')[6]?.getAttribute('aria-selected') !== 'true'; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(screen.getAllByRole('option')[6]?.getAttribute('aria-selected')).toBe('true');
+    // A letter typed and taken back: the same words and list as before, so the highlight on row 7 comes back, but not as a keyed one.
+    fireEvent.change(input, { target: { value: 'f' } });
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getAllByRole('option')[6]?.getAttribute('aria-selected')).toBe('true');
+    tall = true;
+    report();
+    expect(box.top()).toBe(0);
   });
 
   it('a highlight under the pointer is not scrolled by a measurement', () => {

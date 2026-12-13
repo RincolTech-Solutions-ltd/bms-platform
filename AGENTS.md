@@ -1341,7 +1341,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `overflow-anchor: none`, since iOS Safari has no scroll anchoring), scrolls an arrow key highlight whose row grew past the bottom
   back into view, and drops the measured heights when the row width changes; the guard also covers `.cb-meta`, `.ip-box ... strong`,
   `display: -webkit-box` and `block-size`, and passes `pre-wrap`; `layout/item-screen.html?picker=offline` lays out the offline
-  sale's `.cb-text strong` rows (Count stock's shape).
+  sale's `.cb-text strong` rows (Count stock's shape). #1087 review: `layout/item-scroll-checks.ts` climbs back up through rows
+  not yet measured and holds the top row within 1px, in Chromium (`item-list.layout.test.ts`) and WebKit
+  (`item-scroll.webkit.layout.test.ts`, in CI's WebKit step); typing clears the arrow key flag; the live floor check answers an
+  unknown `customer_id` 422 `unknown_customer` as resolve does.
 - **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for HATS):** PWA only, no migration, no API
   change, staff screens only. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar, before the menu
   button, on every screen but the person's layout's Home, 48px, "Back" for a screen reader; `stepBack` goes to the previous

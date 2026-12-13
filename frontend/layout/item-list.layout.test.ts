@@ -1,5 +1,6 @@
 import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkScrollUpHolds } from './item-scroll-checks';
 import { openLayout } from './open';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
@@ -262,6 +263,14 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, long it
       if (next) expect(r.bottom, `row ${i + 1} runs into row ${i + 2}`).toBeLessThanOrEqual(next.top + 0.5);
     });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+});
+
+describe.each([360, 412])('Item picker with the whole list at %ipx wide, every name wrapped (#1087 review)', (width) => {
+  it('keeps the top visible row still, within 1px, while climbing back up through rows not yet measured', async () => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    await checkScrollUpHolds(page);
     await page.close();
   });
 });
