@@ -10,7 +10,7 @@ import { usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
-import { alreadyVoided, listIsStale, quantityWords, stateOf, unitHint, voidReasonOf, MIN_VOID_REASON } from './restock-correct-state';
+import { alreadyVoided, listIsStale, quantityWords, stateOf, voidReasonOf, MIN_VOID_REASON } from './restock-correct-state';
 import { Gate, Problem, Success, money, useProfitAccess } from './ui';
 import { ItemLink } from './screen-link';
 import { DeliveryWorth } from './restock';
@@ -107,7 +107,6 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
         {(purchase.lines ?? []).map((l) => (
           <li key={l.id}>
             <ItemLink productId={l.product_id}>{l.description}</ItemLink>: {quantityWords(l)}
-            {unitHint(l) && <span className="hint" data-testid="unit-hint"> {unitHint(l)}</span>}
           </li>
         ))}
       </ul>

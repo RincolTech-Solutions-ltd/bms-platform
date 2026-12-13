@@ -16,19 +16,21 @@ export function voidReasonOf(text: string): string | null {
 }
 
 /**
- * "Entered in metres but this item is kept in rolls?" for a line entered in a unit that is not the item's usual one. Never on a
- * saved line that names its pack (`unit_id`, review of #1082): the server takes only a pack the item had switched on, so such a
- * line was bought by a pack that was set up, never by mistake.
+ * "Entered in metres but this item is kept in rolls?" for a unit that is not the item's usual one. Issue #1083: only the Buy stock
+ * form asks it (chosenUnitHint). The past purchases card no longer does: the server names a saved line's unit only through the pack
+ * it was bought by (`unit_id`), and takes only an active pack, so a saved line in another unit was always bought by a pack that was
+ * set up, never by mistake.
  */
-export function unitHint(line: { unit?: string; base_unit?: string; unit_id?: string }): string | null {
-  if (line.unit_id || !line.unit || !line.base_unit || line.unit === line.base_unit) return null;
+export function unitHint(line: { unit?: string; base_unit?: string }): string | null {
+  if (!line.unit || !line.base_unit || line.unit === line.base_unit) return null;
   return `Entered in ${unitWords(line.unit)} but this item is kept in ${unitWords(line.base_unit)}? If that is wrong, correct this purchase and enter it again in the right unit.`;
 }
 
 /**
- * The same hint on the Buy stock form, for the unit chosen for the line (issue #1080): only when the item has no active pack of
- * that unit, since a box that is set up is a box the item is bought in, never a mistake. The unit's name comes from the pack the
- * line names, switched off or not.
+ * The hint on the Buy stock form, for the unit chosen for the line (issue #1080): only when the item has no active pack of that
+ * unit, since a box that is set up is a box the item is bought in, never a mistake. The unit's name comes from the pack the line
+ * names, switched off or not, so in practice it shows on a purchase entered again (Correct, then Enter it again) whose box has
+ * been switched off since (issue #1083): the line keeps the box, and the box is no longer one the item is bought in.
  */
 export function chosenUnitHint(product: Pick<Product, 'unit' | 'packs'>, unitId: string | undefined): string | null {
   if (!unitId) return null;

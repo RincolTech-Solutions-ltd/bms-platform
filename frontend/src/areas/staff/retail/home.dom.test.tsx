@@ -9,7 +9,7 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { RetailHome } from './home';
 import { staffMenu } from '../menu';
-import { HOME_GROUPS, WHOLESALE_SCREENS, screensFor } from './permissions';
+import { HOME_GROUPS, WHOLESALE_SCREENS, canUse, mayAddPacks, screensFor } from './permissions';
 
 // The Retail page's groups (issue #1026, ADR-143): a plain list under headings that match the staff menu, Buy stock
 // still the first row a buyer finds, and a session with no purchasing or controls permission sees neither group at
@@ -93,7 +93,7 @@ describe('the Prices and packs heading of the Retail page (issue #1080)', () => 
     const prices = screen.getByRole('list', { name: 'Prices and packs' });
     const rows = within(prices).getAllByRole('link');
     expect(rows.map((r) => r.querySelector('.list-row-title')?.textContent)).toEqual(['Price lists', 'Cartons and boxes']);
-    expect(rows.map((r) => r.querySelector('.list-row-meta')?.textContent)).toEqual(['Lower prices for wholesale buyers', 'How many pieces are in a box']);
+    expect(rows.map((r) => r.querySelector('.list-row-meta')?.textContent)).toEqual(['Lower prices for wholesale buyers', 'How many pieces, kg or metres are in a pack']);
     expect(rows[1]?.getAttribute('href')).toBe('/staff/retail/catalogue/products?packs=yes');
     const wholesale = screen.getByRole('list', { name: 'Wholesale pages' });
     expect(within(wholesale).queryByText('Price lists')).toBeNull();
@@ -106,13 +106,17 @@ describe('the Prices and packs heading of the Retail page (issue #1080)', () => 
     show(tools([]));
     expect(screen.queryByRole('list', { name: 'Prices and packs' })).toBeNull();
   });
-  // Review of #1082: retail.stock.read alone opens Items, but the item's pack section needs retail.catalogue.manage, so a stock
-  // clerk is never sent to add a carton they cannot add: no Cartons and boxes on the Retail page or in the menu.
-  it('shows a stock clerk who may not manage the catalogue no Cartons and boxes, on the page or in the menu', () => {
-    const clerk: Me = { ...admin, permissions: ['retail.stock.read'], module_capabilities: { retail: ['units', 'price_lists'] } };
-    show(clerk);
+  // Issue #1083 (review of #1082): the test needs someone who CAN open Items, else Cartons and boxes is missing only because Items
+  // is. An administrator with cartons off opens Items but may not add a pack (mayAddPacks), so neither the page nor the menu offers it.
+  it('shows someone who opens Items but may not add a pack no Cartons and boxes, on the page or in the menu', () => {
+    const noPacks = tools(['price_lists']);
+    expect(canUse(noPacks, 'products')).toBe(true);
+    expect(mayAddPacks(noPacks)).toBe(false);
+    show(noPacks);
+    expect(screen.getByRole('link', { name: /^Catalogue/ })).toBeTruthy();
     expect(screen.queryByText('Cartons and boxes')).toBeNull();
-    const labels = staffMenu(clerk, { sells: false }).flatMap((g) => g.links.map((l) => l.label));
+    const labels = staffMenu(noPacks, { sells: false }).flatMap((g) => g.links.map((l) => l.label));
+    expect(labels).toContain('Items and categories');
     expect(labels).not.toContain('Cartons and boxes');
     expect(staffMenu(tools(['units']), { sells: false }).flatMap((g) => g.links.map((l) => l.label))).toContain('Cartons and boxes');
   });

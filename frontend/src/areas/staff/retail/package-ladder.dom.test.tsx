@@ -17,6 +17,8 @@ const piece: Unit = { id: 'u-pc', name: 'Piece', active: true, version: 1 };
 const box: Unit = { id: 'u-box', name: 'Box', active: true, version: 1 };
 const carton: Unit = { id: 'u-ctn', name: 'Carton', active: true, version: 1 };
 const bale: Unit = { id: 'u-bale', name: 'Bale', active: true, version: 1 };
+// Issue #1083: a sack's usual size is 50 pieces, so it is filled in only while It holds is Pieces.
+const sack: Unit = { id: 'u-sack', name: 'Sack', active: true, version: 1, usual_pack: { size: '50.000', of_unit_id: 'u-pc', of_unit: 'Piece', purpose: 'both' } };
 const dozen: Unit = { id: 'u-dz', name: 'Dozen', active: true, version: 1, is_package: true, standard: true, fixed_count: 12 };
 const socket: Product = { id: 'p-1', description: 'Test 13A Socket', unit: 'Piece', unit_id: 'u-pc', sell_minor: 6_500, stock_on_hand: '275.000', version: 1 };
 const packs: Pack[] = [
@@ -32,7 +34,7 @@ vi.mock('../../../api/retail', async (original) => {
     ...real,
     retail: {
       ...real.retail,
-      listUnits: () => Promise.resolve([piece, dozen, box, carton, bale]),
+      listUnits: () => Promise.resolve([piece, dozen, box, carton, bale, sack]),
       listPacks: () => Promise.resolve(packs),
       updatePack: (...a: unknown[]) => updatePack(...a),
       addPack: (...a: unknown[]) => addPack(...a),
@@ -41,6 +43,7 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { ItemLadder, drawPackage, lookInsideWords } = await import('./package-ladder');
+const { PackEditor } = await import('./catalogue-packs');
 const { ladderOf } = await import('./ladder-state');
 const owner = { ...mockMe('admin'), module_capabilities: { retail: ['units'] } };
 const branch = owner.branches?.[0]?.id ?? '';
@@ -89,6 +92,60 @@ describe('the package ladder on the item page (issue #699)', () => {
     expect(within(form).queryByLabelText('How many pieces in one dozen')).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
     await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-dz', holds_unit_id: 'u-pc', holds_qty: 12, purpose: 'both' }));
+  });
+
+  // Issue #1083: It holds switched to Pieces for a dozen goes back to the biggest package for a unit with no fixed count, so a
+  // bale is asked in cartons again, not in pieces.
+  it('starts It holds again at the biggest package when a unit with no fixed count follows a dozen', async () => {
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The pack/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Dozen' })).toBeTruthy());
+    const holds = (name: string) => within(within(form).getByRole('radiogroup', { name: 'It holds' })).getByRole('radio', { name });
+    fireEvent.change(picker, { target: { value: 'u-dz' } });
+    expect(holds('Pieces').getAttribute('aria-checked')).toBe('true');
+    fireEvent.change(picker, { target: { value: 'u-bale' } });
+    expect(holds('Cartons').getAttribute('aria-checked')).toBe('true');
+    expect(within(form).getByLabelText('How many cartons in one bale')).toBeTruthy();
+    expect(within(form).queryByLabelText('How many pieces in one bale')).toBeNull();
+  });
+
+  // Issue #1083: a usual size counts the unit it names (this sack: 50 pieces), so it is filled in when It holds is Pieces and taken away
+  // again for Cartons; a size the owner typed stays whatever It holds says.
+  it('fills in the usual size when It holds changes, and keeps a size the owner typed', async () => {
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The pack/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Sack' })).toBeTruthy());
+    const holds = (name: string) => within(within(form).getByRole('radiogroup', { name: 'It holds' })).getByRole('radio', { name });
+    fireEvent.change(picker, { target: { value: 'u-sack' } });
+    expect((within(form).getByLabelText('How many cartons in one sack') as HTMLInputElement).value).toBe('');
+    fireEvent.click(holds('Pieces'));
+    expect((within(form).getByLabelText('How many pieces in one sack') as HTMLInputElement).value).toBe('50');
+    fireEvent.click(holds('Cartons'));
+    expect((within(form).getByLabelText('How many cartons in one sack') as HTMLInputElement).value).toBe('');
+    fireEvent.change(within(form).getByLabelText('How many cartons in one sack'), { target: { value: '3' } });
+    fireEvent.click(holds('Pieces'));
+    expect((within(form).getByLabelText('How many pieces in one sack') as HTMLInputElement).value).toBe('3');
+  });
+
+  // Issue #1083: the pack section stops Enter only in a field (a phone's Go must not save the item form around it); Enter on one of
+  // its buttons still presses it, for someone on a keyboard.
+  it('stops Enter in a pack field but not on a pack button', async () => {
+    draw(<PackEditor product={socket} />);
+    const add = await screen.findByRole('button', { name: 'Add a carton, box or other pack' });
+    expect(fireEvent.keyDown(add, { key: 'Enter' })).toBe(true);
+    fireEvent.click(add);
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The pack/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Bale' })).toBeTruthy());
+    fireEvent.change(picker, { target: { value: 'u-bale' } });
+    const size = within(form).getByLabelText('How many cartons in one bale');
+    expect(fireEvent.keyDown(size, { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(within(form).getByRole('button', { name: 'Cancel' }), { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(size, { key: 'Tab' })).toBe(true);
   });
 
   // Review of #1082: before the item has a package, the first one is always bigger, so the add still says so.

@@ -196,9 +196,12 @@ describe('a unit opens its items (#863)', () => {
     await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
     expect(screen.queryByTestId('packs-hint')).toBeNull();
     cleanup();
-    // Review of #1082: a stock clerk (retail.stock.read, no retail.catalogue.manage) cannot add a pack, so is not told to tap one.
-    show(<ProductsPage />, '/staff/retail/catalogue/products?packs=yes', { me: { ...me, permissions: ['retail.stock.read'] } });
+    // Issue #1083: someone who opens Items (retail.catalogue.manage and retail.stock.read) while cartons are off cannot add a pack
+    // there, so a packs=yes address does not tell them to tap an item for one. The list itself still shows, so the line is gone for
+    // the gate (mayAddPacks), not because Items is closed to them.
+    show(<ProductsPage />, '/staff/retail/catalogue/products?packs=yes', { me: { ...me, module_capabilities: { retail: [] } } });
     await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
+    expect(screen.getByRole('heading', { name: 'Items' })).toBeTruthy();
     expect(screen.queryByTestId('packs-hint')).toBeNull();
   });
 

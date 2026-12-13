@@ -58,7 +58,7 @@ export function RetailHome() {
           <Card>
             <RowList label={PRICES_AND_PACKS.label}>
               {priceLists.map((s) => (
-                <ListRow key={s.screen} to={s.path} title={s.label} meta={s.hint} tour={`retail-${s.screen}`} />
+                <ListRow key={s.screen} to={s.path} title={s.label} meta={PRICES_AND_PACKS.priceLists.hint} tour={`retail-${s.screen}`} />
               ))}
               {packs && <ListRow to={PRICES_AND_PACKS.packs.path} search={PRICES_AND_PACKS.packs.search} title={PRICES_AND_PACKS.packs.label} meta={PRICES_AND_PACKS.packs.hint} tour="retail-packs" />}
             </RowList>

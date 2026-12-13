@@ -3,7 +3,7 @@ import type { Me } from '../../api/client';
 import { mockMe } from '../../api/retail-mock';
 import { router } from '../../app/router';
 import { offendingWords } from '../../app/glossary';
-import { ACTIONS, SYNONYMS, featuresFor, findFeatures } from './feature-search-state';
+import { ACTIONS, SYNONYMS, featureKey, featuresFor, findFeatures } from './feature-search-state';
 import { staffAreas } from './menu';
 import { REPORT_PERMISSIONS } from './reports/permissions';
 import { CATALOGUE_LINKS, SCREENS, canUse, needsOf, screensFor, showRetail } from './retail/permissions';
@@ -101,8 +101,28 @@ describe('feature search: what it lists (issue #551)', () => {
   });
 
   it('lists each screen once', () => {
-    const keys = featuresFor(everything, { sells: true }).map((f) => `${f.to} ${f.label}`);
+    const keys = featuresFor(everything, { sells: true }).map((f) => `${featureKey(f)} ${f.label}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  // Issue #1083: Cartons and boxes opens the same page as Items, with packs=yes, so it is kept as its own entry with its search and
+  // the menu's line, found by the words of a pack; Items stays as it was.
+  it('keeps Cartons and boxes beside Items, opening Items with packs=yes, for someone who may add a pack', () => {
+    const features = featuresFor(everything, { sells: true });
+    const packs = features.find((f) => f.label === 'Cartons and boxes');
+    expect(packs).toEqual(expect.objectContaining({ to: '/staff/retail/catalogue/products', search: { packs: 'yes' }, hint: 'How many pieces, kg or metres are in a pack' }));
+    expect(features.find((f) => f.label === 'Items')?.search).toBeUndefined();
+    for (const term of ['cartons', 'box', 'bale', 'roll', 'pack']) expect(labels(everything, term), term).toContain('Cartons and boxes');
+    const noPacks = { ...everything, module_capabilities: { retail: CAPABILITIES.filter((c) => c !== 'units') } } as unknown as Me;
+    expect(featuresFor(noPacks, { sells: true }).map((f) => f.label)).not.toContain('Cartons and boxes');
+  });
+
+  // Issue #1083: the Prices and packs row has a short line, but search keeps what a price list does, so quantity discounts and
+  // customer groups still find it.
+  it('describes Price lists by what they do, and finds them by quantity discount', () => {
+    const lists = featuresFor(everything, { sells: true }).find((f) => f.to === '/staff/retail/price-lists');
+    expect(lists?.hint).toBe('Different prices for different customers, with quantity discounts');
+    expect(labels(everything, 'quantity discount')).toContain('Price lists');
   });
 });
 
@@ -166,7 +186,7 @@ describe('feature search: the synonym table (issue #551)', () => {
   const routes = Object.keys(router.routesByPath).map((p) => (p.length > 1 ? p.replace(/\/$/, '') : p));
 
   it('names only real screens', () => {
-    for (const to of Object.keys(SYNONYMS)) expect(routes, to).toContain(to);
+    for (const to of Object.keys(SYNONYMS)) expect(routes, to).toContain(to.split('?')[0]);
   });
 
   it('opens only real routes: every action, and everything listed with everything on', () => {
