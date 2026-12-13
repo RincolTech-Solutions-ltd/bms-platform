@@ -212,7 +212,8 @@ export function PackEditor({ product }: { product: Product }) {
   const rows = packs.data ?? [];
   const open = rows.find((k) => k.unit_id === editing);
   return (
-    <fieldset data-testid="pack-editor">
+    // Review of #1082: the editor sits inside the item form, so Enter in a pack field (the Go key on a phone) never saves the item.
+    <fieldset data-testid="pack-editor" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
       <legend>{WORDS.packs}</legend>
       <Hint full>Sell or buy this item by the pack, each with its own price. Stock is always kept in {unitWords(product.unit ?? '')}.</Hint>
       {packs.isPending && <p className="loading">Loading</p>}

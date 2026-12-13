@@ -21,6 +21,7 @@ export function RetailHome() {
   const screens = all.filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
   const priceLists = all.filter((s) => s.screen === 'priceLists');
   const wholesale = all.filter((s) => WHOLESALE_SCREENS.includes(s.screen) && s.screen !== 'priceLists');
+  // Items needs retail.catalogue.manage as well as retail.stock.read (NEEDS), the permission the item's pack section asks.
   const packs = showRetail(me) && capabilityOn(me, 'retail', UNITS) && canUse(me, 'products');
   // The dashboard adds up every seller's sales, so it is the owner's (ADR-055); its profit and stock parts depend on the other
   // permissions. A seller who sees only their own figures gets their own sales instead.

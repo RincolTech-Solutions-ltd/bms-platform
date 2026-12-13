@@ -26,6 +26,14 @@ import { factorMilli, hasOwnPrice, unitWord } from './units-state';
 /** Issue #709 (D99 = A): the question that adds the next level up, on the item page and on Add an item. */
 export const BIGGER_QUESTION = 'Does it come in a bigger pack?';
 
+/**
+ * Review of #1082: once the item has a package, the one add also makes a pack beside the others or a smaller one, so it is worded
+ * for any pack, never for a bigger one only.
+ */
+export const ANOTHER_QUESTION = 'Does it come in another pack?';
+export const ADD_ANOTHER = 'Add another pack';
+export const ADD_BIGGER = 'Add a bigger package';
+
 /** The colour role of a level: the smallest unit is muted, the packages take the chart colours in turn. */
 const LEVEL_COLOURS = ['--color-text-muted', '--viz-1-value', '--viz-2-value', '--viz-3-value', '--color-link'];
 const colourOf = (level: number) => LEVEL_COLOURS[level === 0 ? 0 : ((level - 1) % (LEVEL_COLOURS.length - 1)) + 1] as string;
@@ -353,13 +361,13 @@ export function ItemLadder({ product, packs, mayManage, mayPrice = true }: {
         </div>
       )}
       <LadderSum rungs={rungs} smallest={smallest} />
-      {mayManage && !adding && <p className="field-label">{BIGGER_QUESTION}</p>}
+      {mayManage && !adding && <p className="field-label">{top ? ANOTHER_QUESTION : BIGGER_QUESTION}</p>}
       {mayManage && (
         <div className="ladder-actions">
           {!adding && (
             <button type="button" className="btn" onClick={() => setAdding(true)}>
               {icons.plus}
-              <span>Add a bigger package</span>
+              <span>{top ? ADD_ANOTHER : ADD_BIGGER}</span>
             </button>
           )}
           {top && !adding && (
@@ -373,9 +381,6 @@ export function ItemLadder({ product, packs, mayManage, mayPrice = true }: {
     </section>
   );
 }
-
-/** "Boxes" for boxes: a unit's words as an option's label, whatever case the shop typed the unit in. */
-const asLabel = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /**
  * The one way the item page adds a pack (issue #1080, which took away the second Add a pack form): Add a bigger package on top of
@@ -437,6 +442,8 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
   const choose = (next: string) => {
     setUnitId(next);
     const unit: Unit | undefined = choices.find((u) => u.id === next);
+    // Review of #1082: a dozen is 12 single units unless the owner says otherwise, as the old Add a pack form always sent it.
+    if (unit?.fixed_count) setHolds('single');
     const nextSize = factorForUnit(typed, filled.size, usualFactor(unit, { unit_id: holdsUnitId }));
     const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
     setValue(nextSize);
@@ -449,7 +456,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       <UnitPicker
         id={`ladder-add-unit-${product.id ?? ''}`}
         kind="package"
-        label="The bigger package"
+        label={top ? 'The new pack' : 'The bigger package'}
         hint="For example carton, bale or crate."
         units={choices}
         loading={units.data === undefined}
@@ -462,7 +469,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       {top && (
         <>
           <p className="field-label">It holds</p>
-          <Segmented label="It holds" options={[{ value: 'top', label: asLabel(many(top.unit)) }, { value: 'single', label: asLabel(many(product.unit)) }]} value={holds} onChange={setHolds} />
+          <Segmented label="It holds" options={[{ value: 'top', label: `Holds ${many(top.unit)}` }, { value: 'single', label: `Holds ${many(product.unit)}` }]} value={holds} onChange={setHolds} />
         </>
       )}
       {fixed

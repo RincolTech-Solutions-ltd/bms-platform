@@ -115,11 +115,14 @@ describe('the restock card', () => {
     expect(screen.queryByRole('button', { name: /Correct restock/ })).toBeNull();
   });
 
-  it('hints when a line was entered in a unit that is not the item\'s usual one', () => {
+  // Review of #1082: a saved line that names its pack was bought in a pack that is set up, so it is never doubted.
+  it('says nothing about the unit on a line bought in a pack the item has, and hints only on a line without one', () => {
     const metres: Purchase = { ...restock, lines: [{ ...(restock.lines?.[0] ?? {}), unit_id: 'u2', unit: 'metre', unit_qty_total: '200.000', base_unit: 'roll' }] };
     screenOf(admin, <ul><RestockCard purchase={metres} onDone={() => undefined} /></ul>);
-    expect(screen.getByTestId('unit-hint').textContent).toContain('Entered in metres but this item is kept in rolls?');
+    expect(screen.queryByTestId('unit-hint')).toBeNull();
     expect(screen.getByText(/200 metre/)).toBeTruthy();
+    expect(unitHint({ unit_id: 'u2', unit: 'metre', base_unit: 'roll' })).toBeNull();
+    expect(unitHint({ unit: 'metre', base_unit: 'roll' })).toBe('Entered in metres but this item is kept in rolls? If that is wrong, correct this purchase and enter it again in the right unit.');
     expect(unitHint({ unit: 'roll', base_unit: 'roll' })).toBeNull();
     expect(unitHint({ base_unit: 'roll' })).toBeNull();
     // Review of #687: a short code a shop typed reads as its full word.

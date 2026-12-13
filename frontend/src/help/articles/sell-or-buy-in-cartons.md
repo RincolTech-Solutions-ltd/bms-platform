@@ -12,6 +12,6 @@ An item can also be sold or bought in cartons, boxes and other packs, while its 
 1. Open the item with **Edit**, or start **Add an item**. If the form asks **Also sold or bought in cartons or boxes?**, cartons are off for your shop.
 2. Tap **Turn on cartons**. The section **Cartons, boxes and other packs** shows on the item at once. Only the owner, or someone who may change settings, can turn it on; anyone else asks them.
 3. On a new item, answer **Yes** to **Do you buy or sell it in boxes, cartons or other packages?**, choose the **Package** and type how many pieces are in one. They are saved with the item when you tap **Add item**.
-4. On an item you have, under **Cartons, boxes and other packs**, tap **Add a bigger package**, choose the package, type how many pieces one holds and tap **Add it**. In the menu, **Prices and packs** then **Cartons and boxes** opens your items: tap the item to add its carton or box.
+4. On an item you have, under **Cartons, boxes and other packs**, tap **Add a bigger package** (**Add another pack** once it has one), choose the pack, type how many one holds and tap **Add it**. In the menu, **Prices and packs** then **Cartons and boxes** opens your items: tap the item to add its carton or box.
 
 > You can also turn cartons on or off in **Retail settings**. Turning them off hides the packs; it deletes none of them.

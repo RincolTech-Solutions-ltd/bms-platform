@@ -134,7 +134,7 @@ describe('the pack table on Edit item', () => {
   // Issue #1080: what a new pack is for and its price are asked by the ladder's Add a bigger package (package-ladder.dom.test.tsx),
   // the one control that adds a pack; the table keeps no second form under it.
   it('adds a new pack only through the ladder, with no second form under the table', () => {
-    expect(html).toContain('<span>Add a bigger package</span>');
+    expect(html).toContain('<span>Add another pack</span>');
     expect(html).not.toContain('Selling price of one pack');
     expect(html).not.toContain('>Add pack<');
   });

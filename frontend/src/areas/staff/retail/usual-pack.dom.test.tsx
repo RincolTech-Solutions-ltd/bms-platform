@@ -229,4 +229,18 @@ describe('adding a pack on an item fills in a unit only where the app filled it 
     fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
     await waitFor(() => expect(addPack).toHaveBeenCalledWith('p1', expect.objectContaining({ unit_id: 'u-tray', holds_unit_id: 'u-pc', holds_qty: 30 })));
   });
+
+  // Review of #1082: the pack section sits inside the item form, so Enter (the Go key on a phone) in a pack field saves nothing.
+  it('keeps Enter in the pack fields from submitting the item form or adding the pack', async () => {
+    units = [piece, carton];
+    const submit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    draw(<form onSubmit={submit}><PackEditor product={pen} /></form>);
+    await open();
+    for (const field of [sizeField(), screen.getByLabelText(/Selling price of one package/) as HTMLInputElement]) {
+      // fireEvent returns false when the handler prevented the default, which for Enter in a form field is the submit.
+      expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
+    }
+    expect(submit).not.toHaveBeenCalled();
+    expect(addPack).not.toHaveBeenCalled();
+  });
 });
