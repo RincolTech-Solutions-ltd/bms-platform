@@ -65,6 +65,9 @@ same on "all screens and pages and views". Four things in our app worked against
 4. **Views and records are history steps too.** A tab, a filter that changes what a list shows and the Cash or Profit switch
    are in the address (`useAddressText`, `useAddressValue`), each change one history step that Back undoes and a reload keeps;
    typed words (a buyer, an item search) are kept there too but replace the step, so Back never undoes letters one by one. A
+   value the arrival brings with no parameter (what the sale page kept) is written into the step it opened on, and once a
+   view has been in the address a missing parameter means its empty value (All, Any way of paying, Group by amount off), so
+   a filter set back to nothing never jumps back to the kept one (review of 01ace95). A
    record or a table opened in place over a list is its own step (`useAddressRecord`, `useAddressJson`); closing it goes back
    that step when it was opened here, or replaces it with the list when it was opened by a link or a reload. A handoff from
    another screen (`?price=` on Items, `?show=` on Advances, from Fix on an entry the server refused) opens its view in place

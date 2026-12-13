@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DRILL_EVENT, DRILL_PARAM, currentDrill, drillToParam, hasDrillParam, stepBack, useViewParam, writeDrill } from '../../../app/back';
+import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, stepBack, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch } from '../../../app/ui/useLiveSearch';
 import { periodTitle } from './sales-grouped-state';
@@ -131,7 +131,6 @@ const sameDrill = (a: DrillOpen, b: DrillOpen) => drillToParam(a) === drillToPar
  * replaces the current one (a changed Group by is not a place to come back to).
  */
 export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => boolean, startWins = false) {
-  useViewParam(DRILL_PARAM);
   const fitsNow = useRef(fits);
   fitsNow.current = fits;
   const fromUrl = (): DrillOpen => {

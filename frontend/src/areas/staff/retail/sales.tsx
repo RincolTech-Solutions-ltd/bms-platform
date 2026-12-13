@@ -573,17 +573,17 @@ export function AllSales() {
   const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? today }, (d) => `${d.from}~${d.to}`, (raw) => {
     const [a, b] = raw.split('~');
     return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { from: a, to: b } : undefined;
-  }, true, stale);
+  }, true, stale, { from: '', to: today });
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
     if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);
   }, [stale]);
   const { from, to } = days;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
-  const [method, setMethod] = useAddressText<SalePayment | ''>('paid', kept?.method ?? '', (raw) => ['cash', 'mobile_money', 'bank', 'credit'].includes(raw), true, stale);
+  const [method, setMethod] = useAddressText<SalePayment | ''>('paid', kept?.method ?? '', (raw) => ['cash', 'mobile_money', 'bank', 'credit'].includes(raw), true, stale, '');
   const itemBox = useLiveSearch({ initialText: kept?.item, urlParam: stale ? undefined : 'item' });
   const itemSearch = itemBox.term;
-  const [productId, setProductId] = useAddressText('product', kept?.productId ?? '', undefined, true, stale);
+  const [productId, setProductId] = useAddressText('product', kept?.productId ?? '', undefined, true, stale, '');
   // Issue #975: with All branches at the top, the shop list narrows the report to one shop (null is All), and the owner reads it
   // by the money taken or by profit.
   // The shop is kept with the top bar's choice it was made under, so a change of branch up there starts on All again.
@@ -591,7 +591,7 @@ export function AllSales() {
   const [shopPick, setShopPick] = useAddressValue<{ key: string; id: string | null }>('shop', { key, id: kept?.shop ?? null }, (p) => (p.id === null ? null : `${p.key}|${p.id}`), (raw) => {
     const bar = raw.indexOf('|');
     return bar < 0 || bar === raw.length - 1 ? undefined : { key: raw.slice(0, bar), id: raw.slice(bar + 1) };
-  }, true, stale);
+  }, true, stale, { key, id: null });
   // Issue #1060: the shop is the first level of the list itself (All, then each shop, one bare list); the row of shop
   // chips (issue #975) stays only for a person who took Shop out of the Group by order.
   // Issue #1075: a stale handback also leaves the level the address still names, so the list starts at the top.
@@ -599,9 +599,9 @@ export function AllSales() {
   const railShown = all && !groups.chain.includes('branch');
   const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
-  const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale);
+  const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale, 'cash');
   // Issue #983: the sales under a group, grouped by their amount (cash view) or their profit (profit view).
-  const [byAmount, setByAmount] = useAddressValue<boolean>('amounts', kept?.byAmount ?? false, (on) => (on ? 'yes' : null), (raw) => raw === 'yes', true, stale);
+  const [byAmount, setByAmount] = useAddressValue<boolean>('amounts', kept?.byAmount ?? false, (on) => (on ? 'yes' : null), (raw) => raw === 'yes', true, stale, false);
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
   const searchedItem = useRef(itemSearch);
   useEffect(() => {

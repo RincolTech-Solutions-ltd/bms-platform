@@ -146,26 +146,43 @@ export function writeDrill(open: DrillPath, push: boolean): void {
 /**
  * A view kept in the address instead of in the screen (issue #1075 review): a tab, a filter that changes what a list shows or
  * the Cash and Profit switch. `push` (the default) makes each change a history step, so Back undoes it and a reload keeps it;
- * typed text passes `push: false`, so Back never undoes letters one by one. `fallback` is the value with no parameter.
+ * typed text passes `push: false`, so Back never undoes letters one by one. `fallback` is the value on arrival with no
+ * parameter (what the sale page kept, say); `empty` (by default the same) is what a missing or cleared parameter means after
+ * that, so a filter set back to nothing stays nothing and never jumps back to what was kept (review of 01ace95).
  */
-export function useAddressValue<T>(name: string, fallback: T, encode: (value: T) => string | null, decode: (raw: string) => T | undefined, push = true, fresh = false) {
+export function useAddressValue<T>(name: string, fallback: T, encode: (value: T) => string | null, decode: (raw: string) => T | undefined, push = true, fresh = false, empty: T = fallback) {
   useViewParam(name);
-  const fallbackNow = useRef(fallback);
-  fallbackNow.current = fallback;
+  const emptyNow = useRef(empty);
+  emptyNow.current = empty;
   const codec = useRef({ encode, decode });
   codec.current = { encode, decode };
-  const read = (): T => {
+  // Whether this view has been in the address on this mount (read from it, or written to it): only then does a missing
+  // parameter mean `empty`. Before that it means the arrival's own value still stands, so another view's write (the
+  // drill-down seeding its levels) never wipes a filter the sale page kept (review of 01ace95).
+  const seen = useRef(false);
+  const read = (): T | undefined => {
     const raw = readParam(name);
     const value = raw === null ? undefined : codec.current.decode(raw);
-    return value === undefined ? fallbackNow.current : value;
+    if (raw !== null) seen.current = true;
+    return value;
   };
   // `fresh`: this mount starts from `fallback` whatever the address still says (the sale page's stale handback, issue #933).
-  const [value, setValue] = useState<T>(() => (fresh ? fallback : read()));
+  const [value, setValue] = useState<T>(() => (fresh ? fallback : (read() ?? fallback)));
   const latest = useRef(value);
   latest.current = value;
   useEffect(() => {
+    // A value the arrival brought with no parameter (what the sale page kept) is written into the step it opened on, so Back
+    // to that step finds it there, never the empty value.
+    if (!fresh && readParam(name) === null) {
+      const kept = codec.current.encode(latest.current);
+      if (kept !== null && kept !== codec.current.encode(emptyNow.current)) {
+        seen.current = true;
+        writeParams({ [name]: kept }, false);
+      }
+    }
     const again = () => {
-      const next = read();
+      const found = read();
+      const next = found !== undefined ? found : seen.current ? emptyNow.current : latest.current;
       if (codec.current.encode(next) !== codec.current.encode(latest.current)) setValue(next);
     };
     window.addEventListener('popstate', again);
@@ -180,6 +197,7 @@ export function useAddressValue<T>(name: string, fallback: T, encode: (value: T)
   const set = (next: T, options: { push?: boolean; tag?: Record<string, unknown> } = {}) => {
     if (codec.current.encode(next) === codec.current.encode(latest.current)) return;
     latest.current = next;
+    seen.current = true;
     setValue(next);
     writeParams({ [name]: codec.current.encode(next) }, options.push ?? push, options.tag);
   };
@@ -189,8 +207,8 @@ export function useAddressValue<T>(name: string, fallback: T, encode: (value: T)
 const asText = (value: string) => value;
 
 /** A text view in the address (a tab, a period, a way of paying): `useState<string>` kept where Back and a reload find it. */
-export function useAddressText<T extends string>(name: string, fallback: T, valid: (raw: string) => boolean = () => true, push = true, fresh = false) {
-  return useAddressValue<T>(name, fallback, asText, (raw) => (valid(raw) ? (raw as T) : undefined), push, fresh);
+export function useAddressText<T extends string>(name: string, fallback: T, valid: (raw: string) => boolean = () => true, push = true, fresh = false, empty: T = fallback) {
+  return useAddressValue<T>(name, fallback, asText, (raw) => (valid(raw) ? (raw as T) : undefined), push, fresh, empty);
 }
 
 /**
@@ -296,11 +314,17 @@ export function leaveOverlayStep(then: () => void): void {
     then();
     return;
   }
-  const onPop = () => {
-    window.removeEventListener('popstate', onPop);
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    window.removeEventListener('popstate', go);
+    clearTimeout(fallback);
     then();
   };
-  window.addEventListener('popstate', onPop);
+  // A popstate the browser never sends must not leave the navigation waiting for ever (review of 01ace95).
+  const fallback = setTimeout(go, 500);
+  window.addEventListener('popstate', go);
   ownHistoryBack();
 }
 

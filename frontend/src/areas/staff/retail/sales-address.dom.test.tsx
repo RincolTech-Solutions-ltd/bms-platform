@@ -194,4 +194,45 @@ describe('a sale opened from All sales', () => {
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
   });
+
+  // Review of 01ace95: a filter the sale page kept fills the list when the address names none (See all sales opening anew);
+  // set back to its empty value there it stays empty, never jumping back to the kept one when the address next changes.
+  it('keeps All, Group by amount off and Any way of paying once chosen after a handback, never the kept filter again (issue #1075)', async () => {
+    writeChain(chainUser(me), 'all', ['year', 'month', 'seller', 'day']);
+    const router = show();
+    const rail = async () => within(await screen.findByRole('group', { name: 'Shops' }));
+    fireEvent.click((await rail()).getAllByRole('button').find((b) => /^Test Branch/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Group by amount'));
+    fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
+    await openTheDay2();
+    fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer One$/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
+    cleanup();
+    await back(router);
+    // All sales opened anew, its address naming no filter: what the sale page kept fills it.
+    window.history.replaceState(null, '', '/staff/retail/sales');
+    show(router);
+    const chosen = async () => (await rail()).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.getAttribute('aria-label') ?? '';
+    expect(await chosen()).toMatch(/^Test Branch/);
+    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+
+    fireEvent.click((await rail()).getAllByRole('button').find((b) => /^All/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Group by amount'));
+    fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: '' } });
+    // Another change of the address (a level opened) reads every filter again: each stays empty.
+    fireEvent.click(await head(/^2026 /));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).not.toBeNull());
+    expect(await chosen()).toMatch(/^All/);
+    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('');
+  });
 });
+
+/** Opens the day without the shop level (the shop is the rail's then). */
+async function openTheDay2() {
+  fireEvent.click(await head(/^2026 /));
+  fireEvent.click(await head(/^October 2026 /));
+  fireEvent.click(await head(/^Test Seller One /));
+  fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+}

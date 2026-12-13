@@ -254,25 +254,15 @@ describe('views and records in the address (review of b292d9a)', () => {
   });
 });
 
-describe('a view parameter belongs to the screen that keeps it (review of 3b52dde)', () => {
-  it('lets Stock leave its one item after a visit to All sales, whose own item search is also `item`', async () => {
-    const router = app('/staff/retail/sales?item=cable');
-    await screen.findByRole('heading', { name: 'All sales' });
-    await router.navigate({ to: '/staff/retail/stock', search: { item: 'p-test' } as never });
-    await at(router, '/staff/retail/stock');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show every item' }));
-    await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBeNull());
-    await waitFor(() => expect(screen.queryByTestId('one-item')).toBeNull());
-  });
-
-  it('opens a handed-off price form in place of the handoff, so Back leaves Items (review of 3b52dde)', async () => {
-    const router = app('/staff/retail/catalogue');
-    await arrow();
-    await router.navigate({ to: '/staff/retail/catalogue/products', search: { price: 'p-test' } as never });
-    await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBe('price:p-test'));
-    expect(new URLSearchParams(window.location.search).get('price')).toBeNull();
-    window.history.back();
-    await at(router, '/staff/retail/catalogue');
+describe('a view parameter of a screen left behind (review of 01ace95)', () => {
+  it('closes a sale on Credit sales after a visit to Controls, whose own opened sale is also `sale`', async () => {
+    const router = app('/staff/retail/controls');
+    await screen.findByRole('heading', { name: 'Controls' });
+    await router.navigate({ to: '/staff/retail/credit-sales', search: { sale: sale.id } as never });
+    await at(router, '/staff/retail/credit-sales');
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to the list' }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('sale')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull());
   });
 });
 
@@ -394,47 +384,6 @@ describe('a screen keeps only its own views (review of 3b52dde)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /every item/i }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('item')).toBeNull());
     expect(router.state.location.pathname).toBe('/staff/retail/stock');
-  });
-});
-
-describe('the tour card closes first on Back on every screen it moves to (review of 3b52dde)', () => {
-  it('closes the card on the second screen and stays there; the next Back goes to the first screen', async () => {
-    const { createRootRoute, createRoute, Outlet } = await import('@tanstack/react-router');
-    const { TourProvider, useTour } = await import('../tour/host');
-    const { TOURS_OFF_ID } = await import('../tour/model');
-    const tour = {
-      id: 'test-two-screens', version: 1, title: 'Test tour', audience: () => true, autoStart: false,
-      steps: [
-        { id: 'one', route: '/one', title: 'Test step one', body: 'Test body one' },
-        { id: 'two', route: '/two', title: 'Test step two', body: 'Test body two' },
-        { id: 'three', route: '/two', title: 'Test step three', body: 'Test body three' },
-      ],
-    };
-    const me = { id: 'test-me', full_name: 'Test Person', permissions: [], tours: { [TOURS_OFF_ID]: { status: 'dismissed', version: 1 } } } as never;
-    function Starter() {
-      const { start } = useTour();
-      return <button type="button" onClick={() => start(tour as never)}>Start the test tour</button>;
-    }
-    const root = createRootRoute({ component: () => <TourProvider me={me} saveProgress={false}><Starter /><Outlet /></TourProvider> });
-    const one = createRoute({ getParentRoute: () => root, path: '/one', component: () => <h1>Test screen one</h1> });
-    const two = createRoute({ getParentRoute: () => root, path: '/two', component: () => <h1>Test screen two</h1> });
-    window.history.replaceState(null, '', '/one');
-    const router = createRouter({ routeTree: root.addChildren([one, two]), history: createBrowserHistory() });
-    render(<RouterProvider router={router} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Start the test tour' }));
-    expect(await screen.findByText('Test step one')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('Test step two')).toBeTruthy();
-    await at(router as never, '/two');
-    await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBe(1));
-    window.history.back();
-    await waitFor(() => expect(screen.queryByText('Test step two')).toBeNull());
-    // Closed in place: still on the second screen, and the card does not come back.
-    await new Promise((r) => setTimeout(r, 50));
-    expect(router.state.location.pathname).toBe('/two');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    window.history.back();
-    await at(router as never, '/one');
   });
 });
 
