@@ -476,7 +476,9 @@ describe('the reports with no internet (#976)', () => {
     // `fresh`: false the second time (issue #1019), when the remembered place has already opened the one day from the
     // first call, with nothing left to click for that step.
     const openGrouped = async (fresh = true) => {
-      fireEvent.click(screen.getByLabelText('Group by amount'));
+      // The second mount is a reload of the same address, which keeps Group by amount on (issue #1075): tick it only if off.
+      const byAmount = screen.getByLabelText('Group by amount') as HTMLInputElement;
+      if (!byAmount.checked) fireEvent.click(byAmount);
       if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);

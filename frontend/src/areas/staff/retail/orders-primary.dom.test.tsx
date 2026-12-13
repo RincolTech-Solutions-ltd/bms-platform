@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockMe } from '../../../api/retail-mock';
@@ -69,6 +69,21 @@ beforeEach(() => {
   cancelled = as<CancellationsReport>({ orders: 0, items_minor: 0, by_source: [], items: [] });
 });
 afterEach(cleanup);
+
+describe('Orders keeps its source filter in the address (issue #1075, review of 3b52dde)', () => {
+  it('makes a source change a history step that Back undoes', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/orders');
+    show(<OrdersPage />);
+    await screen.findByTestId(`order-${order(1).id ?? ''}`);
+    const from = screen.getByLabelText('From') as HTMLSelectElement;
+    const value = from.options[1]?.value ?? '';
+    fireEvent.change(from, { target: { value } });
+    expect(new URLSearchParams(window.location.search).get('source')).toBe(value);
+    window.history.back();
+    await waitFor(() => expect((screen.getByLabelText('From') as HTMLSelectElement).value).toBe(''));
+    window.history.replaceState(null, '', '/');
+  });
+});
 
 describe('Orders keeps one primary while a delivery is recorded (ticket 4)', () => {
   it('makes New order plain while Delivered is open, and the primary again once it closes', async () => {

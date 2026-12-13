@@ -69,7 +69,8 @@ export function AcceptInvitation({ token, initial = { kind: 'password' } }: { to
 
   async function afterPassword(body: SignInResponse) {
     // The token has done its job; drop it from the address bar and the history.
-    window.history.replaceState(null, '', window.location.pathname);
+    // The router's own step index and key stay on the step (issue #1075), so its count of earlier steps holds.
+    window.history.replaceState(window.history.state, '', window.location.pathname);
     if (body.status === 'signed_in' && body.access_token) {
       setAccessToken(body.access_token);
       setStep({ kind: 'offer' });

@@ -6,7 +6,7 @@ import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, deepestKey, filterByTitle, openChildKey, readDrillPath, useDrillHistory, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, openChildKey, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -19,24 +19,30 @@ import { Problem } from './ui';
 // is one request that carries what was opened above it as filters; only the chosen path's level is drawn (an All row
 // first, then the groups, each a full screen away from its children; issue #1060: a bare list, the name with the count in
 // small grey text and one amount, and All goes on down the chain instead of ending it), with a breadcrumb, a back arrow, a search box and,
-// at a day level, Today and Yesterday. What is open lives in the screen and is remembered per user and list (issue
+// at a day level, Today and Yesterday. What is open lives in the address, one history step per level (issue #1075), and is remembered per user and list (issue
 // #1019), so coming back from a restock opened for correction, or reopening the page, finds the same place (a list that
 // already restores its own place, the cash book's "open the newest", keeps that instead). Issue #1062: every row is
 // the catalogue's ListRow, the name in full on its own line, so all the dated lists look alike.
 
 /** The view the person chose and the chain, remembered per user and list; changing either closes everything. */
-export function useListView<L extends string>(user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups) {
+export function useListView<L extends string>(
+  user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups,
+  /** For a list whose groups are in hand: whether a path in the address still names groups it shows (the cash book). */
+  holds?: (open: OpenGroups) => boolean,
+) {
   const [view, setViewState] = useState<ListView>(() => readView(user, list));
   const [chain, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
   // Issue #816: a list whose groups are already in hand (the cash book) can start with its newest records open; that
   // already answers "where the app restores place" (issue #1019), so the remembered path is read only where there is no
-  // such start, and a changed Group by order discards an old remembered path that no longer matches it.
-  const [initial] = useState(() => {
-    if (start) return { open: start(chain), remembered: false };
-    const remembered = readDrillPath(user, list, chain);
-    return remembered.size > 0 ? { open: remembered, remembered: true } : { open: new Map<string, string>(), remembered: false };
-  });
-  const [open, setOpen] = useState<OpenGroups>(initial.open);
+  // such start, and a changed Group by order discards an old remembered path that no longer matches it. Issue #1075: a
+  // path already in the address (a reload, Back from a record) wins over both.
+  const drill = useDrillOpen(
+    () => (start ? start(chain) : readDrillPath(user, list, chain)),
+    (open) => pathUsesLevels(open, known) && (holds?.(open) ?? true),
+  );
+  // Start again is offered once the screen opened somewhere other than the top on its own (a remembered place, a reload).
+  const [remembered] = useState(() => !start && drill.open.size > 0);
+  const { open } = drill;
   const persists = start === undefined;
   useEffect(() => { if (persists) writeDrillPath(user, list, open); }, [persists, user, list, open]);
   return {
@@ -46,14 +52,16 @@ export function useListView<L extends string>(user: string, list: ListName, orde
     setChain: (next: L[]) => {
       setChainState(next);
       writeChainOf(user, list, next);
-      setOpen(new Map());
+      drill.reset();
       if (persists) clearDrillPath(user, list);
     },
     open,
-    toggle: (key: string, label: string) => setOpen((o) => toggleGroup(o, key, label)),
-    shut: (key: string) => setOpen((o) => shutGroup(o, key)),
-    shutAll: () => setOpen(new Map()),
-    remembered: initial.remembered,
+    toggle: (key: string, label: string) => drill.go((o) => toggleGroup(o, key, label)),
+    shut: (key: string) => drill.go((o) => shutGroup(o, key)),
+    shutAll: () => drill.go(() => new Map()),
+    /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
+    trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
+    remembered,
   };
 }
 export type ListViewState<L extends string> = ReturnType<typeof useListView<L>>;
@@ -189,15 +197,10 @@ function useLevel<L extends string, G extends TreeGroup>({ kind, filterKey, chai
 export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, ...shared }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode }) {
   const { view } = shared;
   const crumbs = trailOf(view.open);
-  const onBack = () => {
-    const key = deepestKey(view.open);
-    if (key) view.shut(key);
-  };
-  useDrillHistory(view.open.size, onBack);
   return (
     <div data-tour="list-groups" className="rt-groups">
       <DrillTrail
-        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} onBack={onBack}
+        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut}
         startAgain={view.remembered} onStartAgain={view.shutAll}
       />
       <LevelList<L, G> index={0} sel={range} parent="" empty={empty} {...shared} />
@@ -227,6 +230,10 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   const openKey = openChildKey(view.open, parent, level);
   // An All remembered open where none is offered (an old stored path) is read as nothing chosen here.
   const chosenKey = !offersAll && openKey === ALL_KEY ? undefined : openKey;
+  // A choice the rows do not hold (a stale, paged or hand-typed key in the address) is cut back once every page is in (#1075).
+  const missing = chosenKey !== undefined && chosenKey !== ALL_KEY && !isTime(level) && !items.some((g) => (g.key ?? '') === chosenKey);
+  const settled = local || (query.data !== undefined && !query.isPlaceholderData && !query.isFetching);
+  useMissingChoice(missing, { settled, hasNextPage: local ? false : query.hasNextPage, isFetchingNextPage: query.isFetchingNextPage, fetchNextPage: query.fetchNextPage }, () => view.trim(pathOf(parent, level, chosenKey ?? '')));
 
   // Issue #1060: All skips this level and goes on down the chain with the same choice, as the owner's AppSheet does;
   // only at the end of the chain does it open onto the rows themselves.
@@ -241,7 +248,11 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
     const path = pathOf(parent, level, chosenKey);
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other level
     // only ever becomes "chosen" from a row that was already on screen, so its group is already in hand.
-    if (!group && !isTime(level)) return <p className="loading">Loading</p>;
+    if (!group && !isTime(level)) {
+      // A level that failed with nothing in hand says so with Try again, never Loading for ever (review of 3b52dde).
+      if (!local && query.error) return <><Problem error={query.error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>;
+      return <p className="loading">Loading</p>;
+    }
     const here = selectIn(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     if (last) return <>{renderRows(here)}</>;
     return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group ? { group } : undefined} {...shared} />;

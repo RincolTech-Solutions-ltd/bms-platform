@@ -13,6 +13,10 @@ with the same choice (decision 2), All sales ends on the items and their sale li
 each row is a bare line (the name, the count in small grey text, one amount), and the chosen group's own summary card above
 the next level is dropped (decision 5): the breadcrumb names the path and the All row carries its figure.
 
+Amended by ADR-159 (issue #1075, 12 Dec 2026): the open path is the `drill` search parameter, one history step per level
+(`useDrillOpen` replaces `useDrillHistory` of decision 1), so a reload lands on the same level; the header's back arrow and a
+drill-down's own Back take the same step.
+
 ## Context
 
 Sales (`sales-grouped.tsx`, `sales-chain.tsx`) and the other dated record lists (Savings, Expenses, Purchases, Stock, Usage, all

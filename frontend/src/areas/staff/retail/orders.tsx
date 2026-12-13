@@ -25,6 +25,7 @@ import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView
 import { Hint } from '../../../app/ui/Hint';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { useAddressText } from '../../../app/back';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -336,6 +337,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
 }
 
 type View = 'open' | 'ordered' | 'packed' | 'out_for_delivery' | 'today' | 'overdue' | 'delivered' | 'cancelled' | 'all';
+const VIEW_NAMES: readonly View[] = ['open', 'ordered', 'packed', 'out_for_delivery', 'today', 'overdue', 'delivered', 'cancelled', 'all'];
 
 const VIEWS: { value: View; label: string }[] = [
   { value: 'open', label: 'All open orders' },
@@ -360,8 +362,10 @@ export function OrdersPage() {
   const atStore = (me.branches ?? []).some((b) => b.id === single.branchId && b.sells_goods === false);
   const client = useQueryClient();
   const search = useLiveSearch();
-  const [view, setView] = useState<View>('open');
-  const [source, setSource] = useState<OrderSource | ''>('');
+  // Issue #1075 (review of b292d9a): the step shown is in the address, each change a history step.
+  const [view, setView] = useAddressText<View>('step', 'open', (raw) => VIEW_NAMES.includes(raw as View));
+  // Issue #1075 (review of 3b52dde): the source filter is in the address too, each change a history step.
+  const [source, setSource] = useAddressText<OrderSource | ''>('source', '', (raw) => SOURCES.some((s) => s.value === raw));
   const [making, setMaking] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [deliveringId, setDeliveringId] = useState<string | null>(null);

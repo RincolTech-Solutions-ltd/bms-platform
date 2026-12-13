@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { stepBack } from '../../../app/back';
 import { DEFAULT_CHAIN, chainUser, readChain, writeChain } from './sales-chain-state';
 
 // The sales lists, one level at a time (issue #1019, on top of the chain of issue #341): the default order opens shop,
@@ -85,11 +86,8 @@ const levelTitles = (holding: string) => levelTitlesOf([...document.querySelecto
 
 beforeEach(() => {
   localStorage.clear();
-  // useDrillHistory now reads window.history.state directly (review of 3c64ecf, must-fix 1) to tell a mount that
-  // lands back on one of its own tagged entries from a genuinely fresh one; jsdom's history is not reset between
-  // tests in this file the way localStorage is, so a tag an earlier test left current would otherwise leak into
-  // whichever test runs next and misread it as a restore.
-  window.history.replaceState(null, '');
+  // The open path lives in the address (issue #1075); jsdom keeps the address between tests, so each starts at the top.
+  window.history.replaceState(null, '', '/');
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer One')] }));
   getSale.mockImplementation(async () => sale('one', 'Test Buyer One'));
@@ -203,6 +201,8 @@ describe('the default chain, one level at a time', () => {
 
   it('shows the open path as a breadcrumb, a crumb shuts what is inside it, and the back arrow goes up one level', async () => {
     show(<AllSales />);
+    // Sales has no Back of its own under the title: the header's back arrow (stepBack) is the one Back (issue #1075 review).
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
@@ -212,17 +212,17 @@ describe('the default chain, one level at a time', () => {
 
     // The back arrow goes up exactly one level: undoing October reopens the months of 2026, with the shop and year
     // still chosen (the undone level's own row is a choice again, not gone).
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^October 2026 /)).toBeTruthy();
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(3);
 
     // Undoing the year the same way reopens the years of Gayaza, with the shop still chosen.
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^2026 /)).toBeTruthy();
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
 
     // Undoing the shop the same way reopens the shops, with nothing chosen and so no breadcrumb left to show.
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    act(() => stepBack());
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
 
@@ -235,20 +235,64 @@ describe('the default chain, one level at a time', () => {
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('goes up one level on the phone or browser Back press, the same as the screen arrow', async () => {
+  it('goes up one level on the phone or browser Back press, the same as the screen arrow (FR-UXN-17, issue #1075)', async () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     expect(await head(/^October 2026 /)).toBeTruthy();
-    fireEvent(window, new Event('popstate'));
-    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    window.history.back();
     expect(await head(/^2026 /)).toBeTruthy();
-    fireEvent(window, new Event('popstate'));
-    expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    window.history.back();
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^2026 / })).toBeNull();
   });
 
-  it('seeds history for a place restored on arrival, never opened this session, so a real phone Back still has something of this screen\'s own to go up through one level at a time (review of f889154, useDrillHistory)', async () => {
+  it('keeps every level in the address, one history step each, so the address names the level on screen (FR-UXN-17, issue #1075)', async () => {
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^2026 /));
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+    pushSpy.mockRestore();
+    expect(JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? 'null')).toEqual([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026']]);
+    // All is written as a star, so the address stays readable.
+    fireEvent.click(await head(/^All/));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).toContain('"month:*"'));
+  });
+
+  it('opens on the level the address names after a reload, with no history pushed and no remembered place needed (FR-UXN-17, issue #1075)', async () => {
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026']]);
+    window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+    try {
+      show(<AllSales />);
+      expect(await head(/^Test Seller One /)).toBeTruthy();
+      expect(within(await trail()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+      expect(pushSpy).not.toHaveBeenCalled();
+    } finally {
+      pushSpy.mockRestore();
+    }
+  });
+
+  it('goes up one level in place when the session has no earlier step, never out of the screen (FR-UXN-17, issue #1075)', async () => {
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026']]);
+    // A link opened fresh: the router numbers this first step 0, so there is nothing of the app's own to go back to.
+    window.history.replaceState({ __TSR_index: 0 }, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    const length = window.history.length;
+    show(<AllSales />);
+    expect(await head(/^October 2026 /)).toBeTruthy();
+    act(() => stepBack());
+    expect(await head(/^2026 /)).toBeTruthy();
+    act(() => stepBack());
+    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
+    // Each step replaced the one it was on: the browser's own history is no longer than it was.
+    expect(window.history.length).toBe(length);
+    expect(new URLSearchParams(window.location.search).get('drill')).toBe('[]');
+  });
+
+  it('seeds history for a place restored on arrival, never opened this session, so a real phone Back still goes up one level at a time (issue #1075)', async () => {
     localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
       ['/branch:b1', 'Test Branch Gayaza'],
       ['/branch:b1/year:2026', '2026'],
@@ -257,151 +301,56 @@ describe('the default chain, one level at a time', () => {
     show(<AllSales />);
     // Restored straight to the months of 2026 under Gayaza: two levels the person never clicked this session.
     expect(await head(/^October 2026 /)).toBeTruthy();
-    // One history entry per restored level, seeded on arrival, exactly as if each had been opened in turn; without
-    // this a real Back press here had nothing of this screen's own to go back through and left it entirely.
+    // One history step per restored level, exactly as if each had been opened in turn.
     expect(pushSpy).toHaveBeenCalledTimes(2);
     pushSpy.mockRestore();
-    fireEvent(window, new Event('popstate'));
-    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    window.history.back();
     expect(await head(/^2026 /)).toBeTruthy();
     // The root crumb plus the one level still open (the shop): the year, undone by the one press, is gone from it.
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 2): a foreign history round trip.
-  it('never shuts a level for a foreign push and pop over it, such as the item picker\'s own full height screen closing itself (review of 3c64ecf)', async () => {
+  // JUSTIFICATION-A3: one test for the one guard: a foreign history round trip over the drill-down.
+  it('never shuts a level for a foreign push and pop over it, such as the item picker\'s own full height screen closing itself', async () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
     expect(await head(/^October 2026 /)).toBeTruthy();
-    // The picker pushes its own entry over ours and closes itself with history.back(): the popstate lands back on
-    // the one entry of ours already current, unchanged, which is not a step back through the drill at all.
-    const ours = window.history.state as unknown;
-    fireEvent(window, new PopStateEvent('popstate', { state: ours }));
+    // The picker pushes its own step over ours and closes itself with history.back(): the address is the same level.
+    window.history.pushState({ itemScreen: 'test' }, '');
+    window.history.back();
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await head(/^October 2026 /)).toBeTruthy();
     expect(within(await trail()).getAllByRole('listitem')).toHaveLength(3);
     // A real Back afterwards still goes up exactly one level.
-    fireEvent(window, new Event('popstate'));
-    expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
+    window.history.back();
     expect(await head(/^2026 /)).toBeTruthy();
   });
 
-  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 2): a stray Back with nothing of ours open.
-  it('ignores a stray Back at the top, so the next back arrow step still takes its own one history step (review of 3c64ecf)', async () => {
+  it('cuts a choice the level no longer has back to the deepest part that holds, never Loading for ever (issue #1075 review)', async () => {
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026'], ['seller:u9', 'Test Seller Gone']]);
+    window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    show(<AllSales />);
+    expect(await head(/^Test Seller One /)).toBeTruthy();
+    await waitFor(() => expect(JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]')).toHaveLength(3));
+    expect(screen.queryByText('Loading')).toBeNull();
+  });
+
+  it('says the read failed, with Try again, when a chosen level\'s groups never came, never Loading for ever (review of 3b52dde)', async () => {
+    summary.mockImplementation(async (q) => (q.level === 'seller' ? Promise.reject(new Error('Test failure')) : answer(q)));
+    const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026'], ['seller:u1', 'Test Seller One']]);
+    window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    show(<AllSales />);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText('Loading')).toBeNull();
+  });
+
+  it('ignores a path in the address with a level this list does not have, starting at the top', async () => {
+    const drill = JSON.stringify([['supplier:s1', 'Test Supplier 01']]);
+    window.history.replaceState(null, '', `/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
     show(<AllSales />);
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
-    fireEvent(window, new Event('popstate'));
-    expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
-    fireEvent.click(await head(/^Test Branch Gayaza /));
-    fireEvent.click(await head(/^2026 /));
-    expect(await head(/^October 2026 /)).toBeTruthy();
-    const goSpy = vi.spyOn(window.history, 'go');
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(await head(/^2026 /)).toBeTruthy();
-    expect(goSpy).toHaveBeenCalledTimes(1);
-    expect(goSpy).toHaveBeenCalledWith(-1);
-    goSpy.mockRestore();
-  });
-
-  // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 3): a reload keeps the browser's history.
-  it('pushes no second copy of a remembered place\'s history after a reload, and Back still goes up one level (review of 3c64ecf)', async () => {
-    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
-      ['/branch:b1', 'Test Branch Gayaza'],
-      ['/branch:b1/year:2026', '2026'],
-    ]));
-    // The entry current after the reload is the drill's own, left from before it, with the same depth it was tagged
-    // at (review of b11847c, must-fix M1: the tag's own depth, never just this mount's, is what decides this).
-    window.history.replaceState({ drill: true, n: 424242, d: 2 }, '');
-    const pushSpy = vi.spyOn(window.history, 'pushState');
-    try {
-      show(<AllSales />);
-      expect(await head(/^October 2026 /)).toBeTruthy();
-      expect(pushSpy).not.toHaveBeenCalled();
-      fireEvent(window, new Event('popstate'));
-      expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
-      expect(await head(/^2026 /)).toBeTruthy();
-    } finally {
-      pushSpy.mockRestore();
-      window.history.replaceState(null, '');
-    }
-  });
-
-  // JUSTIFICATION-A3: one test for the one guard (review of 8536cd6, must-fix M1): an in-app remount, no reload at all.
-  it('adopts an already-tagged entry on a plain in-app remount too, not only a genuine reload (review of 8536cd6)', async () => {
-    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
-      ['/branch:b1', 'Test Branch Gayaza'],
-      ['/branch:b1/year:2026', '2026'],
-    ]));
-    // The entry current is the drill's own, left from a previous mount of this same screen (a sale's address handed
-    // back to, or leaving through the menu and returning the same way): no actual reload, so the Navigation Timing
-    // entry this screen used to gate on says nothing of the kind.
-    window.history.replaceState({ drill: true, n: 777777 }, '');
-    const pushSpy = vi.spyOn(window.history, 'pushState');
-    try {
-      show(<AllSales />);
-      expect(await head(/^October 2026 /)).toBeTruthy();
-      expect(pushSpy).not.toHaveBeenCalled();
-      fireEvent(window, new Event('popstate'));
-      expect(screen.queryByRole('button', { name: /^October 2026 / })).toBeNull();
-      expect(await head(/^2026 /)).toBeTruthy();
-    } finally {
-      pushSpy.mockRestore();
-      window.history.replaceState(null, '');
-    }
-  });
-
-  // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M1, scenario A): the tag remembers less.
-  it('pushes only the real gap when the current entry\'s own tag remembers fewer levels than this mount opens at (review of b11847c)', async () => {
-    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([
-      ['/branch:b1', 'Test Branch Gayaza'],
-      ['/branch:b1/year:2026', '2026'],
-      ['/branch:b1/year:2026/month:2026-10', 'October 2026'],
-    ]));
-    // The tag remembers only one level deep: as if two levels were opened and shut again (an in-app Back arrow,
-    // each a real pop of its own) before a menu round trip truncated the rest of the original stack, leaving only
-    // this one real entry behind it. The remembered path above still opens three levels deep on this mount, so only
-    // the two missing ones should be pushed now, never all three again (the earlier round's fix assumed the tag's
-    // own depth always equalled whatever this mount opens at, which is not true here).
-    window.history.replaceState({ drill: true, n: 900001, d: 1 }, '');
-    const pushSpy = vi.spyOn(window.history, 'pushState');
-    const goSpy = vi.spyOn(window.history, 'go');
-    try {
-      show(<AllSales />);
-      expect(await head(/^Test Seller One /)).toBeTruthy();
-      expect(pushSpy).toHaveBeenCalledTimes(2);
-      // A jump straight to the top now backs exactly as far as the real stack reaches (3: the one tagged entry plus
-      // the two just pushed), never the 5 a stale assumption of "the tag's depth is always this mount's own" would
-      // have called for here, which would have walked the app out past its own real entries.
-      fireEvent.click(screen.getByRole('button', { name: 'All sales' }));
-      // One traversal of all three steps at once (review of 2e0289a), never three back() calls in a row.
-      expect(goSpy).toHaveBeenCalledTimes(1);
-      expect(goSpy).toHaveBeenCalledWith(-3);
-    } finally {
-      pushSpy.mockRestore();
-      goSpy.mockRestore();
-      window.history.replaceState(null, '');
-    }
-  });
-
-  // JUSTIFICATION-A3: one test for the one guard (review of b11847c, must-fix M1, scenario B): the tag remembers more.
-  it('backs off its own stale entries at once when the remembered place was cleared but the tag remembers more (review of b11847c)', async () => {
-    // No remembered path this time (as if the next business day, a changed Group by, or a cleared chain had cleared
-    // it): this mount opens at the very top, depth 0, while the entry already current still remembers two levels
-    // from before that happened.
-    window.history.replaceState({ drill: true, n: 900002, d: 2 }, '');
-    const goSpy = vi.spyOn(window.history, 'go');
-    try {
-      show(<AllSales />);
-      expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
-      expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-      // The two stale levels are walked off the real stack at once, on arrival, rather than left for two later
-      // phone Back presses to spend doing nothing each (the review's "dead Back press" symptom).
-      expect(goSpy).toHaveBeenCalledTimes(1);
-      expect(goSpy).toHaveBeenCalledWith(-2);
-    } finally {
-      goSpy.mockRestore();
-      window.history.replaceState(null, '');
-    }
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
   });
 
   // JUSTIFICATION-A3: one test for the one guard (review of 8536cd6, must-fix M2): the remembered place expires.

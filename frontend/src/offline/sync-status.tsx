@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
+import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
 import { EntryState, makerName } from './entry-state';
 import { discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
@@ -52,6 +53,17 @@ export function SyncStatus() {
   const online = useOnline();
   const outbox = useOutbox();
   const sheet = useRef<HTMLDialogElement>(null);
+  // Open or not, for the phone's Back (issue #1075): the sheet closes first. Its own Escape closes it too (the close event).
+  const [shown, setShown] = useState(false);
+  const show = () => {
+    openSheet(sheet.current);
+    setShown(true);
+  };
+  const hide = () => {
+    closeSheet(sheet.current);
+    setShown(false);
+  };
+  useBackCloses(shown, hide);
   if (!offline) return null;
   const list = waiting(outbox.items, outbox.formHeld);
   const failed = failedCount(outbox.items);
@@ -64,7 +76,7 @@ export function SyncStatus() {
   return (
     <div className="sync-status">
       {news && (
-        <button type="button" className="btn-ghost btn-sm sync-button" aria-haspopup="dialog" aria-label={words} title={words} data-tour="sync-status" onClick={() => openSheet(sheet.current)}>
+        <button type="button" className="btn-ghost btn-sm sync-button" aria-haspopup="dialog" aria-label={words} title={words} data-tour="sync-status" onClick={show}>
           <span className={`sync-dot sync-dot-${state}`} data-testid="sync-dot" data-state={state} aria-hidden="true" />
           {/* The state in words beside the dot, so it never rests on colour alone (WCAG 1.4.1); the button's name says it all. */}
           <span className="sync-word" data-testid="sync-word" aria-hidden="true">
@@ -79,8 +91,8 @@ export function SyncStatus() {
           )}
         </button>
       )}
-      <dialog ref={sheet} className="sheet sync-sheet" aria-labelledby="sync-title">
-        <SyncSheet online={online} onClose={() => closeSheet(sheet.current)} />
+      <dialog ref={sheet} className="sheet sync-sheet" aria-labelledby="sync-title" onClose={() => setShown(false)}>
+        <SyncSheet online={online} onClose={hide} />
       </dialog>
     </div>
   );

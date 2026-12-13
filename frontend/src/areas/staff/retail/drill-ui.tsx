@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, stepBack, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch } from '../../../app/ui/useLiveSearch';
 import { periodTitle } from './sales-grouped-state';
@@ -22,7 +23,8 @@ export const ALL_KEY = '\u0000all';
  * child its own row list stops being drawn (nothing else there can be tapped to open a second one). */
 export function openChildKey(open: DrillOpen, parent: string, level: string): string | undefined {
   const prefix = `${parent}/${level}:`;
-  for (const key of open.keys()) if (key.startsWith(prefix)) return key.slice(prefix.length);
+  // A direct child only: a key further down under it also starts with the prefix.
+  for (const key of open.keys()) if (key.startsWith(prefix) && !key.slice(prefix.length).includes('/')) return key.slice(prefix.length);
   return undefined;
 }
 
@@ -47,6 +49,14 @@ function pathLevels(open: DrillOpen): string[] {
 export function pathFollowsChain<L extends string>(open: DrillOpen, chain: readonly L[]): boolean {
   const levels = pathLevels(open);
   return levels.length > 0 && levels.length <= chain.length && levels.every((level, i) => level === chain[i]);
+}
+
+/** True when every level a path in the address names is one the list knows, each once (issue #1075): the screen may leave
+ * a level out (one shop chosen at the top) or add one (the item under a fixed chain), so the address is not held to the
+ * stored Group by order the way a remembered path is; a level the list does not have is a link that is not this list's. */
+export function pathUsesLevels<L extends string>(open: DrillOpen, known: readonly L[]): boolean {
+  const levels = pathLevels(open);
+  return levels.every((level) => known.includes(level as L)) && new Set(levels).size === levels.length;
 }
 
 const drillStoreKey = (user: string, list: string) => `bms.drillPath.${list}.${user}`;
@@ -108,128 +118,87 @@ export function clearDrillPath(user: string, list: string): void {
   }
 }
 
-/** Popstate replies caused by our own history.go() traversals below, so the real Back press is never confused with them (the
- * same counting pattern as the item picker's full height screen, ItemCombobox.tsx). */
-let drillBacksPending = 0;
-let drillOwnBack = false;
-let drillBacksExpire: ReturnType<typeof setTimeout> | undefined;
-if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
-    drillOwnBack = drillBacksPending > 0;
-    if (drillOwnBack) drillBacksPending--;
-  });
-}
-/** The next tag for a pushed entry of ours (module wide, so two never collide): lets a popstate be told apart from
- * one that only round-trips over us (the item picker's own full height screen, pushed and popped again on top of
- * ours, issue #1019 review) by comparing the entry it lands on to the one we last knew was ours, not merely "not one
- * of our own counted backs" (drillOwnBack above answers only that, and stays false for a foreign pop entirely). */
-let drillSeq = 0;
+const sameDrill = (a: DrillOpen, b: DrillOpen) => drillToParam(a) === drillToParam(b);
 
 /**
- * Keeps the phone and browser history in step with how deep the drill-down is (issue #1019): going one level deeper
- * pushes one history step, so the phone's own Back and the screen's own back arrow both go up exactly one level. A step
- * taken in place instead (a breadcrumb jumped back several levels at once, or Start again) takes the same number of
- * steps off the browser history too, so it never falls out of step; a real Back already took its own step by itself,
- * so it is never read as needing a second one on top of it.
+ * What is open, kept in the address (issue #1075, ADR-159, replacing the history steps of issue #1019 that held no address):
+ * every level opened is one history step with the path in the `drill` parameter, so the header's back arrow, the phone's own
+ * Back and a reload all land on the same level, and the sale page's Back finds the list where it was. On arrival with no
+ * path in the address, `start` (a remembered place, the cash book's newest records, a handback) is opened one history step
+ * per level over the top, exactly as if each level had been tapped in turn, so Back still goes up one level at a time.
+ * A path in the address that names a level the list does not have is the top, and so is any path when `startWins` (the
+ * sale page's handback of issue #933, which already knows the place, or knows it must start fresh). `go` pushes one step; `reset`
+ * replaces the current one (a changed Group by is not a place to come back to).
  */
-export function useDrillHistory(depth: number, onBack: () => void): void {
-  // The entry already current keeps whatever we tagged it with across anything that leaves it in place and brings
-  // this component back to mount again over it: a true reload, or an in-app remount that lands back on it without
-  // one (a sale's own address handed back to by the phone's Back, leaving through the menu and returning the same
-  // way, issue #1019 review: the earlier reload-only check pushed a fresh stack on top of the one already there
-  // every time this happened without an actual reload, and once the tab was ever reloaded even once, the same stale
-  // check kept reading every later remount as "restored" whether or not it really landed back on a tagged entry).
-  // Guessed from nothing but the entry's own tag, never from a cached "was this page ever reloaded" flag.
-  const restoredState = typeof window !== 'undefined' ? (window.history.state as { drill?: boolean; n?: number; d?: number } | null) : null;
-  const restored = restoredState?.drill === true;
-  // How deep the tagged entry itself says the stack already reaches (issue #1019 review): a remount can open at a
-  // different depth than that (the cash book's own startOpen is recomputed fresh on every mount and can land
-  // shallower or deeper than the entry the browser actually carried back to; a remembered path can also have been
-  // cleared since the tag was made). Never assumed equal to the depth this mount happens to open at; a tag with no
-  // depth of its own (an older one, from before this round) falls back to that assumption, the one earlier case
-  // this already covered correctly.
-  const restoredDepth = restored ? Math.max(0, restoredState?.d ?? depth) : 0;
-  // Starts at the tagged depth, not the depth this mount opens at, so the effect below reconciles the two exactly as
-  // it already does for an explicit crumb jump: pushes the difference if this mount opens deeper (a view opened
-  // several levels deep on arrival with a fresh entry below it, the cash book's own startOpen or a remembered path
-  // reached by navigating in, pushed none of those levels yet, so this finds them all still to push, the same as if
-  // each had been clicked open in turn), or walks the real stack back down if this mount opens shallower (the
-  // tagged entry remembers more of the drill than this mount still shows). Without the first half, a real phone
-  // Back press on such a screen had nothing of this screen's own to go back through and left it entirely (issue
-  // #1019 review); without the second, a jump up from here called history.back() for levels only the tag thought
-  // were still open, leaving the screen (or the app) once they ran out for real.
-  const last = useRef(restoredDepth);
-  // How many steps this screen has pushed of its own (or recognised as already pushed before a restore), so
-  // collapsing back past where it started (several breadcrumb levels at once, Start again) never calls back() more
-  // times than that, or it leaves the page entirely once there is nothing further of this screen's own left to
-  // return through (issue #1019 review, the All records crumb once took the whole phone out of the app this way).
-  const pushed = useRef(restoredDepth);
-  // The tag of every entry of our own still on the stack, in order (the last is the one we are on right now). Only
-  // the current one is ever real after a restore (read straight off the live history state above, so it needs no
-  // guessing); a deeper one left over from before the restore is a placeholder until a real pop actually reaches it,
-  // which retags it for good (the real pop branch below).
-  const ownTags = useRef<number[]>(restoredDepth > 0 ? [...Array(Math.max(0, restoredDepth - 1)).fill(-1), restoredState?.n ?? -1] : []);
-  const realPop = useRef(false);
-  useEffect(() => {
-    const delta = depth - last.current;
-    if (delta > 0) {
-      const base = pushed.current;
-      for (let i = 0; i < delta; i++) {
-        drillSeq += 1;
-        window.history.pushState({ drill: true, n: drillSeq, d: base + i + 1 }, '');
-        ownTags.current.push(drillSeq);
-      }
-      pushed.current += delta;
-    } else if (delta < 0) {
-      if (realPop.current) {
-        pushed.current = Math.max(0, pushed.current - 1);
-      } else {
-        const backs = Math.min(-delta, pushed.current);
-        pushed.current -= backs;
-        if (backs > 0) {
-          ownTags.current.splice(ownTags.current.length - backs, backs);
-          // One traversal of all the steps at once (issue #1019 review): several back() calls in a row can be merged
-          // by the browser into one, and each would answer with a popstate of its own to count; go(-n) answers once.
-          drillBacksPending += 1;
-          clearTimeout(drillBacksExpire);
-          drillBacksExpire = setTimeout(() => { drillBacksPending = 0; }, 250);
-          window.history.go(-backs);
-        }
-      }
-    }
-    realPop.current = false;
-    last.current = depth;
-  }, [depth]);
-  // Every render, as useHashSection.ts does for the same reason: onBack must always be the latest closure.
-  useEffect(() => {
-    const onPop = (e: PopStateEvent) => {
-      if (drillOwnBack) return;
-      // Nothing of our own open to go back through: a popstate here is never ours to answer (also what keeps a real
-      // Back at depth 0 from setting realPop with no depth effect ever left to run and clear it again, issue #1019
-      // review).
-      if (ownTags.current.length === 0) return;
-      const state = e.state as { drill?: boolean; n?: number; d?: number } | null;
-      // A foreign push and pop (the item picker's own full height screen, opened and closed over us) lands back on
-      // the one entry of ours already current, unchanged, never a step away from it; only a different one (or none
-      // of ours at all) is a real step back through our own entries (issue #1019 review).
-      if (state?.drill && state.n === ownTags.current.at(-1)) return;
-      ownTags.current.pop();
-      // The new top is a placeholder only the first time a real pop ever reaches it (a restored entry from before a
-      // reload, never yet re-tagged): give it a real tag of its own now, so the next foreign round trip at this same
-      // level is told apart correctly too, with its own depth (how many of ours are left, counting this one).
-      if (ownTags.current.length > 0 && ownTags.current.at(-1) === -1) {
-        drillSeq += 1;
-        ownTags.current[ownTags.current.length - 1] = drillSeq;
-        // Keeps whatever else the entry already carries (the router's own state), adding only the drill's tag.
-        const current = (window.history.state ?? {}) as Record<string, unknown>;
-        window.history.replaceState({ ...current, drill: true, n: drillSeq, d: ownTags.current.length }, '');
-      }
-      realPop.current = true;
-      onBack();
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => boolean, startWins = false) {
+  const fitsNow = useRef(fits);
+  fitsNow.current = fits;
+  const fromUrl = (): DrillOpen => {
+    const open = currentDrill();
+    return open.size > 0 && fitsNow.current(open) ? open : new Map<string, string>();
+  };
+  const [first] = useState(() => {
+    // The address decides whenever it names a place that still fits, the top (`[]`) included: a remount at the top never
+    // opens deep again (review of b292d9a). Only a first arrival (no `drill` at all), a path that no longer fits (the cash
+    // book's rows changed) or the sale page's handback opens `start`.
+    const url = currentDrill();
+    const urlDecides = !startWins && hasDrillParam() && (url.size === 0 || fitsNow.current(url));
+    return urlDecides ? { open: url as DrillOpen, seed: false } : { open: start(), seed: true };
   });
+  const [open, setOpen] = useState<DrillOpen>(first.open);
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    // Seeded once (StrictMode runs this twice; the second finds the path already in the address): the step under it is the
+    // top, then one pushed step per level, as if each had been tapped in turn.
+    const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
+    if (first.seed && !already && (first.open.size > 0 || hasDrillParam())) {
+      writeDrill(new Map(), false);
+      const keys = [...first.open.keys()];
+      for (let i = 1; i <= keys.length; i++) writeDrill(new Map([...first.open].slice(0, i)), true);
+    }
+    const read = () => {
+      const next = fromUrl();
+      if (!sameDrill(next, latest.current)) setOpen(next);
+    };
+    window.addEventListener('popstate', read);
+    window.addEventListener(DRILL_EVENT, read);
+    return () => {
+      window.removeEventListener('popstate', read);
+      window.removeEventListener(DRILL_EVENT, read);
+    };
+    // Once per mount: the address is read again on every step after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const write = (next: DrillOpen, push: boolean) => {
+    if (sameDrill(next, latest.current)) return;
+    latest.current = next;
+    setOpen(next);
+    writeDrill(next, push);
+  };
+  return {
+    open,
+    go: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), true),
+    /** The current step corrected in place (a choice the list no longer has), never a step of its own. */
+    swap: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), false),
+    reset: () => write(new Map(), false),
+  };
+}
+
+/**
+ * A choice in the address that the level's rows do not hold (issue #1075 review: a stale, paged or hand-typed key): the next
+ * page is asked for while there is one, and once the level has every page and still lacks it, the path is cut back to the
+ * deepest part that holds (`trim`, which replaces the step), never left on Loading for ever.
+ */
+export function useMissingChoice(missing: boolean, level: { settled: boolean; hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage: () => unknown }, trim: () => void): void {
+  const { settled, hasNextPage, isFetchingNextPage, fetchNextPage } = level;
+  const trimNow = useRef(trim);
+  trimNow.current = trim;
+  useEffect(() => {
+    if (!missing || !settled || isFetchingNextPage) return;
+    if (hasNextPage) void fetchNextPage();
+    else trimNow.current();
+  }, [missing, settled, hasNextPage, isFetchingNextPage, fetchNextPage]);
 }
 
 export interface Crumb { key: string; label: string }
@@ -240,19 +209,22 @@ export interface Crumb { key: string; label: string }
  * dropping back to the years. Reuses the exact markup and class of the breadcrumb the sales and grouped lists already
  * drew (rt-group-trail), so no new styling is needed and the existing tests of it still find the same crumbs.
  */
-export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, startAgain, onStartAgain }: {
+export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, backButton = true, startAgain, onStartAgain }: {
   crumbs: Crumb[];
   rootLabel: string;
   onRoot: () => void;
   onJump: (key: string) => void;
-  onBack: () => void;
+  /** One step back; the header arrow's own step (stepBack) unless a screen needs its own. */
+  onBack?: () => void;
+  /** False where the header's back arrow is the only Back (Sales, issue #1075 review): the same step, drawn once. */
+  backButton?: boolean;
   startAgain?: boolean;
   onStartAgain?: () => void;
 }) {
   if (crumbs.length === 0) return null;
   return (
     <>
-      <button type="button" onClick={onBack}>Back</button>
+      {backButton && <button type="button" onClick={onBack ?? (() => stepBack())}>Back</button>}
       <nav aria-label="Where you are" className="rt-group-trail">
         <ol>
           <li><button type="button" className="btn-link" onClick={onRoot}>{rootLabel}</button></li>

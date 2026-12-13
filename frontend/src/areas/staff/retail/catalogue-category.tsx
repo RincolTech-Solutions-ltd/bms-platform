@@ -6,7 +6,7 @@ import { Field } from '../../../app/ui/Field';
 import { retail, type Category, type Product } from '../../../api/retail';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
-import { Editing, ProductCard, ProductForm } from './catalogue-products';
+import { Editing, ProductCard, ProductForm, useItemView } from './catalogue-products';
 import { ItemAddedNext } from './next-steps';
 import { ScreenLink } from './screen-link';
 import { ScreenToast } from './toast';
@@ -71,14 +71,14 @@ function PrefixEditor({ category, onSaved }: { category: Category; onSaved: (tex
   );
 }
 
-type View = { mode: 'list' } | { mode: 'new' } | { mode: 'edit' | 'price'; id: string };
 
 export function CategoryPage({ categoryId }: { categoryId: string }) {
   const { me } = useStaff();
   const profit = useProfitAccess();
   const { show, toast } = useToast();
   const queryClient = useQueryClient();
-  const [view, setView] = useState<View>({ mode: 'list' });
+  // Issue #1075 review: the form open is in the address, a history step (useItemView, shared with Items).
+  const [view, setView] = useItemView();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
   const category = (categories.data ?? []).find((c) => c.id === categoryId);
   const items = useQuery({

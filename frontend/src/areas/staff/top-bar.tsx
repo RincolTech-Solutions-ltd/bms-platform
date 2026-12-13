@@ -14,6 +14,7 @@ import { Sheet } from '../../app/ui/Sheet';
 import { ALL_BRANCHES, branchLabel } from '../../auth/branch';
 import { icons } from '../../components/icons';
 import { useHelpSheet } from '../../tour/host';
+import { useBackCloses } from '../../app/back';
 import { BranchOptions, ShopLogo } from './branch-picker';
 
 // The parts of the staff top bar (issue #526): one 56px bar whose title is the business and the branch in use, tappable to
@@ -71,6 +72,8 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const help = useHelpSheet(true);
+  // The open person menu closes on the phone's Back first (issue #1075).
+  useBackCloses(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

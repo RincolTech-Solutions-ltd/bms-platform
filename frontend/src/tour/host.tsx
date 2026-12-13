@@ -21,6 +21,7 @@ import {
   trapFocus,
 } from './model';
 import { TourBackdrop, TourCard } from './spotlight';
+import { leaveOverlayStep, useBackCloses } from '../app/back';
 import { TOURS } from './tours';
 
 // The tour runtime (issue #19, ADR-025): starts the user's first-run tour once, goes to each
@@ -146,6 +147,11 @@ export function TourProvider({ me, saveProgress = true, children }: { me: Me; sa
     [active, remember, record],
   );
 
+  // A tour card open over the page closes on the phone's Back first (issue #1075), as its Close does. On each screen the tour
+  // moves to, the card's step is on top of that screen, so Back closes the card there first (review of 3b52dde).
+  useBackCloses(active !== null, () => end(false), pathname);
+  const leaving = useRef(false);
+
   const go = useCallback(
     (direction: 1 | -1) => {
       if (!active) return;
@@ -167,7 +173,14 @@ export function TourProvider({ me, saveProgress = true, children }: { me: Me; sa
   useEffect(() => {
     if (!active || !step) return;
     if (step.route && !samePage(pathname, step.route)) {
-      void navigate({ to: step.route as never });
+      // The card's own step comes off first, so the next screen takes its place in the history (review of 3b52dde).
+      if (leaving.current) return;
+      leaving.current = true;
+      const route = step.route;
+      leaveOverlayStep(() => {
+        leaving.current = false;
+        void navigate({ to: route as never });
+      });
       return;
     }
     if (!step.target) {

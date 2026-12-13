@@ -14,6 +14,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
+import { useAddressRecord } from '../../../app/back';
 import { useMedia } from '../../../components/side-menu';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
@@ -242,7 +243,8 @@ export function PriceLists() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const back = useComeBack();
-  const [open, setOpen] = useState<string | null>(null);
+  // Issue #1075 (review of b292d9a): the list opened is in the address, a history step.
+  const [open, setOpen, closeList] = useAddressRecord('list');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [strict, setStrict] = useState(false);
@@ -251,7 +253,7 @@ export function PriceLists() {
   const create = useMutation({
     mutationFn: () => retail.createPriceList({ name: name.trim(), strict }),
     onSuccess: (l) => {
-      setName(''); setStrict(false); setAdding(false); setOpen(l.id ?? null); void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      setName(''); setStrict(false); setAdding(false); if (l.id) setOpen(l.id); void queryClient.invalidateQueries({ queryKey: ['retail'] });
       // Opened from an empty list on a form (issue #619): what was added takes the person back to that form.
       back?.();
     },
@@ -290,7 +292,7 @@ export function PriceLists() {
       {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add price list.</p>}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="price-list-lists">
         {(lists.data ?? []).map((l) => (
-          <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} onOpen={() => setOpen(open === l.id ? null : (l.id ?? null))} onChange={(body) => change.mutate({ list: l, body })} />
+          <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} onOpen={() => (open === l.id ? closeList() : l.id && setOpen(l.id))} onChange={(body) => change.mutate({ list: l, body })} />
         ))}
       </ul>
       {selected && <Items key={selected.id} list={selected} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}

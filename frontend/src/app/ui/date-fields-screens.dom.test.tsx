@@ -75,6 +75,23 @@ describe('the screens on the shared date fields (#988)', () => {
     await waitFor(() => expect(insights.brief).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: '2026-10-20' })));
   });
 
+  it('insights: the range and Group by are in the address, each a history step Back undoes (issue #1075, review of 3b52dde)', async () => {
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/insights');
+    await shell(<Insights />, '/staff/insights', { ...ADMIN, permissions: [...(ADMIN.permissions ?? []), 'lending.insights.read'] } as Me);
+    const filters = await screen.findByRole('form', { name: 'Filters' });
+    const pair = filters.querySelector('.date-range-fields') as HTMLElement;
+    fireEvent.change(input('From', pair), { target: { value: '2026-10-01' } });
+    expect(new URLSearchParams(window.location.search).get('range')).toBe(`custom~2026-10-01~${businessToday()}`);
+    fireEvent.change(within(filters).getByLabelText('Group by'), { target: { value: 'week' } });
+    expect(new URLSearchParams(window.location.search).get('grain')).toBe('week');
+    window.history.back();
+    await waitFor(() => expect((within(filters).getByLabelText('Group by') as HTMLSelectElement).value).toBe(''));
+    expect(input('From', pair).value).toBe('2026-10-01');
+    window.history.back();
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('range')).toBeNull());
+    window.history.replaceState(null, '', '/');
+  });
+
   it('supplier statement: From and To both needed, no limit added, and the days asked for', async () => {
     const statement = vi.fn(async () => ({ supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', from: '', to: '', opening_minor: 0, closing_minor: 0, lines: [] }));
     Object.assign(retail, createMockRetail(), { supplierStatement: statement });
