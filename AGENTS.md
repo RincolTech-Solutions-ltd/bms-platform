@@ -1356,7 +1356,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `usual-pack.dom.test.tsx`, `units-ui.test.tsx`, `restocks.dom.test.tsx`. Follow-ups (issue #1083): feature search keeps
   Cartons and boxes beside Items (`featureKey`, the path with its search) and the full Price lists line; the packs line reads
   "How many pieces, kg or metres are in a pack"; Enter is stopped only in a pack field, not on its buttons; another unit puts It
-  holds back to the biggest package and a filled in usual size follows It holds; the cartons tour (version 4) says Cartons and
+  holds back to the biggest package and a filled in usual size follows It holds; the cartons tour (still version 3, so it is not shown again) says Cartons and
   boxes. Tests: `feature-search-state.test.ts` and the ones above.
 
 ## Reading order

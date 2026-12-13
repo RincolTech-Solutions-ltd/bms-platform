@@ -53,11 +53,12 @@ An owner and the dev lead both found packs and price lists confusing at the same
    beside the others too; before that it still says Add a bigger package. A unit with a fixed count (a dozen) switches It holds
    to the single unit, so a dozen is 12 pieces, as the old form sent it, never 12 of the biggest package. Issue #1083: any
    other unit puts It holds back to the biggest package, and a size the app filled in from a unit's usual pack follows It holds
-   (the usual pack counts single units, so it is filled in for the single unit and taken away again for the biggest package),
+   (a usual pack names the unit it counts, so its size is filled in only while It holds names that unit, such as a sack of 50
+   pieces while It holds is the single unit, and taken away again for another),
    while a size the owner typed stays. The pack section keeps Enter in a field from submitting the item form around it, so a
    phone's Go key in a pack field neither adds the pack nor saves the item; Enter on one of its buttons still presses it (issue
    #1083). The feature has one name in the screens, Cartons and boxes (`WORDS.packs`, the item's section, the menu, the
-   Retail page, the Retail settings switch, feature search and, since issue #1083, the cartons tour, version 4).
+   Retail page, the Retail settings switch, feature search and, since issue #1083, the cartons tour, kept at version 3 so a wording change does not show it again to owners who finished it).
 4. **The Buy stock hint only when the item has no such pack.** `chosenUnitHint` takes the item and the chosen unit and says
    nothing when the item has an active pack of that unit. A unit is chosen on Buy stock only from the item's active buying
    packs, so the hint can still show in one case: a purchase entered again (Correct, then Enter it again) whose line keeps a box

@@ -461,7 +461,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
     // Only what changed counts as filled in, so a size or Used for the owner chose is never taken for one the app filled.
     setFilled({ size: refill(unit, nextHolds), purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
   };
-  // Issue #1083: a usual size is a size of one unit (a bale of 50 pieces), so switching It holds fills in the size that matches it,
+  // Issue #1083: a usual size counts the unit it names (a sack of 50 pieces), so switching It holds fills in the size that matches it,
   // or clears one the app filled in; a size the owner typed stays.
   const changeHolds = (next: 'top' | 'single') => {
     setHolds(next);

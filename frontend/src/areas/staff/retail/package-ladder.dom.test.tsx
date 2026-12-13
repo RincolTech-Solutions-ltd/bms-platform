@@ -111,7 +111,7 @@ describe('the package ladder on the item page (issue #699)', () => {
     expect(within(form).queryByLabelText('How many pieces in one bale')).toBeNull();
   });
 
-  // Issue #1083: a usual size counts single units (a sack of 50 pieces), so it is filled in when It holds is Pieces and taken away
+  // Issue #1083: a usual size counts the unit it names (this sack: 50 pieces), so it is filled in when It holds is Pieces and taken away
   // again for Cartons; a size the owner typed stays whatever It holds says.
   it('fills in the usual size when It holds changes, and keeps a size the owner typed', async () => {
     draw(<ItemLadder product={socket} packs={packs} mayManage />);
