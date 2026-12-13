@@ -186,7 +186,7 @@ means tablets should have the tabs too waits for the owner's sign-off (#544), an
   (`--shadow-lg`); no gradients, no coloured stripes at a side or the top, no emoji.
 - **A row that says what it is for (issue #1080, ADR-160).** A row may carry one muted line under its label (`MenuLink.hint`,
   `.side-menu-hint`, `--text-xs`, `--color-text-muted`), the link's description, so its name stays the label: Price lists
-  ("Lower prices for wholesale buyers") and Cartons and boxes ("How many pieces are in a box") under Prices and packs. More
+  ("Lower prices for wholesale buyers") and Cartons and boxes ("How many pieces, kg or metres are in a pack", issue #1083) under Prices and packs. More
   shows the same line as the row's meta. Only rows that are easily confused carry one, and the label keeps its one line.
 - **Top and foot.** The top (`MenuShop` in `areas/staff/branch-picker.tsx`) shows the shop's logo, else the business's own logo
   (ADR-068), else the business's initials on a tint, never the platform's logo or name: the name is the loaded branding's

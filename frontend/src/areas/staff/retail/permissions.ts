@@ -361,12 +361,13 @@ export const MONEY_SCREENS: RetailScreen[] = [
 /**
  * Issue #1080 (ADR-160): Price lists and the cartons and boxes of items sit together under Prices and packs, in the menu and on the
  * Retail page, each with one line that says what it is, so an owner never takes them for two wholesale features. The packs row
- * opens Items with `packs=yes`, whose list then says that a carton or box is added inside its item.
+ * opens Items with `packs=yes`, whose list then says that a carton or box is added inside its item. Issue #1083: the packs line names
+ * pieces, kg and metres, so it reads true for a shop selling by weight, length or the roll as well as by the piece.
  */
 export const PRICES_AND_PACKS = {
   label: 'Prices and packs',
   priceLists: { label: 'Price lists', hint: 'Lower prices for wholesale buyers' },
-  packs: { label: 'Cartons and boxes', hint: 'How many pieces are in a box', path: '/staff/retail/catalogue/products', search: { packs: 'yes' } },
+  packs: { label: 'Cartons and boxes', hint: 'How many pieces, kg or metres are in a pack', path: '/staff/retail/catalogue/products', search: { packs: 'yes' } },
 } as const;
 
 /**
@@ -410,7 +411,8 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'bankingReport', path: '/staff/retail/banking-report', label: 'Banking report', hint: 'Expected, banked and unbanked' },
   { screen: 'expensesReport', path: '/staff/retail/expenses-report', label: 'Expenses report', hint: 'Spending by category and item' },
   { screen: 'expenseSetup', path: '/staff/retail/expense-lists', label: 'Expense lists', hint: 'Categories and items' },
-  { screen: 'priceLists', path: '/staff/retail/price-lists', label: PRICES_AND_PACKS.priceLists.label, hint: PRICES_AND_PACKS.priceLists.hint },
+  // Issue #1083: feature search and the screen lists keep the full meaning; the shorter line is only the Prices and packs row's.
+  { screen: 'priceLists', path: '/staff/retail/price-lists', label: PRICES_AND_PACKS.priceLists.label, hint: 'Different prices for different customers, with quantity discounts' },
   { screen: 'customerGroups', path: '/staff/retail/customer-groups', label: 'Customer groups', hint: 'Group customers that share a price list' },
   { screen: 'customerAccounts', path: '/staff/retail/accounts', label: 'Customer accounts', hint: 'Credit limits, statements and payments from customers' },
   { screen: 'customerAgeing', path: '/staff/retail/customer-ageing', label: 'Customer ageing', hint: 'What each customer who owes has to pay, by how late it is' },

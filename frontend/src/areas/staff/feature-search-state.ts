@@ -20,6 +20,8 @@ export interface Feature {
   label: string;
   /** The line under the name, from the menu's own hint. */
   hint?: string;
+  /** Issue #1083: the address's search the screen opens with, as the menu row's own (Cartons and boxes opens Items with packs=yes). */
+  search?: Record<string, string>;
   /** Words that find it but never show. */
   synonyms: readonly string[];
 }
@@ -96,6 +98,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/branch-roles': ['store', 'shop', 'branch', 'warehouse'],
   '/staff/retail/settings': ['settings', 'features', 'switch on', 'options', 'kind of business', 'wholesale', 'stores and shops'],
   '/staff/retail/catalogue/products': ['item', 'product', 'price', 'change price', 'ebintu'],
+  // Issue #1083: the menu's Cartons and boxes, Items with the line that says a pack is added inside its item.
+  '/staff/retail/catalogue/products?packs=yes': ['carton', 'box', 'pack', 'packet', 'bale', 'dozen', 'roll', 'sack', 'bag', 'crate', 'tray'],
   '/staff/retail/catalogue/categories': ['category', 'group'],
   '/staff/retail/catalogue/units': ['unit', 'piece', 'kg', 'kilogram', 'measure'],
   '/staff/retail/catalogue/suppliers': ['supplier', 'vendor', 'wholesaler'],
@@ -133,17 +137,25 @@ export function featuresFor(me: Me, { sells, ask = false }: { sells: boolean; as
     ...screens.map((s) => ({ to: s.path, label: s.label, hint: s.hint })),
     ...catalogue.map((l) => ({ to: l.path, label: l.label, hint: l.hint })),
     ...moneyLinks(me).map((l) => ({ to: l.to, label: l.label, hint: l.hint })),
-    ...staffAreas(me, { sells, ask }).map((a) => ({ to: a.to, label: a.label })),
+    ...staffAreas(me, { sells, ask }).map((a) => ({ to: a.to, label: a.label, hint: a.hint, search: a.search })),
   ];
   const seen = new Set<string>();
   const features: Feature[] = [];
   for (const f of found) {
-    if (seen.has(f.to)) continue;
-    seen.add(f.to);
-    features.push({ ...f, synonyms: SYNONYMS[f.to] ?? [] });
+    // Issue #1083: a page with its own search is its own entry, so Cartons and boxes (Items with packs=yes) stays beside Items.
+    const key = featureKey(f);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    features.push({ ...f, synonyms: SYNONYMS[key] ?? [] });
   }
   for (const a of ACTIONS) if (a.may(me)) features.push({ to: a.to, label: a.label, hint: a.hint, synonyms: a.synonyms });
   return features;
+}
+
+/** The path of a feature with its search, `/staff/retail/catalogue/products?packs=yes`: what makes it one entry, and its SYNONYMS key. */
+export function featureKey({ to, search }: Pick<Feature, 'to' | 'search'>): string {
+  const query = new URLSearchParams(search).toString();
+  return query === '' ? to : `${to}?${query}`;
 }
 
 /** The words of a text, folded (no case, no accents), split at anything that is not a letter or a digit. */

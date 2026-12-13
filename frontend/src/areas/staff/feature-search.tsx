@@ -7,7 +7,7 @@ import { Sheet } from '../../app/ui/Sheet';
 import { useLiveSearch } from '../../app/ui/useLiveSearch';
 import { icons } from '../../components/icons';
 import { useIsPhone } from '../../components/side-menu';
-import { featuresFor, findFeatures, type Feature } from './feature-search-state';
+import { featureKey, featuresFor, findFeatures, type Feature } from './feature-search-state';
 import { useAskEnabled } from './help/ask';
 import { useSells } from './retail/nav';
 
@@ -53,7 +53,7 @@ function FindScreen({ me, onGo, onClose }: { me: Me; onGo: (feature: Feature) =>
         label="What do you want to do?"
         search={search}
         results={results}
-        optionKey={(f) => `${f.to} ${f.label}`}
+        optionKey={(f) => `${featureKey(f)} ${f.label}`}
         noun={SCREENS_NOUN}
         emptyText={(term) => `Nothing matches "${term}". Try another word, like sell, buy or owe.`}
         hint={`Type a word, like sell, ${WORDS.buyStock.toLowerCase()}, expenses or owe.`}
@@ -92,7 +92,7 @@ export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | '
 
   const go = (feature: Feature) => {
     setOpen(false);
-    void navigate({ to: feature.to as never });
+    void navigate({ to: feature.to as never, search: feature.search as never });
   };
 
   return (

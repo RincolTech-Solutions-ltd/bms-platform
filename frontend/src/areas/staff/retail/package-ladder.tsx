@@ -440,18 +440,32 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
     },
     meta: { success: `${unitWord(chosen?.name)} added. 1 ${name} holds ${value.trim()} ${many(holdsUnit)}` },
   });
+  // The unit It holds counts: the biggest package, or the single unit (a pack beside the others, or a unit with a fixed count).
+  const holdsIdOf = (h: 'top' | 'single') => (h === 'top' && top !== undefined ? top.unitId : (product.unit_id ?? ''));
+  // A size the app filled in (the unit's usual one, or none) follows the unit and It holds; one the owner typed stays (review of #628).
+  const refill = (unit: Unit | undefined, h: 'top' | 'single') => {
+    const nextSize = factorForUnit(typed, filled.size, usualFactor(unit, { unit_id: holdsIdOf(h) }));
+    setValue(nextSize);
+    return nextSize === typed ? filled.size : nextSize;
+  };
   const choose = (next: string) => {
     setUnitId(next);
     const unit: Unit | undefined = choices.find((u) => u.id === next);
-    const nextSize = factorForUnit(typed, filled.size, usualFactor(unit, { unit_id: holdsUnitId }));
-    const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
-    setValue(nextSize);
-    setPurpose(nextPurpose);
     // Review of #1082: a dozen is 12 single units, as the old Add a pack form sent it, never 12 of the biggest package (1,440
-    // pieces on a carton of boxes); the owner may still switch It holds after.
-    if (unit?.fixed_count) setHolds('single');
+    // pieces on a carton of boxes). Issue #1083: any other unit starts again at the biggest package, so a switch made for a dozen
+    // never carries over to a bale. The owner may still switch It holds after.
+    const nextHolds = unit?.fixed_count ? 'single' : 'top';
+    setHolds(nextHolds);
+    const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
+    setPurpose(nextPurpose);
     // Only what changed counts as filled in, so a size or Used for the owner chose is never taken for one the app filled.
-    setFilled({ size: nextSize === typed ? filled.size : nextSize, purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
+    setFilled({ size: refill(unit, nextHolds), purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
+  };
+  // Issue #1083: a usual size counts the unit it names (a sack of 50 pieces), so switching It holds fills in the size that matches it,
+  // or clears one the app filled in; a size the owner typed stays.
+  const changeHolds = (next: 'top' | 'single') => {
+    setHolds(next);
+    setFilled({ ...filled, size: refill(chosen, next) });
   };
   return (
     <div className="stack ladder-add" data-testid="ladder-add">
@@ -471,7 +485,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       {top && (
         <>
           <p className="field-label">It holds</p>
-          <Segmented label="It holds" options={[{ value: 'top', label: asLabel(many(top.unit)) }, { value: 'single', label: asLabel(many(product.unit)) }]} value={holds} onChange={setHolds} />
+          <Segmented label="It holds" options={[{ value: 'top', label: asLabel(many(top.unit)) }, { value: 'single', label: asLabel(many(product.unit)) }]} value={holds} onChange={changeHolds} />
         </>
       )}
       {fixed
