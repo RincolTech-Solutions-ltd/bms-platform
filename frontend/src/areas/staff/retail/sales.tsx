@@ -570,10 +570,13 @@ export function AllSales() {
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
   // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
   // too but replace the step, so Back never undoes letters. A reload keeps them all; what the sale page kept fills any gap.
-  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? today }, (d) => `${d.from}~${d.to}`, (raw) => {
+  // Issue #1079: the empty period ends on the business day the list opened on, fixed for this mount, so it never moves
+  // across midnight between two renders (the To date a Back lands on, the filter words) while the list stays open.
+  const [openedOn] = useState(today);
+  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? openedOn }, (d) => `${d.from}~${d.to}`, (raw) => {
     const [a, b] = raw.split('~');
     return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { from: a, to: b } : undefined;
-  }, true, stale, { from: '', to: today });
+  }, true, stale, { from: '', to: openedOn });
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
     if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);

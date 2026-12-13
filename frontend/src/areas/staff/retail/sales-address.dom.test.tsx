@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
+import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -155,6 +155,30 @@ describe('a sale opened from All sales', () => {
       expect(buyerBox().value).toBe('');
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('keeps the To date of the day the list opened on while it stays open over midnight (issue #1079)', async () => {
+    window.history.replaceState(null, '', '/staff/retail/sales');
+    const opened = businessToday();
+    show();
+    await head(/^Test Branch Gayaza /);
+    // A period chosen, one step on; then midnight passes with the list still open.
+    window.history.pushState(null, '', `/staff/retail/sales?days=${encodeURIComponent(`2026-10-01~${opened}`)}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-01', to: opened })));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    try {
+      expect(businessToday()).not.toBe(opened);
+      fireEvent.change(buyerBox(), { target: { value: 'Test' } });
+      // Back to the step with no period: the empty period, which still ends on the day the list opened on.
+      window.history.back();
+      await waitFor(() => expect(summary.mock.lastCall?.[0].from).toBeFalsy());
+      expect(summary.mock.lastCall?.[0].to).toBe(opened);
+    } finally {
+      vi.useRealTimers();
+      window.history.replaceState(null, '', '/');
     }
   });
 

@@ -88,7 +88,7 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
   );
 }
 
-/** Issue #1077: one price as a card on a phone, the same facts and End as a table row, nothing wider than the screen. */
+/** Issue #1077: one price as a card on a phone, the same facts and End as a table row (the first day too, issue #1081), nothing wider than the screen. */
 export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: PriceListItem; showCost: boolean; busy?: boolean; ending?: boolean; onEnd: (item: PriceListItem) => void }) {
   const flag = showCost ? priceFlag(item) : null;
   return (
@@ -99,6 +99,7 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
         <div><dt>Unit</dt><dd>{item.unit}</dd></div>
         <div><dt>Quantity</dt><dd>{fromQty(item.min_qty)}</dd></div>
         <div><dt>Selling price</dt><dd className="num">{money(item.price_minor ?? 0)}</dd></div>
+        {item.valid_from && <div><dt>First day</dt><dd>{item.valid_from}</dd></div>}
         <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${item.valid_to}` : ''}</dd></div>
       </dl>
       {flag && <p><span className="badge badge-warning">{flag}</span></p>}

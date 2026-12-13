@@ -125,6 +125,11 @@ describe('a price in a list', () => {
     expect(card({ ...cable, status: 'ended', valid_to: '2026-10-01' }, false)).not.toContain('>End<');
   });
 
+  it('shows the first day on the phone card, as the table does (issue #1081)', () => {
+    const html = renderToString(<ul><PriceCard item={{ ...cable, valid_from: '2026-11-02' }} showCost={false} onEnd={() => undefined} /></ul>);
+    expect(html).toContain('<dt>First day</dt><dd>2026-11-02</dd>');
+  });
+
   it('offers no end on a price that has ended or has an end date', () => {
     expect(row({ ...item, valid_to: '2026-12-31' }, false)).not.toContain('>End<');
     expect(row({ ...item, status: 'ended', valid_to: '2026-10-01' }, false)).toContain('Ended');

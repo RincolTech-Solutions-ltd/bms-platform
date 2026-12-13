@@ -3114,7 +3114,7 @@ set of the price list, else of the product's category, else null (the general ba
 bigint, p_product_id uuid, p_price_list_id uuid)` reads the bands of that set as the one argument form of 6.11.3e read the whole
 table; every caller now uses it (`SalesService.priceLines` with the list each line's price came from, none for a line at the item's own price, the live
 check with the list the screen
-priced from, `PriceListRepository.SELECT_ITEM` with each item's own list, which also returns that floor in the item's unit as `lowest_price_minor` for a price under it, issue #1077). When the resolved set has no band at or below the
+priced from, `PriceListRepository.SELECT_ITEM` with each item's own list, which also returns that floor in the item's unit as `lowest_price_minor` for a price under it, issue #1077, a pack's rounded up to the next minor unit, issue #1081). When the resolved set has no band at or below the
 cost, the general bands answer instead, so a line never drops to "strictly above cost" while the business has general bands;
 `NULL` only when neither has such a band. The live check passes over a `price_list_id` while price lists are off or the list is
 switched off or unknown, as the sale does. The one argument form is replaced to read the general bands only
