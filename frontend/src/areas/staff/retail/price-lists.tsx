@@ -7,7 +7,7 @@ import { RETAIL_CURRENCY, businessToday, retail, type PriceList, type PriceListI
 import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
-import { STATUS_LABEL, belowCostHint, buildItemRequest, emptyItemForm, fromQty, itemProblem, unitChoices, withProduct, type ItemForm } from './price-list-state';
+import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemProblem, unitChoices, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -15,12 +15,14 @@ import { DateRangeFields } from '../../../app/ui/DateField';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { useAddressRecord } from '../../../app/back';
+import { useMedia } from '../../../components/side-menu';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
 // unit (its base unit or a pack) from a quantity and for a date range. The retail price stays the item's own and is
 // never copied here. A price is added, never edited: a new open ended price takes over from the current one on its first
 // day, an open price is ended on a day, and what was recorded stays. A list is switched off, never deleted. Prices show
-// to everyone who can use the list; the warning for a price not above cost is shown only with retail.profit.read.
+// to everyone who can use the list; the warning for a price below the lowest a sale allows is shown only with
+// retail.profit.read (issue #1077). On a phone (up to 600px) each price is a card instead of the wide table.
 
 const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
 
@@ -67,12 +69,13 @@ export function ListCard({ list, selected, busy, onOpen, onChange }: {
 }
 
 export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceListItem; showCost: boolean; busy?: boolean; ending?: boolean; onEnd: (item: PriceListItem) => void }) {
+  const flag = showCost ? priceFlag(item) : null;
   return (
     <tr data-testid="price-item">
       <td><ItemLink productId={item.product_id}>{item.description}</ItemLink> <span className="hint">({item.code})</span></td>
       <td>{item.unit}</td>
       <td>{fromQty(item.min_qty)}</td>
-      <td className="num">{money(item.price_minor ?? 0)}{showCost && item.below_cost && <> <span className="badge badge-warning">Not above cost</span></>}</td>
+      <td className="num">{money(item.price_minor ?? 0)}{flag && <> <span className="badge badge-warning">{flag}</span></>}</td>
       <td>{item.valid_from}</td>
       <td>{item.valid_to ?? 'No end'}</td>
       <td>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}</td>
@@ -82,6 +85,27 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
         )}
       </td>
     </tr>
+  );
+}
+
+/** Issue #1077: one price as a card on a phone, the same facts and End as a table row, nothing wider than the screen. */
+export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: PriceListItem; showCost: boolean; busy?: boolean; ending?: boolean; onEnd: (item: PriceListItem) => void }) {
+  const flag = showCost ? priceFlag(item) : null;
+  return (
+    <li className="rt-card price-card" data-testid="price-item">
+      <strong><ItemLink productId={item.product_id}>{item.description}</ItemLink></strong>
+      <span className="hint">{item.code}</span>
+      <dl className="price-card-facts">
+        <div><dt>Unit</dt><dd>{item.unit}</dd></div>
+        <div><dt>Quantity</dt><dd>{fromQty(item.min_qty)}</dd></div>
+        <div><dt>Selling price</dt><dd className="num">{money(item.price_minor ?? 0)}</dd></div>
+        <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${item.valid_to}` : ''}</dd></div>
+      </dl>
+      {flag && <p><span className="badge badge-warning">{flag}</span></p>}
+      {!item.valid_to && item.status !== 'ended' && (
+        <BusyButton type="button" className="btn-sm" busy={ending === true} disabled={busy} onClick={() => onEnd(item)} aria-label={`End the price of ${item.description} in ${item.unit}`}>End</BusyButton>
+      )}
+    </li>
   );
 }
 
@@ -158,6 +182,7 @@ function Items({ list, showCost }: { list: PriceList; showCost: boolean }) {
     placeholderData: keepPreviousData,
   });
   const finding = rows.isPlaceholderData || (rows.isFetching && !rows.isFetchingNextPage);
+  const phone = useMedia('(max-width: 600px)');
   const items = (rows.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['retail'] });
   const add = useMutation({
@@ -191,7 +216,12 @@ function Items({ list, showCost }: { list: PriceList; showCost: boolean }) {
       <Problem error={rows.error} />
       {rows.data && items.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="prices" /> : <p className="empty-state">No prices in this list yet. Items without a price are sold at the retail price.</p>)}
       <SearchResults fetching={finding}>
-      {items.length > 0 && (
+      {items.length > 0 && phone && (
+        <ul className="price-cards">
+          {items.map((i) => <PriceCard key={i.id} item={i} showCost={showCost} busy={end.isPending} ending={end.isPending && end.variables?.id === i.id} onEnd={(x) => end.mutate(x)} />)}
+        </ul>
+      )}
+      {items.length > 0 && !phone && (
         <div className="table-wrap" tabIndex={0}>
           <table>
             <thead>

@@ -287,6 +287,45 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         assertThat(flags).containsEntry(drill.toString(), false).containsEntry(cable.toString(), true);
     }
 
+    /**
+     * FR-RET-04, issue #1077: the badge on a list's price names the floor a sale from that list would use. Cost 95,000
+     * priced at 100,000: allowed on a list whose set asks 3,000 (floor 98,000), so nothing is named; on a list with no
+     * set the general 10,000 applies (floor 105,000), which the row names.
+     */
+    @Test
+    void thePriceListBadgeNamesTheFloorOfTheListSetElseTheGeneralBands() {
+        UUID plain = list("Test Retail");
+        ResponseEntity<JsonNode> saved = save(
+                List.of(band(0, 10_000)),
+                List.of(set(null, "Wholesale", List.of(band(0, 3_000)), List.of(), List.of(wholesale))),
+                read().getHeaders().getETag());
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
+        UUID product = item("BS-BADGE", tools, 95_000);
+        listPrice(wholesale, product, 100_000);
+        listPrice(plain, product, 100_000);
+
+        JsonNode inSet = api.get("/price-lists/" + wholesale + "/items", MANAGER)
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(inSet.get("below_cost").asBoolean()).isFalse();
+        assertThat(inSet.has("lowest_price_minor")).isFalse();
+
+        JsonNode general = api.get("/price-lists/" + plain + "/items", MANAGER)
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(general.get("below_cost").asBoolean()).isTrue();
+        assertThat(general.get("lowest_price_minor").asLong()).isEqualTo(105_000);
+        // The figure is cost plus the band, so a caller who may not read cost never sees it.
+        JsonNode seller = api.get("/price-lists/" + plain + "/items", "retail.pricelist.manage")
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(seller.has("lowest_price_minor")).isFalse();
+        assertThat(seller.has("below_cost")).isFalse();
+    }
+
     @Test
     void theOfflineClashUsesTheCategorySetAndSaysMinimumProfit() {
         standardSets();

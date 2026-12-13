@@ -18735,6 +18735,11 @@ export interface components {
             description?: string;
             /** Format: uuid */
             id?: string;
+            /**
+             * Format: int64
+             * @description Issue #1077: the lowest price allowed per unit for a sale priced from this list (the list's band set, else the category's, else the general bands), sent only when below_cost is true, a band applies and the caller holds retail.profit.read
+             */
+            lowest_price_minor?: number;
             /** @description Three places, for example 10.000 */
             min_qty?: string;
             /** Format: uuid */

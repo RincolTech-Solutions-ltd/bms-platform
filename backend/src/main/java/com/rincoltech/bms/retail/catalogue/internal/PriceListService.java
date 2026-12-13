@@ -328,6 +328,7 @@ class PriceListService {
                 i.validFrom(),
                 i.validTo(),
                 i.status(),
+                null,
                 null);
     }
 

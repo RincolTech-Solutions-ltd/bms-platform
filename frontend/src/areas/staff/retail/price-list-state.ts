@@ -1,5 +1,5 @@
-import { RETAIL_CURRENCY, type NewPriceListItem, type Product } from '../../../api/retail';
-import { parseMinor } from '../../../components/money';
+import { RETAIL_CURRENCY, type NewPriceListItem, type PriceListItem, type Product } from '../../../api/retail';
+import { formatMinor, parseMinor } from '../../../components/money';
 import { parseCount, qtyString } from './maths';
 import { factorMilli, sellingPacks } from './units-state';
 
@@ -76,3 +76,14 @@ export function belowCostHint(form: ItemForm): boolean | null {
 export const fromQty = (minQty: string | undefined): string => (Number(minQty ?? '0') > 0 ? `From ${Number(minQty)}` : 'Any quantity');
 
 export const STATUS_LABEL: Record<string, string> = { scheduled: 'Starts later', current: 'In force', ended: 'Ended' };
+
+/**
+ * Issue #1077: the words on a list's price for a caller who may read cost, or null when a sale from this list allows
+ * the price. The server judges it against the floor a sale priced from this list uses (the list's band set, else the
+ * item's category's, else the general bands) and names that floor; with no band at all the rule is above cost.
+ */
+export function priceFlag(item: Pick<PriceListItem, 'below_cost' | 'lowest_price_minor'>): string | null {
+  if (!item.below_cost) return null;
+  if (item.lowest_price_minor !== undefined) return `Below the lowest allowed price (${formatMinor(item.lowest_price_minor, RETAIL_CURRENCY)})`;
+  return 'Not above cost';
+}
