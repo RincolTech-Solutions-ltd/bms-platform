@@ -1319,19 +1319,27 @@ class SalesService {
         if (unit == null || !problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
+        // Issue #1073: the day the line is priced at, as the sale prices it; Edit this sale sends the sale's own date.
+        LocalDate today = clock.today(tenant.profile().timezone());
+        LocalDate pricedOn = r.saleDate() == null ? today : r.saleDate();
+        if (pricedOn.isAfter(today)) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("sale_date", "invalid", "A sale cannot be dated in the future.")));
+        }
+        Customer buyer =
+                r.customerId() == null ? null : repo.customer(r.customerId()).orElse(null);
         long cost = stock.averageCost(branch, p.id());
         // Null means no band applies: today's rule, a price strictly above cost at whatever level this line compares
         // (ADR-020 decision 5 as amended). Issue #1064: the set of the price list the screen priced from, else the
         // item's category's, else the general bands, as the sale itself resolves it. A list is passed over, as the sale
         // passes it over, while price lists are off or the list is switched off or unknown, and when the list has no
-        // price for this item in this unit at this quantity today: such a line takes the item's own selling price, so
-        // it is not priced from the list and the list's set does not apply (the decision of 12 Dec 2026 on #1067).
+        // price for this item in this unit at this quantity on the day the line is priced: such a line takes the
+        // item's own selling price, so it is not priced from the list and the list's set does not apply (the decision
+        // of 12 Dec 2026 on #1067). Issue #1073: also unless the caller may price from it (retail.pricelist.use at
+        // the branch, or it is the buyer's own or group's list), since the sale refuses any other list.
         UUID listId = r.priceListId() != null
                         && pricing.on()
-                        && priceLists
-                                .priceList(r.priceListId())
-                                .filter(l -> l.active())
-                                .isPresent()
+                        && pricing.usable(branch, r.priceListId(), buyer)
                         && priceLists
                                 .price(
                                         r.priceListId(),
@@ -1340,7 +1348,7 @@ class SalesService {
                                                 ? p.unitId()
                                                 : unit.pack().unitId(),
                                         r.qty(),
-                                        clock.today(tenant.profile().timezone()))
+                                        pricedOn)
                                 .isPresent()
                 ? r.priceListId()
                 : null;

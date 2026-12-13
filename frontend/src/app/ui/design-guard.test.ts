@@ -1516,8 +1516,11 @@ describe('design guard, an item name in a search list is never cut (issue #1068)
   // The classes of an item search or picker row (ItemCombobox, and PickerRow and every renderOption inside it). Two colours of one
   // roll differ only at the end of the name, so a cut name sold the wrong colour: no ellipsis, no line clamp, no nowrap, and no
   // fixed or capped row height, which drew a wrapped name over the next row.
-  const ITEM_ROW = /\.(?:pr-name|cb-text|cb-option|cb-list|ip-local)(?![\w-])/;
-  const CUTS = /(?<![\w-])(?:text-overflow\s*:\s*ellipsis|(?:-webkit-)?line-clamp\s*:|white-space\s*:\s*(?:nowrap|pre)\b|(?:max-)?height\s*:)/;
+  // Issue #1072: the figures line (.cb-meta) and a name drawn as a strong under the picker (.ip-box ... strong) are item rows too.
+  const ITEM_ROW = /\.(?:pr-name|cb-text|cb-meta|cb-option|cb-list|ip-local)(?![\w-])|\.ip-box(?![\w-])[^,]*\sstrong(?![\w-])/;
+  // Issue #1072: a clamp spelled as display: -webkit-box and a logical block-size cut a name too; pre-wrap and pre-line wrap, so they pass.
+  const CUTS =
+    /(?<![\w-])(?:text-overflow\s*:\s*ellipsis|(?:-webkit-)?line-clamp\s*:|display\s*:\s*-webkit-box|white-space\s*:\s*(?:nowrap|pre(?![\w-]))|(?:max-)?(?:height|block-size)\s*:)/;
   /** The selectors of `css` that draw an item row and cut its name or fix its height, each with what it does. */
   const cutNames = (css: string) =>
     rulesOf(css).flatMap(({ selectors, body }) => {
@@ -1535,6 +1538,19 @@ describe('design guard, an item name in a search list is never cut (issue #1068)
     expect(cutNames('.ip-local .cb-option { min-height: 56px; }')).toEqual([]);
     expect(cutNames('.shop-chip-name { text-overflow: ellipsis; white-space: nowrap; }')).toEqual([]);
     expect(cutNames('.cb-option-wide { height: 10px; }')).toEqual([]);
+    // Issue #1072: the wider net.
+    expect(cutNames('.ip-box strong { text-overflow: ellipsis; }')).toEqual(['.ip-box strong { text-overflow: ellipsis }']);
+    expect(cutNames('.cb-option strong { white-space: nowrap; }')).toEqual(['.cb-option strong { white-space: nowrap }']);
+    expect(cutNames('.cb-meta { white-space: nowrap; }')).toEqual(['.cb-meta { white-space: nowrap }']);
+    expect(cutNames('.cb-text strong { display: -webkit-box; }')).toEqual(['.cb-text strong { display: -webkit-box }']);
+    expect(cutNames('.ip-local .cb-option { block-size: 56px; }')).toEqual(['.ip-local .cb-option { block-size: }']);
+    expect(cutNames('.cb-option { max-block-size: 72px; }')).toEqual(['.cb-option { max-block-size: }']);
+    expect(cutNames('.cb-text { white-space: pre; }')).toEqual(['.cb-text { white-space: pre }']);
+    expect(cutNames('.cb-text { white-space: pre-wrap; }')).toEqual([]);
+    expect(cutNames('.cb-text { white-space: pre-line; }')).toEqual([]);
+    expect(cutNames('.ip-local .cb-option { min-block-size: 56px; }')).toEqual([]);
+    expect(cutNames('.ip-box .cb-pop { max-height: 80vh; }')).toEqual([]);
+    expect(cutNames('.ip-box .strong-badge { height: 10px; }')).toEqual([]);
   });
 
   it('cuts no item name in any stylesheet', () => {

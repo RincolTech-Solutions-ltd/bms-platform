@@ -10,12 +10,12 @@ import type { LiveSearch } from './useLiveSearch';
 // colours of one roll differ only at the end of the name. The windowed list of the phone (issue #999) lays its rows out from their
 // measured heights, so a two line row pushes the next one down instead of being drawn under it. Every item is invented.
 
-const NAMES = ['Test / Copper Ray Roll - Black', 'Test / Copper Ray Roll - Yellow Green With A Long Name That Wraps', 'Test / Copper Ray Roll - Red'];
+const NAMES = ['Test / Sunbird Flex Coil - Black', 'Test / Sunbird Flex Coil - Yellow Green With A Long Name That Wraps', 'Test / Sunbird Flex Coil - Red'];
 const items: Product[] = NAMES.map((description, i) => ({ id: `id-${i}`, code: `TST-${i + 10}`, description, unit: 'roll', sell_minor: 5000, qty: '3.000', low_stock_level: '5.000', active: true }));
 const search = { text: '', term: '', pending: false, tooShort: false, page: 1, setText: () => undefined, clear: () => undefined, flush: () => undefined, setPage: () => undefined, inputProps: { value: '', onChange: () => undefined, onKeyDown: () => undefined } } as unknown as LiveSearch;
 
 /** A ResizeObserver whose rows are as tall as `heightOf` says: what a browser reports once a long name has wrapped. */
-function sizes(heightOf: (el: HTMLElement) => number) {
+function sizes(heightOf: (el: HTMLElement) => number, widthOf: () => number = () => 412) {
   const observers: { cb: ResizeObserverCallback; els: Set<Element> }[] = [];
   vi.stubGlobal('ResizeObserver', class {
     private o: { cb: ResizeObserverCallback; els: Set<Element> };
@@ -27,7 +27,7 @@ function sizes(heightOf: (el: HTMLElement) => number) {
   /** Reports the size of every watched row, as a browser does after layout. */
   return () => act(() => {
     for (const o of observers) {
-      const entries = [...o.els].map((target) => ({ target, borderBoxSize: [{ blockSize: heightOf(target as HTMLElement), inlineSize: 412 }] }) as unknown as ResizeObserverEntry);
+      const entries = [...o.els].map((target) => ({ target, borderBoxSize: [{ blockSize: heightOf(target as HTMLElement), inlineSize: widthOf() }] }) as unknown as ResizeObserverEntry);
       if (entries.length) o.cb(entries, {} as ResizeObserver);
     }
   });
@@ -93,5 +93,79 @@ describe('an item search row shows the whole name (issue #1068)', () => {
     expect(rowAt(offsets, 168)).toBe(2);
     // Past the last row: the number of rows, so a window ending there draws up to the end.
     expect(rowAt(offsets, 1000)).toBe(3);
+  });
+});
+
+describe('the windowed list keeps its place as rows are measured (issue #1072)', () => {
+  const many = [...items, ...Array.from({ length: 300 }, (_, i) => ({ ...items[0], id: `f-${i}`, code: `FLR-${i}`, description: `Filler ${i}` }) as Product)];
+  const list = () => screen.getByRole('listbox');
+  /** The list's scroll box with a scroll position the test can read back, and a view 400px tall. */
+  function scrollBox() {
+    const pop = list().parentElement as HTMLElement;
+    let top = 0;
+    Object.defineProperty(pop, 'scrollTop', { get: () => top, set: (v: number) => { top = v; }, configurable: true });
+    Object.defineProperty(pop, 'clientHeight', { value: 400, configurable: true });
+    return { pop, top: () => top, scrollTo: (v: number) => { top = v; fireEvent.scroll(pop); } };
+  }
+
+  it('rows above the view that measure taller keep the row at the top of the view where it was (no scroll anchoring on iOS)', () => {
+    let tall = false;
+    const report = sizes(() => (tall ? 2 * ROW_PX : ROW_PX));
+    picker(many);
+    const box = scrollBox();
+    // Scrolled down to the top of row 100, 30px into it; the six rows drawn above it have not been measured yet.
+    box.scrollTo(100 * ROW_PX + 30);
+    const first = Number(screen.getAllByRole('option')[0]?.getAttribute('aria-posinset')) - 1;
+    expect(first).toBeLessThan(100);
+    tall = true;
+    report();
+    // Every drawn row measured twice as tall: the rows drawn above row 100 (from the first drawn one) grew, so row 100 now starts
+    // that much lower, and the view moved with it, still 30px into row 100.
+    expect(box.top()).toBe(100 * ROW_PX + (100 - first) * ROW_PX + 30);
+  });
+
+  it('a new list width (a phone turned round) drops the heights measured at the old width', () => {
+    let width = 412;
+    let tall = true;
+    const report = sizes(() => (tall ? 2 * ROW_PX : ROW_PX), () => width);
+    picker(many);
+    const box = scrollBox();
+    report();
+    // Far down, at a new width where every row fits on one line: the rows measured at the top no longer count as tall.
+    box.scrollTo(150 * ROW_PX);
+    width = 360;
+    tall = false;
+    report();
+    const first = Number(screen.getAllByRole('option')[0]?.getAttribute('aria-posinset')) - 1;
+    expect(list().style.paddingTop).toBe(`${first * ROW_PX}px`);
+  });
+
+  it('a highlight moved by the arrow keys whose row grows past the bottom of the view is scrolled up into it', () => {
+    let tall = false;
+    const report = sizes((el) => (tall && el.getAttribute('aria-posinset') === '7' ? 2 * ROW_PX : ROW_PX));
+    picker(many);
+    const box = scrollBox();
+    report();
+    const input = screen.getByRole('combobox');
+    for (let i = 0; i < 10 && screen.getAllByRole('option')[6]?.getAttribute('aria-selected') !== 'true'; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(screen.getAllByRole('option')[6]?.getAttribute('aria-selected')).toBe('true');
+    // Row 7 starts at 336 and ends at 392, inside the 400px view; measured twice as tall, it ends at 448, below the view.
+    expect(box.top()).toBe(0);
+    tall = true;
+    report();
+    expect(box.top()).toBe(7 * ROW_PX + ROW_PX - 400);
+  });
+
+  it('a highlight under the pointer is not scrolled by a measurement', () => {
+    let tall = false;
+    const report = sizes((el) => (tall && el.getAttribute('aria-posinset') === '7' ? 2 * ROW_PX : ROW_PX));
+    picker(many);
+    const box = scrollBox();
+    report();
+    fireEvent.mouseMove(screen.getAllByRole('option')[6] as HTMLElement);
+    expect(screen.getAllByRole('option')[6]?.getAttribute('aria-selected')).toBe('true');
+    tall = true;
+    report();
+    expect(box.top()).toBe(0);
   });
 });

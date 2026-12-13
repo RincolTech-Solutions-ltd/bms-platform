@@ -324,9 +324,12 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       const pack = chosenPack(l.product, l.unitId);
       // Issue #1064: a list's band set applies only to a line priced from that list, so each line sends its own list,
       // and none when it fell back to the item's own selling price (the decision of 12 Dec 2026 on #1067).
-      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined);
+      // Issue #1073: the buyer too, so a seller without retail.pricelist.use is checked against the buyer's own list as the sale is.
+      return floorCheckLine(l.product.id, pack?.unit_id, f ? qtyString(f.qtyMilli) : null, f?.priceMinor ?? null, pricesOn ? resolved?.[i]?.price_list_id : undefined, { customer_id: draft.customerId || undefined });
     }),
     !offlineMode,
+    // Issue #1073: while a re-price is in flight the lines have no list yet; asking then would check the wrong band set.
+    pricesOn && checking,
   );
   const mayBelowCost = holdsAt(me, PRICE_BELOW_COST, branchId);
   const floorBadCount = floorChecks.ok.filter((ok) => ok === false).length;

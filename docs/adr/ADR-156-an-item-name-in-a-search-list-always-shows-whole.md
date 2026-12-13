@@ -8,7 +8,7 @@ no endpoint, no permission.
 
 ## Context
 
-A shop sells three colours of one roll whose names differ only at their end ("... Copper Ray Roll - Black", "... - Yellow Green").
+A shop sells three colours of one roll whose names differ only at their end ("... Sunbird Flex Coil - Black", "... - Yellow Green").
 The full screen item picker cut every name to one line with an ellipsis, so on a phone the colours looked the same, and a seller
 picked the wrong one, which made a wrong sale on 10 Dec. Count stock's search had the opposite fault: its windowed list gave every
 row a fixed 56px, so a name that wrapped to two lines put its "category, unit" line over the next row.
@@ -37,3 +37,22 @@ row a fixed 56px, so a name that wrapped to two lines put its "category, unit" l
 - Scrolling up to rows not yet measured can move the list by the difference between `ROW_PX` and their real height; the
   browser's scroll anchoring absorbs most of it.
 - The per-key timing gates of ADR-136 (`layout/item-list.layout.test.ts`) are unchanged and still pass.
+
+## Follow-up (2026-12-13, issue #1072)
+
+From the review of #1070. The decisions stand; four gaps are closed:
+
+- **The list keeps its place itself.** iOS Safari has no scroll anchoring, so the second consequence above did not hold there.
+  When rows above the view are measured, the list notes the row at the top of the view and how far into it the view starts, lays
+  the new heights out before the browser paints, and puts that row back at the top. The browser's own anchoring is off for this
+  list (`overflow-anchor: none`), so the two never both move it.
+- **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is
+  measured is scrolled up into view, its top kept in view. A highlight under the pointer, or a row the person scrolled away
+  from, is not moved.
+- **A new width measures afresh.** When the row width changes (a phone turned round), the heights measured at the old width are
+  dropped and the rows are measured again.
+- **The guard is wider.** It also covers the figures line (`.cb-meta`) and a name drawn as a `strong` under the picker
+  (`.ip-box ... strong`), a clamp spelled `display: -webkit-box` and a logical `block-size` or `max-block-size`; `white-space:
+  pre-wrap` and `pre-line` wrap, so they pass. A layout test now also opens the offline sale's picker, whose rows are Count
+  stock's shape (the name an inline `strong` inside `.cb-text`), and the screenshot script reads the cut on the `.cb-text` block.
+

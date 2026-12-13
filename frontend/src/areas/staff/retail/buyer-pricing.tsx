@@ -4,7 +4,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type Customer } from '../../../api/retail';
 import { useStaff } from '../context';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from './permissions';
-import { Problem, changeFailureText, requireVersion } from './ui';
+import { Problem, changeFailureText, reloadIfStale, requireVersion } from './ui';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { addOn } from './screen-link';
 
@@ -25,6 +25,7 @@ export function BuyerPricing({ row }: { row: Customer }) {
   const save = useMutation({
     mutationFn: () => retail.setCustomerPricing(row.id ?? '', requireVersion(row.version), { ...(groupId ? { customer_group_id: groupId } : {}), ...(listId ? { price_list_id: listId } : {}) }),
     onSuccess: () => { setEditing(false); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
+    onError: (error) => reloadIfStale(error, queryClient),
     meta: { success: `Prices saved for ${row.name ?? 'the customer'}` },
   });
   if (!on) return null;
@@ -68,7 +69,7 @@ export function BuyerPricing({ row }: { row: Customer }) {
               </select>
             </>
           )}
-          <Problem error={save.error && new Error(changeFailureText(save.error, queryClient))} />
+          <Problem error={save.error && new Error(changeFailureText(save.error))} />
           <p className="cluster">
             <BusyButton busy={save.isPending} type="button" onClick={() => save.mutate()}>Save</BusyButton>
             <button type="button" className="btn-ghost" onClick={() => { setGroupId(row.customer_group_id ?? ''); setListId(row.price_list_id ?? ''); setEditing(false); save.reset(); }}>Cancel</button>

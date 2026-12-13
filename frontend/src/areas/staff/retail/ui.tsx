@@ -98,12 +98,23 @@ export function requireVersion(version: number | undefined): number {
   return version;
 }
 
-/** Words for a failed change. A stale version also reloads the lists, so the retry carries the new version. */
-export function changeFailureText(error: unknown, queryClient: QueryClient): string {
-  if (error instanceof RetailError && error.code === 'version_conflict') {
-    void queryClient.invalidateQueries({ queryKey: ['retail'] });
-    return STALE_TEXT;
-  }
+/**
+ * A stale version reloads the lists, so the retry carries the new version. Call it once, from a save's onError, never
+ * while rendering (issue #1074): from a render it ran again on every keystroke after a 409 and reloaded every retail
+ * query each time.
+ */
+export function reloadIfStale(error: unknown, queryClient: QueryClient): void {
+  if (error instanceof RetailError && error.code === 'version_conflict') void queryClient.invalidateQueries({ queryKey: ['retail'] });
+}
+
+/**
+ * Words for a failed change, pure, so it is safe while rendering. A caller in an onError handler may pass the query
+ * client to reload a stale list there too ({@link reloadIfStale}); a caller in a render passes none and calls
+ * reloadIfStale from its save's onError instead.
+ */
+export function changeFailureText(error: unknown, queryClient?: QueryClient): string {
+  if (queryClient) reloadIfStale(error, queryClient);
+  if (error instanceof RetailError && error.code === 'version_conflict') return STALE_TEXT;
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 

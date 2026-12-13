@@ -188,6 +188,19 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     ResponseEntity<JsonNode> check(UUID product, long priceMinor, UUID priceList, String permissions) {
+        return check(product, priceMinor, priceList, null, null, permissions);
+    }
+
+    /** The live check with a buyer and a sale date too (issue #1073); either may be null. */
+    ResponseEntity<JsonNode> check(
+            UUID product, long priceMinor, UUID priceList, UUID customer, String saleDate, String permissions) {
+        ResponseEntity<JsonNode> r = checkRaw(product, priceMinor, priceList, customer, saleDate, permissions);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        return r;
+    }
+
+    ResponseEntity<JsonNode> checkRaw(
+            UUID product, long priceMinor, UUID priceList, UUID customer, String saleDate, String permissions) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", t.headOffice());
         body.put("product_id", product);
@@ -196,9 +209,33 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         if (priceList != null) {
             body.put("price_list_id", priceList);
         }
-        ResponseEntity<JsonNode> r = api.post("/sales/price-floor-check", body, permissions);
+        if (customer != null) {
+            body.put("customer_id", customer);
+        }
+        if (saleDate != null) {
+            body.put("sale_date", saleDate);
+        }
+        return api.post("/sales/price-floor-check", body, permissions);
+    }
+
+    /** A buyer whose own price list is this one. */
+    UUID buyerOn(String name, UUID priceList) {
+        UUID id = RetailTestSupport.id(api.post("/customers", Map.of("name", name), ADMIN));
+        int version = -1;
+        for (JsonNode c : api.get("/customers", ADMIN).getBody().get("items")) {
+            if (c.get("id").asString().equals(id.toString())) {
+                version = c.get("version").asInt();
+            }
+        }
+        ResponseEntity<JsonNode> r = api.call(
+                HttpMethod.PUT,
+                "/customers/" + id + "/pricing",
+                Map.of("price_list_id", priceList),
+                MANAGER,
+                "*",
+                Map.of("If-Match", String.valueOf(version)));
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
-        return r;
+        return id;
     }
 
     static boolean ok(ResponseEntity<JsonNode> r) {
@@ -267,6 +304,64 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         // A price that clears the floor names nothing, whoever asks.
         assertThat(check(cable, 5_300, null, ADMIN).getBody().has("lowest_price_minor"))
                 .isFalse();
+    }
+
+    /**
+     * FR-RET-04, issue #1073: the live check passes over a list the sale would refuse. A seller without
+     * retail.pricelist.use is checked against the item's own set (the general 500, floor 5,500), as the sale refuses
+     * that list from them; with the buyer whose own list it is, the list's set applies (floor 5,100), as on the sale.
+     */
+    @Test
+    void theLiveCheckPassesOverAListTheCallerMayNotUseUnlessItIsTheBuyersOwn() {
+        standardSets();
+        UUID drill = item("BS-USE-DRILL", tools, 5_000);
+        listPrice(drill, 5_100);
+        UUID buyer = buyerOn("Test Buyer 01", wholesale);
+        String plainSeller = RetailTestSupport.SALES;
+
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isTrue();
+        assertThat(ok(check(drill, 5_100, wholesale, plainSeller))).isFalse();
+        assertThat(ok(check(drill, 5_500, wholesale, plainSeller))).isTrue();
+        assertThat(ok(check(drill, 5_100, wholesale, buyer, null, plainSeller))).isTrue();
+        // The sale agrees: from the buyer's own list the seller may sell at 5,100.
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("payment_method", "cash");
+        body.put("customer_id", buyer);
+        body.put("lines", List.of(Map.of("product_id", drill, "qty", "1")));
+        assertThat(api.postKeyed(
+                                "/sales",
+                                body,
+                                plainSeller,
+                                "*",
+                                UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+    }
+
+    /**
+     * FR-RET-04, issue #1073: the live check prices a line on the day it is priced at, as Edit this sale reprices at
+     * the sale's own date. A list price that was in force only in the past applies on that day and not today.
+     */
+    @Test
+    void theLiveCheckPricesTheListOnTheSaleDate() {
+        standardSets();
+        UUID drill = item("BS-DATE-DRILL", tools, 5_000);
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,
+                            price_minor, valid_from, valid_to)
+                        VALUES (gen_random_uuid(), ?, ?, ?, ?, 0, 5100, DATE '2020-01-01', DATE '2020-12-31')
+                        """)
+                .params(t.tenantId(), wholesale, drill, unitOf.get(drill))
+                .update();
+
+        assertThat(ok(check(drill, 5_100, wholesale, null, "2020-06-01", SELLER)))
+                .isTrue();
+        assertThat(ok(check(drill, 5_100, wholesale, SELLER))).isFalse();
+        ResponseEntity<JsonNode> future = checkRaw(drill, 5_100, wholesale, null, "2999-01-01", SELLER);
+        assertThat(future.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(future.getBody().toString()).contains("sale_date");
     }
 
     @Test

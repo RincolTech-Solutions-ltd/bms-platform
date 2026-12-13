@@ -7,6 +7,7 @@ import { RetailError, businessToday, isWaiting, retail, type SavingsSettingsChan
 import { createMockRetail, mockMe, setMockOwner, setMockProfitAccess } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
+import { STALE_TEXT } from './ui';
 
 // The Owner's Savings card on Retail settings (issue #1065, ADR-080 decision 7): the share of profit to save in percent and
 // what it is taken from, saved through PATCH /settings under If-Match, for the Owner only. Fabricated figures.
@@ -245,7 +246,10 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
       </RouterContextProvider>,
     );
     await screen.findByRole('form', { name: 'Savings' }, { timeout: 10000 });
-    const stale = () => screen.queryByText(/Someone else changed/);
+    // Both wordings of a 409: the Savings card's own and the capabilities cards' STALE_TEXT (review of #1066, issue #1074).
+    const staleWords = /Someone else changed|changed by someone else/;
+    expect(STALE_TEXT).toMatch(staleWords);
+    const stale = () => screen.queryByText(staleWords);
 
     // Type 30 in the share box, then save Other shops: the share box still reads 30.
     fireEvent.change(share(), { target: { value: '30' } });
@@ -272,6 +276,7 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
     fireEvent.click(within(slow).getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect((await mock.capabilities()).capabilities.slow_mover_months).toBe(7));
     expect(stale()).toBeNull();
+    expect(within(slow).queryByRole('alert')).toBeNull();
     expect(share().value).toBe('30');
     expect((await mock.capabilities()).version).toBe(4);
   });

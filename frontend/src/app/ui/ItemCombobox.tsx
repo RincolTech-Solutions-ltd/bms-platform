@@ -464,18 +464,42 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const drawn = whole ? shown.slice(first, last) : shown;
   const list = useRef<HTMLUListElement>(null);
   const sizer = useRef<ResizeObserver | null>(null);
+  // Issue #1072: what the observer needs of the last render, and the row kept at the top of the view across a measurement.
+  const laidOut = useRef(offsets);
+  laidOut.current = offsets;
+  const rowWidth = useRef<number | null>(null);
+  const pin = useRef<{ row: number; into: number } | null>(null);
   useLayoutEffect(() => {
     if (!whole || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       let changed = false;
       for (const e of entries) {
-        const key = (e.target as HTMLElement).dataset.row;
-        const h = e.borderBoxSize?.[0]?.blockSize ?? (e.target as HTMLElement).getBoundingClientRect().height;
+        const target = e.target as HTMLElement;
+        // Issue #1072: a new row width (a phone turned round) wraps every name afresh, so the heights kept at the old width go.
+        const w = e.borderBoxSize?.[0]?.inlineSize ?? target.getBoundingClientRect().width;
+        if (w > 0 && rowWidth.current !== null && Math.abs(rowWidth.current - w) >= 0.5) {
+          heights.current.clear();
+          changed = true;
+        }
+        if (w > 0) rowWidth.current = w;
+        const key = target.dataset.row;
+        const h = e.borderBoxSize?.[0]?.blockSize ?? target.getBoundingClientRect().height;
         if (key === undefined || !(h > 0) || Math.abs((heights.current.get(key) ?? ROW_PX) - h) < 0.5) continue;
         heights.current.set(key, h);
         changed = true;
       }
-      if (changed) setMeasured((n) => n + 1);
+      if (!changed) return;
+      // Issue #1072: rows above the view that measure taller (or shorter) than counted would move what is in view. iOS Safari has
+      // no scroll anchoring, and Chrome's is off for this list (overflow-anchor: none in search.css), so the list keeps the row at
+      // the top of the view itself: the row and how far into it the view starts, put back once the new heights are laid out.
+      const el = pop.current;
+      const before = laidOut.current;
+      if (el && before && el.scrollTop > 0) {
+        const row = rowAt(before, el.scrollTop);
+        pin.current = { row, into: el.scrollTop - (before[row] ?? 0) };
+      }
+      // Laid out before the browser paints, so neither the jump nor the put back is ever seen.
+      flushSync(() => setMeasured((n) => n + 1));
     });
     sizer.current = ro;
     return () => {
@@ -483,6 +507,27 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
       sizer.current = null;
     };
   }, [whole]);
+  // Issue #1072: after a measurement, the row that was at the top of the view goes back there; and a highlight moved by the arrow
+  // keys whose row grew past the bottom of the view is scrolled up into it (its top stays in view). A row the person scrolled away
+  // from is not pulled back.
+  const keyed = useRef(false);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    const p = pin.current;
+    pin.current = null;
+    if (!el || !offsets) return;
+    if (p && p.row < shown.length) {
+      const want = (offsets[p.row] ?? 0) + Math.min(p.into, (offsets[p.row + 1] ?? 0) - (offsets[p.row] ?? 0));
+      if (Math.abs(el.scrollTop - want) >= 0.5) el.scrollTop = want;
+    }
+    if (keyed.current && active >= 0 && active < shown.length) {
+      const top = offsets[active] ?? 0;
+      const bottom = offsets[active + 1] ?? top;
+      const end = el.scrollTop + el.clientHeight;
+      if (top >= el.scrollTop && top < end && bottom > end + 0.5) el.scrollTop = Math.min(top, bottom - el.clientHeight);
+    }
+    // Only a measurement runs this; a new highlight is moved by the effect below.
+  }, [measured]);
   // The rows drawn now are the ones watched: rows scrolled away are let go, so a long scroll holds no element it no longer shows.
   useLayoutEffect(() => {
     const ro = sizer.current;
@@ -529,6 +574,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
       e.preventDefault();
       setOpen(true);
       if (shown.length === 0) return;
+      keyed.current = true;
       setActive(e.key === 'ArrowDown' ? Math.min(active + 1, shown.length - 1) : Math.max(active - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -603,7 +649,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
                   className="cb-option"
                   // The press keeps the cursor in the box, so the list does not close before the tap lands.
                   onMouseDown={(e) => e.preventDefault()}
-                  onMouseMove={() => { if (i !== active) setActive(i); }}
+                  onMouseMove={() => { keyed.current = false; if (i !== active) setActive(i); }}
                   onClick={() => pick(item)}
                 >
                   {renderOption(item, screen)}

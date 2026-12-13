@@ -5,7 +5,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { PURCHASING, SETTINGS_MANAGE, capabilityOn, holds } from './permissions';
 import { bpToPercentText, percentTextToBp } from './purchasing-state';
-import { Problem, changeFailureText, money } from './ui';
+import { Problem, changeFailureText, money, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 
 // The purchasing settings block of the Retail settings screen (the purchasing capability, ADR-033, issue #198): the two tolerances,
@@ -76,6 +76,7 @@ export function PurchasingSettings() {
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'purchasing-settings'], next);
     },
+    onError: (error) => reloadIfStale(error, queryClient),
     meta: { success: 'Purchasing tolerances saved' },
   });
   if (!on) return null;
@@ -88,7 +89,7 @@ export function PurchasingSettings() {
           key={read.data.version}
           settings={read.data}
           busy={save.isPending}
-          error={save.error && new Error(changeFailureText(save.error, queryClient))}
+          error={save.error && new Error(changeFailureText(save.error))}
           onSave={(body) => save.mutate(body)}
         />
       )}

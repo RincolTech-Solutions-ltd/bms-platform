@@ -69,14 +69,8 @@ class SalesPricing {
      * a requested list that is off or unknown is a field problem.
      */
     Chosen choose(UUID branch, UUID requested, Customer customer, List<FieldProblem> problems) {
-        Chosen own = customer == null ? null : active(customer.priceListId(), "customer");
-        Chosen group = null;
-        if (customer != null && customer.customerGroupId() != null) {
-            group = pricing.customerGroup(customer.customerGroupId())
-                    .filter(GroupRef::active)
-                    .map(g -> active(g.priceListId(), "customer_group"))
-                    .orElse(null);
-        }
+        Chosen own = own(customer);
+        Chosen group = group(customer);
         Chosen automatic = own != null ? own : group;
         if (requested == null) {
             return automatic;
@@ -101,6 +95,42 @@ class SalesPricing {
                     "You do not have permission to price a sale from a list other than the customer's own.");
         }
         return asked;
+    }
+
+    /**
+     * Issue #1073: whether a sale at this branch for this buyer could be priced from this list without a refusal, as
+     * {@link #choose} decides it: the list is switched on, and it is the buyer's own or group's list or the caller
+     * holds {@code retail.pricelist.use} there. The live floor check passes over any other list, as the sale would
+     * refuse it, so the check never answers for a band set the sale cannot use.
+     */
+    boolean usable(UUID branch, UUID listId, Customer customer) {
+        Chosen asked = active(listId, "request");
+        if (asked == null) {
+            return false;
+        }
+        if (CurrentPrincipal.require().may(USE, branch)) {
+            return true;
+        }
+        Chosen own = own(customer);
+        Chosen group = group(customer);
+        return own != null && own.id().equals(listId)
+                || group != null && group.id().equals(listId);
+    }
+
+    /** The buyer's own list while it is switched on, else null. */
+    private Chosen own(Customer customer) {
+        return customer == null ? null : active(customer.priceListId(), "customer");
+    }
+
+    /** The list of the buyer's group while the group and the list are switched on, else null. */
+    private Chosen group(Customer customer) {
+        if (customer == null || customer.customerGroupId() == null) {
+            return null;
+        }
+        return pricing.customerGroup(customer.customerGroupId())
+                .filter(GroupRef::active)
+                .map(g -> active(g.priceListId(), "customer_group"))
+                .orElse(null);
     }
 
     private Chosen active(UUID listId, String origin) {

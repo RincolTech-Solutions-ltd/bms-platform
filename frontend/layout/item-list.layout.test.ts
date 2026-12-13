@@ -236,7 +236,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, long it
     await openLayout(page, 'layout/item-screen.html?long=1', opener(page));
     await opener(page).click();
     await page.getByRole('option').first().waitFor();
-    await page.getByRole('combobox').fill('copper ray');
+    await page.getByRole('combobox').fill('sunbird flex');
     await page.waitForFunction(() => document.querySelectorAll('[role=option]').length === 3);
     await frames(page);
     const rows = await page.getByRole('option').evaluateAll((els) => els.map((el) => {
@@ -249,7 +249,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, long it
       return { top: r.top, bottom: r.bottom, right: r.right, height: r.height, name: name.textContent, nameHeight: n.height, nameBottom: n.bottom, metaTop: m.top, metaBottom: m.bottom,
         lineHeight: parseFloat(style.lineHeight), cut: name.scrollWidth > name.clientWidth + 1 || style.textOverflow === 'ellipsis' || style.whiteSpace === 'nowrap' };
     }));
-    expect(rows.map((r) => r.name?.replace(/ \(.*\)$/, '')).sort()).toEqual(['Black', 'Red', 'Yellow Green'].map((c) => `Test Brand / Copper Ray Roll 1.5mm x 50m - ${c}`));
+    expect(rows.map((r) => r.name?.replace(/ \(.*\)$/, '')).sort()).toEqual(['Black', 'Red', 'Yellow Green'].map((c) => `Test Brand / Sunbird Flex Coil 1.5mm x 50m - ${c}`));
     rows.forEach((r, i) => {
       expect(r.cut, `row ${i + 1} cuts its name`).toBe(false);
       // The name wraps onto two lines or more, and the row grows past the least row height to hold it and the figures.
@@ -257,6 +257,47 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, long it
       expect(r.height).toBeGreaterThan(56);
       expect(r.metaTop, `row ${i + 1}: the figures sit under the name`).toBeGreaterThanOrEqual(r.nameBottom - 0.5);
       expect(r.metaBottom, `row ${i + 1}: the figures are inside the row`).toBeLessThanOrEqual(r.bottom + 0.5);
+      expect(r.right).toBeLessThanOrEqual(width + 0.5);
+      const next = rows[i + 1];
+      if (next) expect(r.bottom, `row ${i + 1} runs into row ${i + 2}`).toBeLessThanOrEqual(next.top + 0.5);
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.close();
+  });
+});
+
+describe.each([360, 412])('Offline sale picker at %ipx wide, long item names (issue #1072)', (width) => {
+  // The offline sale and Count stock draw a row as .cb-text holding the name in an inline strong, the code, the figures (.cb-meta)
+  // and a verb beside it. An inline strong has no scroll width of its own, so the cut is read on the .cb-text block.
+  it('shows every name whole in a .cb-text row: it wraps, the row grows, the figures stay under it and the verb stays in the row', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    await openLayout(page, 'layout/item-screen.html?long=1&picker=offline', opener(page));
+    await opener(page).click();
+    await page.getByRole('option').first().waitFor();
+    await page.getByRole('combobox').fill('sunbird flex');
+    await page.waitForFunction(() => document.querySelectorAll('[role=option]').length === 3);
+    await frames(page);
+    const rows = await page.getByRole('option').evaluateAll((els) => els.map((el) => {
+      const text = el.querySelector('.cb-text') as HTMLElement;
+      const name = el.querySelector('.cb-text strong') as HTMLElement;
+      const meta = el.querySelector('.cb-meta') as HTMLElement;
+      const verb = el.querySelector('.cb-verb') as HTMLElement;
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(text);
+      // The name and code, from the top of the block to the figures, in lines.
+      const lines = (meta.getBoundingClientRect().top - text.getBoundingClientRect().top) / parseFloat(style.lineHeight);
+      return { top: r.top, bottom: r.bottom, right: r.right, height: r.height, name: name.textContent, lines, nameBottom: name.getBoundingClientRect().bottom,
+        metaTop: meta.getBoundingClientRect().top, metaBottom: meta.getBoundingClientRect().bottom, verbRight: verb.getBoundingClientRect().right,
+        cut: text.scrollWidth > text.clientWidth + 1 || style.textOverflow === 'ellipsis' || style.whiteSpace === 'nowrap' || getComputedStyle(name).whiteSpace === 'nowrap' };
+    }));
+    expect(rows.map((r) => r.name).sort()).toEqual(['Black', 'Red', 'Yellow Green'].map((c) => `Test Brand / Sunbird Flex Coil 1.5mm x 50m - ${c}`));
+    rows.forEach((r, i) => {
+      expect(r.cut, `row ${i + 1} cuts its name`).toBe(false);
+      expect(r.lines, `row ${i + 1}: the name and code are on two lines`).toBeGreaterThanOrEqual(1.95);
+      expect(r.height).toBeGreaterThan(56);
+      expect(r.metaTop, `row ${i + 1}: the figures sit under the name`).toBeGreaterThanOrEqual(r.nameBottom - 0.5);
+      expect(r.metaBottom, `row ${i + 1}: the figures are inside the row`).toBeLessThanOrEqual(r.bottom + 0.5);
+      expect(r.verbRight, `row ${i + 1}: the verb is inside the row`).toBeLessThanOrEqual(r.right + 0.5);
       expect(r.right).toBeLessThanOrEqual(width + 0.5);
       const next = rows[i + 1];
       if (next) expect(r.bottom, `row ${i + 1} runs into row ${i + 2}`).toBeLessThanOrEqual(next.top + 0.5);

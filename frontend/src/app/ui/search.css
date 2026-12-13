@@ -514,6 +514,12 @@
   min-height: 56px;
 }
 
+/* Issue #1072: the list keeps the row at the top of the view itself when rows above it are measured (iOS Safari has no scroll
+   anchoring), so the browser's own anchoring is off here and the two never both move it. */
+.cb-pop.ip-local {
+  overflow-anchor: none;
+}
+
 /* Issue #1008: a value picker opened on a laptop is the same screen as a card in the middle of the page, over a backdrop that dims
    the page, takes the clicks meant for it and closes the picker. On a phone the screen covers the page, so there is none. */
 .ip-backdrop {

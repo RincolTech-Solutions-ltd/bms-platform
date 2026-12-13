@@ -5,7 +5,7 @@ import { retail, type BranchRole } from '../../../api/retail';
 import type { ReactNode } from 'react';
 import { SkeletonList } from '../../../components/states';
 import { ScreenLink } from './screen-link';
-import { Gate, Problem, changeFailureText } from './ui';
+import { Gate, Problem, changeFailureText, reloadIfStale } from './ui';
 
 // Branch roles (ADR-033, spec section 2): which branches are shops and which are both.
 // Only a shop or a branch that is both sells to customers; every branch can be restocked and can send
@@ -53,6 +53,7 @@ export function BranchRoles() {
   const set = useMutation({
     mutationFn: (v: { branchId: string; role: Role; name: string }) => retail.setBranchRole(v.branchId, v.role),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['retail', 'branch-roles'] }),
+    onError: (error) => reloadIfStale(error, queryClient),
     meta: {
       // The branch is named from the request, the row the role was changed on, so the words never wait for the list.
       success: (_: unknown, v: { role: Role; name: string }) => `${v.name} now ${ROLE_DONE[v.role]}`,
@@ -63,7 +64,7 @@ export function BranchRoles() {
       <NeedsInternet what="Changing a branch role" />
       <p data-tour="branch-roles-help">A store keeps stock and feeds the shop. Only a shop sells to customers. Mark a store on Branches.</p>
       {roles.isPending && <SkeletonList label="Loading branches" />}
-      <Problem error={roles.error ?? (set.error && new Error(changeFailureText(set.error, queryClient)))} />
+      <Problem error={roles.error ?? (set.error && new Error(changeFailureText(set.error)))} />
       <ul className="stack" data-tour="retail-roles">
         {(roles.data ?? []).map((r) => (
           <RoleRow key={r.branch_id} row={r} busy={set.isPending} extra={<p><ScreenLink screen="stockByLocation" to="/staff/retail/stock-by-location" label={`See the stock of ${r.name ?? r.code}`}>Stock</ScreenLink></p>} onChange={(role) => set.mutate({ branchId: r.branch_id ?? '', role, name: r.name || r.code || 'This branch' })} />

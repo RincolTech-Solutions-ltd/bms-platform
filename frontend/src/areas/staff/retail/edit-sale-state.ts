@@ -82,13 +82,16 @@ const milli = (text: string): bigint | null => {
  * Issue #1022: the live check's question for each line, in the unit it was sold in (a pack keeps its own unit; the
  * edit never changes it). null for a line that is not yet a valid number, so it is not asked.
  */
-export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'lines'>): (FloorCheckLine | null)[] {
+export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'lines' | 'customer_id' | 'sale_date'>): (FloorCheckLine | null)[] {
   return form.lines.map((l, i) => {
     const source = sale.lines?.[i];
     const priceMinor = parseMinor(l.price, RETAIL_CURRENCY);
     // Issue #1064: a list's band set applies only to a line priced from that list, so each line sends the list its own
-    // price came from, if any, as the server judges the edited sale.
-    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor, source?.price?.price_list_id);
+    // price came from, if any, as the server judges the edited sale. Issue #1073: the edit is priced at the sale's own
+    // date for the sale's buyer, so the check is too.
+    return floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor, source?.price?.price_list_id, {
+      customer_id: sale.customer_id, sale_date: sale.sale_date,
+    });
   });
 }
 

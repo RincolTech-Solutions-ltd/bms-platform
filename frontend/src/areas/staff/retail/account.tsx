@@ -21,7 +21,7 @@ import { keptWords } from '../../../offline/entries';
 import { CREDIT_MANAGE, DOCUMENT_ISSUE, SALE_VOID, branchesWhere, canIssueDocuments, canOpenAccount, holds, holdsAt, sellingBranches } from './permissions';
 import { openMadePdf } from './documents-ui';
 import { ContactLinks } from './contact-links';
-import { Problem, changeFailureText, money, requireVersion, useToast } from './ui';
+import { Problem, changeFailureText, money, reloadIfStale, requireVersion, useToast } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { showDate } from './maths';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
@@ -356,6 +356,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
   const save = useMutation({
     mutationFn: (form: AccountForm) => retail.setCustomerAccount(customerId, requireVersion(account.data?.version), accountRequest(form)),
     onSuccess: () => done('Credit limit and terms saved'),
+    onError: (error) => reloadIfStale(error, queryClient),
   });
   const pay = useMutation({
     mutationFn: () => {
@@ -420,7 +421,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
           account={account.data}
           canManage={holds(me, CREDIT_MANAGE)}
           busy={save.isPending}
-          error={save.error && new Error(changeFailureText(save.error, queryClient))}
+          error={save.error && new Error(changeFailureText(save.error))}
           onSave={(form) => save.mutate(form)}
         />
       )}

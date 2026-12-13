@@ -18912,8 +18912,13 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "customer_id" : {
+            "description" : "Issue #1073: the buyer, whose own or group's list a caller may check without retail.pricelist.use, as on a sale",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "price_list_id" : {
-            "description" : "Issue #1064: the price list the sale is priced from, whose band set then applies; absent means the item's category's set, else the general bands",
+            "description" : "Issue #1064: the price list this line is priced from, whose band set then applies to the lines priced from this list; absent means the item's category's set, else the general bands. Passed over, as the sale passes it over, unless the caller holds retail.pricelist.use or it is the customer's own or group's list (issue #1073)",
             "format" : "uuid",
             "type" : "string"
           },
@@ -18928,6 +18933,11 @@
           },
           "qty" : {
             "example" : "2.5",
+            "type" : "string"
+          },
+          "sale_date" : {
+            "description" : "Issue #1073: the day the line is priced at, as the sale is; Edit this sale sends the sale's date. Defaults to today; never in the future",
+            "format" : "date",
             "type" : "string"
           },
           "unit_id" : {
@@ -19590,9 +19600,9 @@
             "type" : "array"
           },
           "category_ids" : {
-            "description" : "The item categories that use this set, unless the sale's price list has a set",
+            "description" : "The item categories that use this set, unless the line is priced from a price list that has a set",
             "items" : {
-              "description" : "The item categories that use this set, unless the sale's price list has a set",
+              "description" : "The item categories that use this set, unless the line is priced from a price list that has a set",
               "format" : "uuid",
               "type" : "string"
             },
@@ -19606,9 +19616,9 @@
             "type" : "string"
           },
           "price_list_ids" : {
-            "description" : "The price lists whose every line uses this set",
+            "description" : "The price lists whose set this is: it applies to the lines priced from this list",
             "items" : {
-              "description" : "The price lists whose every line uses this set",
+              "description" : "The price lists whose set this is: it applies to the lines priced from this list",
               "format" : "uuid",
               "type" : "string"
             },

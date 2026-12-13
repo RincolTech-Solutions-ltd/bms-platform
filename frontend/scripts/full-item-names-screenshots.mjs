@@ -1,6 +1,6 @@
 // Issue #1068: the pictures in docs/ui/full-item-names, at 412x900 (phone, 2x, touch), from the retail mock, with reduced motion.
 // Three colours of one roll whose names differ only at their end are added through the mock's own API (fabricated names), then
-// the sell search and the Count stock search are opened on "copper ray". Every name must show whole (no ellipsis), every row must
+// the sell search and the Count stock search are opened on "sunbird flex". Every name must show whole (no ellipsis), every row must
 // end above the next one, and no page may scroll sideways; a miss is printed and fails the run.
 //
 //   VITE_DEV_TENANT=demo VITE_RETAIL_MOCK=1 npx vite --port 5174
@@ -14,9 +14,9 @@ const OUT = new URL('../../docs/ui/full-item-names/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
 
 const NAMES = [
-  'Test Brand / Copper Ray Roll 1.5mm x 50m - Black',
-  'Test Brand / Copper Ray Roll 1.5mm x 50m - Yellow Green',
-  'Test Brand / Copper Ray Roll 1.5mm x 50m - Red',
+  'Test Brand / Sunbird Flex Coil 1.5mm x 50m - Black',
+  'Test Brand / Sunbird Flex Coil 1.5mm x 50m - Yellow Green',
+  'Test Brand / Sunbird Flex Coil 1.5mm x 50m - Red',
 ];
 const problems = [];
 
@@ -45,8 +45,11 @@ async function check(page, name) {
   if ((await page.locator('.ip-local').count()) === 0) problems.push(`${name}: not the windowed list of the phone`);
   const rows = await page.locator('.ip-screen [role=option]').evaluateAll((els) => els.map((el) => {
     const r = el.getBoundingClientRect();
-    const n = el.querySelector('.pr-name, .cb-text strong');
-    return { top: r.top, bottom: r.bottom, text: el.textContent ?? '', cut: n ? n.scrollWidth > n.clientWidth + 1 || getComputedStyle(n).textOverflow === 'ellipsis' : true };
+    // Issue #1072: the cut is read on a block. Count stock's name is an inline strong, whose scroll and client widths are always 0, so
+    // its row is read on the .cb-text block that holds it; the sale picker's .pr-name is a block of its own.
+    const n = el.querySelector('.pr-name') ?? el.querySelector('.cb-text');
+    const s = n ? getComputedStyle(n) : null;
+    return { top: r.top, bottom: r.bottom, text: el.textContent ?? '', cut: n && s ? n.clientWidth === 0 || n.scrollWidth > n.clientWidth + 1 || s.textOverflow === 'ellipsis' || s.whiteSpace === 'nowrap' : true };
   }));
   for (const want of NAMES) if (!rows.some((r) => r.text.includes(want))) problems.push(`${name}: "${want}" not shown whole`);
   rows.forEach((r, i) => {
@@ -79,14 +82,15 @@ await page.evaluate(async (names) => {
 
 await go(page, '/staff/retail/sale');
 await page.getByRole('button', { name: /by name, code or category/ }).first().click();
-await page.locator('.ip-box input').fill('copper ray');
+await page.locator('.ip-box input').fill('sunbird flex');
 await page.locator('.ip-screen [role=option]').first().waitFor();
 await shot(page, 'sell-search');
-await page.getByRole('button', { name: 'Back' }).click();
+// The picker's own Back: the staff bar has a Back arrow too since issue #1075.
+await page.locator('.ip-back').click();
 
 await go(page, '/staff/retail/stocktake');
 await page.getByRole('button', { name: /by name, code or category/ }).first().click();
-await page.locator('.ip-box input').fill('copper ray');
+await page.locator('.ip-box input').fill('sunbird flex');
 await page.locator('.ip-screen [role=option]').first().waitFor();
 await shot(page, 'count-stock-search');
 

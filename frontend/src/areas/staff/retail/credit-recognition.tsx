@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, daysBefore, retail, type CapabilitiesRead } from '../../../api/retail';
-import { Problem, changeFailureText } from './ui';
+import { Problem, changeFailureText, reloadIfStale } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 
 // How credit sales count (ADR-043, issue #340): when the sale is made (today's way, the default) or when the buyer pays.
@@ -77,7 +77,7 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
       setReviewing(false);
       onSaved?.();
     },
-    onError: () => setReviewing(false),
+    onError: (error) => { setReviewing(false); reloadIfStale(error, queryClient); },
   });
   const sentences = recognitionSentences(saved, choice);
   const since = read.capabilities.credit_recognition_effective_from;
@@ -109,7 +109,7 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
           </span>
         </label>
       ))}
-      <Problem error={save.error && new Error(changeFailureText(save.error, queryClient))} />
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
       {reviewing ? (
         <section className="rt-card" aria-label="Check your change">
           <h3>Check your change</h3>

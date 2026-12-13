@@ -2225,11 +2225,13 @@ route: My details is a sheet, and the Users page gains one action. The server ke
   or fails (a dropped page, a repeated cursor): no partial list is held or treated as complete, and the server search of #996 carries on; Count stock filters its sheet the same way. A laptop is unchanged. Tests: `itemFilter.test.ts`,
   `item-screen-all.dom.test.tsx`, `item-screen.dom.test.tsx`, `layout/item-list.layout.test.ts`, `layout/item-screen.layout.test.ts`.
 - **Full item names in every search (issue #1068, ADR-156, FR-UXN-16).** An item search row never cuts the name: the name and code
-  wrap onto as many lines as they need and the row grows to fit, so "... Copper Ray Roll - Black" and "... - Yellow Green" read
+  wrap onto as many lines as they need and the row grows to fit, so "... Sunbird Flex Coil - Black" and "... - Yellow Green" read
   apart. The phone's windowed list measures each drawn row and lays the window out from those heights, so a two line name never
   sits over the next row (Count stock's "category, unit" line did). Pictures at 412x900: `docs/ui/full-item-names/`
   (`frontend/scripts/full-item-names-screenshots.mjs`). Tests: `design-guard.test.ts`, `item-names-whole.dom.test.tsx`,
   `layout/item-list.layout.test.ts`.
+  Issue #1072: the list keeps the row at the top of the view where it was when rows above it are measured (iOS Safari has no
+  scroll anchoring), keeps an arrow key highlight in view as its row grows, and measures again after the phone is turned.
 - **One picker for every data list (issue #1008, ADR-138).** Every drop-down that chooses from data is meant to behave like the
   item search: all entries A to Z on open, typing filters. The audit of every select, datalist and custom dropdown, with what
   stays (fixed short lists) and the area that converts each, is `docs/specs/picker-audit.md`; the design guard (rule 27) holds

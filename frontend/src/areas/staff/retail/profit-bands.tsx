@@ -4,7 +4,7 @@ import { retail, type Category, type PriceList, type ProfitBands as Bands, type 
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { PRICELIST_MANAGE, PRICE_EDIT, PRICE_LISTS, capabilityOn, holds } from './permissions';
-import { Problem, changeFailureText, money } from './ui';
+import { Problem, changeFailureText, money, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DataPicker } from '../../../app/ui/DataPicker';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
@@ -248,6 +248,7 @@ export function ProfitBandsSettings() {
   const save = useMutation({
     mutationFn: (update: ProfitBandsUpdate) => retail.changeProfitBands(read.data?.version ?? 0, update),
     onSuccess: (next) => queryClient.setQueryData(['retail', 'profit-bands'], next),
+    onError: (error) => reloadIfStale(error, queryClient),
     meta: { success: 'Minimum profit bands saved' },
   });
   if (!on) return null;
@@ -262,7 +263,7 @@ export function ProfitBandsSettings() {
           categories={categories.data}
           priceLists={listsOn ? lists.data : null}
           busy={save.isPending}
-          error={save.error && new Error(changeFailureText(save.error, queryClient))}
+          error={save.error && new Error(changeFailureText(save.error))}
           onSave={(update) => save.mutate(update)}
         />
       )}

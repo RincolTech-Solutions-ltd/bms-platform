@@ -8,6 +8,7 @@ import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
 import { ProductPicker, warmProducts } from '../src/areas/staff/retail/ui';
 import { OfflineProvider } from '../src/offline/offline-context';
+import { OfflineProductPicker } from '../src/offline/offline-sale';
 import { testOffline } from '../src/offline/test-kit';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
@@ -18,13 +19,14 @@ import { layoutRouter } from './router';
 // cache, so nothing is asked of a server. With ?copy=1 the page is the sale screen's real path instead: an OfflineProvider holds the
 // 5,000 items as the branch's offline copy (ADR-067), so the picker sorts and folds them itself when it mounts, and the query cache
 // is empty. window.mountMs is the time the whole synchronous mount took. With ?long=1 the first three items are three colours of one roll with long
-// names (issue #1068). Every item is invented.
+// names (issue #1068). With ?picker=offline the search is the offline sale's own picker over the offline copy, whose rows are the
+// Count stock shape: the name a strong inside .cb-text, the figures under it and a verb beside it (issue #1072). Every item is invented.
 
 const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
 const query = new URLSearchParams(window.location.search);
 // Issue #1068, ?long=1: three colours of one roll whose names differ only at their end and wrap onto two lines on a phone.
-const LONG = ['Black', 'Yellow Green', 'Red'].map((colour) => `Test Brand / Copper Ray Roll 1.5mm x 50m - ${colour}`);
+const LONG = ['Black', 'Yellow Green', 'Red'].map((colour) => `Test Brand / Sunbird Flex Coil 1.5mm x 50m - ${colour}`);
 const items: Product[] = Array.from({ length: 14 }, (_, i) => ({
   id: `id-${i}`,
   code: `TST-${String(i + 1).padStart(4, '0')}`,
@@ -42,9 +44,10 @@ for (let i = items.length; i < 5000; i++) {
 }
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 // As the picker's own read leaves it: the text of every item folded once.
-const copy = query.has('copy');
+const offlinePicker = query.get('picker') === 'offline';
+const copy = query.has('copy') || offlinePicker;
 if (!copy) client.setQueryData(['retail', 'products', 'all-active', branch], warmProducts(items));
-const offline = copy ? testOffline(me, { online: !query.has('offline'), catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: items }, customers: [] } }) : null;
+const offline = copy ? testOffline(me, { online: !query.has('offline') && !offlinePicker, catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: items }, customers: [] } }) : null;
 (window as unknown as { added: string[] }).added = [];
 const router = layoutRouter('/staff/retail/sell');
 
@@ -58,7 +61,9 @@ flushSync(() => createRoot(document.getElementById('root') as HTMLElement).rende
           <div className="nav-layout-main rt">
             <header className="staff-bar"><div className="staff-bar-top"><strong>Test Shop Ntinda</strong></div></header>
             <h1>Record a sale</h1>
-            <ProductPicker id="sale-search" branchId={branch} showPrice warnStock onAdd={(p) => (window as unknown as { added: string[] }).added.push(p.code ?? '')} />
+            {offlinePicker
+              ? <OfflineProductPicker branchId={branch} onAdd={(p) => (window as unknown as { added: string[] }).added.push(p.code ?? '')} />
+              : <ProductPicker id="sale-search" branchId={branch} showPrice warnStock onAdd={(p) => (window as unknown as { added: string[] }).added.push(p.code ?? '')} />}
             <p className="hint">Test line of help under the search.</p>
           </div>
         </div></div></div>
