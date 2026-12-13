@@ -1,6 +1,6 @@
 import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkScrollUpHolds } from './item-scroll-checks';
+import { checkBigStepsHold, checkScrollUpHolds } from './item-scroll-checks';
 import { openLayout } from './open';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
@@ -271,6 +271,12 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
   it('keeps the top visible row still, within 1px, while climbing back up through rows not yet measured', async () => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await checkScrollUpHolds(page);
+    await page.close();
+  });
+
+  it('keeps it still too three frames after each big step up, with no spacer left over from a transition', async () => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    await checkBigStepsHold(page, width);
     await page.close();
   });
 });

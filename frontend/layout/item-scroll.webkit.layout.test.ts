@@ -1,6 +1,6 @@
 import { devices, webkit, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { checkScrollUpHolds } from './item-scroll-checks';
+import { checkBigStepsHold, checkScrollUpHolds } from './item-scroll-checks';
 
 // The scroll check of item-list.layout.test.ts in Playwright's WebKit with the iPhone 13 descriptor (#1087 review, must-fix 1):
 // WebKit has no scroll anchoring, so the list's own put back (ItemCombobox.tsx, issue #1072) is all that keeps the top row still.
@@ -21,6 +21,12 @@ describe('the whole-list item picker in WebKit as an iPhone 13 (#1087 review)', 
   it.each([360, 412])('keeps the top visible row still, within 1px, while climbing back up through rows not yet measured at %ipx', async (width) => {
     const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width, height: 400 }, reducedMotion: 'reduce' });
     await checkScrollUpHolds(page);
+    await page.close();
+  });
+
+  it.each([360, 412])('keeps it still too three frames after each big step up at %ipx', async (width) => {
+    const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width, height: 400 }, reducedMotion: 'reduce' });
+    await checkBigStepsHold(page, width);
     await page.close();
   });
 });

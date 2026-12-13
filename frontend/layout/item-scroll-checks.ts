@@ -65,3 +65,60 @@ export async function checkScrollUpHolds(page: Page): Promise<void> {
     expect(Math.abs(s.after.into - s.before.into), what).toBeLessThanOrEqual(1);
   });
 }
+
+const frames = (page: Page, n = 3) =>
+  page.evaluate((count) => new Promise<void>((done) => {
+    let left = count;
+    const tick = () => (--left <= 0 ? done() : requestAnimationFrame(tick));
+    requestAnimationFrame(tick);
+  }), n);
+
+/** Scrolls the list by `by` px (0 for none) and, in the same task, reads the row at the top of its view and how far its top is
+ * below the view's top. One task, so no render of the list can come between the scroll and the reading. */
+const scrollAndRead = (page: Page, by: number) =>
+  page.evaluate((delta) => {
+    const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+    pop.scrollTop += delta;
+    const view = pop.getBoundingClientRect();
+    const rows = [...pop.querySelectorAll('[role=option]')] as HTMLElement[];
+    const row = rows.find((r) => r.getBoundingClientRect().bottom > view.top + 1);
+    return { id: row?.id ?? '', offset: (row?.getBoundingClientRect().top ?? 0) - view.top, scrollTop: pop.scrollTop, height: row?.getBoundingClientRect().height ?? 0 };
+  }, by);
+
+/** Where the row `id` now sits below the view's top, in px, or null when it is no longer drawn. */
+const offsetOf = (page: Page, id: string) =>
+  page.evaluate((rowId) => {
+    const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+    const row = document.getElementById(rowId);
+    return row ? row.getBoundingClientRect().top - pop.getBoundingClientRect().top : null;
+  }, id);
+
+/**
+ * Review of #1087, the second check: big steps (180px, several unmeasured rows at once) and a fixed three frames after each,
+ * reading the top row at once in the same task as the scroll. Under reduced motion base.css gives every element a 1ms transition;
+ * with the default transition-property of all, a new spacer padding of the list became a transition and the old padding stayed in
+ * the layout until the next animation frame, so the top row jumped by a row. The settled reading above waits that out; this does
+ * not, as a person scrolling does not.
+ */
+export async function checkBigStepsHold(page: Page, width: number): Promise<void> {
+  const opener = page.getByRole('button', { name: /by name, code or category/ });
+  await openLayout(page, 'layout/item-screen.html?wrap=1', opener);
+  await opener.click();
+  await page.getByRole('option').first().waitFor();
+  await frames(page);
+  // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured.
+  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
+  await frames(page, 6);
+  const start = await scrollAndRead(page, 0);
+  expect(start.height, 'the filler rows wrap, so they are taller than ROW_PX').toBeGreaterThan(56 + 4);
+  // Up in steps, each one bringing rows that were never measured into the drawn window above the view.
+  for (let step = 0; step < 12; step++) {
+    const before = await scrollAndRead(page, -180);
+    await frames(page);
+    const after = await offsetOf(page, before.id);
+    expect(after, `${width}px, step ${step + 1}: the top row ${before.id} is still drawn`).not.toBeNull();
+    expect(Math.abs((after ?? 0) - before.offset), `${width}px, step ${step + 1}: the top row ${before.id} moved from ${before.offset} to ${after}`).toBeLessThanOrEqual(1);
+  }
+  const end = await scrollAndRead(page, 0);
+  expect(end.scrollTop, 'the list really scrolled up').toBeLessThan(start.scrollTop);
+}
