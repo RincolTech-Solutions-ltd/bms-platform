@@ -1,6 +1,6 @@
 name: Help videos
 
-# Re-records the how-to videos of the in-app help (issue #1098, ADR-161; docs/runbooks/help-videos.md). The recorder starts its
+# Re-records the how-to videos of the in-app help (issue #1098, ADR-162; docs/runbooks/help-videos.md). The recorder starts its
 # own Vite dev server on the fabricated Demo Shop seed (no backend, no tenant, no secret), drives the real app with Playwright at
 # 412 x 860, speaks the scripts with Piper (a free open-source voice that runs offline) and encodes MP4 H.264 High yuv420p with
 # AAC. It runs by hand (Run workflow) and on a pull request that changes a video script, the recorder or the Demo Shop seed, and

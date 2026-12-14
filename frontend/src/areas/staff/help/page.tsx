@@ -130,7 +130,7 @@ export function ArticleView({ articleId }: { articleId: string }) {
   return (
     <main className="rt ln stack help-page">
       <h1>{article.title}</h1>
-      {/* Issue #1098 (ADR-161): an article with a how-to video shows it first, a poster to tap; it loads nothing until played. */}
+      {/* Issue #1098 (ADR-162): an article with a how-to video shows it first, a poster to tap; it loads nothing until played. */}
       <HelpVideo articleId={article.id} />
       {/* A person the article did not answer asks straight away (issue #603). */}
       {askShown && <AskBms onNotFound={setAskNotFound} />}

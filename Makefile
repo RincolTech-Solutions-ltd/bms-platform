@@ -66,7 +66,7 @@ openapi:
 	cd backend && UPDATE_OPENAPI_SNAPSHOT=true mvn -B verify -Dit.test=OpenApiSnapshotIT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
 	cd frontend && npm run gen:api
 
-## Re-record the how-to videos of the help (issue #1098, ADR-161; docs/runbooks/help-videos.md). Needs Python 3 with
+## Re-record the how-to videos of the help (issue #1098, ADR-162; docs/runbooks/help-videos.md). Needs Python 3 with
 ## piper-tts, ffmpeg and Chromium; starts its own app on the fabricated Demo Shop, never a tenant. VIDEOS=record-a-sale for one.
 help-videos:
 	cd frontend && npm run help:videos -- $(VIDEOS)

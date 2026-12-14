@@ -14175,6 +14175,8 @@ export interface components {
         };
         PlatformFeedbackItem: {
             app_version?: string;
+            /** @description The web app the sender used, as "Version 0.1.0 (build 412), sha-abc1234" (issue #1097); null for an item sent before it was recorded */
+            client_build?: string;
             /** Format: date-time */
             created_at?: string;
             has_screenshot?: boolean;
@@ -25282,6 +25284,12 @@ export interface operations {
                 kind: string;
                 message: string;
                 page_path?: string;
+                /** @description The web app's version, MAJOR.MINOR.PATCH (issue #1097) */
+                client_version?: string;
+                /** @description The web app's build number, the run number of the build that made it */
+                client_build_number?: string;
+                /** @description The web app's sha tag, sha-xxxxxxx */
+                client_sha?: string;
             };
             header?: {
                 "User-Agent"?: string;

@@ -15,6 +15,7 @@ import { SlowMoverSetting } from './slow-movers';
 import { Gate, Problem, changeFailureText, reloadIfStale, useToast } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
+import { AboutApp } from '../../../app/about';
 
 // Retail settings (ADR-033, trade slice 2, issue #192; issue #424, ADR-092): the administrator says what kind of business this
 // is, named by what the owner has, and switches each feature on or off. The kind is a preset of the switches, not a mode: after
@@ -232,6 +233,7 @@ export function RetailSettings() {
       <ProfitBandsSettings />
       <SavingsSettings />
       <PurchasingSettings />
+      <AboutApp />
     </Gate>
   );
 }

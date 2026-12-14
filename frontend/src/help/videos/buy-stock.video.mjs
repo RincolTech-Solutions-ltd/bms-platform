@@ -1,4 +1,4 @@
-// How-to video: buy stock (issue #1098, ADR-161). Next to its article, src/help/articles/buy-stock.md. Each scene's `say` is the
+// How-to video: buy stock (issue #1098, ADR-162). Next to its article, src/help/articles/buy-stock.md. Each scene's `say` is the
 // voice-over and the captions; `run` uses the real app while it is said; `after` runs between scenes, hidden by the crossfade.
 // The shop, its items, its suppliers and its prices are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
 

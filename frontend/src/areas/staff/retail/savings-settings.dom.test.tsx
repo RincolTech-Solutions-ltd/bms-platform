@@ -211,6 +211,8 @@ describe('the Savings card beside the other Retail settings (review of #1066)', 
     );
     await screen.findByRole('form', { name: 'Savings' }, { timeout: 10000 });
     expect(reads).toHaveBeenCalledTimes(1);
+    // The About row is at the bottom of Retail settings too (#1097, FR-TEN-13).
+    expect(screen.getByRole('region', { name: 'About this app' }).textContent).toContain('Version 0.1.0 (dev build)');
 
     // The capabilities card loads from its own read, which can land after the Savings card's: wait for it too.
     const shops = await screen.findByRole('group', { name: 'Stock in other shops' }, { timeout: 10000 });

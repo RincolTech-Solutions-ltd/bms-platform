@@ -484,6 +484,43 @@ class FeedbackIT extends IntegrationTest {
         assertThat(ids(apiA.get("/api/v1/feedback", senderA))).isEmpty();
     }
 
+    /**
+     * FR-FBK-01, FR-TEN-13 (issue #1097, ADR-161): the web app sends its version, build number and sha tag with the form, and the
+     * operator sees them as one line; a field in the wrong shape is left out without refusing the send, and an app that sends
+     * none (one from before #1097) leaves the line empty.
+     */
+    @Test
+    void frFbk01_theOperatorSeesTheWebAppsVersionBuildNumberAndSha() {
+        String withBuild = sendWithBuild("0.1.0", "412", "sha-abc1234");
+        String devBuild = sendWithBuild("0.1.0", "", "<script>");
+        String oldApp = send(apiA, senderA, "problem", "Test problem from an old app", null)
+                .getBody()
+                .get("id")
+                .asString();
+        ResponseEntity<JsonNode> list = platform.get("/api/v1/platform/feedback?limit=200", operator);
+        assertThat(find(list, withBuild).get("client_build").asString())
+                .isEqualTo("Version 0.1.0 (build 412), sha-abc1234");
+        assertThat(find(list, devBuild).get("client_build").asString()).isEqualTo("Version 0.1.0 (dev build)");
+        assertThat(find(list, oldApp).get("client_build").isNull()).isTrue();
+    }
+
+    String sendWithBuild(String version, String buildNumber, String sha) {
+        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        form.add("kind", "problem");
+        form.add("message", "Test problem with the app build");
+        form.add("client_version", version);
+        form.add("client_build_number", buildNumber);
+        form.add("client_sha", sha);
+        ResponseEntity<JsonNode> sent = apiA.call(
+                HttpMethod.POST,
+                "/api/v1/feedback",
+                form,
+                senderA,
+                Map.of(HttpHeaders.CONTENT_TYPE, "multipart/form-data"));
+        assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.CREATED);
+        return sent.getBody().get("id").asString();
+    }
+
     static JsonNode find(ResponseEntity<JsonNode> list, String id) {
         for (JsonNode i : list.getBody().get("items")) {
             if (i.get("id").asString().equals(id)) {

@@ -1,6 +1,6 @@
 import manifest from '../../../help/videos/manifest.json';
 
-// The how-to video at the top of a help article (issue #1098, ADR-161). The recorder (src/help/videos/record.mjs) writes the
+// The how-to video at the top of a help article (issue #1098, ADR-162). The recorder (src/help/videos/record.mjs) writes the
 // videos to public/help-videos and their facts and transcripts to manifest.json. The video is a static file outside the offline
 // precache: nothing of it loads until the person taps play (preload none), it never plays by itself, it plays inside the page on a
 // phone (playsInline), and it carries its captions track, a title and the transcript under it.

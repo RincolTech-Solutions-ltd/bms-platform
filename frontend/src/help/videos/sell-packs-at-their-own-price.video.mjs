@@ -1,4 +1,4 @@
-// How-to video: sell packs at their own price (issue #1098, ADR-161). Next to its article,
+// How-to video: sell packs at their own price (issue #1098, ADR-162). Next to its article,
 // src/help/articles/sell-packs-at-their-own-price.md. Each scene's `say` is the voice-over and the captions; `run` uses the real
 // app while it is said; `after` runs between scenes, hidden by the crossfade. The shop, its items and prices, its carton unit and
 // the owner's minimum profit are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts, and `setup` below).

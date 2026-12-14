@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { retail, type Supplier } from '../../../api/retail';
+import { businessToday, retail, type Supplier } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
@@ -117,6 +117,27 @@ describe('FR-RET-119: the Buy stock supplier is the shared data picker (issue #1
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(field().getAttribute('aria-describedby')).toContain('supplier-error');
     expect(document.activeElement).toBe(field());
+  });
+
+  it('names a chosen supplier the list no longer holds in plain words, and still saves its id (issue #1095)', async () => {
+    // A draft that holds an offline supplier's temporary id after the outbox has sent it: the list carries the real id instead.
+    vi.spyOn(retail, 'listSuppliers').mockResolvedValue(SUPPLIERS);
+    const send = vi.spyOn(retail, 'createPurchase');
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: admin, branch }}>
+          <RestockForm draftName="restock-supplier-gone:test" initial={{ supplierId: 'tmp-gone', purchasedOn: businessToday(), method: 'cash', lines: [] }} />
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(field().textContent).toBe('Supplier no longer listed'));
+    expect(field().textContent).not.toContain('tmp-gone');
+    await pickItem(ITEM);
+    fireEvent.change(document.getElementById(`q-0-${branch}`) as HTMLInputElement, { target: { value: '2' } });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Save the purchase/ }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ supplier_id: 'tmp-gone' });
   });
 
   it('offline, opens on the supplier list the phone kept, A to Z, and filters it', async () => {

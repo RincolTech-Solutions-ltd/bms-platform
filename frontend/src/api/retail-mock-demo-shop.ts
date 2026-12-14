@@ -1,4 +1,4 @@
-// FABRICATED: the "Demo Shop" seed of the how-to videos (issue #1098, ADR-161). Every name, item, price and phone number here is
+// FABRICATED: the "Demo Shop" seed of the how-to videos (issue #1098, ADR-162). Every name, item, price and phone number here is
 // invented; nothing comes from a real business. The retail mock (VITE_RETAIL_MOCK) uses it in place of its own test data when
 // VITE_RETAIL_MOCK_SEED is "demo-shop", which only the help video recorder (src/help/videos/record.mjs) sets. A production
 // build never holds the mock, so it never holds this file either.

@@ -53,10 +53,12 @@ export interface DataPickerProps {
   onOpen?: () => void;
   /** "+ Add a supplier": the last row of the list, for whoever may add one (useAddInPlace's `open`). */
   add?: { label: string; onAdd: () => void };
+  /** What the button says for a chosen value the loaded list does not hold ("Supplier no longer listed"); the value itself when left out. */
+  missing?: string;
 }
 
 /** A value picker over a whole list. See the header of this file. */
-export function DataPicker({ id, label, noun, options, value, onChange, placeholder = 'Choose', blank, required = false, disabled = false, error, hint, onOpen, add }: DataPickerProps) {
+export function DataPicker({ id, label, noun, options, value, onChange, placeholder = 'Choose', blank, required = false, disabled = false, error, hint, onOpen, add, missing }: DataPickerProps) {
   const search = useLiveSearch({ minLength: 1 });
   const rows = useMemo<Row[] | undefined>(() => (options ? [...options].sort(byName).map((o) => ({ ...o, kind: 'choice' as const })) : undefined), [options]);
   const typed = search.text.trim() !== '';
@@ -70,8 +72,9 @@ export function DataPicker({ id, label, noun, options, value, onChange, placehol
     ];
   }, [rows, search.text, typed, blank, add]);
   const chosen = options?.find((o) => o.value === value);
-  // A value the list does not hold (a role no longer offered) is shown as it is, never as nothing chosen.
-  const shown = chosen?.label ?? (value === BLANK ? (blank !== undefined ? blank : undefined) : options ? value : undefined);
+  // A value the list does not hold (a role no longer offered) is shown as it is, or in the screen's own words (`missing`, issue
+  // #1095), never as nothing chosen.
+  const shown = chosen?.label ?? (value === BLANK ? (blank !== undefined ? blank : undefined) : options ? (missing ?? value) : undefined);
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   const described = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;

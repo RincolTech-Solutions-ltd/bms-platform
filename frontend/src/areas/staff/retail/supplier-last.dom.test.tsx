@@ -40,9 +40,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The query client of the form last opened, so a test can tell when the supplier list has been read. */
+let client: QueryClient;
+
 function open(node = <RestockForm draftName="restock-supplier-last:test" />) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me: admin, branch }}>{node}</StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -50,8 +54,11 @@ function open(node = <RestockForm draftName="restock-supplier-last:test" />) {
 
 const supplier = () => document.getElementById('supplier-open') as HTMLButtonElement;
 const saveButton = () => screen.getByRole('button', { name: /^Save the purchase/ });
-/** The Supplier field is on the form. */
-const suppliersRead = () => waitFor(() => expect(supplier()).toBeTruthy());
+/** The supplier list has been read and the Supplier field is on the form (the field is drawn while the list loads, issue #1095). */
+const suppliersRead = () => waitFor(() => {
+  expect(client.getQueryState(['retail', 'suppliers'])?.status).toBe('success');
+  expect(supplier()).toBeTruthy();
+});
 /** Chooses the mock's first supplier, as a person does in the picker. */
 const chooseSupplier = () => pickData('Supplier', 'Test Supplier 01');
 /** The save button holds itself for two ticks after a press (BusyButton's double press guard); a person is slower than that. */

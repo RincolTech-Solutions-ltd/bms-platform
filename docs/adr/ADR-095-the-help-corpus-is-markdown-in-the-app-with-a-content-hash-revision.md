@@ -7,7 +7,7 @@ owner decision D52), which answers from this corpus and keys its answer cache on
 (guided tours: the same permission rules for a step), ADR-049 (every staff route has a page tour), ADR-050 (the installable app
 and its service worker) and ADR-065 (in-app feedback). No migration, no endpoint, no permission added. Nothing here calls a model.
 
-Amended by ADR-161 (issue #1098): an article may have a how-to video at its top, recorded from the app on a fabricated Demo
+Amended by ADR-162 (issue #1098): an article may have a how-to video at its top, recorded from the app on a fabricated Demo
 Shop and served from `public/help-videos`, outside the offline precache of decision 6.
 
 ## Context

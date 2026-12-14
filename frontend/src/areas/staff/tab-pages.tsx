@@ -11,6 +11,7 @@ import { useSells } from './retail/nav';
 import { moneyLinks } from './tabs';
 import { NoAccess } from '../../app/ui/EmptyState';
 import { OfflineReady } from '../../offline/ready';
+import { AboutApp } from '../../app/about';
 
 // The two pages the bottom tabs open that are not a screen of their own (issue #539): Money lists the money pages the session may
 // use, and More lists every staff area the side menu lists on a laptop, by the same permissions (menu.tsx), with who is signed in,
@@ -103,6 +104,8 @@ export function MorePage() {
           )}
         </div>
       </Card>
+      {/* Which app and build this is, last on the page (issue #1097, ADR-161). */}
+      <AboutApp />
     </main>
   );
 }

@@ -6,6 +6,7 @@ import com.rincoltech.bms.core.feedback.internal.FeedbackApi.FeedbackList;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.AuthenticatedEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
 import java.net.URI;
@@ -52,9 +53,25 @@ class FeedbackController {
             @RequestParam("message") String message,
             @RequestParam(name = "page_path", required = false) String pagePath,
             @RequestPart(name = "screenshot", required = false) MultipartFile screenshot,
+            @Parameter(description = "The web app's version, MAJOR.MINOR.PATCH (issue #1097)")
+                    @RequestParam(name = "client_version", required = false)
+                    String clientVersion,
+            @Parameter(description = "The web app's build number, the run number of the build that made it")
+                    @RequestParam(name = "client_build_number", required = false)
+                    String clientBuildNumber,
+            @Parameter(description = "The web app's sha tag, sha-xxxxxxx")
+                    @RequestParam(name = "client_sha", required = false)
+                    String clientSha,
             @RequestHeader(name = HttpHeaders.USER_AGENT, required = false) String userAgent) {
         FeedbackItem sent = service.send(new FeedbackService.Send(
-                kind, message, pagePath, userAgent, screenshot == null ? null : bytes(screenshot)));
+                kind,
+                message,
+                pagePath,
+                userAgent,
+                screenshot == null ? null : bytes(screenshot),
+                clientVersion,
+                clientBuildNumber,
+                clientSha));
         return ResponseEntity.created(URI.create("/api/v1/feedback/" + sent.id()))
                 .body(sent);
     }

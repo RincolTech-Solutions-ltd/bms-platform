@@ -215,6 +215,10 @@ back to what opened it.
     (`docs/specs/picker-audit.md`).
     A required picker counts as filled for rule 10 once a value is chosen (its button carries the value), so Save goes to the
     first field still empty, never back to a picker already chosen (issue #1049, Buy stock's Supplier).
+    A required record field with the add row is `DataPickerWithAdd` (`frontend/src/app/ui/PickerWithAdd.tsx`, issue #1095):
+    `DataPicker` with `useAddInPlace` and the kit's `EmptyChoice` for no records or a list that could not be read, so a field
+    #1008 converts reuses it rather than a copy. A chosen value the list no longer holds says so in plain words
+    ("Supplier no longer listed", `DataPicker`'s `missing`), never the raw id.
 28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a
     list) shows the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the
     two would disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the
@@ -431,9 +435,19 @@ back to what opened it.
     (at least 56px, no fixed or capped height). Two colours of one roll differ only at the end of the name. The windowed list
     lays its rows out from their measured heights (ADR-156). `design-guard.test.ts` and `layout/item-list.layout.test.ts`.
 
+## Version, build number and copyright (issue #1097)
+
+46. The app says which version and build it is in one shape, "Version 0.1.0 (build 412)", or "Version 0.1.0 (dev build)" in a
+    build without the number, never an empty line and never a `SNAPSHOT` (ADR-161): an About row at the bottom of More and of
+    the settings pages, with the sha tag smaller under the line, and the line alone in small quiet text under the sign-in form.
+    The footer keeps Powered by and the Rincol Tech logo and adds "© <year> Rincol Tech Solutions Ltd. All rights reserved."
+    with this year from the date, the copyright sign only. The footer shows on the public pages, sign-in among them, More and
+    the settings pages, never on a working screen. All of it is small text in the muted colour token, no box, no stripe, no
+    dash in its words, and fits a phone 360 and 412 wide. `about.dom.test.tsx` and `layout/about-app.layout.test.ts`.
+
 ## A how-to video at the top of a help article (issue #1098)
 
-46. An article with a how-to video (ADR-161) shows it right under its title and before Ask BMS and the steps, through the one
+47. An article with a how-to video (ADR-162) shows it right under its title and before Ask BMS and the steps, through the one
     `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, as wide as a help picture (at most 320px),
     with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
     never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track on by default

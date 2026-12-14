@@ -464,7 +464,9 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     const signOut = vi.fn();
     const both = { ...admin, permissions: [...(admin.permissions ?? []), 'lending.loans.read', 'core.approvals.read'], modules: ['retail', 'lending'] } as Me;
     page(both, <MorePage />, signOut);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Shop', 'Lending', 'Business', 'You']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Shop', 'Lending', 'Business', 'You', 'About']);
+    // The About row is the last thing on More (#1097, FR-TEN-13): the version line, "(dev build)" in a test build.
+    expect(within(screen.getByRole('region', { name: 'About this app' })).getByText('Version 0.1.0 (dev build)')).toBeTruthy();
     // The menu's order (FR-UXN-04, #544, #564): Home first, then Shop and Lending, then the other shared areas, Approvals among them
     // since it sits in Today after the shop's rows.
     const lists = screen.getAllByRole('list').map((l) => l.getAttribute('aria-label'));

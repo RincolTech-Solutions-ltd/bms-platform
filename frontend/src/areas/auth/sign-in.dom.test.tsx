@@ -240,3 +240,12 @@ describe('the end of a sign-in (#969)', () => {
     endMainEntry();
   });
 });
+
+describe('the version under the sign-in form (#1097, FR-TEN-13)', () => {
+  it('shows the version line in small quiet text', () => {
+    shell();
+    const note = screen.getByTestId('version-note');
+    expect(note.textContent).toBe('Version 0.1.0 (dev build)');
+    expect(note.className).toBe('version-note');
+  });
+});

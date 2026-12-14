@@ -1,4 +1,4 @@
-// The demo driver of the how-to videos (issue #1098, ADR-161): what a video script calls to use the real app the way a person
+// The demo driver of the how-to videos (issue #1098, ADR-162): what a video script calls to use the real app the way a person
 // does, slowly enough to follow. A soft circle shows where each tap lands, with a short press ripple; the page scrolls smoothly to
 // what is tapped next; typing goes at a human pace. The circle lives in a layer of its own that takes no pointer events, added by
 // an init script, so it is in the recording and never in the app.

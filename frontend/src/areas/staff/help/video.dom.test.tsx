@@ -10,7 +10,7 @@ import { StaffContext } from '../context';
 import { ArticleView } from './page';
 import { HELP_VIDEOS, HelpVideo, type HelpVideoFacts, videoLength } from './video';
 
-// The how-to video at the top of a help article (issue #1098, ADR-161, FR-HLP-17): a poster to tap, played inline, never by
+// The how-to video at the top of a help article (issue #1098, ADR-162, FR-HLP-17): a poster to tap, played inline, never by
 // itself, nothing loaded before a tap, with its captions track, a title and the transcript under it. Every person is fabricated.
 
 afterEach(cleanup);

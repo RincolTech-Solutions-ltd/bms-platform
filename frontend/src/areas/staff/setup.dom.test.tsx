@@ -93,6 +93,17 @@ async function uploadLogo() {
   await screen.findByText(/Logo saved/);
 }
 
+describe('the About row (#1097, FR-TEN-13)', () => {
+  it('is the last thing on Business set-up, with the version line', async () => {
+    show();
+    await screen.findByRole('heading', { name: 'Business set-up' });
+    const about = screen.getByRole('region', { name: 'About this app' });
+    expect(within(about).getByText('Version 0.1.0 (dev build)')).toBeTruthy();
+    const main = screen.getByRole('main');
+    expect(main.lastElementChild).toBe(about);
+  });
+});
+
 describe('the set-up note on the new icon', () => {
   it('is not there before a logo is saved', async () => {
     show();

@@ -1,6 +1,7 @@
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
 import { api, problemOf } from './client';
 import type { components } from './schema';
+import { clientBuildFields } from '../app/about';
 
 // Feedback sent from inside the app (issue #447, ADR-065): the sender's own send and list on the business's host, and the
 // operator's list, status change and screenshot on the platform host. Typed by the generated schema. A failure throws a
@@ -45,6 +46,8 @@ export async function sendFeedback(body: FeedbackSend): Promise<FeedbackItem> {
     form.append('kind', body.kind);
     form.append('message', body.message);
     if (body.pagePath) form.append('page_path', body.pagePath);
+    // Which app the report came from (issue #1097, ADR-161): the version, the build number and the sha tag; an empty one is left out.
+    for (const [name, value] of Object.entries(clientBuildFields())) if (value) form.append(name, value);
     if (body.screenshot) form.append('screenshot', body.screenshot, body.screenshot.name || 'screenshot');
     const headers = new Headers(tenantHeaders());
     const token = getAccessToken();

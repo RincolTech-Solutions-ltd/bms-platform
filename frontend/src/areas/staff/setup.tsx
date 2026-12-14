@@ -5,6 +5,7 @@ import { api, fetchSettings, problemOf, type TenantSettings } from '../../api/cl
 import { BRANDING_QUERY, appTitle, brandOf, useShellBrand } from '../../app/branding';
 import { checkColour, colourMessage, suggestColour } from '../../app/contrast';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { AboutApp } from '../../app/about';
 import { Tile, TileGrid } from '../../app/ui/Tile';
 import { icons } from '../../components/icons';
 import { DataExportCard } from './data-export';
@@ -539,6 +540,8 @@ export function Setup() {
           <Tile to="/staff/setup/close" icon={icons.close} label="Close the business" hint="Stop for good: the data is removed after a waiting period" />
         )}
       </TileGrid>
+      {/* Which app and build this is, last on the page (issue #1097, ADR-161). */}
+      <AboutApp />
     </main>
   );
 }

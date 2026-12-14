@@ -3,6 +3,7 @@ import { icons } from '../components/icons';
 import { THEME_CHOICES, type ThemeChoice, useThemeChoice } from './theme-mode';
 import { PLATFORM_BRAND, RINCOLTECH_LOGO, RINCOLTECH_LOGO_ON_DARK, RINCOLTECH_SITE, type ShellBrand, THEME_PROPERTIES, appTitle, themeVars } from './branding';
 import { BusyAnnouncer } from './ui/BusyButton';
+import { copyrightLine } from './about';
 
 // The shared shell (FR-TEN-08): the brand bar, the theme colour and the Powered-by footer are
 // drawn here once, around every route, so sign-in, accept-invitation, the staff area, the member
@@ -141,14 +142,21 @@ export function BrandBar({ brand, actions }: { brand: ShellBrand; actions?: Reac
   );
 }
 
-/** "Powered by" and the Rincol Tech logo, linked to the Rincol Tech site. Not removable by a tenant. */
+/**
+ * "Powered by" and the Rincol Tech logo, linked to the Rincol Tech site, and under them the copyright line with this year (issue
+ * #1097, ADR-161), naming Rincol Tech Solutions Ltd as the maker on every host, a business's own branded host included. Not
+ * removable by a tenant.
+ */
 export function Footer() {
   return (
     <footer className="app-footer">
-      <span>Powered by</span>
-      <a href={RINCOLTECH_SITE} target="_blank" rel="noopener noreferrer" aria-label="Rincol Tech (opens the Rincol Tech website)">
-        <LogoImg src={RINCOLTECH_LOGO} alt="" width={84} height={24} />
-      </a>
+      <span className="app-footer-brand">
+        <span>Powered by</span>
+        <a href={RINCOLTECH_SITE} target="_blank" rel="noopener noreferrer" aria-label="Rincol Tech (opens the Rincol Tech website)">
+          <LogoImg src={RINCOLTECH_LOGO} alt="" width={84} height={24} />
+        </a>
+      </span>
+      <small className="app-footer-copyright">{copyrightLine()}</small>
     </footer>
   );
 }

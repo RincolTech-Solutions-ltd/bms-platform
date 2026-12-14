@@ -26,12 +26,21 @@ const ITEM: PlatformFeedbackItem = {
   message: 'Test message: the till froze.',
   page_path: '/staff/retail/sale',
   app_version: '0.0.0 (test)',
+  client_build: 'Version 0.1.0 (build 412), sha-abc1234',
   has_screenshot: false,
   status: 'new',
   created_at: '2026-10-22T08:00:00Z',
 };
 
 const issueBox = () => screen.getByLabelText('Issue number') as HTMLInputElement;
+
+describe('the app the item came from (#1097, FR-FBK-03)', () => {
+  it('shows the web app version, build number and sha beside the server version', async () => {
+    show(<FeedbackInbox load={() => Promise.resolve([ITEM, { ...ITEM, id: 'f-2', client_build: undefined }])} save={vi.fn()} link={vi.fn()} loadScreenshot={vi.fn()} />);
+    expect(await screen.findByText(/App: Version 0\.1\.0 \(build 412\), sha-abc1234\./)).toBeTruthy();
+    expect(screen.getByText(/App: not known\./)).toBeTruthy();
+  });
+});
 
 describe('the issue number', () => {
   it('reads a whole number above zero, an empty box as none, and anything else as wrong', () => {

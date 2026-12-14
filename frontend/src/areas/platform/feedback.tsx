@@ -122,7 +122,7 @@ function FeedbackCard({ item, save, link, loadScreenshot }: {
       </span>
       <span style={{ whiteSpace: 'pre-wrap' }}>{item.message}</span>
       <span className="hint">
-        Page: {item.page_path ?? 'not known'}. Version: {item.app_version}. Browser: {item.user_agent ?? 'not known'}.
+        Page: {item.page_path ?? 'not known'}. Server: {item.app_version}. App: {item.client_build ?? 'not known'}. Browser: {item.user_agent ?? 'not known'}.
       </span>
       {item.has_screenshot && <Screenshot id={id} load={loadScreenshot} />}
       {item.linked_issue_number != null && <span className="hint">Issue: #{item.linked_issue_number}.</span>}

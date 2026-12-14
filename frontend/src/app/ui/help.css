@@ -61,7 +61,7 @@
   border-radius: var(--radius);
 }
 
-/* The how-to video at the top of an article (issue #1098, ADR-161): as wide as a phone picture, its poster until played. */
+/* The how-to video at the top of an article (issue #1098, ADR-162): as wide as a phone picture, its poster until played. */
 .help-video {
   display: grid;
   gap: var(--space-3);

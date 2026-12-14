@@ -17,6 +17,8 @@ interface ImportMetaEnv {
   // Set by the web image's build (#576): the build's sha tag, as the API's /version says, and its commit time (UTC YYYYMMDDHHMMSS).
   readonly VITE_BMS_BUILD?: string;
   readonly VITE_BMS_BUILT?: string;
+  // Set by the web image's build (#1097, ADR-161): the run number of the Deploy workflow, a build number that only goes up.
+  readonly VITE_BMS_BUILD_NUMBER?: string;
 }
 
 interface ImportMeta {

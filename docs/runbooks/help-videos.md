@@ -1,7 +1,7 @@
 # Runbook: re-record the help videos
 
-**Requirements:** FR-HLP-16 to FR-HLP-19 (issue #1098) · **Decision:** ADR-161 (amends ADR-095) ·
-**Design:** `docs/ui-rules.md` rule 46, SDD chapter 3 section 3.35.1
+**Requirements:** FR-HLP-16 to FR-HLP-19 (issue #1098) · **Decision:** ADR-162 (amends ADR-095) ·
+**Design:** `docs/ui-rules.md` rule 47, SDD chapter 3 section 3.35.1
 
 The how-to videos at the top of some help articles are recorded from the app by scripts, not by hand. Re-record them whenever a
 screen they show changes, so a video never shows an old screen.
@@ -76,4 +76,4 @@ mock keeps what a video saved only until the page reloads, so a script moves bet
 ## Size
 
 The first three videos are 3.6 to 5.4 MB each and are committed. Once the videos together pass about 60 MB they move to a release
-asset or object storage (ADR-161 decision 9); until then keep each under 8 MB (the recorder raises the CRF to get there).
+asset or object storage (ADR-162 decision 9); until then keep each under 8 MB (the recorder raises the CRF to get there).

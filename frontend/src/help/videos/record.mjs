@@ -1,4 +1,4 @@
-// The how-to video recorder (issue #1098, ADR-161). Re-records the help videos from the current app, so a video never shows an old
+// The how-to video recorder (issue #1098, ADR-162). Re-records the help videos from the current app, so a video never shows an old
 // screen:
 //
 //   npm run help:videos [-- article-id ...]      (make help-videos from the repository root)

@@ -7,7 +7,7 @@ import { ARTICLES } from '../corpus';
 import { sceneStarts, sentences, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
-// The how-to videos (issue #1098, ADR-161): every video script sits next to its article and has a recorded video; the videos stay
+// The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
 // outside the offline precache and the run-time list, so the app shell does not grow; and the Demo Shop they show is fabricated.
 
 const HERE = new URL('./', import.meta.url);

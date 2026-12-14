@@ -48,6 +48,13 @@ public interface FeedbackInbox {
             String message,
             String pagePath,
             String appVersion,
+
+            @Schema(
+                    description =
+                            "The web app the sender used, as \"Version 0.1.0 (build 412), sha-abc1234\" (issue #1097); null"
+                                    + " for an item sent before it was recorded")
+            String clientBuild,
+
             String userAgent,
             boolean hasScreenshot,
             String status,
