@@ -7,8 +7,8 @@ later is superseded by ADR-057 (issue #412): a low-stock minimum per item and br
 Stock list's Low stock tab stands. Amended by ADR-077 (issue #490): the fixed 5 applies only to an item with no minimum, and
 only items a branch has held count as out or low. Amended by issue #830: the fixed level is 10, the owner's old app's rule,
 not 5; an item's own minimum still wins. Where this record says 5 below, read 10 from issue #830 on. Amended by ADR-165 (issue
-#1125): the settings group came, and the level is the business setting `low_stock_level`, 10 unless the owner chose, 0 for only
-an item's own level; the constants named below are gone.
+#1125): the settings group came, and the level is the business setting `low_stock_level`, 10 unless the owner chose; at 0
+an item with no level of its own is low only when out; the constants named below are gone.
 
 ## Context
 

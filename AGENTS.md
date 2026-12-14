@@ -2025,7 +2025,7 @@ Accepted (this list is the ADR index):
   `demo_shop` and the demo guard (no staff, settings, password, two-step or messages), a guarded nightly wipe and reseed at 02:00
   Africa/Kampala, a quiet banner and the login on its sign-in page, its own Ask BMS cap; runbook `docs/runbooks/demo-tenant.md`
 - ADR-165 The business sets its own low stock level (Accepted, #1125, owner ask): `low_stock_level` in the retail settings group,
-  0 to 100,000, default 10, 0 for only an item's own level; read once through `RetailCatalogue` by the stock lists, Home, the
+  0 to 100,000, default 10; at 0 an item with no level of its own is low only when out; read once through `RetailCatalogue` by the stock lists, Home, the
   dashboard and the sale screen's level; amends ADR-029 and ADR-077; no migration
 
 Pending (cite only as "pending ADR-NNN"):
