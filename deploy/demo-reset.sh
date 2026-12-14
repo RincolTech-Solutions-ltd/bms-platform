@@ -43,21 +43,20 @@ fail() {
     exit "$status"
 }
 
-# BMS_DEMO_TENANT_SLUG as Compose reads the env file: the last assignment wins, an `export ` prefix is allowed, a value in
-# single or double quotes is taken as quoted, and an unquoted value ends at a space before `#`. The environment wins over
-# the file. Empty means demoshop.
+# The value of one setting in the env file, read the way Compose reads it: leading spaces, an `export ` prefix, spaces
+# around =, an inline ` #` comment, quotes and a CRLF line end are all allowed; the last line wins. The same parser as
+# deploy.sh's env_value() of #1122 (review of #1126, nit 6), so the host has one way to read .env.
+env_value() {
+    local env_file="$1" name="$2"
+    grep -E "^[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" "$env_file" 2>/dev/null | tail -n 1 \
+        | sed -E "s/^[^=]*=//; s/[[:space:]]+#.*$//; s/\r$//; s/^[[:space:]]*//; s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//"
+}
+
+# BMS_DEMO_TENANT_SLUG: the environment wins over the env file. Empty means demoshop.
 setting_slug() {
-    local line value=""
-    if [[ -n "${BMS_DEMO_TENANT_SLUG:-}" ]]; then
-        value="$BMS_DEMO_TENANT_SLUG"
-    elif [[ -r "$ENV_FILE" ]]; then
-        line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?BMS_DEMO_TENANT_SLUG[[:space:]]*=' "$ENV_FILE" | tail -n 1 || true)"
-        value="$(sed -E 's/^[[:space:]]*(export[[:space:]]+)?BMS_DEMO_TENANT_SLUG[[:space:]]*=[[:space:]]*//' <<< "$line")"
-        if [[ "$value" =~ ^\"([^\"]*)\" || "$value" =~ ^\'([^\']*)\' ]]; then
-            value="${BASH_REMATCH[1]}"
-        else
-            value="$(sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//' <<< "$value")"
-        fi
+    local value="${BMS_DEMO_TENANT_SLUG:-}"
+    if [[ -z "$value" ]]; then
+        value="$(env_value "$ENV_FILE" BMS_DEMO_TENANT_SLUG || true)"
     fi
     echo "${value:-demoshop}"
 }

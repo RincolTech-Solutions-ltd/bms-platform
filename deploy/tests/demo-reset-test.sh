@@ -34,6 +34,7 @@ case "$1" in
         ;;
     compose)
         printf '%s %s %s | %s\n' "${API_IMAGE:-}" "${WEB_IMAGE:-}" "${PROXY_IMAGE:-}" "$*" >> "$STUB_DIR/runs"
+        sleep "${STUB_RUN_SLEEP:-0}"
         if flock --nonblock "$STUB_DIR/host/state/deploy.lock" true; then
             echo "deploy.lock free" >> "$STUB_DIR/runs"
         fi
@@ -113,6 +114,18 @@ printf "BMS_DEMO_TENANT_SLUG='quoted' # note\n" >> "$WORK/host/.env"
 run --slug
 check "a quoted value is taken inside its quotes" out_is quoted
 fresh
+printf '  export BMS_DEMO_TENANT_SLUG = "demo-three" # the demo business\r\n' >> "$WORK/host/.env"
+run --slug
+check "leading spaces, spaces around =, quotes, a comment and CRLF are read as Compose does" out_is demo-three
+fresh
+printf "BMS_DEMO_TENANT_SLUG=demo-four\r\n" >> "$WORK/host/.env"
+run --slug
+check "a CRLF line end is dropped" out_is demo-four
+fresh
+printf '# BMS_DEMO_TENANT_SLUG=commented-out\nOTHER_BMS_DEMO_TENANT_SLUG=other\n' >> "$WORK/host/.env"
+run --slug
+check "a commented line and another setting's name are not read" out_is demoshop
+fresh
 run --wrong
 check "an unknown argument exits 2" status_is 2
 
@@ -163,6 +176,32 @@ check "a held deploy.lock runs nothing" never_ran
 check "a held deploy.lock is recorded" error_says "a deploy held state/deploy.lock"
 kill "$holder" 2> /dev/null
 wait "$holder" 2> /dev/null
+# A deploy that holds the lock for less than the wait: the reset waits for it, then runs.
+fresh
+mkdir -p "$WORK/host/state"
+flock "$WORK/host/state/deploy.lock" sleep 2 &
+holder=$!
+sleep 0.3
+BMS_DEMO_LOCK_WAIT=30 run
+wait "$holder"
+check "a reset waits for a deploy that ends, then runs" status_is 0
+check "a reset that waited runs reset-demo once" bash -c "[[ \$(grep -c 'reset-demo --tenant demoshop' '$WORK/runs') == 1 ]]"
+# A deploy that starts during a reset takes the lock as deploy.sh does (fd 9, flock --nonblock) and exits 3, which the
+# puller retries (review of #1126, must-fix 2).
+deploy_during_reset() {
+    mkdir -p "$WORK/host/state"
+    (cd / && STUB_RUN_SLEEP=3 "$WORK/host/demo-reset.sh") > "$WORK/out" 2>&1 &
+    local reset=$! deploy_status=0
+    for _ in $(seq 50); do
+        [[ -s "$WORK/runs" ]] && break
+        sleep 0.1
+    done
+    (exec 9> "$WORK/host/state/deploy.lock"; flock --nonblock 9 || exit 3) || deploy_status=$?
+    wait "$reset"
+    [[ "$deploy_status" == 3 ]]
+}
+fresh
+check "a deploy that starts during a reset exits 3" deploy_during_reset
 
 # 5. A failed reset-demo is recorded with its exit status, and a later good run is recorded after it.
 fresh
