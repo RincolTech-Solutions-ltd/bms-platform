@@ -171,6 +171,10 @@ export function SignIn() {
           <p>
             <Link to="/forgot-password">Forgot password?</Link>
           </p>
+          {/* For someone sent this address to see the app (issue #1107): the public page that explains it. */}
+          <p>
+            <Link to="/about">What is this app?</Link>
+          </p>
           <InstallPrompt />
           <VersionNote />
         </>

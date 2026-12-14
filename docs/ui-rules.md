@@ -452,7 +452,16 @@ back to what opened it.
     with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
     never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track, off until turned on
     (the captions are burned in, so on by default they would show twice), and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
-    the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. No
-    other screen plays a video. With no network neither the video nor its poster can load (they are not saved for offline), so the block shows no player and no poster box: only the line "Video: How to record a sale, 46 s. It needs the internet: connect to watch it, or read what it says below." and the transcript (issue #1105). The videos are static files under `/help-videos/`, never in the offline precache or the run-time
+    the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. The
+    public page `/about` (rule 48) is the only other screen that plays one, through the same block. With no network neither the video nor its poster can load (they are not saved for offline), so the block shows no player and no poster box: only the line "Video: How to record a sale, 46 s. It needs the internet: connect to watch it, or read what it says below." and the transcript (issue #1105). The videos are static files under `/help-videos/`, never in the offline precache or the run-time
     list (rule of ADR-150), and every address carries the file's hash. A video shows the light theme at a phone's width, a soft
     circle where each tap lands, and captions in a dark band under the screen, never over a button. `video.dom.test.tsx`.
+
+## The public page that explains the app (issue #1107)
+
+48. `/about` explains the app to someone a business shares it with (ADR-164): no sign-in, the shared shell with the Rincol Tech
+    brand and the footer of rule 46 on every host, and the plain link "What is this app?" under Forgot password? on sign-in. Phone
+    first: one column of plain cards, left aligned (rule 5), no stripe, no tint and no illustration. Its words are the owner's
+    approved wording only, with no dash; a change waits for the owner. See it working uses the `HelpVideo` block of rule 47 as it
+    is. One primary button, Talk to us on WhatsApp; Open the demo shop is a plain button and shows only in a build with
+    `DEMO_LINK=on`. It reads no business data and calls no API. `about-the-app.dom.test.tsx`.

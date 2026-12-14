@@ -1402,6 +1402,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Dockerfile and CI's frontend job run; `manifest.json` names each file's SHA-256. A video script may answer the core API with
   its own fabricated `routes` (invite someone). The weekly Help videos run is on a GitHub-hosted runner. Offline, the video block
   shows the internet line and the transcript.
+- **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
+  `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
+  "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it calls no API.
+  See it working reuses `HelpVideo` for record a sale, buy stock and sell packs at their own price. Talk to us on WhatsApp opens
+  `https://wa.me/256775102684`. Try it yourself (the demo shop of #1106) shows only in a web image built with `DEMO_LINK=on`
+  (`VITE_BMS_DEMO_LINK`), off by default (`docs/runbooks/public-page.md`). Title and description set; `noindex` on every host but
+  the platform host. Rule 48 of `docs/ui-rules.md`. Pictures: `docs/ui/public-page-1107/`. Tests: `about-the-app.dom.test.tsx`.
 
 ## Reading order
 
@@ -2004,6 +2011,10 @@ Accepted (this list is the ADR index):
   Playwright scripts next to the help articles drive the app at 412x860 on a fabricated Demo Shop, Piper voice, burned-in and
   WebVTT captions, MP4 H.264 High yuv420p with AAC under 8 MB, shown at the top of the article with no autoplay and no preload;
   amends ADR-095; runbook `docs/runbooks/help-videos.md`
+- ADR-164 A public page explains the app, and its demo link waits for a build flag (Accepted, #1107, owner D4 and D5): `/about`
+  with no sign-in and no API call, linked from sign-in as "What is this app?", the owner's words only, the help videos through
+  `HelpVideo` (amends ADR-162's one screen), Talk to us on WhatsApp, the demo shop link only in a build with `DEMO_LINK=on`,
+  `noindex` on every host but the platform host
 
 Pending (cite only as "pending ADR-NNN"):
 

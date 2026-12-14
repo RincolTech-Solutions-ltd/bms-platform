@@ -1,5 +1,5 @@
 import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
-import { useShellBrand } from './branding';
+import { PLATFORM_BRAND, useShellBrand } from './branding';
 import { Landing } from './landing';
 import { RefreshButton } from './refresh-button';
 import { Shell } from './shell';
@@ -29,8 +29,23 @@ export const showsRefresh = (pathname: string) => DATA_AREA.test(pathname) && !N
 /** Whether the shell draws the Powered-by footer on `pathname`. */
 export const showsFooter = (pathname: string) => !STAFF.test(pathname) || STAFF_FOOTER.test(pathname);
 
+// The public page that explains the app (issue #1107, ADR-164) reads nothing of the host's business, its branding included, so it
+// carries the Rincol Tech brand on every host.
+const PUBLIC_PAGE = /^\/about\/?$/;
+
 function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (PUBLIC_PAGE.test(pathname)) {
+    return (
+      <Shell brand={PLATFORM_BRAND}>
+        <Outlet />
+      </Shell>
+    );
+  }
+  return <BrandedLayout pathname={pathname} />;
+}
+
+function BrandedLayout({ pathname }: { pathname: string }) {
   return (
     <Shell
       brand={useShellBrand()}
@@ -49,6 +64,11 @@ const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', com
 
 const signInRoute = createRoute({ getParentRoute: () => rootRoute, path: '/sign-in' }).lazy(() =>
   screenFile(import('../areas/auth/sign-in')).then((m) => m.Route),
+);
+
+// What is this app? (issue #1107, FR-TEN-14): public, no sign-in, linked from sign-in.
+const aboutRoute = createRoute({ getParentRoute: () => rootRoute, path: '/about' }).lazy(() =>
+  screenFile(import('../areas/public/about-the-app')).then((m) => m.Route),
 );
 
 const forgotPasswordRoute = createRoute({ getParentRoute: () => rootRoute, path: '/forgot-password' }).lazy(() =>
@@ -462,6 +482,7 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     indexRoute,
     signInRoute,
+    aboutRoute,
     forgotPasswordRoute,
     resetPasswordRoute,
     acceptInvitationRoute,
