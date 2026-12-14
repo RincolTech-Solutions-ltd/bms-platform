@@ -68,7 +68,7 @@ export default {
       },
     },
     {
-      say: 'All sales now counts the new sale, and the total has gone up.',
+      say: 'All sales now counts the new sale in its total.',
       async run(d) {
         await d.hide();
         await d.pause(1500);

@@ -3,11 +3,14 @@ name: Help videos
 # Re-records the how-to videos of the in-app help (issue #1098, ADR-162; docs/runbooks/help-videos.md). The recorder starts its
 # own Vite dev server on the fabricated Demo Shop seed (no backend, no tenant, no secret), drives the real app with Playwright at
 # 412 x 860, speaks the scripts with Piper (a free open-source voice that runs offline) and encodes MP4 H.264 High yuv420p with
-# AAC. It runs by hand (Run workflow) and on a pull request that changes a video script, the recorder or the Demo Shop seed, and
+# AAC. It runs by hand (Run workflow), weekly, and on a pull request that changes a video script, the recorder or the Demo Shop seed, and
 # uploads the videos, posters, captions and manifest as the artifact help-videos. It commits nothing: a person looks at the
 # videos and commits them (make help-videos locally, or the artifact's files), so a review always sees what ships.
 
 on:
+  # Weekly, so a screen change elsewhere that breaks a script's step is caught even when no script changed.
+  schedule:
+    - cron: '0 5 * * 1'
   workflow_dispatch:
     inputs:
       videos:
@@ -41,7 +44,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: ffmpeg with libx264 and libass, and Piper in a virtual environment
         run: |
-          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core; }
+          # No sudo on the runner: a missing ffmpeg is installed by its owner, never by a pull request.
+          command -v ffmpeg >/dev/null || { echo "::error::ffmpeg (with libx264 and libass) is not installed on this runner; see docs/runbooks/help-videos.md"; exit 1; }
           python3 -m venv "$RUNNER_TEMP/piper"
           "$RUNNER_TEMP/piper/bin/pip" install --quiet piper-tts==1.9.1
           echo "$RUNNER_TEMP/piper/bin" >> "$GITHUB_PATH"

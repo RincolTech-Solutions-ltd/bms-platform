@@ -164,6 +164,9 @@ async function record(browser, base, script, voices, work) {
   await context.addInitScript(TAP_LAYER);
   // No backend runs: a call the retail mock does not answer (Home's figures, Ask BMS) is answered empty, never sent anywhere.
   await context.route(/\/api\/v1\//, (route) => route.fulfill({ status: 404, json: { code: 'not_found', detail: 'Not in the demo.' } }));
+  // An item's stock level is the server's alone; the Demo Shop sets none, so the item page shows no error box in a video.
+  await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
+    route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
   await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Demo Shop', modules: ['retail'] } }));
   const t0 = Date.now();
   const page = await context.newPage();

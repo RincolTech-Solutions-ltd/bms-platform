@@ -14,6 +14,8 @@ const HERE = new URL('./', import.meta.url);
 const VIDEOS = new URL('../../../public/help-videos/', import.meta.url);
 const PICTURES = new URL('../../../public/help/', import.meta.url);
 const CONFIG = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
+// Names of real clients and people that must never appear in a seed, a script or a transcript.
+const REAL_NAMES = /\b(hats|hatibu|yasad|joyce|george|momo|precious)/i;
 const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).map((n) => n.replace(/\.video\.mjs$/, '')).sort();
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
@@ -38,6 +40,11 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
       // An MP4 starts with its ftyp box.
       expect(readFileSync(new URL(`${id}.mp4`, VIDEOS)).subarray(4, 8).toString('latin1'), id).toBe('ftyp');
     }
+  });
+
+  it('names no real client or person in any script or transcript (FR-HLP-19)', () => {
+    for (const id of scripts) expect(readFileSync(new URL(`${id}.video.mjs`, HERE), 'utf8'), id).not.toMatch(REAL_NAMES);
+    expect(JSON.stringify(manifest)).not.toMatch(REAL_NAMES);
   });
 
   it('writes plain words: no long dashes in a script or a transcript', () => {
@@ -78,7 +85,7 @@ describe('the Demo Shop seed is fabricated (FR-HLP-19)', () => {
     expect(DEMO_SHOP.fabricated).toBe(true);
     expect(DEMO_SHOP.branches.every((b) => b.name.startsWith('Demo '))).toBe(true);
     for (const c of DEMO_SHOP.customers) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
-    expect(JSON.stringify(DEMO_SHOP)).not.toMatch(/hats|yasad|george|momo/i);
+    expect(JSON.stringify(DEMO_SHOP)).not.toMatch(REAL_NAMES);
     for (const [code] of DEMO_SHOP.products) expect(DEMO_SHOP.stock[code], code).toBeDefined();
   });
 });

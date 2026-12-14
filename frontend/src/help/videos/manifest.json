@@ -27,11 +27,11 @@
   },
   "record-a-sale": {
     "title": "How to record a sale",
-    "seconds": 45.8,
-    "bytes": 3752559,
+    "seconds": 43.8,
+    "bytes": 3668121,
     "width": 824,
     "height": 1920,
-    "version": "c195866e",
+    "version": "99696bce",
     "transcript": [
       "This video shows how to record a sale.",
       "Tap Sell, at the bottom of the screen.",
@@ -47,16 +47,16 @@
       "Check the total, then tap Record sale.",
       "The sale is saved.",
       "You see the change to give, and you can show the receipt or share it on WhatsApp.",
-      "All sales now counts the new sale, and the total has gone up."
+      "All sales now counts the new sale in its total."
     ]
   },
   "sell-packs-at-their-own-price": {
     "title": "How to sell a carton at its own price",
-    "seconds": 64.3,
-    "bytes": 5581863,
+    "seconds": 62,
+    "bytes": 5203697,
     "width": 824,
     "height": 1920,
-    "version": "787e9ea7",
+    "version": "1a0c5645",
     "transcript": [
       "A carton or a box can have its own price.",
       "Open the menu, and tap Cartons and boxes, under Prices and packs.",
@@ -66,7 +66,7 @@
       "Choose the pack, a carton, and type how many pieces it holds.",
       "This carton holds 25.",
       "Type the selling price of one carton.",
-      "It can be less than 25 pieces cost.",
+      "It can be less than 25 single pieces would sell for.",
       "Then tap Add it.",
       "The table shows the carton, with its size and its own price.",
       "Now sell it.",
@@ -77,7 +77,7 @@
       "It is below the minimum profit set by the owner.",
       "Type the carton price again, 115,000.",
       "Then tap Record sale.",
-      "The carton is sold at its own price, and the stock goes down by 25 pieces."
+      "The carton is sold at its own price, 115,000."
     ]
   }
 }

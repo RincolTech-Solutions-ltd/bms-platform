@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Me } from '../../../api/client';
 import { mockMe } from '../../../api/retail-mock';
@@ -11,9 +11,13 @@ import { ArticleView } from './page';
 import { HELP_VIDEOS, HelpVideo, type HelpVideoFacts, videoLength } from './video';
 
 // The how-to video at the top of a help article (issue #1098, ADR-162, FR-HLP-17): a poster to tap, played inline, never by
-// itself, nothing loaded before a tap, with its captions track, a title and the transcript under it. Every person is fabricated.
+// itself, nothing loaded before a tap, with its captions track (off by default: the captions are burned in), a title and the
+// transcript under it, and not drawn with no network. Every person is fabricated.
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  onlineManager.setOnline(true);
+});
 
 const facts: HelpVideoFacts = {
   title: 'How to record a sale',
@@ -58,19 +62,27 @@ describe('the help article video block (FR-HLP-17)', () => {
     expect(video.hasAttribute('loop')).toBe(false);
   });
 
-  it('carries its English captions track, its title and the transcript under it', () => {
+  it('carries its English captions track, off until turned on so the burned-in captions never show twice, its title and the transcript under it', () => {
     const { container } = render(<HelpVideo articleId="record-a-sale" videos={{ 'record-a-sale': facts }} />);
     const video = player(container);
     const track = video.querySelector('track');
     expect(track?.getAttribute('kind')).toBe('captions');
     expect(track?.getAttribute('srclang')).toBe('en');
     expect(track?.getAttribute('src')).toBe('/help-videos/record-a-sale.vtt?v=abcd1234');
-    expect(track?.hasAttribute('default')).toBe(true);
+    expect(track?.hasAttribute('default')).toBe(false);
     expect(video.getAttribute('title')).toBe('How to record a sale');
     expect(screen.getByText('Video: How to record a sale, 46 s. Tap to play. It needs the internet.')).toBeTruthy();
     expect(screen.getByText('What the video says')).toBeTruthy();
     const transcript = document.getElementById(video.getAttribute('aria-describedby') ?? '');
     expect(transcript?.textContent).toBe(facts.transcript.join(''));
+  });
+
+  it('is not drawn with no network, where neither the video nor its poster can load, and comes back online', () => {
+    onlineManager.setOnline(false);
+    const { container } = render(<HelpVideo articleId="record-a-sale" videos={{ 'record-a-sale': facts }} />);
+    expect(player(container)).toBeNull();
+    act(() => onlineManager.setOnline(true));
+    expect(player(container)).toBeTruthy();
   });
 
   it('draws nothing for an article with no video', () => {

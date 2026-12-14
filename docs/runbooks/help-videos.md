@@ -49,8 +49,12 @@ is not H.264 High, `yuv420p` and AAC, is not 30 to 90 seconds or is over 8 MB. T
    `manifest.json` together.
 
 Without the tools, run the **Help videos** workflow (Actions, Run workflow, optionally the article ids) and download the
-`help-videos` artifact: it holds the same files to commit. The workflow also runs on a pull request that changes a script,
-the recorder or the seed, so a selector broken by a screen change shows there.
+`help-videos` artifact: it holds the same files to commit. The workflow also runs every Monday and on a pull request that
+changes a script, the recorder or the seed, so a selector broken by a screen change shows within a week. It never installs
+anything with sudo: the runner's owner installs ffmpeg once.
+
+A re-record writes new MP4 bytes into the repository history for good, so re-record a committed video only when its words or
+screens change, until the videos move out of git (ADR-162 decision 9, before the second batch).
 
 ## Add a video
 
@@ -75,5 +79,5 @@ mock keeps what a video saved only until the page reloads, so a script moves bet
 
 ## Size
 
-The first three videos are 3.6 to 5.4 MB each and are committed. Once the videos together pass about 60 MB they move to a release
-asset or object storage (ADR-162 decision 9); until then keep each under 8 MB (the recorder raises the CRF to get there).
+The first three videos are 3.6 to 5.6 MB each and are committed. Before the second batch they move to a release asset or object
+storage (ADR-162 decision 9); keep each under 8 MB (the recorder raises the CRF to get there).

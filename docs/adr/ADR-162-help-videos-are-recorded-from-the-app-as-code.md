@@ -46,17 +46,22 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
 7. **In the app.** `public/help-videos/<article>.{mp4,jpg,vtt}` and `frontend/src/help/videos/manifest.json` (title, length,
    size, a content hash and the transcript, written by the recorder). An article with a video shows it right under its title
    (`HelpVideo`, `areas/staff/help/video.tsx`): the poster, tap to play, inline (`playsInline`), with controls, never autoplay,
-   `preload="none"` so nothing loads before the tap, the English captions track on by default, a title, a line with its length
-   that says it needs the internet, and the transcript under it. Addresses carry the hash (`?v=`), so a re-recorded video is
+   `preload="none"` so nothing loads before the tap, the English captions track (off until turned on, since the captions are
+   burned in and would otherwise show twice; there for a person or a screen reader who turns it on), a title, a line with its
+   length that says it needs the internet, and the transcript under it. With no network the block is not drawn: neither the
+   video nor its poster is saved for offline. Addresses carry the hash (`?v=`), so a re-recorded video is
    fetched again.
 8. **Outside the offline precache.** The videos are static files in their own folder, not `public/help`: the precache holds only
    scripts, styles, pages and `offline-files.json` (ADR-150), and `offline-files.json` names only the help pictures, so neither
    ever holds a video and the app shell does not grow. `videos.test.ts` and `scripts/check-help-precache.mjs` (after the build in
-   CI) fail if one does. The web image's Caddy serves `/help-videos/*` with range requests and never through the single-page
-   fallback.
-9. **Committed while small.** The three videos of the first pull request are 3.6 to 5.4 MB each and are committed with their posters
-   and captions, as the help pictures are. Once the videos together pass about 60 MB, they move to a release asset or object
-   storage and the manifest names their address; that is a later decision.
+   CI) fail if one does. The web image's Caddy serves `/help-videos/*` with range requests, `.vtt` as `text/vtt`, and never
+   through the single-page fallback.
+9. **Committed for the first batch only.** The three videos of the first pull request (3.6 to 5.6 MB each) are committed with
+   their posters and captions, as the help pictures are. Recording is timing driven, so every re-record writes new MP4 bytes into
+   the repository's history for good (a full set of about 35 videos is about 150 MB each time). The trigger is therefore the
+   history, not the current set: before the second batch, the MP4s move out of git (a release asset per video version, or object
+   storage), the manifest names each one's address and hash, and the image or the deploy fetches them; posters and captions stay
+   in git. Until then, re-record a committed video only when its words or its screens change.
 
 ## Consequences
 
@@ -70,6 +75,6 @@ shows the retail mock's answers, not the server's: a screen whose words come onl
 filmed until the recorder runs against a seeded local API. The retail mock now sells a line in a pack as the server does
 (the pack's price, its pieces off the stock), which the sell packs video needed; the server and the app are unchanged.
 
-**Watch for:** A screen change breaks a script's selector, and the Help videos workflow fails on the pull request that changes a
-script; re-record then. Keep the words in a script the same as the article's bold labels. Do not commit a video recorded
+**Watch for:** A screen change elsewhere breaks a script's selector. The Help videos workflow runs every Monday as well as on a
+pull request that changes a script, so a broken step shows within a week; re-record then. Keep the words in a script the same as the article's bold labels. Do not commit a video recorded
 against anything but the Demo Shop seed.

@@ -45,7 +45,7 @@ export default {
       },
     },
     {
-      say: 'Type the selling price of one carton. It can be less than 25 pieces cost. Then tap Add it.',
+      say: 'Type the selling price of one carton. It can be less than 25 single pieces would sell for. Then tap Add it.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Selling price of one/), '115000');
         await d.tap(d.page.getByRole('button', { name: 'Add it' }));
@@ -55,7 +55,7 @@ export default {
       say: 'The table shows the carton, with its size and its own price.',
       async run(d) {
         await d.hide();
-        await d.scrollTo(d.page.getByRole('button', { name: 'Change' }).first());
+        await d.scrollTo(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
         await d.pause(900);
       },
       async after(d) {
@@ -93,7 +93,7 @@ export default {
       },
     },
     {
-      say: 'The carton is sold at its own price, and the stock goes down by 25 pieces.',
+      say: 'The carton is sold at its own price, 115,000.',
       async run(d) {
         await d.pause(1500);
       },

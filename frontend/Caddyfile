@@ -55,6 +55,9 @@
 	@helpvideos path /help-videos/*
 	handle @helpvideos {
 		header Cache-Control "public, max-age=604800"
+		# Caddy's own type table has no .vtt; a captions track served as text/plain is ignored by Firefox.
+		@vtt path *.vtt
+		header @vtt Content-Type "text/vtt; charset=utf-8"
 		file_server
 	}
 

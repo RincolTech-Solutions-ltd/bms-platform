@@ -1,9 +1,13 @@
+import { onlineManager } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import manifest from '../../../help/videos/manifest.json';
 
 // The how-to video at the top of a help article (issue #1098, ADR-162). The recorder (src/help/videos/record.mjs) writes the
 // videos to public/help-videos and their facts and transcripts to manifest.json. The video is a static file outside the offline
 // precache: nothing of it loads until the person taps play (preload none), it never plays by itself, it plays inside the page on a
-// phone (playsInline), and it carries its captions track, a title and the transcript under it.
+// phone (playsInline), and it carries its captions track, a title and the transcript under it. The captions are burned into the
+// video, so the track is off until a person or their screen reader turns it on (never shown twice). With no network the block is
+// not drawn: neither the video nor its poster is saved for offline, and the article's steps and pictures still are.
 
 export interface HelpVideoFacts {
   title: string;
@@ -31,9 +35,12 @@ export function videoLength(seconds: number): string {
   return s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`;
 }
 
+const isOnline = () => onlineManager.isOnline();
+
 export function HelpVideo({ articleId, videos = HELP_VIDEOS }: { articleId: string; videos?: Record<string, HelpVideoFacts> }) {
+  const online = useSyncExternalStore((change) => onlineManager.subscribe(change), isOnline, isOnline);
   const video = videos[articleId];
-  if (!video) return null;
+  if (!video || !online) return null;
   const transcriptId = `help-video-${articleId}-transcript`;
   return (
     <figure className="help-video" data-tour="help-article-video">
@@ -49,7 +56,7 @@ export function HelpVideo({ articleId, videos = HELP_VIDEOS }: { articleId: stri
         aria-describedby={transcriptId}
       >
         <source src={videoFile(articleId, 'mp4', video.version)} type="video/mp4" />
-        <track kind="captions" src={videoFile(articleId, 'vtt', video.version)} srcLang="en" label="English" default />
+        <track kind="captions" src={videoFile(articleId, 'vtt', video.version)} srcLang="en" label="English" />
       </video>
       <figcaption className="help-video-caption">
         Video: {video.title}, {videoLength(video.seconds)}. Tap to play. It needs the internet.
