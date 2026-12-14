@@ -215,6 +215,10 @@ back to what opened it.
     (`docs/specs/picker-audit.md`).
     A required picker counts as filled for rule 10 once a value is chosen (its button carries the value), so Save goes to the
     first field still empty, never back to a picker already chosen (issue #1049, Buy stock's Supplier).
+    A required record field with the add row is `DataPickerWithAdd` (`frontend/src/app/ui/PickerWithAdd.tsx`, issue #1095):
+    `DataPicker` with `useAddInPlace` and the kit's `EmptyChoice` for no records or a list that could not be read, so a field
+    #1008 converts reuses it rather than a copy. A chosen value the list no longer holds says so in plain words
+    ("Supplier no longer listed", `DataPicker`'s `missing`), never the raw id.
 28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a
     list) shows the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the
     two would disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the
