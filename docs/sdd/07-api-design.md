@@ -1625,6 +1625,8 @@ Error codes: the cash book's codes are listed in section 7.7 (409 `cash_record_v
 
 ### 7.11.23 Retail trade capabilities (`/retail`, ADR-033, issue #190)
 
+Built (issue #1125, ADR-165, FR-RET-120): the same group and route carry `low_stock_level`, the business's low stock level (whole, 0 to 100,000, default 10; 0 means only an item's own level counts), read on `GET` and changed by a partial `PUT` (422 out of range). The stock lists' and the dashboard's `low_stock_threshold` report it, and the item search's `low_stock_level` falls back to it (absent while it is 0 and the item has no level).
+
 Built (issue #414): the same group and route carry the two slow mover rules of Stock health, `slow_mover_months` (whole, 1 to 24, default 4) and `slow_mover_min_sold` (whole, 0 to 1,000,000, default 0 meaning off), read on `GET` and changed by a partial `PUT` (422 out of range); they are not capabilities and are never listed in `/me`.
 
 Built (issue #424, ADR-092): `profile` is the kind of business, `shops` (the default), `stores_and_shops`, `wholesale` or `wholesale_and_shops`; any other value, the old `shop` and `trade` included, is 422. Choosing one sets `units`, `price_lists`, `customer_accounts`, `documents`, `purchasing` and `transfer_receipt` to its preset and leaves `branch_roles` and `returns` as they are; a flag sent in the same change wins. A kind that turns `transfer_receipt` off is refused like the flag while a transfer is in transit (422 `transfers_in_transit`). A stored `shop` or `trade` (from before `V103`, or written back by the previous release during a deploy) reads as the kind `V103` gives it, judged from the flags.

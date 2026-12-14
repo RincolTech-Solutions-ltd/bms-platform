@@ -45,8 +45,6 @@ class DashboardService {
 
     static final String STOCK_READ = "retail.stock.read";
     static final String SALE_READ = "retail.sale.read";
-    /** The low stock threshold of ADR-029 (the stock lists report the same value as low_stock_threshold). */
-    static final BigDecimal LOW_STOCK = new BigDecimal("10.000");
 
     private final DashboardRepository repo;
     private final SalesAnalysisRepository analysis;
@@ -222,7 +220,7 @@ class DashboardService {
         List<UUID> stockFilter = principal.branchFilter(STOCK_READ, branchIds);
         Map<UUID, Position> positions = new LinkedHashMap<>();
         if (stockRead) {
-            repo.positions(stockFilter, LOW_STOCK).forEach(p -> positions.put(p.branchId(), p));
+            repo.positions(stockFilter).forEach(p -> positions.put(p.branchId(), p));
         }
         Stock stock = null;
         if (stockRead) {
@@ -233,7 +231,7 @@ class DashboardService {
                 cost = Math.addExact(cost, p.atCost());
             }
             // As the stock list judges All branches: one balance per item, summed over the branches.
-            int[] counts = repo.counts(stockFilter, LOW_STOCK);
+            int[] counts = repo.counts(stockFilter);
             boolean stockValue = AnalyticsSupport.profitVisible(principal, stockFilter);
             stock = new Stock(
                     // ADR-055: the value of the stock, even at the selling price, goes with the cost permission.
@@ -241,7 +239,8 @@ class DashboardService {
                     stockValue ? cost : null,
                     counts[0],
                     counts[1],
-                    Quantities.format(LOW_STOCK));
+                    // The stock lists' low_stock_threshold: the business's level (issue #1125, ADR-165).
+                    Quantities.format(BigDecimal.valueOf(capabilities.lowStockLevel())));
         }
 
         // A shop row for every branch with sales in the window or with stock, in scope.

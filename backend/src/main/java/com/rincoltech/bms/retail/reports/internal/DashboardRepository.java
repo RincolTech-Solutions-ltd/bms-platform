@@ -2,7 +2,7 @@ package com.rincoltech.bms.retail.reports.internal;
 
 import com.rincoltech.bms.retail.stock.CreditPeriods;
 import com.rincoltech.bms.retail.stock.LowStockRule;
-import java.math.BigDecimal;
+import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -27,9 +27,11 @@ class DashboardRepository {
     }
 
     private final JdbcClient jdbc;
+    private final RetailCapabilities capabilities;
 
-    DashboardRepository(JdbcClient jdbc) {
+    DashboardRepository(JdbcClient jdbc, RetailCapabilities capabilities) {
         this.jdbc = jdbc;
+        this.capabilities = capabilities;
     }
 
     record DaySales(UUID branchId, LocalDate day, boolean credit, long sales, long cost, long saleCount) {}
@@ -102,16 +104,16 @@ class DashboardRepository {
     /**
      * Stock value above zero per branch (active items) and, per branch, the items out of stock or low by the stock
      * list's rule (issue #490, {@link LowStockRule}): an active item counts only at a branch that has held it, low at
-     * or below the branch's minimum, else {@code lowThreshold} (an inactive item, issue #342, is left out like the list
+     * or below the branch's minimum, else the business's low stock level (issue #1125; none when it is 0) (an inactive item, issue #342, is left out like the list
      * leaves it out). A branch that has held no item keeps its row, with null counts, so its shop line stays and shows
      * no stock figures.
      */
-    List<Position> positions(List<UUID> branchIds, BigDecimal lowThreshold) {
+    List<Position> positions(List<UUID> branchIds) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
         }
         Map<String, Object> params = new LinkedHashMap<>();
-        params.put("low", lowThreshold);
+        params.put("low", capabilities.lowStockThreshold());
         String branch = "";
         if (branchIds != null) {
             params.put("branchIds", branchIds);
@@ -156,12 +158,12 @@ class DashboardRepository {
      * (active, or closed and still holding stock; every such branch when null), so a closed and emptied shop counts for
      * nothing, as it has no shop line and no column in All branches. Returns {out, low}; low includes out.
      */
-    int[] counts(List<UUID> branchIds, BigDecimal lowThreshold) {
+    int[] counts(List<UUID> branchIds) {
         if (branchIds != null && branchIds.isEmpty()) {
             return new int[] {0, 0};
         }
         Map<String, Object> params = new LinkedHashMap<>();
-        params.put("low", lowThreshold);
+        params.put("low", capabilities.lowStockThreshold());
         String branch = "";
         String scope = reportedSql("lb");
         if (branchIds != null) {

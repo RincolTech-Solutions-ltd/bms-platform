@@ -91,7 +91,8 @@ public final class LowStockRule {
      * The counts of Home and the dashboard and the Out and Low filters of the stock lists (issue #490, ADR-077) judge
      * an item only where it has been held: a balance row or a movement at the branch. A catalogue item a branch never
      * carried is neither out nor low there. Low at a branch is at or below its level: the branch's own minimum, else
-     * the item's minimum for every branch, else the fixed threshold the caller binds. Over several branches together,
+     * the item's minimum for every branch, else the business's low stock level the caller binds (issue #1125, null when the
+     * business set 0, so only an item's own level counts). Over several branches together,
      * as All branches lists them, an item is low when it is low at one of them, and out when the balances summed over
      * them are at zero or below and one of them has held it. The SQL below is that one rule, shared so the figures and
      * the filters agree. Every subquery is correlated on {@code tenant} (the outer row's tenant column) as well, so it
@@ -108,13 +109,14 @@ public final class LowStockRule {
 
     /**
      * SQL: the level at or below which the item is low at the branch: its own minimum, else the item's, else {@code
-     * threshold}.
+     * threshold}, a numeric parameter that may be null (issue #1125).
      */
     public static String levelSql(String tenant, String product, String branch, String threshold) {
         return "coalesce((SELECT min_b.min_qty FROM retail_stock_minimums min_b WHERE min_b.tenant_id = " + tenant
                 + " AND min_b.product_id = " + product + " AND min_b.branch_id = " + branch + "),"
                 + " (SELECT min_a.min_qty FROM retail_stock_minimums min_a WHERE min_a.tenant_id = " + tenant
-                + " AND min_a.product_id = " + product + " AND min_a.branch_id IS NULL), " + threshold + ")";
+                + " AND min_a.product_id = " + product + " AND min_a.branch_id IS NULL), CAST(" + threshold
+                + " AS numeric))";
     }
 
     /** SQL: true when the item is out ({@code low} false) or low at the branch, {@code qty} being its balance there. */

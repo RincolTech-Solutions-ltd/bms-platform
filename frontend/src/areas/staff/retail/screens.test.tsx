@@ -161,7 +161,7 @@ describe('low stock and out of stock tabs', () => {
     expect(html).toContain('>Out of stock<');
     expect(html).toMatch(/aria-checked="true"[^>]*>Low stock</);
     expect(html).toMatch(/aria-checked="false"[^>]*>Out of stock</);
-    expect(html).toContain('at or below their minimum, or 10 or fewer without one, including those out of stock');
+    expect(html).toContain('at or below their own level, or at or below your business&#x27;s low stock level when they have none');
   });
 
   it('the Stock page starts on all items', () => {

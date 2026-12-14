@@ -69,7 +69,9 @@ The group also holds two settings that are not capabilities and are never listed
 health (issue #414), `slow_mover_months` (whole, 1 to 24, default 4) and `slow_mover_min_sold` (whole, 0 to 1,000,000, default
 0 meaning off). A profile never changes them. It also holds `other_shops_stock` (issue #807, ADR-119; boolean, true unless the
 owner switched it off): My stock shows every shop's quantity of each item to everyone who may read stock. A profile never
-changes it either.
+changes it either. And it holds `low_stock_level` (issue #1125, ADR-165; whole, 0 to 100,000, default 10): an item with no level
+of its own is low at this many or fewer on the stock lists, Home, the dashboard and the sale screen; 0 means only an item's own
+level counts. A profile never changes it.
 
 ### 1.2 The tenant profile switch: the kind of business
 

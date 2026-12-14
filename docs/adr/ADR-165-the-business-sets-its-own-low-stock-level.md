@@ -1,0 +1,51 @@
+# ADR-165: The business sets its own low stock level
+
+## Status
+
+Accepted (issue #1125, owner ask; the issue's decisions are the owner's and are not re-decided here). Amends ADR-029 (the fixed
+level of 10, from issue #830, becomes the default of a business setting, as ADR-029 planned) and ADR-077 (the shared low stock
+SQL binds the setting). Builds on ADR-033 (the retail settings group) and ADR-057 (an item's own level). Requirement FR-RET-120.
+No migration.
+
+## Context
+
+An item with no level of its own counts as low at 10 or fewer pieces (ADR-029 as amended by issue #830). A hardware business whose
+items are slow movers, kept in ones and twos, saw almost every item counted as low on My stock and Home. Setting a level on every
+item fixes the old items but not the new ones, which still start at 10. ADR-029 said the number would become a tenant setting
+once the retail settings group existed; the group has existed since ADR-033.
+
+The number was written three times: `StockService.LOW_STOCK_MILLI` for the stock lists and the stock summary,
+`DashboardService.LOW_STOCK` for Home, the dashboard and the daily brief, and `CatalogueRepository.LOW_STOCK_DEFAULT` for the
+level the item search sends the sale screen, because the catalogue may not read the stock module.
+
+## Decision
+
+1. **One setting.** `low_stock_level` in the retail settings group (`retail.capabilities`, stored in `tenant_settings` under the
+   settings version and audited as `retail.capabilities.changed`), read and changed through `GET` and `PUT
+   /retail/settings/capabilities` under `If-Match`. A whole number from 0 to 100,000, 10 when never set, so nothing changes for
+   a business that never sets it. A profile never changes it.
+2. **0 means only an item's own level counts.** The shared SQL of `LowStockRule.levelSql` binds the setting as a numeric
+   parameter, null at 0, so no balance is at or below it; such an item still counts as out of stock at zero.
+3. **One reader.** `RetailCatalogue.lowStockLevel` and `lowStockThreshold` (the catalogue's public API, which stock, reports and
+   the catalogue itself may all read) parse the group; `RetailCapabilities.lowStockLevel` and `lowStockThreshold` hand it to the
+   stock lists, the stock summary and the dashboard repository (Home, the dashboard, the daily brief). The three constants are
+   gone. `low_stock_threshold` of the stock lists and the dashboard reports the setting; the item search's `low_stock_level` is
+   absent for an item with no level while the setting is 0, so the sale screen says only Out of stock.
+4. **Where it does not apply.** The low stock push and the Stock health reorder list judge by an item's own level and by its pace
+   (ADR-057), never by a fixed number, and stay as they are.
+5. **On Retail settings.** A Low stock card, "Count an item as low at", with the words "Count an item as low when this many or
+   fewer are left. An item's own level comes first." The help tip of an item's level says an empty level uses this number.
+6. **No bulk action** to set a level on every item that has none: not in this change.
+
+## Consequences
+
+**Better:**
+- A business of slow movers sets 2 once, and new items follow it.
+- The stock lists, Home, the dashboard and the sale screen read one setting, and `RetailSaleStockWarningIT` proves they agree.
+
+**Worse:**
+- Every read of a low stock figure now also reads the settings group, the one settings row of the business.
+
+**Watch for:**
+- An owner who sets 0 and then wonders why Low stock is empty: the card says 0 counts only items with their own level.
+- A request for a different number per shop or per category: that is an item level or a new decision, not a second setting.

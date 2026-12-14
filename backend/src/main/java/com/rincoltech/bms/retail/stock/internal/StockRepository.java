@@ -4,6 +4,7 @@ import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.LowStockRule;
 import com.rincoltech.bms.retail.stock.Quantities;
+import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import com.rincoltech.bms.retail.stock.internal.StockApi.Correction;
 import com.rincoltech.bms.retail.stock.internal.StockApi.MovementCorrection;
 import com.rincoltech.bms.retail.stock.internal.StockApi.MovementRow;
@@ -36,9 +37,11 @@ import org.springframework.stereotype.Repository;
 class StockRepository {
 
     private final JdbcClient jdbc;
+    private final RetailCapabilities capabilities;
 
-    StockRepository(JdbcClient jdbc) {
+    StockRepository(JdbcClient jdbc, RetailCapabilities capabilities) {
         this.jdbc = jdbc;
+        this.capabilities = capabilities;
     }
 
     /** What a stock search matches (ADR-039): the code, the description and the category name. */
@@ -98,7 +101,7 @@ class StockRepository {
                             ":branch",
                             "coalesce(b.qty, 0)",
                             ":low"));
-            params.put("low", StockService.lowStock());
+            params.put("low", capabilities.lowStockThreshold());
         }
         String statement;
         if (match == null) {
@@ -247,7 +250,7 @@ class StockRepository {
                             "lb.id IN (:branchIds)",
                             "coalesce(t.total, 0)",
                             ":low"));
-            params.put("low", StockService.lowStock());
+            params.put("low", capabilities.lowStockThreshold());
         }
         String statement;
         if (match == null) {

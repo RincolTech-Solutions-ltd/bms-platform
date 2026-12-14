@@ -6,7 +6,9 @@ Accepted (2026-10-06, review of pull request #154, issue #145). Builds on ADR-02
 later is superseded by ADR-057 (issue #412): a low-stock minimum per item and branch, judged with the pace rule. The fixed 5 of the
 Stock list's Low stock tab stands. Amended by ADR-077 (issue #490): the fixed 5 applies only to an item with no minimum, and
 only items a branch has held count as out or low. Amended by issue #830: the fixed level is 10, the owner's old app's rule,
-not 5; an item's own minimum still wins. Where this record says 5 below, read 10 from issue #830 on.
+not 5; an item's own minimum still wins. Where this record says 5 below, read 10 from issue #830 on. Amended by ADR-165 (issue
+#1125): the settings group came, and the level is the business setting `low_stock_level`, 10 unless the owner chose, 0 for only
+an item's own level; the constants named below are gone.
 
 ## Context
 

@@ -42,6 +42,29 @@ public interface RetailCatalogue {
     String UNITS_CAPABILITY = "units";
 
     /**
+     * Issue #1125 (ADR-164): the key of the business's own low stock level in the retail settings group, the level for an
+     * item with no level of its own (ADR-029). A whole number from 0 to 100,000, 10 unless the owner chose; 0 means an item
+     * is counted low only by its own level.
+     */
+    String LOW_STOCK_LEVEL = "low_stock_level";
+
+    int LOW_STOCK_LEVEL_DEFAULT = 10;
+
+    /** The business's low stock level in {@code retailGroup}, the normalised retail settings group (issue #1125). */
+    static int lowStockLevel(Map<String, Object> retailGroup) {
+        return retailGroup.get(LOW_STOCK_LEVEL) instanceof Number n ? n.intValue() : LOW_STOCK_LEVEL_DEFAULT;
+    }
+
+    /**
+     * The level the low stock SQL compares with for an item with no level of its own: the setting, or null when it is 0,
+     * so no balance is at or below it (issue #1125).
+     */
+    static BigDecimal lowStockThreshold(Map<String, Object> retailGroup) {
+        int level = lowStockLevel(retailGroup);
+        return level == 0 ? null : BigDecimal.valueOf(level).setScale(3);
+    }
+
+    /**
      * Issue #689 (ADR-106): the names that are a package, never an item's smallest unit, in any case, one or many, with or
      * without a size ("Box", "cartons", "Pack of 6", "Set of 4"), and their short codes ("Ctn", "pkts", "Bx", "doz"). The
      * one list: every unit carries {@code is_package} from it, which the PWA reads, so the screens and the server cannot

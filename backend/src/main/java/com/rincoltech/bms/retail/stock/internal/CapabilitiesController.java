@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import com.rincoltech.bms.kernel.Versions;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -99,7 +100,14 @@ class CapabilitiesController {
                     description =
                             "Issue #807 (ADR-119): My stock shows everyone who may read stock at a shop how many of each item"
                                     + " every active shop holds (quantities only); true, the default, unless the owner switched it off")
-            boolean otherShopsStock) {}
+            boolean otherShopsStock,
+
+            @Schema(
+                    description =
+                            "FR-RET-120 (issue #1125, ADR-165): an item with no level of its own counts as low at this many or"
+                                    + " fewer, on the stock lists, Home, the dashboard and the sale screen; 0 to 100,000, default 10;"
+                                    + " 0 means an item is counted low only by its own level")
+            int lowStockLevel) {}
 
     /** Omitted fields are unchanged; choosing a profile first writes its preset of the flags. */
     @Schema(name = "UpdateRetailCapabilitiesRequest")
@@ -130,7 +138,10 @@ class CapabilitiesController {
             Integer slowMoverMinSold,
 
             @Schema(description = "Show every shop's quantity on My stock to everyone who may read stock (issue #807)")
-            Boolean otherShopsStock) {}
+            Boolean otherShopsStock,
+
+            @Schema(description = "0 to 100,000; 0 means only an item's own level counts (FR-RET-120)")
+            Integer lowStockLevel) {}
 
     @GetMapping
     @RequiresPermission("core.settings.manage")
@@ -161,6 +172,7 @@ class CapabilitiesController {
         put(proposed, "slow_mover_months", r.slowMoverMonths());
         put(proposed, "slow_mover_min_sold", r.slowMoverMinSold());
         put(proposed, RetailCapabilities.OTHER_SHOPS_STOCK, r.otherShopsStock());
+        put(proposed, RetailCatalogue.LOW_STOCK_LEVEL, r.lowStockLevel());
         // Switching transfer_receipt off while stock is on its way is refused inside the change
         // (TransferService.check).
         CapabilitiesResponse saved = response(capabilities.change(proposed, expected));
@@ -190,7 +202,8 @@ class CapabilitiesController {
                 returns.on() ? returns.thresholdMinor() : null,
                 g.get("slow_mover_months") instanceof Number m ? m.intValue() : 4,
                 g.get("slow_mover_min_sold") instanceof Number n ? n.intValue() : 0,
-                !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)));
+                !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)),
+                RetailCatalogue.lowStockLevel(g));
     }
 
     private static boolean flag(Map<String, Object> g, String key) {

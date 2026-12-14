@@ -77,9 +77,13 @@ final class DashboardApi {
             @Schema(
                     description = "Active items at or below their minimum at a branch, else low_stock_threshold "
                             + "(ADR-029), at a branch that has held them (issue #490), out of stock ones "
-                            + "included, as the stock list's low tab counts them")
+                            + "included, as the stock list's low tab counts them. With a threshold of 0 "
+                            + "(FR-RET-120) only items with a minimum count")
             int lowStock,
 
+            @Schema(
+                    description = "The business's low stock level (FR-RET-120, ADR-165), the stock lists' "
+                            + "low_stock_threshold: 10 unless the owner chose; 0 when only an item's minimum counts")
             String lowStockThreshold) {}
 
     @Schema(name = "RetailDashboardShop")

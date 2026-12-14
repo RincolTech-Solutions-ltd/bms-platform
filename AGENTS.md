@@ -1679,7 +1679,8 @@ Accepted (this list is the ADR index):
   versioned mappings, resumable maker-checker commit (proposed, #125)
 - ADR-028 Database performance: measured on 25 times the data, covering indexes, the plain tenant
   policy kept, connection timeouts (proposed, #107)
-- ADR-029 One fixed low stock threshold for retail, a per-tenant settings group later (#145)
+- ADR-029 One fixed low stock threshold for retail, a per-tenant settings group later (#145; amended by ADR-165, #1125: the
+  business sets the level)
 - ADR-030 Lending insights: a read model over the loan tables and the ledger, live today and
   snapshots for history, polling, and a plain-text digest through the outbox (proposed, #153)
 - ADR-031 Investments: month-based returns accrued monthly, recurring as auto-renewal, early
@@ -2023,6 +2024,9 @@ Accepted (this list is the ADR index):
   business flagged `tenants.is_demo`, the help videos' Demo Shop loaded through the retail import, one shared login with the role
   `demo_shop` and the demo guard (no staff, settings, password, two-step or messages), a guarded nightly wipe and reseed at 02:00
   Africa/Kampala, a quiet banner and the login on its sign-in page, its own Ask BMS cap; runbook `docs/runbooks/demo-tenant.md`
+- ADR-165 The business sets its own low stock level (Accepted, #1125, owner ask): `low_stock_level` in the retail settings group,
+  0 to 100,000, default 10, 0 for only an item's own level; read once through `RetailCatalogue` by the stock lists, Home, the
+  dashboard and the sale screen's level; amends ADR-029 and ADR-077; no migration
 
 Pending (cite only as "pending ADR-NNN"):
 

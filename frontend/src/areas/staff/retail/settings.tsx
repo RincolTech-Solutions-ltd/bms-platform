@@ -202,6 +202,48 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
   );
 }
 
+// JUSTIFICATION-A3: the business setting issue #1125 asks for; no existing settings card holds this one number.
+/**
+ * Issue #1125 (FR-RET-120, ADR-165): the number of pieces at or below which an item with no level of its own counts as low, on My
+ * stock, Home, the dashboard and the sale screen. 10 unless the owner chose; 0 means an item is low only by its own level. Saved
+ * with the settings version like every other retail setting.
+ */
+export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead; onSaved?: () => void }) {
+  const queryClient = useQueryClient();
+  const saved = read.capabilities.low_stock_level ?? 10;
+  const [typed, setTyped] = useState(String(saved));
+  const level = Number(typed);
+  const problem = typed.trim() === '' || !Number.isInteger(level) || level < 0 || level > 100_000 ? 'Use a whole number from 0 to 100000.' : null;
+  // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
+  const save = useMutation({
+    mutationFn: () => retail.changeCapabilities({ low_stock_level: level }, read.version),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['retail', 'capabilities'], next);
+      // My stock, Home, the dashboard and the item search all count low stock by it.
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      onSaved?.();
+    },
+    onError: (error) => reloadIfStale(error, queryClient),
+  });
+  return (
+    <fieldset className="stack" data-tour="retail-low-stock-level">
+      <legend>Low stock</legend>
+      <label htmlFor="low-stock-level">Count an item as low at</label>
+      <input id="low-stock-level" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} aria-invalid={problem !== null} aria-describedby="low-stock-level-hint" autoComplete="off" />
+      <p className="hint" id="low-stock-level-hint">
+        Count an item as low when this many or fewer are left. An item&apos;s own level comes first. Use 0 to count only items that have their own level.
+      </p>
+      {problem && <p className="hint" role="alert">{problem}</p>}
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
+      <p className="cluster">
+        <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={problem !== null || level === saved} onClick={() => save.mutate()}>
+          Save
+        </BusyButton>
+      </p>
+    </fieldset>
+  );
+}
+
 export function RetailSettings() {
   const read = useQuery({ queryKey: ['retail', 'capabilities'], queryFn: () => retail.capabilities() });
   const { show, toast } = useToast();
@@ -229,6 +271,7 @@ export function RetailSettings() {
           onSaved={() => show('Slow movers setting saved', 'success')}
         />
       )}
+      {read.data && <LowStockLevelSetting key={`low-${read.data.capabilities.low_stock_level ?? 10}`} read={read.data} onSaved={() => show('Low stock level saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.capabilities.other_shops_stock !== false}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
       <SavingsSettings />

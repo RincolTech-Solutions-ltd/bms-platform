@@ -209,7 +209,7 @@ const PRODUCTS: MockProduct[] = (SEED?.products ?? [
   costMinor: costMinor as number, sellMinor: sellMinor as number,
 }));
 
-/** The server's level filter: out is zero or less, low is at or below 10 (issue #830; so it includes out). */
+/** The server's level filter: out is zero or less, low is at or below 10, the business level a business never set (issues #830, #1125). */
 const atLevel = (qty: number, level?: 'out' | 'low'): boolean => level === undefined || qty <= (level === 'out' ? 0 : 10);
 const toMilli = (text: string): number => Math.round(Number(text) * 1000);
 /** A quantity without trailing zeros: 10.000 is 10. */
@@ -331,7 +331,7 @@ export function createMockRetail(): RetailApi {
   const roles = new Map<string, 'shop' | 'both'>();
   const located = new Set<string>();
   const roleOf = (branch: string): 'store' | 'shop' | 'both' => (storeBranches.includes(branch) ? 'store' : roles.get(branch) ?? 'both');
-  let caps: { value: Record<string, unknown>; version: number } = { value: { profile: 'shops', slow_mover_months: 4, slow_mover_min_sold: 0, other_shops_stock: true }, version: 1 };
+  let caps: { value: Record<string, unknown>; version: number } = { value: { profile: 'shops', slow_mover_months: 4, slow_mover_min_sold: 0, other_shops_stock: true, low_stock_level: 10 }, version: 1 };
   const twoStep = () => transferReceipt || caps.value['transfer_receipt'] === true;
   const read = (): CapabilitiesRead => ({ capabilities: { ...caps.value, ...Object.fromEntries(MOCK_FLAGS.map((k) => [k, caps.value[k] === true])) }, version: caps.version });
   const balances = new Map<string, number>();
@@ -1820,6 +1820,8 @@ export function createMockRetail(): RetailApi {
       if (typeof body.slow_mover_months === 'number') next.slow_mover_months = body.slow_mover_months;
       if (typeof body.slow_mover_min_sold === 'number') next.slow_mover_min_sold = body.slow_mover_min_sold;
       if (typeof body.other_shops_stock === 'boolean') next.other_shops_stock = body.other_shops_stock;
+      // The business's low stock level (issue #1125), 0 to 100,000 as the server takes it.
+      if (typeof body.low_stock_level === 'number') next.low_stock_level = body.low_stock_level;
       caps = { value: next, version: caps.version + 1 };
       return delay(read());
     },

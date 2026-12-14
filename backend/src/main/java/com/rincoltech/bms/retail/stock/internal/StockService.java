@@ -72,12 +72,6 @@ class StockService {
     static final String COMMIT = "retail.stocktake.commit";
     /** Issue #1069: a count saved by someone without commit, kept for the owner; stock does not change. */
     static final String WAITING = "waiting";
-    /**
-     * A product at or below this quantity is low stock (#145). One constant for every tenant until a
-     * retail settings group exists; the settings catalogue holds only core and lending keys today.
-     * Ten, the old app's rule (issue #830); an item's own minimum still wins.
-     */
-    static final long LOW_STOCK_MILLI = 10_000;
 
     static final String LEVEL_OUT = "out";
     static final String LEVEL_LOW = "low";
@@ -152,7 +146,7 @@ class StockService {
                 .toList();
         int closedLeftOut = includeClosed ? 0 : closedHolding.size();
         if (ids.isEmpty()) {
-            return new AllBranchesPage(columns, List.of(), Quantities.format(lowStock()), closedLeftOut, null);
+            return new AllBranchesPage(columns, List.of(), threshold(), closedLeftOut, null);
         }
         int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
         Search.Query search = Search.parse(query);
@@ -205,7 +199,7 @@ class StockService {
                         Cursor.encode(
                                 page.getLast().code() + "|" + page.getLast().id()))
                 : null;
-        return new AllBranchesPage(columns, items, Quantities.format(lowStock()), closedLeftOut, next);
+        return new AllBranchesPage(columns, items, threshold(), closedLeftOut, next);
     }
 
     /** FR-RET-03: a branch's balances, negatives flagged. */
@@ -288,7 +282,7 @@ class StockService {
                                                 })
                                                 .toList()))
                         .toList(),
-                Quantities.format(lowStock()),
+                threshold(),
                 next);
     }
 
@@ -952,16 +946,16 @@ class StockService {
     }
 
     /**
-     * Cost on a branch-bound row needs {@code retail.profit.read} in that row's branch, not in any
-     * branch (ADR-017; review F5).
+     * The low_stock_threshold of the stock lists: the business's low stock level (issue #1125, ADR-165), 10 unless the
+     * owner chose; 0 when only an item's own level counts.
      */
-    static BigDecimal lowStock() {
-        return BigDecimal.valueOf(LOW_STOCK_MILLI, 3);
+    private String threshold() {
+        return Quantities.format(BigDecimal.valueOf(capabilities.lowStockLevel()));
     }
 
     /**
      * The level filter, {@code out} or {@code low}; null for none (#145). Either keeps only the items a branch has
-     * held, low at or below the branch's minimum, else the fixed threshold (issue #490, {@link
+     * held, low at or below the branch's minimum, else the business's low stock level (issue #490, {@link
      * com.rincoltech.bms.retail.stock.LowStockRule#atBranchSql}).
      */
     static String levelOf(String level) {

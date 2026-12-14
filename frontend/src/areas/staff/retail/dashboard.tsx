@@ -38,6 +38,12 @@ type Range = NonNullable<Dashboard['range']>;
 /** The cash book of the range, from the daily cash summary (the till's figures, ADR-055), up to a month at a time. */
 export const CASH_CARD_DAYS = 31;
 
+/** The Low stock tile's hint (issue #1125): the business's level, or only the items' own levels when it is 0. */
+export function lowStockHint(threshold: string | undefined): string {
+  const level = showQty(threshold ?? '10');
+  return level === '0' ? 'at their own minimum' : `at their minimum, or ${level} or fewer without one`;
+}
+
 export function CashBookCards({ from, to, branchIds }: { from: string; to: string; branchIds?: string[] }) {
   const short = daysBetween(from, to) <= CASH_CARD_DAYS;
   const daily = useQuery({
@@ -248,7 +254,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
             {stock.value_at_cost_minor !== undefined && <Stat label="Stock at buying price" value={money(stock.value_at_cost_minor)} />}
             {stock.value_at_price_minor !== undefined && <Stat label="Stock at selling price" value={money(stock.value_at_price_minor)} />}
             <Stat label="Out of stock" value={stock.out_of_stock ?? 0} hint="items at zero or less" />
-            <Stat label="Low stock" value={stock.low_stock ?? 0} hint={`at their minimum, or ${showQty(stock.low_stock_threshold ?? '10')} or fewer without one`} />
+            <Stat label="Low stock" value={stock.low_stock ?? 0} hint={lowStockHint(stock.low_stock_threshold)} />
           </ul>
           <p className="hint">Stock is counted as it is now, whatever days are picked.</p>
           {stockLink}
