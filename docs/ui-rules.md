@@ -453,6 +453,6 @@ back to what opened it.
     never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track, off until turned on
     (the captions are burned in, so on by default they would show twice), and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
     the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. No
-    other screen plays a video. With no network the block is not drawn (neither the video nor its poster is saved for offline). The videos are static files under `/help-videos/`, never in the offline precache or the run-time
+    other screen plays a video. With no network neither the video nor its poster can load (they are not saved for offline), so the block shows no player and no poster box: only the line "Video: How to record a sale, 46 s. It needs the internet: connect to watch it, or read what it says below." and the transcript (issue #1105). The videos are static files under `/help-videos/`, never in the offline precache or the run-time
     list (rule of ADR-150), and every address carries the file's hash. A video shows the light theme at a phone's width, a soft
     circle where each tap lands, and captions in a dark band under the screen, never over a button. `video.dom.test.tsx`.

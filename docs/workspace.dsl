@@ -441,6 +441,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
             }
             github = deploymentNode "GitHub" "Build once per commit on main for amd64 and arm64; moves the staging pointer (ADR-006, ADR-018)" "GitHub Actions" {
                 registry = infrastructureNode "Container registry" "Private bms-platform-api, -web and -proxy images tagged sha-<short>, and the staging pointer tag; each signed by digest with cosign" "GHCR"
+                helpVideos = infrastructureNode "Help videos release" "The rolling help-videos release: each how-to video's MP4, poster and captions as <article>-<version>.<kind>, only ever added; the manifest in git names each by SHA-256 (ADR-162 decision 9, issue #1105)" "GitHub release assets"
             }
             maintainerMac = deploymentNode "Maintainer's Mac" "Always on; holds the cosign private key in its Keychain and nothing else of the pipeline (ADR-040)" "macOS, launchd" {
                 signer = infrastructureNode "Image signer" "bms_signer.py every 30 seconds: signs image@digest for a push-to-main deploy run that built on bms-deploy-laptop, checking the commit and its merged pull request, the build job's log line and the image labels" "Python, cosign, crane"
@@ -473,6 +474,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
             staging.host.hostChecks -> staging.uptimeNode.heartbeat "Pings the heartbeat after every run that sent all its alerts" "HTTPS"
             staging.host.puller -> staging.github.registry "Reads the staging pointer; pulls sha-<short> images anonymously" "HTTPS"
             staging.laptop.deployRunner -> staging.github.registry "Pushes sha-<short> images with the job token; waits for the cosign signatures, then moves the staging pointer" "HTTPS"
+            staging.laptop.deployRunner -> staging.github.helpVideos "Fetches the help videos the manifest names into the web image and checks each SHA-256 (frontend/scripts/help-videos.mjs)" "HTTPS"
             staging.maintainerMac.signer -> staging.github.registry "Signs image@digest with the Keychain key; reads the deploy run's job logs through the GitHub API" "HTTPS"
         }
 

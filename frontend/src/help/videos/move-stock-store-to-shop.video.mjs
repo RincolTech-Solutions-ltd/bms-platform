@@ -1,0 +1,69 @@
+// How-to video: move stock from a store to a shop (issue #1098, ADR-162). Next to its article,
+// src/help/articles/move-stock-store-to-shop.md. Each scene's `say` is the voice-over and the captions; `run` uses the real app while
+// it is said; `after` runs between scenes, hidden by the crossfade. The shop, the store, the items and their stock are the
+// fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
+
+export default {
+  article: 'move-stock-store-to-shop',
+  title: 'How to move stock from the store to the shop',
+  start: '/staff/retail/stock',
+  scenes: [
+    {
+      say: 'Stock leaves from the branch you are working in. So first open the menu, and use Switch branch to choose the store.',
+      async run(d) {
+        await d.pause(900);
+        await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
+        await d.choose(d.page.getByLabel('Switch branch'), 'Demo Store (ST) (store)');
+      },
+    },
+    {
+      say: 'Then tap Move stock, under Stock.',
+      async run(d) {
+        const menu = d.page.locator('.side-menu-drawer, .side-menu');
+        if (!(await menu.getByRole('link', { name: 'Move stock', exact: true }).first().isVisible())) {
+          await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
+        }
+        await d.tap(menu.getByRole('link', { name: 'Move stock', exact: true }).first());
+      },
+    },
+    {
+      say: 'From shows the store. In To branch, pick the shop.',
+      async run(d) {
+        await d.choose(d.page.getByLabel('To branch'), 'Demo Shop (DS)');
+      },
+    },
+    {
+      say: 'Type part of the item name, and tap it. Here, soda.',
+      async run(d) {
+        await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
+        await d.type(d.page.locator('.ip-box input'), 'soda', { clear: false });
+        await d.tap(d.page.locator('.ip-screen [role=option]').filter({ hasText: 'Soda 500ml' }).first(), { scroll: false });
+      },
+    },
+    {
+      say: 'Type how many you are moving. You cannot move more than the store holds. Type 200, and the app says only 96 are there.',
+      async run(d) {
+        await d.type(d.page.getByLabel(/^Quantity/).first(), '200');
+        await d.tap(d.page.getByRole('button', { name: 'Move stock', exact: true }));
+        await d.hide();
+        await d.pause(600);
+      },
+    },
+    {
+      say: 'The shop needs 24, so type 24.',
+      async run(d) {
+        await d.type(d.page.getByLabel(/^Quantity/).first(), '24');
+        await d.page.keyboard.press('Tab');
+        await d.pause(500);
+      },
+    },
+    {
+      say: 'Tap Move stock. The page says Stock moved, from the store to the shop, and how many.',
+      async run(d) {
+        await d.tap(d.page.getByRole('button', { name: 'Move stock', exact: true }));
+        await d.hide();
+        await d.pause(1200);
+      },
+    },
+  ],
+};

@@ -6,7 +6,8 @@ Accepted (issue #1098, owner ask of 14 Dec 2026; the issue's Decisions section i
 ADR-095 (the help corpus): an article may have a how-to video at its top. Builds on ADR-150 (the offline shell and the run-time
 list of files) and ADR-025 and ADR-049 (tours). Frontend and tooling only: no migration, no endpoint, no permission added. The
 first pull request holds the recorder and three videos (record a sale, buy stock, sell packs at their own price) for the owner to
-review; later pull requests add the other scenarios in batches.
+review; later pull requests add the other scenarios in batches. Amended for the second batch (issue #1105, 14 Dec 2026): decision 9
+now measures the growth of the repository's history, and the video files left git before that batch.
 
 ## Context
 
@@ -43,25 +44,35 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
    mono, `+faststart`, drawn at twice the phone's size (824 x 1920 with the band) so captions stay sharp. The recorder raises the
    CRF until a video is under 8 MB and fails if a video is not High, yuv420p and AAC, or not 30 to 90 seconds. Each video has a
    JPEG poster taken from its outcome.
-7. **In the app.** `public/help-videos/<article>.{mp4,jpg,vtt}` and `frontend/src/help/videos/manifest.json` (title, length,
-   size, a content hash and the transcript, written by the recorder). An article with a video shows it right under its title
+7. **In the app.** `public/help-videos/<article>.{mp4,jpg,vtt}` (fetched there, decision 9) and
+   `frontend/src/help/videos/manifest.json` (title, length, size, a content hash, each file's SHA-256 and the transcript, written by
+   the recorder). An article with a video shows it right under its title
    (`HelpVideo`, `areas/staff/help/video.tsx`): the poster, tap to play, inline (`playsInline`), with controls, never autoplay,
    `preload="none"` so nothing loads before the tap, the English captions track (off until turned on, since the captions are
    burned in and would otherwise show twice; there for a person or a screen reader who turns it on), a title, a line with its
-   length that says it needs the internet, and the transcript under it. With no network the block is not drawn: neither the
-   video nor its poster is saved for offline. Addresses carry the hash (`?v=`), so a re-recorded video is
+   length that says it needs the internet, and the transcript under it. With no network neither the video nor its poster can
+   load (neither is saved for offline), so the block shows no player and no empty poster box, only the line that it needs the
+   internet and the transcript, which is part of the app (issue #1105). Addresses carry the hash (`?v=`), so a re-recorded video is
    fetched again.
 8. **Outside the offline precache.** The videos are static files in their own folder, not `public/help`: the precache holds only
    scripts, styles, pages and `offline-files.json` (ADR-150), and `offline-files.json` names only the help pictures, so neither
    ever holds a video and the app shell does not grow. `videos.test.ts` and `scripts/check-help-precache.mjs` (after the build in
    CI) fail if one does. The web image's Caddy serves `/help-videos/*` with range requests, `.vtt` as `text/vtt`, and never
    through the single-page fallback.
-9. **Committed for the first batch only.** The three videos of the first pull request (3.6 to 5.6 MB each) are committed with
-   their posters and captions, as the help pictures are. Recording is timing driven, so every re-record writes new MP4 bytes into
-   the repository's history for good (a full set of about 35 videos is about 150 MB each time). The trigger is therefore the
-   history, not the current set: before the second batch, the MP4s move out of git (a release asset per video version, or object
-   storage), the manifest names each one's address and hash, and the image or the deploy fetches them; posters and captions stay
-   in git. Until then, re-record a committed video only when its words or its screens change.
+9. **The video files are not in git; the measure is the history.** What limits the videos is the growth of the repository's
+   history, not the size of the current set: git keeps every version of a binary for good, recording is timing driven so every
+   re-record writes new bytes, and a full set of about 35 videos (about 4 MB each) would add about 150 MB to the public history
+   at each re-record. So no MP4, poster or captions file is committed (`frontend/public/help-videos/` is in `.gitignore`; the
+   first batch's files were removed from the tree in issue #1105, and the history keeps only that one set, about 13 MB, without
+   a rewrite). Each file is an asset of the rolling GitHub release `help-videos` of this repository (no new paid service), named
+   `<article>-<version>.<kind>` where version is the hash the addresses already carry; assets are only added, never replaced, so
+   an older build still finds its own. `frontend/scripts/help-videos.mjs publish` adds what the recorder wrote (by hand, or the
+   Help videos workflow run by hand with publish, whose publish job alone may write); `fetch` downloads every file the manifest
+   names and checks it against the manifest's SHA-256. The web image's Dockerfile runs `fetch` before `npm run build`, so the
+   files are in `/srv/help-videos` and Caddy serves `/help-videos/*` exactly as before; CI's frontend job runs it before the
+   tests, so a manifest naming a file the release does not hold fails the pull request. Git then grows only by the manifest (a
+   few kilobytes per re-record). Measure: the history must not grow by more than about 100 KB per re-record of the whole set;
+   `videos.test.ts` fails if `.gitignore` stops ignoring the folder.
 
 ## Consequences
 
@@ -69,12 +80,16 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
 It names no business, so every client gets the same help. Captions and a transcript make it usable with no sound and by a
 screen reader. The offline shell is unchanged.
 
-**Worse:** The repository grows by the videos (about 13 MB for the first three). Recording takes about two minutes a video
+**Worse:** The history keeps the first three videos (about 13 MB) for good; later videos live on the release, so a web image
+build needs github.com, and a release asset deleted by hand breaks the build that names it (the fetch fails, nothing ships
+without its video). Recording takes about two minutes a video
 and needs Python, Piper, ffmpeg and Chromium. The low-quality Piper voice is clear but not as natural as a paid one. A video
 shows the retail mock's answers, not the server's: a screen whose words come only from the server (Home's figures) is not
 filmed until the recorder runs against a seeded local API. The retail mock now sells a line in a pack as the server does
 (the pack's price, its pieces off the stock), which the sell packs video needed; the server and the app are unchanged.
 
-**Watch for:** A screen change elsewhere breaks a script's selector. The Help videos workflow runs every Monday as well as on a
-pull request that changes a script, so a broken step shows within a week; re-record then. Keep the words in a script the same as the article's bold labels. Do not commit a video recorded
+**Watch for:** A screen change elsewhere breaks a script's selector. The Help videos workflow runs every Monday (on a GitHub-hosted
+runner, free while the repository is public, so it neither fails nor queues when the self-hosted machine is off) as well as on a
+pull request that changes a script, so a broken step shows within a week; re-record then. Never delete an asset of the
+`help-videos` release that a released build's manifest names. Keep the words in a script the same as the article's bold labels. Do not commit a video recorded
 against anything but the Demo Shop seed.

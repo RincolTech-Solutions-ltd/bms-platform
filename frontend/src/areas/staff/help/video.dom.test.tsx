@@ -12,7 +12,8 @@ import { HELP_VIDEOS, HelpVideo, type HelpVideoFacts, videoLength } from './vide
 
 // The how-to video at the top of a help article (issue #1098, ADR-162, FR-HLP-17): a poster to tap, played inline, never by
 // itself, nothing loaded before a tap, with its captions track (off by default: the captions are burned in), a title and the
-// transcript under it, and not drawn with no network. Every person is fabricated.
+// transcript under it, and with no network the line that it needs the internet and the transcript, never an empty poster box.
+// Every person is fabricated.
 
 afterEach(() => {
   cleanup();
@@ -78,16 +79,20 @@ describe('the help article video block (FR-HLP-17)', () => {
     expect(transcript?.textContent).toBe(facts.transcript.join(''));
   });
 
-  it('is not drawn with no network, where neither the video nor its poster can load, and comes back online', () => {
+  it('with no network shows that it needs the internet and the transcript, never an empty poster box, and comes back online (issue #1105)', () => {
     onlineManager.setOnline(false);
     const { container } = render(<HelpVideo articleId="record-a-sale" videos={{ 'record-a-sale': facts }} />);
     expect(player(container)).toBeNull();
+    expect(container.querySelector('[poster], img')).toBeNull();
+    expect(screen.getByText('Video: How to record a sale, 46 s. It needs the internet: connect to watch it, or read what it says below.')).toBeTruthy();
+    expect(screen.getByText('What the video says')).toBeTruthy();
+    expect(container.textContent).toContain(facts.transcript[1]);
     act(() => onlineManager.setOnline(true));
     expect(player(container)).toBeTruthy();
   });
 
   it('draws nothing for an article with no video', () => {
-    const { container } = render(<HelpVideo articleId="count-stock" videos={{ 'record-a-sale': facts }} />);
+    const { container } = render(<HelpVideo articleId="sign-in" videos={{ 'record-a-sale': facts }} />);
     expect(container.innerHTML).toBe('');
   });
 
@@ -97,10 +102,13 @@ describe('the help article video block (FR-HLP-17)', () => {
     expect(videoLength(62.3)).toBe('1 min 2 s');
   });
 
-  it('stands at the top of each of the first three articles, right under the title and before the steps', () => {
-    for (const id of ['record-a-sale', 'buy-stock', 'sell-packs-at-their-own-price']) {
+  it('stands at the top of each article that has a video, right under the title and before the steps', () => {
+    expect(Object.keys(HELP_VIDEOS).length).toBeGreaterThanOrEqual(3);
+    for (const id of Object.keys(HELP_VIDEOS)) {
       expect(HELP_VIDEOS[id], id).toBeDefined();
-      const { container } = show(<ArticleView articleId={id} />);
+      // An administrator who may also invite staff sees every one of these articles (invite someone needs core.users.manage).
+      const admin = mockMe('admin') as Me;
+      const { container } = show(<ArticleView articleId={id} />, { ...admin, permissions: [...(admin.permissions ?? []), 'core.users.manage'] });
       const video = player(container);
       expect(video, id).toBeTruthy();
       const heading = container.querySelector('h1');
@@ -112,7 +120,8 @@ describe('the help article video block (FR-HLP-17)', () => {
   });
 
   it('shows no video on an article that has none', () => {
-    const { container } = show(<ArticleView articleId="count-stock" />);
+    expect(HELP_VIDEOS['sign-in']).toBeUndefined();
+    const { container } = show(<ArticleView articleId="sign-in" />);
     expect(player(container)).toBeNull();
   });
 });

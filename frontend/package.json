@@ -14,7 +14,9 @@
     "test": "vitest run",
     "test:layout": "vitest run --config layout/vitest.config.ts",
     "gen:api": "openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts",
-    "help:videos": "node src/help/videos/record.mjs"
+    "help:videos": "node src/help/videos/record.mjs",
+    "help:videos:fetch": "node scripts/help-videos.mjs fetch",
+    "help:videos:publish": "node scripts/help-videos.mjs publish"
   },
   "dependencies": {
     "@ericblade/quagga2": "1.12.1",

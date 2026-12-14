@@ -1,21 +1,28 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import type { Rollup } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { DEMO_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
 import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
+import { files } from '../../../scripts/help-videos.mjs';
 import { sceneStarts, sentences, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
 // The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
 // outside the offline precache and the run-time list, so the app shell does not grow; and the Demo Shop they show is fabricated.
+// The MP4, poster and captions files are assets of the help-videos release, not git (issue #1105): the manifest names each by its
+// SHA-256, and the file checks below run on the files `npm run help:videos:fetch` (CI, the web image) or the recorder wrote.
 
 const HERE = new URL('./', import.meta.url);
 const VIDEOS = new URL('../../../public/help-videos/', import.meta.url);
 const PICTURES = new URL('../../../public/help/', import.meta.url);
 const CONFIG = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
-// Names of real clients and people that must never appear in a seed, a script or a transcript.
-const REAL_NAMES = /\b(hats|hatibu|yasad|joyce|george|momo|precious)/i;
+// Names of real clients, the live tenants' owners and people that must never appear in a seed, a script, a transcript or a captions
+// file.
+const REAL_NAMES = /\b(hats|hatibu|yasad|joyce|george|momo|precious|modern\s+electronics)/i;
+const sha = (url: URL) => createHash('sha256').update(readFileSync(url)).digest('hex');
+const fetched = Object.keys(manifest).every((id) => ['mp4', 'jpg', 'vtt'].every((kind) => existsSync(new URL(`${id}.${kind}`, VIDEOS))));
 const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).map((n) => n.replace(/\.video\.mjs$/, '')).sort();
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
@@ -25,14 +32,34 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
     expect(Object.keys(manifest).sort()).toEqual(scripts);
   });
 
-  it('keeps each video between 30 and 90 seconds and under 8 MB, with its poster, captions and transcript', () => {
+  it('keeps each video between 30 and 90 seconds and under 8 MB, with a transcript and the SHA-256 of its three files', () => {
     for (const [id, video] of Object.entries(manifest)) {
       expect(video.seconds, id).toBeGreaterThanOrEqual(30);
       expect(video.seconds, id).toBeLessThanOrEqual(90);
       expect(video.bytes, id).toBeLessThanOrEqual(8 * 1024 * 1024);
       expect(video.transcript.length, id).toBeGreaterThan(3);
       expect(video.version, id).toMatch(/^[0-9a-f]{8}$/);
-      for (const kind of ['mp4', 'jpg', 'vtt']) expect(existsSync(new URL(`${id}.${kind}`, VIDEOS)), `${id}.${kind}`).toBe(true);
+      for (const kind of ['mp4', 'jpg', 'vtt'] as const) expect(video.sha256[kind], `${id}.${kind}`).toMatch(/^[0-9a-f]{64}$/);
+      // The version in the addresses (?v=) is the MP4's own hash, so a re-recorded video is fetched again.
+      expect(video.sha256.mp4.startsWith(video.version), id).toBe(true);
+    }
+  });
+
+  it('names each file on the help-videos release by its article and version, so an older build still finds its own', () => {
+    const names = files(manifest).map((f) => f.asset);
+    expect(names).toContain(`record-a-sale-${manifest['record-a-sale'].version}.mp4`);
+    expect(new Set(names).size).toBe(Object.keys(manifest).length * 3);
+    for (const f of files(manifest)) expect(f.sha256, f.asset).toBe(manifest[f.id as keyof typeof manifest].sha256[f.kind as 'mp4' | 'jpg' | 'vtt']);
+  });
+
+  it('keeps no video, poster or captions file in git (issue #1105)', () => {
+    const ignored = readFileSync(new URL('../../../../.gitignore', import.meta.url), 'utf8');
+    expect(ignored).toMatch(/^frontend\/public\/help-videos\/$/m);
+  });
+
+  it.skipIf(!fetched)('has every file the manifest names, as recorded: the MP4, its poster and its captions with the transcript', () => {
+    for (const [id, video] of Object.entries(manifest)) {
+      for (const kind of ['mp4', 'jpg', 'vtt'] as const) expect(sha(new URL(`${id}.${kind}`, VIDEOS)), `${id}.${kind}`).toBe(video.sha256[kind]);
       expect(statSync(new URL(`${id}.mp4`, VIDEOS)).size, id).toBe(video.bytes);
       const captions = readFileSync(new URL(`${id}.vtt`, VIDEOS), 'utf8');
       expect(captions.startsWith('WEBVTT\n'), id).toBe(true);
@@ -45,6 +72,15 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('names no real client or person in any script or transcript (FR-HLP-19)', () => {
     for (const id of scripts) expect(readFileSync(new URL(`${id}.video.mjs`, HERE), 'utf8'), id).not.toMatch(REAL_NAMES);
     expect(JSON.stringify(manifest)).not.toMatch(REAL_NAMES);
+  });
+
+  it.skipIf(!fetched)('names no real client or person in the captions files themselves, the words a viewer reads (issue #1105)', () => {
+    for (const id of Object.keys(manifest)) expect(readFileSync(new URL(`${id}.vtt`, VIDEOS), 'utf8'), id).not.toMatch(REAL_NAMES);
+  });
+
+  it('knows the real names it must refuse, the live tenants among them', () => {
+    for (const name of ['HATS', 'Yasad', 'Modern Electronics', 'modern  electronics']) expect(name).toMatch(REAL_NAMES);
+    expect('Demo Shop').not.toMatch(REAL_NAMES);
   });
 
   it('writes plain words: no long dashes in a script or a transcript', () => {

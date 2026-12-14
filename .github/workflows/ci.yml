@@ -144,6 +144,11 @@ jobs:
             || { echo "::error::src/api/schema.d.ts is stale; run 'make openapi' and commit it."; exit 1; }
       - run: npm run lint
         if: steps.scope.outputs.run == 'true'
+      # The help videos are assets of the help-videos release, not git (issue #1105, ADR-162): fetched and checked by SHA-256, so a
+      # manifest naming a file the release does not hold fails here, and videos.test.ts reads the real captions files.
+      - name: Help videos from the release
+        if: steps.scope.outputs.run == 'true'
+        run: npm run help:videos:fetch
       - run: npm test
         if: steps.scope.outputs.run == 'true'
       - name: Layout checks in Chromium (the bottom tabs, issue #544)

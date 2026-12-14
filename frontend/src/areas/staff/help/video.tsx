@@ -6,8 +6,9 @@ import manifest from '../../../help/videos/manifest.json';
 // videos to public/help-videos and their facts and transcripts to manifest.json. The video is a static file outside the offline
 // precache: nothing of it loads until the person taps play (preload none), it never plays by itself, it plays inside the page on a
 // phone (playsInline), and it carries its captions track, a title and the transcript under it. The captions are burned into the
-// video, so the track is off until a person or their screen reader turns it on (never shown twice). With no network the block is
-// not drawn: neither the video nor its poster is saved for offline, and the article's steps and pictures still are.
+// video, so the track is off until a person or their screen reader turns it on (never shown twice). With no network neither the
+// video nor its poster can load (they are not saved for offline), so the block shows the "needs the internet" line and the
+// transcript, which is part of the app (issue #1105), in place of an empty poster box.
 
 export interface HelpVideoFacts {
   title: string;
@@ -17,6 +18,8 @@ export interface HelpVideoFacts {
   height: number;
   /** The first 8 hex digits of the MP4's SHA-256, so a re-recorded video is fetched again. */
   version: string;
+  /** The SHA-256 of each file, which the web image checks when it fetches them from the help-videos release (issue #1105). */
+  sha256?: { mp4: string; jpg: string; vtt: string };
   transcript: string[];
 }
 
@@ -40,8 +43,28 @@ const isOnline = () => onlineManager.isOnline();
 export function HelpVideo({ articleId, videos = HELP_VIDEOS }: { articleId: string; videos?: Record<string, HelpVideoFacts> }) {
   const online = useSyncExternalStore((change) => onlineManager.subscribe(change), isOnline, isOnline);
   const video = videos[articleId];
-  if (!video || !online) return null;
+  if (!video) return null;
   const transcriptId = `help-video-${articleId}-transcript`;
+  const transcript = (
+    <details className="help-video-transcript">
+      <summary>What the video says</summary>
+      <div id={transcriptId}>
+        {video.transcript.map((line, i) => (
+          <p key={i}>{line}</p>
+        ))}
+      </div>
+    </details>
+  );
+  if (!online) {
+    return (
+      <figure className="help-video help-video-offline" data-tour="help-article-video">
+        <figcaption className="help-video-caption">
+          Video: {video.title}, {videoLength(video.seconds)}. It needs the internet: connect to watch it, or read what it says below.
+        </figcaption>
+        {transcript}
+      </figure>
+    );
+  }
   return (
     <figure className="help-video" data-tour="help-article-video">
       <video
@@ -61,14 +84,7 @@ export function HelpVideo({ articleId, videos = HELP_VIDEOS }: { articleId: stri
       <figcaption className="help-video-caption">
         Video: {video.title}, {videoLength(video.seconds)}. Tap to play. It needs the internet.
       </figcaption>
-      <details className="help-video-transcript">
-        <summary>What the video says</summary>
-        <div id={transcriptId}>
-          {video.transcript.map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
-        </div>
-      </details>
+      {transcript}
     </figure>
   );
 }
