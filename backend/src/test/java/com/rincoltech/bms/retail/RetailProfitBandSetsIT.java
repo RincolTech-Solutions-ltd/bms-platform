@@ -268,7 +268,9 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     /**
      * When an offline sale was made: two hours ago, but never before today's start in Africa/Kampala. A list price added
      * now is valid from today, so an offline sale dated yesterday (two hours ago, just after midnight) would not be priced
-     * from the list. Worked out from the pinned clock the server uses (issue #1089), never the wall clock.
+     * from the list. Worked out from the pinned clock the server uses (issue #1089), never the wall clock. At the pinned
+     * 21:30 UTC the start-of-day bound always applies: without it {@code theOfflineClashOnAListUsesTheListSet} and
+     * {@code aListSetAppliesOnlyToLinesPricedFromTheList} fail, which is how they failed in CI between 21:00 and 23:00 UTC.
      */
     static Instant earlierToday() {
         Instant twoHoursAgo = NOW.minus(Duration.ofHours(2));

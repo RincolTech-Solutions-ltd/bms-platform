@@ -45,6 +45,7 @@ function picker(list: Product[]) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('an item search row shows the whole name (issue #1068)', () => {
@@ -145,7 +146,6 @@ describe('the windowed list keeps its place as rows are measured (issue #1072)',
     expect(reads).toBe(0);
     // Nothing grew, so the view stays where it was put.
     expect(box.top()).toBe(100 * ROW_PX + 20);
-    vi.restoreAllMocks();
   });
 
   it('a new list width (a phone turned round) drops the heights measured at the old width', () => {

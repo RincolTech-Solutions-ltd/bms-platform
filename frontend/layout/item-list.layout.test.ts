@@ -281,7 +281,10 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
   });
 });
 
-type FlingFrame = { row: number; into: number; blankTop: number; blankBottom: number; lifted: boolean };
+/** One frame of the fling. `drift`: how far the last frame's top row moved on screen beyond the browser's own scroll step (the
+ *  change of scrollTop less what the list wrote); 0 while the put back holds the content, null when that row is no longer drawn.
+ *  `puts`: the list's own scrollTop writes so far, the put backs. */
+type FlingFrame = { row: number; into: number; blankTop: number; blankBottom: number; lifted: boolean; drift: number | null; puts: number };
 type FlingWindow = { flingFrames: FlingFrame[]; flingStop: boolean; flingLifted: boolean };
 
 /**
@@ -290,7 +293,9 @@ type FlingWindow = { flingFrames: FlingFrame[]; flingStop: boolean; flingLifted:
  * scroll and, after the finger lifts, a fling. Every name wraps, so the rows drawn on the way up measure taller than counted and
  * the list writes scrollTop to put its top row back while the fling runs. Read on every frame: the content only climbs (the top
  * row and how far into it the view starts never move back down), no blank space shows in the view, and the fling carries on for
- * rows after the finger lifts, so a put back does not stop it. Its first run found the content stepping back 2 to 4px during the
+ * rows after the finger lifts, so a put back does not stop it. The list's scrollTop writes are counted: at least one put back
+ * runs after the lift, and on every frame the top row moves on screen exactly as the browser's own scroll step (within 1px), so a
+ * skipped put back fails (review of #1093). Its first run found the content stepping back 2 to 4px during the
  * swipe: a row's border made it 1px shorter while it was the first drawn row, so heights changed as the window moved (search.css).
  */
 async function checkTouchFling(page: Page, width: number): Promise<void> {
@@ -306,18 +311,40 @@ async function checkTouchFling(page: Page, width: number): Promise<void> {
     w.flingFrames = [];
     w.flingStop = false;
     w.flingLifted = false;
+    // The list's own scrollTop writes (the put backs) are counted and summed, so the browser's own scroll step can be told apart.
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop') as PropertyDescriptor;
+    let puts = 0;
+    let written = 0;
+    Object.defineProperty(pop, 'scrollTop', {
+      configurable: true,
+      get() { return own.get?.call(this) as number; },
+      set(v: number) {
+        const before = own.get?.call(this) as number;
+        own.set?.call(this, v);
+        puts += 1;
+        written += (own.get?.call(this) as number) - before;
+      },
+    });
+    let last: { row: string | null; top: number; scrollTop: number } | null = null;
     const read = () => {
       const view = pop.getBoundingClientRect();
       const rows = [...pop.querySelectorAll<HTMLElement>('[role=option]')];
       const top = rows.find((r) => r.getBoundingClientRect().bottom > view.top + 0.5);
       const firstTop = rows[0]?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
       const lastBottom = rows.at(-1)?.getBoundingClientRect().bottom ?? Number.NEGATIVE_INFINITY;
+      const scrollTop = pop.scrollTop;
+      const was = last ? rows.find((r) => r.getAttribute('aria-posinset') === last?.row) : undefined;
+      const drift = last && was ? was.getBoundingClientRect().top - last.top + (scrollTop - last.scrollTop - written) : null;
+      written = 0;
+      last = top ? { row: top.getAttribute('aria-posinset'), top: top.getBoundingClientRect().top, scrollTop } : null;
       w.flingFrames.push({
         row: Number(top?.getAttribute('aria-posinset') ?? 0),
         into: top ? view.top - top.getBoundingClientRect().top : 0,
         blankTop: Math.max(0, firstTop - view.top),
         blankBottom: Math.max(0, view.bottom - lastBottom),
         lifted: w.flingLifted,
+        drift,
+        puts,
       });
       if (!w.flingStop) requestAnimationFrame(read);
     };
@@ -362,6 +389,9 @@ async function checkTouchFling(page: Page, width: number): Promise<void> {
     expect(f.row, at(i)).toBeGreaterThan(0);
     expect(f.blankTop, `${at(i)}: blank space at the top of the view`).toBeLessThanOrEqual(1);
     expect(f.blankBottom, `${at(i)}: blank space at the bottom of the view`).toBeLessThanOrEqual(1);
+    // Review of #1093: the content holds still beyond the browser's own scroll step, so a skipped put back (content jumping
+    // forward with the scroll by the growth of the rows above) fails too.
+    if (f.drift !== null) expect(Math.abs(f.drift), `${at(i)}: the top row moved beyond the scroll`).toBeLessThanOrEqual(1);
     const prev = seen[i - 1];
     if (!prev) return;
     if (f.row === prev.row) expect(f.into, `${at(i)}: the content moved back down`).toBeLessThanOrEqual(prev.into + 1);
@@ -373,6 +403,8 @@ async function checkTouchFling(page: Page, width: number): Promise<void> {
   const end = seen.at(-1) as FlingFrame;
   expect(lift, 'the finger lifted while frames were read').toBeGreaterThan(0);
   expect(first.row - lifted.row, `${width}px: the swipe moved the list up`).toBeGreaterThanOrEqual(1);
+  expect(seen.filter((f) => f.drift !== null).length, `${width}px: the top row was followed from frame to frame`).toBeGreaterThan(seen.length / 2);
+  expect(end.puts - lifted.puts, `${width}px: the list put its top row back during the fling, after the finger lifted`).toBeGreaterThanOrEqual(1);
   expect(lifted.row - end.row, `${width}px: the fling carried on after the finger lifted (rows ${first.row}, ${lifted.row}, ${end.row})`).toBeGreaterThanOrEqual(3);
 }
 
