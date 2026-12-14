@@ -249,6 +249,10 @@ services:
       # 5000000 micro-units of DeepSeek a month for every business together, 10 seconds a provider, 400 output tokens, 30 days
       # in the cache, USD). 0 stops the providers; the articles are still shown. DeepSeek runs only with both prices set.
       BMS_HELP_ASK_DAILY_QUESTIONS: ${BMS_HELP_ASK_DAILY_QUESTIONS:-}
+      BMS_HELP_ASK_DEMO_DAILY_QUESTIONS: ${BMS_HELP_ASK_DEMO_DAILY_QUESTIONS:-}
+      # The demo business's one shared sign-in (issue #1106, ADR-163, docs/runbooks/demo-tenant.md): set on staging only.
+      BMS_DEMO_LOGIN_EMAIL: ${BMS_DEMO_LOGIN_EMAIL:-}
+      BMS_DEMO_LOGIN_PASSWORD: ${BMS_DEMO_LOGIN_PASSWORD:-}
       BMS_HELP_ASK_USER_HOURLY_QUESTIONS: ${BMS_HELP_ASK_USER_HOURLY_QUESTIONS:-}
       BMS_HELP_ASK_DEEPSEEK_MONTHLY_COST_MICRO: ${BMS_HELP_ASK_DEEPSEEK_MONTHLY_COST_MICRO:-}
       BMS_HELP_ASK_BUDGET_SECONDS: ${BMS_HELP_ASK_BUDGET_SECONDS:-}

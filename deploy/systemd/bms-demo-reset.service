@@ -1,0 +1,28 @@
+# The nightly reset of the demo business (issue #1106, ADR-163): puts Demo Shop back to its seeded state with the API image's
+# reset-demo command, connected as bms_app like the API. Touches only the business flagged tenants.is_demo; the command and
+# the database both refuse any other. Staging only: never install it on production.
+# Runs as the bms user. BMS_DEMO_SLUG (default demo) and BMS_DEMO_LOGIN_PASSWORD come from /opt/bms/.env, as the API's do.
+# Install: docs/runbooks/demo-tenant.md section 3.
+[Unit]
+Description=BMS: nightly reset of the demo business
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=bms
+Group=bms
+WorkingDirectory=/opt/bms
+EnvironmentFile=-/opt/bms/.env
+ExecStart=/bin/sh -c 'docker compose --project-name bms -f compose.yml run --rm --no-deps -e JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1" api reset-demo --tenant "$${BMS_DEMO_SLUG:-demo}"'
+StandardOutput=append:/opt/bms/state/demo-reset.log
+StandardError=append:/opt/bms/state/demo-reset.log
+TimeoutStartSec=30min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/bms
+ProtectHome=yes
+UMask=0077
