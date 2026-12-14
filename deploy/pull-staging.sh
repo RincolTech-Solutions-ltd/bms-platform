@@ -222,7 +222,9 @@ docker cp "$container:/usr/share/bms-deploy" "$work/deploy" > /dev/null
 src="$work/deploy"
 
 install -m 644 "$src/$COMPOSE_SOURCE" "$release_dir/compose.yml"
-for script in deploy.sh backup.sh restore-drill.sh monitor.sh pull-staging.sh; do
+for script in deploy.sh backup.sh restore-drill.sh monitor.sh pull-staging.sh demo-reset.sh; do
+    # demo-reset.sh arrived with issue #1124: a pointer moved back to an older release, which has none, still deploys.
+    [[ -e "$src/$script" || "$script" != demo-reset.sh ]] || continue
     install -m 755 "$src/$script" "$release_dir/$script"
 done
 for dir in postgres sql systemd; do
@@ -251,7 +253,8 @@ case "$status" in
         # never displaces what is actually running or this script's own next run.
         ln -sfn "releases/$tag" current
         install -m 644 "$release_dir/compose.yml" compose.yml.new && mv -f compose.yml.new compose.yml
-        for script in deploy.sh backup.sh restore-drill.sh monitor.sh pull-staging.sh; do
+        for script in deploy.sh backup.sh restore-drill.sh monitor.sh pull-staging.sh demo-reset.sh; do
+            [[ -e "$release_dir/$script" ]] || continue
             install -m 755 "$release_dir/$script" "$script.new" && mv -f "$script.new" "$script"
         done
         for dir in sql systemd; do

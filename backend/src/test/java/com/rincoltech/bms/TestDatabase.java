@@ -1,6 +1,7 @@
 package com.rincoltech.bms;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.Container;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
@@ -98,6 +100,26 @@ public final class TestDatabase {
     private static JdbcClient superuser(String database) {
         return JdbcClient.create(
                 new DriverManagerDataSource(urlOf(database), POSTGRES.getUsername(), POSTGRES.getPassword()));
+    }
+
+    /**
+     * Runs a host SQL script ({@code deploy/sql}) with psql inside the container, as bms_owner on {@code database}, exactly as
+     * the runbooks do ({@code docker compose exec -T postgres psql -U bms_owner ...}), with each {@code name=value} as a
+     * {@code -v} variable. Issue #1124: the scripts use psql's meta-commands, which no JDBC driver runs.
+     */
+    public static Container.ExecResult psql(String database, Path script, String... vars) throws Exception {
+        requireScratchName(database);
+        String target = "/tmp/" + script.getFileName();
+        POSTGRES.copyFileToContainer(MountableFile.forHostPath(script), target);
+        List<String> command =
+                new ArrayList<>(List.of("psql", "-v", "ON_ERROR_STOP=1", "-U", "bms_owner", "-d", database));
+        for (String v : vars) {
+            command.add("-v");
+            command.add(v);
+        }
+        command.add("-f");
+        command.add(target);
+        return POSTGRES.execInContainer(command.toArray(String[]::new));
     }
 
     /** bms_owner bypasses RLS: for arranging fixtures and asserting on raw rows only. */

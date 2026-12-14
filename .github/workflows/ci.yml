@@ -232,6 +232,9 @@ jobs:
       - name: The rehearsal's live sessions are named, bounded and ended on a real PostgreSQL (issue #138)
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/rehearsal-sessions-test.sh
+      - name: The demo reset runs the live images for the demo slug (issue #1124)
+        if: steps.scope.outputs.run == 'true'
+        run: bash deploy/tests/demo-reset-test.sh
       - name: Staging image clean-up and unit check
         if: steps.scope.outputs.run == 'true'
         # Issue #580: pull-staging.sh keeps every image a container uses and accepts the drill from cron.

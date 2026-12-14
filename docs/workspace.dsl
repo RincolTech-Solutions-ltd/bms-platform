@@ -343,7 +343,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.retailCashbook -> bms.db "Savings, bankings, withdrawals, expenses, advances, repayments, expense lists"
         bms.api.retailImports -> bms.api.retailCashbook "Historical cash book rows and the opening journal"
         platformOperator -> bms.api.retailImports "Runs import-retail on the host with the tenant's export mounted read only"
-        platformOperator -> bms.api.retailDemo "Runs reset-demo each night on the staging host through the bms-demo-reset timer, and by hand"
+        platformOperator -> bms.api.retailDemo "Runs reset-demo each night on the staging host through the bms-demo-reset timer and deploy/demo-reset.sh (the live images, the slug BMS_DEMO_TENANT_SLUG), and by hand"
         bms.api.retailDemo -> bms.api.jobs "Binds the demo business by slug for the command"
         bms.api.retailDemo -> bms.db "Wipes the demo business through app_demo_reset_wipe, refused for any business not flagged is_demo"
         bms.api.retailDemo -> bms.api.retailImports "Loads the fabricated Demo Shop export through RetailExports, as import-retail does"

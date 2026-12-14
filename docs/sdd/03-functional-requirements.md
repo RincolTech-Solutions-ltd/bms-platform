@@ -1296,7 +1296,8 @@ form) and `/staff/lending/existing-loans/import` (the CSV), and the go-live date
 
 Issue #1106, ADR-163, migration `V168`, runbook `docs/runbooks/demo-tenant.md`. A fabricated retail business, Demo Shop, that a
 client shares with the people they market the app to: anyone signs in with one shared login, uses it freely, and it goes back to
-the same state every night. On staging it is the business `demo` at `demo-bms-staging.rincoltech.com`. The command is
+the same state every night. On staging it is the business `demoshop` at `demoshop-bms-staging.rincoltech.com` (the slug is the host setting
+`BMS_DEMO_TENANT_SLUG`, `demoshop` by default, issue #1124). The command is
 `reset-demo` (module `retail.demo`); the endpoint fields are in chapter 7 section 7.11.4 (`GET /branding`); the role is `demo_shop`
 (chapter 8 sections 8.3.1 and 8.3.2).
 
