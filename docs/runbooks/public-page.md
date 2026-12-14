@@ -21,7 +21,8 @@ URL, and the button opens exactly that URL. Empty, unset or anything else (`on`,
 
   The `/sign-in` page, not the root, shows the demo login and its one-tap button.
 - **Production** leaves it empty (no line, or `BMS_DEMO_SHOP_URL=`). It has no demo business, and the same image is promoted from
-  staging (ADR-006), so the setting is the only thing that decides. Check its `.env` before the first release.
+  staging (ADR-006), so the setting is the only thing that decides. `deploy.sh` refuses to deploy when `BMS_DEMO_SHOP_URL`
+  is set and `BMS_ENVIRONMENT` is anything but `staging`, and records `refused-demo-link` in `history.log`.
 
 Write the value plain, with no quotes or spaces: it is placed inside the JSON of `/app-config.json` as it is.
 

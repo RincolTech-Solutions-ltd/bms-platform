@@ -13,7 +13,7 @@ FAILURES=0
 ok() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; FAILURES=$(( FAILURES + 1 )); }
 
-eval "$(sed -n '/^log() {/p; /^demo_link_allowed() {/,/^}/p' "$REPO/deploy/deploy.sh")"
+eval "$(sed -n '/^log() {/p; /^env_value() {/,/^}/p; /^demo_link_allowed() {/,/^}/p' "$REPO/deploy/deploy.sh")"
 
 check() {
     local name="$1" want="$2" content="$3"
@@ -36,6 +36,22 @@ BMS_DEMO_SHOP_URL=$URL"
 check "last line wins" allowed "BMS_ENVIRONMENT=production
 BMS_DEMO_SHOP_URL=$URL
 BMS_DEMO_SHOP_URL="
+
+check "Production in capitals with a link" refused "BMS_ENVIRONMENT=Production
+BMS_DEMO_SHOP_URL=$URL"
+check "production with an inline comment" refused "BMS_ENVIRONMENT=production # prod
+BMS_DEMO_SHOP_URL=$URL"
+check "export prefix on the link" refused "BMS_ENVIRONMENT=production
+export BMS_DEMO_SHOP_URL=$URL"
+check "leading spaces and spaces around =" refused "BMS_ENVIRONMENT=production
+   BMS_DEMO_SHOP_URL = $URL"
+check "an unknown environment with a link" refused "BMS_ENVIRONMENT=dev
+BMS_DEMO_SHOP_URL=$URL"
+check "Staging in capitals with an inline comment" allowed "BMS_ENVIRONMENT=Staging # pi
+BMS_DEMO_SHOP_URL=$URL"
+check "CRLF staging" allowed "$(printf 'BMS_ENVIRONMENT=staging\r\nBMS_DEMO_SHOP_URL=%s\r' "$URL")"
+check "a commented-out link" allowed "BMS_ENVIRONMENT=production
+# BMS_DEMO_SHOP_URL=$URL"
 
 if (( FAILURES > 0 )); then echo "$FAILURES failure(s)"; exit 1; fi
 echo "all passed"
