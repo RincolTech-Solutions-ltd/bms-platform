@@ -10222,6 +10222,9 @@ export interface components {
             items?: components["schemas"]["Branch"][];
         };
         Branding: {
+            demo?: components["schemas"]["DemoHint"];
+            /** @description True on the demo business only (issue #1106, ADR-163): the app shows its quiet demo banner */
+            demo_business?: boolean;
             display_name?: string;
             /** @description Same-origin URL of the logo image, or null */
             logo_url?: string;
@@ -10721,6 +10724,11 @@ export interface components {
             owner?: boolean;
             /** @description Whether the Owner is emailed a copy every week (on until switched off) */
             weekly_email?: boolean;
+        };
+        /** @description The demo business only (issue #1106, ADR-163): the shared demo sign-in to show on the sign-in page and the quiet demo banner; null for every other business */
+        DemoHint: {
+            email?: string;
+            password?: string;
         };
         DisbursementRequest: {
             /**

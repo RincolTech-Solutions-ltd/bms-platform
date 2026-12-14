@@ -1,0 +1,31 @@
+# The nightly reset of the demo business (issue #1106, ADR-163): puts Demo Shop back to its seeded state with the API image's
+# reset-demo command, connected as bms_app like the API. Touches only the business flagged tenants.is_demo; the command and
+# the database both refuse any other. Staging only: never install it on production.
+# Runs as the bms user. Compose reads BMS_DEMO_LOGIN_PASSWORD from /opt/bms/.env exactly as it does for the API, so the reset
+# hashes the same password the sign-in hint shows; the unit loads no environment file of its own. The slug is demo.
+# A good run writes state/last_demo_reset_ok, a failed one state/last_demo_reset_error, which monitor.sh reports (a failure at
+# once, no good reset for 26 hours too). The log keeps its last 5000 lines.
+# Install: docs/runbooks/demo-tenant.md section 2.
+[Unit]
+Description=BMS: nightly reset of the demo business
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=bms
+Group=bms
+WorkingDirectory=/opt/bms
+ExecStartPre=/bin/sh -c 'mkdir -p state && touch state/demo-reset.log && tail -n 5000 state/demo-reset.log > state/demo-reset.log.tmp && mv -f state/demo-reset.log.tmp state/demo-reset.log'
+ExecStart=/bin/sh -c 'if docker compose --project-name bms -f compose.yml run --rm --no-deps -e JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+UseSerialGC -XX:TieredStopAtLevel=1" api reset-demo --tenant demo; then date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ > state/last_demo_reset_ok; else s=$$?; printf "%%s FAILED reset-demo exit %%s\n" "$$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)" "$$s" > state/last_demo_reset_error; exit 1; fi'
+StandardOutput=append:/opt/bms/state/demo-reset.log
+StandardError=append:/opt/bms/state/demo-reset.log
+TimeoutStartSec=30min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/bms
+ProtectHome=yes
+UMask=0077

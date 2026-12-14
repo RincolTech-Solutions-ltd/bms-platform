@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.notifications.internal;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.TenantContext;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Set;
@@ -65,6 +66,15 @@ class JdbcOutbox implements Outbox {
         // A template that cannot render would only fail at send time: refuse it in the cause's
         // transaction instead.
         templates.render(message.channel(), message.templateKey(), message.params());
+        // The demo business sends nothing (issue #1106, ADR-163 decision 5): no SMS, email, push or Telegram row is
+        // queued for it, so no number or address a visitor types is ever written to. V168's trigger drops one too.
+        if (TenantContext.current().isPresent()
+                && jdbc.sql("SELECT is_demo FROM tenants")
+                        .query(Boolean.class)
+                        .optional()
+                        .orElse(false)) {
+            return new Enqueued(false, null);
+        }
         Instant now = clock.now();
         Instant notBefore = message.notBefore();
         Instant expiresAt = message.expiresAt();

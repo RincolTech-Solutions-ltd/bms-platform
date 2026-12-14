@@ -1,0 +1,14 @@
+# The demo business's reset each night at about 02:00 Africa/Kampala (issue #1106, ADR-163 decision 4), after the 01:15
+# backup. The time is in Africa/Kampala whatever the host's own zone. Persistent: a reset missed while the host was off runs
+# at the next boot.
+# Install: docs/runbooks/demo-tenant.md section 3.
+[Unit]
+Description=BMS: demo business reset, 02:00 Africa/Kampala
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 Africa/Kampala
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

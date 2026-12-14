@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.identity.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.PlatformHost;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.util.Set;
@@ -64,7 +65,7 @@ class IdentityConfiguration {
 
     @Bean
     WebMvcConfigurer permissionEnforcement(
-            JdbcClient jdbc, AuditLog audit, PlatformTransactionManager transactionManager) {
+            JdbcClient jdbc, AuditLog audit, PlatformTransactionManager transactionManager, CurrentTenant tenant) {
         // Reference data (no tenant policy), read once on first use.
         Supplier<Set<String>> moneyMoving =
                 SingletonSupplier.of(() -> Set.copyOf(jdbc.sql("SELECT key FROM permissions WHERE is_money_moving")
@@ -72,9 +73,12 @@ class IdentityConfiguration {
                         .list()));
         PermissionInterceptor interceptor =
                 new PermissionInterceptor(moneyMoving, audit, new TransactionTemplate(transactionManager));
+        // The demo business's restrictions first (issue #1106), so a refused write answers demo_restricted.
+        DemoGuard demo = new DemoGuard(tenant);
         return new WebMvcConfigurer() {
             @Override
             public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(demo).addPathPatterns("/**");
                 registry.addInterceptor(interceptor).addPathPatterns("/**");
             }
         };

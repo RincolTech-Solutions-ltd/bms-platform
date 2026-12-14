@@ -109,7 +109,8 @@ class RetailStocktakeExpectedIT extends IntegrationTest {
                         .param(SEE)
                         .query(String.class)
                         .list())
-                .containsExactly("branch_manager", "retail_supervisor", "tenant_admin");
+                // V168: and the demo business's shared login (demo_shop, issue #1106).
+                .containsExactly("branch_manager", "demo_shop", "retail_supervisor", "tenant_admin");
         assertThat(TestDatabase.owner()
                         .sql("SELECT is_money_moving FROM permissions WHERE key = ?")
                         .param(SEE)

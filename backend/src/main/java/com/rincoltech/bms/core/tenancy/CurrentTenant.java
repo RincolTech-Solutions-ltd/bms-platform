@@ -8,5 +8,14 @@ public interface CurrentTenant {
 
     Profile profile();
 
-    record Profile(UUID id, String slug, String name, String currency, ZoneId timezone) {}
+    /**
+     * @param demo true for the fabricated demo business of issue #1106 (ADR-163), {@code tenants.is_demo}: restricted, quiet and
+     *     reset every night
+     */
+    record Profile(UUID id, String slug, String name, String currency, ZoneId timezone, boolean demo) {
+
+        public Profile(UUID id, String slug, String name, String currency, ZoneId timezone) {
+            this(id, slug, name, currency, timezone, false);
+        }
+    }
 }

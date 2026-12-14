@@ -115,6 +115,21 @@ export function useBusinessName(): string | null {
   return (tenantHost && branding.data?.display_name?.trim()) || null;
 }
 
+/**
+ * The demo business (issue #1106, ADR-163): whether this host serves it, for the quiet banner, and its shared sign-in, shown on
+ * the sign-in page so a visitor signs in at once. False and null on every other host, while the branding loads and when it fails.
+ */
+export function useDemoBusiness(): { demo: boolean; login: { email: string; password: string } | null } {
+  const tenantHost = useTenantHost() === true;
+  const branding = useQuery({ ...BRANDING_QUERY, enabled: tenantHost });
+  const data = tenantHost ? branding.data : undefined;
+  const hint = data?.demo;
+  return {
+    demo: data?.demo_business === true,
+    login: hint?.email && hint.password ? { email: hint.email, password: hint.password } : null,
+  };
+}
+
 /** A public logo URL (the business's or a shop's, issue #461): the address an <img> can show, or null, and whether it is still loading. */
 export function useLogo(logoUrl: string | null): { src: string | null; loading: boolean } {
   const logo = useQuery({

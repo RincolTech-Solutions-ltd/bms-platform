@@ -206,7 +206,9 @@ class AskService {
         Instant dayStart = LocalDate.ofInstant(start, tenant.profile().timezone())
                 .atStartOfDay(tenant.profile().timezone())
                 .toInstant();
-        if (!store.ticket("provider", principal.userId(), start, dayStart, properties.dailyQuestions())) {
+        // The demo business has its own, smaller cap (issue #1106, ADR-163 decision 6).
+        int dailyCap = tenant.profile().demo() ? properties.demoDailyQuestions() : properties.dailyQuestions();
+        if (!store.ticket("provider", principal.userId(), start, dayStart, dailyCap)) {
             store.log(outcome.articles("daily_cap", null, false));
             return fallback("daily_cap", readable);
         }

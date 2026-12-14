@@ -35,6 +35,7 @@ database, and `NeverClaudeTest` fails the build if an Anthropic endpoint, SDK or
 | `BMS_HELP_ASK_DEEPSEEK_PRICE_INPUT_MICRO_PER_MILLION`, `..._OUTPUT_...` | 0 | Micro-units per million tokens, from the provider's price page. Both are needed: while either is 0 DeepSeek is skipped |
 | `BMS_HELP_ASK_GEMINI_PRICE_...`, `BMS_HELP_ASK_GROQ_PRICE_...` | 0 | Only if a free tier ends |
 | `BMS_HELP_ASK_DAILY_QUESTIONS` | 100 | Questions a business may send to the providers a day, in its own time zone |
+| `BMS_HELP_ASK_DEMO_DAILY_QUESTIONS` | 20 | The same cap for the demo business (issue #1106, ADR-163, `docs/runbooks/demo-tenant.md`), whose one login anyone may use; never above `BMS_HELP_ASK_DAILY_QUESTIONS` |
 | `BMS_HELP_ASK_USER_HOURLY_QUESTIONS` | 30 | Questions one person may ask in any hour, on every path |
 | `BMS_HELP_ASK_DEEPSEEK_MONTHLY_COST_MICRO` | 5000000 | Every business together |
 | `BMS_HELP_ASK_BUDGET_SECONDS` | 10 | One provider's time with its retries, at most 15, before the next is tried |

@@ -13,8 +13,8 @@ A business shared its sign-in address with people it was telling about the app, 
 login. The owner asked for one simple public page that says what the app does in plain words, shows the how-to videos, offers the
 demo shop and says how to get your own business set up, with wording the owner approves before it is built.
 
-The demo host of #1106 is not live yet, and its branding does not yet say `demo_business`. Reading it from another origin would
-also need the API to answer cross-origin requests, which it does not do today.
+The demo business of #1106 (ADR-163) puts `demo_business` in its public branding, but its host is not live yet, and reading that
+branding from another host would need the API to answer cross-origin requests, which it does not do today.
 
 ## Decision
 

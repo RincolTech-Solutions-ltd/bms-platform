@@ -223,7 +223,8 @@ class RetailEntryLocationIT extends IntegrationTest {
                                 "SELECT role_key FROM role_permissions WHERE permission_key = 'retail.entry_location.read'")
                         .query(String.class)
                         .list())
-                .containsExactly("tenant_admin");
+                // V168: the demo business's shared login (demo_shop, issue #1106) holds the owner's retail reads too.
+                .containsExactlyInAnyOrder("tenant_admin", "demo_shop");
     }
 
     @Test
