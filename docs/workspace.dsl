@@ -28,6 +28,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         accountant       = person "Accountant" "Keeps the general ledger, closes periods, runs financial reports."
         auditor          = person "Auditor" "Read-only access to records, reports and the audit log."
         applicant        = person "Applicant" "A business that applies on the public sign-up page of the platform host; has no account until the operator activates it (ADR-024)."
+        prospect         = person "Prospect" "Someone a business tells about the app, sent its address: reads the public page /about with no account and no business data (ADR-164)."
         member           = person "Member" "A tenant's borrower, saver or investor. Uses the member area, receives SMS; USSD in phase 2."
 
         # ==================================================================
@@ -113,6 +114,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         # ==================================================================
         platformOperator -> bms.web "Creates and supervises tenants in the platform console; verifies and activates applications in the operator portal; reads the platform report of import runs across businesses (#140)"
         applicant        -> bms.web "Applies on the sign-up page and follows the application on the applicant page"
+        prospect         -> bms.web "Reads What is this app? at /about: the approved words, the help videos on a tap, Talk to us on WhatsApp (wa.me) and, when BMS_DEMO_SHOP_URL is set (staging), the demo shop link; no sign-in and no API data call (ADR-164)"
         tenantAdmin      -> bms.web "Configures users, branches, products and settings"
         branchManager    -> bms.web "Approves loans and checker actions"
         loanOfficer      -> bms.web "Registers members, captures and appraises applications, logs collections"

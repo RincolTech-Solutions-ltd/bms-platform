@@ -57,7 +57,8 @@ differ per environment. Set `BMS_ENVIRONMENT=production`,
 values `R2_DOCUMENTS_BUCKET`, `R2_DOCUMENTS_ACCESS_KEY_ID` and `R2_DOCUMENTS_SECRET_ACCESS_KEY` (a
 private bucket per environment and a second token scoped to it only; the API refuses to start
 without them, chapter 12 section 12.5) and
-`BMS_OPENAPI_ENABLED` (`true` on staging, `false` on production). The backup key is a public key:
+`BMS_OPENAPI_ENABLED` (`true` on staging, `false` on production). Leave `BMS_DEMO_SHOP_URL` empty on production; only staging sets it
+(ADR-164), and `deploy.sh` refuses it unless `BMS_ENVIRONMENT` is `staging`. The backup key is a public key:
 `BACKUP_AGE_RECIPIENT` from the key ceremony, and `sudo apt install age` on the host
 (`docs/runbooks/restore-from-backup.md` sections 8.2 and 8.3, ADR-129); its private key never comes
 to a host. A new host has no `BACKUP_ENCRYPTION_KEY`: that old key is kept offline only, for the

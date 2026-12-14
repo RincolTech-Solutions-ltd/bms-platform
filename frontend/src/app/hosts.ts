@@ -5,7 +5,12 @@
 // from /app-config.json, served by the web container from its environment, so one image serves
 // staging and production.
 
-export type HostConfig = { tenantHostPattern: string; platformHost: string };
+export type HostConfig = {
+  tenantHostPattern: string;
+  platformHost: string;
+  /** BMS_DEMO_SHOP_URL: where Try it yourself on /about goes (issue #1107, ADR-164); empty or absent means off. */
+  demoShopUrl?: string;
+};
 
 export type HostArea = { kind: 'tenant'; slug: string } | { kind: 'platform' } | { kind: 'unknown' };
 
@@ -70,7 +75,9 @@ const KEPT_KEY = 'bms.app-config';
 function keptConfig(): HostConfig | null {
   try {
     const kept = JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? 'null') as Partial<HostConfig> | null;
-    return kept?.tenantHostPattern && kept.platformHost ? { tenantHostPattern: kept.tenantHostPattern, platformHost: kept.platformHost } : null;
+    return kept?.tenantHostPattern && kept.platformHost
+      ? { tenantHostPattern: kept.tenantHostPattern, platformHost: kept.platformHost, demoShopUrl: kept.demoShopUrl ?? '' }
+      : null;
   } catch {
     return null;
   }
@@ -103,6 +110,7 @@ export async function loadHostConfig(): Promise<HostConfig> {
     const config = {
       tenantHostPattern: body.tenantHostPattern || LOCAL_HOSTS.tenantHostPattern,
       platformHost: body.platformHost || LOCAL_HOSTS.platformHost,
+      demoShopUrl: typeof body.demoShopUrl === 'string' ? body.demoShopUrl : '',
     };
     try {
       window.localStorage.setItem(KEPT_KEY, JSON.stringify(config));
