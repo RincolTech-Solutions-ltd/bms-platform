@@ -57,20 +57,17 @@ export default {
       },
     },
     {
-      say: 'The sale is saved. You see the change to give, and you can show the receipt or share it on WhatsApp.',
+      say: 'The sale is saved. You see the total and the change to give. Tap View receipt to see it, or Share receipt to send it on WhatsApp.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'View receipt' }));
         await d.hide();
         await d.pause(800);
       },
-      async after(d) {
-        await d.go('/staff/retail/sales');
-      },
     },
     {
-      say: 'All sales now counts the new sale in its total.',
+      say: 'The receipt lists each item the customer bought.',
       async run(d) {
-        await d.hide();
+        await d.scrollTo(d.page.getByText('Sugar 1kg packet').last());
         await d.pause(1500);
       },
     },
