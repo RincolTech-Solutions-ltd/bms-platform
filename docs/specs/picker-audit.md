@@ -109,6 +109,14 @@ The Buy stock Supplier field (`restock.tsx`), ahead of the rest of the `records`
 place of `PickerWithAdd`'s native select. `PICKER_ALLOWLIST` is unchanged: its `PickerWithAdd.tsx select list` line stands for
 every screen that still draws that select (the order and invoice supplier, units, customers).
 
+Issue #1095 lifted the field's local wrapper into the shared `DataPickerWithAdd` (`app/ui/PickerWithAdd.tsx`): `DataPicker`, the
+`useAddInPlace` sheet, the just-added record kept listed and `EmptyChoice` for an empty or unread list, so the next `records`
+screen #1008 converts uses it instead of a fourth copy. Only Buy stock's Supplier uses it so far. The Beneficiary field
+(`party-picker.tsx`) stays on its own copy, because moving it would change behaviour: it has an optional blank row, it drops the
+just-added record once its list carries it, and with a record just added it keeps the picker even when the list could not be
+read, where `DataPickerWithAdd` shows `EmptyChoice`. `PickerWithAdd` is still the native select. Both are for #1008 to move onto
+`DataPickerWithAdd` when it converts them, deciding those differences on purpose.
+
 ## 4. Converted by issue #1007
 
 Issue #1007 landed after the audit was written: the Expenses category and item and the Savings reason are its `ChoicePicker`

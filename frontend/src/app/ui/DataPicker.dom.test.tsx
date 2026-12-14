@@ -28,6 +28,15 @@ afterEach(() => {
 });
 
 describe('the data picker', () => {
+  it('shows a value the list does not hold as it is, or in the words given for it (issue #1095)', () => {
+    const { unmount } = render(<DataPicker id="t-gone" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="x-gone" onChange={() => undefined} />);
+    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('x-gone');
+    unmount();
+    render(<DataPicker id="t-gone" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="x-gone" onChange={() => undefined} missing="Shop no longer listed" />);
+    expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('Shop no longer listed');
+    expect(screen.getByRole('button', { name: /Shop/ }).textContent).not.toContain('x-gone');
+  });
+
   it('opens on every entry A to Z, name and case blind, before anything is typed', () => {
     render(<Harness />);
     expect(screen.getByRole('button', { name: /Shop/ }).textContent).toContain('Choose a shop');

@@ -62,6 +62,23 @@ async function delivery(): Promise<Purchase> {
 }
 
 describe('Edit a delivery (issue #830)', () => {
+  it('opens with the supplier of the delivery shown on the Supplier field (issue #1095, FR-RET-107)', async () => {
+    const purchase = await delivery();
+    screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={() => undefined} />);
+    await waitFor(() => expect(document.getElementById('supplier-open')?.textContent).toBe('Test Supplier 01'));
+  });
+
+  it('opens with a supplier switched off since shown as switched off, still chosen (issue #1095, FR-RET-119)', async () => {
+    const purchase = await delivery();
+    vi.spyOn(retail, 'listSuppliers').mockResolvedValue([{ id: SUPPLIER, name: 'Test Supplier 01', active: false, version: 2 }]);
+    const replace = vi.spyOn(retail, 'replacePurchase');
+    screenOf(admin, <Again purchaseId={purchase.id ?? ''} edit onEdited={() => undefined} onSaved={() => undefined} />);
+    await waitFor(() => expect(document.getElementById('supplier-open')?.textContent).toBe('Test Supplier 01 (switched off)'));
+    fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    expect(replace.mock.calls[0]?.[1]).toMatchObject({ supplier_id: SUPPLIER });
+  });
+
   it('offers Edit beside Correct this purchase, and opens Buy stock with that delivery', async () => {
     const purchase = await delivery();
     screenOf(admin, <ul><RestockCard purchase={purchase} onDone={() => undefined} /></ul>);

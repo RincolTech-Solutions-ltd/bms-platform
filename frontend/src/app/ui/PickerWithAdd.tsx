@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { DataPicker } from './DataPicker';
 import { EmptyChoice } from './EmptyChoice';
 import { Field } from './Field';
 import { Sheet } from './Sheet';
@@ -8,7 +9,8 @@ import { Sheet } from './Sheet';
 // is chosen and the person is back on the same form with everything they typed still there, and on cancel nothing is lost.
 // Nothing navigates away: the form stays mounted under the sheet. The screen decides who may add (the permission of the full
 // add screen) and the option is hidden from anyone else. `useAddInPlace` is the sheet alone, for a picker that draws its own
-// list (the category picker's search); `PickerWithAdd` is a select with it. design-guard.test.ts fails a record picker built
+// list (the category picker's search); `PickerWithAdd` is a select with it; `DataPickerWithAdd` is the shared DataPicker with it
+// (issue #1095, ADR-138), for a required record field converted under issue #1008. design-guard.test.ts fails a record picker built
 // without one of them, unless it is listed as exempt with a reason.
 
 /** The value of the last option of a select: never a record's id. */
@@ -124,6 +126,58 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
           </select>
         )}
       />
+      {add.sheet}
+    </>
+  );
+}
+
+/**
+ * A required record field as the shared DataPicker (issue #1095, lifted from Buy stock's Supplier field of issue #1049): every
+ * record A to Z on open, typing filters, none chosen until picked, and "+ Add a <thing>" last in the add sheet for whoever may
+ * add one. A record added here is named at once, and stays listed until the screen's own list carries it. With no records, or a
+ * list that could not be read, it is the kit's EmptyChoice. A chosen value the loaded list does not hold shows `missing`.
+ */
+export function DataPickerWithAdd({ id, label, thing, things, options, value, onChange, placeholder, canAdd, form, error = null, loading = false, load, empty, ask, missing }: {
+  id: string;
+  label: string;
+  /** The record in a few plain words, such as "supplier": the add row says "+ Add a supplier". */
+  thing: string;
+  /** Its plural, for the list's status line: "suppliers". */
+  things: string;
+  options: Picked[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  /** The permission of the full add screen; without it the add row is hidden. */
+  canAdd: boolean;
+  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  error?: string | null;
+  /** The list is on its way: the picker shows, never the empty line. */
+  loading?: boolean;
+  load: { isError: boolean; refetch: () => unknown };
+  /** What an empty list says, such as "No suppliers yet." */
+  empty: string;
+  /** Who to ask, for someone who may not add one. */
+  ask: string;
+  /** What the field says for a chosen value the list does not hold, such as "Supplier no longer listed". */
+  missing?: string;
+}) {
+  const [kept, setKept] = useState<Picked | null>(null);
+  const all = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
+  const add = useAddInPlace({ thing, form, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  if (load.isError || (all.length === 0 && !loading)) {
+    return (
+      <>
+        <EmptyChoice id={id} label={label} required load={load} text={empty} ask={ask} add={canAdd ? { label: addChoice(thing), onClick: add.open } : null} />
+        {add.sheet}
+      </>
+    );
+  }
+  return (
+    <>
+      <DataPicker id={id} label={label} noun={{ one: thing, many: things }} options={loading ? undefined : all} value={value}
+        onChange={onChange} placeholder={placeholder} required error={error ?? undefined} missing={missing}
+        add={canAdd ? { label: addChoice(thing), onAdd: add.open } : undefined} />
       {add.sheet}
     </>
   );
