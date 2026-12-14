@@ -40,25 +40,46 @@ class DemoLoginService implements DemoLogins {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID create(Prepared login, String fullName) {
+    public UUID ensure(Prepared login, String fullName) {
         if (!tenant.profile().demo()) {
             throw new IllegalStateException("the demo login is made only in the demo business");
         }
-        String email = login.email();
-        UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(clock.now());
-        jdbc.sql("""
-                        INSERT INTO users (id, tenant_id, kind, full_name, email, status)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, 'staff', ?, ?, 'active')
-                        """).params(id, fullName, email).update();
+        UUID id = jdbc.sql("SELECT id FROM users WHERE kind = 'staff' AND lower(email) = lower(?)")
+                .param(login.email())
+                .query(UUID.class)
+                .optional()
+                .orElse(null);
+        if (id == null) {
+            id = UUID.randomUUID();
+            jdbc.sql("""
+                            INSERT INTO users (id, tenant_id, kind, full_name, email, status)
+                            VALUES (?, current_setting('app.tenant_id')::uuid, 'staff', ?, ?, 'active')
+                            """).params(id, fullName, login.email()).update();
+        } else {
+            jdbc.sql("""
+                            UPDATE users SET full_name = ?, status = 'active', failed_login_count = 0, locked_until = NULL,
+                                   mfa_enabled = false, updated_at = ?
+                             WHERE id = ?
+                            """).params(fullName, now, id).update();
+        }
+        jdbc.sql("UPDATE users SET status = 'deactivated', updated_at = ? WHERE id <> ? AND status <> 'deactivated'")
+                .params(now, id)
+                .update();
+        // The wipe cleared the credentials and the role assignments: both are written again here.
         jdbc.sql("""
                         INSERT INTO user_credentials (user_id, tenant_id, password_hash, password_changed_at, updated_at)
                         VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?)
+                        ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash,
+                               password_changed_at = EXCLUDED.password_changed_at, updated_at = EXCLUDED.updated_at,
+                               totp_secret_enc = NULL, totp_pending_secret_enc = NULL, totp_last_step = NULL
                         """).params(id, login.passwordHash(), now, now).update();
         jdbc.sql("""
                         INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, branch_id, granted_by)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, NULL, ?)
-                        """).params(UUID.randomUUID(), id, ROLE, id).update();
+                        SELECT ?, current_setting('app.tenant_id')::uuid, ?, ?, NULL, ?
+                         WHERE NOT EXISTS (SELECT 1 FROM user_role_assignments
+                                            WHERE user_id = ? AND role_key = ? AND revoked_at IS NULL)
+                        """).params(UUID.randomUUID(), id, ROLE, id, id, ROLE).update();
         return id;
     }
 }

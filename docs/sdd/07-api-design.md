@@ -612,8 +612,11 @@ one that sets the business up (`core.users.manage`, `core.settings.manage`, `cor
 notification wording, imports, data export, `retail.branch_role.manage`, `retail.advisor.configure`), and every write (any method
 but GET and HEAD) under `/users`, `/settings`, `/retail/settings`, `/plan`, `/billing`, `/closure`, `/payments/merchant-account`
 and `/payments/settings`, and `POST /auth/staff/password/forgot`, `/auth/staff/password/reset`, `/auth/staff/mfa/enrol`,
-`/auth/staff/mfa/confirm`, `/auth/staff/mfa/recovery-codes` and `/auth/logout-everywhere`, answers 403 `demo_restricted` ("The
-demo shop cannot do this. Everything else works, and it is all cleared every night."), before the permission check. Every other
+`/auth/staff/mfa/confirm`, `/auth/staff/mfa/recovery-codes`, `/auth/logout-everywhere` and `/feedback`, and every route that
+consumes a `multipart/form-data` or `application/octet-stream` body (every upload), answers 403 `demo_restricted` ("The
+demo shop cannot do this. Everything else works, and it is all cleared every night."), before the permission check. The paths
+are those of the route pattern Spring matched, not of the raw request, so a percent-encoded character or a `;param` segment
+meets the same rule. Wrong passwords never lock the demo login (`POST /auth/staff/login`); the per-IP limit stays. Every other
 business is untouched. `GET /roles` never lists the role `demo_shop`, and `PUT /users/{user_id}/roles` refuses it (422
 `unknown_role`). The demo business is reset by the `reset-demo` command, not by a route (`docs/runbooks/demo-tenant.md`).
 FR-DEMO-02.

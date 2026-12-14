@@ -127,8 +127,11 @@ class StaffAccounts implements Accounts {
 
     @Override
     public Failures recordFailure(UUID id, Instant now, int maxFailures, Instant lockUntil) {
+        // The demo business's one login has a public password (issue #1106, ADR-163): a lock would only let one visitor
+        // shut every prospect out, so it never locks; the per-IP limit of failed sign-ins still applies.
+        int max = tenant.profile().demo() ? Integer.MAX_VALUE : maxFailures;
         return jdbc.sql(Accounts.failureSql("users"))
-                .params(Timestamp.from(now), Timestamp.from(now), maxFailures, Timestamp.from(lockUntil), id)
+                .params(Timestamp.from(now), Timestamp.from(now), max, Timestamp.from(lockUntil), id)
                 .query(Accounts::failures)
                 .single();
     }

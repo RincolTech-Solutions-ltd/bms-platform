@@ -1060,8 +1060,11 @@ flagged `tenants.is_demo`, which only `bms_owner` sets; the command refuses any 
 it. The demo login's password lives in the host environment only and is shown on the demo business's sign-in page by design: it
 opens nothing but fabricated data. On the demo business `DemoGuard` refuses, with 403 `demo_restricted`, staff management, every
 setting, the plan, billing, closing, the password forgot and reset, two-step enrolment, recovery codes and sign out everywhere
-(chapter 7 section 7.11.4), so no visitor can lock the others out or change the shared login, and the outbox queues nothing for
-it, so no number or address a visitor types is ever written to. `DemoTenantIT` proves each.
+(chapter 7 section 7.11.4), every upload and feedback, decided on the matched handler rather than the raw URI, so no visitor can
+lock the others out or change the shared login, and no file a visitor sends is kept; the reset also deletes the business's
+objects from storage (`DemoFiles`). The outbox queues nothing for it, in Java and by a database trigger, so no number or address
+a visitor types is ever written to. Wrong passwords never lock the shared login, whose password is public; the per-IP limit of
+failed sign-ins stays. `DemoTenantIT` and `DemoFilesIT` prove each.
 
 Loan renewal (#918, `lending.loans`, ADR-128, migration `V152`) registers `loan_renewal` with two new permissions:
 `lending.loans.renew_request` (tenant admin, branch manager, loan officer, cashier), which also guards the renewal quote, and

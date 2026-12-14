@@ -4,14 +4,22 @@
  * the demo business's rows through the database's own guarded function ({@code app_demo_reset_wipe}, V168), writes the Demo
  * Shop facts of the help videos (ADR-162) as a fabricated retail export dated from today and loads it through
  * {@link com.rincoltech.bms.retail.imports.RetailExports}, the code a real shop's import uses, then adds the cartons, the
- * price list and the one shared demo login ({@link com.rincoltech.bms.core.identity.DemoLogins}). Every name, item, price
+ * price list and the one shared demo login ({@link com.rincoltech.bms.core.identity.DemoLogins}), and deletes the business's
+ * files from object storage ({@link com.rincoltech.bms.core.documents.DemoFiles}). Every name, item, price
  * and phone number is invented. It is a command, never part of the application's startup, run each night by the host's
  * timer, and it is refused in production.
  */
 @ApplicationModule(
         id = "retail.demo",
         displayName = "Retail: Demo business",
-        allowedDependencies = {"kernel", "core.tenancy", "core.identity", "core.jobs", "retail.imports"})
+        allowedDependencies = {
+            "kernel",
+            "core.tenancy",
+            "core.identity",
+            "core.jobs",
+            "core.documents",
+            "retail.imports"
+        })
 package com.rincoltech.bms.retail.demo;
 
 import org.springframework.modulith.ApplicationModule;

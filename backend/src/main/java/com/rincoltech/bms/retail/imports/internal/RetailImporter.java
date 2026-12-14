@@ -321,6 +321,16 @@ public class RetailImporter implements RetailExports {
 
     @Override
     public Result importExport(String tenantSlug, Path dir, LocalDate firstLiveDate) {
+        // Only the demo business's nightly seed comes this way (review of #1109): a live business is imported by the
+        // import-retail command and the import routes, never by another module.
+        boolean demo = Boolean.TRUE.equals(tenants.callAsTenant(
+                tenantSlug,
+                "retail",
+                () -> transactions.execute(s -> currentTenant.profile().demo())));
+        if (!demo) {
+            throw new IllegalStateException(
+                    "tenant " + tenantSlug + " is not the demo business; RetailExports refused");
+        }
         ImportReport report = run(tenantSlug, dir, false, firstLiveDate);
         return new Result(report.failed(), report.render());
     }

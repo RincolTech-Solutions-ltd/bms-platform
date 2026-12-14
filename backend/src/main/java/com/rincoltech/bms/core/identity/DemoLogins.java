@@ -28,10 +28,12 @@ public interface DemoLogins {
     }
 
     /**
-     * Creates the active staff user with the prepared email and password, this name and the {@link #ROLE} role for every
-     * branch, with no second factor. Returns its id.
+     * Makes the one demo login what the seed says, keeping its {@code users} row from one night to the next (the platform's AI
+     * ledgers name it, so the reset never deletes it): the active staff user with the prepared email, this name, the prepared
+     * password, no second factor, no lock, and the {@link #ROLE} role for every branch. Any other staff user of the demo
+     * business (one whose email the host changed) is deactivated and keeps no role. Returns the login's id.
      *
      * @throws IllegalStateException when the bound business is not the demo business
      */
-    UUID create(Prepared login, String fullName);
+    UUID ensure(Prepared login, String fullName);
 }

@@ -10,14 +10,19 @@
 -- 3. bms_erasing (V102) also lets a demo reset through: the guards of every business table already call it for a removal or
 --    a purge, so the reset passes them the same narrow way, for the demo business only, inside its own definer function.
 -- 4. app_demo_reset_wipe(): in a transaction bound to the demo business, deletes every row the business has except its
---    platform records, then puts back the rows a new retail business starts with (its settings row, the head office and the
---    retail chart of accounts). The seed (retail.demo) then writes Demo Shop through the application's own code.
+--    platform records, the platform's AI ledgers and the demo login's users row, then puts back the rows a new retail business
+--    starts with (its settings row, the head office and the retail chart of accounts). The seed (retail.demo) then writes Demo
+--    Shop through the application's own code.
+-- 5. notification_outbox_demo_quiet: a row queued for the demo business is dropped by the database too, whatever path writes
+--    it, so the demo sends nothing even if a later sender skips JdbcOutbox.
 --
 -- Expand only, safe on a populated database: one new column with a constant default (no rewrite in PostgreSQL 16), one new
--- role with its grants, one replaced function with the same signature and one new function. Nothing is backfilled.
+-- role with its grants, one replaced function with the same signature, two new functions and one new trigger that only drops
+-- the demo business's outbox rows. Nothing is backfilled.
 --
 -- Locks, said plainly. ALTER TABLE ADD COLUMN with a constant default takes ACCESS EXCLUSIVE on tenants for a moment, with
--- no rewrite. The inserts lock only roles and role_permissions rows. CREATE OR REPLACE FUNCTION takes no table lock.
+-- no rewrite. The inserts lock only roles and role_permissions rows. CREATE OR REPLACE FUNCTION takes no table lock. CREATE
+-- TRIGGER takes SHARE ROW EXCLUSIVE on notification_outbox for a moment: senders wait, reads go on.
 -- lock_timeout is five seconds as in V102.
 
 SET LOCAL lock_timeout = '5s';
@@ -75,7 +80,11 @@ GRANT EXECUTE ON FUNCTION bms_erasing(jsonb) TO bms_app;
 --    business not flagged is_demo, so it can never reach a client's data. bms_owner bypasses row-level security, so every
 --    statement names the business. Tables are read from the catalogue and deleted in passes, as the purge of V102 does, so a
 --    table added later is wiped without a change here. Kept: the tenants row and the platform's own records of the business
---    (its modules, subscription and billing, referrals, the platform audit), which no demo visitor can write.
+--    (its modules, its subscription and the plan changes, referrals, the sign-up, the operator's SMS control, the platform
+--    audit), the AI ledgers and the users rows (the demo login's, made again in place by the seed; no visitor can add one).
+--    The business's own billing contact (billing_contacts) is the business's and is wiped. A kept table that references users
+--    (the plan's module requests and scheduled changes, tenant_closures) is written only by the Owner or the operator, whom the
+--    demo never has, and the users rows are kept, so the wipe is never stuck on them.
 --    Returns the rows deleted.
 -- ---------------------------------------------------------------------------------------------
 
@@ -105,7 +114,12 @@ BEGIN
              WHERE n.nspname = 'public' AND c.relkind = 'r'
                AND c.relname NOT IN ('tenants', 'tenant_modules', 'tenant_closures', 'platform_audit_log',
                                      'onboarding_applications', 'referral_codes', 'tenant_referrals',
-                                     'referral_commission_lines', 'referral_payment_outcomes', 'platform_sms_controls')
+                                     'referral_commission_lines', 'referral_payment_outcomes', 'platform_sms_controls',
+                                     -- The platform's AI ledgers: the shared daily and monthly caps add them up across
+                                     -- every business, and the demo's daily Ask BMS cap counts its tickets (review of
+                                     -- #1109). They name the demo login, so its users row is kept too and the seed
+                                     -- makes it again in place.
+                                     'ai_calls', 'help_ask_spend', 'help_ask_tickets', 'users')
                AND c.relname NOT LIKE 'subscription%'
              ORDER BY c.relname
         LOOP
@@ -139,3 +153,22 @@ END
 $$;
 REVOKE ALL ON FUNCTION app_demo_reset_wipe() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app_demo_reset_wipe() TO bms_app;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. The demo business sends nothing (ADR-163 decision 5), in the database as in JdbcOutbox: a row of the demo business is not
+--    written to the outbox, whoever inserts it. SECURITY DEFINER reads the tenants row whatever business the session is bound to.
+-- ---------------------------------------------------------------------------------------------
+
+CREATE FUNCTION notification_outbox_demo_quiet() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+    IF NEW.tenant_id IS NOT NULL AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = NEW.tenant_id AND t.is_demo) THEN
+        RETURN NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION notification_outbox_demo_quiet() FROM PUBLIC;
+
+CREATE TRIGGER notification_outbox_demo_quiet BEFORE INSERT ON notification_outbox
+    FOR EACH ROW EXECUTE FUNCTION notification_outbox_demo_quiet();

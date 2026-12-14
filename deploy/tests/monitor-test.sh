@@ -273,6 +273,14 @@ sweep_lines="$(sed -n '/^main() {/,/^}/p' "$HERE/../monitor.sh" | grep -E 'reap_
 assert "main runs the sweep with || true, before the first check" \
     test "$sweep_lines" = " reap_offline_drills || true| check_site|"
 
+# --- the demo business's nightly reset (issue #1106) ---
+fresh; check_demo_reset; check_silent "no demo reset ever run: nothing to say (production, or no demo yet)"
+fresh; stamp $(( NOW - 3600 )) > "$MONITOR_STATE_DIR/last_demo_reset_ok"; check_demo_reset; check_silent "a reset last night sends nothing"
+fresh; stamp $(( NOW - 27 * 3600 )) > "$MONITOR_STATE_DIR/last_demo_reset_ok"; check_demo_reset
+check "no good demo reset for 26 hours" 'PROBLEM demo_reset: the last good demo reset is 27 hours old \(limit 26\)'
+fresh; stamp $(( NOW - 7200 )) > "$MONITOR_STATE_DIR/last_demo_reset_ok"
+printf '%s FAILED reset-demo exit 1\n' "$(stamp $(( NOW - 60 )))" > "$MONITOR_STATE_DIR/last_demo_reset_error"; check_demo_reset
+check "a failed demo reset" 'PROBLEM demo_reset: the last demo reset failed: .* FAILED reset-demo exit 1'
 if (( FAILURES > 0 )); then
     echo "${FAILURES} test(s) failed"
     exit 1

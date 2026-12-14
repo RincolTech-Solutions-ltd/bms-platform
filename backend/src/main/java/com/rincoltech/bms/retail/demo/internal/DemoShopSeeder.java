@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.demo.internal;
 
+import com.rincoltech.bms.core.documents.DemoFiles;
 import com.rincoltech.bms.core.identity.DemoLogins;
 import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -13,12 +14,17 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,18 +34,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Puts the demo business back to its seeded state (issue #1106, ADR-163 decision 4). Three steps, each bound to the one
  * business named by its slug: the guarded wipe and the set-up a new retail business gets, in one transaction; the Demo Shop
  * export, through the retail import (one transaction per file, as for a real shop); then the cartons, the price list, the
- * store's role and the demo login, in one transaction. A failure part way leaves the demo business half seeded, never
- * anything else, and the next reset puts it right: every step starts from what the wipe leaves.
+ * store's role and the demo login, in one transaction. Between the first two, the demo business's files are deleted from
+ * object storage. A failure part way leaves the demo business half seeded, never anything else, and the next reset puts it
+ * right: every step starts from what the wipe leaves. One reset runs at a time: a PostgreSQL advisory lock is held on a
+ * connection of its own for the whole reset, and a second reset (the timer and a run by hand) is refused at once.
  */
 @Service
 public class DemoShopSeeder {
 
     /** What a reset did, for the command's output. */
-    public record Result(String tenant, int rowsDeleted, String importReport, String login) {
+    public record Result(String tenant, int rowsDeleted, int filesDeleted, String importReport, String login) {
 
         public String render() {
-            return "reset-demo: tenant " + tenant + ", " + rowsDeleted + " rows cleared, Demo Shop seeded, sign in as "
-                    + login + "\n" + importReport;
+            return "reset-demo: tenant " + tenant + ", " + rowsDeleted + " rows and " + filesDeleted
+                    + " files cleared, Demo Shop seeded, sign in as " + login + "\n" + importReport;
         }
     }
 
@@ -53,6 +61,11 @@ public class DemoShopSeeder {
     private final DemoLogins logins;
     private final DemoLogin login;
     private final BusinessClock clock;
+    private final DemoFiles files;
+    private final DataSource dataSource;
+
+    /** The key of the advisory lock one reset holds (issue #1106); no other code takes it. */
+    static final long LOCK_KEY = 1_106_000_001L;
 
     DemoShopSeeder(
             TenantJobs tenants,
@@ -64,7 +77,9 @@ public class DemoShopSeeder {
             RetailExports exports,
             DemoLogins logins,
             DemoLogin login,
-            BusinessClock clock) {
+            BusinessClock clock,
+            DemoFiles files,
+            DataSource dataSource) {
         this.tenants = tenants;
         this.transactions = new TransactionTemplate(transactionManager);
         this.jdbc = jdbc;
@@ -75,6 +90,8 @@ public class DemoShopSeeder {
         this.logins = logins;
         this.login = login;
         this.clock = clock;
+        this.files = files;
+        this.dataSource = dataSource;
     }
 
     /**
@@ -85,6 +102,30 @@ public class DemoShopSeeder {
      * @throws IllegalArgumentException for an unknown or inactive business, or one without retail
      */
     public Result reset(String slug) {
+        try (Connection held = dataSource.getConnection()) {
+            if (!lock(held, "pg_try_advisory_lock")) {
+                throw new IllegalStateException("another reset-demo is running; try again when it ends");
+            }
+            try {
+                return resetLocked(slug);
+            } finally {
+                lock(held, "pg_advisory_unlock");
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("the reset lock could not be taken: " + e.getMessage(), e);
+        }
+    }
+
+    private static boolean lock(Connection connection, String function) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT " + function + "(?)")) {
+            statement.setLong(1, LOCK_KEY);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
+        }
+    }
+
+    private Result resetLocked(String slug) {
         String password = login.password()
                 .orElseThrow(() -> new IllegalStateException(
                         "BMS_DEMO_LOGIN_PASSWORD is not set (" + DemoLogin.MIN_PASSWORD + " characters or more)"));
@@ -112,6 +153,9 @@ public class DemoShopSeeder {
                     return new Wiped(rows, clock.today(profile.timezone()));
                 }));
 
+        // Nothing a visitor made stays in object storage: the files of the business go with its rows.
+        int filesDeleted = tenants.callAsTenant(slug, "retail", files::deleteAll);
+
         Path dir = exportDir();
         RetailExports.Result imported;
         try {
@@ -132,10 +176,10 @@ public class DemoShopSeeder {
                         throw new IllegalStateException("tenant " + slug + " is not the demo business; reset refused");
                     }
                     finish(wiped.today());
-                    logins.create(prepared, DemoShop.OWNER);
+                    logins.ensure(prepared, DemoShop.OWNER);
                     return null;
                 }));
-        return new Result(slug, wiped.rows(), imported.report(), login.email());
+        return new Result(slug, wiped.rows(), filesDeleted, imported.report(), login.email());
     }
 
     /** The store holds stock and does not sell; the cartons and the wholesale price list. */

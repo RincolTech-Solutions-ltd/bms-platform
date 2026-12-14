@@ -1409,8 +1409,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Shop as a retail export dated from today and loads it through the new public port `RetailExports` of `retail.imports`, then
   the cartons, a price list, the store's role and the shared login (`core.identity.DemoLogins`; password from
   `BMS_DEMO_LOGIN_PASSWORD`, `core.tenancy.DemoLogin`). `DemoGuard` (core.identity) answers 403 `demo_restricted` for staff,
-  settings, plan, billing, closing, password, two-step and sign out everywhere on the demo business; `JdbcOutbox` queues nothing
-  for it; Ask BMS has `BMS_HELP_ASK_DEMO_DAILY_QUESTIONS` (20). `GET /branding` carries `demo_business` and `demo` (the login);
+  settings, plan, billing, closing, password, two-step, sign out everywhere, uploads and feedback on the demo business, decided on
+  the matched handler; the shared login never locks; `JdbcOutbox` and the trigger `notification_outbox_demo_quiet` queue nothing
+  for it; the reset keeps the AI ledgers and the login's `users` row, deletes the business's files (`core.documents.DemoFiles`)
+  and holds an advisory lock; `monitor.sh` alerts on a failed reset; Ask BMS has `BMS_HELP_ASK_DEMO_DAILY_QUESTIONS` (20). `GET /branding` carries `demo_business` and `demo` (the login);
   the PWA shows the quiet `DemoBanner` and the sign-in page's `DemoSignInHint`. Host: `bms-demo-reset.timer` at 02:00
   Africa/Kampala. Tests: `DemoTenantIT`, `DemoShopTest`, `DemoResetCommandTest`, `AskDemoCapTest`, `PermissionMatrixIT`,
   `demo-banner.dom.test.tsx`. Runbook `docs/runbooks/demo-tenant.md`.

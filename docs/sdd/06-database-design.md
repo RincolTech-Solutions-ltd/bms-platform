@@ -489,13 +489,15 @@ last minute), then by due time, and locks the best twenty candidates in that ord
 **The demo reset (`V168`, ADR-163).** `app_demo_reset_wipe()` (SECURITY DEFINER, granted to `bms_app`) runs in a transaction bound
 to the business (`app.tenant_id`, never an argument) and raises `insufficient_privilege` for a business not flagged `is_demo`. It
 marks the transaction (`bms.erasing_tenant` and `bms.demo_resetting`), deletes in passes over every table with a `tenant_id` read
-from the catalogue, as V102's purge does, every row of the business except its `tenants` row and the platform's own records
+from the catalogue, as V102's purge does, every row of the business except its `tenants` row, the platform's own records
 (`tenant_modules`, `tenant_closures`, `platform_audit_log`, `onboarding_applications`, the referral tables, `platform_sms_controls`
-and every `subscription%` table), then inserts a new `tenant_settings` row, the head office `DS Demo Shop` and the retail chart
+and every `subscription%` table), the platform's AI ledgers (`ai_calls`, `help_ask_spend`, `help_ask_tickets`, which the shared caps
+and the demo's daily cap add up) and `users` (the demo login, made again in place by the seed), then inserts a new `tenant_settings` row, the head office `DS Demo Shop` and the retail chart
 (`bms_seed_retail_chart`), audits `core.demo.reset` with the rows deleted and returns that count. V168 replaces `bms_erasing`
 with one more case: true for a row of the business the transaction is marked `bms.demo_resetting` for when that business is
 flagged `is_demo`; every guard that already calls it (V102 section 6) lets the wipe through, and nothing else changes. The role
-`demo_shop` is seeded with its permissions (chapter 8 section 8.3.2, column DS).
+`demo_shop` is seeded with its permissions (chapter 8 section 8.3.2, column DS). The trigger `notification_outbox_demo_quiet`
+(BEFORE INSERT on `notification_outbox`, SECURITY DEFINER) drops a row of a business flagged `is_demo`, whatever path writes it.
 
 ### `subscriptions` (RLS; `bms_app` SELECT only)
 

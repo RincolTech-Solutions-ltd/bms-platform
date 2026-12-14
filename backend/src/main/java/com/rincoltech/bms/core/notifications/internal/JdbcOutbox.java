@@ -66,9 +66,8 @@ class JdbcOutbox implements Outbox {
         // A template that cannot render would only fail at send time: refuse it in the cause's
         // transaction instead.
         templates.render(message.channel(), message.templateKey(), message.params());
-        // The demo business sends nothing to anyone (issue #1106, ADR-163 decision 5): no SMS, email, push or Telegram
-        // row
-        // is ever queued for it, so no number or address a visitor types is ever written to.
+        // The demo business sends nothing (issue #1106, ADR-163 decision 5): no SMS, email, push or Telegram row is
+        // queued for it, so no number or address a visitor types is ever written to. V168's trigger drops one too.
         if (TenantContext.current().isPresent()
                 && jdbc.sql("SELECT is_demo FROM tenants")
                         .query(Boolean.class)

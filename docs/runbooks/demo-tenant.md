@@ -20,7 +20,8 @@ On staging it is the business `demo` at `https://demo-bms-staging.rincoltech.com
 | The demo login's email | `BMS_DEMO_LOGIN_EMAIL` in `/opt/bms/.env`; empty means `demo@example.com` |
 | **The demo login's password** | **`BMS_DEMO_LOGIN_PASSWORD` in `/opt/bms/.env`** (mode 600), at least 12 characters, never in the repository |
 | Ask BMS for the demo (optional) | the demo's tenant id in `BMS_HELP_ASK_TENANTS`; its own cap `BMS_HELP_ASK_DEMO_DAILY_QUESTIONS` (20 when empty) |
-| The log of each reset | `/opt/bms/state/demo-reset.log` |
+| The log of each reset | `/opt/bms/state/demo-reset.log` (its last 5000 lines are kept) |
+| The result of the last reset | `/opt/bms/state/last_demo_reset_ok` or `last_demo_reset_error`, which `monitor.sh` alerts on (a failure at once, no good reset for 26 hours) |
 
 The password is shown on the demo business's sign-in page by design: anyone may use it, and it opens only fabricated data. Do
 not reuse it anywhere else. Every name, item, price and phone number in the demo is made up (the help videos' Demo Shop, ADR-162).
@@ -97,7 +98,8 @@ systemctl list-timers 'bms-demo-*'
 ```
 
 The timer runs at 02:00 Africa/Kampala whatever the host's zone, after the 01:15 backup, and a reset missed while the host was off
-runs at the next boot. To use a slug other than `demo`, set `BMS_DEMO_SLUG=<slug>` in `/opt/bms/.env`.
+runs at the next boot. The unit resets the business `demo` and loads no environment file of its own: compose reads
+`/opt/bms/.env` for the password exactly as it does for the API, so the reset sets the password the sign-in page shows.
 
 Run it once by hand to see it work: `sudo systemctl start bms-demo-reset.service`, then
 `tail -n 30 /opt/bms/state/demo-reset.log`.
@@ -111,7 +113,8 @@ sudo systemctl start bms-demo-reset.service && tail -n 30 /opt/bms/state/demo-re
 ```
 
 or the `docker compose ... run ... api reset-demo --tenant demo` command of section 1 step 3. Running it twice gives the same
-shop. Everyone signed in is signed out (their sessions are cleared with the rest).
+shop. Everyone signed in is signed out (their sessions are cleared with the rest), and every file of the demo business is
+deleted from object storage (the output says how many). Visitors cannot upload files or send feedback on the demo.
 
 Exit status: 0 reset; 1 refused or failed (the reason is printed after `reset-demo refused:`); 2 a usage error.
 
@@ -121,6 +124,7 @@ Exit status: 0 reset; 1 refused or failed (the reason is printed after `reset-de
 | `BMS_DEMO_LOGIN_PASSWORD is too weak: ...` | Make a longer, less common password |
 | `tenant <slug> is not the demo business; reset refused` | The slug names a client's business. Nothing was touched. Check the slug |
 | `Tenant <slug> does not have the retail module on.` or not found | Wrong slug, or the demo was never created (section 1) |
+| `another reset-demo is running; try again when it ends` | The timer and a run by hand met: wait for the other to finish (`tail -f /opt/bms/state/demo-reset.log`) |
 | `the demo reset is stuck on N table(s) still referenced` | A new table keeps a row the wipe cannot delete: open an issue; nothing was deleted |
 | `the Demo Shop import failed; run reset-demo again` | The import report follows. The demo is half seeded until the next reset, which starts again from the wipe |
 | `the demo business lives on staging only` | `BMS_ENVIRONMENT` is production. Never run it there |
@@ -139,7 +143,7 @@ Do it when the password was shared somewhere it should not be, or on a schedule 
 To change the email, set `BMS_DEMO_LOGIN_EMAIL` instead and do the same steps. A visitor cannot change either: the demo refuses
 password resets, two-step sign-in and contact changes.
 
-If visitors lock the login with wrong passwords, a reset by hand makes it again.
+Wrong passwords never lock the demo login (anyone can read its password); the per-IP limit of failed sign-ins still applies.
 
 ## 5. Ask BMS on the demo (optional)
 

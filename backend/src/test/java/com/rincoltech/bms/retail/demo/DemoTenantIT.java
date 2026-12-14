@@ -53,6 +53,9 @@ class DemoTenantIT extends IntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    com.rincoltech.bms.retail.imports.RetailExports exports;
+
     TestDatabase.Fixture demo;
     TestDatabase.Fixture other;
     UUID otherAdmin;
@@ -148,10 +151,44 @@ class DemoTenantIT extends IntegrationTest {
 
     @Test
     void frDemo06_aResetLeavesEveryOtherBusinessAsItWas() {
-        Map<String, Long> before = TestDatabase.rowCounts(other.tenantId());
+        // A client business with stock, and one whose removal is under way (V102's bms_erasing path, which V168
+        // extends).
+        new com.rincoltech.bms.retail.RetailTestSupport(http, other).product("TP-001", 4_000, 5_000);
+        TestDatabase.Fixture closing = TestDatabase.tenant("closing", false, true);
+        UUID closingOwner = Api.staff(closing, Api.email("closingowner"), new Api.Role("tenant_admin", null));
+        UUID operator = Api.platformUser(Api.email("operator"));
+        owner.sql("""
+                        INSERT INTO tenant_closures (id, tenant_id, status, requested_by, remove_after,
+                                                     removed_by_platform_user_id)
+                        VALUES (gen_random_uuid(), ?, 'removing', ?, current_date, ?)
+                        """).params(closing.tenantId(), closingOwner, operator).update();
+        Map<String, String> otherBefore = contents(other.tenantId());
+        Map<String, String> closingBefore = contents(closing.tenantId());
+
         seeder.reset(demo.slug());
-        Map<String, Long> after = TestDatabase.rowCounts(other.tenantId());
-        assertThat(tenanted(after)).isEqualTo(tenanted(before));
+
+        assertThat(contents(other.tenantId())).isEqualTo(otherBefore);
+        assertThat(contents(closing.tenantId())).isEqualTo(closingBefore);
+    }
+
+    /** A checksum of every row of every table of this business, by table: what a reset of another must never change. */
+    private Map<String, String> contents(UUID tenantId) {
+        Map<String, String> out = new TreeMap<>();
+        for (String table : owner.sql("""
+                        SELECT table_name FROM information_schema.columns
+                         WHERE table_schema = 'public' AND column_name = 'tenant_id'
+                           AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public')
+                         ORDER BY 1
+                        """).query(String.class).list()) {
+            out.put(
+                    table,
+                    owner.sql("SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) FROM \"" + table
+                                    + "\" x WHERE tenant_id = ?")
+                            .param(tenantId)
+                            .query(String.class)
+                            .single());
+        }
+        return out;
     }
 
     private Map<String, Long> tenanted(Map<String, Long> counts) {
@@ -293,5 +330,130 @@ class DemoTenantIT extends IntegrationTest {
                 HttpMethod.PUT, "/api/v1/users/" + otherAdmin + "/roles", List.of(Map.of("role_key", "demo_shop")));
         assertThat(given.getStatusCode()).as("%s", given.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(given.getBody().toString()).contains("unknown_role");
+    }
+
+    @Test
+    void frDemo05_aResetKeepsThePlatformsAiLedgersAndTheDemoLogin() {
+        seeder.reset(demo.slug());
+        UUID loginId = owner.sql("SELECT id FROM users WHERE tenant_id = ?")
+                .param(demo.tenantId())
+                .query(UUID.class)
+                .single();
+        owner.sql("""
+                        INSERT INTO help_ask_spend (id, tenant_id, provider, model, reserved_at, settled_at, cost_micro,
+                                                    cost_currency)
+                        VALUES (gen_random_uuid(), ?, 'gemini', 'test-model', now(), now(), 1234, 'USD')
+                        """).param(demo.tenantId()).update();
+        owner.sql(
+                        "INSERT INTO help_ask_tickets (id, tenant_id, user_id, at, kind) VALUES (gen_random_uuid(), ?, ?, now(), 'provider')")
+                .params(demo.tenantId(), loginId)
+                .update();
+        owner.sql("""
+                        INSERT INTO ai_calls (id, tenant_id, finished_at, purpose, user_id, model, request_hash, outcome,
+                                              tokens_counted, cost_counted_micro)
+                        VALUES (gen_random_uuid(), ?, now(), 'question', ?, 'test-model', repeat('a', 64), 'ok', 50, 99)
+                        """).params(demo.tenantId(), loginId).update();
+        Map<String, String> ledgers = new TreeMap<>(contents(demo.tenantId()));
+        ledgers.keySet().retainAll(List.of("ai_calls", "help_ask_spend", "help_ask_tickets"));
+
+        seeder.reset(demo.slug());
+
+        Map<String, String> after = new TreeMap<>(contents(demo.tenantId()));
+        after.keySet().retainAll(List.of("ai_calls", "help_ask_spend", "help_ask_tickets"));
+        assertThat(after).isEqualTo(ledgers).hasSize(3);
+        assertThat(owner.sql("SELECT id FROM users WHERE tenant_id = ? AND status = 'active'")
+                        .param(demo.tenantId())
+                        .query(UUID.class)
+                        .single())
+                .as("the same login, made again in place")
+                .isEqualTo(loginId);
+    }
+
+    /** A request sent with this exact path, never encoded again: what a client could send byte for byte. */
+    private ResponseEntity<JsonNode> raw(HttpMethod method, String path, Object body, String token) {
+        org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+        h.add("X-Tenant", demo.slug());
+        h.setBearerAuth(token);
+        h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        java.net.URI uri = java.net.URI.create(http.getRootUri() + path);
+        return http.exchange(new org.springframework.http.RequestEntity<>(body, h, method, uri), JsonNode.class);
+    }
+
+    @Test
+    void frDemo02_anEncodedOrParameterisedPathMeetsTheSameRule() {
+        Api.Session session = signIn();
+        String token = session.accessToken();
+        List<String> paths = List.of(
+                "/api/v1/auth/staff;x/mfa/enrol",
+                "/api/v1/auth/staff/mfa/%65nrol",
+                "/api/v1/auth/staff/mfa/enrol;x",
+                "/api/v1/auth/logout-everywher%65",
+                "/api/v1/auth;x/logout-everywhere");
+        for (String path : paths) {
+            ResponseEntity<JsonNode> r = raw(
+                    HttpMethod.POST, path, Map.of("password", login.password().orElseThrow()), token);
+            // Each reaches its handler (Spring matches decoded segments without their ;params), and is refused there.
+            assertThat(r.getStatusCode()).as("%s: %s", path, r.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(r.getBody().get("code").asString()).as(path).isEqualTo("demo_restricted");
+        }
+        // And nothing changed: no second factor began and the session still works.
+        assertThat(owner.sql("""
+                        SELECT count(*) FROM user_credentials
+                         WHERE tenant_id = ? AND (totp_pending_secret_enc IS NOT NULL OR totp_secret_enc IS NOT NULL)
+                        """).param(demo.tenantId()).query(Long.class).single())
+                .isZero();
+        assertThat(Api.tenant(http, demo.slug()).get("/api/v1/me", token).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void frDemo02_uploadsAndFeedbackAreRefused() {
+        Api.Session session = signIn();
+        org.springframework.util.LinkedMultiValueMap<String, Object> form =
+                new org.springframework.util.LinkedMultiValueMap<>();
+        form.add("message", "Test feedback");
+        form.add("kind", "idea");
+        org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+        h.add("X-Tenant", demo.slug());
+        h.setBearerAuth(session.accessToken());
+        h.setContentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA);
+        for (String path : List.of("/api/v1/feedback", "/api/v1/retail/expenses/receipt-photos")) {
+            ResponseEntity<JsonNode> r = http.exchange(
+                    path, HttpMethod.POST, new org.springframework.http.HttpEntity<>(form, h), JsonNode.class);
+            assertThat(r.getStatusCode()).as("%s: %s", path, r.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(r.getBody().get("code").asString()).isEqualTo("demo_restricted");
+        }
+    }
+
+    @Test
+    void frDemo02_wrongPasswordsNeverLockTheSharedLogin() {
+        seeder.reset(demo.slug());
+        Api api = Api.tenant(http, demo.slug());
+        for (int i = 0; i < 8; i++) {
+            assertThat(api.login(login.email(), "Not-The-Password-" + i).getStatusCode())
+                    .isNotEqualTo(HttpStatus.OK);
+        }
+        assertThat(api.login(login.email(), login.password().orElseThrow()).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void frDemo01_oneResetRunsAtATime() throws Exception {
+        try (java.sql.Connection held = TestDatabase.ownerDataSource().getConnection();
+                java.sql.Statement st = held.createStatement()) {
+            st.execute("SELECT pg_advisory_lock(1106000001)");
+            assertThatThrownBy(() -> seeder.reset(demo.slug()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("another reset-demo is running");
+            st.execute("SELECT pg_advisory_unlock(1106000001)");
+        }
+        assertThat(seeder.reset(demo.slug()).render()).contains("Demo Shop seeded");
+    }
+
+    @Test
+    void frDemo06_theRetailExportsPortRefusesALiveBusiness() {
+        assertThatThrownBy(() -> exports.importExport(other.slug(), java.nio.file.Path.of("."), null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not the demo business");
     }
 }
