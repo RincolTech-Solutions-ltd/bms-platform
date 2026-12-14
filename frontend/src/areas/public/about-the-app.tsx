@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { type HostConfig, classifyHost, loadHostConfig } from '../../app/hosts';
+import { classifyHost, loadHostConfig } from '../../app/hosts';
 import { HelpVideo } from '../staff/help/video';
 
 // The public page that explains the app (issue #1107, FR-TEN-14, ADR-164), for a business to share with people it tells about the
-// app. Its words are the owner's approved wording (D5 on the issue), word for word. It needs no sign-in and reads no business data:
-// the root layout gives it the Rincol Tech brand without reading the host's branding, and the page itself makes no API data call. It
-// reads only /app-config.json (a static file) to know whether search engines may index it and whether Try it yourself shows. The tab
-// icon and the manifest of index.html stay the host's. The words are part of the app, so they show with no network once the app has
-// been opened; the videos are the help's own block (ADR-162), poster and tap to play, only the poster loaded before the tap, and
+// app. Its words are the owner's approved wording (D5 on the issue), word for word. It needs no sign-in and reads nothing of any
+// business: the root layout gives it the Rincol Tech brand without reading the host's branding, and the page itself makes no API
+// data call; it reads only /app-config.json (a static file) to know whether search engines may index it and where Try it yourself
+// goes. Like every route, the document's tab icon, manifest and home-screen icon stay the host's (index.html loads the public
+// /api/v1/branding/app/* files), so on a business's host they are that business's. The words are part of the app, so they show
+// with no network once the app has been opened; the videos are the help's own block (ADR-162), poster only before a tap, and
 // offline the block shows its "needs the internet" line and the transcript.
 
 export const ABOUT_PATH = '/about';
@@ -17,24 +18,28 @@ export const ABOUT_PATH = '/about';
 /** Where "Talk to us on WhatsApp" goes: the owner's line (D5). */
 export const WHATSAPP_LINK = 'https://wa.me/256775102684';
 
-// The demo shop of issue #1106, live since 14 Dec 2026 as the slug demoshop ('demo' is an older test business, issue #1124). Its
-// sign-in page, not the root, shows the demo login and its one-tap button.
-export const DEMO_SHOP_LINK = 'https://demoshop-bms-staging.rincoltech.com/sign-in';
-
 /** The help videos the page shows under See it working, in this order. */
 export const ABOUT_VIDEOS = ['record-a-sale', 'buy-stock', 'sell-packs-at-their-own-price'] as const;
 
-/** The approved heading (D5), word for word, as the tab and search title. */
+/** The approved heading (D5), word for word, as the page title. */
 export const ABOUT_TITLE = 'Run your shop from your phone';
 /** The approved lead line (D5), word for word: the description invents nothing. */
 export const ABOUT_DESCRIPTION = 'See what you sold, what is left in stock, and where your money is. Every day, in plain words.';
 
 /**
- * Whether search engines may index the page on `hostname`: on the platform host only. A business's own host, and a host not
- * yet known, says noindex, so the same page is never listed once per business (ADR-164 decision 4).
+ * Where Try it yourself goes, from BMS_DEMO_SHOP_URL in /app-config.json (ADR-164 decision 3, `docs/runbooks/public-page.md`):
+ * the URL when it is an absolute https URL, otherwise null and the section stays hidden. Staging sets the demo shop's sign-in
+ * page; production leaves it empty, with no rebuild between them (ADR-006, ADR-018).
  */
-export function robotsFor(hostname: string, config: HostConfig | undefined): 'index, follow' | 'noindex' {
-  return config !== undefined && classifyHost(hostname, config).kind === 'platform' ? 'index, follow' : 'noindex';
+export function demoShopLink(raw: string | undefined): string | null {
+  const value = (raw ?? '').trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === '' ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 const FEATURES: { name: string; text: string }[] = [
@@ -67,9 +72,13 @@ function useMeta(name: string, content: string | null) {
   }, [name, content]);
 }
 
-/** The title, the description and the robots line; returns the host configuration once read. */
-function useSearchMeta(): HostConfig | undefined {
+/**
+ * Search engines may index the page on the platform host only. A business's own host (and a host not yet known) says noindex, so
+ * the same page is never listed once per business (ADR-164 decision 4). Returns the demo shop link of the host configuration.
+ */
+function useHostConfig(): string | null {
   const hosts = useQuery({ queryKey: ['app-config'], queryFn: loadHostConfig, staleTime: Infinity });
+  const platform = hosts.data !== undefined && classifyHost(window.location.hostname, hosts.data).kind === 'platform';
   useEffect(() => {
     const before = document.title;
     document.title = ABOUT_TITLE;
@@ -78,18 +87,12 @@ function useSearchMeta(): HostConfig | undefined {
     };
   }, []);
   useMeta('description', ABOUT_DESCRIPTION);
-  useMeta('robots', robotsFor(window.location.hostname, hosts.data));
-  return hosts.data;
+  useMeta('robots', platform ? 'index, follow' : 'noindex');
+  return demoShopLink(hosts.data?.demoShopUrl);
 }
 
-/**
- * The page. Try it yourself shows only where the host's /app-config.json says demoLink (BMS_DEMO_LINK=on in the web container's
- * environment: on in staging's compose, off in production's), so one image serves both and nothing is rebuilt to turn it off
- * (ADR-164 decision 3, `docs/runbooks/public-page.md`). Until the configuration is read, and when it cannot be read, it is hidden.
- */
-export function AboutTheApp({ demo }: { demo?: boolean }) {
-  const hosts = useSearchMeta();
-  const showDemo = demo ?? hosts?.demoLink === true;
+export function AboutTheApp() {
+  const demo = useHostConfig();
   return (
     <main className="public-page">
       <section className="card public-section" aria-labelledby="public-title">
@@ -117,11 +120,11 @@ export function AboutTheApp({ demo }: { demo?: boolean }) {
         </div>
       </section>
 
-      {showDemo && (
+      {demo && (
         <section className="card public-section" aria-labelledby="public-demo" data-testid="public-demo">
           <h2 id="public-demo">Try it yourself</h2>
           <p>Open the demo shop and try everything. It's a made-up business, so nothing you do is real, and it starts fresh every night.</p>
-          <a className="btn btn-lg btn-block" href={DEMO_SHOP_LINK} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn-lg btn-block" href={demo} target="_blank" rel="noopener noreferrer">
             Open the demo shop
           </a>
         </section>

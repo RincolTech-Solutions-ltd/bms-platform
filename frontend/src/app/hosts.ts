@@ -5,11 +5,12 @@
 // from /app-config.json, served by the web container from its environment, so one image serves
 // staging and production.
 
-/**
- * `demoLink` is true where the host's environment says BMS_DEMO_LINK=on (issue #1107, ADR-164): the public page then shows Try it
- * yourself. Staging's compose turns it on and production's leaves it off, so one image serves both.
- */
-export type HostConfig = { tenantHostPattern: string; platformHost: string; demoLink?: boolean };
+export type HostConfig = {
+  tenantHostPattern: string;
+  platformHost: string;
+  /** BMS_DEMO_SHOP_URL: where Try it yourself on /about goes (issue #1107, ADR-164); empty or absent means off. */
+  demoShopUrl?: string;
+};
 
 export type HostArea = { kind: 'tenant'; slug: string } | { kind: 'platform' } | { kind: 'unknown' };
 
@@ -75,7 +76,7 @@ function keptConfig(): HostConfig | null {
   try {
     const kept = JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? 'null') as Partial<HostConfig> | null;
     return kept?.tenantHostPattern && kept.platformHost
-      ? { tenantHostPattern: kept.tenantHostPattern, platformHost: kept.platformHost, demoLink: kept.demoLink === true }
+      ? { tenantHostPattern: kept.tenantHostPattern, platformHost: kept.platformHost, demoShopUrl: kept.demoShopUrl ?? '' }
       : null;
   } catch {
     return null;
@@ -105,11 +106,11 @@ export async function loadHostConfig(): Promise<HostConfig> {
       );
     });
     if (!response.ok) return keptConfig() ?? LOCAL_HOSTS;
-    const body = (await response.json()) as { tenantHostPattern?: string; platformHost?: string; demoLink?: string };
-    const config: HostConfig = {
+    const body = (await response.json()) as Partial<HostConfig>;
+    const config = {
       tenantHostPattern: body.tenantHostPattern || LOCAL_HOSTS.tenantHostPattern,
       platformHost: body.platformHost || LOCAL_HOSTS.platformHost,
-      demoLink: body.demoLink?.trim().toLowerCase() === 'on',
+      demoShopUrl: typeof body.demoShopUrl === 'string' ? body.demoShopUrl : '',
     };
     try {
       window.localStorage.setItem(KEPT_KEY, JSON.stringify(config));

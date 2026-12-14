@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // FR-TEN-14 (issue #1107, ADR-164): the public page that explains the app. It opens with no sign-in and asks nothing of any
-// business's API, sign-in links to it as "What is this app?", Talk to us goes to WhatsApp, Try it yourself is hidden unless the
-// host's /app-config.json says demoLink on, the videos are the help's own block and only their poster loads before a tap, and only
-// the platform host may be indexed. The requests below are recorded by a stand-in fetch put in place before anything is imported.
+// business's API for data, sign-in links to it as "What is this app?", Talk to us goes to WhatsApp, Try it yourself shows only
+// when /app-config.json names an https demo shop URL (BMS_DEMO_SHOP_URL), the videos are the help's own block with only the
+// poster before a tap, and only the platform host may be indexed. The requests below are recorded by a stand-in fetch put in
+// place before anything is imported.
 
 const net = vi.hoisted(() => {
   const state = {
@@ -25,10 +26,19 @@ const net = vi.hoisted(() => {
 
 import { router as appRouter } from '../../app/router';
 import { SignIn } from '../auth/sign-in';
-import { ABOUT_DESCRIPTION, ABOUT_TITLE, ABOUT_VIDEOS, AboutTheApp, DEMO_SHOP_LINK, WHATSAPP_LINK, robotsFor } from './about-the-app';
+import { ABOUT_DESCRIPTION, ABOUT_TITLE, ABOUT_VIDEOS, AboutTheApp, WHATSAPP_LINK, demoShopLink } from './about-the-app';
+
+const DEMO_SHOP_URL = 'https://demoshop-bms-staging.rincoltech.com/sign-in';
+const HOME = 'http://localhost:3000/';
+
+/** Puts the page on another host name, so the host configuration can read it as a business's or the platform's. */
+function openOn(url: string) {
+  (globalThis as unknown as { jsdom: { reconfigure(o: { url: string }): void } }).jsdom.reconfigure({ url });
+}
 
 afterEach(() => {
   cleanup();
+  openOn(HOME);
   window.localStorage.clear();
   net.seen = [];
   net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'localhost' };
@@ -49,12 +59,51 @@ function openApp(path: string) {
   return router;
 }
 
-function page(demo?: boolean) {
+function page() {
   return render(
     <QueryClientProvider client={client()}>
-      <AboutTheApp {...(demo === undefined ? {} : { demo })} />
+      <AboutTheApp />
     </QueryClientProvider>,
   );
+}
+
+/** Waits until /app-config.json has been read and answered, so what follows sees the host configuration, not the default. */
+async function configRead() {
+  await waitFor(() => expect(net.seen.some((url) => url.endsWith('/app-config.json'))).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** The owner's approved wording (D5 on issue #1107), word for word, in page order, one entry per heading, line, item or button. */
+const APPROVED = {
+  top: ['Run your shop from your phone', 'See what you sold, what is left in stock, and where your money is. Every day, in plain words.'],
+  features: [
+    'What you can do',
+    'Sell: record each sale in seconds: cash, mobile money or credit. Print or send a receipt on WhatsApp.',
+    'Stock: know what is in the shop and the store, what is running low, and what you bought from each supplier.',
+    'Cartons and packs: buy by the carton and sell by the piece, or sell the whole carton at its own price.',
+    'Wholesale prices: keep a separate price list for your bulk customers.',
+    "Money: see today's cash, mobile money and bank, your expenses, and who owes you.",
+    'Your staff: invite your shop attendants with their own login. You decide what each one can see and do.',
+    'Works with poor network: keep selling when the internet goes. It catches up when it comes back.',
+  ],
+  videos: ['See it working'],
+  demo: [
+    'Try it yourself',
+    "Open the demo shop and try everything. It's a made-up business, so nothing you do is real, and it starts fresh every night.",
+    'Open the demo shop',
+  ],
+  own: [
+    'Want it for your business?',
+    'We set it up with you: your shops, your items and your staff. Then we help you through the first weeks.',
+    'Talk to us on WhatsApp',
+  ],
+};
+
+/** Every heading, line, item and button of the page in order, leaving out the help's own video block (ADR-162 owns its words). */
+function pageWords(container: HTMLElement): string[] {
+  return [...container.querySelectorAll('main h1, main h2, main p, main li, main a')]
+    .filter((el) => !el.closest('figure'))
+    .map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim());
 }
 
 describe('the public page that explains the app (FR-TEN-14)', () => {
@@ -90,27 +139,34 @@ describe('the public page that explains the app (FR-TEN-14)', () => {
     expect(link.getAttribute('rel')).toContain('noopener');
   });
 
-  it('hides Try it yourself by default, and shows it with the demo shop sign-in link only when the host config says demoLink on', async () => {
-    page();
-    // The config has been read (the robots line says so) and has no demoLink: the section stays hidden.
-    await vi.waitFor(() => expect(net.seen.some((u) => u.endsWith('/app-config.json'))).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByRole('heading', { name: 'Try it yourself' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Open the demo shop' })).toBeNull();
-    cleanup();
-    net.config = { ...net.config, demoLink: 'off' };
-    page();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByTestId('public-demo')).toBeNull();
-    cleanup();
-    net.config = { ...net.config, demoLink: 'on' };
-    page();
-    const demo = await screen.findByTestId('public-demo');
-    expect(within(demo).getByRole('link', { name: 'Open the demo shop' }).getAttribute('href')).toBe(DEMO_SHOP_LINK);
-    expect(DEMO_SHOP_LINK).toBe('https://demoshop-bms-staging.rincoltech.com/sign-in');
+  it('hides Try it yourself when BMS_DEMO_SHOP_URL is empty or not an https URL', async () => {
+    for (const demoShopUrl of [undefined, '', '   ', 'on', 'http://demoshop-bms-staging.rincoltech.com/sign-in', 'javascript:alert(1)', '/sign-in']) {
+      net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'localhost', ...(demoShopUrl === undefined ? {} : { demoShopUrl }) };
+      page();
+      await configRead();
+      expect(screen.queryByRole('heading', { name: 'Try it yourself' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Open the demo shop' })).toBeNull();
+      cleanup();
+      net.seen = [];
+    }
+    expect(demoShopLink(undefined)).toBeNull();
+    expect(demoShopLink('')).toBeNull();
+    expect(demoShopLink('ftp://demoshop-bms-staging.rincoltech.com/')).toBeNull();
+    expect(demoShopLink('https://user:secret@demoshop-bms-staging.rincoltech.com/')).toBeNull();
   });
 
-  it('shows the three help videos as posters, tap to play, with only the poster loaded before the tap', () => {
+  it('shows Try it yourself with a valid https BMS_DEMO_SHOP_URL, and the button opens exactly that URL', async () => {
+    net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'localhost', demoShopUrl: DEMO_SHOP_URL };
+    page();
+    const demo = await screen.findByTestId('public-demo');
+    const link = within(demo).getByRole('link', { name: 'Open the demo shop' });
+    expect(link.getAttribute('href')).toBe(DEMO_SHOP_URL);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(demoShopLink(` ${DEMO_SHOP_URL} `)).toBe(DEMO_SHOP_URL);
+  });
+
+  it('shows the three help videos as posters, tap to play, with nothing loaded before the tap', () => {
     const { container } = page();
     const videos = [...container.querySelectorAll('video')];
     expect(videos).toHaveLength(ABOUT_VIDEOS.length);
@@ -122,52 +178,38 @@ describe('the public page that explains the app (FR-TEN-14)', () => {
     }
   });
 
-  it('carries the approved words, every line of them word for word, with no en or em dash', () => {
-    const { container } = page(true);
-    const text = (container.textContent ?? '').replace(/\s+/g, ' ');
-    const approved = [
-      'Run your shop from your phone',
-      'See what you sold, what is left in stock, and where your money is. Every day, in plain words.',
-      'What you can do',
-      'Sell: record each sale in seconds: cash, mobile money or credit. Print or send a receipt on WhatsApp.',
-      'Stock: know what is in the shop and the store, what is running low, and what you bought from each supplier.',
-      'Cartons and packs: buy by the carton and sell by the piece, or sell the whole carton at its own price.',
-      'Wholesale prices: keep a separate price list for your bulk customers.',
-      "Money: see today's cash, mobile money and bank, your expenses, and who owes you.",
-      'Your staff: invite your shop attendants with their own login. You decide what each one can see and do.',
-      'Works with poor network: keep selling when the internet goes. It catches up when it comes back.',
-      'See it working',
-      'Try it yourself',
-      "Open the demo shop and try everything. It's a made-up business, so nothing you do is real, and it starts fresh every night.",
-      'Open the demo shop',
-      'Want it for your business?',
-      'We set it up with you: your shops, your items and your staff. Then we help you through the first weeks.',
-      'Talk to us on WhatsApp',
-    ];
-    for (const line of approved) expect(text, line).toContain(line);
-    expect(container.querySelectorAll('.public-features li')).toHaveLength(7);
-    expect(text).not.toMatch(/[\u2013\u2014]/);
+  it('carries the full approved wording, word for word and in order, with no en or em dash', async () => {
+    const off = page();
+    await configRead();
+    expect(pageWords(off.container)).toEqual([...APPROVED.top, ...APPROVED.features, ...APPROVED.videos, ...APPROVED.own]);
+    cleanup();
+    net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'localhost', demoShopUrl: DEMO_SHOP_URL };
+    const on = page();
+    await screen.findByTestId('public-demo');
+    const words = pageWords(on.container);
+    expect(words).toEqual([...APPROVED.top, ...APPROVED.features, ...APPROVED.videos, ...APPROVED.demo, ...APPROVED.own]);
+    expect(on.container.textContent).not.toMatch(/[\u2013\u2014]/);
   });
 
-  it('says noindex on a business host and an unknown host, and index only on the platform host', () => {
-    const config = { tenantHostPattern: '{slug}-bms.example.test', platformHost: 'bms.example.test' };
-    expect(robotsFor('shop01-bms.example.test', config)).toBe('noindex');
-    expect(robotsFor('elsewhere.example.test', config)).toBe('noindex');
-    expect(robotsFor('bms.example.test', config)).toBe('index, follow');
-    expect(robotsFor('bms.example.test', undefined)).toBe('noindex');
-  });
-
-  it('sets the approved heading as the title and the lead as the description, and noindex once the config is read on a host that is not the platform', async () => {
-    // jsdom's host is localhost: with this config it is not the platform host. demoLink on lets the test see the config has arrived.
-    net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'bms.example.test', demoLink: 'on' };
+  it('takes the approved heading as its title and the approved lead line as its description', () => {
     page();
-    expect(document.title).toBe('Run your shop from your phone');
+    expect(ABOUT_TITLE).toBe('Run your shop from your phone');
     expect(document.title).toBe(ABOUT_TITLE);
     expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(ABOUT_DESCRIPTION);
-    await screen.findByTestId('public-demo');
+    expect(ABOUT_DESCRIPTION).toBe(APPROVED.top[1]);
+  });
+
+  it('says noindex on a business host once the host configuration has been read', async () => {
+    openOn('http://acme.localhost:3000/about');
+    net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'localhost' };
+    page();
+    await configRead();
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
-    cleanup();
-    net.config = { tenantHostPattern: '{slug}.example.test', platformHost: 'localhost' };
+  });
+
+  it('lets the platform host be indexed', async () => {
+    openOn('http://bms.localhost:3000/about');
+    net.config = { tenantHostPattern: '{slug}-shop.localhost', platformHost: 'bms.localhost' };
     page();
     await vi.waitFor(() => expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('index, follow'));
   });
