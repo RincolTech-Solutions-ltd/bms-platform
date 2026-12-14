@@ -125,6 +125,29 @@ describe('the windowed list keeps its place as rows are measured (issue #1072)',
     expect(box.top()).toBe(100 * ROW_PX + (100 - first) * ROW_PX + 30);
   });
 
+  // Issue #1091: a row drawn above the view is read in the same commit only once; one as tall as counted is not read again.
+  it('reads a row above the view that is exactly ROW_PX tall once, not on every pass', () => {
+    sizes(() => ROW_PX);
+    picker(many);
+    const box = scrollBox();
+    let reads = 0;
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.row === undefined) return real.call(this);
+      reads += 1;
+      return { x: 0, y: 0, top: 0, left: 0, right: 412, bottom: ROW_PX, width: 412, height: ROW_PX, toJSON: () => ({}) } as DOMRect;
+    });
+    box.scrollTo(100 * ROW_PX + 30);
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    box.scrollTo(100 * ROW_PX + 40);
+    box.scrollTo(100 * ROW_PX + 20);
+    expect(reads).toBe(0);
+    // Nothing grew, so the view stays where it was put.
+    expect(box.top()).toBe(100 * ROW_PX + 20);
+    vi.restoreAllMocks();
+  });
+
   it('a new list width (a phone turned round) drops the heights measured at the old width', () => {
     let width = 412;
     let tall = true;

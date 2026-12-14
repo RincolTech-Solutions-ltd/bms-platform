@@ -1345,7 +1345,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   not yet measured and holds the top row within 1px, in Chromium (`item-list.layout.test.ts`) and WebKit
   (`item-scroll.webkit.layout.test.ts`, in CI's WebKit step), and in 180px steps read three frames on, which found the spacers
   lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition; typing clears the arrow key flag; the live floor check answers an
-  unknown `customer_id` 422 `unknown_customer` as resolve does.
+  unknown `customer_id` 422 `unknown_customer` as resolve does. Issue #1091: a touch fling in Chromium with touch emulation
+  (`item-list.layout.test.ts`, real touch events through CDP) climbs through rows not yet measured with no step back, no blank
+  space and no stop after the finger lifts; it found the row divider's border making the first drawn row 1px shorter, so the
+  windowed list draws the divider as an inset shadow; a row as tall as ROW_PX is kept as ROW_PX and not read again.
 - **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for HATS):** PWA only, no migration, no API
   change, staff screens only. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar, before the menu
   button, on every screen but the person's layout's Home, 48px, "Back" for a screen reader; `stepBack` goes to the previous
