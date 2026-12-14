@@ -485,11 +485,15 @@ class CatalogueRepository {
      * Issue #815: the select-list column of the level at or below which the item is low at {@code branch} (a parameter), as
      * {@code LowStockRule.levelSql} judges it: the branch's own minimum, else the item's, else the business's low stock level
      * (issue #1125, ADR-165), the stock list's {@code low_stock_threshold}, read from the same setting through {@link
-     * RetailCatalogue#lowStockThreshold}; NULL when the business set 0, so the column is null for an item with no level.
-     * {@code RetailSaleStockWarningIT} proves the two agree. The setting is a whole number, so it is written into the SQL.
+     * RetailCatalogue#lowStockThreshold}. When the business set 0 the column is NULL for an item with no level, so the API
+     * omits {@code low_stock_level}: the sale screen then says only Out of stock at zero or below, which is where the stock
+     * lists count such an item low. {@code RetailSaleStockWarningIT} proves the two agree. The setting is a whole number, so
+     * it is written into the SQL.
      */
     private String lowStockLevel(String branch) {
-        BigDecimal threshold = RetailCatalogue.lowStockThreshold(settings.group("retail"));
+        Map<String, Object> group = settings.group("retail");
+        BigDecimal threshold =
+                RetailCatalogue.lowStockLevel(group) == 0 ? null : RetailCatalogue.lowStockThreshold(group);
         return ", coalesce((SELECT m.min_qty FROM retail_stock_minimums m WHERE m.tenant_id = p.tenant_id"
                 + " AND m.product_id = p.id AND m.branch_id = " + branch + "),"
                 + " (SELECT m.min_qty FROM retail_stock_minimums m WHERE m.tenant_id = p.tenant_id"

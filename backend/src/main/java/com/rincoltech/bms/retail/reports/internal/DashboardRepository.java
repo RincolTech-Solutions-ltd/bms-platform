@@ -104,8 +104,8 @@ class DashboardRepository {
     /**
      * Stock value above zero per branch (active items) and, per branch, the items out of stock or low by the stock
      * list's rule (issue #490, {@link LowStockRule}): an active item counts only at a branch that has held it, low at
-     * or below the branch's minimum, else the business's low stock level (issue #1125; none when it is 0) (an inactive item, issue #342, is left out like the list
-     * leaves it out). A branch that has held no item keeps its row, with null counts, so its shop line stays and shows
+     * or below the branch's minimum, else the business's low stock level (issue #1125; at 0 only when out). An inactive
+     * item (issue #342) is left out as the list leaves it out. A branch that has held no item keeps its row, with null counts, so its shop line stays and shows
      * no stock figures.
      */
     List<Position> positions(List<UUID> branchIds) {

@@ -112,7 +112,8 @@ final class StockApi {
             @Schema(
                     description = "A quantity at or below this is low stock (FR-RET-03) for an item with no "
                             + "minimum set; the same for every branch. The business's low stock level (FR-RET-120), 10 "
-                            + "unless the owner chose; 0 means an item with no minimum is never counted low")
+                            + "unless the owner chose; at 0 an item with no minimum counts as low only when out of "
+                            + "stock")
             String lowStockThreshold,
 
             String nextCursor) {}
@@ -170,7 +171,7 @@ final class StockApi {
             @Schema(
                     description = "A balance at or below this is low stock for an item with no minimum set; the "
                             + "same for every branch. The business's low stock level (FR-RET-120), 10 unless the owner "
-                            + "chose; 0 means an item with no minimum is never counted low")
+                            + "chose; at 0 an item with no minimum counts as low only when out of stock")
             String lowStockThreshold,
 
             @Schema(

@@ -42,9 +42,9 @@ public interface RetailCatalogue {
     String UNITS_CAPABILITY = "units";
 
     /**
-     * Issue #1125 (ADR-164): the key of the business's own low stock level in the retail settings group, the level for an
-     * item with no level of its own (ADR-029). A whole number from 0 to 100,000, 10 unless the owner chose; 0 means an item
-     * is counted low only by its own level.
+     * Issue #1125 (ADR-165): the key of the business's own low stock level in the retail settings group, the level for an
+     * item with no level of its own (ADR-029). A whole number from 0 to 100,000, 10 unless the owner chose; at 0 an item
+     * with no level of its own counts as low only when it is out of stock (low includes out).
      */
     String LOW_STOCK_LEVEL = "low_stock_level";
 
@@ -56,12 +56,12 @@ public interface RetailCatalogue {
     }
 
     /**
-     * The level the low stock SQL compares with for an item with no level of its own: the setting, or null when it is 0,
-     * so no balance is at or below it (issue #1125).
+     * The level the low stock SQL compares with for an item with no level of its own: the setting as a numeric, never null
+     * (issue #1125, ADR-165). At 0 only a balance at zero or below is at or below it, so an out of stock item still counts
+     * as low, as low has always included out.
      */
     static BigDecimal lowStockThreshold(Map<String, Object> retailGroup) {
-        int level = lowStockLevel(retailGroup);
-        return level == 0 ? null : BigDecimal.valueOf(level).setScale(3);
+        return BigDecimal.valueOf(lowStockLevel(retailGroup)).setScale(3);
     }
 
     /**

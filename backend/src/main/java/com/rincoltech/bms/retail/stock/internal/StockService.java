@@ -947,7 +947,7 @@ class StockService {
 
     /**
      * The low_stock_threshold of the stock lists: the business's low stock level (issue #1125, ADR-165), 10 unless the
-     * owner chose; 0 when only an item's own level counts.
+     * owner chose; at 0 an item with no level of its own is low only when out.
      */
     private String threshold() {
         return Quantities.format(BigDecimal.valueOf(capabilities.lowStockLevel()));
