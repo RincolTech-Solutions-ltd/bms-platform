@@ -113,13 +113,21 @@ class RetailStocktakeWaitingIT extends IntegrationTest {
 
     @Test
     void theSeededRolesSeeCountAndApproveAsTheOwnerAsked() {
+        // V168: the demo business's shared login (demo_shop, issue #1106) holds the owner's retail permissions too.
         assertThat(rolesHolding("retail.stocktake.see_expected"))
-                .containsExactly("branch_manager", "retail_supervisor", "tenant_admin");
+                .containsExactly("branch_manager", "demo_shop", "retail_supervisor", "tenant_admin");
         assertThat(rolesHolding("retail.stocktake.count"))
                 .containsExactly(
-                        "branch_manager", "retail_sales", "retail_storekeeper", "retail_supervisor", "tenant_admin");
-        // Managers and supervisors never approve: only the owner and a storekeeper hold commit.
-        assertThat(rolesHolding("retail.stocktake.commit")).containsExactly("retail_storekeeper", "tenant_admin");
+                        "branch_manager",
+                        "demo_shop",
+                        "retail_sales",
+                        "retail_storekeeper",
+                        "retail_supervisor",
+                        "tenant_admin");
+        // Managers and supervisors never approve: only the owner (and the demo shop's owner login) and a storekeeper
+        // hold commit.
+        assertThat(rolesHolding("retail.stocktake.commit"))
+                .containsExactly("demo_shop", "retail_storekeeper", "tenant_admin");
         assertThat(TestDatabase.owner()
                         .sql("SELECT is_money_moving FROM permissions WHERE key = 'retail.stocktake.count'")
                         .query(Boolean.class)
