@@ -452,17 +452,20 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
     setUnitId(next);
     const unit: Unit | undefined = choices.find((u) => u.id === next);
     // Review of #1082: a dozen is 12 single units, as the old Add a pack form sent it, never 12 of the biggest package (1,440
-    // pieces on a carton of boxes). Issue #1083: any other unit starts again at the biggest package, so a switch made for a dozen
-    // never carries over to a bale. The owner may still switch It holds after.
-    const nextHolds = unit?.fixed_count ? 'single' : 'top';
+    // pieces on a carton of boxes). Issue #1085: a unit whose usual pack is counted in the single unit (a sack of 50 pieces) starts
+    // there too, so its usual size shows at once, as the old form showed it. Issue #1083: any other unit starts again at the biggest
+    // package, so a switch made for a dozen never carries over to a bale. The owner may still switch It holds after.
+    const usualOf = unit?.usual_pack?.of_unit_id;
+    const nextHolds = unit?.fixed_count || (usualOf === product.unit_id && usualOf !== top?.unitId) ? 'single' : 'top';
     setHolds(nextHolds);
     const nextPurpose = purposeForUnit(purpose, filled.purpose, unit);
     setPurpose(nextPurpose);
     // Only what changed counts as filled in, so a size or Used for the owner chose is never taken for one the app filled.
     setFilled({ size: refill(unit, nextHolds), purpose: nextPurpose === purpose ? filled.purpose : nextPurpose });
   };
-  // Issue #1083: a usual size counts the unit it names (a sack of 50 pieces), so switching It holds fills in the size that matches it,
-  // or clears one the app filled in; a size the owner typed stays.
+  // Issue #1083: a usual pack may be counted in any unit, and its size is filled in only while It holds names that same unit (the
+  // biggest package or the single unit; a usual pack counted in a box between them is never filled in). So switching It holds fills
+  // in the size that matches it, or clears one the app filled in; a size the owner typed stays.
   const changeHolds = (next: 'top' | 'single') => {
     setHolds(next);
     setFilled({ ...filled, size: refill(chosen, next) });

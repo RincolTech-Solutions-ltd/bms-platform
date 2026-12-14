@@ -110,7 +110,7 @@ describe('feature search: what it lists (issue #551)', () => {
   it('keeps Cartons and boxes beside Items, opening Items with packs=yes, for someone who may add a pack', () => {
     const features = featuresFor(everything, { sells: true });
     const packs = features.find((f) => f.label === 'Cartons and boxes');
-    expect(packs).toEqual(expect.objectContaining({ to: '/staff/retail/catalogue/products', search: { packs: 'yes' }, hint: 'How many pieces, kg or metres are in a pack' }));
+    expect(packs).toEqual(expect.objectContaining({ to: '/staff/retail/catalogue/products', search: { packs: 'yes' }, hint: 'Pieces, kg or metres in each pack' }));
     expect(features.find((f) => f.label === 'Items')?.search).toBeUndefined();
     for (const term of ['cartons', 'box', 'bale', 'roll', 'pack']) expect(labels(everything, term), term).toContain('Cartons and boxes');
     const noPacks = { ...everything, module_capabilities: { retail: CAPABILITIES.filter((c) => c !== 'units') } } as unknown as Me;

@@ -19,11 +19,12 @@ export function voidReasonOf(text: string): string | null {
  * "Entered in metres but this item is kept in rolls?" for a unit that is not the item's usual one. Issue #1083: only the Buy stock
  * form asks it (chosenUnitHint). The past purchases card no longer does: the server names a saved line's unit only through the pack
  * it was bought by (`unit_id`), and takes only an active pack, so a saved line in another unit was always bought by a pack that was
- * set up, never by mistake.
+ * set up, never by mistake. Issue #1085: its one case left is a purchase already being entered again after a correction, so it
+ * asks for the right unit on this line rather than for another correction.
  */
 export function unitHint(line: { unit?: string; base_unit?: string }): string | null {
   if (!line.unit || !line.base_unit || line.unit === line.base_unit) return null;
-  return `Entered in ${unitWords(line.unit)} but this item is kept in ${unitWords(line.base_unit)}? If that is wrong, correct this purchase and enter it again in the right unit.`;
+  return `Entered in ${unitWords(line.unit)} but this item is kept in ${unitWords(line.base_unit)}? If that is wrong, choose the right unit for this line.`;
 }
 
 /**

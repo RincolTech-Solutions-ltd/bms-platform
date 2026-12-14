@@ -326,6 +326,8 @@ const TRADER: Me = { ...MANAGER, full_name: 'Test Trader 01', module_capabilitie
 const PRICER: Me = { ...ADMIN, full_name: 'Test Pricer 01', module_capabilities: { retail: ['branch_roles', 'price_lists'] } };
 
 // An administrator of a business that switched customer accounts on (ADR-033, issue #196).
+// Issue #1085: the cartons tour points at the Cartons and boxes row, which only a business with packs on has.
+const PACKER: Me = { ...ADMIN, full_name: 'Test Packer 01', module_capabilities: { retail: ['branch_roles', 'units'] } };
 const LENDER: Me = { ...ADMIN, full_name: 'Test Lender 01', module_capabilities: { retail: ['branch_roles', 'customer_accounts'] } };
 
 // An administrator of a business that switched documents on (ADR-033, issue #197).
@@ -393,7 +395,7 @@ const AUDIENCE: Record<string, Me[]> = {
   'page-stock-by-location': [TRADER],
   'page-in-transit': [TRADER],
   'capability-transfer-receipt': [TRADER],
-  'capability-units': [ADMIN],
+  'capability-units': [PACKER],
   'capability-price-lists': [PRICER],
   'capability-wholesale': [PRICER],
   'page-price-lists': [PRICER],

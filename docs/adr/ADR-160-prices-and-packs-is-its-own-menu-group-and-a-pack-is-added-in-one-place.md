@@ -26,10 +26,11 @@ An owner and the dev lead both found packs and price lists confusing at the same
    (the `priceLists` or `customerGroups` screen) and Cartons and boxes (while the `units` capability is on and the person holds
    `retail.catalogue.manage`, `mayAddPacks`, the same gate as the item's pack section, so a stock clerk is never sent to add a
    pack they cannot add; review of #1082). Each row has one
-   muted line under its label that says what it is for: "Lower prices for wholesale buyers" and "How many pieces, kg or metres
-   are in a pack" (`PRICES_AND_PACKS` in `retail/permissions.ts`, the one source). Issue #1083: the packs line names pieces, kg and
+   muted line under its label that says what it is for: "Lower prices for wholesale buyers" and "Pieces, kg or metres in
+   each pack" (`PRICES_AND_PACKS` in `retail/permissions.ts`, the one source). Issue #1083: the packs line names pieces, kg and
    metres, so it reads true for a shop selling by weight, length or the roll; the first wording, "How many pieces are in a box",
-   did not. The line is the link's description, so a screen reader
+   did not. Issue #1085: the line is shortened from "How many pieces, kg or metres are in a pack" so it keeps to one line in the
+   drawer at 412px. The line is the link's description, so a screen reader
    reads the label as the name and the line after it. The More page shows the same line as the row's meta. Wholesale keeps
    Credit to shops, Quotations, Invoices and delivery notes and Purchase orders, and is left out when none is open. The
    Retail page has the same Prices and packs heading, with the same two rows and lines, before its Wholesale heading. The
@@ -53,12 +54,14 @@ An owner and the dev lead both found packs and price lists confusing at the same
    beside the others too; before that it still says Add a bigger package. A unit with a fixed count (a dozen) switches It holds
    to the single unit, so a dozen is 12 pieces, as the old form sent it, never 12 of the biggest package. Issue #1083: any
    other unit puts It holds back to the biggest package, and a size the app filled in from a unit's usual pack follows It holds
-   (a usual pack names the unit it counts, so its size is filled in only while It holds names that unit, such as a sack of 50
-   pieces while It holds is the single unit, and taken away again for another),
-   while a size the owner typed stays. The pack section keeps Enter in a field from submitting the item form around it, so a
+   (a usual pack may be counted in any unit, and its size is filled in only while It holds names that same unit, such as a sack
+   of 50 pieces while It holds is the single unit, and taken away again for another; a usual pack counted in a unit It holds
+   cannot name, such as a box between the single unit and the biggest package, is never filled in),
+   while a size the owner typed stays. Issue #1085: a unit whose usual pack is counted in the single unit switches It holds to
+   the single unit when it is chosen, so its usual size shows at once, as the old form showed it. The pack section keeps Enter in a field from submitting the item form around it, so a
    phone's Go key in a pack field neither adds the pack nor saves the item; Enter on one of its buttons still presses it (issue
    #1083). The feature has one name in the screens, Cartons and boxes (`WORDS.packs`, the item's section, the menu, the
-   Retail page, the Retail settings switch, feature search and, since issue #1083, the cartons tour, kept at version 3 so a wording change does not show it again to owners who finished it).
+   Retail page, the Retail settings switch, feature search and, since issue #1083, the cartons tour, kept at version 3 so a wording change does not show it again to owners who finished it; since issue #1085 its Add the packs step points at the Retail page's Cartons and boxes row and names the menu's, instead of Catalogue then Items).
 4. **The Buy stock hint only when the item has no such pack.** `chosenUnitHint` takes the item and the chosen unit and says
    nothing when the item has an active pack of that unit. A unit is chosen on Buy stock only from the item's active buying
    packs, so the hint can still show in one case: a purchase entered again (Correct, then Enter it again) whose line keeps a box
