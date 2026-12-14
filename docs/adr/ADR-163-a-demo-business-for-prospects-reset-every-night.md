@@ -7,6 +7,10 @@ on ADR-003 (tenant isolation), ADR-090 (the removal and purge of a closed busine
 BMS), ADR-162 (the help videos' fabricated Demo Shop) and ADR-020 decision 9 (the retail import). Migration `V168`; requirements
 FR-DEMO-01 to FR-DEMO-06 (SDD chapter 3 section 3.38); runbook `docs/runbooks/demo-tenant.md`.
 
+Amended by issue #1124 (14 Dec 2026, the setup on staging): the slug is a host setting, `BMS_DEMO_TENANT_SLUG` (`demoshop` by
+default), the business is made on the plan `business` as a pilot, and the timer runs the shipped `deploy/demo-reset.sh`, which
+takes the image refs from the running containers (decisions 1 and 4).
+
 ## Context
 
 A client who markets the app wanted to "send someone to see the app" and shared their own shop's sign-in link, which shows only a
@@ -19,8 +23,13 @@ client's data, never message a real person, and never let one visitor lock the o
 1. **A separate demo business, flagged in the database.** `tenants.is_demo` (V168) marks the one fabricated business. Only
    `bms_owner` sets it, from `deploy/sql/create-demo-tenant.sql` on the host; the application role holds only `SELECT` on
    `tenants`, so no request can make a business a demo. The script creates it through `platform_create_tenant`, as the platform
-   API does, and refuses a slug that belongs to any business not already flagged. On staging it is `demo`, at
-   `demo-bms-staging.rincoltech.com`, a host like every other tenant's (the ops session makes the DNS record and the route).
+   API does, and refuses a slug that belongs to any business not already flagged. The slug is the host setting `BMS_DEMO_TENANT_SLUG` in
+   `/opt/bms/.env`, `demoshop` when unset; on staging it is `demoshop`, at `demoshop-bms-staging.rincoltech.com`, a host like
+   every other tenant's (the ops session makes the DNS record and the route). `demo` was the first choice but an older test
+   business held it, and the script rightly refused it (#1124). The business is made on the plan `business`, since Demo Shop
+   has a shop and a store and `starter` allows one branch, and its subscription is marked `is_pilot` (ADR-024 decision 6), so
+   it has no free month to end and never shows a trial banner. A host without an active plan `business` (retail, two branches
+   or more) stops the script before it writes anything.
 2. **The help videos' Demo Shop, loaded through the retail import.** The `reset-demo` command (module `retail.demo`) writes the
    facts of `frontend/src/api/retail-mock-demo-shop.ts` (Demo Shop and Demo Store, twelve made-up items, two suppliers, three
    customers with `+2567000000NN` phones) as a normalised retail export dated back from today: everything bought 30 days ago, two
@@ -45,8 +54,12 @@ client's data, never message a real person, and never let one visitor lock the o
    encoded character or a `;param` segment meets the same rule (review of #1109). Reads stay open. The login never locks after
    wrong passwords: the password is public, so a lock would only let one visitor shut every prospect out; the per-IP limit of
    failed sign-ins is its protection.
-4. **Reset every night, guarded twice.** The host's timer `bms-demo-reset.timer` runs `reset-demo --tenant demo` at 02:00
-   Africa/Kampala, after the 01:15 backup. The command refuses production, an unset password, and any business whose profile is
+4. **Reset every night, guarded twice.** The host's timer `bms-demo-reset.timer` runs `/opt/bms/demo-reset.sh` at 02:00
+   Africa/Kampala, after the 01:15 backup. The script ships with each release beside `deploy.sh` (#1124): `compose.yml` needs
+   `API_IMAGE`, `WEB_IMAGE` and `PROXY_IMAGE`, which only `deploy.sh` exports, so it takes each from the running container of
+   its service in the compose project `bms` (refusing when a service has none, or two on different images mid-deploy) and runs
+   `reset-demo --tenant "$BMS_DEMO_TENANT_SLUG"` on the live API release, never on a tag pulled again. The unit makes its log
+   file the `bms` user's in a root (`+`) step first, since systemd creates the `append:` file as root. The command refuses production, an unset password, and any business whose profile is
    not `is_demo`. In the database, `app_demo_reset_wipe()` (SECURITY DEFINER, bound to the business by the transaction, never by
    an argument) raises for any business not flagged, deletes every row of the demo business except its tenants row, the
    platform's own records (modules, the subscription and its plan changes, referrals, the sign-up, the operator's SMS control,

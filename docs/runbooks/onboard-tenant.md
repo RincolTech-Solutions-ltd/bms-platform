@@ -362,7 +362,7 @@ final `curl -X PUT`, confirm:
 
 ```bash
 # The catch-all (last) rule has no hostname and returns 404; every other rule points at the proxy.
-jq -e '.config.ingress[-1] | has("hostname") | not and (.service == "http_status:404")' tunnel-config.json
+jq -e '.config.ingress[-1] | ((has("hostname")|not) and (.service == "http_status:404"))' tunnel-config.json
 jq -e '[.config.ingress[:-1][] | .service == "http://proxy:8080"] | all' tunnel-config.json
 ```
 
