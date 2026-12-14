@@ -15148,7 +15148,7 @@ export interface components {
              */
             closed_branches?: number;
             items?: components["schemas"]["RetailAllBranchesRow"][];
-            /** @description A balance at or below this is low stock for an item with no minimum set; the same for every branch. The business's low stock level (FR-RET-120), 10 unless the owner chose; 0 means an item with no minimum is never counted low */
+            /** @description A balance at or below this is low stock for an item with no minimum set; the same for every branch. The business's low stock level (FR-RET-120), 10 unless the owner chose; at 0 an item with no minimum counts as low only when out of stock */
             low_stock_threshold?: string;
             next_cursor?: string;
         };
@@ -15446,7 +15446,7 @@ export interface components {
             documents?: boolean;
             /**
              * Format: int32
-             * @description FR-RET-120 (issue #1125, ADR-165): an item with no level of its own counts as low at this many or fewer, on the stock lists, Home, the dashboard and the sale screen; 0 to 100,000, default 10; 0 means an item is counted low only by its own level
+             * @description FR-RET-120 (issue #1125, ADR-165): an item with no level of its own counts as low at this many or fewer, on the stock lists, Home, the dashboard and the sale screen; 0 to 100,000, default 10; at 0 an item with no level of its own counts as low only when out of stock
              */
             low_stock_level?: number;
             /** @description Issue #807 (ADR-119): My stock shows everyone who may read stock at a shop how many of each item every active shop holds (quantities only); true, the default, unless the owner switched it off */
@@ -16616,10 +16616,10 @@ export interface components {
         RetailDashboardStock: {
             /**
              * Format: int32
-             * @description Active items at or below their minimum at a branch, else low_stock_threshold (ADR-029), at a branch that has held them (issue #490), out of stock ones included, as the stock list's low tab counts them. With a threshold of 0 (FR-RET-120) only items with a minimum count
+             * @description Active items at or below their minimum at a branch, else low_stock_threshold (ADR-029), at a branch that has held them (issue #490), out of stock ones included, as the stock list's low tab counts them. With a threshold of 0 (FR-RET-120) an item with no minimum counts only when out of stock
              */
             low_stock?: number;
-            /** @description The business's low stock level (FR-RET-120, ADR-165), the stock lists' low_stock_threshold: 10 unless the owner chose; 0 when only an item's minimum counts */
+            /** @description The business's low stock level (FR-RET-120, ADR-165), the stock lists' low_stock_threshold: 10 unless the owner chose; at 0 an item with no minimum is low only when out */
             low_stock_threshold?: string;
             /**
              * Format: int32
@@ -18938,7 +18938,7 @@ export interface components {
              * @description Issue #384: the id of the photo of the item this size belongs to, which it shows while it has none of its own; absent when the item has none
              */
             item_photo_id?: string;
-            /** @description Issue #815: with branch_id, the quantity at or below which the item is low at that branch: the branch's own minimum, else the item's, else low_stock_threshold of the stock list (ADR-029). The sale screen says Only N left at or below it, and Out of stock at zero */
+            /** @description Issue #815: with branch_id, the quantity at or below which the item is low at that branch: the branch's own minimum, else the item's, else low_stock_threshold of the stock list, the business's low stock level (ADR-029, ADR-165). Absent when the business level is 0 and the item has no level of its own (FR-RET-120). The sale screen says Only N left at or below it, and Out of stock at zero */
             low_stock_level?: string;
             /** @description True when the branch balance is below zero */
             negative?: boolean;
@@ -21139,7 +21139,7 @@ export interface components {
             /** Format: uuid */
             branch_id?: string;
             items?: components["schemas"]["RetailStockRow"][];
-            /** @description A quantity at or below this is low stock (FR-RET-03) for an item with no minimum set; the same for every branch. The business's low stock level (FR-RET-120), 10 unless the owner chose; 0 means an item with no minimum is never counted low */
+            /** @description A quantity at or below this is low stock (FR-RET-03) for an item with no minimum set; the same for every branch. The business's low stock level (FR-RET-120), 10 unless the owner chose; at 0 an item with no minimum counts as low only when out of stock */
             low_stock_threshold?: string;
             next_cursor?: string;
         };
@@ -23953,7 +23953,7 @@ export interface components {
             documents?: boolean;
             /**
              * Format: int32
-             * @description 0 to 100,000; 0 means only an item's own level counts (FR-RET-120)
+             * @description A whole number from 0 to 100,000; at 0 an item with no level of its own is low only when out (FR-RET-120). A fraction or a quoted number is refused (422)
              */
             low_stock_level?: number;
             /** @description Show every shop's quantity on My stock to everyone who may read stock (issue #807) */

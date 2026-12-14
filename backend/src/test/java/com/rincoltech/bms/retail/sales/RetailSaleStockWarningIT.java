@@ -255,7 +255,8 @@ class RetailSaleStockWarningIT extends IntegrationTest {
 
     @Test
     void frRet120TheLevelIsAWholeNumberFromZeroTo100000() {
-        for (Object bad : new Object[] {-1, 100_001}) {
+        // Out of range, a fraction and a quoted number: the same 422 on low_stock_level, nothing coerced or saved.
+        for (Object bad : new Object[] {-1, 100_001, 2.5, "4"}) {
             ResponseEntity<JsonNode> read = api.get("/settings/capabilities", "core.settings.manage");
             ResponseEntity<JsonNode> refused = api.call(
                     HttpMethod.PUT,
@@ -264,9 +265,13 @@ class RetailSaleStockWarningIT extends IntegrationTest {
                     "core.settings.manage",
                     "*",
                     Map.of("If-Match", read.getHeaders().getETag()));
-            assertThat(refused.getStatusCode().is4xxClientError())
+            assertThat(refused.getStatusCode())
                     .as("%s: %s", bad, refused.getBody())
-                    .isTrue();
+                    .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(refused.getBody().get("code").asString()).isEqualTo("validation_failed");
+            assertThat(refused.getBody().get("errors").get(0).get("field").asString())
+                    .as("%s", bad)
+                    .isEqualTo("low_stock_level");
         }
         assertThat(api.get("/settings/capabilities", "core.settings.manage")
                         .getBody()
