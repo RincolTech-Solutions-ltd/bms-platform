@@ -41,6 +41,18 @@ describe('A price list on a phone, issue #1077', () => {
     await page.close();
   });
 
+  // Issue #1088: the price lists themselves are cards too, each with one 1px border and no frame round the list.
+  it('draws one 1px border round each price list card, and none round the list of them', async () => {
+    const page = await browser.newPage({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/price-list-cards.html', page.getByRole('button', { name: 'Prices in Test Wholesale' }));
+    await settle(page.locator('.price-list-cards'));
+    const frame = await page.locator('.price-list-cards').evaluate((e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderLeftWidth, c.paddingLeft, c.backgroundColor]; });
+    expect(frame, 'border, padding and background of the list round the cards').toEqual(['0px', '0px', '0px', 'rgba(0, 0, 0, 0)']);
+    const card = await page.getByTestId('price-list-card').first().evaluate((e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderLeftWidth, c.borderRightWidth, c.borderBottomWidth]; });
+    expect(card, 'the card keeps one 1px border on every side').toEqual(['1px', '1px', '1px', '1px']);
+    await page.close();
+  });
+
   it('keeps the table from 601px', async () => {
     const page = await browser.newPage({ viewport: { width: 601, height: 900 } });
     await openLayout(page, 'layout/price-list-cards.html', page.getByRole('button', { name: 'Prices in Test Wholesale' }));

@@ -292,7 +292,7 @@ export function PriceLists() {
       {lists.isPending && <p className="loading">Loading</p>}
       <Problem error={lists.error} />
       {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add price list.</p>}
-      <ul style={{ listStyle: 'none', padding: 0 }} data-tour="price-list-lists">
+      <ul className="price-list-cards" data-tour="price-list-lists">
         {(lists.data ?? []).map((l) => (
           <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} onOpen={() => (open === l.id ? closeList() : l.id && setOpen(l.id))} onChange={(body) => change.mutate({ list: l, body })} />
         ))}

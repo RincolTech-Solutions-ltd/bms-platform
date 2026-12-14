@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { renderToString as render } from 'react-dom/server';
@@ -57,6 +58,13 @@ describe('the pages are closed unless the feature is on and the user may manage 
     expect(html).toContain('data-tour="price-list-help"');
     expect(html).toContain('data-tour="price-list-lists"');
     expect(page(admin, <CustomerGroups />)).toContain('Add a customer group');
+  });
+
+  // Issue #1088: each list card has its own 1px border, so the list round them draws none (no second edge).
+  it('draws one border round each price list, not the list frame as well', () => {
+    expect(page(admin, <PriceLists />)).toContain('<ul class="price-list-cards" data-tour="price-list-lists">');
+    const css = readFileSync(new URL('../../../app/ui/retail.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.rt ul\.price-list-cards:has\(> li\.rt-card\) \{[^}]*border: 0;/);
   });
 });
 
