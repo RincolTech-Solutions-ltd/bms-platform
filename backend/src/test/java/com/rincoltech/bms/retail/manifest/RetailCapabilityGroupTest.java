@@ -169,6 +169,26 @@ class RetailCapabilityGroupTest {
     }
 
     @Test
+    void frRet120TheBusinessLowStockLevelDefaultsToTenAndTakesWholeNumbersFromZeroTo100000() {
+        Map<String, Object> g = group.normalise(Map.of(), Map.of());
+        assertThat(g.get("low_stock_level")).isEqualTo(10);
+
+        assertThat(group.normalise(g, Map.of("low_stock_level", 2)).get("low_stock_level"))
+                .isEqualTo(2);
+        Map<String, Object> none = group.normalise(g, Map.of("low_stock_level", 0));
+        assertThat(none.get("low_stock_level")).isEqualTo(0);
+        assertThat(group.normalise(none, Map.of("units", true)).get("low_stock_level"))
+                .isEqualTo(0);
+        assertThat(group.normalise(g, Map.of("low_stock_level", 100_000)).get("low_stock_level"))
+                .isEqualTo(100_000);
+
+        for (Object bad : new Object[] {-1, 100_001, 2.5, "4", true}) {
+            assertThatThrownBy(() -> group.normalise(g, Map.of("low_stock_level", bad)))
+                    .isInstanceOf(ApiException.class);
+        }
+    }
+
+    @Test
     void anUnknownKeyOrAWrongTypeIsRefused() {
         assertThatThrownBy(() -> group.normalise(Map.of(), Map.of("wholesale", true)))
                 .isInstanceOf(ApiException.class);

@@ -1689,7 +1689,8 @@ Accepted (this list is the ADR index):
   versioned mappings, resumable maker-checker commit (proposed, #125)
 - ADR-028 Database performance: measured on 25 times the data, covering indexes, the plain tenant
   policy kept, connection timeouts (proposed, #107)
-- ADR-029 One fixed low stock threshold for retail, a per-tenant settings group later (#145)
+- ADR-029 One fixed low stock threshold for retail, a per-tenant settings group later (#145; amended by ADR-165, #1125: the
+  business sets the level)
 - ADR-030 Lending insights: a read model over the loan tables and the ledger, live today and
   snapshots for history, polling, and a plain-text digest through the outbox (proposed, #153)
 - ADR-031 Investments: month-based returns accrued monthly, recurring as auto-renewal, early
@@ -2037,6 +2038,9 @@ Accepted (this list is the ADR index):
   with no sign-in and no API data call, linked from sign-in as "What is this app?", the owner's words only, the help videos through
   `HelpVideo` (amends ADR-162's one screen), Talk to us on WhatsApp, the demo shop link only when `BMS_DEMO_SHOP_URL` is an https
   URL (staging only), `noindex` on every host but the platform host
+- ADR-165 The business sets its own low stock level (Accepted, #1125, owner ask): `low_stock_level` in the retail settings group,
+  0 to 100,000, default 10; at 0 an item with no level of its own is low only when out; read once through `RetailCatalogue` by the stock lists, Home, the
+  dashboard and the sale screen's level; amends ADR-029 and ADR-077; no migration
 
 Pending (cite only as "pending ADR-NNN"):
 

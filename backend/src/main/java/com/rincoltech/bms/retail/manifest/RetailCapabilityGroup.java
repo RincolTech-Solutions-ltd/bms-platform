@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
  * A profile is a preset that sets the switches it governs in one change; the module reads the
  * flags and never the profile. The core stores the group and calls this class to validate it.
  * It also holds the two slow mover rules of the stock health report (issue #414): {@code slow_mover_months}
- * (1 to 24, default 4) and {@code slow_mover_min_sold} (units sold in 90 days, 0 to 1,000,000, default 0 meaning off).
+ * (1 to 24, default 4) and {@code slow_mover_min_sold} (units sold in 90 days, 0 to 1,000,000, default 0 meaning off),
+ * and the business's low stock level {@code low_stock_level} (issue #1125, ADR-165: 0 to 100,000, default 10).
  */
 @Component
 class RetailCapabilityGroup implements ModuleSettingsGroup {
@@ -67,6 +68,15 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
      * shop. On unless the owner switched it off, so a business with more than one shop starts with it.
      */
     static final String OTHER_SHOPS_STOCK = "other_shops_stock";
+
+    /**
+     * Issue #1125 (ADR-165): an item with no level of its own is low at this many or fewer; 0 means only its own level
+     * counts. The catalogue reads it as {@code RetailCatalogue.LOW_STOCK_LEVEL}, which this module may not depend on.
+     */
+    static final String LOW_STOCK_LEVEL = "low_stock_level";
+
+    static final int DEFAULT_LOW_STOCK_LEVEL = 10;
+    static final int MAX_LOW_STOCK_LEVEL = 100_000;
 
     static final int DEFAULT_SLOW_MONTHS = 4;
     static final int MAX_SLOW_MONTHS = 24;
@@ -123,6 +133,7 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
         }
         out.put(SLOW_MONTHS, whole(current.get(SLOW_MONTHS), 1, MAX_SLOW_MONTHS, DEFAULT_SLOW_MONTHS));
         out.put(SLOW_MIN_SOLD, whole(current.get(SLOW_MIN_SOLD), 0, MAX_SLOW_MIN_SOLD, 0));
+        out.put(LOW_STOCK_LEVEL, whole(current.get(LOW_STOCK_LEVEL), 0, MAX_LOW_STOCK_LEVEL, DEFAULT_LOW_STOCK_LEVEL));
         out.put(OTHER_SHOPS_STOCK, !Boolean.FALSE.equals(current.get(OTHER_SHOPS_STOCK)));
         List<FieldProblem> problems = new ArrayList<>();
         proposed.forEach((key, value) -> {
@@ -132,8 +143,10 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
                 } else {
                     problems.add(new FieldProblem(key, "invalid", "Use true or false."));
                 }
-            } else if (key.equals(SLOW_MONTHS) || key.equals(SLOW_MIN_SOLD)) {
-                int max = key.equals(SLOW_MONTHS) ? MAX_SLOW_MONTHS : MAX_SLOW_MIN_SOLD;
+            } else if (key.equals(SLOW_MONTHS) || key.equals(SLOW_MIN_SOLD) || key.equals(LOW_STOCK_LEVEL)) {
+                int max = key.equals(SLOW_MONTHS)
+                        ? MAX_SLOW_MONTHS
+                        : key.equals(LOW_STOCK_LEVEL) ? MAX_LOW_STOCK_LEVEL : MAX_SLOW_MIN_SOLD;
                 int min = key.equals(SLOW_MONTHS) ? 1 : 0;
                 if (whole(value, min, max, -1) < 0) {
                     problems.add(

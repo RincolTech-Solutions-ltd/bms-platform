@@ -106,7 +106,7 @@ class HomeService {
         Integer lowStock = null;
         List<UUID> stockFilter = principal.branchFilter(DashboardService.STOCK_READ, branchIds);
         if (principal.hasPermission(DashboardService.STOCK_READ) && (stockFilter == null || !stockFilter.isEmpty())) {
-            lowStock = dashboard.counts(stockFilter, DashboardService.LOW_STOCK)[1];
+            lowStock = dashboard.counts(stockFilter)[1];
         }
         Integer openOrders = null;
         List<UUID> orderFilter = principal.branchFilter(ORDER_MANAGE, branchIds);

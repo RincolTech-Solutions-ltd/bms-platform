@@ -105,6 +105,22 @@ public class RetailCapabilities {
         return settings.group(MODULE).get("slow_mover_months") instanceof Number n ? n.intValue() : 4;
     }
 
+    /**
+     * Issue #1125 (ADR-165): the business's low stock level, the level for an item with no level of its own; 10 unless the
+     * owner chose; at 0 an item with no level of its own is low only when out of stock.
+     */
+    public int lowStockLevel() {
+        return RetailCatalogue.lowStockLevel(settings.group(MODULE));
+    }
+
+    /**
+     * The value the low stock SQL of {@link LowStockRule} binds for an item with no level of its own: the setting, never
+     * null; at 0 such an item is low only when out (issue #1125). The stock lists, Home, the dashboard and the sale screen's level all read it.
+     */
+    public java.math.BigDecimal lowStockThreshold() {
+        return RetailCatalogue.lowStockThreshold(settings.group(MODULE));
+    }
+
     /** Units sold in 90 days below which an item is a slow mover (issue #414); 0, the default, means the rule is off. */
     public int slowMoverMinSold() {
         return settings.group(MODULE).get("slow_mover_min_sold") instanceof Number n ? n.intValue() : 0;

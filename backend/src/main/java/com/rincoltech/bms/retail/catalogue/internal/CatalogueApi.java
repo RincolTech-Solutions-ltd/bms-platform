@@ -366,8 +366,10 @@ final class CatalogueApi {
             @Schema(
                     description =
                             "Issue #815: with branch_id, the quantity at or below which the item is low at that branch: the"
-                                    + " branch's own minimum, else the item's, else low_stock_threshold of the stock list"
-                                    + " (ADR-029). The sale screen says Only N left at or below it, and Out of stock at zero")
+                                    + " branch's own minimum, else the item's, else low_stock_threshold of the stock list,"
+                                    + " the business's low stock level (ADR-029, ADR-165). Absent when the business level is 0"
+                                    + " and the item has no level of its own (FR-RET-120). The sale screen says Only N left at"
+                                    + " or below it, and Out of stock at zero")
             String lowStockLevel,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)

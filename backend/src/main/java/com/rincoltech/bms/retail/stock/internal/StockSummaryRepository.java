@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.stock.internal;
 
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.stock.LowStockRule;
+import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import com.rincoltech.bms.retail.stock.internal.StockSummaryApi.Group;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,9 +22,11 @@ class StockSummaryRepository {
     static final List<String> LEVELS = List.of("branch", "category");
 
     private final JdbcClient jdbc;
+    private final RetailCapabilities capabilities;
 
-    StockSummaryRepository(JdbcClient jdbc) {
+    StockSummaryRepository(JdbcClient jdbc, RetailCapabilities capabilities) {
         this.jdbc = jdbc;
+        this.capabilities = capabilities;
     }
 
     /** What one level query needs; the parent selection of the chain arrives as the filters. */
@@ -88,7 +91,7 @@ class StockSummaryRepository {
                                             low, "p.tenant_id", "p.id", "br.id", "coalesce(b.qty, 0)", ":low")
                                     : LowStockRule.overBranchesSql(
                                             low, "p.tenant_id", "p.id", "lb.id IN (:branchIds)", held, ":low"));
-            params.put("low", StockService.lowStock());
+            params.put("low", capabilities.lowStockThreshold());
         }
         sql.append(" GROUP BY 1");
         String names = level.equals("branch")

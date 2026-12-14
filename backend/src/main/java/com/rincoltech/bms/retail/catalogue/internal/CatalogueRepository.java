@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
+import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.CatalogueNames;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
@@ -44,9 +45,11 @@ class CatalogueRepository {
             """;
 
     private final JdbcClient jdbc;
+    private final ModuleSettings settings;
 
-    CatalogueRepository(JdbcClient jdbc) {
+    CatalogueRepository(JdbcClient jdbc, ModuleSettings settings) {
         this.jdbc = jdbc;
+        this.settings = settings;
     }
 
     // ---- Categories and units ------------------------------------------------------------
@@ -479,20 +482,23 @@ class CatalogueRepository {
     }
 
     /**
-     * The low stock level of ADR-029 for an item with no minimum. It is the stock list's {@code low_stock_threshold}
-     * (retail.stock, which this module may not depend on); {@code RetailSaleStockWarningIT} proves the two agree.
-     */
-    static final String LOW_STOCK_DEFAULT = "10.000";
-
-    /**
      * Issue #815: the select-list column of the level at or below which the item is low at {@code branch} (a parameter), as
-     * {@code LowStockRule.levelSql} judges it: the branch's own minimum, else the item's, else {@link #LOW_STOCK_DEFAULT}.
+     * {@code LowStockRule.levelSql} judges it: the branch's own minimum, else the item's, else the business's low stock level
+     * (issue #1125, ADR-165), the stock list's {@code low_stock_threshold}, read from the same setting through {@link
+     * RetailCatalogue#lowStockThreshold}. When the business set 0 the column is NULL for an item with no level, so the API
+     * omits {@code low_stock_level}: the sale screen then says only Out of stock at zero or below, which is where the stock
+     * lists count such an item low. {@code RetailSaleStockWarningIT} proves the two agree. The setting is a whole number, so
+     * it is written into the SQL.
      */
-    private static String lowStockLevel(String branch) {
+    private String lowStockLevel(String branch) {
+        Map<String, Object> group = settings.group("retail");
+        BigDecimal threshold =
+                RetailCatalogue.lowStockLevel(group) == 0 ? null : RetailCatalogue.lowStockThreshold(group);
         return ", coalesce((SELECT m.min_qty FROM retail_stock_minimums m WHERE m.tenant_id = p.tenant_id"
                 + " AND m.product_id = p.id AND m.branch_id = " + branch + "),"
                 + " (SELECT m.min_qty FROM retail_stock_minimums m WHERE m.tenant_id = p.tenant_id"
-                + " AND m.product_id = p.id AND m.branch_id IS NULL), " + LOW_STOCK_DEFAULT + ") AS low_stock_level";
+                + " AND m.product_id = p.id AND m.branch_id IS NULL), "
+                + (threshold == null ? "NULL" : threshold.toPlainString()) + "::numeric) AS low_stock_level";
     }
 
     /** A product with the balance of a branch, as a search row has it (issue #345, the barcode lookup). */
@@ -1063,8 +1069,12 @@ class CatalogueRepository {
                 .withVariant(p.variant())
                 .withPhoto(p.photoId(), p.itemPhotoId())
                 .withReserved(reserved(rs))
-                .withLowStockLevel(
-                        rs.getBigDecimal("low_stock_level").setScale(3).toPlainString());
+                .withLowStockLevel(lowStockLevel(rs.getBigDecimal("low_stock_level")));
+    }
+
+    /** The level as the API sends it, or null when none applies (issue #1125: the business set 0 and the item has none). */
+    private static String lowStockLevel(BigDecimal level) {
+        return level == null ? null : level.setScale(3).toPlainString();
     }
 
     /** What customer orders keep aside of the branch balance (issue #385), or null when nothing is. */

@@ -2,8 +2,12 @@ package com.rincoltech.bms.retail.stock.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.core.approvals.Approvals;
+import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.Problems;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import com.rincoltech.bms.kernel.Versions;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -11,15 +15,26 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * {@code /api/v1/retail/settings/capabilities} (ADR-033, docs/specs/trade-capabilities.md section
@@ -99,7 +114,14 @@ class CapabilitiesController {
                     description =
                             "Issue #807 (ADR-119): My stock shows everyone who may read stock at a shop how many of each item"
                                     + " every active shop holds (quantities only); true, the default, unless the owner switched it off")
-            boolean otherShopsStock) {}
+            boolean otherShopsStock,
+
+            @Schema(
+                    description =
+                            "FR-RET-120 (issue #1125, ADR-165): an item with no level of its own counts as low at this many or"
+                                    + " fewer, on the stock lists, Home, the dashboard and the sale screen; 0 to 100,000, default 10;"
+                                    + " at 0 an item with no level of its own counts as low only when out of stock")
+            int lowStockLevel) {}
 
     /** Omitted fields are unchanged; choosing a profile first writes its preset of the flags. */
     @Schema(name = "UpdateRetailCapabilitiesRequest")
@@ -130,7 +152,47 @@ class CapabilitiesController {
             Integer slowMoverMinSold,
 
             @Schema(description = "Show every shop's quantity on My stock to everyone who may read stock (issue #807)")
-            Boolean otherShopsStock) {}
+            Boolean otherShopsStock,
+
+            @Schema(
+                    description =
+                            "A whole number from 0 to 100,000; at 0 an item with no level of its own is low only when"
+                                    + " out (FR-RET-120). A fraction or a quoted number is refused (422)")
+            @JsonDeserialize(using = WholeNumber.class)
+            Integer lowStockLevel) {}
+
+    /**
+     * Review of #1128: reads only a JSON whole number, so 2.5 or "4" is never coerced into an int before the settings group
+     * judges it; anything else fails the read, which {@link #unreadable} answers as the group's own 422.
+     */
+    static final class WholeNumber extends ValueDeserializer<Integer> {
+        @Override
+        public Integer deserialize(JsonParser p, DeserializationContext ctxt) {
+            if (p.currentToken() == JsonToken.VALUE_NUMBER_INT && p.getNumberType() == JsonParser.NumberType.INT) {
+                return p.getIntValue();
+            }
+            return (Integer) ctxt.handleUnexpectedToken(Integer.class, p);
+        }
+    }
+
+    /**
+     * Review of #1128: a low_stock_level that is not a JSON whole number is the same 422 validation_failed on
+     * {@code low_stock_level} that the settings group gives a number out of range; any other unreadable body is the kernel's
+     * 400 malformed_request, unchanged.
+     */
+    // JUSTIFICATION-A3: the review of #1128 asks that a fraction or a quoted level be refused as the range is.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException e) {
+        if (e.getCause() instanceof JacksonException j
+                && !j.getPath().isEmpty()
+                && RetailCatalogue.LOW_STOCK_LEVEL.equals(j.getPath().get(0).getPropertyName())) {
+            ApiException api = ApiException.validation(List.of(new FieldProblem(
+                    RetailCatalogue.LOW_STOCK_LEVEL, "invalid", "Use a whole number from 0 to 100000.")));
+            return ResponseEntity.status(api.status()).body(Problems.of(api));
+        }
+        return ResponseEntity.badRequest()
+                .body(Problems.of(HttpStatus.BAD_REQUEST, "malformed_request", "Bad Request", "Bad Request."));
+    }
 
     @GetMapping
     @RequiresPermission("core.settings.manage")
@@ -161,6 +223,7 @@ class CapabilitiesController {
         put(proposed, "slow_mover_months", r.slowMoverMonths());
         put(proposed, "slow_mover_min_sold", r.slowMoverMinSold());
         put(proposed, RetailCapabilities.OTHER_SHOPS_STOCK, r.otherShopsStock());
+        put(proposed, RetailCatalogue.LOW_STOCK_LEVEL, r.lowStockLevel());
         // Switching transfer_receipt off while stock is on its way is refused inside the change
         // (TransferService.check).
         CapabilitiesResponse saved = response(capabilities.change(proposed, expected));
@@ -190,7 +253,8 @@ class CapabilitiesController {
                 returns.on() ? returns.thresholdMinor() : null,
                 g.get("slow_mover_months") instanceof Number m ? m.intValue() : 4,
                 g.get("slow_mover_min_sold") instanceof Number n ? n.intValue() : 0,
-                !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)));
+                !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)),
+                RetailCatalogue.lowStockLevel(g));
     }
 
     private static boolean flag(Map<String, Object> g, String key) {
