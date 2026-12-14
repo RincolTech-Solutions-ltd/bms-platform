@@ -23,9 +23,7 @@ ARG BUILD_NUMBER=
 # help-videos release, fetched here into public/help-videos and checked against the SHA-256 the manifest names, so the build copies
 # them into /srv/help-videos and Caddy serves them as before. A missing or changed file fails the build.
 RUN node scripts/help-videos.mjs fetch
-# "on" shows Try it yourself, the demo shop link, on the public page /about (issue #1107, ADR-164); off unless set.
-ARG DEMO_LINK=
-RUN VITE_BMS_BUILD="$GIT_SHA" VITE_BMS_BUILT="$GIT_TIME" VITE_BMS_BUILD_NUMBER="$BUILD_NUMBER" VITE_BMS_DEMO_LINK="$DEMO_LINK" npm run build && mkdir -p /empty
+RUN VITE_BMS_BUILD="$GIT_SHA" VITE_BMS_BUILT="$GIT_TIME" VITE_BMS_BUILD_NUMBER="$BUILD_NUMBER" npm run build && mkdir -p /empty
 
 FROM caddy:2.11-alpine AS runtime
 COPY --chmod=644 Caddyfile /etc/caddy/Caddyfile

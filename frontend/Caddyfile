@@ -13,10 +13,11 @@
 	# Runtime host configuration (ADR-018): the same image serves staging and production, so the
 	# PWA reads the hosts from the container's environment instead of from its build. When the
 	# variables are unset (local development) the PWA falls back to {slug}.localhost and localhost.
+	# BMS_DEMO_LINK=on shows Try it yourself on the public page /about (issue #1107, ADR-164); anything else hides it.
 	handle /app-config.json {
 		header Content-Type application/json
 		header Cache-Control "no-cache"
-		respond `{"tenantHostPattern":"{$BMS_TENANT_HOST_PATTERN}","platformHost":"{$BMS_PLATFORM_HOST}"}` 200
+		respond `{"tenantHostPattern":"{$BMS_TENANT_HOST_PATTERN}","platformHost":"{$BMS_PLATFORM_HOST}","demoLink":"{$BMS_DEMO_LINK}"}` 200
 	}
 
 	# Everything the build names with a content hash is served here, never through the single-page

@@ -114,7 +114,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         # ==================================================================
         platformOperator -> bms.web "Creates and supervises tenants in the platform console; verifies and activates applications in the operator portal; reads the platform report of import runs across businesses (#140)"
         applicant        -> bms.web "Applies on the sign-up page and follows the application on the applicant page"
-        prospect         -> bms.web "Reads What is this app? at /about: the approved words, the help videos on a tap, Talk to us on WhatsApp (wa.me) and, in a build with DEMO_LINK on, the demo shop link; no sign-in and no call to the API (ADR-164)"
+        prospect         -> bms.web "Reads What is this app? at /about: the approved words, the help videos on a tap, Talk to us on WhatsApp (wa.me) and, where the host sets BMS_DEMO_LINK=on (staging), the demo shop link; no sign-in and no API data call (ADR-164)"
         tenantAdmin      -> bms.web "Configures users, branches, products and settings"
         branchManager    -> bms.web "Approves loans and checker actions"
         loanOfficer      -> bms.web "Registers members, captures and appraises applications, logs collections"

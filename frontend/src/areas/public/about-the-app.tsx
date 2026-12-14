@@ -1,39 +1,40 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { classifyHost, loadHostConfig } from '../../app/hosts';
+import { type HostConfig, classifyHost, loadHostConfig } from '../../app/hosts';
 import { HelpVideo } from '../staff/help/video';
 
 // The public page that explains the app (issue #1107, FR-TEN-14, ADR-164), for a business to share with people it tells about the
-// app. Its words are the owner's approved wording (D5 on the issue), word for word. It needs no sign-in and reads nothing of any
-// business: the root layout gives it the Rincol Tech brand without reading the host's branding, and the page itself reads only
-// /app-config.json (a static file) to know whether search engines may index it. The words are part of the app, so they show with
-// no network once the app has been opened; the videos are the help's own block (ADR-162), poster and tap to play, nothing loaded
-// before the tap, and offline the block shows its "needs the internet" line and the transcript.
+// app. Its words are the owner's approved wording (D5 on the issue), word for word. It needs no sign-in and reads no business data:
+// the root layout gives it the Rincol Tech brand without reading the host's branding, and the page itself makes no API data call. It
+// reads only /app-config.json (a static file) to know whether search engines may index it and whether Try it yourself shows. The tab
+// icon and the manifest of index.html stay the host's. The words are part of the app, so they show with no network once the app has
+// been opened; the videos are the help's own block (ADR-162), poster and tap to play, only the poster loaded before the tap, and
+// offline the block shows its "needs the internet" line and the transcript.
 
 export const ABOUT_PATH = '/about';
 
 /** Where "Talk to us on WhatsApp" goes: the owner's line (D5). */
 export const WHATSAPP_LINK = 'https://wa.me/256775102684';
 
-/** The demo shop of issue #1106. */
-// The demo business went live on 14 Dec 2026 as the slug demoshop ('demo' is an older test business, issue #1124). The
+// The demo shop of issue #1106, live since 14 Dec 2026 as the slug demoshop ('demo' is an older test business, issue #1124). Its
 // sign-in page, not the root, shows the demo login and its one-tap button.
 export const DEMO_SHOP_LINK = 'https://demoshop-bms-staging.rincoltech.com/sign-in';
 
 /** The help videos the page shows under See it working, in this order. */
 export const ABOUT_VIDEOS = ['record-a-sale', 'buy-stock', 'sell-packs-at-their-own-price'] as const;
 
-export const ABOUT_TITLE = 'BMS by Rincol Tech: run your shop from your phone';
+/** The approved heading (D5), word for word, as the tab and search title. */
+export const ABOUT_TITLE = 'Run your shop from your phone';
 /** The approved lead line (D5), word for word: the description invents nothing. */
 export const ABOUT_DESCRIPTION = 'See what you sold, what is left in stock, and where your money is. Every day, in plain words.';
 
 /**
- * Whether Try it yourself shows: only in a build made with VITE_BMS_DEMO_LINK=on (ADR-164 decision 3,
- * `docs/runbooks/public-page.md`). Off by default, so the section stays hidden until the demo host answers.
+ * Whether search engines may index the page on `hostname`: on the platform host only. A business's own host, and a host not
+ * yet known, says noindex, so the same page is never listed once per business (ADR-164 decision 4).
  */
-export function demoLinkOn(raw: string | undefined = import.meta.env.VITE_BMS_DEMO_LINK): boolean {
-  return (raw ?? '').trim().toLowerCase() === 'on';
+export function robotsFor(hostname: string, config: HostConfig | undefined): 'index, follow' | 'noindex' {
+  return config !== undefined && classifyHost(hostname, config).kind === 'platform' ? 'index, follow' : 'noindex';
 }
 
 const FEATURES: { name: string; text: string }[] = [
@@ -66,13 +67,9 @@ function useMeta(name: string, content: string | null) {
   }, [name, content]);
 }
 
-/**
- * Search engines may index the page on the platform host only. A business's own host (and a host not yet known) says noindex, so
- * the same page is never listed once per business (ADR-164 decision 4).
- */
-function useSearchMeta() {
+/** The title, the description and the robots line; returns the host configuration once read. */
+function useSearchMeta(): HostConfig | undefined {
   const hosts = useQuery({ queryKey: ['app-config'], queryFn: loadHostConfig, staleTime: Infinity });
-  const platform = hosts.data !== undefined && classifyHost(window.location.hostname, hosts.data).kind === 'platform';
   useEffect(() => {
     const before = document.title;
     document.title = ABOUT_TITLE;
@@ -81,11 +78,18 @@ function useSearchMeta() {
     };
   }, []);
   useMeta('description', ABOUT_DESCRIPTION);
-  useMeta('robots', platform ? 'index, follow' : 'noindex');
+  useMeta('robots', robotsFor(window.location.hostname, hosts.data));
+  return hosts.data;
 }
 
-export function AboutTheApp({ demo = demoLinkOn() }: { demo?: boolean }) {
-  useSearchMeta();
+/**
+ * The page. Try it yourself shows only where the host's /app-config.json says demoLink (BMS_DEMO_LINK=on in the web container's
+ * environment: on in staging's compose, off in production's), so one image serves both and nothing is rebuilt to turn it off
+ * (ADR-164 decision 3, `docs/runbooks/public-page.md`). Until the configuration is read, and when it cannot be read, it is hidden.
+ */
+export function AboutTheApp({ demo }: { demo?: boolean }) {
+  const hosts = useSearchMeta();
+  const showDemo = demo ?? hosts?.demoLink === true;
   return (
     <main className="public-page">
       <section className="card public-section" aria-labelledby="public-title">
@@ -113,7 +117,7 @@ export function AboutTheApp({ demo = demoLinkOn() }: { demo?: boolean }) {
         </div>
       </section>
 
-      {demo && (
+      {showDemo && (
         <section className="card public-section" aria-labelledby="public-demo" data-testid="public-demo">
           <h2 id="public-demo">Try it yourself</h2>
           <p>Open the demo shop and try everything. It's a made-up business, so nothing you do is real, and it starts fresh every night.</p>

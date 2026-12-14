@@ -1416,13 +1416,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   the PWA shows the quiet `DemoBanner` and the sign-in page's `DemoSignInHint`. Host: `bms-demo-reset.timer` at 02:00
   Africa/Kampala. Tests: `DemoTenantIT`, `DemoShopTest`, `DemoResetCommandTest`, `AskDemoCapTest`, `PermissionMatrixIT`,
   `demo-banner.dom.test.tsx`. Runbook `docs/runbooks/demo-tenant.md`.
-- **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
-  `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
-  "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it calls no API.
-  See it working reuses `HelpVideo` for record a sale, buy stock and sell packs at their own price. Talk to us on WhatsApp opens
-  `https://wa.me/256775102684`. Try it yourself (the demo shop of #1106) shows only in a web image built with `DEMO_LINK=on`
-  (`VITE_BMS_DEMO_LINK`), off by default (`docs/runbooks/public-page.md`). Title and description set; `noindex` on every host but
-  the platform host. Rule 48 of `docs/ui-rules.md`. Pictures: `docs/ui/public-page-1107/`. Tests: `about-the-app.dom.test.tsx`.
+- **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA and host configuration, no migration,
+  no API change. `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from
+  sign-in as "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it reads no
+  business data and makes no API data call (the tab icon and manifest stay the host's). See it working reuses `HelpVideo` for record
+  a sale, buy stock and sell packs at their own price. Talk to us on WhatsApp opens `https://wa.me/256775102684`. Try it yourself
+  links `https://demoshop-bms-staging.rincoltech.com/sign-in` (the demo shop of #1106, slug `demoshop`, #1124) and shows only where
+  `/app-config.json` says `demoLink` on: `BMS_DEMO_LINK` of the web container, on in `compose.pi-staging.yml`, off in `compose.yml`,
+  served by the Caddyfile and read by `loadHostConfig` (`docs/runbooks/public-page.md`). Title the approved heading; `noindex` on
+  every host but the platform host (`robotsFor`). Rule 48 of `docs/ui-rules.md`. Pictures: `docs/ui/public-page-1107/`. Tests:
+  `about-the-app.dom.test.tsx`, `hosts.test.ts`.
 
 ## Reading order
 
@@ -2030,10 +2033,10 @@ Accepted (this list is the ADR index):
   business flagged `tenants.is_demo`, the help videos' Demo Shop loaded through the retail import, one shared login with the role
   `demo_shop` and the demo guard (no staff, settings, password, two-step or messages), a guarded nightly wipe and reseed at 02:00
   Africa/Kampala, a quiet banner and the login on its sign-in page, its own Ask BMS cap; runbook `docs/runbooks/demo-tenant.md`
-- ADR-164 A public page explains the app, and its demo link waits for a build flag (Accepted, #1107, owner D4 and D5): `/about`
-  with no sign-in and no API call, linked from sign-in as "What is this app?", the owner's words only, the help videos through
-  `HelpVideo` (amends ADR-162's one screen), Talk to us on WhatsApp, the demo shop link only in a build with `DEMO_LINK=on`,
-  `noindex` on every host but the platform host
+- ADR-164 A public page explains the app, and its demo link is a switch of the host (Accepted, #1107, owner D4 and D5): `/about`
+  with no sign-in and no API data call, linked from sign-in as "What is this app?", the owner's words only, the help videos through
+  `HelpVideo` (amends ADR-162's one screen), Talk to us on WhatsApp, the demo shop link only where `/app-config.json` says
+  `demoLink` (`BMS_DEMO_LINK`: on in staging's compose, off in production's), `noindex` on every host but the platform host
 
 Pending (cite only as "pending ADR-NNN"):
 

@@ -462,6 +462,7 @@ back to what opened it.
 48. `/about` explains the app to someone a business shares it with (ADR-164): no sign-in, the shared shell with the Rincol Tech
     brand and the footer of rule 46 on every host, and the plain link "What is this app?" under Forgot password? on sign-in. Phone
     first: one column of plain cards, left aligned (rule 5), no stripe, no tint and no illustration. Its words are the owner's
-    approved wording only, with no dash; a change waits for the owner. See it working uses the `HelpVideo` block of rule 47 as it
-    is. One primary button, Talk to us on WhatsApp; Open the demo shop is a plain button and shows only in a build with
-    `DEMO_LINK=on`. It reads no business data and calls no API. `about-the-app.dom.test.tsx`.
+    approved wording only, with no en or em dash (the hyphen of "made-up" is the owner's); a change waits for the owner. See it
+    working uses the `HelpVideo` block of rule 47 as it is. One primary button, Talk to us on WhatsApp; Open the demo shop is a plain
+    button and shows only where the host's `/app-config.json` says `demoLink` on. It reads no business data and makes no API data
+    call; the tab icon and the manifest stay the host's. `about-the-app.dom.test.tsx`.

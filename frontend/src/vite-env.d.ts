@@ -19,8 +19,6 @@ interface ImportMetaEnv {
   readonly VITE_BMS_BUILT?: string;
   // Set by the web image's build (#1097, ADR-161): the run number of the Deploy workflow, a build number that only goes up.
   readonly VITE_BMS_BUILD_NUMBER?: string;
-  // Set to "on" by the web image's build (DEMO_LINK, issue #1107, ADR-164) to show Try it yourself on the public page; off unset.
-  readonly VITE_BMS_DEMO_LINK?: string;
 }
 
 interface ImportMeta {
