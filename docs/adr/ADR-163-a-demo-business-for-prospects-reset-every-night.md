@@ -58,7 +58,9 @@ client's data, never message a real person, and never let one visitor lock the o
    Africa/Kampala, after the 01:15 backup. The script ships with each release beside `deploy.sh` (#1124): `compose.yml` needs
    `API_IMAGE`, `WEB_IMAGE` and `PROXY_IMAGE`, which only `deploy.sh` exports, so it takes each from the running container of
    its service in the compose project `bms` (refusing when a service has none, or two on different images mid-deploy) and runs
-   `reset-demo --tenant "$BMS_DEMO_TENANT_SLUG"` on the live API release, never on a tag pulled again. The unit makes its log
+   `reset-demo --tenant "$BMS_DEMO_TENANT_SLUG"` on the live API release, never on a tag pulled again. It holds `deploy.sh`'s
+   `state/deploy.lock` for the whole reset (waiting up to 15 minutes for a deploy to end), so no migration or container switch
+   runs under it; a deploy that meets the lock exits 3 and the staging puller retries it (review of #1126). The unit makes its log
    file the `bms` user's in a root (`+`) step first, since systemd creates the `append:` file as root. The command refuses production, an unset password, and any business whose profile is
    not `is_demo`. In the database, `app_demo_reset_wipe()` (SECURITY DEFINER, bound to the business by the transaction, never by
    an argument) raises for any business not flagged, deletes every row of the demo business except its tenants row, the

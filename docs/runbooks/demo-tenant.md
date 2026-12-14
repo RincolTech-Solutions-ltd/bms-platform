@@ -50,11 +50,10 @@ On the staging host, as the `bms` user, after a release that holds migration `V1
    BMS_DEMO_TENANT_SLUG=demoshop
    ```
 
-   Every command below runs in a shell that has read the slug:
+   Every command below runs in a shell that has read the slug, the way the reset reads it (one parser, in the script):
 
    ```bash
-   cd /opt/bms
-   SLUG="$(sed -n 's/^BMS_DEMO_TENANT_SLUG=//p' .env | tail -n 1)"; SLUG="${SLUG:-demoshop}"; echo "$SLUG"
+   SLUG="$(/opt/bms/demo-reset.sh --slug)"; echo "$SLUG"
    ```
 
    Then restart the API so it reads them (the sign-in hint needs them). `compose.yml` needs the image refs that only
@@ -124,8 +123,10 @@ systemctl list-timers 'bms-demo-*'
 The timer runs at 02:00 Africa/Kampala whatever the host's zone, after the 01:15 backup, and a reset missed while the host was off
 runs at the next boot. The unit runs `/opt/bms/demo-reset.sh`, which resets the business named by `BMS_DEMO_TENANT_SLUG`
 (`demoshop` when unset) with the image refs of the running `api`, `web` and `proxy` containers, so it always resets with the live
-release; while a deploy is switching a service (two containers on different images) it refuses, and the next run or a run by hand
-works. The unit loads no environment file of its own: compose reads `/opt/bms/.env` for the password exactly as it does for the
+release. No deploy runs during a reset: the script holds `state/deploy.lock`, the lock `deploy.sh` takes, for its whole run, and
+waits up to 15 minutes (`BMS_DEMO_LOCK_WAIT`, seconds) for a deploy that holds it. A deploy that starts meanwhile stops with
+`another deploy is running` and the puller tries it again two minutes later; a `deploy.sh` by hand during a reset does the same.
+If a service still has two containers on different images, it refuses, and the next run or a run by hand works. The unit loads no environment file of its own: compose reads `/opt/bms/.env` for the password exactly as it does for the
 API, so the reset sets the password the sign-in page shows. systemd creates the log file as root before it drops to `bms`, so the
 unit's first step (as root) makes `state/demo-reset.log` the `bms` user's; the first run never fails on the log.
 
@@ -155,6 +156,8 @@ Exit status: 0 reset; 1 refused or failed (the reason is printed after `reset-de
 | `BMS_DEMO_LOGIN_PASSWORD is too weak: ...` | Make a longer, less common password |
 | `tenant <slug> is not the demo business; reset refused` | The slug names a client's business. Nothing was touched. Check `BMS_DEMO_TENANT_SLUG` |
 | `no running <service> container in compose project bms` or `... use different images (a deploy is switching them)` | `demo-reset.sh` found no live release, or a deploy is mid-switch. Nothing was touched. Run it again once `docker compose ... ps` shows one container each |
+| `a deploy held state/deploy.lock for more than 900s` | A deploy (or a restore rehearsal) ran past the wait. Nothing was touched. Run it again when it ends |
+| `docker ps failed while looking for the running <service> container` | Docker is down, or the user running it is not in the `docker` group |
 | `BMS_DEMO_TENANT_SLUG '<value>' is not a business slug` | Fix the line in `/opt/bms/.env` (exit 2) |
 | `Tenant <slug> does not have the retail module on.` or not found | Wrong slug, or the demo was never created (section 1) |
 | `another reset-demo is running; try again when it ends` | The timer and a run by hand met: wait for the other to finish (`tail -f /opt/bms/state/demo-reset.log`) |

@@ -3,8 +3,9 @@
 # the database both refuse any other. Staging only: never install it on production.
 # Runs as the bms user. ExecStart is /opt/bms/demo-reset.sh (issue #1124), which the release installs beside deploy.sh: it
 # takes the image refs compose.yml needs from the running api, web and proxy containers and resets the business named by
-# BMS_DEMO_TENANT_SLUG in /opt/bms/.env (demoshop when unset). Compose reads BMS_DEMO_LOGIN_PASSWORD from the same file exactly
-# as it does for the API, so the reset hashes the same password the sign-in hint shows; the unit loads no environment file.
+# BMS_DEMO_TENANT_SLUG in /opt/bms/.env (demoshop when unset), holding deploy.sh's state/deploy.lock so no deploy runs under
+# it. Compose reads BMS_DEMO_LOGIN_PASSWORD from the same file exactly as it does for the API, so the reset hashes the same
+# password the sign-in hint shows; the unit loads no environment file.
 # A good run writes state/last_demo_reset_ok, a failed one state/last_demo_reset_error, which monitor.sh reports (a failure at
 # once, no good reset for 26 hours too). The log keeps its last 5000 lines. systemd opens the append: log as root before it
 # drops to bms, so the first ExecStartPre (+, as root) makes the file the bms user's before the second one trims it.
@@ -20,7 +21,7 @@ Type=oneshot
 User=bms
 Group=bms
 WorkingDirectory=/opt/bms
-ExecStartPre=+/bin/sh -c 'mkdir -p /opt/bms/state && touch /opt/bms/state/demo-reset.log && chown bms:bms /opt/bms/state /opt/bms/state/demo-reset.log'
+ExecStartPre=+/bin/sh -c 'mkdir -p /opt/bms/state && touch /opt/bms/state/demo-reset.log && chown bms:bms /opt/bms/state/demo-reset.log'
 ExecStartPre=/bin/sh -c 'tail -n 5000 state/demo-reset.log > state/demo-reset.log.tmp && mv -f state/demo-reset.log.tmp state/demo-reset.log'
 ExecStart=/opt/bms/demo-reset.sh
 StandardOutput=append:/opt/bms/state/demo-reset.log
