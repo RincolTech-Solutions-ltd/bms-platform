@@ -10,7 +10,9 @@
 //      opens the real app in Chromium at 412 x 860 in the light theme and records it with Playwright video while the scenes run;
 //   3. cuts the recording into its scenes, joins them with 0.5 s crossfades, burns the captions into a band under the screen, lays
 //      the voice under it and encodes MP4 (H.264 High, yuv420p, AAC) under 8 MB, plus a poster and a WebVTT captions file;
-//   4. writes public/help-videos/<article>.{mp4,jpg,vtt} and the entry in manifest.json that the help article reads.
+//   4. writes public/help-videos/<article>.{mp4,jpg,vtt} and the entry in manifest.json that the help article reads, with each
+//      file's SHA-256. The files are not committed: `npm run help:videos:publish` adds them to the help-videos release, which the
+//      web image fetches them from (scripts/help-videos.mjs, issue #1105).
 //
 // Needs Node 20.19 or later, Python 3 with `pip install piper-tts==1.9.1`, ffmpeg with libx264 and libass, and Chromium for
 // Playwright. Never run it against a client tenant: it starts and uses only its own local server (docs/runbooks/help-videos.md).
@@ -168,6 +170,8 @@ async function record(browser, base, script, voices, work) {
   await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
     route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
   await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Demo Shop', modules: ['retail'] } }));
+  // A screen whose data is not the retail mock's (the staff list) is answered by the script's own fabricated routes.
+  if (script.routes) await script.routes(context);
   const t0 = Date.now();
   const page = await context.newPage();
   const now = () => (Date.now() - t0) / 1000;
@@ -293,8 +297,10 @@ async function main() {
       if (facts.profile !== 'High' || facts.pix_fmt !== 'yuv420p' || facts.audio !== 'aac') problems.push(`${id}: ${JSON.stringify(facts)}`);
       if (made.seconds < 30 || made.seconds > 90) problems.push(`${id}: ${made.seconds} s, not 30 to 90 s`);
       if (made.bytes > MAX_BYTES) problems.push(`${id}: ${made.bytes} bytes, over 8 MB`);
-      const version = createHash('sha256').update(readFileSync(join(OUT, `${id}.mp4`))).digest('hex').slice(0, 8);
-      manifest[id] = { title: script.title, seconds: made.seconds, bytes: made.bytes, width: facts.width, height: facts.height, version, transcript: made.transcript };
+      // Each file's SHA-256: the web image fetches them from the help-videos release and checks them (scripts/help-videos.mjs).
+      const sha256 = Object.fromEntries(['mp4', 'jpg', 'vtt'].map((kind) => [kind, createHash('sha256').update(readFileSync(join(OUT, `${id}.${kind}`))).digest('hex')]));
+      const version = sha256.mp4.slice(0, 8);
+      manifest[id] = { title: script.title, seconds: made.seconds, bytes: made.bytes, width: facts.width, height: facts.height, version, sha256, transcript: made.transcript };
       log(`${id}: ${made.seconds} s, ${(made.bytes / 1048576).toFixed(2)} MB, ${facts.codec} ${facts.profile} ${facts.pix_fmt}, ${facts.audio}, CRF ${made.crf}`);
       rmSync(work, { recursive: true, force: true });
     }

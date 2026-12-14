@@ -1393,6 +1393,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `npm run help:videos`, the Help videos workflow (by hand or on a script change, artifact `help-videos`), Caddy serves
   `/help-videos/*` without the fallback. Tests: `video.dom.test.tsx`, `videos.test.ts`, `check-help-precache.mjs`. Runbook
   `docs/runbooks/help-videos.md`.
+- **Built (help videos, second batch and video files out of git, issues #1098 and #1105, ADR-162 decision 9):** six more scripts
+  (sell or buy in cartons, add an item, count stock, move stock store to shop, close the day, invite someone; sell on credit,
+  price lists and expenses have no article yet, so no video). The MP4, poster and captions files are no longer in git
+  (`frontend/public/help-videos/` is ignored): they are assets `<article>-<version>.<kind>` of the rolling `help-videos` release,
+  added by `npm run help:videos:publish` (`make help-videos-publish`, or the Help videos workflow run by hand with publish) and
+  fetched and checked by SHA-256 by `npm run help:videos:fetch` (`frontend/scripts/help-videos.mjs`), which the web image's
+  Dockerfile and CI's frontend job run; `manifest.json` names each file's SHA-256. A video script may answer the core API with
+  its own fabricated `routes` (invite someone). The weekly Help videos run is on a GitHub-hosted runner. Offline, the video block
+  shows the internet line and the transcript.
 
 ## Reading order
 

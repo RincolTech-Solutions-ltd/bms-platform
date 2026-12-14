@@ -61,10 +61,19 @@ export default {
       },
     },
     {
-      say: 'Tap Save the purchase. The stock goes up, and what you paid is kept.',
+      say: 'Tap Save the purchase. The purchase is saved, with what you paid.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /^Save the purchase/ }).first(), { scroll: false });
         await d.hide();
+        await d.pause(900);
+      },
+    },
+    {
+      say: 'Tap My stock. The cooking oil is now 48 pieces, 24 more than before.',
+      async run(d) {
+        await d.tap(d.page.locator('main').getByRole('button', { name: 'My stock', exact: true }).or(d.page.locator('main').getByRole('link', { name: 'My stock', exact: true })).first());
+        await d.hide();
+        await d.scrollTo(d.page.getByText('Cooking oil 1 litre').first());
         await d.pause(1500);
       },
     },

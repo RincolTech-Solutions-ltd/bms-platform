@@ -45,7 +45,7 @@ export default {
       },
     },
     {
-      say: 'Type the selling price of one carton. It can be less than 25 single pieces would sell for. Then tap Add it.',
+      say: 'Type the selling price of one carton. Here, 115,000: a little less than 25 pieces sold one by one. Then tap Add it.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Selling price of one/), '115000');
         await d.tap(d.page.getByRole('button', { name: 'Add it' }));

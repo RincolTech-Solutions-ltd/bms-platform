@@ -28,3 +28,7 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+
+# The help videos' MP4, poster and captions files are assets of the help-videos release, not git (issue #1105, ADR-162):
+# the recorder writes them here and the web image fetches them here (frontend/scripts/help-videos.mjs).
+frontend/public/help-videos/

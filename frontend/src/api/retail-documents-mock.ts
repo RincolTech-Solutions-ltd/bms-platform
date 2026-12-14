@@ -287,7 +287,8 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
               return {
                 no: l.line_no ?? i + 1, code: l.code ?? '', description: l.description ?? '', detail: priceList ? `${l.code ?? ''}  |  ${priceList}` : l.code ?? '',
                 quantity: [Number(l.sale_qty ?? l.qty ?? 0), l.sale_unit].filter(Boolean).join(' '), ...(pack ? { pack } : {}), ...(priceList ? { price_list: priceList } : {}),
-                unit_price: money(l.sale_unit_price_minor), amount: money(l.line_total_minor),
+                // A line sold in its single unit has no pack price: its own unit price is the one printed.
+                unit_price: money(l.sale_unit_price_minor ?? l.unit_price_minor), amount: money(l.line_total_minor),
               };
             }),
             total: money(sale.total_minor), total_words: 'Demo receipt: the total in words is printed here',

@@ -1,0 +1,77 @@
+// How-to video: close the day (issue #1098, ADR-162). Next to its article, src/help/articles/close-the-day.md. Each scene's `say` is
+// the voice-over and the captions; `run` uses the real app while it is said; `after` runs between scenes, hidden by the crossfade.
+// The shop, its items and the day's cash sales are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts, and `setup`).
+
+export default {
+  article: 'close-the-day',
+  title: 'How to close the day',
+  start: '/staff/retail/stock',
+  async setup(d) {
+    // A day of made-up cash sales at the Demo Shop, so the cash book, savings and banking have figures.
+    await d.seed(async (retail) => {
+      const branch = '00000000-0000-4000-8000-0000000000a1';
+      const items = await retail.listProducts({ branchId: branch });
+      const id = (name) => items.find((p) => p.description === name)?.id ?? '';
+      const sales = [['Rice 5kg bag', '2'], ['Soda 500ml', '6'], ['Cooking oil 1 litre', '3'], ['Sugar 1kg packet', '4']];
+      for (const [i, [name, qty]] of sales.entries()) {
+        await retail.createSale({ branch_id: branch, payment_method: 'cash', lines: [{ product_id: id(name), qty }] }, `demo-close-${i}`);
+      }
+    });
+  },
+  scenes: [
+    {
+      say: 'At the end of the day, check the cash, set aside the savings, and record the cash you bank. Open the menu, and tap Cash book, under Money.',
+      async run(d) {
+        await d.pause(900);
+        await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
+        await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Cash book', exact: true }).first());
+      },
+    },
+    {
+      say: 'The card for the shop and the day walks from the opening cash to the closing cash. Tap Show every line to see each one.',
+      async run(d) {
+        await d.tap(d.page.getByRole('button', { name: /^Show every line/ }).first());
+        await d.hide();
+        await d.pause(900);
+      },
+      async after(d) {
+        await d.go('/staff/retail/savings');
+      },
+    },
+    {
+      say: 'On Savings, check the amount to set aside for the day. Then tap Save savings.',
+      async run(d) {
+        await d.scrollTo(d.page.getByText(/^Suggested savings/).first());
+        await d.pause(600);
+        await d.tap(d.page.getByRole('button', { name: 'Save savings' }));
+        await d.hide();
+      },
+      async after(d) {
+        await d.go('/staff/retail/banking');
+      },
+    },
+    {
+      say: 'On Banking, look at the cash expected.',
+      async run(d) {
+        await d.scrollTo(d.page.getByText(/^Expected to bank/).first());
+        await d.pause(600);
+      },
+    },
+    {
+      say: 'Type the amount you took to the bank, and tap Save banking.',
+      async run(d) {
+        await d.type(d.page.getByLabel(/^Amount banked/).first(), '90750');
+        await d.tap(d.page.getByRole('button', { name: 'Save banking' }));
+        await d.hide();
+      },
+    },
+    {
+      say: 'The banking is saved, and the record says it matches what was expected.',
+      async run(d) {
+        await d.pause(600);
+        await d.scrollTo(d.page.getByText(/^Banked cash records/).first(), { block: 'start' });
+        await d.pause(1200);
+      },
+    },
+  ],
+};

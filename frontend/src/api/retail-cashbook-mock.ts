@@ -2,6 +2,7 @@ import type {
   Advance, AdvanceParty, ApprovalWaiting, Banking, BankingDay, CashDailyRow, CashParty, CashQuery, Expense, ExpenseCategory, ExpenseGroup, RetailApi, Savings, Withdrawal,
 } from './retail';
 import { RetailError, daysBefore } from './retail';
+import { demoShopSeed } from './retail-mock-demo-shop';
 import { retailMessage } from './retail-errors';
 import { formatMinor } from '../components/money';
 import { showDate } from '../areas/staff/retail/maths';
@@ -39,7 +40,8 @@ const refuse = (status: number, code: string, detail: string, extra: Record<stri
   throw new RetailError(retailMessage({ code, detail, ...extra }, status), status, code, { code, detail, ...extra });
 };
 
-const USER = { by: '00000000-0000-4000-8000-0000000000f1', by_name: 'Test User 01' };
+// The help videos' Demo Shop (issue #1098) names its owner, so a record shows who in the video is "Demo Owner".
+const USER = { by: '00000000-0000-4000-8000-0000000000f1', by_name: demoShopSeed(import.meta.env.VITE_RETAIL_MOCK_SEED)?.owner ?? 'Test User 01' };
 const PARTY_IDS = { owner: 'a0000000-0000-4000-8000-000000000001', staff: 'a0000000-0000-4000-8000-000000000002', related: 'a0000000-0000-4000-8000-000000000003', supplier: 'a0000000-0000-4000-8000-000000000004' };
 
 /** The shape of every stored record: the fields all of them share. */
