@@ -59,6 +59,7 @@ class ModularityTest {
                         "lending.reports",
                         "retail.advisor",
                         "retail.cashbook",
+                        "retail.demo",
                         "lending.savings",
                         "lending.seed",
                         "retail.catalogue",

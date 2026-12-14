@@ -3,6 +3,8 @@ package com.rincoltech.bms.core.tenancy.internal;
 import com.rincoltech.bms.core.documents.Documents;
 import com.rincoltech.bms.core.documents.Documents.AssetMeta;
 import com.rincoltech.bms.core.documents.Documents.ImagePolicy;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.DemoLogin;
 import com.rincoltech.bms.core.tenancy.Letterheads;
 import com.rincoltech.bms.core.tenancy.TenantModules;
 import com.rincoltech.bms.core.tenancy.internal.BranchController.BranchResponse;
@@ -54,18 +56,38 @@ class BrandingService implements Letterheads {
             @Schema(
                     description =
                             "Keys of the modules the tenant has switched on, sorted (#99): what the landing and sign-in copy may promise")
-            List<String> modules) {}
+            List<String> modules,
+
+            @Schema(
+                    description =
+                            "The demo business only (issue #1106, ADR-163): the shared demo sign-in to show on the sign-in page and"
+                                    + " the quiet demo banner; null for every other business")
+            DemoHint demo) {}
+
+    /** The shared demo sign-in, public by design: anyone may use it and the data is cleared every night. */
+    @Schema(name = "DemoHint")
+    record DemoHint(String email, String password) {}
 
     private final SettingsService settings;
     private final Documents documents;
     private final TenantModules modules;
     private final BranchService branches;
+    private final CurrentTenant tenant;
+    private final DemoLogin demoLogin;
 
-    BrandingService(SettingsService settings, Documents documents, TenantModules modules, BranchService branches) {
+    BrandingService(
+            SettingsService settings,
+            Documents documents,
+            TenantModules modules,
+            BranchService branches,
+            CurrentTenant tenant,
+            DemoLogin demoLogin) {
         this.settings = settings;
         this.documents = documents;
         this.modules = modules;
         this.branches = branches;
+        this.tenant = tenant;
+        this.demoLogin = demoLogin;
     }
 
     /** The file is checked and re-encoded before a transaction opens, so no connection waits on it. */
@@ -87,7 +109,16 @@ class BrandingService implements Letterheads {
                 text.isPresent() ? s.themePrimary() : null,
                 text.orElse(null),
                 s.logoDocumentId() == null ? null : LOGO_PATH + "?v=" + s.logoDocumentId(),
-                modules.enabledKeys());
+                modules.enabledKeys(),
+                demoHint());
+    }
+
+    /** The hint only on the demo business, and only once the host has set its password; never on any other business. */
+    private DemoHint demoHint() {
+        if (!tenant.profile().demo()) {
+            return null;
+        }
+        return demoLogin.password().map(p -> new DemoHint(demoLogin.email(), p)).orElse(null);
     }
 
     /** What the installed app's manifest and icons are drawn from (ADR-066): the name, a readable colour or none, the logo. */

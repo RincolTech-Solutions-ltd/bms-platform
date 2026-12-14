@@ -16,6 +16,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     empty means off everywhere (the default). Demo businesses are named first (owner decision D52).
  * @param dailyQuestions {@code BMS_HELP_ASK_DAILY_QUESTIONS}: the questions one business may send to the providers per day
  *     (0 stops them; the articles are still shown)
+ * @param demoDailyQuestions {@code BMS_HELP_ASK_DEMO_DAILY_QUESTIONS}: the same cap for the demo business (issue #1106,
+ *     ADR-163), whose one shared login anyone may use; 20 when unset, and never above {@code dailyQuestions}
  * @param userHourlyQuestions {@code BMS_HELP_ASK_USER_HOURLY_QUESTIONS}: the questions one person may ask in any hour, on
  *     every path (429 {@code ask_rate_limited} past it)
  * @param budgetSeconds the time one provider may take with its retries, at most 15, before the next is tried
@@ -28,6 +30,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 record AskProperties(
         String enabledTenants,
         Integer dailyQuestions,
+        Integer demoDailyQuestions,
         Integer userHourlyQuestions,
         Integer budgetSeconds,
         Integer maxTokens,
@@ -86,6 +89,8 @@ record AskProperties(
     AskProperties {
         enabledTenants = enabledTenants == null ? "" : enabledTenants;
         dailyQuestions = dailyQuestions == null ? 100 : (int) notNegative(dailyQuestions);
+        demoDailyQuestions =
+                Math.min(dailyQuestions, demoDailyQuestions == null ? 20 : (int) notNegative(demoDailyQuestions));
         userHourlyQuestions = userHourlyQuestions == null ? 30 : (int) notNegative(userHourlyQuestions);
         budgetSeconds = budgetSeconds == null ? 10 : Math.clamp(budgetSeconds, 1, MAX_BUDGET_SECONDS);
         maxTokens = maxTokens == null ? 400 : Math.clamp(maxTokens, 50, 1000);

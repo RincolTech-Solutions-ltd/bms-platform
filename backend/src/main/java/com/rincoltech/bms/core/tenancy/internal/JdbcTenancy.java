@@ -108,13 +108,14 @@ class JdbcTenancy implements Branches, CurrentTenant, TenantModules, TenantSeque
     @Transactional(readOnly = true)
     public Profile profile() {
         // RLS on tenants lets the application role see only the bound tenant's own row.
-        return jdbc.sql("SELECT id, slug, name, currency, timezone FROM tenants")
+        return jdbc.sql("SELECT id, slug, name, currency, timezone, is_demo FROM tenants")
                 .query((rs, n) -> new Profile(
                         rs.getObject("id", UUID.class),
                         rs.getString("slug"),
                         rs.getString("name"),
                         rs.getString("currency"),
-                        ZoneId.of(rs.getString("timezone"))))
+                        ZoneId.of(rs.getString("timezone")),
+                        rs.getBoolean("is_demo")))
                 .single();
     }
 
