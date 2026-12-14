@@ -3,9 +3,12 @@ name: Help videos
 # Re-records the how-to videos of the in-app help (issue #1098, ADR-162; docs/runbooks/help-videos.md). The recorder starts its
 # own Vite dev server on the fabricated Demo Shop seed (no backend, no tenant, no secret), drives the real app with Playwright at
 # 412 x 860, speaks the scripts with Piper (a free open-source voice that runs offline) and encodes MP4 H.264 High yuv420p with
-# AAC. It runs by hand (Run workflow), weekly, and on a pull request that changes a video script, the recorder or the Demo Shop seed, and
-# uploads the videos, posters, captions and manifest as the artifact help-videos. It commits nothing: a person looks at the
-# videos and commits them (make help-videos locally, or the artifact's files), so a review always sees what ships.
+# AAC. It runs by hand (Run workflow), weekly, and on a pull request that changes a video script, the recorder or the Demo Shop
+# seed, and uploads the videos, posters, captions and manifest as the artifact help-videos. It commits nothing.
+#
+# The files are not in git (issue #1105, ADR-162 decision 9): run by hand with "publish" ticked, the publish job adds the new files
+# to the rolling help-videos release (assets <article>-<version>.<kind>), and a person commits the artifact's manifest.json, which
+# names them by hash. The web image fetches them from the release (frontend/scripts/help-videos.mjs).
 
 on:
   # Weekly, so a screen change elsewhere that breaks a script's step is caught even when no script changed.
@@ -17,6 +20,11 @@ on:
         description: Article ids to record, separated by spaces (empty records every video)
         required: false
         default: ''
+      publish:
+        description: Add the recorded files to the help-videos release (then commit the artifact's manifest.json)
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - frontend/src/help/videos/**
@@ -29,8 +37,10 @@ permissions:
 jobs:
   record:
     name: Record the help videos
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    timeout-minutes: 30
+    # The weekly run is on a GitHub-hosted runner (free while the repository is public): no one starts it, so it must neither fail
+    # nor wait in the queue every Monday when the self-hosted machine is off or has no ffmpeg (issue #1105).
+    runs-on: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest"]' || vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: frontend
@@ -78,3 +88,33 @@ jobs:
             frontend/public/help-videos/
             frontend/src/help/videos/manifest.json
           retention-days: 30
+
+  publish:
+    name: Add the recorded files to the help-videos release
+    needs: record
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only this job may write, and it runs no recorded code: it uploads files the manifest names by SHA-256 to the release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: frontend/scripts
+      - uses: actions/download-artifact@v7
+        with:
+          name: help-videos
+          path: frontend
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Publish
+        working-directory: frontend
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HELP_VIDEOS_REPO: ${{ github.repository }}
+        run: |
+          # The artifact holds public/help-videos/ and src/help/videos/manifest.json under frontend/.
+          ls public/help-videos src/help/videos/manifest.json
+          node scripts/help-videos.mjs publish
