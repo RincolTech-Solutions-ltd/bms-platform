@@ -227,6 +227,7 @@ A push subscription is per user per device (`push_subscriptions`, forced row-lev
 | Purchasing | staff | Given on top of another role to chosen people: records purchases and restocks (ADR-055) | Assigned branches |
 | Till and banking | staff | Given on top of another role to chosen people: closes the till and does the banking, the cash book of its branches (ADR-055, V74) | Assigned branches |
 | Supervisor | staff | Sees every seller's sales and totals, the dashboard and the sales analysis at its branches; no profit, cost, stock value, Users or Controls (ADR-055, V74) | Assigned branches |
+| Demo shop | staff | The one shared login of the demo business only (`demo_shop`, issue #1106, ADR-163, V168): sells, buys stock, sees the stock and money pages; no staff, settings, branches, payment set-up, imports, data export or billing. Given only by the demo business's nightly seed, never listed by `GET /roles` and refused to anyone who tries to give it | All branches |
 
 A user may hold several roles, each with its own branch scope. The effective permission
 set is the union; the branch scope applies per role (a user who is branch manager at A
@@ -1052,6 +1053,15 @@ it adds declares a permission already in the matrix above (`lending.disbursement
 and `lending.loans.read` for the schedule, transactions and payoff quote), and the route permission
 test covers them. The `seed-lending` command has no route and no permission: it is refused in
 production and on any tenant holding data (`docs/runbooks/seed-lending.md`).
+
+The `reset-demo` command (issue #1106, ADR-163) has no route and no permission either. It wipes and reseeds only the business
+flagged `tenants.is_demo`, which only `bms_owner` sets; the command refuses any other business, production and an unset
+`BMS_DEMO_LOGIN_PASSWORD`, and the database function `app_demo_reset_wipe()` refuses any business not flagged, whatever calls
+it. The demo login's password lives in the host environment only and is shown on the demo business's sign-in page by design: it
+opens nothing but fabricated data. On the demo business `DemoGuard` refuses, with 403 `demo_restricted`, staff management, every
+setting, the plan, billing, closing, the password forgot and reset, two-step enrolment, recovery codes and sign out everywhere
+(chapter 7 section 7.11.4), so no visitor can lock the others out or change the shared login, and the outbox queues nothing for
+it, so no number or address a visitor types is ever written to. `DemoTenantIT` proves each.
 
 Loan renewal (#918, `lending.loans`, ADR-128, migration `V152`) registers `loan_renewal` with two new permissions:
 `lending.loans.renew_request` (tenant admin, branch manager, loan officer, cashier), which also guards the renewal quote, and

@@ -1393,6 +1393,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `npm run help:videos`, the Help videos workflow (by hand or on a script change, artifact `help-videos`), Caddy serves
   `/help-videos/*` without the fallback. Tests: `video.dom.test.tsx`, `videos.test.ts`, `check-help-precache.mjs`. Runbook
   `docs/runbooks/help-videos.md`.
+- **Built (the demo business for prospects, issue #1106, ADR-163, FR-DEMO-01 to FR-DEMO-06, migration `V168`):**
+  `tenants.is_demo` (set only by `deploy/sql/create-demo-tenant.sql` as `bms_owner`), the role `demo_shop` (column DS of the
+  chapter 8 matrix; never listed by `GET /roles`, refused to people), `app_demo_reset_wipe()` (refuses any business not flagged)
+  and `bms_erasing` extended for it. Module `retail.demo`: the `reset-demo --tenant <slug>` command writes the help videos' Demo
+  Shop as a retail export dated from today and loads it through the new public port `RetailExports` of `retail.imports`, then
+  the cartons, a price list, the store's role and the shared login (`core.identity.DemoLogins`; password from
+  `BMS_DEMO_LOGIN_PASSWORD`, `core.tenancy.DemoLogin`). `DemoGuard` (core.identity) answers 403 `demo_restricted` for staff,
+  settings, plan, billing, closing, password, two-step and sign out everywhere on the demo business; `JdbcOutbox` queues nothing
+  for it; Ask BMS has `BMS_HELP_ASK_DEMO_DAILY_QUESTIONS` (20). `GET /branding` carries `demo_business` and `demo` (the login);
+  the PWA shows the quiet `DemoBanner` and the sign-in page's `DemoSignInHint`. Host: `bms-demo-reset.timer` at 02:00
+  Africa/Kampala. Tests: `DemoTenantIT`, `DemoShopTest`, `DemoResetCommandTest`, `AskDemoCapTest`, `PermissionMatrixIT`,
+  `demo-banner.dom.test.tsx`. Runbook `docs/runbooks/demo-tenant.md`.
 
 ## Reading order
 
@@ -1483,6 +1495,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `retail.reports` | Valuation, revaluation difference, daily profit; the analytics reports of issue #149 (sales analysis, margins, stock health, credit control, business evaluation, owner dashboard), read only; the Controls page (issue #358, ADR-047) behind `retail.controls.read` | RET-09, RET-10 | 6.11.3 | 7.11.20 |
 | `retail.cashbook` (ADR-022, issue #147, migration `V34`) | Daily savings, cash banked, withdrawals, expenses, advances to owner or company, cash reports | FR-RET-17 to FR-RET-32 | 6.11.5 | 7.11.21 |
 | `retail.imports` | The canonical template `retail_v1` (#135: the export's fields, the retail codes, the receivable decision, forecast, books) whose loader is the code of the `import-retail` command: pilot history, legacy balances, opening journals through the framework; the command is its wrapper, a `core.imports` run of origin `import_retail`; `import_refs`, with `retail_import_refs` still written until the contract step (V145) | RET-12; chapter 13 sections 13.13 and 13.14.1 | 6.11.4 | none (a command, `docs/runbooks/import-retail.md`; the template through the import routes) |
+| `retail.demo` | The `reset-demo` command of the demo business (issue #1106, ADR-163): the guarded wipe, the help videos' Demo Shop as a fabricated export through `retail.imports.RetailExports`, the cartons, price list and the shared demo login; refused in production and for any business not flagged `is_demo` | FR-DEMO | none (writes 6.11 tables through the import) | none (a command, `docs/runbooks/demo-tenant.md`) |
 
 ## How to run it
 
@@ -1995,6 +2008,10 @@ Accepted (this list is the ADR index):
   Playwright scripts next to the help articles drive the app at 412x860 on a fabricated Demo Shop, Piper voice, burned-in and
   WebVTT captions, MP4 H.264 High yuv420p with AAC under 8 MB, shown at the top of the article with no autoplay and no preload;
   amends ADR-095; runbook `docs/runbooks/help-videos.md`
+- ADR-163 A demo business for prospects, restricted, quiet and reset every night (Accepted, #1106, owner ask): a separate
+  business flagged `tenants.is_demo`, the help videos' Demo Shop loaded through the retail import, one shared login with the role
+  `demo_shop` and the demo guard (no staff, settings, password, two-step or messages), a guarded nightly wipe and reseed at 02:00
+  Africa/Kampala, a quiet banner and the login on its sign-in page, its own Ask BMS cap; runbook `docs/runbooks/demo-tenant.md`
 
 Pending (cite only as "pending ADR-NNN"):
 
