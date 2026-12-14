@@ -278,6 +278,12 @@ bms:
     price-output-micro-per-million: ${BMS_AI_PRICE_OUTPUT_MICRO_PER_MILLION:0}
     price-currency: ${BMS_AI_PRICE_CURRENCY:USD}
     enabled-tenants: ${BMS_AI_ENABLED_TENANTS:}
+  # The demo business (issue #1106, ADR-163, docs/runbooks/demo-tenant.md): its one shared sign-in. The email is fabricated;
+  # the password comes from the host environment only, never the repository, and is at least 12 characters. The demo
+  # business's sign-in page shows both; unset, the hint is hidden and reset-demo refuses.
+  demo:
+    login-email: ${BMS_DEMO_LOGIN_EMAIL:demo@example.com}
+    login-password: ${BMS_DEMO_LOGIN_PASSWORD:}
   # Ask BMS (issue #20, ADR-096, docs/runbooks/ask-bms.md): answers phrased from the help articles by a small model, providers
   # tried cheapest first. Off for every business until BMS_HELP_ASK_TENANTS names it; with no key at all the matching
   # articles are shown. Keys come from the host environment only. The provider allow-list (one host each for gemini, groq
@@ -287,6 +293,8 @@ bms:
     ask:
       enabled-tenants: ${BMS_HELP_ASK_TENANTS:}
       daily-questions: ${BMS_HELP_ASK_DAILY_QUESTIONS:100}
+      # The demo business's own daily cap (issue #1106, ADR-163); never above daily-questions.
+      demo-daily-questions: ${BMS_HELP_ASK_DEMO_DAILY_QUESTIONS:20}
       user-hourly-questions: ${BMS_HELP_ASK_USER_HOURLY_QUESTIONS:30}
       budget-seconds: ${BMS_HELP_ASK_BUDGET_SECONDS:10}
       max-tokens: ${BMS_HELP_ASK_MAX_TOKENS:400}

@@ -58,7 +58,8 @@ class PermissionMatrixIT extends IntegrationTest {
             "retail_storekeeper",
             "retail_purchasing",
             "retail_till",
-            "retail_supervisor");
+            "retail_supervisor",
+            "demo_shop");
     static final Pattern ROW = Pattern.compile("^\\| `([a-z_]+\\.[a-z_]+\\.[a-z_]+)` \\|(.*)\\|\\s*$");
 
     @Autowired

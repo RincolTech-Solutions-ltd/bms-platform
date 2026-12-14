@@ -76,6 +76,7 @@ class NeverClaudeTest {
                 null,
                 null,
                 null,
+                null,
                 gemini,
                 provider("https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
                 deepseek);
@@ -102,6 +103,7 @@ class NeverClaudeTest {
     static AskProperties withReasoning(String gemini, String groq) {
         return new AskProperties(
                 "",
+                null,
                 null,
                 null,
                 null,
@@ -139,7 +141,7 @@ class NeverClaudeTest {
         assertThat(withReasoning(null, null).gemini().reasoning()).isEqualTo("minimal");
         assertThat(withReasoning(" ", null).gemini().reasoning()).isEqualTo("minimal");
         assertThat(withReasoning(" Low ", null).gemini().reasoning()).isEqualTo("low");
-        assertThat(new AskProperties("", null, null, null, null, null, null, null, null, null, null)
+        assertThat(new AskProperties("", null, null, null, null, null, null, null, null, null, null, null)
                         .gemini()
                         .reasoning())
                 .isEqualTo("minimal");
@@ -180,7 +182,7 @@ class NeverClaudeTest {
 
     @Test
     void aProviderWithoutAKeyIsSkippedAndNoKeyAtAllIsAnEmptyChain() {
-        AskProperties none = new AskProperties("", null, null, null, null, null, null, null, null, null, null);
+        AskProperties none = new AskProperties("", null, null, null, null, null, null, null, null, null, null, null);
         assertThat(AskProviders.from(none, new Factory()).chain()).isEmpty();
         AskProperties noGemini = properties(gemini(GEMINI_URL, null), deepseek(270_000L));
         assertThat(AskProviders.from(noGemini, new Factory()).chain())

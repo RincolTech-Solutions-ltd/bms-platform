@@ -227,6 +227,7 @@ A push subscription is per user per device (`push_subscriptions`, forced row-lev
 | Purchasing | staff | Given on top of another role to chosen people: records purchases and restocks (ADR-055) | Assigned branches |
 | Till and banking | staff | Given on top of another role to chosen people: closes the till and does the banking, the cash book of its branches (ADR-055, V74) | Assigned branches |
 | Supervisor | staff | Sees every seller's sales and totals, the dashboard and the sales analysis at its branches; no profit, cost, stock value, Users or Controls (ADR-055, V74) | Assigned branches |
+| Demo shop | staff | The one shared login of the demo business only (`demo_shop`, issue #1106, ADR-163, V168): sells, buys stock, sees the stock and money pages; no staff, settings, branches, payment set-up, imports, data export or billing. Given only by the demo business's nightly seed, never listed by `GET /roles` and refused to anyone who tries to give it | All branches |
 
 A user may hold several roles, each with its own branch scope. The effective permission
 set is the union; the branch scope applies per role (a user who is branch manager at A
@@ -312,153 +313,155 @@ application role holds neither `DELETE` nor `TRUNCATE` on `users`
 
 `Y` = granted. Blank = not granted. TA tenant admin, BM branch manager, LO loan officer,
 CA cashier, AC accountant, AU auditor, ME member, SA sales (the retail shop role, ADR-020), SK storekeeper, PU purchasing, TL till and banking and
-SV supervisor (the retail roles of ADR-055). Super admin acts only through the
+SV supervisor (the retail roles of ADR-055), DS demo shop (`demo_shop`, the one shared login of the demo business,
+issue #1106, ADR-163: the retail permissions of TA less `retail.branch_role.manage` and `retail.advisor.configure`, and the
+core permissions that only read). Super admin acts only through the
 platform API and holds no tenant permissions.
 
-| Permission | TA | BM | LO | CA | AC | AU | ME | SA | SK | PU | TL | SV |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `core.settings.read` | Y | Y | | | Y | Y | | | | | | |
-| `core.settings.manage` | Y | | | | | | | | | | | |
-| `core.payment_account.manage` | Y | | | | | | | | | | | |
-| `core.billing.read` | Y | | | | | | | | | | | |
-| `core.referrals.read` | Y | | | | | | | | | | | |
-| `core.branches.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `core.branches.manage` | Y | | | | | | | | | | | |
-| `core.users.read` | Y | Y | | | | Y | | | | | | |
-| `core.users.manage` | Y | | | | | | | | | | | |
-| `core.audit.read` | Y | Y | | | Y | Y | | | | | | |
-| `core.audit.export` | Y | | | | | Y | | | | | | |
-| `core.approvals.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `core.ledger.read` | Y | Y | | | Y | Y | | | | | | |
-| `core.ledger_accounts.manage` | Y | | | | Y | | | | | | | |
-| `core.journals.create` | Y | | | | Y | | | | | | | |
-| `core.journals.approve` | Y | | | | Y | | | | | | | |
-| `core.periods.close` | Y | | | | Y | | | | | | | |
-| `core.periods.approve_close` | Y | | | | Y | | | | | | | |
-| `core.payment_methods.manage` | Y | | | | Y | | | | | | | |
-| `core.notifications.read` | Y | Y | | | | Y | | | | | | |
-| `core.notification_templates.manage` | Y | | | | | | | | | | | |
-| `core.imports.manage` | Y | | | | Y | | | | | | | |
-| `core.imports.approve_commit` | Y | | | | Y | | | | | | | |
-| `core.imports.sign_off` | Y | | | | | | | | | | | |
-| `core.imports.view_raw` | Y | | | | | | | | | | | |
-| `core.payments.read` | Y | Y | | Y | Y | Y | | | | | | |
-| `core.payments.collect` | Y | Y | | Y | | | | | | | | |
-| `core.payments.allocate` | Y | | | Y | Y | | | | | | | |
-| `core.payments.allocate_approve` | Y | Y | | | Y | | | | | | | |
-| `core.payments.manage` | Y | | | | Y | | | | | | | |
-| `core.reports.financial` | Y | Y | | | Y | Y | | | | | | |
-| `core.reports.audit` | Y | | | | | Y | | | | | | |
-| `core.data_export.run` | Y | | | | | | | | | | | |
-| `lending.members.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.members.create` | Y | Y | Y | | | | | | | | | |
-| `lending.members.update` | Y | Y | Y | | | | | | | | | |
-| `lending.members.verify_kyc` | Y | Y | | | | | | | | | | |
-| `lending.members.blacklist` | Y | Y | | | | | | | | | | |
-| `lending.members.transfer_approve` | Y | | | | | | | | | | | |
-| `lending.products.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.products.manage` | Y | | | | | | | | | | | |
-| `lending.loans.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.loans.create` | Y | Y | Y | | | | | | | | | |
-| `lending.loans.appraise` | Y | Y | Y | | | | | | | | | |
-| `lending.loans.approve` | Y | Y | | | | | | | | | | |
-| `lending.loans.cancel` | Y | Y | Y | | | | | | | | | |
-| `lending.loans.bring_in` | Y | Y | | | | | | | | | | |
-| `lending.disbursements.request` | Y | Y | | Y | | | | | | | | |
-| `lending.disbursements.authorise` | Y | Y | | | Y | | | | | | | |
-| `lending.repayments.create` | Y | Y | | Y | | | | | | | | |
-| `lending.repayments.reverse_request` | Y | Y | | Y | Y | | | | | | | |
-| `lending.repayments.reverse_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.credits.refund_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.charges.waive_request` | Y | Y | | | Y | | | | | | | |
-| `lending.charges.waive_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.charges.waive_fee_interest` | Y | | | | Y | | | | | | | |
-| `lending.loans.write_off_request` | Y | | | | Y | | | | | | | |
-| `lending.loans.write_off_approve` | Y | | | | | | | | | | | |
-| `lending.loans.restructure_request` | Y | Y | | | | | | | | | | |
-| `lending.loans.restructure_approve` | Y | | | | Y | | | | | | | |
-| `lending.loans.renew_request` | Y | Y | Y | Y | | | | | | | | |
-| `lending.loans.renew_approve` | Y | Y | | | | | | | | | | |
-| `lending.collateral.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.collateral.manage` | Y | Y | Y | | | | | | | | | |
-| `lending.collateral.release_request` | Y | Y | Y | | | | | | | | | |
-| `lending.collateral.release_approve` | Y | Y | | | | | | | | | | |
-| `lending.savings.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.savings.open` | Y | Y | Y | | | | | | | | | |
-| `lending.savings.deposit` | Y | Y | | Y | | | | | | | | |
-| `lending.savings.withdraw` | Y | Y | | Y | | | | | | | | |
-| `lending.savings.withdraw_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.savings_products.manage` | Y | | | | | | | | | | | |
-| `lending.investments.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.investments.open` | Y | Y | Y | | | | | | | | | |
-| `lending.investments.fund` | Y | Y | | Y | | | | | | | | |
-| `lending.investments.payout` | Y | Y | | Y | | | | | | | | |
-| `lending.investments.early_withdraw_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.investments.fund_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.investments.reverse_approve` | Y | Y | | | Y | | | | | | | |
-| `lending.investment_products.manage` | Y | | | | | | | | | | | |
-| `lending.collections.read` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.collections.log_action` | Y | Y | Y | Y | | | | | | | | |
-| `lending.collections.assign` | Y | Y | | | | | | | | | | |
-| `lending.collections.all_officers` | Y | Y | | Y | Y | Y | | | | | | |
-| `lending.members.contact` | Y | Y | Y | | | | | | | | | |
-| `lending.reports.portfolio` | Y | Y | | | Y | Y | | | | | | |
-| `lending.reports.collections` | Y | Y | Y | Y | Y | Y | | | | | | |
-| `lending.reports.members` | Y | Y | | | | Y | | | | | | |
-| `lending.reports.compliance` | Y | | | | Y | Y | | | | | | |
-| `lending.insights.read` | Y | Y | Y | | Y | Y | | | | | | |
-| `lending.insights.all_officers` | Y | Y | | | Y | Y | | | | | | |
-| `lending.insights.export` | Y | Y | Y | | Y | Y | | | | | | |
-| `lending.advisor.use` | Y | Y | | | Y | Y | | | | | | |
-| `lending.advisor.configure` | Y | | | | | | | | | | | |
-| `member.self.read` | | | | | | | Y | | | | | |
-| `member.self.apply` | | | | | | | Y | | | | | |
-| `member.self.pay` | | | | | | | Y | | | | | |
-| `retail.catalogue.manage` | Y | | | | | | | | | | | |
-| `retail.price.edit` | Y | | | | | | | | | | | |
-| `retail.price.below_cost` | | | | | | | | | | | | |
-| `retail.customer.manage` | Y | | | | | | | Y | | | | |
-| `retail.sale.create` | Y | | | | | | | Y | | | | |
-| `retail.sale.read` | Y | | | | | | | Y | | | | Y |
-| `retail.sale.void` | Y | | | | | | | | | | | |
-| `retail.sale.all_sellers` | Y | | | | | | | | | | | Y |
-| `retail.offline.resolve` | Y | | | | | | | | | | | Y |
-| `retail.till.close` | Y | | | | | | | | | | Y | |
-| `retail.stock.read` | Y | Y | | | | | | Y | Y | Y | | Y |
-| `retail.stock.transfer` | Y | | | | | | | | Y | | | |
-| `retail.stocktake.commit` | Y | | | | | | | | Y | | | |
-| `retail.stocktake.count` | Y | Y | | | | | | Y | Y | | | Y |
-| `retail.stocktake.see_expected` | Y | Y | | | | | | | | | | Y |
-| `retail.purchase.create` | Y | | | | | | | | | Y | | |
-| `retail.usage.report` | Y | | | | | | | Y | Y | | | |
-| `retail.profit.read` | Y | | | | | | | | | | | |
-| `retail.cashbook.read` | Y | | | | | | | | | | Y | |
-| `retail.savings.record` | Y | | | | | | | | | | Y | |
-| `retail.savings.overwrite` | Y | | | | | | | | | | | |
-| `retail.banking.record` | Y | | | | | | | | | | Y | |
-| `retail.expense.record` | Y | | | | | | | | | | Y | |
-| `retail.expense.manage` | Y | | | | | | | | | | | |
-| `retail.withdrawal.record` | Y | | | | | | | | | | | |
-| `retail.advance.create` | Y | | | | | | | | | | | |
-| `retail.advance.repay` | Y | | | | | | | | | | | |
-| `retail.cashbook.void` | Y | | | | | | | | | | | |
-| `retail.entry.backdate` | Y | | | | | | | | | | | |
-| `retail.branch_role.manage` | Y | | | | | | | | | | | |
-| `retail.pricelist.manage` | Y | | | | | | | | | | | |
-| `retail.pricelist.use` | Y | | | | | | | | | | | |
-| `retail.price.override` | Y | | | | | | | Y | | | | |
-| `retail.credit.manage` | Y | | | | | | | | | | | |
-| `retail.credit.write_off` | Y | | | | | | | | | | | |
-| `retail.credit.override` | Y | | | | | | | | | | | |
-| `retail.sale.return` | Y | | | | | | | | | | | |
-| `retail.payable.manage` | Y | | | | | | | | | | | |
-| `retail.purchase.approve` | Y | | | | | | | | | | | |
-| `retail.document.issue` | Y | | | | | | | | | | | |
-| `retail.controls.read` | Y | | | | | | | | | | | |
-| `retail.entry_location.read` | Y | | | | | | | | | | | |
-| `retail.order.manage` | Y | | | | | | | Y | | | | |
-| `retail.advisor.use` | Y | | | | | | | | | | | |
-| `retail.advisor.configure` | Y | | | | | | | | | | | |
+| Permission | TA | BM | LO | CA | AC | AU | ME | SA | SK | PU | TL | SV | DS |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `core.settings.read` | Y | Y | | | Y | Y | | | | | | | Y |
+| `core.settings.manage` | Y | | | | | | | | | | | | |
+| `core.payment_account.manage` | Y | | | | | | | | | | | | |
+| `core.billing.read` | Y | | | | | | | | | | | | |
+| `core.referrals.read` | Y | | | | | | | | | | | | |
+| `core.branches.read` | Y | Y | Y | Y | Y | Y | | | | | | | Y |
+| `core.branches.manage` | Y | | | | | | | | | | | | |
+| `core.users.read` | Y | Y | | | | Y | | | | | | | Y |
+| `core.users.manage` | Y | | | | | | | | | | | | |
+| `core.audit.read` | Y | Y | | | Y | Y | | | | | | | Y |
+| `core.audit.export` | Y | | | | | Y | | | | | | | |
+| `core.approvals.read` | Y | Y | Y | Y | Y | Y | | | | | | | Y |
+| `core.ledger.read` | Y | Y | | | Y | Y | | | | | | | Y |
+| `core.ledger_accounts.manage` | Y | | | | Y | | | | | | | | |
+| `core.journals.create` | Y | | | | Y | | | | | | | | |
+| `core.journals.approve` | Y | | | | Y | | | | | | | | |
+| `core.periods.close` | Y | | | | Y | | | | | | | | |
+| `core.periods.approve_close` | Y | | | | Y | | | | | | | | |
+| `core.payment_methods.manage` | Y | | | | Y | | | | | | | | |
+| `core.notifications.read` | Y | Y | | | | Y | | | | | | | |
+| `core.notification_templates.manage` | Y | | | | | | | | | | | | |
+| `core.imports.manage` | Y | | | | Y | | | | | | | | |
+| `core.imports.approve_commit` | Y | | | | Y | | | | | | | | |
+| `core.imports.sign_off` | Y | | | | | | | | | | | | |
+| `core.imports.view_raw` | Y | | | | | | | | | | | | |
+| `core.payments.read` | Y | Y | | Y | Y | Y | | | | | | | |
+| `core.payments.collect` | Y | Y | | Y | | | | | | | | | |
+| `core.payments.allocate` | Y | | | Y | Y | | | | | | | | |
+| `core.payments.allocate_approve` | Y | Y | | | Y | | | | | | | | |
+| `core.payments.manage` | Y | | | | Y | | | | | | | | |
+| `core.reports.financial` | Y | Y | | | Y | Y | | | | | | | Y |
+| `core.reports.audit` | Y | | | | | Y | | | | | | | Y |
+| `core.data_export.run` | Y | | | | | | | | | | | | |
+| `lending.members.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.members.create` | Y | Y | Y | | | | | | | | | | |
+| `lending.members.update` | Y | Y | Y | | | | | | | | | | |
+| `lending.members.verify_kyc` | Y | Y | | | | | | | | | | | |
+| `lending.members.blacklist` | Y | Y | | | | | | | | | | | |
+| `lending.members.transfer_approve` | Y | | | | | | | | | | | | |
+| `lending.products.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.products.manage` | Y | | | | | | | | | | | | |
+| `lending.loans.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.loans.create` | Y | Y | Y | | | | | | | | | | |
+| `lending.loans.appraise` | Y | Y | Y | | | | | | | | | | |
+| `lending.loans.approve` | Y | Y | | | | | | | | | | | |
+| `lending.loans.cancel` | Y | Y | Y | | | | | | | | | | |
+| `lending.loans.bring_in` | Y | Y | | | | | | | | | | | |
+| `lending.disbursements.request` | Y | Y | | Y | | | | | | | | | |
+| `lending.disbursements.authorise` | Y | Y | | | Y | | | | | | | | |
+| `lending.repayments.create` | Y | Y | | Y | | | | | | | | | |
+| `lending.repayments.reverse_request` | Y | Y | | Y | Y | | | | | | | | |
+| `lending.repayments.reverse_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.credits.refund_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.charges.waive_request` | Y | Y | | | Y | | | | | | | | |
+| `lending.charges.waive_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.charges.waive_fee_interest` | Y | | | | Y | | | | | | | | |
+| `lending.loans.write_off_request` | Y | | | | Y | | | | | | | | |
+| `lending.loans.write_off_approve` | Y | | | | | | | | | | | | |
+| `lending.loans.restructure_request` | Y | Y | | | | | | | | | | | |
+| `lending.loans.restructure_approve` | Y | | | | Y | | | | | | | | |
+| `lending.loans.renew_request` | Y | Y | Y | Y | | | | | | | | | |
+| `lending.loans.renew_approve` | Y | Y | | | | | | | | | | | |
+| `lending.collateral.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.collateral.manage` | Y | Y | Y | | | | | | | | | | |
+| `lending.collateral.release_request` | Y | Y | Y | | | | | | | | | | |
+| `lending.collateral.release_approve` | Y | Y | | | | | | | | | | | |
+| `lending.savings.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.savings.open` | Y | Y | Y | | | | | | | | | | |
+| `lending.savings.deposit` | Y | Y | | Y | | | | | | | | | |
+| `lending.savings.withdraw` | Y | Y | | Y | | | | | | | | | |
+| `lending.savings.withdraw_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.savings_products.manage` | Y | | | | | | | | | | | | |
+| `lending.investments.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.investments.open` | Y | Y | Y | | | | | | | | | | |
+| `lending.investments.fund` | Y | Y | | Y | | | | | | | | | |
+| `lending.investments.payout` | Y | Y | | Y | | | | | | | | | |
+| `lending.investments.early_withdraw_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.investments.fund_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.investments.reverse_approve` | Y | Y | | | Y | | | | | | | | |
+| `lending.investment_products.manage` | Y | | | | | | | | | | | | |
+| `lending.collections.read` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.collections.log_action` | Y | Y | Y | Y | | | | | | | | | |
+| `lending.collections.assign` | Y | Y | | | | | | | | | | | |
+| `lending.collections.all_officers` | Y | Y | | Y | Y | Y | | | | | | | |
+| `lending.members.contact` | Y | Y | Y | | | | | | | | | | |
+| `lending.reports.portfolio` | Y | Y | | | Y | Y | | | | | | | |
+| `lending.reports.collections` | Y | Y | Y | Y | Y | Y | | | | | | | |
+| `lending.reports.members` | Y | Y | | | | Y | | | | | | | |
+| `lending.reports.compliance` | Y | | | | Y | Y | | | | | | | |
+| `lending.insights.read` | Y | Y | Y | | Y | Y | | | | | | | |
+| `lending.insights.all_officers` | Y | Y | | | Y | Y | | | | | | | |
+| `lending.insights.export` | Y | Y | Y | | Y | Y | | | | | | | |
+| `lending.advisor.use` | Y | Y | | | Y | Y | | | | | | | |
+| `lending.advisor.configure` | Y | | | | | | | | | | | | |
+| `member.self.read` | | | | | | | Y | | | | | | |
+| `member.self.apply` | | | | | | | Y | | | | | | |
+| `member.self.pay` | | | | | | | Y | | | | | | |
+| `retail.catalogue.manage` | Y | | | | | | | | | | | | Y |
+| `retail.price.edit` | Y | | | | | | | | | | | | Y |
+| `retail.price.below_cost` | | | | | | | | | | | | | |
+| `retail.customer.manage` | Y | | | | | | | Y | | | | | Y |
+| `retail.sale.create` | Y | | | | | | | Y | | | | | Y |
+| `retail.sale.read` | Y | | | | | | | Y | | | | Y | Y |
+| `retail.sale.void` | Y | | | | | | | | | | | | Y |
+| `retail.sale.all_sellers` | Y | | | | | | | | | | | Y | Y |
+| `retail.offline.resolve` | Y | | | | | | | | | | | Y | Y |
+| `retail.till.close` | Y | | | | | | | | | | Y | | Y |
+| `retail.stock.read` | Y | Y | | | | | | Y | Y | Y | | Y | Y |
+| `retail.stock.transfer` | Y | | | | | | | | Y | | | | Y |
+| `retail.stocktake.commit` | Y | | | | | | | | Y | | | | Y |
+| `retail.stocktake.count` | Y | Y | | | | | | Y | Y | | | Y | Y |
+| `retail.stocktake.see_expected` | Y | Y | | | | | | | | | | Y | Y |
+| `retail.purchase.create` | Y | | | | | | | | | Y | | | Y |
+| `retail.usage.report` | Y | | | | | | | Y | Y | | | | Y |
+| `retail.profit.read` | Y | | | | | | | | | | | | Y |
+| `retail.cashbook.read` | Y | | | | | | | | | | Y | | Y |
+| `retail.savings.record` | Y | | | | | | | | | | Y | | Y |
+| `retail.savings.overwrite` | Y | | | | | | | | | | | | Y |
+| `retail.banking.record` | Y | | | | | | | | | | Y | | Y |
+| `retail.expense.record` | Y | | | | | | | | | | Y | | Y |
+| `retail.expense.manage` | Y | | | | | | | | | | | | Y |
+| `retail.withdrawal.record` | Y | | | | | | | | | | | | Y |
+| `retail.advance.create` | Y | | | | | | | | | | | | Y |
+| `retail.advance.repay` | Y | | | | | | | | | | | | Y |
+| `retail.cashbook.void` | Y | | | | | | | | | | | | Y |
+| `retail.entry.backdate` | Y | | | | | | | | | | | | Y |
+| `retail.branch_role.manage` | Y | | | | | | | | | | | | |
+| `retail.pricelist.manage` | Y | | | | | | | | | | | | Y |
+| `retail.pricelist.use` | Y | | | | | | | | | | | | Y |
+| `retail.price.override` | Y | | | | | | | Y | | | | | Y |
+| `retail.credit.manage` | Y | | | | | | | | | | | | Y |
+| `retail.credit.write_off` | Y | | | | | | | | | | | | Y |
+| `retail.credit.override` | Y | | | | | | | | | | | | Y |
+| `retail.sale.return` | Y | | | | | | | | | | | | Y |
+| `retail.payable.manage` | Y | | | | | | | | | | | | Y |
+| `retail.purchase.approve` | Y | | | | | | | | | | | | Y |
+| `retail.document.issue` | Y | | | | | | | | | | | | Y |
+| `retail.controls.read` | Y | | | | | | | | | | | | Y |
+| `retail.entry_location.read` | Y | | | | | | | | | | | | Y |
+| `retail.order.manage` | Y | | | | | | | Y | | | | | Y |
+| `retail.advisor.use` | Y | | | | | | | | | | | | Y |
+| `retail.advisor.configure` | Y | | | | | | | | | | | | |
 
 The staff member and collateral screens (issue #280) offer an action only when the session holds its permission in the record's branch, from `permission_scopes`; the API remains the authority. An ID image is listed and opened only with `lending.members.verify_kyc`. No permission was added.
 
@@ -1050,6 +1053,18 @@ it adds declares a permission already in the matrix above (`lending.disbursement
 and `lending.loans.read` for the schedule, transactions and payoff quote), and the route permission
 test covers them. The `seed-lending` command has no route and no permission: it is refused in
 production and on any tenant holding data (`docs/runbooks/seed-lending.md`).
+
+The `reset-demo` command (issue #1106, ADR-163) has no route and no permission either. It wipes and reseeds only the business
+flagged `tenants.is_demo`, which only `bms_owner` sets; the command refuses any other business, production and an unset
+`BMS_DEMO_LOGIN_PASSWORD`, and the database function `app_demo_reset_wipe()` refuses any business not flagged, whatever calls
+it. The demo login's password lives in the host environment only and is shown on the demo business's sign-in page by design: it
+opens nothing but fabricated data. On the demo business `DemoGuard` refuses, with 403 `demo_restricted`, staff management, every
+setting, the plan, billing, closing, the password forgot and reset, two-step enrolment, recovery codes and sign out everywhere
+(chapter 7 section 7.11.4), every upload and feedback, decided on the matched handler rather than the raw URI, so no visitor can
+lock the others out or change the shared login, and no file a visitor sends is kept; the reset also deletes the business's
+objects from storage (`DemoFiles`). The outbox queues nothing for it, in Java and by a database trigger, so no number or address
+a visitor types is ever written to. Wrong passwords never lock the shared login, whose password is public; the per-IP limit of
+failed sign-ins stays. `DemoTenantIT` and `DemoFilesIT` prove each.
 
 Loan renewal (#918, `lending.loans`, ADR-128, migration `V152`) registers `loan_renewal` with two new permissions:
 `lending.loans.renew_request` (tenant admin, branch manager, loan officer, cashier), which also guards the renewal quote, and

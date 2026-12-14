@@ -853,11 +853,12 @@ class MigrationOrderIT {
                     .isZero();
             assertThat(owner.sql("""
                                     SELECT string_agg(role_key, ',' ORDER BY role_key) FROM role_permissions
-                                     WHERE permission_key = 'retail.price.override'
+                                     WHERE permission_key = 'retail.price.override' AND role_key <> 'demo_shop'
                                     """).query(String.class).single()).isEqualTo("retail_sales,tenant_admin");
             assertThat(owner.sql("""
                                     SELECT string_agg(role_key, ',' ORDER BY role_key) FROM role_permissions
                                      WHERE permission_key IN ('retail.pricelist.manage', 'retail.pricelist.use')
+                                       AND role_key <> 'demo_shop'
                                     """).query(String.class).single()).isEqualTo("tenant_admin,tenant_admin");
             // A half-recorded price is refused by the database: an override with no reason.
             assertThatThrownBy(
@@ -954,6 +955,7 @@ class MigrationOrderIT {
         assertThat(owner.sql("""
                                 SELECT string_agg(role_key || ':' || permission_key, ',' ORDER BY permission_key) FROM role_permissions
                                  WHERE permission_key IN ('retail.credit.manage', 'retail.credit.override')
+                                   AND role_key <> 'demo_shop'
                                 """).query(String.class).single())
                 .isEqualTo("tenant_admin:retail.credit.manage,tenant_admin:retail.credit.override");
         // The database refuses a limit below zero, an absurd limit and terms of more than a year.
@@ -1070,7 +1072,7 @@ class MigrationOrderIT {
                                 """).param(tenant).query(String.class).single()).isEqualTo("income:debit");
         assertThat(owner.sql("""
                                 SELECT string_agg(role_key, ',' ORDER BY role_key) FROM role_permissions
-                                 WHERE permission_key = 'retail.sale.return'
+                                 WHERE permission_key = 'retail.sale.return' AND role_key <> 'demo_shop'
                                 """).query(String.class).single()).isEqualTo("tenant_admin");
         assertThat(owner.sql("SELECT retail_sale_settled_minor(?, ?)")
                         .params(tenant, sale)
@@ -1206,7 +1208,7 @@ class MigrationOrderIT {
                 .isZero();
         assertThat(owner.sql("""
                                 SELECT string_agg(role_key || ':' || permission_key, ',' ORDER BY permission_key) FROM role_permissions
-                                 WHERE permission_key = 'retail.document.issue'
+                                 WHERE permission_key = 'retail.document.issue' AND role_key <> 'demo_shop'
                                 """).query(String.class).single()).isEqualTo("tenant_admin:retail.document.issue");
         String insert = "INSERT INTO documents (id, tenant_id, doc_type, object_key, content_type, size_bytes, sha256)"
                 + " VALUES (gen_random_uuid(), ?, ?, 'tenants/' || ?::text || '/' || gen_random_uuid()::text, 'application/pdf', 1,"
@@ -1412,6 +1414,7 @@ class MigrationOrderIT {
         assertThat(owner.sql("""
                                 SELECT string_agg(permission_key || '>' || role_key, ',' ORDER BY permission_key, role_key)
                                   FROM role_permissions WHERE permission_key IN ('retail.payable.manage', 'retail.purchase.approve')
+                                   AND role_key <> 'demo_shop'
                                 """).query(String.class).single())
                 .isEqualTo("retail.payable.manage>tenant_admin,retail.purchase.approve>tenant_admin");
         // The plain restock path is unchanged: another restock row inserts as before.
@@ -2199,7 +2202,7 @@ class MigrationOrderIT {
                             + "retail_storekeeper:retail.usage.report");
             // V74 (slice 2): seeing every seller's sales is the administrator's alone; the Sales role sees its own.
             assertThat(owner.sql("SELECT string_agg(role_key, ',' ORDER BY role_key) FROM role_permissions"
-                                    + " WHERE permission_key = 'retail.sale.all_sellers'")
+                                    + " WHERE permission_key = 'retail.sale.all_sellers' AND role_key <> 'demo_shop'")
                             .query(String.class)
                             .single())
                     .isEqualTo("retail_supervisor,tenant_admin");
@@ -2211,7 +2214,7 @@ class MigrationOrderIT {
                                      WHERE permission_key IN ('retail.cashbook.read', 'retail.savings.record',
                                                               'retail.banking.record', 'retail.expense.record',
                                                               'retail.till.close')
-                                       AND role_key <> 'tenant_admin'
+                                       AND role_key NOT IN ('tenant_admin', 'demo_shop')
                                     """).query(String.class).single())
                     .isEqualTo("retail_till:retail.banking.record,retail_till:retail.cashbook.read,"
                             + "retail_till:retail.expense.record,retail_till:retail.savings.record,"
@@ -2946,8 +2949,9 @@ class MigrationOrderIT {
                             .query(Long.class)
                             .single())
                     .isZero();
-            assertThat(owner.sql("SELECT role_key || ' ' || permission_key FROM role_permissions"
-                                    + " WHERE permission_key LIKE 'retail.advisor.%' ORDER BY 1")
+            assertThat(owner.sql(
+                                    "SELECT role_key || ' ' || permission_key FROM role_permissions"
+                                            + " WHERE permission_key LIKE 'retail.advisor.%' AND role_key <> 'demo_shop' ORDER BY 1")
                             .query(String.class)
                             .list())
                     // Administrators only: switching the assistant on shows the brief to nobody else (review of #735).
@@ -4287,7 +4291,10 @@ class MigrationOrderIT {
                                             + " AND permission_key NOT IN ('retail.stocktake.see_expected',"
                                             + " 'retail.stocktake.count')"
                                             // V165 also lets a branch manager open Count stock.
-                                            + " AND NOT (role_key = 'branch_manager' AND permission_key = 'retail.stock.read')")
+                                            + " AND NOT (role_key = 'branch_manager' AND permission_key = 'retail.stock.read')"
+                                            // V168's demo role (issue #1106) is DemoTenantIT's and
+                                            // PermissionMatrixIT's.
+                                            + " AND role_key <> 'demo_shop'")
                             .query(Long.class)
                             .single())
                     .isEqualTo(grants + 1);

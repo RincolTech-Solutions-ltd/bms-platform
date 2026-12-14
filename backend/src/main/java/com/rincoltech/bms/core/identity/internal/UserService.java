@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.identity.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.identity.DemoLogins;
 import com.rincoltech.bms.core.identity.TenantAdmins;
 import com.rincoltech.bms.core.identity.internal.UserApi.InvitationLink;
 import com.rincoltech.bms.core.identity.internal.UserApi.InviteUserRequest;
@@ -816,7 +817,9 @@ class UserService implements TenantAdmins {
                             .query(Long.class)
                             .single()
                     > 0;
-            if (!staffRole) {
+            // The demo role (issue #1106, ADR-163) is given only by the demo business's nightly seed, never by a
+            // person.
+            if (!staffRole || role.roleKey().equals(DemoLogins.ROLE)) {
                 problems.add(new FieldProblem("roles", "unknown_role", "No staff role " + role.roleKey() + "."));
                 continue;
             }

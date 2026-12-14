@@ -359,6 +359,25 @@ reap_offline_drills() {
     return 0
 }
 
+# The nightly reset of the demo business (issue #1106, ADR-163; bms-demo-reset.service writes both files). Silent on a host
+# that never ran it (production, or staging before the demo exists). A failed reset is reported at once; no good reset for
+# MONITOR_DEMO_RESET_HOURS (26) too, since the sign-in page would show a login the business may no longer have.
+MONITOR_DEMO_RESET_HOURS="${MONITOR_DEMO_RESET_HOURS:-26}"
+check_demo_reset() {
+    local problems=() t ok err
+    [[ -e "$STATE/last_demo_reset_ok" || -e "$STATE/last_demo_reset_error" ]] || return 0
+    t="$(now)"
+    ok="$(stamp_of "$STATE/last_demo_reset_ok")" || ok=0
+    err="$(stamp_of "$STATE/last_demo_reset_error")" || err=0
+    if (( err > ok )); then
+        problems+=("the last demo reset failed: $(head -c 300 "$STATE/last_demo_reset_error"); see state/demo-reset.log")
+    elif (( ok == 0 )); then
+        problems+=("no good demo reset recorded on this host")
+    elif (( t - ok > MONITOR_DEMO_RESET_HOURS * 3600 )); then
+        problems+=("the last good demo reset is $(( (t - ok) / 3600 )) hours old (limit ${MONITOR_DEMO_RESET_HOURS})")
+    fi
+    report demo_reset "$(join "${problems[@]}")"
+}
 main() {
     cd "$(dirname "$0")" || exit 1
     set -a
@@ -377,6 +396,7 @@ main() {
     check_tls
     check_backup
     check_drill
+    check_demo_reset
 
     # An unreachable Telegram must not tell the external monitor all is well.
     if [[ -n "${MONITOR_HEARTBEAT_URL:-}" ]] && (( SEND_FAILED == 0 )); then

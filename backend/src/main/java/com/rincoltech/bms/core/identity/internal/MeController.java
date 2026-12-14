@@ -164,12 +164,13 @@ class MeController {
     @Operation(summary = "The fixed role catalogue with permissions (FR-IAM-02)", operationId = "listRoles")
     @Transactional(readOnly = true)
     public RoleCatalogue roles() {
+        // The demo role (issue #1106) is never offered: only the demo business's nightly seed gives it.
         return new RoleCatalogue(jdbc.sql("""
                         SELECT r.key, r.name, r.mfa_required,
                                coalesce(array_agg(rp.permission_key ORDER BY rp.permission_key)
                                         FILTER (WHERE rp.permission_key IS NOT NULL), '{}') AS permissions
                           FROM roles r LEFT JOIN role_permissions rp ON rp.role_key = r.key
-                         WHERE r.kind = 'staff'
+                         WHERE r.kind = 'staff' AND r.key <> 'demo_shop'
                          GROUP BY r.key, r.name, r.mfa_required
                          ORDER BY r.key
                         """)

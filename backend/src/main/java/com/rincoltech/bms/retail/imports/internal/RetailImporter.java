@@ -18,6 +18,7 @@ import com.rincoltech.bms.retail.cashbook.CashBookHistory.ExpenseItem;
 import com.rincoltech.bms.retail.catalogue.CatalogueHistory;
 import com.rincoltech.bms.retail.catalogue.CatalogueHistory.Product;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
+import com.rincoltech.bms.retail.imports.RetailExports;
 import com.rincoltech.bms.retail.imports.internal.ExportFile.Row;
 import com.rincoltech.bms.retail.imports.internal.ExportFile.RowProblem;
 import com.rincoltech.bms.retail.purchasing.PurchaseHistory;
@@ -76,7 +77,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * files before it stay committed, and a re-run skips what they wrote.
  */
 @Service
-public class RetailImporter {
+public class RetailImporter implements RetailExports {
 
     static final String SOURCE_TYPE = "retail.import";
 
@@ -316,6 +317,22 @@ public class RetailImporter {
             }
             return report;
         });
+    }
+
+    @Override
+    public Result importExport(String tenantSlug, Path dir, LocalDate firstLiveDate) {
+        // Only the demo business's nightly seed comes this way (review of #1109): a live business is imported by the
+        // import-retail command and the import routes, never by another module.
+        boolean demo = Boolean.TRUE.equals(tenants.callAsTenant(
+                tenantSlug,
+                "retail",
+                () -> transactions.execute(s -> currentTenant.profile().demo())));
+        if (!demo) {
+            throw new IllegalStateException(
+                    "tenant " + tenantSlug + " is not the demo business; RetailExports refused");
+        }
+        ImportReport report = run(tenantSlug, dir, false, firstLiveDate);
+        return new Result(report.failed(), report.render());
     }
 
     // JUSTIFICATION-A3: issue #135 makes this command's code the loader of the retail_v1 template, no second path.

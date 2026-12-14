@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.identity.ProvisioningKeys;
 import com.rincoltech.bms.core.imports.PurgeImportCommand;
 import com.rincoltech.bms.core.imports.RehearseImportCommand;
 import com.rincoltech.bms.lending.seed.LendingSeedCommand;
+import com.rincoltech.bms.retail.demo.DemoResetCommand;
 import com.rincoltech.bms.retail.imports.RetailImportCommand;
 import com.rincoltech.bms.retail.imports.StageImportRunCommand;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
@@ -29,6 +30,9 @@ import org.springframework.modulith.Modulithic;
  * bms-api.jar stage-import-run --tenant <slug> --dir <path>} stages a fabricated run to rehearse, refused in production.
  * {@code java -jar bms-api.jar purge-import --tenant <id> --run <id> --operator <email> --witness <email>} purges a signed
  * off import run at stage 9 and prints its certificate of deletion (issue #139).
+ * {@code java -jar bms-api.jar reset-demo --tenant <slug>} puts the demo business back to its seeded Demo Shop and exits; the
+ * host's timer runs it each night, and it is refused in production and for any other business ({@code
+ * docs/runbooks/demo-tenant.md}, issue #1106).
  * Neither command runs unless named: the image's default startup is the web application.
  */
 @SpringBootApplication
@@ -49,6 +53,9 @@ public class BmsApplication {
         }
         if (args.length > 0 && args[0].equals(LendingSeedCommand.NAME)) {
             System.exit(LendingSeedCommand.run(BmsApplication.class, args));
+        }
+        if (args.length > 0 && args[0].equals(DemoResetCommand.NAME)) {
+            System.exit(DemoResetCommand.run(BmsApplication.class, args));
         }
         if (args.length > 0 && args[0].equals(RehearseImportCommand.NAME)) {
             System.exit(RehearseImportCommand.run(BmsApplication.class, args));

@@ -44,6 +44,7 @@ packages.
 | Worker (a role) | db-scheduler inside the API process, state in PostgreSQL (ADR-008); can move to a second container of the same image with `BMS_SCHEDULER_ENABLED` | Drains the outbox (SMS, email, PDF rendering, report builds), runs scheduled jobs (nightly arrears, interest, reminders, reconciliation, key purge) |
 | Migrate (one-shot) | The API image's `migrate` command | Applies Flyway migrations as `bms_owner` before the application containers switch (ADR-006) |
 | Retail import (one-off) | The API image's `import-retail` command, run with `docker compose run` | Imports a retail tenant's normalised export at cutover as `bms_app` under the tenant's row-level security, without the web server or the scheduler (FR-RET-12, chapter 13 section 13.13) |
+| Demo reset (nightly, staging) | The API image's `reset-demo` command, run with `docker compose run` by the host's `bms-demo-reset.timer` at 02:00 Africa/Kampala | Puts the demo business (`tenants.is_demo`) back to its seeded Demo Shop as `bms_app`: the guarded wipe `app_demo_reset_wipe`, the Demo Shop export through the retail import, the cartons, price list and the shared login; refused in production and for any other business (issue #1106, ADR-163, `docs/runbooks/demo-tenant.md`) |
 | PostgreSQL 16 | Database | System of record for all tenants (chapter 6), and the job store (`scheduled_tasks`, ADR-008) |
 | Object storage | Cloudflare R2 (S3 API) | Generated PDFs, uploads, encrypted database backups |
 
@@ -126,6 +127,9 @@ lending.loans         -> lending.members, lending.products, lending.collateral, 
 lending.seed          -> lending.loans (LoanServicing), lending.savings (SavingsServicing),
                          lending.investments (InvestmentServicing),
                          lending.insights (InsightsSnapshots)
+retail.demo           -> retail.imports (RetailExports, the import-retail path), core.identity (DemoLogins),
+                         core.tenancy (CurrentTenant, DemoLogin, ModuleSettings, ModuleSetUp), core.jobs (TenantJobs);
+                         the reset-demo command of the demo business (issue #1106, ADR-163)
 lending.insights      -> core.tenancy, core.audit, core.jobs, core.notifications,
                          lending.savings (SavingsMetrics), lending.investments (InvestmentMetrics)
                          (reads the lending and ledger tables with SQL, read-only, under RLS; ADR-030; publishes the
@@ -225,6 +229,7 @@ to other modules.
 | `lending.manifest` | `...lending.manifest` | The lending module's registration (`ModuleManifest`) |
 | `lending.collateral` | `...lending.collateral` | The collateral register: items, valuations, the append-only custody timeline, photos and scans, and `collateral_release` as an approval action (#13) |
 | `lending.loans` | `...lending.loans` | Origination: draft, edit, guarantors, collateral pledges, submit, return, cancel, appraisal, decision, the status history; registers `CollateralPledges` so pledged items are not released (#41 to #43). Servicing (#108, ADR-026): disbursement, schedule, repayments with R-ALLOC, payoff quote, reversal with re-allocation, closure, write-off and recovery, each posting through `post_entry`; registers the `loan_disbursement`, `repayment_reversal` and `loan_write_off` approval actions; renewal (#918, ADR-128): the renewal quote and request, the `loan_renewal` approval action, the principal moved to a new loan within loans receivable; `LoanServicing`, the port for commands without a principal |
+| `retail.demo` | `...retail.demo` | The `reset-demo` command: puts the demo business back to the help videos' Demo Shop each night, through the guarded wipe of V168 and the retail import (`RetailExports`); refused for any business not flagged `is_demo` and in production (#1106, ADR-163) |
 | `lending.seed` | `...lending.seed` | The `seed-lending` command: fabricated members, products, applications and serviced loans for one empty staging tenant, through `LoanServicing` (#108, ADR-026); with `--insights-demo [--scale N]`, twelve months of fabricated history and its snapshots (#153) |
 | `lending.insights` | `...lending.insights` | The insights read model (#153, ADR-030): the morning brief, portfolio, revenue from posted journal lines, member activity, drill-down tables and CSV export; the nightly `lending_loan_daily_snapshots` job until increment 6 owns it; the owner's daily digest through the outbox; `InsightsPanel`, the registry savings and investments plug into; `InsightsSnapshots`, the backfill port for the seed |
 | `lending.products` | `...lending.products` | Loan products with immutable versions and fees, archive; `ScheduleCalculator`, the public home of rules R-ROUND, R-TERM, R-RATE, R-FLAT and R-DECL; the schedule preview (#40) |

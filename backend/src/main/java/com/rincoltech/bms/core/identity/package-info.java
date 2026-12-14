@@ -8,7 +8,8 @@
  * {@link com.rincoltech.bms.core.identity.ProvisioningKeys}, for provisioning a host, and
  * {@link com.rincoltech.bms.core.identity.DataKeys}, the application data key for any module that keeps a secret it must read
  * back (a lender's payment provider credentials, issue #233), and
- * {@link com.rincoltech.bms.core.identity.StaffDirectory}, for a module that assigns work to staff.
+ * {@link com.rincoltech.bms.core.identity.StaffDirectory}, for a module that assigns work to staff, and
+ * {@link com.rincoltech.bms.core.identity.DemoLogins}, the demo business's one shared sign-in for its nightly seed (issue #1106).
  */
 @ApplicationModule(
         id = "core.identity",

@@ -23,7 +23,7 @@ import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
 import { MenuShop, ShopHere, initials, storedOrDefaultBranch, useActiveBranch, useBranchSwitch } from './branch-picker';
-import { BranchTitle, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
+import { BranchTitle, DemoBanner, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
 import { PlanNotice } from './plan';
@@ -534,6 +534,7 @@ export function StaffBar({
         </div>
       </header>
       <OfflineBanner me={me} />
+      <DemoBanner />
     </>
   );
 }

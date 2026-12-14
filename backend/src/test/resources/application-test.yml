@@ -13,6 +13,9 @@ bms:
   # restore; production holds 2,500 until then (application.yml), and ImportBigFileIT runs its child at that limit.
   imports:
     max-rows: 100000
+  demo:
+    # FABRICATED: the demo login's password in tests only (issue #1106); on a host it comes from BMS_DEMO_LOGIN_PASSWORD.
+    login-password: Fabricated-Demo-Pass-2026
   tenancy:
     # Hyphenated hosts under one zone, as on staging (ADR-018). TestRestTemplate calls localhost,
     # which is the platform host here.
