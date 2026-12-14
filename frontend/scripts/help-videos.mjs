@@ -74,6 +74,7 @@ async function publish() {
   if (!release) {
     release = await api('/releases', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tag_name: TAG,
         name: 'Help videos',
