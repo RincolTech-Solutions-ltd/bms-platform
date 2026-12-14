@@ -369,6 +369,35 @@ class DemoTenantIT extends IntegrationTest {
                 .isEqualTo(loginId);
     }
 
+    @Test
+    void frDemo01_aResetPutsTheSharedLoginBackAsSeeded() {
+        seeder.reset(demo.slug());
+        UUID loginId = owner.sql("SELECT id FROM users WHERE tenant_id = ?")
+                .param(demo.tenantId())
+                .query(UUID.class)
+                .single();
+        owner.sql("""
+                        UPDATE users SET preferences = '{"tours": {"x": "dismissed"}}'::jsonb, step_up_failed_count = 4,
+                               step_up_locked_until = now() + interval '1 hour', failed_login_count = 3
+                         WHERE id = ?
+                        """).param(loginId).update();
+
+        seeder.reset(demo.slug());
+
+        Map<String, Object> row = owner.sql("""
+                        SELECT preferences::text AS preferences, step_up_failed_count, step_up_locked_until,
+                               failed_login_count, locked_until, mfa_enabled, status
+                          FROM users WHERE id = ?
+                        """).param(loginId).query().singleRow();
+        assertThat(row.get("preferences")).isEqualTo("{}");
+        assertThat(((Number) row.get("step_up_failed_count")).intValue()).isZero();
+        assertThat(row.get("step_up_locked_until")).isNull();
+        assertThat(((Number) row.get("failed_login_count")).intValue()).isZero();
+        assertThat(row.get("locked_until")).isNull();
+        assertThat(row.get("mfa_enabled")).isEqualTo(false);
+        assertThat(row.get("status")).isEqualTo("active");
+    }
+
     /** A request sent with this exact path, never encoded again: what a client could send byte for byte. */
     private ResponseEntity<JsonNode> raw(HttpMethod method, String path, Object body, String token) {
         org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();

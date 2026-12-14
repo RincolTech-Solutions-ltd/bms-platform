@@ -57,9 +57,12 @@ class DemoLoginService implements DemoLogins {
                             VALUES (?, current_setting('app.tenant_id')::uuid, 'staff', ?, ?, 'active')
                             """).params(id, fullName, login.email()).update();
         } else {
+            // Everything a visitor can change on the shared login goes back to its seeded state (#1106 decision 3): its tour
+            // progress and other preferences, and both lock counters.
             jdbc.sql("""
                             UPDATE users SET full_name = ?, status = 'active', failed_login_count = 0, locked_until = NULL,
-                                   mfa_enabled = false, updated_at = ?
+                                   mfa_enabled = false, preferences = '{}'::jsonb, step_up_failed_count = 0,
+                                   step_up_locked_until = NULL, updated_at = ?
                              WHERE id = ?
                             """).params(fullName, now, id).update();
         }
