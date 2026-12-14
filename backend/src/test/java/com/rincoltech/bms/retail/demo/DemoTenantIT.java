@@ -249,6 +249,7 @@ class DemoTenantIT extends IntegrationTest {
     void frDemo04_theSignInHintShowsOnTheDemoBusinessOnly() {
         JsonNode demoBrand =
                 Api.tenant(http, demo.slug()).get("/api/v1/branding", null).getBody();
+        assertThat(demoBrand.get("demo_business").asBoolean()).isTrue();
         assertThat(demoBrand.get("demo").get("email").asString()).isEqualTo(login.email());
         assertThat(demoBrand.get("demo").get("password").asString())
                 .isEqualTo(login.password().orElseThrow());

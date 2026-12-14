@@ -1,5 +1,6 @@
 import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
-import { type FormEvent, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
+import { type FormEvent, useContext, useState } from 'react';
 import { api, type MfaEnrolment, problemOf, type SignInResponse } from '../../api/client';
 import { signInLogin } from '../../api/sign-in-reset';
 import { BusyButton } from '../../app/ui/BusyButton';
@@ -10,6 +11,7 @@ import { InstallPrompt } from '../../install/InstallPrompt';
 import { TOAST_MS, useToast } from '../staff/retail/toast';
 import { ErrorLine, RecoveryCodes, StepHeader, TwoStepSetup } from './steps';
 import { VersionNote } from '../../app/about';
+import { useDemoBusiness } from '../../app/branding';
 
 // Staff sign-in (FR-IAM-04 to FR-IAM-06, FR-IAM-11): password, then the second factor when the
 // account has one, or TOTP enrolment when the role requires it. Recovery codes are shown once,
@@ -21,6 +23,34 @@ type Step =
   | { kind: 'challenge'; mfaToken: string }
   | { kind: 'enrol'; mfaToken: string; enrolment: MfaEnrolment }
   | { kind: 'codes'; codes: string[] };
+
+/**
+ * The demo business's sign-in hint (issue #1106, ADR-163 decision 4): its one shared login, shown on its own sign-in page so a
+ * visitor signs in at once, with a button that fills both fields. Nothing on any other business's host.
+ */
+export function DemoSignInHint({ onUse }: { onUse: (email: string, password: string) => void }) {
+  // The page can be drawn without the app's query client (its own tests); then there is no branding to read, and no hint.
+  if (!useContext(QueryClientContext)) return null;
+  return <DemoSignInHintShown onUse={onUse} />;
+}
+
+function DemoSignInHintShown({ onUse }: { onUse: (email: string, password: string) => void }) {
+  const { login } = useDemoBusiness();
+  if (!login) return null;
+  return (
+    <div role="note" className="demo-hint stack">
+      <p>This is a demo shop. Anyone can try it, and everything is cleared every night.</p>
+      <p>
+        Email: <strong>{login.email}</strong>
+        <br />
+        Password: <strong>{login.password}</strong>
+      </p>
+      <button type="button" className="btn-sm" onClick={() => onUse(login.email, login.password)}>
+        Use the demo login
+      </button>
+    </div>
+  );
+}
 
 export function SignIn() {
   const navigate = useNavigate();
@@ -143,6 +173,12 @@ export function SignIn() {
               <BusyButton type="button" busy={ending} onClick={() => void retryLogout()}>Try again</BusyButton>
             </div>
           )}
+          <DemoSignInHint
+            onUse={(email, demoPassword) => {
+              setLogin(email);
+              setPassword(demoPassword);
+            }}
+          />
           <ErrorLine message={message} />
           <form onSubmit={submitPassword} className="form-stack">
             <div>

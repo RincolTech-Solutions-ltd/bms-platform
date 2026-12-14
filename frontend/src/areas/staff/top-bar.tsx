@@ -1,7 +1,7 @@
 import { QueryClientContext } from '@tanstack/react-query';
 import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { Me } from '../../api/client';
-import { useShellBrand } from '../../app/branding';
+import { useDemoBusiness, useShellBrand } from '../../app/branding';
 import { useDeviceOnline, useLoadedAt } from '../../app/refresh-button';
 import { useOffline, useOnline } from '../../offline/offline-context';
 import { figuresTime } from '../../offline/read-cache';
@@ -192,6 +192,21 @@ export function SignOutEverywhere({ open, waiting, busy, onConfirm, onClose }: {
       <p>You sign in again with your password.</p>
       {waiting > 0 && <p className="muted">{waiting === 1 ? '1 sale is' : `${waiting} sales are`} still on this phone. They stay here and are sent when you sign in here again.</p>}
     </Sheet>
+  );
+}
+
+/**
+ * Under the bar on the demo business only (issue #1106, ADR-163 decision 4): one quiet line that says it is a demo and is
+ * cleared every night. Neutral, with the info icon, as the offline banner: never a status colour and never red.
+ */
+export function DemoBanner() {
+  const { demo } = useDemoBusiness();
+  if (!demo) return null;
+  return (
+    <p role="note" className="demo-banner">
+      {icons.info}
+      <span>Demo shop. Anything you do is cleared every night.</span>
+    </p>
   );
 }
 

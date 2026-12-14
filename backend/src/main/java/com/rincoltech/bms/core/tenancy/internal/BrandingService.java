@@ -62,7 +62,12 @@ class BrandingService implements Letterheads {
                     description =
                             "The demo business only (issue #1106, ADR-163): the shared demo sign-in to show on the sign-in page and"
                                     + " the quiet demo banner; null for every other business")
-            DemoHint demo) {}
+            DemoHint demo,
+
+            @Schema(
+                    description =
+                            "True on the demo business only (issue #1106, ADR-163): the app shows its quiet demo banner")
+            boolean demoBusiness) {}
 
     /** The shared demo sign-in, public by design: anyone may use it and the data is cleared every night. */
     @Schema(name = "DemoHint")
@@ -110,7 +115,8 @@ class BrandingService implements Letterheads {
                 text.orElse(null),
                 s.logoDocumentId() == null ? null : LOGO_PATH + "?v=" + s.logoDocumentId(),
                 modules.enabledKeys(),
-                demoHint());
+                demoHint(),
+                tenant.profile().demo());
     }
 
     /** The hint only on the demo business, and only once the host has set its password; never on any other business. */

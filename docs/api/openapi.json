@@ -1551,6 +1551,13 @@
       },
       "Branding" : {
         "properties" : {
+          "demo" : {
+            "$ref" : "#/components/schemas/DemoHint"
+          },
+          "demo_business" : {
+            "description" : "True on the demo business only (issue #1106, ADR-163): the app shows its quiet demo banner",
+            "type" : "boolean"
+          },
           "display_name" : {
             "type" : "string"
           },
@@ -2742,6 +2749,17 @@
           "weekly_email" : {
             "description" : "Whether the Owner is emailed a copy every week (on until switched off)",
             "type" : "boolean"
+          }
+        }
+      },
+      "DemoHint" : {
+        "description" : "The demo business only (issue #1106, ADR-163): the shared demo sign-in to show on the sign-in page and the quiet demo banner; null for every other business",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
           }
         }
       },
