@@ -93,7 +93,7 @@ describe('the Prices and packs heading of the Retail page (issue #1080)', () => 
     const prices = screen.getByRole('list', { name: 'Prices and packs' });
     const rows = within(prices).getAllByRole('link');
     expect(rows.map((r) => r.querySelector('.list-row-title')?.textContent)).toEqual(['Price lists', 'Cartons and boxes']);
-    expect(rows.map((r) => r.querySelector('.list-row-meta')?.textContent)).toEqual(['Lower prices for wholesale buyers', 'How many pieces, kg or metres are in a pack']);
+    expect(rows.map((r) => r.querySelector('.list-row-meta')?.textContent)).toEqual(['Lower prices for wholesale buyers', 'Pieces, kg or metres in each pack']);
     expect(rows[1]?.getAttribute('href')).toBe('/staff/retail/catalogue/products?packs=yes');
     const wholesale = screen.getByRole('list', { name: 'Wholesale pages' });
     expect(within(wholesale).queryByText('Price lists')).toBeNull();

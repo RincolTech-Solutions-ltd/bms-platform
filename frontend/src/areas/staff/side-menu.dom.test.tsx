@@ -216,7 +216,7 @@ describe('the groups and their order (issue #564)', () => {
     const packs = within(prices).getByRole('link', { name: 'Cartons and boxes' });
     // Part 1 of #1080: the row opens Items with packs=yes, whose list says how a carton or box is added.
     expect(packs.getAttribute('href')).toBe('/staff/retail/catalogue/products?packs=yes');
-    expect(document.getElementById(packs.getAttribute('aria-describedby') ?? '')?.textContent).toBe('How many pieces, kg or metres are in a pack');
+    expect(document.getElementById(packs.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Pieces, kg or metres in each pack');
     cleanup();
     // The groups read the switches, never the kind: one tool on shows its row alone; a store and shop business with only the
     // two-step move on, or shops only, has neither group.

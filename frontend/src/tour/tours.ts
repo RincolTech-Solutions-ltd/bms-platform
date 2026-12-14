@@ -1787,6 +1787,8 @@ export const unitsCapability: Tour = {
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 3: stock is kept in the single unit (issue #709, ADR-110).
   // Issue #1083 renamed the feature Cartons and boxes in this tour; a wording change does not re-show it to owners who finished it, so the version stays 3.
+  // Issue #1085: Add the packs points at the Cartons and boxes row (issue #1080), the Retail page's, which a phone reaches too, with the
+  // menu's named in words, instead of Catalogue then Items; still a wording change, so the version stays 3.
   version: 3,
   title: 'New: Cartons and boxes',
   audience: (me) => held(me, 'retail.catalogue.manage'),
@@ -1801,11 +1803,11 @@ export const unitsCapability: Tour = {
     {
       id: 'tile',
       route: '/staff/retail',
-      target: 'retail-catalogue',
+      target: 'retail-packs',
       module: 'retail',
       optional: true,
       title: 'Add the packs',
-      body: 'Open Catalogue, then Items. Choose Edit on an item and add its packs under Cartons and boxes. Then the sale and buy stock screens offer them.',
+      body: 'Open Cartons and boxes, under Prices and packs in the menu or here. Choose an item and add its packs. Then the sale and buy stock screens offer them.',
     },
   ],
 };

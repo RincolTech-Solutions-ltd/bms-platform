@@ -367,7 +367,7 @@ export const MONEY_SCREENS: RetailScreen[] = [
 export const PRICES_AND_PACKS = {
   label: 'Prices and packs',
   priceLists: { label: 'Price lists', hint: 'Lower prices for wholesale buyers' },
-  packs: { label: 'Cartons and boxes', hint: 'How many pieces, kg or metres are in a pack', path: '/staff/retail/catalogue/products', search: { packs: 'yes' } },
+  packs: { label: 'Cartons and boxes', hint: 'Pieces, kg or metres in each pack', path: '/staff/retail/catalogue/products', search: { packs: 'yes' } },
 } as const;
 
 /**

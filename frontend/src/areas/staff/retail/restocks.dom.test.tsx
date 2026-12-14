@@ -127,7 +127,7 @@ describe('the restock card', () => {
     expect(unitHint({ unit: 'roll', base_unit: 'roll' })).toBeNull();
     expect(unitHint({ base_unit: 'roll' })).toBeNull();
     // Review of #687: a short code a shop typed reads as its full word.
-    expect(unitHint({ unit: 'ctn', base_unit: 'pc' })).toBe('Entered in cartons but this item is kept in pieces? If that is wrong, correct this purchase and enter it again in the right unit.');
+    expect(unitHint({ unit: 'ctn', base_unit: 'pc' })).toBe('Entered in cartons but this item is kept in pieces? If that is wrong, choose the right unit for this line.');
   });
 });
 
@@ -143,7 +143,7 @@ describe('the unit hint on Buy stock (issue #1080)', () => {
   it('never shows the hint when the item has the box set up, and shows it when the item has no such box', () => {
     expect(chosenUnitHint(packed(true), 'u-box')).toBeNull();
     expect(chosenUnitHint(packed(true), undefined)).toBeNull();
-    expect(chosenUnitHint(packed(false), 'u-box')).toBe('Entered in boxes but this item is kept in pieces? If that is wrong, correct this purchase and enter it again in the right unit.');
+    expect(chosenUnitHint(packed(false), 'u-box')).toBe('Entered in boxes but this item is kept in pieces? If that is wrong, choose the right unit for this line.');
     expect(chosenUnitHint({ unit: 'pc', packs: [] }, 'u-gone')).toBeNull();
   });
 
