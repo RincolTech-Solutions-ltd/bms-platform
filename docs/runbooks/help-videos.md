@@ -50,8 +50,9 @@ is not H.264 High, `yuv420p` and AAC, is not 30 to 90 seconds or is over 8 MB. T
 
 Without the tools, run the **Help videos** workflow (Actions, Run workflow, optionally the article ids) and download the
 `help-videos` artifact: it holds the same files to commit. The workflow also runs every Monday and on a pull request that
-changes a script, the recorder or the seed, so a selector broken by a screen change shows within a week. It never installs
-anything with sudo: the runner's owner installs ffmpeg once.
+changes a script, the recorder or the seed, so a selector broken by a screen change shows within a week. On a GitHub-hosted
+runner (thrown away after the job) it installs ffmpeg with apt; on a self-hosted runner it never uses sudo, and the runner's
+owner installs ffmpeg once.
 
 A re-record writes new MP4 bytes into the repository history for good, so re-record a committed video only when its words or
 screens change, until the videos move out of git (ADR-162 decision 9, before the second batch).

@@ -44,8 +44,16 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: ffmpeg with libx264 and libass, and Piper in a virtual environment
         run: |
-          # No sudo on the runner: a missing ffmpeg is installed by its owner, never by a pull request.
-          command -v ffmpeg >/dev/null || { echo "::error::ffmpeg (with libx264 and libass) is not installed on this runner; see docs/runbooks/help-videos.md"; exit 1; }
+          # A GitHub-hosted runner is thrown away after the job, so ffmpeg is installed there; a self-hosted runner is never changed by
+          # a pull request (no sudo): its owner installs ffmpeg once, and the job says so if it is missing.
+          if ! command -v ffmpeg >/dev/null; then
+            if [ "$RUNNER_ENVIRONMENT" = "github-hosted" ]; then
+              sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+            else
+              echo "::error::ffmpeg (with libx264 and libass) is not installed on this self-hosted runner; see docs/runbooks/help-videos.md"
+              exit 1
+            fi
+          fi
           python3 -m venv "$RUNNER_TEMP/piper"
           "$RUNNER_TEMP/piper/bin/pip" install --quiet piper-tts==1.9.1
           echo "$RUNNER_TEMP/piper/bin" >> "$GITHUB_PATH"
