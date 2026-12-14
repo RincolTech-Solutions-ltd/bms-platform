@@ -209,8 +209,11 @@ const PRODUCTS: MockProduct[] = (SEED?.products ?? [
   costMinor: costMinor as number, sellMinor: sellMinor as number,
 }));
 
-/** The server's level filter: out is zero or less, low is at or below 10, the business level a business never set (issues #830, #1125). */
-const atLevel = (qty: number, level?: 'out' | 'low'): boolean => level === undefined || qty <= (level === 'out' ? 0 : 10);
+/**
+ * The server's level filter: out is zero or less, low is at or below the business's low stock level (issue #1125, ADR-165), 10
+ * when never set; at 0 only out items are low, as the server binds 0 (low includes out). Mock items have no level of their own.
+ */
+const atLevel = (qty: number, level: 'out' | 'low' | undefined, lowLevel: number): boolean => level === undefined || qty <= (level === 'out' ? 0 : lowLevel);
 const toMilli = (text: string): number => Math.round(Number(text) * 1000);
 /** A quantity without trailing zeros: 10.000 is 10. */
 const plainQty = (q: string): string => (q.includes('.') ? q.replace(/0+$/, '').replace(/\.$/, '') : q);
@@ -332,6 +335,8 @@ export function createMockRetail(): RetailApi {
   const located = new Set<string>();
   const roleOf = (branch: string): 'store' | 'shop' | 'both' => (storeBranches.includes(branch) ? 'store' : roles.get(branch) ?? 'both');
   let caps: { value: Record<string, unknown>; version: number } = { value: { profile: 'shops', slow_mover_months: 4, slow_mover_min_sold: 0, other_shops_stock: true, low_stock_level: 10 }, version: 1 };
+  /** The business's low stock level as the server reads it (RetailCatalogue.lowStockLevel): the setting, else 10. */
+  const lowLevel = (): number => (typeof caps.value.low_stock_level === 'number' ? caps.value.low_stock_level : 10);
   const twoStep = () => transferReceipt || caps.value['transfer_receipt'] === true;
   const read = (): CapabilitiesRead => ({ capabilities: { ...caps.value, ...Object.fromEntries(MOCK_FLAGS.map((k) => [k, caps.value[k] === true])) }, version: caps.version });
   const balances = new Map<string, number>();
@@ -1156,7 +1161,7 @@ export function createMockRetail(): RetailApi {
             total_qty: fromMilli(balancesMilli.reduce((x, y) => x + y, 0)), negative: balancesMilli.some((m) => m < 0), sell_minor: p.sellMinor,
             balances: MOCK_BRANCHES.map((b, i) => ({ branch_id: b.id, qty: fromMilli(balancesMilli[i] ?? 0), negative: (balancesMilli[i] ?? 0) < 0 })),
           }, { cost_minor: p.costMinor });
-        }).filter((r) => (!negativeOnly || r.negative) && atLevel(Number(r.total_qty), level)),
+        }).filter((r) => (!negativeOnly || r.negative) && atLevel(Number(r.total_qty), level, lowLevel())),
       }),
 
     listStock: ({ branchId, query, categoryId: category, negativeOnly, level, includeInactive }) =>
@@ -1167,7 +1172,7 @@ export function createMockRetail(): RetailApi {
         const shops = caps.value.other_shops_stock === false || MOCK_BRANCHES.length < 2 ? undefined : [...MOCK_BRANCHES].sort((a, b) => Number(b.id === branchId) - Number(a.id === branchId))
           .map((b) => ({ branch_id: b.id, name: b.name, qty: fromMilli(bal(b.id, p.id)), negative: bal(b.id, p.id) < 0, here: b.id === branchId }));
         return cost({ product_id: p.id, code: p.code, description: p.description, category_id: categoryId(p.category), category: p.category, unit: p.unit, qty: fromMilli(milli), negative: milli < 0, sell_minor: p.sellMinor, ...stockPack(p.id), ...(shops ? { shops } : {}) }, { cost_minor: p.costMinor });
-      }).filter((r) => (!negativeOnly || r.negative) && atLevel(Number(r.qty), level))),
+      }).filter((r) => (!negativeOnly || r.negative) && atLevel(Number(r.qty), level, lowLevel()))),
 
     listSales: ({ cursor, ...q }) => {
       const wanted = [...sales].reverse().filter((x) => saleMatches(x, q, categoryOf));
@@ -1539,7 +1544,7 @@ export function createMockRetail(): RetailApi {
         branches: MOCK_BRANCHES.map((b) => ({ id: b.id, name: b.name })),
         products: [...products.values()].filter((p) => matches(p, q.query)).map((p) => ({ id: p.id, category: p.category, categoryId: categoryId(p.category), sellMinor: p.sellMinor, costMinor: p.costMinor })),
         balance: bal,
-        keepQty: (m) => atLevel(m / 1000, q.stockLevel),
+        keepQty: (m) => atLevel(m / 1000, q.stockLevel, lowLevel()),
       })),
 
     getPurchase: (id) => run(() => {
@@ -1820,8 +1825,17 @@ export function createMockRetail(): RetailApi {
       if (typeof body.slow_mover_months === 'number') next.slow_mover_months = body.slow_mover_months;
       if (typeof body.slow_mover_min_sold === 'number') next.slow_mover_min_sold = body.slow_mover_min_sold;
       if (typeof body.other_shops_stock === 'boolean') next.other_shops_stock = body.other_shops_stock;
-      // The business's low stock level (issue #1125), 0 to 100,000 as the server takes it.
-      if (typeof body.low_stock_level === 'number') next.low_stock_level = body.low_stock_level;
+      // The business's low stock level (issue #1125): a whole number from 0 to 100,000, else the server's 422 (RetailCapabilityGroup).
+      if (body.low_stock_level !== undefined) {
+        const lvl = body.low_stock_level as unknown;
+        if (typeof lvl !== 'number' || !Number.isInteger(lvl) || lvl < 0 || lvl > 100_000) {
+          return Promise.reject(new RetailError(
+            retailMessage({ code: 'validation_failed', detail: 'One or more fields are invalid.' }, 422), 422, 'validation_failed',
+            { code: 'validation_failed', detail: 'One or more fields are invalid.', errors: [{ field: 'low_stock_level', code: 'invalid', message: 'Use a whole number from 0 to 100000.' }] },
+          ));
+        }
+        next.low_stock_level = lvl;
+      }
       caps = { value: next, version: caps.version + 1 };
       return delay(read());
     },

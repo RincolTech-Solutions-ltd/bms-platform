@@ -379,3 +379,32 @@ describe('the mock Quick add paid by a package (issue #724)', () => {
     expect(all.every((p) => p.qty !== undefined)).toBe(true);
   }, 60000);
 });
+
+// Review of #1128 (FR-RET-120, ADR-165): the mock counts low stock by the business's level and refuses what the server refuses.
+describe('retail mock: the business low stock level', () => {
+  it('filters Low by the saved level, and at 0 keeps only what is out', async () => {
+    const api = createMockRetail();
+    const qtys = (await api.listStock({ branchId: branch })).map((r) => Number(r.qty));
+    const lowAt = async () => (await api.listStock({ branchId: branch, level: 'low' })).map((r) => Number(r.qty));
+    expect(await lowAt()).toEqual(qtys.filter((q) => q <= 10));
+    let read = await api.capabilities();
+    read = await api.changeCapabilities({ low_stock_level: 2 }, read.version);
+    expect(read.capabilities.low_stock_level).toBe(2);
+    expect(await lowAt()).toEqual(qtys.filter((q) => q <= 2));
+    read = await api.changeCapabilities({ low_stock_level: 0 }, read.version);
+    expect(await lowAt()).toEqual(qtys.filter((q) => q <= 0));
+  });
+
+  it('refuses a level that is not a whole number from 0 to 100000 with the server 422', async () => {
+    const api = createMockRetail();
+    const read = await api.capabilities();
+    for (const bad of [-5, 2.5, 200_000, '4']) {
+      const refused = await api.changeCapabilities({ low_stock_level: bad as number }, read.version).then(() => null, (e: unknown) => e);
+      expect(refused).toBeInstanceOf(RetailError);
+      expect((refused as RetailError).status).toBe(422);
+      expect((refused as RetailError).code).toBe('validation_failed');
+      expect((refused as RetailError).problem?.errors).toEqual([{ field: 'low_stock_level', code: 'invalid', message: 'Use a whole number from 0 to 100000.' }]);
+    }
+    expect((await api.capabilities()).capabilities.low_stock_level).toBe(10);
+  });
+});
