@@ -70,3 +70,20 @@ From the review of #1070. The decisions stand; four gaps are closed:
   pre-wrap` and `pre-line` wrap, so they pass. A layout test now also opens the offline sale's picker, whose rows are Count
   stock's shape (the name an inline `strong` inside `.cb-text`), and the screenshot script reads the cut on the `.cb-text` block.
 
+## Follow-up (2026-12-14, issue #1091)
+
+From the review of #1087. The decisions stand:
+
+- **A touch fling is tested in Chromium.** HATS staff phones are Android, and the checks above scroll by script. A layout test
+  (`item-list.layout.test.ts`, 360 and 412) sends real touch events through CDP to Chromium with touch emulation, so the browser
+  turns a quick swipe into a scroll and, after the finger lifts, a fling, through rows that all wrap and are not yet measured. On
+  every frame the content only climbs, no blank space shows, and the fling carries on for rows after the finger lifts, so the
+  put back's written `scrollTop` does not stop a fling in Chromium. Its first run found the content stepping back 2 to 4px: the
+  row divider was a border on every row but the first drawn one, so a row was 1px shorter while it was the first drawn row and
+  its measured height changed each time the drawn window moved. In the windowed list the divider is now an inset shadow, which
+  takes no height. Whether a written `scrollTop` stops a fling on a real iPhone is still the check on a phone.
+- **A row as tall as counted is read once.** A row measured at ROW_PX is kept as ROW_PX, so the same-commit read of rows above
+  the view does not read it again on every pass.
+- **The same-commit measurement stays on every engine.** Only the WebKit run fails without it (the observer's report arrives
+  after paint there); it is kept everywhere so both engines run one path, and the code says why.
+

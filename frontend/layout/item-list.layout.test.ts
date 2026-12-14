@@ -281,6 +281,141 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
   });
 });
 
+/** One frame of the fling. `drift`: how far the last frame's top row moved on screen beyond the browser's own scroll step (the
+ *  change of scrollTop less what the list wrote); 0 while the put back holds the content, null when that row is no longer drawn.
+ *  `puts`: the list's own scrollTop writes so far, the put backs. */
+type FlingFrame = { row: number; into: number; blankTop: number; blankBottom: number; lifted: boolean; drift: number | null; puts: number };
+type FlingWindow = { flingFrames: FlingFrame[]; flingStop: boolean; flingLifted: boolean };
+
+/**
+ * Issue #1091: a finger fling, as on the Android phones HATS staff use. The checks above scroll by script; this one sends real touch
+ * events through CDP (Input.dispatchTouchEvent) to Chromium with touch emulation, so the browser itself turns the swipe into a
+ * scroll and, after the finger lifts, a fling. Every name wraps, so the rows drawn on the way up measure taller than counted and
+ * the list writes scrollTop to put its top row back while the fling runs. Read on every frame: the content only climbs (the top
+ * row and how far into it the view starts never move back down), no blank space shows in the view, and the fling carries on for
+ * rows after the finger lifts, so a put back does not stop it. The list's scrollTop writes are counted: at least one put back
+ * runs after the lift, and on every frame the top row moves on screen exactly as the browser's own scroll step (within 1px), so a
+ * skipped put back fails (review of #1093). Its first run found the content stepping back 2 to 4px during the
+ * swipe: a row's border made it 1px shorter while it was the first drawn row, so heights changed as the window moved (search.css).
+ */
+async function checkTouchFling(page: Page, width: number): Promise<void> {
+  await openLayout(page, 'layout/item-screen.html?wrap=1', opener(page));
+  await opener(page).click();
+  await page.getByRole('option').first().waitFor();
+  await page.evaluate(async () => {
+    const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+    // Far down, where nothing has been drawn: the rows above are laid out from ROW_PX until they are measured.
+    pop.scrollTop = 120_000;
+    for (let i = 0; i < 10; i++) await new Promise((done) => requestAnimationFrame(done));
+    const w = window as unknown as FlingWindow;
+    w.flingFrames = [];
+    w.flingStop = false;
+    w.flingLifted = false;
+    // The list's own scrollTop writes (the put backs) are counted and summed, so the browser's own scroll step can be told apart.
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop') as PropertyDescriptor;
+    let puts = 0;
+    let written = 0;
+    Object.defineProperty(pop, 'scrollTop', {
+      configurable: true,
+      get() { return own.get?.call(this) as number; },
+      set(v: number) {
+        const before = own.get?.call(this) as number;
+        own.set?.call(this, v);
+        puts += 1;
+        written += (own.get?.call(this) as number) - before;
+      },
+    });
+    let last: { row: string | null; top: number; scrollTop: number } | null = null;
+    const read = () => {
+      const view = pop.getBoundingClientRect();
+      const rows = [...pop.querySelectorAll<HTMLElement>('[role=option]')];
+      const top = rows.find((r) => r.getBoundingClientRect().bottom > view.top + 0.5);
+      const firstTop = rows[0]?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+      const lastBottom = rows.at(-1)?.getBoundingClientRect().bottom ?? Number.NEGATIVE_INFINITY;
+      const scrollTop = pop.scrollTop;
+      const was = last ? rows.find((r) => r.getAttribute('aria-posinset') === last?.row) : undefined;
+      const drift = last && was ? was.getBoundingClientRect().top - last.top + (scrollTop - last.scrollTop - written) : null;
+      written = 0;
+      last = top ? { row: top.getAttribute('aria-posinset'), top: top.getBoundingClientRect().top, scrollTop } : null;
+      w.flingFrames.push({
+        row: Number(top?.getAttribute('aria-posinset') ?? 0),
+        into: top ? view.top - top.getBoundingClientRect().top : 0,
+        blankTop: Math.max(0, firstTop - view.top),
+        blankBottom: Math.max(0, view.bottom - lastBottom),
+        lifted: w.flingLifted,
+        drift,
+        puts,
+      });
+      if (!w.flingStop) requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+  });
+  const box = (await page.locator('.cb-pop.ip-local').boundingBox()) as Box;
+  const cdp = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  let y = box.y + 40;
+  // A quick swipe down (the list moves up): 12 moves of 22px, 8ms apart by their timestamps (the browser reads the speed from
+  // them, whatever the delay in delivering them; a pause before the lift and it sees a finger at rest, with no fling), and the
+  // finger lifts 8ms after the last move, at speed.
+  const t0 = Date.now() / 1000;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', i: number, points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points, timestamp: t0 + i * 0.008 });
+  await touch('touchStart', 0, [{ x, y }]);
+  for (let i = 1; i <= 12; i++) {
+    y += 22;
+    await touch('touchMove', i, [{ x, y }]);
+  }
+  await touch('touchEnd', 13, []);
+  await page.evaluate(() => { (window as unknown as FlingWindow).flingLifted = true; });
+  // Until the fling has stopped: the view still for 15 frames running.
+  const seen = await page.evaluate(async () => {
+    const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+    let last = pop.scrollTop;
+    let still = 0;
+    for (let n = 0; n < 600 && still < 15; n++) {
+      await new Promise((done) => requestAnimationFrame(done));
+      if (Math.abs(pop.scrollTop - last) < 0.5) still++;
+      else {
+        still = 0;
+        last = pop.scrollTop;
+      }
+    }
+    const w = window as unknown as FlingWindow;
+    w.flingStop = true;
+    return w.flingFrames;
+  });
+  const at = (i: number) => `${width}px, frame ${i}: ${JSON.stringify(seen.slice(Math.max(0, i - 3), i + 2))}`;
+  seen.forEach((f, i) => {
+    expect(f.row, at(i)).toBeGreaterThan(0);
+    expect(f.blankTop, `${at(i)}: blank space at the top of the view`).toBeLessThanOrEqual(1);
+    expect(f.blankBottom, `${at(i)}: blank space at the bottom of the view`).toBeLessThanOrEqual(1);
+    // Review of #1093: the content holds still beyond the browser's own scroll step, so a skipped put back (content jumping
+    // forward with the scroll by the growth of the rows above) fails too.
+    if (f.drift !== null) expect(Math.abs(f.drift), `${at(i)}: the top row moved beyond the scroll`).toBeLessThanOrEqual(1);
+    const prev = seen[i - 1];
+    if (!prev) return;
+    if (f.row === prev.row) expect(f.into, `${at(i)}: the content moved back down`).toBeLessThanOrEqual(prev.into + 1);
+    else expect(f.row, `${at(i)}: the content moved back down`).toBeLessThan(prev.row);
+  });
+  const lift = seen.findIndex((f) => f.lifted);
+  const first = seen[0] as FlingFrame;
+  const lifted = seen[lift] as FlingFrame;
+  const end = seen.at(-1) as FlingFrame;
+  expect(lift, 'the finger lifted while frames were read').toBeGreaterThan(0);
+  expect(first.row - lifted.row, `${width}px: the swipe moved the list up`).toBeGreaterThanOrEqual(1);
+  expect(seen.filter((f) => f.drift !== null).length, `${width}px: the top row was followed from frame to frame`).toBeGreaterThan(seen.length / 2);
+  expect(end.puts - lifted.puts, `${width}px: the list put its top row back during the fling, after the finger lifted`).toBeGreaterThanOrEqual(1);
+  expect(lifted.row - end.row, `${width}px: the fling carried on after the finger lifted (rows ${first.row}, ${lifted.row}, ${end.row})`).toBeGreaterThanOrEqual(3);
+}
+
+describe.each([360, 412])('Item picker with the whole list at %ipx wide, a touch fling (issue #1091)', (width) => {
+  it('flings up through rows not yet measured with no jump back, no blank space, and no stop when the top row is put back', async () => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    await checkTouchFling(page, width);
+    await page.close();
+  });
+});
+
 describe.each([360, 412])('Offline sale picker at %ipx wide, long item names (issue #1072)', (width) => {
   // The offline sale and Count stock draw a row as .cb-text holding the name in an inline strong, the code, the figures (.cb-meta)
   // and a verb beside it. An inline strong has no scroll width of its own, so the cut is read on the .cb-text block.

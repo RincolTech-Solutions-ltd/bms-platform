@@ -58,6 +58,12 @@ describe('the pages are closed unless the feature is on and the user may manage 
     expect(html).toContain('data-tour="price-list-lists"');
     expect(page(admin, <CustomerGroups />)).toContain('Add a customer group');
   });
+
+  // Issue #1088: each list card has its own 1px border, so the list round them draws none (no second edge).
+  it('draws one border round each price list, not the list frame as well', () => {
+    // The computed borders are checked in Chromium by layout/price-list-cards.layout.test.ts.
+    expect(page(admin, <PriceLists />)).toContain('<ul class="price-list-cards" data-tour="price-list-lists">');
+  });
 });
 
 describe('a price list', () => {

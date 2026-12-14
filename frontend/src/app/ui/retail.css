@@ -173,9 +173,11 @@
 
 /* Issue #1077: a price list's prices on a phone (up to 600px), a card per price with its facts as label and value.
    Issue #1081: each card has its own border, so the list round them has none (the shared `ul:has(> li.rt-card)` frame
-   would draw a second one). */
+   would draw a second one). Issue #1088: the same for the price lists' own cards, so each list has one 1px edge. */
 .price-cards,
-.rt ul.price-cards:has(> li.rt-card) {
+.price-list-cards,
+.rt ul.price-cards:has(> li.rt-card),
+.rt ul.price-list-cards:has(> li.rt-card) {
   list-style: none;
   padding: 0;
   border: 0;

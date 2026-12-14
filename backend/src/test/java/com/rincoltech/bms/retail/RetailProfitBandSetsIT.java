@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -19,6 +21,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,8 +36,25 @@ import tools.jackson.databind.JsonNode;
  * general bands: the sale rule, the offline clash, the live check and the price list below_cost flag. Also the words of
  * a refusal: the lowest price allowed only to a caller who may read cost, never "above the buying price" under a band.
  * Every name and amount is fabricated.
+ *
+ * <p>Issue #1089: the clock is pinned, so the tests no longer depend on the hour CI runs them. It is pinned at 21:30 UTC,
+ * 00:30 the next day in Africa/Kampala, the hour at which an offline sale dated two hours back once fell on the day before
+ * a list price's first day.
  */
+@Import(RetailProfitBandSetsIT.FixedClock.class)
 class RetailProfitBandSetsIT extends IntegrationTest {
+
+    /** 2026-10-08 00:30 in Kampala, still 2026-10-07 in UTC. */
+    static final Instant NOW = Instant.parse("2026-10-07T21:30:00Z");
+
+    @TestConfiguration
+    static class FixedClock {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
+    }
 
     static final String SETTINGS = "core.settings.manage";
     static final String MANAGER = ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
@@ -245,11 +268,14 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     /**
      * When an offline sale was made: two hours ago, but never before today's start in Africa/Kampala. A list price added
      * now is valid from today, so an offline sale dated yesterday (two hours ago, just after midnight) would not be priced
-     * from the list, and the test would depend on the hour it runs.
+     * from the list. Worked out from the pinned clock the server uses (issue #1089), never the wall clock. At the pinned
+     * 21:30 UTC the start-of-day bound always applies: without it {@code theOfflineClashOnAListUsesTheListSet} and
+     * {@code aListSetAppliesOnlyToLinesPricedFromTheList} fail, which is how they failed in CI between 21:00 and 23:00 UTC.
      */
     static Instant earlierToday() {
-        Instant twoHoursAgo = Instant.now().minus(Duration.ofHours(2));
-        Instant startOfToday = LocalDate.now(KAMPALA).atStartOfDay(KAMPALA).toInstant();
+        Instant twoHoursAgo = NOW.minus(Duration.ofHours(2));
+        Instant startOfToday =
+                LocalDate.ofInstant(NOW, KAMPALA).atStartOfDay(KAMPALA).toInstant();
         return twoHoursAgo.isBefore(startOfToday) ? startOfToday : twoHoursAgo;
     }
 

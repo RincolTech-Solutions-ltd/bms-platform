@@ -484,7 +484,12 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
         if (w > 0) rowWidth.current = w;
         const key = target.dataset.row;
         const h = e.borderBoxSize?.[0]?.blockSize ?? target.getBoundingClientRect().height;
-        if (key === undefined || !(h > 0) || Math.abs((heights.current.get(key) ?? ROW_PX) - h) < 0.5) continue;
+        if (key === undefined || !(h > 0)) continue;
+        if (Math.abs((heights.current.get(key) ?? ROW_PX) - h) < 0.5) {
+          // Issue #1091: a row as tall as counted is kept as ROW_PX, so the same-commit read below never reads it again.
+          if (!heights.current.has(key)) heights.current.set(key, ROW_PX);
+          continue;
+        }
         heights.current.set(key, h);
         changed = true;
       }
@@ -532,6 +537,9 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   // observer, whose report WebKit can deliver a frame or more later, after the rows have been painted taller than counted (a jump of
   // a row or two on an iPhone). Only when the list is scrolled down and only rows above the top row are read, so a key, which
   // starts the list again at its top, never forces a layout here; the read is one layout the browser was about to do anyway.
+  // Issue #1091: kept on every engine although only the WebKit run (item-scroll.webkit.layout.test.ts) fails without it; Chromium's
+  // observer reports before paint, so there the observer alone holds the top row. A row read here at ROW_PX is kept as ROW_PX, so
+  // a row as tall as counted is read once and never again.
   useLayoutEffect(() => {
     const el = pop.current;
     if (!whole || !el || !offsets || el.scrollTop <= 0) return;
@@ -544,6 +552,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
       fresh.push([key, li.getBoundingClientRect().height]);
     }
     const grown = fresh.filter(([, h]) => h > 0 && Math.abs(h - ROW_PX) >= 0.5);
+    for (const [key, h] of fresh) if (h > 0 && Math.abs(h - ROW_PX) < 0.5) heights.current.set(key, ROW_PX);
     if (grown.length === 0) return;
     pin.current = { row, into: el.scrollTop - (offsets[row] ?? 0) };
     for (const [key, h] of grown) heights.current.set(key, h);
