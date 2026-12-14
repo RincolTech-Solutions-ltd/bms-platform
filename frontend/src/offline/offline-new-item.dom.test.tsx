@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { pickData } from '../test-utils/item-picker';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../api/retail';
@@ -183,7 +184,7 @@ describe('an item added with no network (#1055)', () => {
     const ref = newItemRef(offline.engine.snapshot().items[0] as OutboxItem);
     expect(ref).toBeTruthy();
 
-    fireEvent.change(document.getElementById('supplier') as HTMLSelectElement, { target: { value: 's1' } });
+    await pickData('Supplier', 'Test Supplier 01');
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     const save = screen.getAllByRole('button', { name: /^Save/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
     fireEvent.click(save);
@@ -220,7 +221,7 @@ describe('an item added with no network (#1055)', () => {
     await addSoap('6');
     // Back online before the outbox has sent the item: the delivery is saved online, but it names the item's temporary id.
     offline.connectivity.set(true);
-    fireEvent.change(document.getElementById('supplier') as HTMLSelectElement, { target: { value: 's1' } });
+    await pickData('Supplier', 'Test Supplier 01');
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     const save = screen.getAllByRole('button', { name: /^Save/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
     fireEvent.click(save);

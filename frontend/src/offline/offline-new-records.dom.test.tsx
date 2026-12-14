@@ -135,12 +135,9 @@ describe('records added with no network (#1055, ADR-153)', () => {
     if (!offline) throw new Error('an administrator buys offline');
     mount(<RestockForm initial={{ supplierId: '', purchasedOn: businessToday(), method: 'cash', lines: [{ product: rope, cost: '2000', sell: '3000', qtyByBranch: { [branch]: '5' } }] } as never} />, offline);
     await screen.findByTestId('offline-form-note');
-    const select = await waitFor(() => {
-      const s = document.getElementById('supplier') as HTMLSelectElement | null;
-      if (!s || ![...s.options].some((o) => o.text === '+ Add a supplier')) throw new Error('no add row yet');
-      return s;
-    });
-    fireEvent.change(select, { target: { value: '+add' } });
+    // Issue #1049: the shared data picker, whose list ends with + Add a supplier.
+    fireEvent.click(await screen.findByRole('button', { name: /^Supplier/ }));
+    fireEvent.click(await screen.findByRole('option', { name: '+ Add a supplier' }));
     const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
     fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Offline Depot' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add supplier' }));
@@ -151,7 +148,7 @@ describe('records added with no network (#1055, ADR-153)', () => {
     const ref = kept ? newItemRef(kept) : undefined;
     expect(kept?.entry?.path).toBe('/api/v1/retail/suppliers');
     expect(kept?.entry?.body).toEqual({ name: 'Test Offline Depot', client_ref: ref });
-    expect((document.getElementById('supplier') as HTMLSelectElement).selectedOptions[0]?.text).toBe('Test Offline Depot');
+    expect(document.getElementById('supplier-open')?.textContent).toBe('Test Offline Depot');
 
     const save = screen.getAllByRole('button', { name: /^Save/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
     fireEvent.click(save);

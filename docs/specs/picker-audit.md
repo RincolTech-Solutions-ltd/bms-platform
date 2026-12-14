@@ -42,7 +42,7 @@ Each row is one entry of `PICKER_ALLOWLIST`. The area is the pull request that c
 
 | Screen (file) | Data | Entries |
 |---|---|---|
-| Every `PickerWithAdd` (`app/ui/PickerWithAdd.tsx`): Counted in (`unit-picker`), Buy stock supplier (`purchasing-ui`), `supplier-field`, `customer-picker` (orders, quotations), the pack form's unit, the category add row | units, suppliers, customers, categories | tens to thousands |
+| Every `PickerWithAdd` (`app/ui/PickerWithAdd.tsx`): Counted in (`unit-picker`), the order and invoice supplier (`purchasing-ui`), `supplier-field`, `customer-picker` (orders, quotations), the pack form's unit, the category add row | units, suppliers, customers, categories | tens to thousands |
 | Category picker (`category-picker.tsx`, two `combobox` roles) | categories | tens to hundreds |
 | Correct stock (`stock-correct.tsx`) | categories | tens to hundreds |
 | Suppliers form (`suppliers.tsx`, datalist) | supplier types used before | a few |
@@ -101,6 +101,13 @@ Expenses Beneficiary field and Advances' two party fields now use `DataPicker`, 
 choice of kind, a `Segmented` of them (a short fixed list, decision 2) in place of the native select and the separate "Add a new
 beneficiary" button. `PICKER_ALLOWLIST` loses `party-picker.tsx select choices` and `party-picker.tsx select addable`; the ceiling
 moves from 48 to 46.
+
+## 3a. Converted by issue #1049
+
+The Buy stock Supplier field (`restock.tsx`), ahead of the rest of the `records` area, split out of issue #1045 by the driver
+(ADR-138 amendment, FR-RET-119): it now uses `DataPicker` with the same `useAddInPlace` sheet, through the one supplier list, in
+place of `PickerWithAdd`'s native select. `PICKER_ALLOWLIST` is unchanged: its `PickerWithAdd.tsx select list` line stands for
+every screen that still draws that select (the order and invoice supplier, units, customers).
 
 ## 4. Converted by issue #1007
 

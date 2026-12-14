@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { businessToday, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
-import { pickItem } from '../../../test-utils/item-picker';
+import { pickData, pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { Again, CHOOSE_SUPPLIER, RestockForm } from './restock';
 
@@ -12,7 +12,8 @@ import { Again, CHOOSE_SUPPLIER, RestockForm } from './restock';
 // Supplier is the last field, right before Save, which carries the live total (its move onto the shared data picker is #1049);
 // the form is begun with no supplier and says nothing about it until Save is pressed, when it shows "Choose the supplier." under
 // the field and takes the person there; the supplier chosen is kept in the draft and is never filled in from an earlier purchase;
-// Edit of a delivery that named none asks for one. The retail adapter is the fabricated mock.
+// Edit of a delivery that named none asks for one. Since issue #1049 the field is the shared data picker (its button is
+// `supplier-open`). The retail adapter is the fabricated mock.
 
 vi.setConfig({ testTimeout: 20000 });
 
@@ -47,12 +48,12 @@ function open(node = <RestockForm draftName="restock-supplier-last:test" />) {
   );
 }
 
-const supplier = () => document.getElementById('supplier') as HTMLSelectElement;
+const supplier = () => document.getElementById('supplier-open') as HTMLButtonElement;
 const saveButton = () => screen.getByRole('button', { name: /^Save the purchase/ });
-/** The mock's suppliers have been read into the field. */
-const suppliersRead = () => screen.findByRole('option', { name: 'Test Supplier 01' });
-/** Chooses the mock's first supplier, as a person does in the select. */
-const chooseSupplier = () => fireEvent.change(supplier(), { target: { value: SUPPLIER } });
+/** The Supplier field is on the form. */
+const suppliersRead = () => waitFor(() => expect(supplier()).toBeTruthy());
+/** Chooses the mock's first supplier, as a person does in the picker. */
+const chooseSupplier = () => pickData('Supplier', 'Test Supplier 01');
 /** The save button holds itself for two ticks after a press (BusyButton's double press guard); a person is slower than that. */
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 const before = (a: Element | null, b: Element | null) => Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -72,7 +73,7 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     for (const [a, b] of [[search, items], [items, line], [line, paid], [paid, total], [total, supplier()], [supplier(), save]] as const) expect(before(a, b)).toBe(true);
     // No field stands between the Supplier and Save: it is the last thing typed or chosen on the form.
     const form = save.closest('form') as HTMLFormElement;
-    const fields = [...form.querySelectorAll('input, select, textarea')];
+    const fields = [...form.querySelectorAll('input, select, textarea, button[data-item-picker]')];
     expect(fields[fields.length - 1]).toBe(supplier());
     expect(supplier().closest('[data-tour="restock-supplier"]')?.nextElementSibling?.classList.contains('action-bar')).toBe(true);
     // Save carries the live total cost, as Record sale does (rule 6).
@@ -86,9 +87,9 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     fireEvent.change(document.getElementById(`q-0-${branch}`) as HTMLInputElement, { target: { value: '3' } });
     await suppliersRead();
     // Never filled in from the last purchase: the form opens on no supplier, and the field is marked needed.
-    expect(supplier().value).toBe('');
+    expect(supplier().textContent).toBe('Choose the supplier');
     expect(supplier().getAttribute('aria-required')).toBe('true');
-    expect(supplier().getAttribute('aria-invalid')).toBe('false');
+    expect(supplier().getAttribute('aria-invalid')).toBeNull();
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
     expect(document.querySelectorAll('.line-card')).toHaveLength(1);
   });
@@ -110,22 +111,20 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     expect((document.getElementById(`q-0-${branch}`) as HTMLInputElement).value).toBe('3');
 
     // Chosen, the message goes and Save sends the purchase with it.
-    chooseSupplier();
+    await chooseSupplier();
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
     await settle();
     fireEvent.click(saveButton());
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0]?.[0]).toMatchObject({ supplier_id: SUPPLIER, lines: [expect.objectContaining({ qty_by_branch: [{ branch_id: branch, qty: '3.000' }] })] });
 
-    // Saved, the form that stays on screen forgets that Save was pressed (review of #1046): with the supplier taken away again for
-    // the next purchase, nothing is said about it until Save is pressed again. The mock answers after a short delay: wait for the
-    // save to be over (the button no longer busy) before looking.
+    // Saved, the form that stays on screen says nothing about the supplier (review of #1046). The picker has no blank row
+    // (issue #1049), so the supplier cannot be taken away by hand here; the reset of the message is proven by Clear this purchase
+    // below and by Record another delivery offline. The mock answers after a short delay: wait for the save to be over first.
     await waitFor(() => expect(saveButton().getAttribute('aria-busy')).toBeNull());
     await settle();
-    fireEvent.change(supplier(), { target: { value: '' } });
-    expect(supplier().value).toBe('');
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
-    expect(supplier().getAttribute('aria-invalid')).toBe('false');
+    expect(supplier().getAttribute('aria-invalid')).toBeNull();
   });
 
   it('after Clear this purchase starts again with no message, even when Save had asked for the supplier', async () => {
@@ -141,7 +140,7 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     await pickItem(ITEM);
     expect(document.querySelectorAll('.line-card')).toHaveLength(1);
     expect(screen.queryByText(CHOOSE_SUPPLIER)).toBeNull();
-    expect(supplier().getAttribute('aria-invalid')).toBe('false');
+    expect(supplier().getAttribute('aria-invalid')).toBeNull();
   });
 
   it('on Enter in a field shows the message, focuses the field and scrolls to it, as a press of Save does', async () => {
@@ -162,11 +161,11 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     const view = open(<RestockForm draftName="restock-supplier-last:draft" />);
     await pickItem(ITEM);
     await suppliersRead();
-    chooseSupplier();
+    await chooseSupplier();
     view.unmount();
     open(<RestockForm draftName="restock-supplier-last:draft" />);
     await suppliersRead();
-    expect(supplier().value).toBe(SUPPLIER);
+    await waitFor(() => expect(supplier().textContent).toBe('Test Supplier 01'));
     expect(document.querySelectorAll('.line-card')).toHaveLength(1);
   });
 
@@ -181,7 +180,7 @@ describe('Buy stock asks for the supplier last (issue #1045)', () => {
     expect(replace).not.toHaveBeenCalled();
     expect(await screen.findByText(CHOOSE_SUPPLIER)).toBeTruthy();
     await suppliersRead();
-    chooseSupplier();
+    await chooseSupplier();
     await settle();
     fireEvent.click(screen.getByRole('button', { name: /^Save changes/ }));
     await waitFor(() => expect(edited).toHaveBeenCalledTimes(1));
