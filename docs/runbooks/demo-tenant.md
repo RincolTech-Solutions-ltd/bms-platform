@@ -116,6 +116,9 @@ or the `docker compose ... run ... api reset-demo --tenant demo` command of sect
 shop. Everyone signed in is signed out (their sessions are cleared with the rest), and every file of the demo business is
 deleted from object storage (the output says how many). Visitors cannot upload files or send feedback on the demo.
 
+The reset holds one database connection for its whole run (the lock that keeps a second reset out) and uses others for its
+work, so never run it with `BMS_DB_POOL_SIZE` below 3; the default of 10 is fine.
+
 Exit status: 0 reset; 1 refused or failed (the reason is printed after `reset-demo refused:`); 2 a usage error.
 
 | Refusal | Meaning and fix |

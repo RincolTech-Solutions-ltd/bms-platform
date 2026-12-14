@@ -47,4 +47,21 @@ class DemoFilesIT extends IntegrationTest {
         assertThat(storage.exists(demoPdf)).isFalse();
         assertThat(storage.exists(otherUpload)).isTrue();
     }
+
+    @Autowired
+    com.rincoltech.bms.retail.demo.internal.DemoShopSeeder seeder;
+
+    @Test
+    void frDemo01_theResetItselfDeletesTheDemosFiles() {
+        TestDatabase.Fixture demo = TestDatabase.tenant("demo-reset-files", false, true);
+        TestDatabase.owner()
+                .sql("UPDATE tenants SET is_demo = true WHERE id = ?")
+                .param(demo.tenantId())
+                .update();
+        String receipt = "tenants/" + demo.tenantId() + "/documents/receipt.pdf";
+        storage.put(receipt, new byte[] {1}, "application/pdf");
+
+        assertThat(seeder.reset(demo.slug()).filesDeleted()).isEqualTo(1);
+        assertThat(storage.exists(receipt)).isFalse();
+    }
 }

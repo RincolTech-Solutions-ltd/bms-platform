@@ -485,4 +485,76 @@ class DemoTenantIT extends IntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not the demo business");
     }
+
+    /** The outbox's own function, as bms_app bound to the business, past JdbcOutbox: what the V168 trigger must catch. */
+    private boolean enqueueDirect(UUID tenantId) {
+        return TenantContext.callAs(
+                tenantId,
+                () -> transactions.execute(s -> jdbc.sql(
+                                "SELECT notification_outbox_enqueue(?, 'email', 'someone@example.test', 'onboarding.verify_email',"
+                                        + " CAST(? AS jsonb), ?, NULL, NULL, now(), 'transactional', NULL, NULL, NULL)")
+                        .params(
+                                UUID.randomUUID(),
+                                "{\"reference\": \"AP-1\", \"link\": \"https://example.test/x\"}",
+                                "demo-direct-" + UUID.randomUUID())
+                        .query(Boolean.class)
+                        .single()));
+    }
+
+    @Test
+    void frDemo03_theDatabaseDropsADemoOutboxRowWhateverWritesIt() {
+        assertThat(enqueueDirect(demo.tenantId()))
+                .as("dropped, answered as a duplicate")
+                .isFalse();
+        assertThat(owner.sql("SELECT count(*) FROM notification_outbox WHERE tenant_id = ?")
+                        .param(demo.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(enqueueDirect(other.tenantId()))
+                .as("another business still queues its row")
+                .isTrue();
+        assertThat(owner.sql("SELECT count(*) FROM notification_outbox WHERE tenant_id = ?")
+                        .param(other.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        assertThat(owner.sql("SELECT has_function_privilege('bms_app', 'demo_outbox_quiet()', 'EXECUTE')")
+                        .query(Boolean.class)
+                        .single())
+                .as("the trigger fires without bms_app holding EXECUTE")
+                .isFalse();
+    }
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mapping;
+
+    /**
+     * The demo refuses an upload by what its handler consumes (DemoGuard.uploads), so every handler that reads a file, a
+     * part or a raw body must declare a multipart or octet-stream {@code consumes}.
+     */
+    @Test
+    void frDemo02_everyHandlerThatTakesAFileDeclaresWhatItConsumes() {
+        List<String> undeclared = new java.util.ArrayList<>();
+        mapping.getHandlerMethods().forEach((info, method) -> {
+            if (!method.getBeanType().getPackageName().startsWith("com.rincoltech.bms")) {
+                return;
+            }
+            boolean takesFile = java.util.Arrays.stream(method.getMethodParameters())
+                    .anyMatch(p -> {
+                        Class<?> type = p.getParameterType();
+                        return org.springframework.web.multipart.MultipartFile.class.isAssignableFrom(type)
+                                || java.io.InputStream.class.isAssignableFrom(type)
+                                || p.hasParameterAnnotation(org.springframework.web.bind.annotation.RequestPart.class)
+                                || (p.hasParameterAnnotation(org.springframework.web.bind.annotation.RequestBody.class)
+                                        && (type == byte[].class
+                                                || org.springframework.core.io.Resource.class.isAssignableFrom(type)));
+                    });
+            if (takesFile && !com.rincoltech.bms.core.identity.internal.DemoGuardProbe.uploads(method)) {
+                undeclared.add(method.toString());
+            }
+        });
+        assertThat(undeclared).isEmpty();
+    }
 }

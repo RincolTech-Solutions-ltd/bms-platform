@@ -138,8 +138,10 @@ class StaffAccounts implements Accounts {
 
     @Override
     public Failures recordStepUpFailure(UUID id, Instant now, int maxFailures, Instant lockUntil) {
+        // As recordFailure: the demo login's step-up never locks either (review of #1109).
+        int max = tenant.profile().demo() ? Integer.MAX_VALUE : maxFailures;
         return jdbc.sql(Accounts.failureSql("users", "step_up_failed_count", "step_up_locked_until"))
-                .params(Timestamp.from(now), Timestamp.from(now), maxFailures, Timestamp.from(lockUntil), id)
+                .params(Timestamp.from(now), Timestamp.from(now), max, Timestamp.from(lockUntil), id)
                 .query(Accounts::failures)
                 .single();
     }

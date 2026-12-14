@@ -55,7 +55,9 @@ client's data, never message a real person, and never let one visitor lock the o
    demo a fresh budget) and the `users` rows the ledgers name, in passes read from the catalogue as V102's purge does, then puts
    back a new retail business's settings row, head office and chart. The business's own billing contact is the business's and
    is wiped. After the wipe, `DemoFiles` (core.documents) deletes every object under the business's storage prefix, refused for
-   any business not flagged. One reset runs at a time: a PostgreSQL advisory lock held for the whole reset refuses a second
+   any business not flagged. Files a visitor sends are refused (decision 3), but documents the app makes during the day (an
+   invoice, a quotation, a credit note, a report's file) are not blocked, since that would empty the demo of what it shows: they
+   are written under the same prefix and cleared by this step each night. One reset runs at a time: a PostgreSQL advisory lock held for the whole reset refuses a second
    (the timer and a run by hand). A good or failed run is written to the host's state files, and `monitor.sh` alerts on a failed
    reset at once and on no good reset for 26 hours. The append-only and
    history guards let the wipe through by V102's `bms_erasing`, which V168 extends with one more case: a transaction marked
@@ -100,6 +102,9 @@ client's data, never message a real person, and never let one visitor lock the o
   writes them (they need the Owner or the operator), and the `users` rows are kept, so the wipe is never stuck on them; an
   operator action on the demo that wrote one would simply stay.
 - Feedback is refused on the demo, so a prospect who wants to say something uses the client who shared the link.
+- The database does not yet refuse the role `demo_shop` outside the demo business: only the application does (`GET /roles`
+  hides it, `PUT /users/{user_id}/roles` refuses it, and only the seed gives it). A trigger on `user_role_assignments` is
+  #1119.
 - A new route that changes settings or staff outside the listed paths needs its permission in `DemoGuard.DENIED_PERMISSIONS`
   or its path in `DENIED_WRITES`; the demo role's permissions already keep it out while the role lacks the permission.
 - A new tenant table needs nothing: the wipe reads the catalogue. A new platform table with `tenant_id` that the demo must keep
