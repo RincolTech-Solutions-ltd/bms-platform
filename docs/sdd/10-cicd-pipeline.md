@@ -110,11 +110,14 @@ unless `BMS_SMS_CONTRACT=true`, so it does nothing in `mvn verify`.
 
 ## 10.4 Build and publish (`deploy.yml`, push to `main`)
 
-- `meta` resolves `sha-<first 7 characters of the commit>`.
+- `meta` resolves `sha-<first 7 characters of the commit>`, the commit time and the build number, the workflow's
+  `github.run_number` (issue #1097, ADR-161): every new run gets the next number and a re-run keeps it for the same commit, so a
+  later build never has a lower one; a run number that is not a positive whole number fails the job.
 - `build` (matrix `api`, `web`, `proxy`) builds each image once with Buildx, for `linux/amd64`
   and `linux/arm64`, with the GitHub Actions cache per image, and pushes one manifest list
   `ghcr.io/rincoltech-solutions-ltd/bms-platform-<image>:sha-<7>`. The api image receives the
-  tag as `GIT_SHA`. Every image carries the labels `org.opencontainers.image.source`,
+  tag as `GIT_SHA`; the web image receives it as `GIT_SHA`, the commit time as `GIT_TIME` (ADR-088) and the build number as
+  `BUILD_NUMBER`, which it shows as "Version 0.1.0 (build N)" (ADR-161). Every image carries the labels `org.opencontainers.image.source`,
   `org.opencontainers.image.revision` (the full commit), `org.opencontainers.image.version`
   (`sha-<7>`) and `org.opencontainers.image.created` (the commit's push timestamp, used by the
   host-side downgrade guard of section 10.5).

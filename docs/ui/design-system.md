@@ -348,6 +348,15 @@ fill with its 4.5:1 text. What a tenant colour draws as text or a line on the pa
 cannot be read on a dark page: `--color-link` and `--color-focus` become `color-mix(in srgb, var(--brand) 35%, #fff)`
 (4.5:1 on the dark surface for any colour, tested down to black), `--color-accent` becomes `color-mix(in srgb, var(--brand) 45%, #fff)` (3:1 on the dark surface, tested for dark brands such as `#7a0019` and `#004d40`) and the tints mix 18% of `--brand` into the dark surface.
 
+## About row and footer (#1097)
+
+The About row (`AboutApp` of `frontend/src/app/about.tsx`, the last thing on More, Business set-up and Retail settings) is quiet
+text, not a card: a small semibold heading About in `--text-sm`, the version line "Version 0.1.0 (build 412)" in `--text-sm`, and
+the sha tag in `--text-xs` under it, all in `--color-text-muted`, with `--space-5` above it. The sign-in page's `VersionNote` is the
+version line alone in `--text-xs`, muted. The shell's footer stacks two centred lines: Powered by and the Rincol Tech logo, then
+the copyright line in `--text-xs`, muted, wrapping on a narrow phone. No new colour, size or radius token (ADR-161,
+`docs/ui-rules.md` rule 46).
+
 ## Rules for a new screen
 
 1. Use the components above; add a class to this catalogue rather than a style attribute. Never add an

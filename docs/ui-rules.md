@@ -430,3 +430,13 @@ back to what opened it.
     name and code wrap onto as many lines as they need, never an ellipsis, a line clamp or nowrap, and the row grows to fit
     (at least 56px, no fixed or capped height). Two colours of one roll differ only at the end of the name. The windowed list
     lays its rows out from their measured heights (ADR-156). `design-guard.test.ts` and `layout/item-list.layout.test.ts`.
+
+## Version, build number and copyright (issue #1097)
+
+46. The app says which version and build it is in one shape, "Version 0.1.0 (build 412)", or "Version 0.1.0 (dev build)" in a
+    build without the number, never an empty line and never a `SNAPSHOT` (ADR-161): an About row at the bottom of More and of
+    the settings pages, with the sha tag smaller under the line, and the line alone in small quiet text under the sign-in form.
+    The footer keeps Powered by and the Rincol Tech logo and adds "© <year> Rincol Tech Solutions Ltd. All rights reserved."
+    with this year from the date, the copyright sign only. The footer shows on the public pages, sign-in among them, More and
+    the settings pages, never on a working screen. All of it is small text in the muted colour token, no box, no stripe, no
+    dash in its words, and fits a phone 360 and 412 wide. `about.dom.test.tsx` and `layout/about-app.layout.test.ts`.

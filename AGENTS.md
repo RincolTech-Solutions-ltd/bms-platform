@@ -1373,6 +1373,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   "Pieces, kg or metres in each pack" (shortened in issue #1085); Enter is stopped only in a pack field, not on its buttons; another unit puts It
   holds back to the biggest package and a filled in usual size follows It holds; the cartons tour (still version 3, so it is not shown again) says Cartons and
   boxes. Tests: `feature-search-state.test.ts` and the ones above.
+- **Built (version, build number and copyright, issue #1097, ADR-161, FR-TEN-13):** `frontend/src/app/about.tsx` makes
+  "Version 0.1.0 (build N)" from `package.json` and `VITE_BMS_BUILD_NUMBER` (the Deploy workflow's `github.run_number`, passed as
+  the web image's `BUILD_NUMBER` build argument), "(dev build)" without it; `AboutApp` is the last thing on More, Business set-up
+  and Retail settings, with the sha tag under the line; `VersionNote` sits under the sign-in form; the shell's `Footer` adds the
+  copyright line with the year at run time. `sendFeedback` sends `client_version`, `client_build_number` and `client_sha`; the
+  server keeps each in its own shape as one line in `feedback_items.client_build` (migration `V167`, `platform_feedback_list`
+  made again with the column) and the operator's Feedback list shows it as App. Rule 46 of `docs/ui-rules.md`. Pictures:
+  `docs/ui/about-1097/`. Tests: `src/app/about.dom.test.tsx`, `tabs.dom.test.tsx`, `setup.dom.test.tsx`,
+  `savings-settings.dom.test.tsx`, `sign-in.dom.test.tsx`, `platform/feedback.dom.test.tsx`, `layout/about-app.layout.test.ts`,
+  `FeedbackClientBuildTest`, `FeedbackIT`.
 
 ## Reading order
 
@@ -1965,6 +1975,12 @@ Accepted (this list is the ADR index):
   and Cartons and boxes under Prices and packs, each with one line, in the menu, on More and on the Retail page; Cartons and
   boxes opens Items with a line that says a pack is added inside its item; the ladder's Add a bigger package is the item
   page's one add, with It holds, Used for and the price; Buy stock's unit hint only without such a pack; amends ADR-092
+- ADR-161 The app shows its version and build number, and the footer a copyright line (Accepted, #1097, owner ask):
+  "Version 0.1.0 (build N)", semver from `frontend/package.json` and N the Deploy workflow's run number passed to the web image
+  as `VITE_BMS_BUILD_NUMBER`, "(dev build)" without it, never the Maven SNAPSHOT; an About row at the bottom of More and the
+  settings pages with the sha tag under it, the line under the sign-in form, and the three in every feedback item
+  (`feedback_items.client_build`, `V167`); the footer adds "© <year> Rincol Tech Solutions Ltd. All rights reserved." with the
+  year at run time, the copyright sign only, where the footer already shows and on sign-in, never on working screens
 
 Pending (cite only as "pending ADR-NNN"):
 

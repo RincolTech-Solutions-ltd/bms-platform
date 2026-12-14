@@ -14,9 +14,12 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 # The app knows its own build (#576, ADR-088): the sha tag the API reports on /version and in Bms-Build, and the commit time the
 # API compares with BMS_MIN_CLIENT_BUILD. Empty in a local build, which turns both off.
+# The build number the app shows as "Version 0.1.0 (build N)" (#1097, ADR-161): the run number of the Deploy workflow, which only
+# goes up. Empty in a local build, which shows "(dev build)".
 ARG GIT_SHA=
 ARG GIT_TIME=
-RUN VITE_BMS_BUILD="$GIT_SHA" VITE_BMS_BUILT="$GIT_TIME" npm run build && mkdir -p /empty
+ARG BUILD_NUMBER=
+RUN VITE_BMS_BUILD="$GIT_SHA" VITE_BMS_BUILT="$GIT_TIME" VITE_BMS_BUILD_NUMBER="$BUILD_NUMBER" npm run build && mkdir -p /empty
 
 FROM caddy:2.11-alpine AS runtime
 COPY --chmod=644 Caddyfile /etc/caddy/Caddyfile

@@ -9,6 +9,7 @@ import { illustrations } from '../../components/illustrations';
 import { InstallPrompt } from '../../install/InstallPrompt';
 import { TOAST_MS, useToast } from '../staff/retail/toast';
 import { ErrorLine, RecoveryCodes, StepHeader, TwoStepSetup } from './steps';
+import { VersionNote } from '../../app/about';
 
 // Staff sign-in (FR-IAM-04 to FR-IAM-06, FR-IAM-11): password, then the second factor when the
 // account has one, or TOTP enrolment when the role requires it. Recovery codes are shown once,
@@ -171,6 +172,7 @@ export function SignIn() {
             <Link to="/forgot-password">Forgot password?</Link>
           </p>
           <InstallPrompt />
+          <VersionNote />
         </>
       )}
 

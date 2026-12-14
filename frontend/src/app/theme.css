@@ -141,15 +141,58 @@ body {
   padding-top: 12px;
   border-top: 1px solid var(--color-border);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 4px;
   color: var(--color-text-muted);
   font-size: 0.85rem;
 }
 
+/* Powered by and the logo on one line, the copyright line under them (issue #1097): small, muted, wrapping on a narrow phone. */
+.app-footer-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .app-footer a {
   display: inline-flex;
+}
+
+.app-footer-copyright {
+  font-size: var(--text-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* The About row at the bottom of More and the settings pages, and the version line under the sign-in form (issue #1097, ADR-161):
+   quiet text in the muted token colour, no box, no stripe. */
+.about-app {
+  margin-top: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.about-app-title {
+  margin: 0 0 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.about-app p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.about-app-sha,
+.version-note {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.version-note {
+  margin: var(--space-4) 0 0;
 }
 
 /*

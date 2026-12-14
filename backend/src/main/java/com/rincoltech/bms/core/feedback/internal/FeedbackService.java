@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -112,7 +113,15 @@ class FeedbackService implements FeedbackInbox {
 
     // ---- The sender ---------------------------------------------------------------------------
 
-    record Send(String kind, String message, String pagePath, String userAgent, byte[] screenshot) {}
+    record Send(
+            String kind,
+            String message,
+            String pagePath,
+            String userAgent,
+            byte[] screenshot,
+            String clientVersion,
+            String clientBuildNumber,
+            String clientSha) {}
 
     /**
      * The screenshot is checked and re-encoded before the transaction opens, so no connection waits on it. A sender over the
@@ -141,8 +150,8 @@ class FeedbackService implements FeedbackInbox {
                         .id();
         jdbc.sql("""
                         INSERT INTO feedback_items (id, tenant_id, sender_user_id, kind, message, page_path, app_version,
-                                                    user_agent, screenshot_document_id, created_at)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?)
+                                                    client_build, user_agent, screenshot_document_id, created_at)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(
                         id,
@@ -151,6 +160,7 @@ class FeedbackService implements FeedbackInbox {
                         request.message().strip(),
                         pagePath(request.pagePath()),
                         appVersion,
+                        clientBuild(request.clientVersion(), request.clientBuildNumber(), request.clientSha()),
                         cut(request.userAgent(), 400),
                         documentId,
                         Timestamp.from(now))
@@ -340,6 +350,27 @@ class FeedbackService implements FeedbackInbox {
         return cut(path, 300);
     }
 
+    private static final Pattern SEMVER = Pattern.compile("\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}");
+    private static final Pattern BUILD_NUMBER = Pattern.compile("[1-9]\\d{0,9}");
+    private static final Pattern SHA_TAG = Pattern.compile("sha-[0-9a-f]{7,12}");
+
+    /**
+     * The web app the item came from, as the app shows it (issue #1097, ADR-161): "Version 0.1.0 (build 412), sha-abc1234", or
+     * "(dev build)" with no build number. Each field is kept only in its own shape, so nothing the sender's browser sends
+     * other than a version, a number and a sha tag is stored; null with no valid version (an app from before #1097). Never
+     * refuses the send: a field in the wrong shape is left out.
+     */
+    static String clientBuild(String version, String buildNumber, String sha) {
+        String v = version == null ? "" : version.strip();
+        if (!SEMVER.matcher(v).matches()) {
+            return null;
+        }
+        String n = buildNumber == null ? "" : buildNumber.strip();
+        String s = sha == null ? "" : sha.strip();
+        String line = "Version " + v + " (" + (BUILD_NUMBER.matcher(n).matches() ? "build " + n : "dev build") + ")";
+        return SHA_TAG.matcher(s).matches() ? line + ", " + s : line;
+    }
+
     private static String cut(String s, int max) {
         if (s == null || s.isBlank()) {
             return null;
@@ -461,6 +492,7 @@ class FeedbackService implements FeedbackInbox {
                 rs.getString("message"),
                 rs.getString("page_path"),
                 rs.getString("app_version"),
+                rs.getString("client_build"),
                 rs.getString("user_agent"),
                 rs.getBoolean("has_screenshot"),
                 rs.getString("status"),

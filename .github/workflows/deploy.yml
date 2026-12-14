@@ -59,6 +59,7 @@ jobs:
       sha_tag: ${{ steps.tags.outputs.sha_tag }}
       version: ${{ steps.tags.outputs.version }}
       built: ${{ steps.tags.outputs.built }}
+      build_number: ${{ steps.tags.outputs.build_number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,6 +83,15 @@ jobs:
           echo "sha_tag=sha-${commit:0:7}" >> "$GITHUB_OUTPUT"
           # The commit time, UTC YYYYMMDDHHMMSS: the web app sends it, and the API compares it with BMS_MIN_CLIENT_BUILD (#576).
           echo "built=$(TZ=UTC git show -s --date=format-local:%Y%m%d%H%M%S --format=%cd "$commit")" >> "$GITHUB_OUTPUT"
+          # The build number the web app shows, "Version 0.1.0 (build N)" (#1097, ADR-161): this workflow's run number. GitHub gives
+          # every new run of a workflow the next number (a push, a dispatch or a tag alike) and keeps it on a re-run of the same
+          # run, which builds the same commit, so a later build never has a lower number. A positive whole number, or nothing is
+          # built.
+          if ! printf '%s' "$GITHUB_RUN_NUMBER" | grep -Eq '^[1-9][0-9]*$'; then
+            echo "::error::The run number is not a positive whole number: $GITHUB_RUN_NUMBER"
+            exit 1
+          fi
+          echo "build_number=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
               echo "::error::Release tags are vMAJOR.MINOR.PATCH; got $GITHUB_REF_NAME"
@@ -156,6 +166,7 @@ jobs:
           build-args: |
             GIT_SHA=${{ needs.meta.outputs.sha_tag }}
             GIT_TIME=${{ needs.meta.outputs.built }}
+            BUILD_NUMBER=${{ needs.meta.outputs.build_number }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
