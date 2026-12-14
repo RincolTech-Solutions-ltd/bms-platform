@@ -29,11 +29,20 @@ export function floorWords(result: Pick<PriceFloorCheckResult, 'rule' | 'lowest_
 
 export type FloorCheckLine = Omit<PriceFloorCheckRequest, 'branch_id'>;
 
+/**
+ * Issue #1073: who the sale is for and the day it is priced at, as the sale itself is judged. The buyer lets a seller
+ * without retail.pricelist.use be checked against the buyer's own or group list; Edit this sale sends the sale's date.
+ */
+export type FloorCheckSale = Pick<PriceFloorCheckRequest, 'customer_id' | 'sale_date'>;
+
 /** One line's question to the live check, or null when the line is not yet complete enough to ask. */
-export function floorCheckLine(productId: string | undefined, unitId: string | undefined, qty: string | null, priceMinor: number | null, priceListId?: string): FloorCheckLine | null {
+export function floorCheckLine(productId: string | undefined, unitId: string | undefined, qty: string | null, priceMinor: number | null, priceListId?: string, sale?: FloorCheckSale): FloorCheckLine | null {
   if (!productId || qty === null || priceMinor === null) return null;
   // Issue #1064: the price list the line is priced from, whose band set then applies, as on the sale itself.
-  return { product_id: productId, ...(unitId ? { unit_id: unitId } : {}), qty, price_minor: priceMinor, ...(priceListId ? { price_list_id: priceListId } : {}) };
+  return {
+    product_id: productId, ...(unitId ? { unit_id: unitId } : {}), qty, price_minor: priceMinor, ...(priceListId ? { price_list_id: priceListId } : {}),
+    ...(sale?.customer_id ? { customer_id: sale.customer_id } : {}), ...(sale?.sale_date ? { sale_date: sale.sale_date } : {}),
+  };
 }
 
 export interface FloorChecks {
@@ -62,9 +71,13 @@ const noWords = (lines: unknown[]): (string | null)[] => lines.map(() => null);
  * sees the cost, only yes or no. Each line is its own query, keyed on that line's own settled content, so editing one
  * line re-asks only that line; a multi-line sale no longer spends its rate limit re-asking lines nobody touched.
  * Disabled while offline, the branch is not known, or no line is askable, and then never shows a stale cached answer.
+ * Issue #1073: `hold` is true while the lines' prices are still being worked out (a price list re-price in flight):
+ * nothing is asked, since a line would be asked without the list it is about to be priced from, and the answer is
+ * "still checking", as while the debounce settles.
  */
-export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[], enabled: boolean): FloorChecks {
-  const asked = JSON.stringify(lines);
+export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[], enabled: boolean, hold = false): FloorChecks {
+  // A held line is not let settle, so the line as it was during the hold is never asked once the hold ends.
+  const asked = JSON.stringify(hold ? lines.map(() => null) : lines);
   const settledJson = useSettledValue(asked, PRICE_FLOOR_DELAY_MS, '[]');
   const settled: (FloorCheckLine | null)[] = JSON.parse(settledJson);
   const gate = enabled && branchId !== '';
@@ -97,7 +110,7 @@ export function useFloorChecks(branchId: string, lines: (FloorCheckLine | null)[
   });
   const askablePerLine = lines.map((l) => gate && l !== null);
   if (!askablePerLine.some(Boolean)) return { ok: noneYet(lines), checking: false, askable: askablePerLine, words: noWords(lines), banded: false };
-  const checking = settledJson !== asked || queries.some((q) => q.isFetching);
+  const checking = hold || settledJson !== asked || queries.some((q) => q.isFetching);
   if (checking) return { ok: noneYet(lines), checking, askable: askablePerLine, words: noWords(lines), banded: false };
   const results = queries.map((q) => q.data ?? null);
   const refused = (r: PriceFloorCheckResult | null) => r !== null && r.ok === false;

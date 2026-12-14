@@ -514,6 +514,19 @@
   min-height: 56px;
 }
 
+/* Issue #1072: the list keeps the row at the top of the view itself when rows above it are measured (iOS Safari has no scroll
+   anchoring), so the browser's own anchoring is off here and the two never both move it. */
+.cb-pop.ip-local {
+  overflow-anchor: none;
+}
+
+/* Review of #1087: the spacers of the windowed list change on every scroll and measurement and must take effect at once. Under
+   reduced motion base.css gives every element a 1ms transition, which with the default transition-property of all made each new
+   padding a transition and left the old one in the layout until the next animation frame, so the top row jumped by a row. */
+.ip-local .cb-list {
+  transition-property: none;
+}
+
 /* Issue #1008: a value picker opened on a laptop is the same screen as a card in the middle of the page, over a backdrop that dims
    the page, takes the clicks meant for it and closes the picker. On a phone the screen covers the page, so there is none. */
 .ip-backdrop {

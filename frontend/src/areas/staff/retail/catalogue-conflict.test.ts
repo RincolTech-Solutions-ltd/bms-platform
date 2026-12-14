@@ -2,7 +2,7 @@ import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-qu
 import { describe, expect, it, vi } from 'vitest';
 import { RetailError } from '../../../api/retail';
 import { createMockRetail } from '../../../api/retail-mock';
-import { STALE_TEXT, changeFailureText, createDebouncer, requireVersion } from './ui';
+import { STALE_TEXT, changeFailureText, createDebouncer, reloadIfStale, requireVersion } from './ui';
 
 // The change mutation of the four lists (#146): a stale version reloads the list and the retry
 // carries the new version. The screens run this same mutation shape with these helpers.
@@ -61,6 +61,26 @@ describe('changeFailureText and requireVersion', () => {
     );
     expect(fetched).toBe(1);
     expect(changeFailureText(new RetailError('x', 409, 'version_conflict'), queryClient)).toBe(STALE_TEXT);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetched).toBe(2);
+  });
+
+  it('without a query client the words are pure: a render after a 409 reloads nothing (issue #1074)', async () => {
+    const queryClient = new QueryClient();
+    let fetched = 0;
+    const rows = new QueryObserver(queryClient, { queryKey: ['retail', 'x'], queryFn: () => ++fetched });
+    rows.subscribe(() => undefined);
+    await rows.refetch();
+    const conflict = new RetailError('x', 409, 'version_conflict');
+    // Every keystroke re-renders the card that shows the failure: none of those renders may reload a query.
+    for (let i = 0; i < 5; i++) expect(changeFailureText(conflict)).toBe(STALE_TEXT);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetched).toBe(1);
+    // The save's onError reloads once.
+    reloadIfStale(conflict, queryClient);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fetched).toBe(2);
+    reloadIfStale(new RetailError('A category with this name already exists.', 409, 'duplicate_category'), queryClient);
     await new Promise((r) => setTimeout(r, 0));
     expect(fetched).toBe(2);
   });

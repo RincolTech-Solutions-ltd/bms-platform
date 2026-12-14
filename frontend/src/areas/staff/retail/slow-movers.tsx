@@ -7,7 +7,7 @@ import { StaffContext } from '../context';
 import { Empty, Section, ToStock, moneyOrNone } from './analytics-ui';
 import { showQty } from './maths';
 import { TRANSFER, canUse, holdsAt } from './permissions';
-import { Problem, changeFailureText, money, useIsPhone } from './ui';
+import { Problem, changeFailureText, money, reloadIfStale, useIsPhone } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from './maths';
 
@@ -119,6 +119,7 @@ export function SlowMoverSetting({ read, onSaved }: { read: CapabilitiesRead; on
       void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       onSaved?.();
     },
+    onError: (error) => reloadIfStale(error, queryClient),
   });
   return (
     <fieldset className="stack" data-tour="retail-slow-movers">
@@ -128,7 +129,7 @@ export function SlowMoverSetting({ read, onSaved }: { read: CapabilitiesRead; on
       <label htmlFor="slow-min-sold">Also slow when fewer than this many sold in 90 days (0 for none)</label>
       <input id="slow-min-sold" inputMode="numeric" value={minSold} onChange={(e) => setMinSold(e.target.value)} />
       {problem && <p className="hint" role="alert">{problem}</p>}
-      <Problem error={save.error && new Error(changeFailureText(save.error, queryClient))} />
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
         <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={problem !== null || !changed} onClick={() => save.mutate()}>
           Save

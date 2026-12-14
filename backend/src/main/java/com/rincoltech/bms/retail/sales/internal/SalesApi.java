@@ -866,9 +866,21 @@ final class SalesApi {
 
             @Schema(
                     description =
-                            "Issue #1064: the price list the sale is priced from, whose band set then applies; absent"
-                                    + " means the item's category's set, else the general bands")
-            UUID priceListId) {}
+                            "Issue #1064: the price list this line is priced from, whose band set then applies to the"
+                                    + " lines priced from this list; absent means the item's category's set, else the"
+                                    + " general bands. Passed over, as the sale passes it over, unless the caller holds"
+                                    + " retail.pricelist.use or it is the customer's own or group's list (issue #1073)")
+            UUID priceListId,
+
+            @Schema(
+                    description = "Issue #1073: the buyer, whose own or group's list a caller may check without"
+                            + " retail.pricelist.use, as on a sale")
+            UUID customerId,
+
+            @Schema(
+                    description = "Issue #1073: the day the line is priced at, as the sale is; Edit this sale sends"
+                            + " the sale's date. Defaults to today; never in the future")
+            LocalDate saleDate) {}
 
     @Schema(
             name = "RetailPriceFloorCheckResult",

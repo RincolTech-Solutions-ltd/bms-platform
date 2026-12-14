@@ -12,7 +12,7 @@ import { ProfitBandsSettings } from './profit-bands';
 import { PurchasingSettings } from './purchasing-settings';
 import { SavingsSettings } from './savings-settings';
 import { SlowMoverSetting } from './slow-movers';
-import { Gate, Problem, changeFailureText, useToast } from './ui';
+import { Gate, Problem, changeFailureText, reloadIfStale, useToast } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -113,12 +113,12 @@ function Editor({ read, onSaved }: { read: CapabilitiesRead; onSaved: () => void
       setReviewing(false);
       onSaved();
     },
-    onError: () => setReviewing(false),
+    onError: (error) => { setReviewing(false); reloadIfStale(error, queryClient); },
   });
 
   return (
     <div className="stack">
-      <Problem error={save.error && new Error(changeFailureText(save.error, queryClient))} />
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
       {reviewing ? (
         <ChangeReview change={change} busy={save.isPending} onConfirm={() => save.mutate()} onBack={() => setReviewing(false)} />
       ) : (
@@ -179,6 +179,7 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
       void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
       onSaved?.();
     },
+    onError: (error) => reloadIfStale(error, queryClient),
   });
   return (
     <fieldset className="stack">
@@ -190,7 +191,7 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
           <span className="hint"> On My stock, everyone who may see stock sees how many of each item every shop has. Only the numbers, never the buying price.</span>
         </span>
       </label>
-      <Problem error={save.error && new Error(changeFailureText(save.error, queryClient))} />
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
         <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={on === saved} onClick={() => save.mutate()}>
           Save

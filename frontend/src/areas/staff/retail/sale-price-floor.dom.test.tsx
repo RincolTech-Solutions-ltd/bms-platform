@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { retail } from '../../../api/retail';
+import { retail, type PriceResolution, type ResolveRequest } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
+import { PRICE_FLOOR_DELAY_MS, floorCheckLine, useFloorChecks } from './price-floor-state';
 import { SaleForm } from './sale';
 
 // The minimum profit floor on the Sell screen (issue #1022, ADR-020 decision 5 as amended): the live check, debounced,
@@ -125,3 +126,47 @@ describe('the minimum profit floor on Sell (issue #1022)', () => {
   });
 });
 
+
+describe('the live check waits for a re-price (issue #1073)', () => {
+  it('asks nothing and says it is still checking while the lines are being priced, then asks once with the list', async () => {
+    const check = vi.spyOn(retail, 'checkPriceFloor').mockResolvedValue({ ok: true, rule: 'minimum_profit' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(
+      ({ listId, hold }: { listId?: string; hold: boolean }) => useFloorChecks(BRANCH, [floorCheckLine('p1', undefined, '1', 5100, listId, { customer_id: 'c1' })], true, hold),
+      { wrapper, initialProps: { listId: undefined as string | undefined, hold: true } },
+    );
+    // Well past the debounce: still nothing asked, and a below_cost holder reads "still checking", never a stale yes.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(check).not.toHaveBeenCalled();
+    expect(result.current.checking).toBe(true);
+    expect(result.current.ok).toEqual([null]);
+    // The re-price lands with the line's list: one question, carrying the list and the buyer.
+    rerender({ listId: 'wholesale', hold: false });
+    await waitFor(() => expect(result.current.ok).toEqual([true]), { timeout: 2000 });
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check.mock.calls[0]?.[0]).toMatchObject({ product_id: 'p1', price_list_id: 'wholesale', customer_id: 'c1' });
+  });
+});
+
+describe('Sell holds the live check while the lines are re-priced (#1087 review)', () => {
+  it('sends no floor check without the line\'s price list while the re-price is in flight, then one with it', async () => {
+    const check = vi.spyOn(retail, 'checkPriceFloor').mockResolvedValue({ ok: true, rule: 'minimum_profit' });
+    let land: (r: PriceResolution) => void = () => undefined;
+    const asks: ResolveRequest[] = [];
+    vi.spyOn(retail, 'resolvePrices').mockImplementation((body) => {
+      asks.push(body);
+      return new Promise((done) => { land = done; });
+    });
+    open({ ...mockMe('sales'), module_capabilities: { retail: ['price_lists'] } });
+    await pickItem(LAMP);
+    await waitFor(() => expect(asks.length).toBeGreaterThan(0), { timeout: 2000 });
+    // Well past the floor check's debounce, the re-price still out: nothing asked, so nothing asked without the list.
+    await new Promise((r) => setTimeout(r, 4 * PRICE_FLOOR_DELAY_MS));
+    expect(check).not.toHaveBeenCalled();
+    const line = asks.at(-1)?.lines[0];
+    land({ price_list_id: 'test-list', price_list: 'Test wholesale', origin: 'customer', lines: [{ product_id: line?.product_id ?? '', qty: '1.000', unit_price_minor: 6000, line_total_minor: 6000, price_source: 'list', price_list_id: 'test-list' }] });
+    await waitFor(() => expect(check).toHaveBeenCalled(), { timeout: 2000 });
+    expect(check.mock.calls.every(([body]) => body.price_list_id === 'test-list'), JSON.stringify(check.mock.calls)).toBe(true);
+  });
+});

@@ -234,3 +234,12 @@ the live check's answer now differs by permission (a cost reader sees one more f
 **Watch for:** a new caller of the floor must pass the product and the price list, or it silently judges by the general
 bands; `bms_retail_profit_band_set` stays the only place the precedence (list, then category, then general) is written down.
 Migration V163 takes the next free Flyway number at merge time.
+
+### Follow-up: the live check judges a line as the sale would (2026-12-13, issue #1073)
+
+The re-review of #1067 found two ways the live check could answer for a band set the sale would not use. The check now passes
+over a price list the caller may not price from, as the sale refuses it: it takes the buyer (`customer_id`) and uses a list only
+when the caller holds `retail.pricelist.use` at the branch or the list is the buyer's own or group's list (`SalesPricing.usable`,
+the same rule as `SalesPricing.choose`). And it takes the day the line is priced at (`sale_date`, default today, never in the
+future), so Edit this sale, which reprices at the sale's own date, checks the list price in force on that date rather than today.
+The Sell screen holds the check while a re-price is in flight. No change to the rule itself, the precedence or the words.

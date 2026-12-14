@@ -325,6 +325,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   ("and above" on the last), set cards with category and price list pickers, rule aware words and confirm. Tests:
   `RetailProfitBandSetsIT`, `RetailProfitBandSetsMigrationIT`, `RetailProfitBandsIT`, `RlsIsolationIT` rows, `profit-bands.dom.test.tsx`,
   `profit-bands-state.test.ts`, `sale-price-floor.dom.test.tsx`, `edit-sale.dom.test.tsx`, `layout/profit-bands.layout.test.ts`.
+  Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
+  from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
+  date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
 - **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the HATS
   owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
   applies an update at a move between screens, nor from any other timer or unregistered event (a hung write's forced end, the
@@ -1334,6 +1337,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   lays the window and its spacers out from the running totals (`rowAt`). Rule 44 of `docs/ui-rules.md`. Pictures:
   `docs/ui/full-item-names/` (`frontend/scripts/full-item-names-screenshots.mjs`). Tests: `design-guard.test.ts` (issue #1068
   block), `item-names-whole.dom.test.tsx`, `layout/item-list.layout.test.ts`.
+  Follow-up (issue #1072): the list keeps the row at the top of the view when rows above it are measured (its own put back,
+  `overflow-anchor: none`, since iOS Safari has no scroll anchoring), scrolls an arrow key highlight whose row grew past the bottom
+  back into view, and drops the measured heights when the row width changes; the guard also covers `.cb-meta`, `.ip-box ... strong`,
+  `display: -webkit-box` and `block-size`, and passes `pre-wrap`; `layout/item-screen.html?picker=offline` lays out the offline
+  sale's `.cb-text strong` rows (Count stock's shape). #1087 review: `layout/item-scroll-checks.ts` climbs back up through rows
+  not yet measured and holds the top row within 1px, in Chromium (`item-list.layout.test.ts`) and WebKit
+  (`item-scroll.webkit.layout.test.ts`, in CI's WebKit step), and in 180px steps read three frames on, which found the spacers
+  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition; typing clears the arrow key flag; the live floor check answers an
+  unknown `customer_id` 422 `unknown_customer` as resolve does.
 - **Built (back goes back one step at a time, issue #1075, ADR-159, FR-UXN-17, for HATS):** PWA only, no migration, no API
   change, staff screens only. `BackArrow` (`frontend/src/app/back.tsx`) at the top left of the staff bar, before the menu
   button, on every screen but the person's layout's Home, 48px, "Back" for a screen reader; `stepBack` goes to the previous

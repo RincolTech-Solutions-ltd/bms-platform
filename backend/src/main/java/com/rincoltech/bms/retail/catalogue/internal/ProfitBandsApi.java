@@ -43,10 +43,12 @@ final class ProfitBandsApi {
             @Schema(description = "Ordered by from_cost_minor; never empty, the first band starts at 0")
             List<Band> bands,
 
-            @Schema(description = "The item categories that use this set, unless the sale's price list has a set")
+            @Schema(
+                    description =
+                            "The item categories that use this set, unless the line is priced from a price list that has a set")
             List<UUID> categoryIds,
 
-            @Schema(description = "The price lists whose every line uses this set")
+            @Schema(description = "The price lists whose set this is: it applies to the lines priced from this list")
             List<UUID> priceListIds) {}
 
     @Schema(name = "RetailProfitBands")

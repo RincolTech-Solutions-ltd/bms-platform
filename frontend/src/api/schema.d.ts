@@ -18678,7 +18678,12 @@ export interface components {
             branch_id?: string;
             /**
              * Format: uuid
-             * @description Issue #1064: the price list the sale is priced from, whose band set then applies; absent means the item's category's set, else the general bands
+             * @description Issue #1073: the buyer, whose own or group's list a caller may check without retail.pricelist.use, as on a sale
+             */
+            customer_id?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1064: the price list this line is priced from, whose band set then applies to the lines priced from this list; absent means the item's category's set, else the general bands. Passed over, as the sale passes it over, unless the caller holds retail.pricelist.use or it is the customer's own or group's list (issue #1073)
              */
             price_list_id?: string;
             /** Format: int64 */
@@ -18687,6 +18692,11 @@ export interface components {
             product_id: string;
             /** @example 2.5 */
             qty: string;
+            /**
+             * Format: date
+             * @description Issue #1073: the day the line is priced at, as the sale is; Edit this sale sends the sale's date. Defaults to today; never in the future
+             */
+            sale_date?: string;
             /**
              * Format: uuid
              * @description A pack of the product; absent means the base unit
@@ -19045,12 +19055,12 @@ export interface components {
         RetailProfitBandSet: {
             /** @description Ordered by from_cost_minor; never empty, the first band starts at 0 */
             bands?: components["schemas"]["RetailProfitBand"][];
-            /** @description The item categories that use this set, unless the sale's price list has a set */
+            /** @description The item categories that use this set, unless the line is priced from a price list that has a set */
             category_ids?: string[];
             /** Format: uuid */
             id?: string;
             name?: string;
-            /** @description The price lists whose every line uses this set */
+            /** @description The price lists whose set this is: it applies to the lines priced from this list */
             price_list_ids?: string[];
         };
         /** @description One named set as saved; no id means a new set */

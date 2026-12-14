@@ -151,11 +151,11 @@ jobs:
         run: |
           npx playwright install chromium
           npm run test:layout
-      - name: Period picker and Home range picker in WebKit as an iPhone (issues #971 and #988)
+      - name: Period picker, Home range picker and item picker scroll in WebKit as an iPhone (issues #971, #988 and #1072)
         if: steps.scope.outputs.run == 'true'
         run: |
           npx playwright install --with-deps webkit
-          LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts
+          LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)

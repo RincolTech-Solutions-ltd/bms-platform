@@ -168,4 +168,11 @@ describe('the live floor check of an edited sale (issue #1064)', () => {
     expect(asked[1]).toMatchObject({ product_id: 'p2' });
     expect(asked[1]).not.toHaveProperty('price_list_id');
   });
+
+  it('asks at the sale\'s own date for the sale\'s buyer, as the edit is priced (issue #1073)', () => {
+    const sale: Sale = { ...gg2, customer_id: 'c1', lines: [{ ...gg2.lines![0]!, line_no: 1, product_id: 'p1', price: { source: 'list', price_list_id: 'wholesale' } }] };
+    expect(floorCheckLines(blankEdit(sale), sale)[0]).toMatchObject({ product_id: 'p1', price_list_id: 'wholesale', customer_id: 'c1', sale_date: '2026-12-03' });
+    // A walk-in sale sends no buyer.
+    expect(floorCheckLines(blankEdit(gg2), gg2)[0]).not.toHaveProperty('customer_id');
+  });
 });
