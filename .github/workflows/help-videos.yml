@@ -1,0 +1,68 @@
+name: Help videos
+
+# Re-records the how-to videos of the in-app help (issue #1098, ADR-161; docs/runbooks/help-videos.md). The recorder starts its
+# own Vite dev server on the fabricated Demo Shop seed (no backend, no tenant, no secret), drives the real app with Playwright at
+# 412 x 860, speaks the scripts with Piper (a free open-source voice that runs offline) and encodes MP4 H.264 High yuv420p with
+# AAC. It runs by hand (Run workflow) and on a pull request that changes a video script, the recorder or the Demo Shop seed, and
+# uploads the videos, posters, captions and manifest as the artifact help-videos. It commits nothing: a person looks at the
+# videos and commits them (make help-videos locally, or the artifact's files), so a review always sees what ships.
+
+on:
+  workflow_dispatch:
+    inputs:
+      videos:
+        description: Article ids to record, separated by spaces (empty records every video)
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - frontend/src/help/videos/**
+      - frontend/src/api/retail-mock-demo-shop.ts
+      - .github/workflows/help-videos.yml
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record the help videos
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: ffmpeg with libx264 and libass, and Piper in a virtual environment
+        run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core; }
+          python3 -m venv "$RUNNER_TEMP/piper"
+          "$RUNNER_TEMP/piper/bin/pip" install --quiet piper-tts==1.9.1
+          echo "$RUNNER_TEMP/piper/bin" >> "$GITHUB_PATH"
+      - run: npx playwright install chromium
+      - name: Record
+        env:
+          VIDEOS: ${{ inputs.videos }}
+        # VIDEOS arrives through the environment, never interpolated into the script.
+        run: |
+          # shellcheck disable=SC2086
+          npm run help:videos -- $VIDEOS
+      - name: The encoding every phone plays (H.264 High, yuv420p, AAC)
+        run: |
+          for f in public/help-videos/*.mp4; do
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,pix_fmt,width,height -of csv=p=0 "$f" | sed "s|^|$f: |"
+            ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$f" | sed "s|^|$f audio: |"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: help-videos
+          path: |
+            frontend/public/help-videos/
+            frontend/src/help/videos/manifest.json
+          retention-days: 30

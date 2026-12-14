@@ -13,7 +13,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:layout": "vitest run --config layout/vitest.config.ts",
-    "gen:api": "openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts",
+    "help:videos": "node src/help/videos/record.mjs"
   },
   "dependencies": {
     "@ericblade/quagga2": "1.12.1",

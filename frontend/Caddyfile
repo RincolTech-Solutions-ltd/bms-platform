@@ -49,6 +49,15 @@
 		file_server
 	}
 
+	# The how-to videos of the help (issue #1098, ADR-161): static files fetched only when a person taps play, never through the
+	# single-page fallback, so a missing one is a 404, not index.html as video/mp4. file_server answers the range requests a
+	# phone's player sends. Each address carries the file's hash (?v=), so a re-recorded video is fetched again.
+	@helpvideos path /help-videos/*
+	handle @helpvideos {
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+
 	# Single-page app: unknown paths serve index.html and the router takes over. Inside its own
 	# handle, because try_files would otherwise rewrite /app-config.json before the handle above.
 	# Nothing served here may be held without asking: index.html names the hashed assets of its

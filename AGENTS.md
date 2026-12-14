@@ -1373,6 +1373,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   "Pieces, kg or metres in each pack" (shortened in issue #1085); Enter is stopped only in a pack field, not on its buttons; another unit puts It
   holds back to the biggest package and a filled in usual size follows It holds; the cartons tour (still version 3, so it is not shown again) says Cartons and
   boxes. Tests: `feature-search-state.test.ts` and the ones above.
+- **Built (help videos, first batch, issue #1098, ADR-161, FR-HLP-16 to FR-HLP-19; issue stays open for the other scenarios):**
+  PWA and tooling only, no migration, no API change. `frontend/src/help/videos/`: the recorder `record.mjs` (Piper voice,
+  Playwright video at 412x860, 0.5 s crossfades, captions band and WebVTT, MP4 H.264 High yuv420p AAC under 8 MB, poster),
+  the driver `driver.mjs` (tap circle with ripple, smooth scroll, human typing) and three scripts: record a sale, buy stock,
+  sell packs at their own price; output in `frontend/public/help-videos/` and `manifest.json`. The fabricated Demo Shop seed of
+  the retail mock (`retail-mock-demo-shop.ts`, `VITE_RETAIL_MOCK_SEED=demo-shop`). `HelpVideo` (`areas/staff/help/video.tsx`)
+  at the top of an article: poster, inline, no autoplay, no preload, captions track, transcript. `make help-videos`,
+  `npm run help:videos`, the Help videos workflow (by hand or on a script change, artifact `help-videos`), Caddy serves
+  `/help-videos/*` without the fallback. Tests: `video.dom.test.tsx`, `videos.test.ts`, `check-help-precache.mjs`. Runbook
+  `docs/runbooks/help-videos.md`.
 
 ## Reading order
 
@@ -1965,6 +1975,10 @@ Accepted (this list is the ADR index):
   and Cartons and boxes under Prices and packs, each with one line, in the menu, on More and on the Retail page; Cartons and
   boxes opens Items with a line that says a pack is added inside its item; the ladder's Add a bigger package is the item
   page's one add, with It holds, Used for and the price; Buy stock's unit hint only without such a pack; amends ADR-092
+- ADR-161 Help videos are recorded from the app as code, and served outside the offline precache (Accepted, #1098, owner ask):
+  Playwright scripts next to the help articles drive the app at 412x860 on a fabricated Demo Shop, Piper voice, burned-in and
+  WebVTT captions, MP4 H.264 High yuv420p with AAC under 8 MB, shown at the top of the article with no autoplay and no preload;
+  amends ADR-095; runbook `docs/runbooks/help-videos.md`
 
 Pending (cite only as "pending ADR-NNN"):
 

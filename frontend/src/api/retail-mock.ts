@@ -17,6 +17,7 @@ import { createAccountsMock } from './retail-accounts-mock';
 import { createDocumentsMock } from './retail-documents-mock';
 import { createReturnsMock } from './retail-returns-mock';
 import { createPurchasingMock } from './retail-purchasing-mock';
+import { demoShopSeed } from './retail-mock-demo-shop';
 import { barcodeKey, checkBarcode, scanKeys, shopEan } from '../areas/staff/retail/barcode-state';
 import { bigDrop } from '../areas/staff/retail/maths';
 import { listedWord } from '../areas/staff/retail/units-state';
@@ -34,10 +35,14 @@ const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
 const BRANCH_B = '00000000-0000-4000-8000-0000000000a2';
 /** The one fabricated salesperson of every mock sale (issue #341). */
 const MOCK_SELLER = { id: '00000000-0000-4000-8000-0000000005e1', name: 'Test Seller' };
-const MOCK_BRANCHES = [
-  { id: BRANCH_A, code: 'BR1', name: 'Test Branch A', is_head_office: true },
-  { id: BRANCH_B, code: 'BR2', name: 'Test Branch B', is_head_office: false },
-];
+// Issue #1098: the help video recorder runs the mock on the fabricated Demo Shop seed instead of the test data below.
+const SEED = demoShopSeed(import.meta.env.VITE_RETAIL_MOCK_SEED);
+const MOCK_BRANCHES: { id: string; code: string; name: string; is_head_office: boolean; sells_goods?: boolean }[] = SEED
+  ? SEED.branches.map((b, i) => ({ id: i === 0 ? BRANCH_A : BRANCH_B, ...b }))
+  : [
+      { id: BRANCH_A, code: 'BR1', name: 'Test Branch A', is_head_office: true },
+      { id: BRANCH_B, code: 'BR2', name: 'Test Branch B', is_head_office: false },
+    ];
 
 // The seeded sales role: its sale permissions. Since V74 (ADR-055, the owner's decision of 21 October 2026) the cash book is
 // the till's, given per person: the cashier below is a seller who was also given "Can close the till and do the banking", which
@@ -64,7 +69,7 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
   const scope = role === 'sales' || role === 'cashier' ? { all_branches: false, branch_ids: [BRANCH_A, BRANCH_B] } : { all_branches: true, branch_ids: [] };
   return {
     user_id: '00000000-0000-4000-8000-0000000000f1',
-    full_name: role === 'sales' || role === 'cashier' ? 'Test Seller 01' : 'Test Admin 01',
+    full_name: role === 'sales' || role === 'cashier' ? SEED?.seller ?? 'Test Seller 01' : SEED?.owner ?? 'Test Admin 01',
     kind: 'staff',
     permissions,
     permission_scopes: Object.fromEntries(permissions.map((p) => [p, scope])),
@@ -76,6 +81,8 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
     // ADR-148: the mock business asks for typed reasons, as its mock routes still refuse a short one; the server's default is off.
     require_change_reasons: true,
     modules: ['retail'],
+    // The Demo Shop's people have turned the tours off, so none starts by itself in a help video (issue #1098).
+    ...(SEED ? { tours: { 'tours-off': { status: 'dismissed' as const, version: 1 } } } : {}),
     // VITE_RETAIL_MOCK_CAPS lists switched-on capabilities for a dev run, so the menus and tiles of a wholesaler can be seen.
     ...(import.meta.env.VITE_RETAIL_MOCK_CAPS ? { module_capabilities: { retail: import.meta.env.VITE_RETAIL_MOCK_CAPS.split(',') } } : {}),
     // The role the staff menu shows under the person's name (issue #564).
@@ -86,7 +93,7 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
 let profitAccess = true;
 let ownerAccess = true;
 let transferReceipt = false;
-let storeBranches: string[] = [];
+let storeBranches: string[] = MOCK_BRANCHES.filter((b) => b.sells_goods === false).map((b) => b.id);
 
 /** Marks branches as stores (sells_goods false) for every mock instance: a store is the branch's flag, not a role (ADR-104). */
 export function setMockStores(branchIds: string[]): void {
@@ -175,13 +182,13 @@ function mergedDetails(before: SupplierDetails | undefined, typed: SupplierDetai
   return out as SupplierDetails;
 }
 
-const CATEGORIES: Category[] = ['Cables', 'Lighting', 'Fittings', 'Solar'].map((name, i) => ({
+const CATEGORIES: Category[] = (SEED?.categories ?? ['Cables', 'Lighting', 'Fittings', 'Solar']).map((name, i) => ({
   id: `00000000-0000-4000-8000-0000000c${String(i + 1).padStart(4, '0')}`,
   name,
   version: 1,
 }));
 
-const PRODUCTS: MockProduct[] = [
+const PRODUCTS: MockProduct[] = (SEED?.products ?? [
   ['P001', 'Cables', '2.5mm twin cable 100m roll', 'roll', 185000, 230000],
   ['P002', 'Cables', '1.5mm single cable 100m roll', 'roll', 95000, 120000],
   ['P003', 'Lighting', 'LED bulb 9W screw', 'piece', 3500, 6000],
@@ -194,7 +201,7 @@ const PRODUCTS: MockProduct[] = [
   ['P010', 'Cables', 'Conduit pipe 20mm 3m', 'piece', 2800, 4500],
   ['P011', 'Fittings', 'Extension board 4 way', 'piece', 14000, 22000],
   ['P012', 'Solar', 'Solar panel 100W', 'piece', 210000, 290000],
-].map(([code, category, description, unit, costMinor, sellMinor], i) => ({
+]).map(([code, category, description, unit, costMinor, sellMinor], i) => ({
   id: `00000000-0000-4000-8000-0000000b${String(i + 1).padStart(4, '0')}`,
   code: code as string, category: category as string, description: description as string, unit: unit as string,
   costMinor: costMinor as number, sellMinor: sellMinor as number,
@@ -327,8 +334,8 @@ export function createMockRetail(): RetailApi {
   const read = (): CapabilitiesRead => ({ capabilities: { ...caps.value, ...Object.fromEntries(MOCK_FLAGS.map((k) => [k, caps.value[k] === true])) }, version: caps.version });
   const balances = new Map<string, number>();
   PRODUCTS.forEach((p, i) => {
-    balances.set(`${BRANCH_A}|${p.id}`, (i % 5 === 3 ? -2 : 4 + i * 3) * 1000);
-    balances.set(`${BRANCH_B}|${p.id}`, (i % 7 === 2 ? 0 : 2 + i) * 1000);
+    balances.set(`${BRANCH_A}|${p.id}`, (SEED?.stock[p.code]?.[0] ?? (i % 5 === 3 ? -2 : 4 + i * 3)) * 1000);
+    balances.set(`${BRANCH_B}|${p.id}`, (SEED?.stock[p.code]?.[1] ?? (i % 7 === 2 ? 0 : 2 + i)) * 1000);
   });
   const products = new Map<string, MockProduct>(PRODUCTS.map((p) => [p.id, { ...p, active: true, version: 1 }]));
   // Categories and units of this mock instance: renamed and switched off by the management screens (#146).
@@ -432,11 +439,11 @@ export function createMockRetail(): RetailApi {
     stockLog.push({ id: nextId('m'), at: new Date().toISOString(), by: mockMe('admin').user_id, historical: false, ...m });
   // Restocks of this mock instance (issue #351): kept with the prices before each, so a void can give them back.
   const purchases: (Purchase & { before: Record<string, { cost: number; sell: number }> })[] = [];
-  const customers: Customer[] = [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'Test Buyer 01', contact: '+256700000001', version: 1 }];
+  const customers: Customer[] = (SEED?.customers ?? [{ name: 'Test Buyer 01', contact: '+256700000001' }]).map((c, i) => ({ id: `c0000000-0000-4000-8000-00000000000${i + 1}`, ...c, version: 1 }));
   // The second supplier row is a forwarder, who is owed the landed cost of imported goods (issue #199).
   const suppliers: Supplier[] = [
-    { id: 's0000000-0000-4000-8000-000000000001', name: 'Test Supplier 01', active: true, version: 1 },
-    { id: 's0000000-0000-4000-8000-000000000002', name: 'Test Forwarder 01', active: true, version: 1 },
+    { id: 's0000000-0000-4000-8000-000000000001', name: SEED?.suppliers[0] ?? 'Test Supplier 01', active: true, version: 1 },
+    { id: 's0000000-0000-4000-8000-000000000002', name: SEED?.suppliers[1] ?? 'Test Forwarder 01', active: true, version: 1 },
   ];
   // Issue #820: a supplier's restocks, the newest day first, and the day of the newest one not voided.
   const deliveriesOf = (id: string): SupplierDelivery[] => purchases
@@ -1360,7 +1367,10 @@ export function createMockRetail(): RetailApi {
     createSale: (body, key) =>
       run(() => once(`sale|${key}`, body, (): Sale => {
       const branchId = body.branch_id ?? BRANCH_A;
-      body.lines.forEach((l) => guard(branchId, l.product_id, toMilli(l.qty)));
+      // A line in a pack (the units capability) moves its pieces, as the server does: qty and price are per pack (issue #1098).
+      const packOf = (l: (typeof body.lines)[number]) =>
+        l.unit_id ? (packs.get(l.product_id) ?? []).find((k) => k.active && k.unit_id === l.unit_id && Number(k.factor) > 0) : undefined;
+      body.lines.forEach((l) => guard(branchId, l.product_id, Math.round(toMilli(l.qty) * Number(packOf(l)?.factor ?? '1'))));
       // Customer accounts on: a credit sale names a buyer from the list and stays within the buyer's limit. The mock judges the
       // limit on the typed or retail prices; the server judges the resolved total.
       const estimate = body.lines.reduce((sum, l) => sum + lineTotal(l.unit_price_minor ?? find(l.product_id).sellMinor, toMilli(l.qty)), 0);
@@ -1369,6 +1379,20 @@ export function createMockRetail(): RetailApi {
       const priced = caps.value['price_lists'] === true;
       const lines: SaleLine[] = body.lines.map((l, n) => {
         const p = find(l.product_id);
+        const pack = packOf(l);
+        if (pack) {
+          const factor = Number(pack.factor);
+          const packMilli = toMilli(l.qty);
+          const baseMilli = Math.round(packMilli * factor);
+          const packPrice = l.unit_price_minor ?? pack.sell_minor ?? Math.round(p.sellMinor * factor);
+          move(branchId, p.id, -baseMilli);
+          costTotal += lineTotal(p.costMinor, baseMilli);
+          return cost({
+            id: nextId('l'), line_no: n + 1, product_id: p.id, code: p.code, description: p.description, qty: fromMilli(baseMilli),
+            unit_price_minor: Math.round(packPrice / factor), line_total_minor: lineTotal(packPrice, packMilli),
+            sale_qty: l.qty, sale_unit: unitRows.find((u) => u.id === pack.unit_id)?.name, sale_unit_id: pack.unit_id, sale_unit_price_minor: packPrice, unit_factor: pack.factor,
+          }, { unit_cost_minor: p.costMinor, line_cost_minor: lineTotal(p.costMinor, baseMilli) });
+        }
         const milli = toMilli(l.qty);
         // With price lists on, the line takes the list price (or the retail price) and says so (spec 3.2).
         const hit = priced ? resolveFor(body.customer_id, body.price_list_id, p.id, undefined, l.qty, body.sale_date ?? today()) : undefined;

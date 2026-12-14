@@ -61,6 +61,40 @@
   border-radius: var(--radius);
 }
 
+/* The how-to video at the top of an article (issue #1098, ADR-161): as wide as a phone picture, its poster until played. */
+.help-video {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.help-video-player {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.help-video-caption {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* The summary stays a list item so it keeps the browser's open and close triangle (issue #935), on a 48px line (rule 12). */
+.help-video-transcript summary {
+  min-height: var(--tap);
+  line-height: var(--tap);
+  cursor: pointer;
+  color: var(--color-link);
+}
+
+.help-video-transcript p {
+  margin: 0 0 var(--space-2);
+}
+
 .help-ask {
   display: flex;
   flex-wrap: wrap;

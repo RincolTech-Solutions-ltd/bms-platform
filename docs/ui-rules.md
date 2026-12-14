@@ -430,3 +430,15 @@ back to what opened it.
     name and code wrap onto as many lines as they need, never an ellipsis, a line clamp or nowrap, and the row grows to fit
     (at least 56px, no fixed or capped height). Two colours of one roll differ only at the end of the name. The windowed list
     lays its rows out from their measured heights (ADR-156). `design-guard.test.ts` and `layout/item-list.layout.test.ts`.
+
+## A how-to video at the top of a help article (issue #1098)
+
+46. An article with a how-to video (ADR-161) shows it right under its title and before Ask BMS and the steps, through the one
+    `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, as wide as a help picture (at most 320px),
+    with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
+    never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track on by default
+    and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
+    the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. No
+    other screen plays a video. The videos are static files under `/help-videos/`, never in the offline precache or the run-time
+    list (rule of ADR-150), and every address carries the file's hash. A video shows the light theme at a phone's width, a soft
+    circle where each tap lands, and captions in a dark band under the screen, never over a button. `video.dom.test.tsx`.
