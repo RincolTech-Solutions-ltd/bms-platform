@@ -63,7 +63,7 @@ client's data, never message a real person, and never let one visitor lock the o
    the same rows in every table, the same stock and the same journals (`DemoTenantIT`).
 5. **Quiet: nothing is sent.** `JdbcOutbox` queues no row for the demo business (email, SMS, push and Telegram alike), so no
    number or address a visitor types is ever written to, and the database drops one too (the trigger
-   `notification_outbox_demo_quiet`), whatever path writes the outbox. The SMS test message needs settings, which the demo
+   `demo_outbox_quiet`), whatever path writes the outbox. The SMS test message needs settings, which the demo
    refuses. `RetailExports`, the import port the seed uses, refuses any business not flagged, so no module can import into a
    live business through it.
 6. **Clearly a demo.** `GET /branding` carries `demo_business` and, on the demo business only and once the host has set the

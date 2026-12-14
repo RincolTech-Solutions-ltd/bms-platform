@@ -13,7 +13,7 @@
 --    platform records, the platform's AI ledgers and the demo login's users row, then puts back the rows a new retail business
 --    starts with (its settings row, the head office and the retail chart of accounts). The seed (retail.demo) then writes Demo
 --    Shop through the application's own code.
--- 5. notification_outbox_demo_quiet: a row queued for the demo business is dropped by the database too, whatever path writes
+-- 5. demo_outbox_quiet: a row queued for the demo business is dropped by the database too, whatever path writes
 --    it, so the demo sends nothing even if a later sender skips JdbcOutbox.
 --
 -- Expand only, safe on a populated database: one new column with a constant default (no rewrite in PostgreSQL 16), one new
@@ -159,7 +159,7 @@ GRANT EXECUTE ON FUNCTION app_demo_reset_wipe() TO bms_app;
 --    written to the outbox, whoever inserts it. SECURITY DEFINER reads the tenants row whatever business the session is bound to.
 -- ---------------------------------------------------------------------------------------------
 
-CREATE FUNCTION notification_outbox_demo_quiet() RETURNS trigger
+CREATE FUNCTION demo_outbox_quiet() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
     IF NEW.tenant_id IS NOT NULL AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = NEW.tenant_id AND t.is_demo) THEN
@@ -168,7 +168,9 @@ BEGIN
     RETURN NEW;
 END
 $$;
-REVOKE ALL ON FUNCTION notification_outbox_demo_quiet() FROM PUBLIC;
+REVOKE ALL ON FUNCTION demo_outbox_quiet() FROM PUBLIC;
+-- Named outside notification_outbox_*: that prefix is the app's own definer API, which bms_app must be able to call (OnboardingIT).
+-- A trigger function needs no EXECUTE grant to fire, so bms_app gets none.
 
-CREATE TRIGGER notification_outbox_demo_quiet BEFORE INSERT ON notification_outbox
-    FOR EACH ROW EXECUTE FUNCTION notification_outbox_demo_quiet();
+CREATE TRIGGER demo_outbox_quiet BEFORE INSERT ON notification_outbox
+    FOR EACH ROW EXECUTE FUNCTION demo_outbox_quiet();

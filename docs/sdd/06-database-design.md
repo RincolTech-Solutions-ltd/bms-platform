@@ -496,7 +496,7 @@ and the demo's daily cap add up) and `users` (the demo login, made again in plac
 (`bms_seed_retail_chart`), audits `core.demo.reset` with the rows deleted and returns that count. V168 replaces `bms_erasing`
 with one more case: true for a row of the business the transaction is marked `bms.demo_resetting` for when that business is
 flagged `is_demo`; every guard that already calls it (V102 section 6) lets the wipe through, and nothing else changes. The role
-`demo_shop` is seeded with its permissions (chapter 8 section 8.3.2, column DS). The trigger `notification_outbox_demo_quiet`
+`demo_shop` is seeded with its permissions (chapter 8 section 8.3.2, column DS). The trigger `demo_outbox_quiet`
 (BEFORE INSERT on `notification_outbox`, SECURITY DEFINER) drops a row of a business flagged `is_demo`, whatever path writes it.
 
 ### `subscriptions` (RLS; `bms_app` SELECT only)

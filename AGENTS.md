@@ -1410,7 +1410,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   the cartons, a price list, the store's role and the shared login (`core.identity.DemoLogins`; password from
   `BMS_DEMO_LOGIN_PASSWORD`, `core.tenancy.DemoLogin`). `DemoGuard` (core.identity) answers 403 `demo_restricted` for staff,
   settings, plan, billing, closing, password, two-step, sign out everywhere, uploads and feedback on the demo business, decided on
-  the matched handler; the shared login never locks; `JdbcOutbox` and the trigger `notification_outbox_demo_quiet` queue nothing
+  the matched handler; the shared login never locks; `JdbcOutbox` and the trigger `demo_outbox_quiet` queue nothing
   for it; the reset keeps the AI ledgers and the login's `users` row, deletes the business's files (`core.documents.DemoFiles`)
   and holds an advisory lock; `monitor.sh` alerts on a failed reset; Ask BMS has `BMS_HELP_ASK_DEMO_DAILY_QUESTIONS` (20). `GET /branding` carries `demo_business` and `demo` (the login);
   the PWA shows the quiet `DemoBanner` and the sign-in page's `DemoSignInHint`. Host: `bms-demo-reset.timer` at 02:00
