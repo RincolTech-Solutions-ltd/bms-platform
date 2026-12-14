@@ -1383,6 +1383,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `docs/ui/about-1097/`. Tests: `src/app/about.dom.test.tsx`, `tabs.dom.test.tsx`, `setup.dom.test.tsx`,
   `savings-settings.dom.test.tsx`, `sign-in.dom.test.tsx`, `platform/feedback.dom.test.tsx`, `layout/about-app.layout.test.ts`,
   `FeedbackClientBuildTest`, `FeedbackIT`.
+- **Built (help videos, first batch, issue #1098, ADR-162, FR-HLP-16 to FR-HLP-19; issue stays open for the other scenarios):**
+  PWA and tooling only, no migration, no API change. `frontend/src/help/videos/`: the recorder `record.mjs` (Piper voice,
+  Playwright video at 412x860, 0.5 s crossfades, captions band and WebVTT, MP4 H.264 High yuv420p AAC under 8 MB, poster),
+  the driver `driver.mjs` (tap circle with ripple, smooth scroll, human typing) and three scripts: record a sale, buy stock,
+  sell packs at their own price; output in `frontend/public/help-videos/` and `manifest.json`. The fabricated Demo Shop seed of
+  the retail mock (`retail-mock-demo-shop.ts`, `VITE_RETAIL_MOCK_SEED=demo-shop`). `HelpVideo` (`areas/staff/help/video.tsx`)
+  at the top of an article: poster, inline, no autoplay, no preload, captions track, transcript. `make help-videos`,
+  `npm run help:videos`, the Help videos workflow (by hand or on a script change, artifact `help-videos`), Caddy serves
+  `/help-videos/*` without the fallback. Tests: `video.dom.test.tsx`, `videos.test.ts`, `check-help-precache.mjs`. Runbook
+  `docs/runbooks/help-videos.md`.
 
 ## Reading order
 
@@ -1981,6 +1991,10 @@ Accepted (this list is the ADR index):
   settings pages with the sha tag under it, the line under the sign-in form, and the three in every feedback item
   (`feedback_items.client_build`, `V167`); the footer adds "© <year> Rincol Tech Solutions Ltd. All rights reserved." with the
   year at run time, the copyright sign only, where the footer already shows and on sign-in, never on working screens
+- ADR-162 Help videos are recorded from the app as code, and served outside the offline precache (Accepted, #1098, owner ask):
+  Playwright scripts next to the help articles drive the app at 412x860 on a fabricated Demo Shop, Piper voice, burned-in and
+  WebVTT captions, MP4 H.264 High yuv420p with AAC under 8 MB, shown at the top of the article with no autoplay and no preload;
+  amends ADR-095; runbook `docs/runbooks/help-videos.md`
 
 Pending (cite only as "pending ADR-NNN"):
 

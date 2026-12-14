@@ -43,6 +43,21 @@ describe('retail mock adapter (real response shapes)', () => {
     await expect(api.createSale(cash(p?.id ?? '', '3.000'), 'same-key-01')).rejects.toMatchObject({ code: 'idempotency_key_reused' });
   });
 
+  it('sells a pack at its own price and moves its pieces, as the server does (issue #1098)', async () => {
+    setMockProfitAccess(true);
+    const api = createMockRetail();
+    const [p] = await api.listProducts({ branchId: branch });
+    const box = await api.createUnit('box');
+    await api.addPack(p?.id ?? '', { unit_id: box.id ?? '', factor: '2', purpose: 'both', sell_minor: 9000 });
+    await api.createPurchase({ supplier_id: (await api.listSuppliers())[0]?.id ?? '', payment_method: 'cash', lines: [{ product_id: p?.id ?? '', cost_minor: 1000, qty_by_branch: [{ branch_id: branch, qty: '10' }] }] }, 'pack-stock-01');
+    const qtyOf = async () => Number((await api.listStock({ branchId: branch })).find((r) => r.product_id === p?.id)?.qty);
+    const before = await qtyOf();
+    const sale = await api.createSale({ branch_id: branch, payment_method: 'cash', lines: [{ product_id: p?.id ?? '', qty: '1.000', unit_id: box.id ?? '' }] }, 'pack-sale-01');
+    expect(sale.total_minor).toBe(9000);
+    expect(sale.lines?.[0]).toMatchObject({ qty: '2.000', sale_qty: '1.000', sale_unit: 'box', sale_unit_price_minor: 9000 });
+    expect(before - (await qtyOf())).toBe(2);
+  });
+
   it('refuses a sale above the branch balance with the server code', async () => {
     const api = createMockRetail();
     const [p] = await api.listProducts({ branchId: branch });

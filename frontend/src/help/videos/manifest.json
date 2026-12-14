@@ -1,0 +1,83 @@
+{
+  "buy-stock": {
+    "title": "How to record stock you bought",
+    "seconds": 49.7,
+    "bytes": 3674916,
+    "width": 824,
+    "height": 1920,
+    "version": "f6421212",
+    "transcript": [
+      "When goods arrive from a supplier, record them on Buy stock.",
+      "Open the menu, and tap Buy stock.",
+      "Tap Find an item.",
+      "Type part of its name, and tap it.",
+      "Type the buying price of one piece, and the selling price.",
+      "Type how many you bought for each branch.",
+      "Here, 24 for the shop.",
+      "Under it you see the stock now, and after this purchase.",
+      "Choose Paid how.",
+      "This supplier was paid in cash.",
+      "Now tap Save the purchase.",
+      "Every purchase needs a supplier, so the app asks you to choose one.",
+      "Tap Choose the supplier.",
+      "Type to find it, and tap it.",
+      "Tap Save the purchase.",
+      "The stock goes up, and what you paid is kept."
+    ]
+  },
+  "record-a-sale": {
+    "title": "How to record a sale",
+    "seconds": 43.8,
+    "bytes": 3668121,
+    "width": 824,
+    "height": 1920,
+    "version": "99696bce",
+    "transcript": [
+      "This video shows how to record a sale.",
+      "Tap Sell, at the bottom of the screen.",
+      "Tap Find an item.",
+      "Type part of the item name, then tap the item.",
+      "The item is on the sale.",
+      "The customer wants two, so tap the plus button.",
+      "Add more items the same way.",
+      "Here we add a packet of sugar.",
+      "Choose how the customer pays.",
+      "For cash, type the money the customer gave you.",
+      "The change shows in large figures.",
+      "Check the total, then tap Record sale.",
+      "The sale is saved.",
+      "You see the change to give, and you can show the receipt or share it on WhatsApp.",
+      "All sales now counts the new sale in its total."
+    ]
+  },
+  "sell-packs-at-their-own-price": {
+    "title": "How to sell a carton at its own price",
+    "seconds": 62,
+    "bytes": 5203697,
+    "width": 824,
+    "height": 1920,
+    "version": "1a0c5645",
+    "transcript": [
+      "A carton or a box can have its own price.",
+      "Open the menu, and tap Cartons and boxes, under Prices and packs.",
+      "Tap the item.",
+      "Here, bar soap.",
+      "Under Cartons and boxes, tap Add a bigger package.",
+      "Choose the pack, a carton, and type how many pieces it holds.",
+      "This carton holds 25.",
+      "Type the selling price of one carton.",
+      "It can be less than 25 single pieces would sell for.",
+      "Then tap Add it.",
+      "The table shows the carton, with its size and its own price.",
+      "Now sell it.",
+      "On Sell, find the item, and choose carton in Sell by.",
+      "The sale takes the carton price.",
+      "A common mistake is a carton price that is too low.",
+      "If you type 90,000, the app says no.",
+      "It is below the minimum profit set by the owner.",
+      "Type the carton price again, 115,000.",
+      "Then tap Record sale.",
+      "The carton is sold at its own price, 115,000."
+    ]
+  }
+}

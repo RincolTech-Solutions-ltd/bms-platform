@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_RETAIL_MOCK_APPROVALS?: string;
   // With the mock on: the switched-on retail capabilities, comma separated, so a wholesaler's menu can be seen (issue #424).
   readonly VITE_RETAIL_MOCK_CAPS?: string;
+  // With the mock on: "demo-shop" runs it on the fabricated Demo Shop seed of the help videos (issue #1098).
+  readonly VITE_RETAIL_MOCK_SEED?: string;
   // Set by the web image's build (#576): the build's sha tag, as the API's /version says, and its commit time (UTC YYYYMMDDHHMMSS).
   readonly VITE_BMS_BUILD?: string;
   readonly VITE_BMS_BUILT?: string;

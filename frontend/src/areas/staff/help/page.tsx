@@ -10,6 +10,7 @@ import { JOBS, articleById, articleVisible, articlesFor, searchArticles, type Ar
 import { useStaff } from '../context';
 import { HELP_FEATURE } from '../menu';
 import { AskBms, useAskEnabled, useAskStatus } from './ask';
+import { HelpVideo } from './video';
 
 // How do I...? (issue #598, ADR-095): short articles with pictures for the jobs a person does in BMS, under Help and feedback.
 // The articles ship with the app (src/help), so the page and its pictures work offline once the app is installed, and nothing is
@@ -129,6 +130,8 @@ export function ArticleView({ articleId }: { articleId: string }) {
   return (
     <main className="rt ln stack help-page">
       <h1>{article.title}</h1>
+      {/* Issue #1098 (ADR-162): an article with a how-to video shows it first, a poster to tap; it loads nothing until played. */}
+      <HelpVideo articleId={article.id} />
       {/* A person the article did not answer asks straight away (issue #603). */}
       {askShown && <AskBms onNotFound={setAskNotFound} />}
       {article.intro.map((runs, i) => (

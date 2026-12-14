@@ -1,6 +1,6 @@
 # Developer entry points. Backend needs JDK 25 and Maven 3.9; frontend needs Node 20.19 or later;
 # both need Docker (the backend integration tests start PostgreSQL 16 with Testcontainers).
-.PHONY: dev down seed seed-lending test test-backend test-frontend lint fmt migrate build openapi document-samples clean psql
+.PHONY: dev down seed seed-lending test test-backend test-frontend lint fmt migrate build openapi document-samples help-videos clean psql
 
 -include .env
 export
@@ -65,6 +65,11 @@ build:
 openapi:
 	cd backend && UPDATE_OPENAPI_SNAPSHOT=true mvn -B verify -Dit.test=OpenApiSnapshotIT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false
 	cd frontend && npm run gen:api
+
+## Re-record the how-to videos of the help (issue #1098, ADR-162; docs/runbooks/help-videos.md). Needs Python 3 with
+## piper-tts, ffmpeg and Chromium; starts its own app on the fabricated Demo Shop, never a tenant. VIDEOS=record-a-sale for one.
+help-videos:
+	cd frontend && npm run help:videos -- $(VIDEOS)
 
 ## ADR-034 quality bar item 8: render every document template with fabricated data to PDF and to a
 ## PNG per page in backend/target/document-samples, for the visual check before merging.

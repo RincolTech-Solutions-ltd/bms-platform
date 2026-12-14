@@ -444,3 +444,15 @@ back to what opened it.
     with this year from the date, the copyright sign only. The footer shows on the public pages, sign-in among them, More and
     the settings pages, never on a working screen. All of it is small text in the muted colour token, no box, no stripe, no
     dash in its words, and fits a phone 360 and 412 wide. `about.dom.test.tsx` and `layout/about-app.layout.test.ts`.
+
+## A how-to video at the top of a help article (issue #1098)
+
+47. An article with a how-to video (ADR-162) shows it right under its title and before Ask BMS and the steps, through the one
+    `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, as wide as a help picture (at most 320px),
+    with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
+    never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track, off until turned on
+    (the captions are burned in, so on by default they would show twice), and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
+    the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. No
+    other screen plays a video. With no network the block is not drawn (neither the video nor its poster is saved for offline). The videos are static files under `/help-videos/`, never in the offline precache or the run-time
+    list (rule of ADR-150), and every address carries the file's hash. A video shows the light theme at a phone's width, a soft
+    circle where each tap lands, and captions in a dark band under the screen, never over a button. `video.dom.test.tsx`.
