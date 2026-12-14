@@ -19,6 +19,8 @@ const carton: Unit = { id: 'u-ctn', name: 'Carton', active: true, version: 1 };
 const bale: Unit = { id: 'u-bale', name: 'Bale', active: true, version: 1 };
 // Issue #1083: a sack's usual size is 50 pieces, so it is filled in only while It holds is Pieces (issue #1085: chosen, it starts there).
 const sack: Unit = { id: 'u-sack', name: 'Sack', active: true, version: 1, usual_pack: { size: '50.000', of_unit_id: 'u-pc', of_unit: 'Piece', purpose: 'both' } };
+// Issue #1092: a pallet's usual size is 20 cartons, counted in the item's biggest package, so It holds stays on Cartons.
+const pallet: Unit = { id: 'u-pal', name: 'Pallet', active: true, version: 1, usual_pack: { size: '20.000', of_unit_id: 'u-ctn', of_unit: 'Carton', purpose: 'both' } };
 const dozen: Unit = { id: 'u-dz', name: 'Dozen', active: true, version: 1, is_package: true, standard: true, fixed_count: 12 };
 const socket: Product = { id: 'p-1', description: 'Test 13A Socket', unit: 'Piece', unit_id: 'u-pc', sell_minor: 6_500, stock_on_hand: '275.000', version: 1 };
 const packs: Pack[] = [
@@ -34,7 +36,7 @@ vi.mock('../../../api/retail', async (original) => {
     ...real,
     retail: {
       ...real.retail,
-      listUnits: () => Promise.resolve([piece, dozen, box, carton, bale, sack]),
+      listUnits: () => Promise.resolve([piece, dozen, box, carton, bale, sack, pallet]),
       listPacks: () => Promise.resolve(packs),
       updatePack: (...a: unknown[]) => updatePack(...a),
       addPack: (...a: unknown[]) => addPack(...a),
@@ -129,6 +131,36 @@ describe('the package ladder on the item page (issue #699)', () => {
     fireEvent.change(within(form).getByLabelText('How many cartons in one sack'), { target: { value: '3' } });
     fireEvent.click(holds('Pieces'));
     expect((within(form).getByLabelText('How many pieces in one sack') as HTMLInputElement).value).toBe('3');
+  });
+
+  // Issue #1092: the sack chosen and added as it was filled in sends 50 single units, counted in pieces, not a size in cartons.
+  it('sends the sack as 50 pieces when it is added with its usual size', async () => {
+    addPack.mockResolvedValue({});
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The pack/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Sack' })).toBeTruthy());
+    fireEvent.change(picker, { target: { value: 'u-sack' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-sack', holds_unit_id: 'u-pc', holds_qty: 50, purpose: 'both' }));
+  });
+
+  // Issue #1092: a usual pack counted in the biggest package (a pallet of 20 cartons) keeps It holds on Cartons, with 20 filled in,
+  // and is sent as 20 cartons.
+  it('keeps It holds on the biggest package for a usual pack counted in it, with its size filled in', async () => {
+    addPack.mockResolvedValue({});
+    draw(<ItemLadder product={socket} packs={packs} mayManage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a carton, box or other pack' }));
+    const form = screen.getByTestId('ladder-add');
+    const picker = await within(form).findByLabelText(/^The pack/);
+    await waitFor(() => expect(within(picker).queryByRole('option', { name: 'Pallet' })).toBeTruthy());
+    fireEvent.change(picker, { target: { value: 'u-pal' } });
+    const holds = (name: string) => within(within(form).getByRole('radiogroup', { name: 'It holds' })).getByRole('radio', { name });
+    expect(holds('Cartons').getAttribute('aria-checked')).toBe('true');
+    expect((within(form).getByLabelText('How many cartons in one pallet') as HTMLInputElement).value).toBe('20');
+    fireEvent.click(within(form).getByRole('button', { name: 'Add it' }));
+    await waitFor(() => expect(addPack).toHaveBeenCalledWith('p-1', { unit_id: 'u-pal', holds_unit_id: 'u-ctn', holds_qty: 20, purpose: 'both' }));
   });
 
   // Issue #1083: the pack section stops Enter only in a field (a phone's Go must not save the item form around it); Enter on one of
