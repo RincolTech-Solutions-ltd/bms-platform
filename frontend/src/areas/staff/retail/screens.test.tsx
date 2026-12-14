@@ -10,7 +10,7 @@ import { AllBranchesList, AllBranchesTable, StockLevelFilter, StockPage, StockTa
 import { StocktakeReview, dropWords } from './stocktake';
 import { bigDrop } from './maths';
 import { BranchTotals, ProfitTable, ValuationTable } from './profit';
-import { RestockForm, RestockSaved, supplierOptions } from './restock';
+import { RestockForm, RestockSaved, priceChanges, supplierOptions } from './restock';
 import { TransferForm, TransferSummary } from './transfer';
 import { TransferList, showDate } from './transfers';
 import { UsageForm } from './usage';
@@ -461,6 +461,37 @@ describe('walk-through fixes (#112)', () => {
     expect(admin).toContain('LED bulb 9W screw: last paid changed from UGX 800 to UGX 850.');
     expect(admin).not.toContain('LED bulb 15W screw:');
     expect(page('sales', <RestockSaved purchase={purchase} context={context} />)).not.toContain('cost changed');
+  });
+
+  // Issue #1110 (FR-RET-69): a carton line's last paid is compared per piece, the carton cost over the delivery's size.
+  // JUSTIFICATION-A3: three new test cases the issue asks for, no new mechanism.
+  const carton = (unitCost: number, perPiece: number) => ({
+    product_id: 'p3', description: 'Test Soda 300ml', cost_minor: perPiece, sell_minor: 4000, base_unit: 'piece',
+    unit_id: 'u-carton', unit: 'carton', unit_factor: '20.000', unit_qty_total: '2.000', unit_cost_minor: unitCost,
+  });
+  const cartonBefore = { p3: { sell: 4000, cost: 3000 } };
+
+  it('says no price changed for a carton bought at the same cost per piece (#1110)', () => {
+    const purchase: Purchase = { id: 'pu2', purchased_on: '2026-10-06', total_minor: 120000, currency: 'UGX', lines: [carton(60000, 3000)] };
+    expect(priceChanges(purchase, cartonBefore, true)).toEqual([]);
+    const admin = page('admin', <RestockSaved purchase={purchase} context={{ supplierName: 'Test Supplier 01', before: cartonBefore }} />);
+    expect(admin).toContain('No price changed.');
+    expect(admin).not.toContain('last paid changed');
+  });
+
+  it('names the piece and the carton when a carton changes the cost per piece (#1110)', () => {
+    const purchase: Purchase = { id: 'pu3', purchased_on: '2026-10-06', total_minor: 140000, currency: 'UGX', lines: [carton(70000, 3500)] };
+    expect(priceChanges(purchase, cartonBefore, true)).toEqual([
+      'Test Soda 300ml: last paid changed from UGX 3,000 a piece to UGX 3,500 a piece (UGX 70,000 a carton of 20).',
+    ]);
+    expect(priceChanges(purchase, cartonBefore, false)).toEqual([]);
+  });
+
+  it('keeps the plain wording for a line bought by the piece (#1110)', () => {
+    const line = { product_id: 'p3', description: 'Test Soda 300ml', cost_minor: 3500, sell_minor: 4000, base_unit: 'piece' };
+    const purchase: Purchase = { id: 'pu4', purchased_on: '2026-10-06', total_minor: 35000, currency: 'UGX', lines: [line] };
+    expect(priceChanges(purchase, cartonBefore, true)).toEqual(['Test Soda 300ml: last paid changed from UGX 3,000 to UGX 3,500.']);
+    expect(priceChanges({ ...purchase, lines: [{ ...line, cost_minor: 3000 }] }, cartonBefore, true)).toEqual([]);
   });
 });
 

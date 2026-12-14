@@ -2066,7 +2066,9 @@ ADR-070, FR-RET-68, migration `V87`. Generic for every business; no capability s
 - The stock lists call their cost column **Average cost**: on one shop, that shop's average per smallest unit; on all shops, the
   average of the shops that hold stock, weighted by what each holds. The phone cards say "Average cost UGX 769, price UGX 1,000 each".
 - A restock line that changes the item's buying price says "Last paid will change from UGX 750 to UGX 800", and the restock's summary
-  "last paid changed from UGX 750 to UGX 800". Nothing else on the screens changes: sale lines, profit and the reports show the cost
+  "last paid changed from UGX 750 to UGX 800". A line bought by a pack is compared by its cost per piece, the pack cost over this
+  delivery's size, and names both units: "last paid changed from UGX 3,000 a piece to UGX 3,500 a piece (UGX 70,000 a carton of
+  20)"; a carton bought at the same cost per piece changes nothing (issue #1110). Nothing else on the screens changes: sale lines, profit and the reports show the cost
   each sale line kept, which is now the shop's average at the moment of sale.
 
 ## One glossary of shop words (issue #547, D24)
