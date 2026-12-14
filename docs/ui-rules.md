@@ -450,7 +450,8 @@ back to what opened it.
 47. An article with a how-to video (ADR-162) shows it right under its title and before Ask BMS and the steps, through the one
     `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, as wide as a help picture (at most 320px),
     with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
-    never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track on by default
+    never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track, off by default
+    because the caption band is burned into the video (turning it on would show each sentence twice),
     and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
     the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. No
     other screen plays a video. The videos are static files under `/help-videos/`, never in the offline precache or the run-time

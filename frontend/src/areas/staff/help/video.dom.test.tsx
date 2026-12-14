@@ -65,7 +65,8 @@ describe('the help article video block (FR-HLP-17)', () => {
     expect(track?.getAttribute('kind')).toBe('captions');
     expect(track?.getAttribute('srclang')).toBe('en');
     expect(track?.getAttribute('src')).toBe('/help-videos/record-a-sale.vtt?v=abcd1234');
-    expect(track?.hasAttribute('default')).toBe(true);
+    // Off by default: the same words are already burned into the video's caption band (ADR-162).
+    expect(track?.hasAttribute('default')).toBe(false);
     expect(video.getAttribute('title')).toBe('How to record a sale');
     expect(screen.getByText('Video: How to record a sale, 46 s. Tap to play. It needs the internet.')).toBeTruthy();
     expect(screen.getByText('What the video says')).toBeTruthy();

@@ -49,7 +49,7 @@ export function HelpVideo({ articleId, videos = HELP_VIDEOS }: { articleId: stri
         aria-describedby={transcriptId}
       >
         <source src={videoFile(articleId, 'mp4', video.version)} type="video/mp4" />
-        <track kind="captions" src={videoFile(articleId, 'vtt', video.version)} srcLang="en" label="English" default />
+        <track kind="captions" src={videoFile(articleId, 'vtt', video.version)} srcLang="en" label="English" />
       </video>
       <figcaption className="help-video-caption">
         Video: {video.title}, {videoLength(video.seconds)}. Tap to play. It needs the internet.

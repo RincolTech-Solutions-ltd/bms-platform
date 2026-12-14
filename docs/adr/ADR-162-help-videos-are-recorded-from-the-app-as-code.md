@@ -46,7 +46,7 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
 7. **In the app.** `public/help-videos/<article>.{mp4,jpg,vtt}` and `frontend/src/help/videos/manifest.json` (title, length,
    size, a content hash and the transcript, written by the recorder). An article with a video shows it right under its title
    (`HelpVideo`, `areas/staff/help/video.tsx`): the poster, tap to play, inline (`playsInline`), with controls, never autoplay,
-   `preload="none"` so nothing loads before the tap, the English captions track on by default, a title, a line with its length
+   `preload="none"` so nothing loads before the tap, the English captions track off by default (the band is burned in; on, each sentence would show twice), a title, a line with its length
    that says it needs the internet, and the transcript under it. Addresses carry the hash (`?v=`), so a re-recorded video is
    fetched again.
 8. **Outside the offline precache.** The videos are static files in their own folder, not `public/help`: the precache holds only
