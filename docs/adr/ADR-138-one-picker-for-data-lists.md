@@ -69,3 +69,19 @@ already made here, not a new one; the rest of the `records` area (customer, unit
 converted) still follows in its own pull request. The guard's `PICKER_ALLOWLIST` loses the two `party-picker.tsx` lines and its
 ceiling moves from 48 to 46. Since issue #1039 a switched-off party typed again in the add sheet is offered back, switched on
 as the same row, instead of being refused as a duplicate (ADR-147).
+
+## Amendment (issue #1049, 14 Dec 2026)
+
+The Buy stock Supplier field (`restock.tsx`, one of the screens behind the `PickerWithAdd` line of `PICKER_ALLOWLIST`) is
+converted ahead of the rest of the `records` area, as the driver split it out of issue #1045 on 7 Dec 2026: the owner buys
+from many suppliers and could not search a native select. It moves onto `DataPicker` exactly as decision 1 describes, as the
+party picker did under the amendment above: every supplier the form may choose A to Z, typing filters on the phone, full screen
+on a phone in 48px rows, "+ Add a supplier" last through the same `useAddInPlace` sheet and the one supplier list
+(`['retail', 'suppliers']`, kept on the phone for offline as before), none chosen at open and no blank row since the field is
+required (FR-RET-107), and the kit's `EmptyChoice` when there is no supplier yet or the list could not be read. FR-RET-119.
+One change to the shared picker comes with it: the button of a `DataPicker` with a value chosen carries that value, so the
+form's first missing field (`focusFirstMissing`, `docs/ui-rules.md` rule 10) reads a required picker as filled; before, a
+button always read as empty and Save could take the person back to a picker already chosen. The `PickerWithAdd` line of
+`PICKER_ALLOWLIST` stays (the order, invoice and other supplier, unit and customer selects still draw it), so the ceiling is
+unchanged; the other supplier fields (`purchasing-ui.tsx` `SupplierField`) follow with the rest of the `records` area. This is
+an amendment rather than a new ADR number for the same reason as the one above: it is the decision already made here.

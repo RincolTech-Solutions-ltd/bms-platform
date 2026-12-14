@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataPicker, type Choice } from './DataPicker';
+import { focusFirstMissing } from './Field';
 
 // The one picker for a list of data (issue #1008, ADR-138): every entry A to Z on open, typing filters, a pick sets the value.
 // Fabricated names.
@@ -109,5 +110,16 @@ describe('the data picker', () => {
     rerender(<DataPicker id="t-y" label="Shop" noun={{ one: 'shop', many: 'shops' }} options={SHOPS} value="" onChange={() => undefined} onOpen={onOpen} disabled />);
     open();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // Issue #1049: Save on a form goes to the first required field left empty (focusFirstMissing). A required picker with a value
+  // chosen is filled, so Save never sends the person back to it (Buy stock with a supplier chosen and no item yet).
+  it('reads as filled to the form once a value is chosen, and as missing before', () => {
+    const { container } = render(<Harness />);
+    expect(focusFirstMissing(container)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Shop/ }));
+    cleanup();
+    const chosen = render(<Harness start="a" />);
+    expect(focusFirstMissing(chosen.container)).toBe(false);
   });
 });

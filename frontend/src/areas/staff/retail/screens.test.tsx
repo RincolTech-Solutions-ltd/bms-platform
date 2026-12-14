@@ -185,7 +185,7 @@ describe('restock screen', () => {
   it('says that saving updates the product prices', () => {
     const html = page('admin', <RestockForm />);
     expect(html).toMatch(/changes the buying and selling price/);
-    expect(html).toContain('for="supplier"');
+    expect(html).toContain('for="supplier-open"');
   });
 
   it('offers only suppliers that are switched on, and keeps a chosen one visible', () => {

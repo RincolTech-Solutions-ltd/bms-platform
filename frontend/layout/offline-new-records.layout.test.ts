@@ -71,7 +71,7 @@ const WIDTH = 412;
 
 async function phone(): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
-  await openLayout(page, 'layout/offline-new-records.html', page.locator('#supplier'));
+  await openLayout(page, 'layout/offline-new-records.html', page.locator('#supplier-open'));
   // Only the outbox talks to /api here: every call goes on to the local server.
   await page.route('**/api/**', (route) => route.continue({ url: `${apiBase}${new URL(route.request().url()).pathname}` }));
   return page;
@@ -88,7 +88,9 @@ async function buyFromANewSupplier(page: Page) {
   await screen.getByRole('option').first().click();
   await screen.waitFor({ state: 'detached' });
   await page.locator(`#q-0-${branch}`).fill('4');
-  await page.locator('#supplier').selectOption({ label: '+ Add a supplier' });
+  // Issue #1049: the shared data picker, whose last row is + Add a supplier.
+  await page.locator('#supplier-open').click();
+  await page.getByRole('option', { name: '+ Add a supplier' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add a supplier' });
   await sheet.getByLabel(/^Name of the new supplier/).fill('Test Offline Depot 1055');
   const add = sheet.getByRole('button', { name: 'Add supplier' });
@@ -97,8 +99,8 @@ async function buyFromANewSupplier(page: Page) {
   expect(box!.height, 'Add supplier').toBeGreaterThanOrEqual(48);
   await add.click();
   await sheet.waitFor({ state: 'detached' });
-  expect(await page.locator('#supplier').evaluate((s) => (s as HTMLSelectElement).selectedOptions[0]?.text)).toBe('Test Offline Depot 1055');
-  await page.locator('form').filter({ has: page.locator('#supplier') }).locator('button[type="submit"]').first().click();
+  expect(await page.locator('#supplier-open').textContent()).toBe('Test Offline Depot 1055');
+  await page.locator('form').filter({ has: page.locator('#supplier-open') }).locator('button[type="submit"]').first().click();
   await page.getByTestId('kept-on-phone').first().waitFor();
 }
 

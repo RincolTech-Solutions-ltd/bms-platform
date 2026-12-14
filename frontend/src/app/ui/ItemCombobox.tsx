@@ -382,6 +382,8 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
       <label id={`${id}-label`} htmlFor={`${id}-open`}>{label}{props.required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
       <button ref={(el) => { opener.current = el; }} data-item-picker={id} id={`${id}-open`} type="button" className={props.chosen ? 'ip-open ip-chosen' : 'ip-open'} aria-haspopup="dialog" aria-labelledby={`${id}-label ${id}-open`}
         disabled={props.disabled} aria-invalid={props.invalid || undefined} aria-required={props.required || undefined} aria-describedby={props.describedBy} onClick={() => openScreen()}
+        // Issue #1049: a value once chosen, so focusFirstMissing (Field.tsx) reads a required picker as filled, never as empty.
+        value={props.chosen ? props.openText : ''}
         // After a pick the cursor stands on this button. A key typed here (a keyboard or a wedge scanner) opens the screen with
         // that key in the box, so the next item is typed or scanned straight away.
         onKeyDown={(e) => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); openScreen(e.key); } }}>

@@ -213,6 +213,8 @@ back to what opened it.
     design guard fails a new `<select>` over a run-time list, a `<datalist>`, a `SelectField` over a run-time list or a
     hand-built `role="combobox"`; the screens that had one are in `PICKER_ALLOWLIST` with their area, and the list only shrinks
     (`docs/specs/picker-audit.md`).
+    A required picker counts as filled for rule 10 once a value is chosen (its button carries the value), so Save goes to the
+    first field still empty, never back to a picker already chosen (issue #1049, Buy stock's Supplier).
 28. (ADR-139) A row that stands for everything inside a group (an "All" row above the rows it opens onto, a total above a
     list) shows the group's own figures as the server summed them, never a sum recomputed from the rows loaded so far: the
     two would disagree while only part of a paged list is loaded. It opens and closes through the same shared state as the

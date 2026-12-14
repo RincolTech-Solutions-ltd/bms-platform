@@ -11,8 +11,8 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page supplier-last.layout.test.ts lays out in a real browser (issue #1045): Buy stock with two lines and no supplier yet,
-// the Supplier last, right before Save, with a long supplier name in its list. Nothing is fetched: the retail adapter is the
-// mock. Every name and amount is invented.
+// the Supplier last, right before Save, with a long supplier name in its list (the shared data picker since issue #1049).
+// Nothing is fetched: the retail adapter is the mock. Every name and amount is invented.
 
 Object.assign(retail, createMockRetail());
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
@@ -31,6 +31,8 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false, stal
 client.setQueryData(['retail', 'suppliers'], [
   { id: 's1', name: 'Test Supplier 01 Wholesale Traders of the Kampala Road Market', active: true, version: 1 },
   { id: 's2', name: 'Test Supplier 02', active: true, version: 1 },
+  // Issue #1049: listed out of order, so the picker's A to Z is seen.
+  { id: 's3', name: 'Test Alpha Depot', active: true, version: 1 },
 ]);
 
 createRoot(document.getElementById('root') as HTMLElement).render(

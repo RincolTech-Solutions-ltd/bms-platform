@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { RETAIL_CURRENCY, businessToday, retail, type Product, type Supplier, type Purchase, type PurchasePayment, type PurchaseRequest } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
@@ -30,7 +30,9 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
-import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { addChoice, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
+import { DataPicker } from '../../../app/ui/DataPicker';
+import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { useKeptRecords } from '../../../offline/offline-context';
@@ -272,6 +274,46 @@ export interface RestockContext {
 /** Suppliers a restock may choose: switched-off ones are left out, except one already chosen on the draft, shown with a note. */
 export function supplierOptions(all: Supplier[], chosenId: string): Supplier[] {
   return all.filter((s) => s.active !== false || s.id === chosenId);
+}
+
+/**
+ * The Supplier field of Buy stock (issue #1049, ADR-138): the shared DataPicker, as the Item and Beneficiary fields are. Every
+ * supplier A to Z on open, typing filters on the phone from the list it holds (the cached copy offline), none chosen at open,
+ * and "+ Add a supplier" last, in the shared add sheet (useAddInPlace, issue #688). With no suppliers, or a list that could
+ * not be read, it is the kit's EmptyChoice, as the select it replaces was.
+ */
+function SupplierPicker({ options, value, onChange, canAdd, error, loading, load, form }: {
+  options: Picked[];
+  value: string;
+  onChange: (supplierId: string) => void;
+  canAdd: boolean;
+  error: string | null;
+  loading: boolean;
+  load: { isError: boolean; refetch: () => unknown };
+  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+}) {
+  // A supplier just added is named at once, before the list is read again, and stays listed if that read does not carry it yet
+  // (as PickerWithAdd kept it); once the list holds it, it is listed once.
+  const [kept, setKept] = useState<Picked | null>(null);
+  const all = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
+  const add = useAddInPlace({ thing: 'supplier', form, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  if (load.isError || (all.length === 0 && !loading)) {
+    return (
+      <>
+        <EmptyChoice id="supplier" label="Supplier" required load={load} text="No suppliers yet." ask="Ask the owner to add a supplier first."
+          add={canAdd ? { label: addChoice('supplier'), onClick: add.open } : null} />
+        {add.sheet}
+      </>
+    );
+  }
+  return (
+    <>
+      <DataPicker id="supplier" label="Supplier" noun={{ one: 'supplier', many: 'suppliers' }} options={loading ? undefined : all} value={value}
+        onChange={onChange} placeholder="Choose the supplier" required error={error ?? undefined}
+        add={canAdd ? { label: addChoice('supplier'), onAdd: add.open } : undefined} />
+      {add.sheet}
+    </>
+  );
 }
 
 export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, initial, again = false, replaces }: {
@@ -597,29 +639,20 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       )}
       <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} />
       <div data-tour="restock-supplier">
-      {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed. It
-          stays this select until issue #1049 moves it onto the shared data picker (ADR-138), split out by the driver. */}
-      {/* Issue #688: a supplier who is not in the list is added in a sheet over the form and chosen; the lines stay. */}
-      <PickerWithAdd
-        id="supplier"
-        label="Supplier"
-        thing="supplier"
-        placeholder="Choose the supplier"
+      {/* Issue #1045: the supplier comes last, after the items, just before Save; it is asked for only once Save is pressed.
+          Issue #1049 (ADR-138): it is the shared data picker, every supplier A to Z, typed filters, "+ Add a supplier" last. */}
+      <SupplierPicker
         options={supplierOptions(allSuppliers, supplierId).map((x) => ({ value: x.id ?? '', label: x.active === false ? `${x.name ?? ''} (switched off)` : x.name ?? '' }))}
         value={supplierId}
         onChange={setSupplierId}
         // Issue #1055 (ADR-153): offline a new supplier is kept on the phone with the delivery; an edit stays online only.
         canAdd={canUse(me, 'suppliers') && (keepsSupplier || !entries.offlineMode)}
-        required
         // Never on leaving the field, only once Save is pressed: the supplier is settled last.
         error={tried ? supplierProblem : null}
-        showError={tried}
-        loading={suppliers.data === undefined}
+        loading={suppliers.data === undefined && !suppliers.isError}
         // Offline a refetch fails while the phone still holds the list it kept (read-cache.ts): the kept list is offered, so a
         // delivery kept on the phone can still name its supplier; only a list never read says it could not load.
         load={{ isError: suppliers.isError && suppliers.data === undefined, refetch: suppliers.refetch }}
-        empty="No suppliers yet."
-        ask="Ask the owner to add a supplier first."
         form={(done, cancel) => (
           <AddByName
             id="supplier-add"

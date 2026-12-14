@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/client';
@@ -204,12 +204,13 @@ describe('a daily form with no network', () => {
     // Nothing is kept without a supplier: the field says so and has the focus, and the line stays.
     expect(offline?.engine.snapshot().items).toEqual([]);
     expect(screen.getByText('Choose the supplier.')).toBeTruthy();
-    expect(document.activeElement?.id).toBe('supplier');
+    expect(document.activeElement?.id).toBe('supplier-open');
     expect(screen.getAllByText('Test Cable 1').length).toBeGreaterThan(0);
-    // The list the phone kept is offered offline, and a new supplier can be added offline too (issue #1055, ADR-153).
-    const select = document.getElementById('supplier') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.text)).toEqual(['Choose the supplier', 'Test Supplier 01', '+ Add a supplier']);
-    fireEvent.change(select, { target: { value: 's1' } });
+    // The list the phone kept is offered offline in the shared data picker (issue #1049), and a new supplier can be added
+    // offline too (issue #1055, ADR-153).
+    fireEvent.click(document.getElementById('supplier-open') as HTMLButtonElement);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Test Supplier 01', '+ Add a supplier']);
+    fireEvent.click(screen.getByRole('option', { name: 'Test Supplier 01' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     fireEvent.click(save);
     await screen.findByTestId('kept-on-phone');
@@ -220,9 +221,9 @@ describe('a daily form with no network', () => {
 
     // Record another delivery: a fresh form that says nothing about the supplier until Save is pressed again (review of #1046).
     fireEvent.click(screen.getByRole('button', { name: 'Record another delivery' }));
-    await waitFor(() => expect(document.getElementById('supplier')).toBeTruthy());
+    await waitFor(() => expect(document.getElementById('supplier-open')).toBeTruthy());
     expect(screen.queryByText('Choose the supplier.')).toBeNull();
-    expect(document.getElementById('supplier')?.getAttribute('aria-invalid')).toBe('false');
+    expect(document.getElementById('supplier-open')?.getAttribute('aria-invalid')).toBeNull();
   });
 
   // Issue #1041: an expense saved from the offline copy kept the phone's day, not the day its maker chose. The date box shows
