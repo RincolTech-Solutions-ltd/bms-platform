@@ -1,11 +1,45 @@
 {
-  "buy-stock": {
-    "title": "How to record stock you bought",
-    "seconds": 49.7,
-    "bytes": 3674916,
+  "add-an-item": {
+    "title": "How to add an item",
+    "seconds": 45.3,
+    "bytes": 3915782,
     "width": 824,
     "height": 1920,
-    "version": "f6421212",
+    "version": "d2896be8",
+    "sha256": {
+      "mp4": "d2896be8bc8992a074ffa9ad4b7119c5178138f7dfc7107ad90461b0c2f97572",
+      "jpg": "dad81e2ee4dd31edcc7b31fc7800b1b156d16e592197b6371b9ae59e0298bd64",
+      "vtt": "8b8bc38ac9ed93f7b862dd2f508c5d2b54457ec4e115a4c3deb8044264ba8e70"
+    },
+    "transcript": [
+      "Add an item inside its category.",
+      "Open the menu, and tap Items and categories.",
+      "Tap Categories, then Open on the category.",
+      "Here, Stationery.",
+      "Tap Add an item.",
+      "The category is chosen, and you see the item code the app will give it.",
+      "You never type a code.",
+      "Type the description.",
+      "Choose the single unit, such as piece.",
+      "Never box or carton.",
+      "Type what you pay for one, and the selling price of one.",
+      "Tap Add item.",
+      "The app says it is added as STT-0001.",
+      "The item is in the category list, with its code, and the code never changes."
+    ]
+  },
+  "buy-stock": {
+    "title": "How to record stock you bought",
+    "seconds": 55.4,
+    "bytes": 4770773,
+    "width": 824,
+    "height": 1920,
+    "version": "7e7f6c86",
+    "sha256": {
+      "mp4": "7e7f6c86644207fa2981173e33c19891a5789a88608776b03ac7edcb9648933a",
+      "jpg": "a96ba0306795e68663d3e64e4617aba9415667625ebf73027f14f0761d82e1b5",
+      "vtt": "ad5991069cf76b9c1b045afd2f2040beb7b1aa71e5a0510ce27152e79f93c0e3"
+    },
     "transcript": [
       "When goods arrive from a supplier, record them on Buy stock.",
       "Open the menu, and tap Buy stock.",
@@ -22,16 +56,134 @@
       "Tap Choose the supplier.",
       "Type to find it, and tap it.",
       "Tap Save the purchase.",
-      "The stock goes up, and what you paid is kept."
+      "The purchase is saved, with what you paid.",
+      "Tap My stock.",
+      "The cooking oil is now 48 pieces, 24 more than before."
+    ]
+  },
+  "close-the-day": {
+    "title": "How to close the day",
+    "seconds": 34,
+    "bytes": 3227210,
+    "width": 824,
+    "height": 1920,
+    "version": "fe03496a",
+    "sha256": {
+      "mp4": "fe03496a6acc804ad9c26d5cdd0914b2ec2dbc73fce49a644da54714551200cc",
+      "jpg": "eb8835eaed41c7983a3c9f42663eafac7faf8fb80bf78c848ae441142a3cd91f",
+      "vtt": "36fcc68041629c04305fa0778b3366234f3d555d546ddcecc873686a621814c2"
+    },
+    "transcript": [
+      "At the end of the day, check the cash, set aside the savings, and record the cash you bank.",
+      "Open the menu, and tap Cash book, under Money.",
+      "The card for the shop and the day walks from the opening cash to the closing cash.",
+      "Tap Show every line to see each one.",
+      "On Savings, check the amount to set aside for the day.",
+      "Then tap Save savings.",
+      "On Banking, look at the cash expected.",
+      "Type the amount you took to the bank, and tap Save banking.",
+      "The banking is saved, and the record says it matches what was expected."
+    ]
+  },
+  "count-stock": {
+    "title": "How to count stock",
+    "seconds": 47.2,
+    "bytes": 3501670,
+    "width": 824,
+    "height": 1920,
+    "version": "c4673f75",
+    "sha256": {
+      "mp4": "c4673f758abd2fbe511363c2ef325b3b848eb9dc4cf7bf3041e5c355897f5cfc",
+      "jpg": "e81490d42123a05f013c9d891b49295257315684d85875905c1111d0a84c074d",
+      "vtt": "c923e5e8118a29e6d6de1e069631b9b4f22241da576d3fb8c9ec7a63e80efc3d"
+    },
+    "transcript": [
+      "Count what is on the shelf, and enter it.",
+      "Open the menu, and tap Count stock, under Stock.",
+      "Find each item by typing part of its name, and tap it.",
+      "Here, rice.",
+      "Type how many you counted.",
+      "There are 10 bags on the shelf.",
+      "The app holds 12, so it says 2 fewer than the app.",
+      "Use my count corrects the stock to your count when you save.",
+      "Counted only some items today?",
+      "Tap Review the count.",
+      "The app asks about the items you did not count.",
+      "They stay as they are.",
+      "Tap Review the count anyway.",
+      "You see each item where the count and the records differ.",
+      "Nothing changes until you tap Save the count.",
+      "Stock updated.",
+      "The rice went down by 2 pieces, to the count."
+    ]
+  },
+  "invite-someone": {
+    "title": "How to invite someone to use the app",
+    "seconds": 34.3,
+    "bytes": 2629898,
+    "width": 824,
+    "height": 1920,
+    "version": "90c80580",
+    "sha256": {
+      "mp4": "90c805809be6b82c4521cc3013f23bfd322ff49138359a6e9ace47f978599188",
+      "jpg": "55550dd0716734a0137a334669ac24f3bf541daf103ac006da14480283e2dee1",
+      "vtt": "78aa7a2b97bf31c6501b5a06de7266e097d9359df0d700b95d08bce7aead578f"
+    },
+    "transcript": [
+      "You invite a person with their phone number.",
+      "Open the menu, and tap Staff, under Business.",
+      "Tap Invite someone.",
+      "Type the full name, and the phone number.",
+      "Pick the role.",
+      "It decides what the person can see and do.",
+      "Here, a sales person.",
+      "Then tick where they work.",
+      "Here, the shop.",
+      "Tap Invite.",
+      "Copy the link, or tap Send on WhatsApp.",
+      "The link is shown only now, and it works once."
+    ]
+  },
+  "move-stock-store-to-shop": {
+    "title": "How to move stock from the store to the shop",
+    "seconds": 39.5,
+    "bytes": 3158546,
+    "width": 824,
+    "height": 1920,
+    "version": "80b02b6a",
+    "sha256": {
+      "mp4": "80b02b6a200c1f92785ba2f623bc1358de7d7d0c90067891a7613092a90ee037",
+      "jpg": "afdab44482798787f81b8debebfc74bdf80128c0d94f2fdb187906259ea3f039",
+      "vtt": "e3558ad84a04f385f75fbbc723a81718f0f73f072e82d8818aff8067e1120611"
+    },
+    "transcript": [
+      "Stock leaves from the branch you are working in.",
+      "So first open the menu, and use Switch branch to choose the store.",
+      "Then tap Move stock, under Stock.",
+      "From shows the store.",
+      "In To branch, pick the shop.",
+      "Type part of the item name, and tap it.",
+      "Here, soda.",
+      "Type how many you are moving.",
+      "You cannot move more than the store holds.",
+      "Type 200, and the app says only 96 are there.",
+      "The shop needs 24, so type 24.",
+      "Tap Move stock.",
+      "The page says Stock moved, from the store to the shop, and how many."
     ]
   },
   "record-a-sale": {
     "title": "How to record a sale",
-    "seconds": 43.8,
-    "bytes": 3668121,
+    "seconds": 46.7,
+    "bytes": 4442760,
     "width": 824,
     "height": 1920,
-    "version": "99696bce",
+    "version": "5a41f0e1",
+    "sha256": {
+      "mp4": "5a41f0e14dc50660cd0db7f4d730b86c7af645369b6b8feddd9a5aa04291f3da",
+      "jpg": "4b3aba6c2785ab53f8278e074e25ff7c97d5d945338156d201a92f5c53b0c18a",
+      "vtt": "c5a7a2097452d6c13e113024984894a018b5d87d6dd1bab6c478fb33ab68d185"
+    },
     "transcript": [
       "This video shows how to record a sale.",
       "Tap Sell, at the bottom of the screen.",
@@ -46,17 +198,53 @@
       "The change shows in large figures.",
       "Check the total, then tap Record sale.",
       "The sale is saved.",
-      "You see the change to give, and you can show the receipt or share it on WhatsApp.",
-      "All sales now counts the new sale in its total."
+      "You see the total and the change to give.",
+      "Tap View receipt to see it, or Share receipt to send it on WhatsApp.",
+      "The receipt lists each item the customer bought."
+    ]
+  },
+  "sell-or-buy-in-cartons": {
+    "title": "How to add a carton to an item and buy by the carton",
+    "seconds": 49.2,
+    "bytes": 4552908,
+    "width": 824,
+    "height": 1920,
+    "version": "8e5a47f6",
+    "sha256": {
+      "mp4": "8e5a47f62936d19576c2a8c8c9df813010fb6c3f1be563374dabff4b24b84c17",
+      "jpg": "81b1e391eaa7213f64dc849f722a5804a50f5ed992fc796d9423e7dc09988bbc",
+      "vtt": "f105d5add6668f02a00efedeed86d6746d2f2f6065c21e91580730eefe4d5993"
+    },
+    "transcript": [
+      "An item can be bought or sold in cartons, while its stock is kept in pieces.",
+      "On Items, tap the item.",
+      "Here, washing powder.",
+      "Under Cartons and boxes, tap Add a bigger package.",
+      "Choose the package, a carton, and type how many pieces one holds.",
+      "This carton holds 20.",
+      "Then tap Add it.",
+      "The carton is on the item.",
+      "Now buy it by the carton.",
+      "On Buy stock, find the item, and choose carton.",
+      "Type how many cartons you bought for the shop.",
+      "Here, 5.",
+      "Under it you see the stock after this purchase.",
+      "5 cartons of 20 are 100 more pieces, so 36 become 136.",
+      "Stock is still kept in pieces."
     ]
   },
   "sell-packs-at-their-own-price": {
     "title": "How to sell a carton at its own price",
-    "seconds": 62,
-    "bytes": 5203697,
+    "seconds": 64.9,
+    "bytes": 5785677,
     "width": 824,
     "height": 1920,
-    "version": "1a0c5645",
+    "version": "a3b0e920",
+    "sha256": {
+      "mp4": "a3b0e920c9edae0270ef3c2fcbfc606f313f9e4af025121ff44265e746d0a5a0",
+      "jpg": "3cc71893c0553de5adafb8e47f69b9a110bbb46adbb5477bf079b363d8c6e4ad",
+      "vtt": "b5aadf7b5db46b2f210b3f6491b10dd22f99784907a919ba5bee0dd0eb4b0957"
+    },
     "transcript": [
       "A carton or a box can have its own price.",
       "Open the menu, and tap Cartons and boxes, under Prices and packs.",
@@ -66,7 +254,7 @@
       "Choose the pack, a carton, and type how many pieces it holds.",
       "This carton holds 25.",
       "Type the selling price of one carton.",
-      "It can be less than 25 single pieces would sell for.",
+      "Here, 115,000: a little less than 25 pieces sold one by one.",
       "Then tap Add it.",
       "The table shows the carton, with its size and its own price.",
       "Now sell it.",
