@@ -37,7 +37,8 @@ setting baked into the image would reach production unchanged.
    image shows the link on staging and hides it on production with no rebuild, and a promoted image cannot carry it there. It is
    the simpler safe choice over a cross-origin read of the demo host's `/api/v1/branding` with a timeout: no CORS change to the API,
    no request to another host from every visitor's phone. Anything that is not an https URL (a typo, `on`, `http://`) leaves the
-   section hidden (`docs/runbooks/public-page.md`).
+   section hidden (`docs/runbooks/public-page.md`). `.env.example` leaves the value empty, and `deploy.sh` refuses to deploy when a
+   production `.env` (`BMS_ENVIRONMENT=production`, or unset) sets it (`deploy/tests/demo-link-guard-test.sh`).
 4. **Search engines.** The page's title is the approved heading, "Run your shop from your phone", and its description the approved
    lead line, so neither adds words the owner did not approve. It says `noindex` on every host but the platform host, so the same
    page is never listed once per business; on the platform host it may be indexed. This includes staging's platform host,
@@ -62,5 +63,5 @@ rather than breaking it. `/app-config.json` gains a field that every route reads
 icon and home-screen install are that business's, not Rincol Tech's. The owner's WhatsApp number is in the app's code.
 
 **Watch for:** if the demo host is ever taken down or moves, empty or change `BMS_DEMO_SHOP_URL` on staging and recreate the web
-container; no build is needed. Before production goes live, check its `.env` has no `BMS_DEMO_SHOP_URL`. A change to the page's
+container; no build is needed. A production `.env` that sets `BMS_DEMO_SHOP_URL` stops the deploy; empty it. A change to the page's
 words needs the owner's approval first, as D4 says.

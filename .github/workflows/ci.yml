@@ -214,6 +214,9 @@ jobs:
       - name: Host script tests
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/monitor-test.sh
+      - name: deploy.sh refuses the demo shop link in a production .env (issue #1107, ADR-164)
+        if: steps.scope.outputs.run == 'true'
+        run: bash deploy/tests/demo-link-guard-test.sh
       - name: Backups are encrypted to the age recipient and never fall back (issue #46, ADR-129)
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/backup-test.sh

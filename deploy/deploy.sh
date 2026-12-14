@@ -87,12 +87,28 @@ write_state() {
     mv -f "$file.tmp" "$file"
 }
 
+# Issue #1107 (ADR-164): the demo shop link on /about is a staging-only setting. A production .env
+# (BMS_ENVIRONMENT=production, or unset, which compose.yml treats as production) must leave
+# BMS_DEMO_SHOP_URL empty, so a copied staging value never sends production visitors to the demo.
+demo_link_allowed() {
+    local env_file="$1" environment url
+    environment="$(grep -E '^BMS_ENVIRONMENT=' "$env_file" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"'"'"'[:space:]')"
+    url="$(grep -E '^BMS_DEMO_SHOP_URL=' "$env_file" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"'"'"'[:space:]')"
+    if [[ -n "$url" && ( -z "$environment" || "$environment" == "production" ) ]]; then
+        log "BMS_DEMO_SHOP_URL is set in a production .env ($env_file); leave it empty on production (ADR-164)"
+        return 1
+    fi
+    return 0
+}
+
 # One deploy at a time on this host.
 exec 9> "$STATE_DIR/deploy.lock"
 if ! flock --nonblock 9; then
     log "another deploy is running; refusing to start"
     exit 3
 fi
+
+demo_link_allowed "$ENV_FILE" || exit 2
 
 PREVIOUS="$(cat "$STATE_DIR/current_tag" 2>/dev/null || true)"
 log "deploying ${TAG} (previous: ${PREVIOUS:-none})"
