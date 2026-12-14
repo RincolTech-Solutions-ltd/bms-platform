@@ -24,7 +24,7 @@ branding from another host would need the API to answer cross-origin requests, w
 2. **No business data.** The page never calls the API: the root layout gives it the Rincol Tech brand without reading the host's
    branding, and the page reads only the static `/app-config.json`. It shows the same on every host.
 3. **The demo link is a build flag, off by default.** Try it yourself, with Open the demo shop to
-   `https://demo-bms-staging.rincoltech.com`, shows only in a web image built with `DEMO_LINK=on` (Vite's `VITE_BMS_DEMO_LINK`).
+   `https://demoshop-bms-staging.rincoltech.com`, shows only in a web image built with `DEMO_LINK=on` (Vite's `VITE_BMS_DEMO_LINK`).
    It is the simpler safe choice over a cross-origin read of the demo host's `/api/v1/branding` with a timeout: no CORS change to
    the API, no request to another host from every visitor's phone, and nothing that can show a broken link when the demo host is
    down. It is turned on once the demo host answers with `demo_business` true (`docs/runbooks/public-page.md`).

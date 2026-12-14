@@ -17,7 +17,9 @@ export const ABOUT_PATH = '/about';
 export const WHATSAPP_LINK = 'https://wa.me/256775102684';
 
 /** The demo shop of issue #1106. */
-export const DEMO_SHOP_LINK = 'https://demo-bms-staging.rincoltech.com';
+// The demo business went live on 14 Dec 2026 as the slug demoshop ('demo' is an older test business, issue #1124). The
+// sign-in page, not the root, shows the demo login and its one-tap button.
+export const DEMO_SHOP_LINK = 'https://demoshop-bms-staging.rincoltech.com/sign-in';
 
 /** The help videos the page shows under See it working, in this order. */
 export const ABOUT_VIDEOS = ['record-a-sale', 'buy-stock', 'sell-packs-at-their-own-price'] as const;

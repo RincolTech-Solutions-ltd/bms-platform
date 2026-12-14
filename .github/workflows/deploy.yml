@@ -167,6 +167,9 @@ jobs:
             GIT_SHA=${{ needs.meta.outputs.sha_tag }}
             GIT_TIME=${{ needs.meta.outputs.built }}
             BUILD_NUMBER=${{ needs.meta.outputs.build_number }}
+            # Show Try it yourself on /about (issue #1107, ADR-164): the demo shop is live on staging (#1106). Turn it off
+            # before the first production release, whose hosts have no demo business.
+            DEMO_LINK=on
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

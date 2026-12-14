@@ -6,13 +6,14 @@ after the owner approves the new words.
 
 ## Turn the demo shop link on or off
 
-Try it yourself, with Open the demo shop to `https://demo-bms-staging.rincoltech.com` (issue #1106), is hidden unless the web
-image was built with the build argument `DEMO_LINK=on`. It is off by default.
+Try it yourself, with Open the demo shop to `https://demoshop-bms-staging.rincoltech.com` (issue #1106), is hidden unless the web
+image was built with the build argument `DEMO_LINK=on`. It is off by default in the Dockerfile; the Deploy workflow turns it
+on (14 Dec 2026, the demo went live as `demoshop`, #1124). Turn it off there before the first production release.
 
 1. Check the demo host answers and is the demo business:
 
    ```bash
-   curl -s https://demo-bms-staging.rincoltech.com/api/v1/branding | grep -o '"demo_business":[a-z]*'
+   curl -s https://demoshop-bms-staging.rincoltech.com/api/v1/branding | grep -o '"demo_business":[a-z]*'
    ```
 
    It must print `"demo_business":true`. If it prints nothing or `false`, leave the link off.

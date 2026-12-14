@@ -99,7 +99,7 @@ describe('the public page that explains the app (FR-TEN-14)', () => {
     page(true);
     const demo = screen.getByTestId('public-demo');
     expect(within(demo).getByRole('link', { name: 'Open the demo shop' }).getAttribute('href')).toBe(DEMO_SHOP_LINK);
-    expect(DEMO_SHOP_LINK).toBe('https://demo-bms-staging.rincoltech.com');
+    expect(DEMO_SHOP_LINK).toBe('https://demoshop-bms-staging.rincoltech.com/sign-in');
   });
 
   it('shows the three help videos as posters, tap to play, with nothing loaded before the tap', () => {
