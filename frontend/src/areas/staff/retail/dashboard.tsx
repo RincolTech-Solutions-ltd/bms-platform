@@ -38,10 +38,10 @@ type Range = NonNullable<Dashboard['range']>;
 /** The cash book of the range, from the daily cash summary (the till's figures, ADR-055), up to a month at a time. */
 export const CASH_CARD_DAYS = 31;
 
-/** The Low stock tile's hint (issue #1125): the business's level, or only the items' own levels when it is 0. */
+/** The Low stock tile's hint (issue #1125): the business's level, or at 0 the items' own levels and those out of stock. */
 export function lowStockHint(threshold: string | undefined): string {
   const level = showQty(threshold ?? '10');
-  return level === '0' ? 'at their own minimum' : `at their minimum, or ${level} or fewer without one`;
+  return level === '0' ? 'at their minimum, or out of stock without one' : `at their minimum, or ${level} or fewer without one`;
 }
 
 export function CashBookCards({ from, to, branchIds }: { from: string; to: string; branchIds?: string[] }) {

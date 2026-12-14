@@ -19,7 +19,7 @@ export const HELP_TIPS = {
   },
   lowStockLevel: {
     label: 'Warn me when stock is below',
-    text: 'When stock falls below this number, the app tells you, so you can buy more in time. Left empty, the item counts as low at the number set for your business in Retail settings.',
+    text: 'When stock is at or below this number, the item shows as low, so you can buy more in time. Left empty, the item counts as low at the number set for your business in Retail settings.',
   },
   priceList: {
     label: 'Price list',

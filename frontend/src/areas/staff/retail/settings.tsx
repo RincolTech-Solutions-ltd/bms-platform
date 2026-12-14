@@ -205,15 +205,17 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
 // JUSTIFICATION-A3: the business setting issue #1125 asks for; no existing settings card holds this one number.
 /**
  * Issue #1125 (FR-RET-120, ADR-165): the number of pieces at or below which an item with no level of its own counts as low, on My
- * stock, Home, the dashboard and the sale screen. 10 unless the owner chose; 0 means an item is low only by its own level. Saved
- * with the settings version like every other retail setting.
+ * stock, Home, the dashboard and the sale screen. 10 unless the owner chose; at 0 an item with no level of its own is low only
+ * when out of stock. Saved with the settings version like every other retail setting.
  */
 export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead; onSaved?: () => void }) {
   const queryClient = useQueryClient();
   const saved = read.capabilities.low_stock_level ?? 10;
   const [typed, setTyped] = useState(String(saved));
-  const level = Number(typed);
-  const problem = typed.trim() === '' || !Number.isInteger(level) || level < 0 || level > 100_000 ? 'Use a whole number from 0 to 100000.' : null;
+  // Digits only (review of #1128): Number() would also take "1e3" or "0x10" as whole numbers.
+  const digits = /^[0-9]+$/.test(typed.trim());
+  const level = digits ? Number(typed.trim()) : NaN;
+  const problem = !digits || level > 100_000 ? 'Use a whole number from 0 to 100000.' : null;
   // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
   const save = useMutation({
     mutationFn: () => retail.changeCapabilities({ low_stock_level: level }, read.version),
@@ -229,9 +231,9 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
     <fieldset className="stack" data-tour="retail-low-stock-level">
       <legend>Low stock</legend>
       <label htmlFor="low-stock-level">Count an item as low at</label>
-      <input id="low-stock-level" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} aria-invalid={problem !== null} aria-describedby="low-stock-level-hint" autoComplete="off" />
+      <input id="low-stock-level" inputMode="numeric" pattern="[0-9]*" value={typed} onChange={(e) => setTyped(e.target.value)} aria-invalid={problem !== null} aria-describedby="low-stock-level-hint" autoComplete="off" />
       <p className="hint" id="low-stock-level-hint">
-        Count an item as low when this many or fewer are left. An item&apos;s own level comes first. Use 0 to count only items that have their own level.
+        Count an item as low when this many or fewer are left. An item&apos;s own level comes first.
       </p>
       {problem && <p className="hint" role="alert">{problem}</p>}
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
