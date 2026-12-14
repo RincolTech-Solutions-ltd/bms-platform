@@ -670,7 +670,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   );
 }
 
-/** "Sell price changed from UGX 1,200 to UGX 1,400." for each line whose price moved (#112 item 11). */
+/**
+ * "Sell price changed from UGX 1,200 to UGX 1,400." for each line whose price moved (#112 item 11); a carton line's last paid
+ * reads "from UGX 3,000 a piece to UGX 3,500 a piece (UGX 70,000 a carton of 20)" (#1110).
+ */
 export function priceChanges(p: Purchase, before: RestockContext['before'], showCost: boolean): string[] {
   return (p.lines ?? []).flatMap((l) => {
     const was = before[l.product_id ?? ''] ?? {};
@@ -678,8 +681,14 @@ export function priceChanges(p: Purchase, before: RestockContext['before'], show
     if (l.sell_minor !== undefined && was.sell !== undefined && l.sell_minor !== was.sell) {
       out.push(`${l.description}: sell price changed from ${money(was.sell)} to ${money(l.sell_minor)}.`);
     }
-    if (showCost && l.cost_minor !== undefined && was.cost !== undefined && l.cost_minor !== was.cost) {
-      out.push(`${l.description}: last paid changed from ${money(was.cost)} to ${money(l.cost_minor)}.`);
+    // Issue #1110: the item's last paid is per piece, so a line bought by the carton is compared by its cost per piece (the
+    // carton cost over this delivery's size, rounded half up as the server does) and both sides name the piece.
+    const packed = l.unit_id !== undefined && l.unit_cost_minor !== undefined && l.unit_factor !== undefined;
+    const now = packed ? baseCostMinor(l.unit_cost_minor ?? 0, l.unit_factor) : l.cost_minor;
+    if (showCost && now !== undefined && was.cost !== undefined && now !== was.cost) {
+      const each = packed ? ` a ${unitWord(l.base_unit) || 'piece'}` : '';
+      const pack = packed ? ` (${money(l.unit_cost_minor ?? 0)} a ${unitWord(l.unit) || 'pack'} of ${showQty(l.unit_factor ?? '')})` : '';
+      out.push(`${l.description}: last paid changed from ${money(was.cost)}${each} to ${money(now)}${each}${pack}.`);
     }
     return out;
   });

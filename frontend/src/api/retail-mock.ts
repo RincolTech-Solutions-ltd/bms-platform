@@ -20,7 +20,7 @@ import { createPurchasingMock } from './retail-purchasing-mock';
 import { demoShopSeed } from './retail-mock-demo-shop';
 import { barcodeKey, checkBarcode, scanKeys, shopEan } from '../areas/staff/retail/barcode-state';
 import { bigDrop } from '../areas/staff/retail/maths';
-import { listedWord } from '../areas/staff/retail/units-state';
+import { baseCostMinor, listedWord } from '../areas/staff/retail/units-state';
 import standardUnits from '../words/standard-units.json';
 import { MAX_VARIANTS, cleanOption, planVariants, variantDescription, variantKey, variantLabel } from './retail-variants';
 
@@ -1429,16 +1429,29 @@ export function createMockRetail(): RetailApi {
       const lines = body.lines.map((l, n) => {
         const p = find(l.product_id);
         before[p.id] ??= { cost: p.costMinor, sell: p.sellMinor };
-        p.costMinor = l.cost_minor;
+        // Issue #1110: a line bought by a pack is entered per pack, as the server takes it; the item's cost and the stock are
+        // per piece, the pack cost over this delivery's size, rounded half up (PurchasingService.create).
+        const pack = l.unit_id ? (packs.get(p.id) ?? []).find((k) => k.unit_id === l.unit_id) : undefined;
+        const factor = pack ? (l.pack_size ?? pack.factor ?? '1.000') : undefined;
+        const costBase = factor ? baseCostMinor(l.cost_minor, factor) : l.cost_minor;
+        p.costMinor = costBase;
         if (l.sell_minor !== undefined) p.sellMinor = l.sell_minor;
         let qtyTotal = 0;
-        l.qty_by_branch.forEach((q) => {
-          move(q.branch_id, p.id, toMilli(q.qty));
-          qtyTotal += toMilli(q.qty);
-          logMove({ branch_id: q.branch_id, product_id: p.id, kind: 'purchase', qty: fromMilli(toMilli(q.qty)), source_type: 'retail.purchase' });
+        let unitQty = 0;
+        let lineAmount = 0;
+        // The server answers each branch in base units, with the quantity as entered beside it for a pack line.
+        const byBranch = l.qty_by_branch.map((q) => {
+          const base = factor ? Math.round(toMilli(q.qty) * Number(factor)) : toMilli(q.qty);
+          move(q.branch_id, p.id, base);
+          qtyTotal += base;
+          unitQty += toMilli(q.qty);
+          lineAmount += lineTotal(l.cost_minor, toMilli(q.qty));
+          logMove({ branch_id: q.branch_id, product_id: p.id, kind: 'purchase', qty: fromMilli(base), source_type: 'retail.purchase' });
+          return factor ? { branch_id: q.branch_id, qty: fromMilli(base), unit_qty: q.qty } : q;
         });
-        total += lineTotal(l.cost_minor, qtyTotal);
-        return { id: nextId('p'), line_no: n + 1, product_id: p.id, code: p.code, description: p.description, cost_minor: l.cost_minor, sell_minor: p.sellMinor, qty_total: fromMilli(qtyTotal), qty_by_branch: l.qty_by_branch, line_total_minor: lineTotal(l.cost_minor, qtyTotal), base_unit: p.unit };
+        total += lineAmount;
+        const inUnit = pack && factor ? { unit_id: pack.unit_id, unit: pack.unit, unit_factor: Number(factor).toFixed(3), unit_qty_total: fromMilli(unitQty), unit_cost_minor: l.cost_minor } : {};
+        return { id: nextId('p'), line_no: n + 1, product_id: p.id, code: p.code, description: p.description, cost_minor: costBase, sell_minor: p.sellMinor, qty_total: fromMilli(qtyTotal), qty_by_branch: byBranch, line_total_minor: lineAmount, base_unit: p.unit, ...inUnit };
       });
       const made: Purchase = { id: nextId('6'), purchase_no: `P-${String(seq).padStart(6, '0')}`, ...(body.supplier_id ? { supplier_id: body.supplier_id } : {}), purchased_on: body.purchased_on ?? today(), payment_method: body.payment_method, currency: 'UGX', lines, total_minor: total, status: 'posted', ...(body.note ? { note: body.note } : {}) };
       purchases.push({ ...made, before });

@@ -58,6 +58,18 @@ describe('retail mock adapter (real response shapes)', () => {
     expect(before - (await qtyOf())).toBe(2);
   });
 
+  it('buys by the carton at a cost per piece, as the server does (issue #1110)', async () => {
+    setMockProfitAccess(true);
+    const api = createMockRetail();
+    const [p] = await api.listProducts({ branchId: branch });
+    const carton = await api.createUnit('carton');
+    await api.addPack(p?.id ?? '', { unit_id: carton.id ?? '', factor: '20', purpose: 'both' });
+    const made = await api.createPurchase({ payment_method: 'cash', lines: [{ product_id: p?.id ?? '', unit_id: carton.id ?? '', cost_minor: 60000, qty_by_branch: [{ branch_id: branch, qty: '2' }] }] }, 'carton-buy-01');
+    expect(made.total_minor).toBe(120000);
+    expect(made.lines?.[0]).toMatchObject({ cost_minor: 3000, qty_total: '40.000', unit_cost_minor: 60000, unit_factor: '20.000', unit: 'carton' });
+    expect((await api.listProducts({ branchId: branch })).find((x) => x.id === p?.id)?.cost_minor).toBe(3000);
+  });
+
   it('refuses a sale above the branch balance with the server code', async () => {
     const api = createMockRetail();
     const [p] = await api.listProducts({ branchId: branch });
