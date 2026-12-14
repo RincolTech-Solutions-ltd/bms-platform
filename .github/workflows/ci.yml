@@ -156,11 +156,11 @@ jobs:
         run: |
           npx playwright install chromium
           npm run test:layout
-      - name: Period picker, Home range picker and item picker scroll in WebKit as an iPhone (issues #971, #988 and #1072)
+      - name: Period picker, Home range picker, item picker scroll and the invite link warning in WebKit as an iPhone (issues #971, #988, #1072 and #1112)
         if: steps.scope.outputs.run == 'true'
         run: |
           npx playwright install --with-deps webkit
-          LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts
+          LAYOUT_WEBKIT=1 npx vitest run --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts layout/invite-link-box.webkit.layout.test.ts
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)
@@ -214,6 +214,9 @@ jobs:
       - name: Host script tests
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/monitor-test.sh
+      - name: deploy.sh refuses the demo shop link in a production .env (issue #1107, ADR-164)
+        if: steps.scope.outputs.run == 'true'
+        run: bash deploy/tests/demo-link-guard-test.sh
       - name: Backups are encrypted to the age recipient and never fall back (issue #46, ADR-129)
         if: steps.scope.outputs.run == 'true'
         run: bash deploy/tests/backup-test.sh

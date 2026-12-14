@@ -227,7 +227,7 @@ Then wait for cloud-init: `ssh ops@<ipv4> cloud-init status --wait` should end i
 
 1. As `ops`, start from the repository's `.env.example` and fill everything Terraform does not know, per
    `provision-host.md` section 4: the database passwords, `BACKUP_AGE_RECIPIENT` (the public key only, ADR-129), the sign-in keys, SMTP (required in production,
-   ADR-059), the Telegram pair, `BMS_ENVIRONMENT=production` and the host names. Delete from it the lines `host_env` provides.
+   ADR-059), the Telegram pair, `BMS_ENVIRONMENT=production` and the host names. Leave `BMS_DEMO_SHOP_URL` empty (staging only, ADR-164; `deploy.sh` refuses it outside staging). Delete from it the lines `host_env` provides.
    Install it as `sudo install -o bms -g bms -m 600 <file> /opt/bms/.env` and remove the copy.
 2. Add the lines Terraform knows, straight from the Mac to the host without writing them to a file:
 

@@ -146,7 +146,7 @@ PWA reads it as possibly saved (chapter 7 section 7.8).
 | Image | Built from | Runs as | Health |
 |---|---|---|---|
 | `bms-platform-api` | `backend/Dockerfile`: Maven build on `maven:3.9-eclipse-temurin-25`, layered jar on `eclipse-temurin:25-jre` | uid 10001 | `/readyz` over bash `/dev/tcp` (the JRE image has no curl) |
-| `bms-platform-web` | `frontend/Dockerfile`: `npm ci && npm run build` on `node:22-alpine`, served by `caddy:2.11-alpine`; also serves `/app-config.json` from `BMS_TENANT_HOST_PATTERN` and `BMS_PLATFORM_HOST` | uid 10001 | `deploy.sh` fetches `/` through the proxy |
+| `bms-platform-web` | `frontend/Dockerfile`: `npm ci && npm run build` on `node:22-alpine`, served by `caddy:2.11-alpine`; also serves `/app-config.json` from `BMS_TENANT_HOST_PATTERN`, `BMS_PLATFORM_HOST` and `BMS_DEMO_SHOP_URL` (the demo shop link on `/about`, empty on production, ADR-164) | uid 10001 | `deploy.sh` fetches `/` through the proxy |
 | `bms-platform-proxy` | `deploy/caddy/Dockerfile` with the `deploy/` context: Caddy with the Cloudflare DNS module, `Caddyfile` (production edge) and `Caddyfile.tunnel` (staging origin), plus the release's host files in `/usr/share/bms-deploy` for the staging puller | root (binds 80 and 443 on the VM) | container running |
 
 Every image is a manifest list for `linux/amd64` and `linux/arm64` (ADR-018). Compilation runs

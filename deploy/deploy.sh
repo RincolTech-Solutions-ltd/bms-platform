@@ -87,11 +87,36 @@ write_state() {
     mv -f "$file.tmp" "$file"
 }
 
+# Issue #1107 (ADR-164): the demo shop link on /about is a staging-only setting. deploy.sh refuses a
+# non-empty BMS_DEMO_SHOP_URL unless BMS_ENVIRONMENT is staging (case and an inline comment ignored), so a
+# copied staging value never sends production visitors to the demo. Lines are read the way Compose reads
+# them: leading spaces, an `export ` prefix, spaces around = and quotes are all allowed.
+env_value() {
+    local env_file="$1" name="$2"
+    grep -E "^[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" "$env_file" 2>/dev/null | tail -n 1 \
+        | sed -E "s/^[^=]*=//; s/[[:space:]]+#.*$//; s/\r$//; s/^[[:space:]]*//; s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//"
+}
+demo_link_allowed() {
+    local env_file="$1" environment url
+    environment="$(env_value "$env_file" BMS_ENVIRONMENT | tr '[:upper:]' '[:lower:]')"
+    url="$(env_value "$env_file" BMS_DEMO_SHOP_URL)"
+    if [[ -n "$url" && "$environment" != "staging" ]]; then
+        log "BMS_DEMO_SHOP_URL is set but BMS_ENVIRONMENT is '${environment:-unset}', not staging ($env_file); leave it empty outside staging (ADR-164)"
+        return 1
+    fi
+    return 0
+}
+
 # One deploy at a time on this host.
 exec 9> "$STATE_DIR/deploy.lock"
 if ! flock --nonblock 9; then
     log "another deploy is running; refusing to start"
     exit 3
+fi
+
+if ! demo_link_allowed "$ENV_FILE"; then
+    record "$TAG" "refused-demo-link"
+    exit 2
 fi
 
 PREVIOUS="$(cat "$STATE_DIR/current_tag" 2>/dev/null || true)"

@@ -49,9 +49,13 @@ export function LinkBox({ link, business, onDone, doneLabel = 'I have sent it' }
   return (
     <section className="rt-card stack" aria-labelledby="link-title" data-tour="staff-link">
       <h2 id="link-title">{link.kind === 'invited' ? `${link.name} is invited` : link.kind === 'reset' ? `Sign-in link for ${link.name}` : `New link for ${link.name}`}</h2>
+      {/* The words are one span (issue #1112): .alert is a flex row, so bare words, the bold date and the words after it were
+          three flex items, three narrow columns. As one item they read top to bottom, and an alert icon stays beside the first line. */}
       <p className="alert alert-warning" role="note">
-        This link is shown only now. Send it to {link.name} yourself: they open it to choose {link.kind === 'reset' ? 'a new' : 'their'} password. It works once and stops
-        working on <strong>{expiryWords(link.expiresAt)}</strong>. If it is lost, make a new one from the staff list.
+        <span>
+          This link is shown only now. Send it to {link.name} yourself: they open it to choose {link.kind === 'reset' ? 'a new' : 'their'} password. It works once and stops
+          working on <strong>{expiryWords(link.expiresAt)}</strong>. If it is lost, make a new one from the staff list.
+        </span>
       </p>
       <label htmlFor="invite-link">{link.kind === 'reset' ? 'Sign-in link' : 'Invitation link'}</label>
       <input id="invite-link" ref={field} readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} spellCheck={false} />
