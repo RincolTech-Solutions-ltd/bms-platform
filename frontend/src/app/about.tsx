@@ -33,6 +33,7 @@ export function versionLine(version = semver(), build = buildNumber()): string {
 
 /** The footer's copyright line, with the year of `now`, so it never goes stale. The copyright sign only: no other mark. */
 export function copyrightLine(now: Date = new Date()): string {
+  // business-day-ok: the copyright year is the device's own year, not a business record; at most a few hours off at New Year.
   return `© ${now.getFullYear()} ${MAKER}. All rights reserved.`;
 }
 
