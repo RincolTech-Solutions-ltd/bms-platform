@@ -55,6 +55,7 @@ class DemoTenantIT extends IntegrationTest {
 
     TestDatabase.Fixture demo;
     TestDatabase.Fixture other;
+    UUID otherAdmin;
     JdbcClient owner;
 
     @BeforeEach
@@ -65,7 +66,7 @@ class DemoTenantIT extends IntegrationTest {
                 .param(demo.tenantId())
                 .update();
         other = TestDatabase.tenant("not-demo", false, true);
-        Api.staff(other, Api.email("otherowner"), new Api.Role("tenant_admin", null));
+        otherAdmin = Api.staff(other, Api.email("otherowner"), new Api.Role("tenant_admin", null));
     }
 
     /** Every table of this business with its row count, and the stock, sales and journal totals. */
@@ -269,5 +270,27 @@ class DemoTenantIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(otherApi.login(login.email(), login.password().orElseThrow()).getStatusCode())
                 .isNotEqualTo(HttpStatus.OK);
+    }
+
+    /** As an administrator of a client business, with the development principal headers (chapter 7 section 7.4.3). */
+    private ResponseEntity<JsonNode> asOtherAdmin(HttpMethod method, String path, Object body) {
+        org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+        h.add("X-Tenant", other.slug());
+        h.add("X-Dev-User-Id", otherAdmin.toString());
+        h.add("X-Dev-Permissions", "core.users.read,core.users.manage");
+        h.add("X-Dev-Branch-Ids", "*");
+        return http.exchange(path, method, new org.springframework.http.HttpEntity<>(body, h), JsonNode.class);
+    }
+
+    @Test
+    void frDemo02_noOtherBusinessIsOfferedOrGivenTheDemoRole() {
+        ResponseEntity<JsonNode> roles = asOtherAdmin(HttpMethod.GET, "/api/v1/roles", null);
+        assertThat(roles.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(roles.getBody().toString()).contains("retail_sales").doesNotContain("demo_shop");
+
+        ResponseEntity<JsonNode> given = asOtherAdmin(
+                HttpMethod.PUT, "/api/v1/users/" + otherAdmin + "/roles", List.of(Map.of("role_key", "demo_shop")));
+        assertThat(given.getStatusCode()).as("%s", given.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(given.getBody().toString()).contains("unknown_role");
     }
 }
