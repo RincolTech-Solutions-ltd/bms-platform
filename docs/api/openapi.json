@@ -10247,6 +10247,10 @@
           "app_version" : {
             "type" : "string"
           },
+          "client_build" : {
+            "description" : "The web app the sender used, as \"Version 0.1.0 (build 412), sha-abc1234\" (issue #1097); null for an item sent before it was recorded",
+            "type" : "string"
+          },
           "created_at" : {
             "format" : "date-time",
             "type" : "string"
@@ -31263,6 +31267,30 @@
         }, {
           "in" : "query",
           "name" : "page_path",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The web app's version, MAJOR.MINOR.PATCH (issue #1097)",
+          "in" : "query",
+          "name" : "client_version",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The web app's build number, the run number of the build that made it",
+          "in" : "query",
+          "name" : "client_build_number",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The web app's sha tag, sha-xxxxxxx",
+          "in" : "query",
+          "name" : "client_sha",
           "required" : false,
           "schema" : {
             "type" : "string"
