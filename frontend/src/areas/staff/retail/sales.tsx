@@ -570,15 +570,19 @@ export function AllSales() {
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
   // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
   // too but replace the step, so Back never undoes letters. A reload keeps them all; what the sale page kept fills any gap.
-  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? today }, (d) => `${d.from}~${d.to}`, (raw) => {
+  // Issue #1079 (review of 18b8eea): the empty period is open-ended, `to: ''` in the value and the address, read as the
+  // business day only where the period is used. Nothing stored moves at midnight, and a list left open overnight still
+  // takes the new day's sales with no "Up to" nobody chose.
+  const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', { from: kept?.from ?? '', to: kept?.to ?? '' }, (d) => `${d.from}~${d.to}`, (raw) => {
     const [a, b] = raw.split('~');
-    return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { from: a, to: b } : undefined;
-  }, true, stale, { from: '', to: today });
+    return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^(\d{4}-\d{2}-\d{2})?$/.test(b) ? { from: a, to: b } : undefined;
+  }, true, stale, { from: '', to: '' });
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
     if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);
   }, [stale]);
-  const { from, to } = days;
+  const from = days.from;
+  const to = days.to || today;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
   const [method, setMethod] = useAddressText<SalePayment | ''>('paid', kept?.method ?? '', (raw) => ['cash', 'mobile_money', 'bank', 'credit'].includes(raw), true, stale, '');
   const itemBox = useLiveSearch({ initialText: kept?.item, urlParam: stale ? undefined : 'item' });
@@ -619,7 +623,7 @@ export function AllSales() {
   const openSale = (id: string) => {
     if (!router) return setOpen(id);
     const { __TSR_key: here, __TSR_index: index } = router.state.location.state;
-    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount };
+    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to: days.to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount };
     allSalesKept = kept;
     // The sale page's own entry, once it is there: only from that entry does its way back go Back to this list.
     void router.navigate({ to: '/staff/retail/sales/$saleId', params: { saleId: id } }).then(() => {
@@ -665,7 +669,7 @@ export function AllSales() {
               {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
             </summary>
             <div className="rt-filters-body">
-              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => setDays(range)} />
+              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range)} />
               <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
               <label htmlFor="sales-method">Paid by</label>
               <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>

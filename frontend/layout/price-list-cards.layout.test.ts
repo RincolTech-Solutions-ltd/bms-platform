@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
 // A price list's prices laid out in Chromium (issue #1077): on a phone 412 wide each price is a card (item, unit, from quantity,
-// price, status, End) and the page never scrolls sideways; from 601px the table is back. SHOT=1 writes the 412px screenshot.
+// price, first day, status, End) with no frame round the cards (issue #1081), and the page never scrolls sideways; from 601px
+// the table is back. SHOT=1 writes the 412px screenshot.
 
 let browser: Browser;
 
@@ -26,12 +27,16 @@ describe('A price list on a phone, issue #1077', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(412);
     const first = page.locator('.price-card').first();
     await expect.poll(() => first.textContent()).toContain('Below the lowest allowed price (UGX 105,000)');
-    for (const words of ['Roll', 'Any quantity', 'UGX 100,000', 'In force', 'End']) expect(await first.textContent()).toContain(words);
+    for (const words of ['Roll', 'Any quantity', 'UGX 100,000', 'First day', '13 Dec 2026', 'In force', 'End']) expect(await first.textContent()).toContain(words);
+    // Issue #1081: each card has its own border, so the list round them draws none (no double border).
+    const frame = await page.locator('.price-cards').evaluate((e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderLeftWidth, c.paddingLeft]; });
+    expect(frame, 'border and padding of the list round the cards').toEqual(['0px', '0px', '0px']);
+    expect(await first.evaluate((e) => getComputedStyle(e).borderTopWidth), 'the card keeps its own border').toBe('1px');
     const over = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.price-card, .price-card *')].filter((e) => e.getBoundingClientRect().right > 412 + 0.5).map((e) => e.className || e.tagName));
     expect(over, 'past the right edge').toEqual([]);
     if (process.env.SHOT === '1') {
       await page.locator('[aria-label="Prices in Test Wholesale"] h2').scrollIntoViewIfNeeded();
-      await page.screenshot({ path: '../docs/ui/price-list-cards-1077/price-list-cards-412.png', fullPage: true });
+      await page.screenshot({ path: '../docs/ui/price-list-cards-1081/price-list-cards-412.png', fullPage: true });
     }
     await page.close();
   });

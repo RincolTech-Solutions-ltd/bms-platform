@@ -67,7 +67,7 @@ const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
 const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
 const { saveLayout } = await import('../areas/staff/layout-choice');
 const { Sheet } = await import('./ui/Sheet');
-const { useAddressRecord, useAddressText } = await import('./back');
+const { LEAVE_GIVE_UP_MS, LEAVE_POLL_MS, backClosesAt, leaveOverlayStep, takeOwnStepOff, useAddressRecord, useAddressText } = await import('./back');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
@@ -416,5 +416,122 @@ describe('the item picker over a sheet (review of 3b52dde)', () => {
     window.history.back();
     await waitFor(() => expect(screen.queryByText('Test sheet body')).toBeNull());
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a literal Back to All sales whose step still names its views (issue #1079)', () => {
+  it('finds the shop, Group by amount and the way of paying the address of that step names', async () => {
+    // Shop out of the Group by order, so the shop is the rail's choice (`shop=`), not a level.
+    writeChain(MOCK_USER, 'all', ['year', 'month', 'day']);
+    const router = app('/staff/retail/catalogue');
+    await arrow();
+    await router.navigate({ to: '/staff/retail/sales' });
+    await at(router, '/staff/retail/sales');
+    const rail = async () => within(await screen.findByRole('group', { name: 'Shops' }));
+    fireEvent.click(await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ }));
+    fireEvent.click(screen.getByLabelText('Group by amount'));
+    fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'cash' } });
+    const views = () => { const p = new URLSearchParams(window.location.search); return [p.get('shop') !== null, p.get('amounts'), p.get('paid')]; };
+    await waitFor(() => expect(views()).toEqual([true, 'yes', 'cash']));
+    fireEvent.click(await row(/^2026 /));
+    fireEvent.click(await row(/^October 2026 /));
+    fireEvent.click(await row(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer One$/ }));
+    await at(router, `/staff/retail/sales/${sale.id}`);
+
+    // The phone's own Back (not See all sales, not the arrow): the step it lands on still has shop=, amounts= and paid=.
+    window.history.back();
+    await at(router, '/staff/retail/sales');
+    expect(views()).toEqual([true, 'yes', 'cash']);
+    await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
+    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+    expect(await trail()).toEqual(['All sales', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
+
+    // Review of 18b8eea: the sale page's handback held the same views, and the list took it on that first Back. Forward to
+    // the sale and Back again (no handback now, the sale was not opened anew): only the address can bring them back.
+    window.history.forward();
+    await at(router, `/staff/retail/sales/${sale.id}`);
+    window.history.back();
+    await at(router, '/staff/retail/sales');
+    await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
+    expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
+  });
+});
+
+describe('leaving an overlay step before a navigation (issue #1079)', () => {
+  /** An overlay's own step current, with the browser's Back held back so the test decides when the popstate comes. */
+  function overlayStep() {
+    window.history.replaceState({ overlay: 1 }, '', '/staff/retail/sales');
+    vi.useFakeTimers();
+    return vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+  }
+  const stepGone = (event: boolean) => {
+    window.history.replaceState({ overlay: 0 }, '', '/staff/retail/sales');
+    if (event) window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  afterEach(() => {
+    // Every count's expiry runs before the real timers are back, so none is left over for the next test.
+    if (vi.isFakeTimers()) vi.advanceTimersByTime(LEAVE_GIVE_UP_MS * 2);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('waits for a slow phone\'s late popstate, well past half a second, and navigates once when it comes', () => {
+    const back = overlayStep();
+    const then = vi.fn();
+    leaveOverlayStep(then);
+    expect(back).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1500);
+    expect(then).not.toHaveBeenCalled();
+    stepGone(true);
+    expect(then).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(LEAVE_GIVE_UP_MS * 2);
+    expect(then).toHaveBeenCalledTimes(1);
+  });
+
+  it('navigates at the next look when another step replaced the overlay\'s, and reads the person\'s next Back as theirs', () => {
+    overlayStep();
+    const then = vi.fn();
+    leaveOverlayStep(then);
+    // Another navigation replaced the overlay's step before our Back landed: no popstate of ours will come.
+    stepGone(false);
+    vi.advanceTimersByTime(LEAVE_POLL_MS);
+    expect(then).toHaveBeenCalledTimes(1);
+    // The person's own Back a moment later closes an overlay opened there; it is not taken for ours.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(backClosesAt(5)).toBe(true);
+  });
+
+  it('keeps its Back counted for the whole wait, though a sheet takes its own step off meanwhile', () => {
+    overlayStep();
+    leaveOverlayStep(() => undefined);
+    takeOwnStepOff(() => true);
+    vi.advanceTimersByTime(1000);
+    // Both late popstates, a second after: each is ours, never the person's Back.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(backClosesAt(5)).toBe(false);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(backClosesAt(5)).toBe(false);
+  });
+
+  it('never waits for ever: with the step still there it navigates after the longest wait', () => {
+    overlayStep();
+    const then = vi.fn();
+    leaveOverlayStep(then);
+    vi.advanceTimersByTime(LEAVE_GIVE_UP_MS);
+    expect(then).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(LEAVE_POLL_MS);
+    expect(then).toHaveBeenCalledTimes(1);
+  });
+
+  it('navigates at once when no overlay step is current', () => {
+    window.history.replaceState(null, '', '/staff/retail/sales');
+    const back = vi.spyOn(window.history, 'back');
+    const then = vi.fn();
+    leaveOverlayStep(then);
+    expect(then).toHaveBeenCalledTimes(1);
+    expect(back).not.toHaveBeenCalled();
   });
 });

@@ -106,6 +106,11 @@ class PriceListRepository {
                        CASE WHEN i.unit_id = p.unit_id THEN i.price_minor <= p.cost_minor
                             ELSE i.price_minor <= round(k.factor * p.cost_minor) END) AS below_cost,
                    -- Issue #1077: the lowest price a sale from this list allows in this unit, named by the badge.
+                   -- Issue #1081: a pack's is the ceiling of factor times the floor per piece, never rounded half
+                   -- down: the sale compares the line total of any quantity of packs against the unrounded floor of
+                   -- its pieces, so only a price at or above the ceiling passes at every quantity. The floor is
+                   -- worked out on the catalogue cost; a sale uses the branch's average cost (ADR-079), so the two
+                   -- part when a branch bought at another price (docs/sdd/03, FR-RET-04).
                    f.lowest_minor,
                    lower(p.description) AS sort_key
               FROM retail_price_list_items i
@@ -114,7 +119,7 @@ class PriceListRepository {
               LEFT JOIN retail_product_units k ON k.product_id = i.product_id AND k.unit_id = i.unit_id
               CROSS JOIN LATERAL (
                   SELECT CASE WHEN i.unit_id = p.unit_id THEN g.floor_minor
-                              ELSE round(k.factor * g.floor_minor)::bigint END AS lowest_minor
+                              ELSE ceil(k.factor * g.floor_minor)::bigint END AS lowest_minor
                     FROM (SELECT bms_retail_profit_floor(p.cost_minor, i.product_id, i.price_list_id) AS floor_minor) g
               ) f
             """;

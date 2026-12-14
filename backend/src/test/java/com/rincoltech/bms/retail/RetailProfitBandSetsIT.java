@@ -497,11 +497,87 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         assertThat(live.get("lowest_price_minor").asLong()).isEqualTo(63_600);
     }
 
+    /**
+     * FR-RET-04, issue #1081: a list's pack price is judged and named at the ceiling of factor times the floor per
+     * piece. Cost 1,000 with a general minimum of 1 floors at 1,001 a piece; a pack of 1.2 at 1,201.2. Rounded half up
+     * that would be 1,201, yet a sale of 3 packs at 1,201 (line 3,603) is under the floor of its 3.6 pieces (3,604) and
+     * refused; so 1,201 carries the badge naming 1,202, and 3 packs at 1,202 are accepted.
+     */
+    @Test
+    void aListPackPriceIsNamedAtTheCeilingThatEveryQuantityOfPacksAccepts() {
+        ResponseEntity<JsonNode> saved =
+                save(List.of(band(0, 1)), List.of(), read().getHeaders().getETag());
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
+        UUID plain = list("Test Pack Prices");
+        UUID cable = item("BS-PACK-ROUND", tools, 1_000);
+        capability("units", true);
+        UUID pack = api.unit("pack-1-2-bs");
+        assertThat(api.post("/products/" + cable + "/units", Map.of("unit_id", pack, "factor", "1.2"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> price = new LinkedHashMap<>();
+        price.put("product_id", cable);
+        price.put("unit_id", pack);
+        price.put("price_minor", 1_201);
+        ResponseEntity<JsonNode> listed = api.post("/price-lists/" + plain + "/items", price, MANAGER);
+        assertThat(listed.getStatusCode()).as("%s", listed.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode row = api.get("/price-lists/" + plain + "/items", MANAGER)
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(row.get("below_cost").asBoolean()).isTrue();
+        assertThat(row.get("lowest_price_minor").asLong()).isEqualTo(1_202);
+
+        assertThat(sellPack(cable, pack, "3", 1_201).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sellPack(cable, pack, "3", 1_202).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    /**
+     * Review of #1086 (N5): with no band, a list's pack price is flagged "Not above cost" at the rounded cost of its
+     * pieces, the very line the sale refuses at one pack. Cost 1,001 and a pack of 1.5 cost 1,501.5, rounded half up
+     * to 1,502 as the sale's line cost is: one pack at 1,502 is refused, so 1,502 must carry the flag (floor() would
+     * name it fine), and one pack at 1,503 is accepted.
+     */
+    @Test
+    void withNoBandAListPackPriceAtTheRoundedCostIsFlaggedAsTheSaleRefusesIt() {
+        TestDatabase.owner()
+                .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        UUID plain = list("Test Pack Cost");
+        UUID cable = item("BS-PACK-HALF", tools, 1_001);
+        capability("units", true);
+        UUID pack = api.unit("pack-1-5-bs");
+        assertThat(api.post("/products/" + cable + "/units", Map.of("unit_id", pack, "factor", "1.5"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> price = new LinkedHashMap<>();
+        price.put("product_id", cable);
+        price.put("unit_id", pack);
+        price.put("price_minor", 1_502);
+        ResponseEntity<JsonNode> listed = api.post("/price-lists/" + plain + "/items", price, MANAGER);
+        assertThat(listed.getStatusCode()).as("%s", listed.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode row = api.get("/price-lists/" + plain + "/items", MANAGER)
+                .getBody()
+                .get("items")
+                .get(0);
+        assertThat(row.get("below_cost").asBoolean()).isTrue();
+
+        assertThat(sellPack(cable, pack, "1", 1_502).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sellPack(cable, pack, "1", 1_503).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
     ResponseEntity<JsonNode> sellPack(UUID product, UUID unit, long priceMinor) {
+        return sellPack(product, unit, "1", priceMinor);
+    }
+
+    ResponseEntity<JsonNode> sellPack(UUID product, UUID unit, String qty, long priceMinor) {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("product_id", product);
         line.put("unit_id", unit);
-        line.put("qty", "1");
+        line.put("qty", qty);
         line.put("unit_price_minor", priceMinor);
         line.put("price_override_reason", "Agreed with the owner in a test");
         Map<String, Object> body = new LinkedHashMap<>();

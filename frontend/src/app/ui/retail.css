@@ -171,10 +171,15 @@
   font-weight: 600;
 }
 
-/* Issue #1077: a price list's prices on a phone (up to 600px), a card per price with its facts as label and value. */
-.price-cards {
+/* Issue #1077: a price list's prices on a phone (up to 600px), a card per price with its facts as label and value.
+   Issue #1081: each card has its own border, so the list round them has none (the shared `ul:has(> li.rt-card)` frame
+   would draw a second one). */
+.price-cards,
+.rt ul.price-cards:has(> li.rt-card) {
   list-style: none;
   padding: 0;
+  border: 0;
+  background: none;
 }
 
 .price-card {
