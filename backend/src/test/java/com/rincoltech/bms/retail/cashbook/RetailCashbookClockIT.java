@@ -73,7 +73,9 @@ class RetailCashbookClockIT extends IntegrationTest {
         UUID party = cb.party("Test Owner 01", "owner");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", t.headOffice());
-        body.put("business_date", utc.toString());
+        // Dated the Kampala day, so the void is a same-day one and reverses on today (ADR-166): the UTC day would be
+        // a day earlier.
+        body.put("business_date", kampala.toString());
         body.put("party_id", party);
         body.put("principal_minor", 50_000);
         body.put("purpose", "Test purpose");

@@ -923,8 +923,12 @@ class RetailCashbookSavingsIT extends IntegrationTest {
         assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(2_500);
     }
 
+    /**
+     * One clock reading stamps the void (today, in the tenant's zone). The record's day is unbanked and recent, so its
+     * reversal is dated that day, not today (ADR-166 decision 1).
+     */
     @Test
-    void aVoidIsStampedAndReversedOnTheSameDay() {
+    void aVoidIsStampedTodayAndReversedOnTheRecordsOwnDay() {
         UUID id = RetailTestSupport.id(
                 cb.post("/savings", body(suggestion(PROFIT_RECORDER), null, null), PROFIT_RECORDER));
         assertThat(cb.voidIt("/savings/" + id, "Wrong day", ALL).getStatusCode())
@@ -942,7 +946,8 @@ class RetailCashbookSavingsIT extends IntegrationTest {
                 .query(java.sql.Date.class)
                 .single()
                 .toLocalDate();
-        assertThat(reversedOn).isEqualTo(voidedOn);
+        assertThat(voidedOn).isEqualTo(LocalDate.now(BusinessClock.DEFAULT_ZONE));
+        assertThat(reversedOn).isEqualTo(day).isBefore(voidedOn);
     }
 
     // ---------------------------------------- issue #1065: the Owner sets the rate and the basis (ADR-080 decision 7)

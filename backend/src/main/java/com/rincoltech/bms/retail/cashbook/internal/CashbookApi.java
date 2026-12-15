@@ -24,6 +24,11 @@ import java.util.UUID;
  */
 final class CashbookApi {
 
+    static final String VOID_LANDS_ON =
+            "Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own"
+                    + " day when it is earlier, its till is not closed (cash records only), it is within 7 days or the"
+                    + " caller may back-date, and its month is open; else today. Absent when the record is voided or"
+                    + " imported, or the caller may not void it.";
     static final String PROFIT_ONLY = "Present only with retail.profit.read in the record's branch";
     /** Issue #814: the day's savings on the expected-to-bank answer. */
     static final String SAVINGS_LINE = "Present with retail.profit.read in the branch, or while the owner's setting"
@@ -232,7 +237,10 @@ final class CashbookApi {
             boolean voided,
             Instant voidedAt,
             String voidReason,
-            boolean historical) {}
+            boolean historical,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
 
     @Schema(name = "RetailSavingsPage")
     record SavingsPage(List<Savings> items, String nextCursor) {}
@@ -370,7 +378,10 @@ final class CashbookApi {
             boolean voided,
             Instant voidedAt,
             String voidReason,
-            boolean historical) {}
+            boolean historical,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
 
     @Schema(name = "RetailBankingPage")
     record BankingPage(List<Banking> items, String nextCursor) {}
@@ -417,7 +428,10 @@ final class CashbookApi {
             boolean voided,
             Instant voidedAt,
             String voidReason,
-            boolean historical) {}
+            boolean historical,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
 
     @Schema(name = "RetailWithdrawalPage")
     record WithdrawalPage(List<Withdrawal> items, String nextCursor) {}
@@ -503,7 +517,10 @@ final class CashbookApi {
             @Schema(
                     description = "Where the money came from (issue #1134): cash (the drawer), savings or bank",
                     allowableValues = {"cash", "savings", "bank"})
-            String paidFrom) {}
+            String paidFrom,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
 
     @Schema(name = "RetailExpensePage")
     record ExpensePage(List<Expense> items, String nextCursor) {}
@@ -604,7 +621,10 @@ final class CashbookApi {
             boolean voided,
             Instant voidedAt,
             String voidReason,
-            boolean historical) {}
+            boolean historical,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
 
     @Schema(name = "RetailAdvance")
     record Advance(
@@ -629,7 +649,10 @@ final class CashbookApi {
             boolean voided,
             Instant voidedAt,
             String voidReason,
-            boolean historical) {}
+            boolean historical,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
 
     @Schema(name = "RetailAdvancePage")
     record AdvancePage(List<Advance> items, String nextCursor) {}

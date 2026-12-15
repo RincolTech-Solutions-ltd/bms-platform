@@ -67,6 +67,9 @@ stored.
     never blocks a void, since the void does not cause it. Void the expense from savings, or the withdrawal or expense from the
     bank, first. A withdrawal void takes the bank lock too, since it puts money back. Savings have no overwrite of an existing
     record (an overwrite is the amount chosen when the record is made, which only adds), so there is nothing more to guard.
+    Amended by ADR-166 (issue #1132, issue #1138): a reversal may now be dated the record's own day, so the check covers the
+    end of every day from that date to today, not only today. A repayment of an advance by bank put money in the bank, so its
+    void takes the branch-day lock, then the bank lock, and is refused (422 `bank_spent`) on the same rule.
 
 ## Consequences
 

@@ -8,7 +8,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { useStaff } from '../context';
 import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import type { CashFigures } from './cash-state';
+import { voidLandsOn, type CashFigures } from './cash-state';
 import { EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
@@ -242,13 +242,19 @@ export function ExpenseRowActions({ row, onDeleted }: { row: Expense; onDeleted?
   });
   const branchId = row.branch_id ?? '';
   if (mode === 'edit') {
-    return <ExpenseForm branchId={branchId} replaces={row} onSaved={() => setMode(null)} onWaiting={() => setMode(null)} onCancel={() => setMode(null)} />;
+    const landsOn = voidLandsOn(row.void_lands_on, row.business_date, row.paid_from);
+    return (
+      <>
+        {landsOn && <p className="hint" data-testid="edit-expense-lands-on">Saving deletes the old expense. {landsOn}</p>}
+        <ExpenseForm branchId={branchId} replaces={row} onSaved={() => setMode(null)} onWaiting={() => setMode(null)} onCancel={() => setMode(null)} />
+      </>
+    );
   }
   if (mode === 'delete') {
     return (
       <form className="stack" aria-label="Delete this expense" onSubmit={(e) => { e.preventDefault(); if (!remove.isPending) remove.mutate(); }}>
         <p className="alert alert-warning" data-testid="delete-expense-question">
-          <strong>Delete this expense?</strong> It stops counting in the cash book and the reports. It stays in this list marked Voided.
+          <strong>Delete this expense?</strong> {row.paid_from === 'savings' || row.paid_from === 'bank' ? 'It stops counting in the reports.' : 'It stops counting in the cash book and the reports.'} It stays in this list marked Voided. {voidLandsOn(row.void_lands_on, row.business_date, row.paid_from)}
         </p>
         <label htmlFor={`delete-expense-${row.id ?? ''}`}>Why? (optional)</label>
         <input id={`delete-expense-${row.id ?? ''}`} maxLength={300} value={reason} onChange={(e) => { key.current = newIdempotencyKey(); setReason(e.target.value); }} />

@@ -54,6 +54,7 @@ class AdvanceService {
     private final TenantSequences sequences;
     private final AuditLog audit;
     private final NewRecordRefs refs;
+    private final CashFigures figures;
 
     AdvanceService(
             CashbookRepository repo,
@@ -63,8 +64,10 @@ class AdvanceService {
             RetailBranchContext branchContext,
             TenantSequences sequences,
             AuditLog audit,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            CashFigures figures) {
         this.refs = refs;
+        this.figures = figures;
         this.repo = repo;
         this.support = support;
         this.books = books;
@@ -223,7 +226,7 @@ class AdvanceService {
                         .toList());
     }
 
-    static Advance view(AdvanceRow a, List<Repayment> repayments) {
+    Advance view(AdvanceRow a, List<Repayment> repayments) {
         return new Advance(
                 a.id(),
                 a.advanceNo(),
@@ -246,10 +249,12 @@ class AdvanceService {
                 a.voided().voided(),
                 a.voided().at(),
                 a.voided().reason(),
-                a.historical());
+                a.historical(),
+                support.voidLandsOn(
+                        a.branchId(), a.businessDate(), true, a.voided().voided(), a.historical()));
     }
 
-    static Repayment view(RepaymentRow p, Long balance) {
+    Repayment view(RepaymentRow p, Long balance) {
         return new Repayment(
                 p.id(),
                 p.advanceId(),
@@ -265,7 +270,13 @@ class AdvanceService {
                 p.voided().voided(),
                 p.voided().at(),
                 p.voided().reason(),
-                p.historical());
+                p.historical(),
+                support.voidLandsOn(
+                        p.branchId(),
+                        p.paidOn(),
+                        "cash".equals(p.method()),
+                        p.voided().voided(),
+                        p.historical()));
     }
 
     // ----------------------------------------------------------------------------- repayments
@@ -362,13 +373,15 @@ class AdvanceService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
-            if (row.journalEntryId() != null) {
-                books.reverse(
-                        row.journalEntryId(),
-                        support.dayOf(at),
-                        CashPostings.ref("Void advance", id),
-                        CashPostings.voidKey(CashPostings.ADVANCE, id));
-            }
+            repo.lockBranchDay(row.branchId(), row.businessDate());
+            LocalDate reversedOn = support.reverseVoid(
+                    row.journalEntryId(),
+                    row.branchId(),
+                    row.businessDate(),
+                    true,
+                    at,
+                    CashPostings.ref("Void advance", id),
+                    CashPostings.voidKey(CashPostings.ADVANCE, id));
             repo.markVoided("retail_advances", id, principal.userId(), reason, at);
             audit.record(new AuditLog.Entry(
                     "retail.advance.voided",
@@ -376,7 +389,7 @@ class AdvanceService {
                     id,
                     row.branchId(),
                     Map.of("advance_no", row.advanceNo()),
-                    Map.of("reason", reason)));
+                    CashbookSupport.voidAudit(reason, reversedOn)));
             return view(repo.advance(id, false).orElseThrow(), null);
         });
     }
@@ -405,13 +418,32 @@ class AdvanceService {
                     }
                     String reason = support.reason(r);
                     Instant at = support.now();
-                    if (row.journalEntryId() != null) {
-                        books.reverse(
-                                row.journalEntryId(),
+                    repo.lockBranchDay(row.branchId(), row.paidOn());
+                    if (CashPostings.PaidFrom.BANK.value().equals(row.method())) {
+                        // A repayment by bank put money in the bank; its void takes it back out. As for a banking void
+                        // (ADR-167 decision 10, ADR-166 decision 4): the day lock first, then the bank's, and refused
+                        // when the bank would go below zero on any day from the reversal's date to today.
+                        repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
+                        if (figures.voidWouldOverdraw(
+                                CashPostings.PaidFrom.BANK,
+                                row.branchId(),
+                                support.voidDate(row.branchId(), row.paidOn(), at, false),
                                 support.dayOf(at),
-                                CashPostings.ref("Void repayment", repaymentId),
-                                CashPostings.voidKey(CashPostings.REPAYMENT, repaymentId));
+                                row.amountMinor())) {
+                            throw ApiException.rule(
+                                    "bank_spent",
+                                    "The bank no longer holds this money: it was withdrawn or spent from the bank."
+                                            + " Void that withdrawal or expense first, then void this repayment.");
+                        }
                     }
+                    LocalDate reversedOn = support.reverseVoid(
+                            row.journalEntryId(),
+                            row.branchId(),
+                            row.paidOn(),
+                            "cash".equals(row.method()),
+                            at,
+                            CashPostings.ref("Void repayment", repaymentId),
+                            CashPostings.voidKey(CashPostings.REPAYMENT, repaymentId));
                     repo.markVoided("retail_advance_repayments", repaymentId, principal.userId(), reason, at);
                     repo.addRepaid(advanceId, -row.amountMinor());
                     audit.record(new AuditLog.Entry(
@@ -420,7 +452,7 @@ class AdvanceService {
                             repaymentId,
                             row.branchId(),
                             Map.of("advance_id", advanceId.toString()),
-                            Map.of("reason", reason)));
+                            CashbookSupport.voidAudit(reason, reversedOn)));
                     return view(repo.repayment(repaymentId, false).orElseThrow(), null);
                 });
     }

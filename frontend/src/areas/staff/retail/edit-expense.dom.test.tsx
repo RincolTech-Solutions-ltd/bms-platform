@@ -20,6 +20,7 @@ vi.mock('@tanstack/react-router', async (original) => {
 });
 
 const { ExpenseRowActions } = await import('./expenses');
+const { VoidAction } = await import('./cash-ui');
 const { DoneToast, doneToasts } = await import('./toast');
 const { EXPENSE_DELETE_REASON, deleteExpenseReason } = await import('./expenses-state');
 
@@ -58,6 +59,59 @@ async function expense(): Promise<Expense> {
 }
 
 const all = () => retail.listExpenses({ branchIds: [branch], includeVoided: true });
+
+describe('Delete and Edit name the day the server says the void lands on (issue #1132)', () => {
+  it('words the question from void_lands_on, and says nothing when the server sent no day', async () => {
+    const row = { ...(await expense()), business_date: '2026-11-30', void_lands_on: '2026-12-15' };
+    screenOf(admin, <ExpenseRowActions row={row} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByTestId('delete-expense-question').textContent).toContain("It comes off today's cash book (15 Dec 2026), not that of 30 Nov 2026");
+    cleanup();
+    screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: '2026-11-30' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByTestId('edit-expense-lands-on').textContent).toBe('Saving deletes the old expense. It comes off the cash book of 30 Nov 2026, the day it is dated.');
+    cleanup();
+    screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: undefined }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByTestId('delete-expense-question').textContent).not.toContain('It comes off');
+  });
+
+  it('names the savings or the bank, never the cash book or banking, for an expense the drawer never paid', async () => {
+    const row = { ...(await expense()), business_date: '2026-11-30', void_lands_on: '2026-11-30' };
+    for (const [from, words] of [
+      ['savings', "It comes off the shop's savings on 30 Nov 2026."],
+      ['bank', 'It comes off the bank on 30 Nov 2026.'],
+    ] as const) {
+      screenOf(admin, <ExpenseRowActions row={{ ...row, paid_from: from }} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      const question = screen.getByTestId('delete-expense-question').textContent ?? '';
+      expect(question).toContain(words);
+      expect(question).not.toContain('cash book');
+      expect(question).not.toContain('banked');
+      cleanup();
+      screenOf(admin, <ExpenseRowActions row={{ ...row, paid_from: from }} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      expect(screen.getByTestId('edit-expense-lands-on').textContent).toBe(`Saving deletes the old expense. ${words}`);
+      cleanup();
+    }
+  });
+
+  it('words a repayment void by how it was paid: mobile money is corrected on the day, bank comes off the bank', () => {
+    const run = vi.fn().mockResolvedValue({});
+    for (const [from, words] of [
+      ['mobile_money', 'It is corrected on 30 Nov 2026.'],
+      ['bank', 'It comes off the bank on 30 Nov 2026.'],
+      ['cash', 'It comes off the cash book of 30 Nov 2026, the day it is dated.'],
+    ] as const) {
+      screenOf(admin, <VoidAction what="repayment" run={run} day="2026-11-30" landsOn="2026-11-30" from={from} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Void' }));
+      const said = screen.getByTestId('void-lands-on').textContent ?? '';
+      expect(said).toBe(words);
+      if (from !== 'cash') expect(said).not.toContain('cash book');
+      cleanup();
+    }
+  });
+});
 
 describe('Delete an expense (issue #830)', () => {
   it('asks first, and only Yes voids it, keeping it marked Voided', async () => {

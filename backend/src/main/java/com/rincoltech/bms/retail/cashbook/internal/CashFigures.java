@@ -19,8 +19,9 @@ import org.springframework.stereotype.Component;
 /**
  * The derived read model of the cash book (ADR-022 decisions 9 and 10; chapter 6 section 6.11.5):
  * per branch and business date, never stored. Every record counts on its own date whether or not it
- * is voided later; a void shows on the day it is made as a separate line, so a past day is never
- * rewritten and a day's closing agrees with the ledger as of that day. This class applies no
+ * is voided later; a void shows as a separate line on the day its reversal is dated: the record's own
+ * day (ADR-166, issue #1132), or the day the void was made for a void from before that rule or of a
+ * closed month. A day's closing agrees with the ledger as of that day. This class applies no
  * permission: callers decide which fields a principal may see.
  */
 @Component
@@ -50,6 +51,9 @@ class CashFigures {
 
     /** The expenses the drawer paid (issue #1134): the cash book's filter on {@code retail_expenses}. */
     static final String CASH_EXPENSE = " AND paid_from = 'cash'";
+
+    /** {@link #CASH_EXPENSE} on the record's alias {@code t} of {@code CashbookRepository.sumByVoidDate}. */
+    static final String CASH_EXPENSE_VOID = " AND t.paid_from = 'cash'";
 
     /** One branch and day. Amounts are minor units. */
     record Day(
@@ -137,11 +141,11 @@ class CashFigures {
         Map<LocalDate, Long> savingsVoids =
                 repo.sumByVoidDate("retail_daily_savings", "amount_minor", "", branch, from, to, zone);
         Map<LocalDate, Long> expenseVoids =
-                repo.sumByVoidDate("retail_expenses", "amount_minor", CASH_EXPENSE, branch, from, to, zone);
+                repo.sumByVoidDate("retail_expenses", "amount_minor", CASH_EXPENSE_VOID, branch, from, to, zone);
         Map<LocalDate, Long> advanceVoids =
                 repo.sumByVoidDate("retail_advances", "principal_minor", "", branch, from, to, zone);
         Map<LocalDate, Long> repaymentVoids = repo.sumByVoidDate(
-                "retail_advance_repayments", "amount_minor", " AND method = 'cash'", branch, from, to, zone);
+                "retail_advance_repayments", "amount_minor", " AND t.method = 'cash'", branch, from, to, zone);
         Map<LocalDate, Long> withdrawalVoids =
                 repo.sumByVoidDate("retail_cash_withdrawals", "amount_minor", "", branch, from, to, zone);
         Map<LocalDate, Long> bankingVoids =
@@ -267,15 +271,46 @@ class CashFigures {
     }
 
     /**
-     * Issue #1134 (ADR-167 decision 10): whether a void that takes {@code amountMinor} out of the shop's savings or the bank,
-     * posted on {@code postedOn} (the day the reversal is dated, today), would newly push that balance below zero. A balance
-     * already below zero (a bank with no opening balance entered) is not this void's doing, so it never blocks the void.
+     * Issue #1134 (ADR-167 decision 10), issue #1138: whether a void that takes {@code amountMinor} out of the shop's savings
+     * or the bank, with its reversal dated {@code postedOn} (the record's own day or today, ADR-166), would newly push that
+     * balance below zero at the end of any day from {@code postedOn} to {@code today}: a back-dated reversal lowers every
+     * later day too, and money spent in between must not go negative. A balance already below zero on a day (a bank with no
+     * opening balance entered) is not this void's doing, so that day never blocks the void. One balance read at {@code
+     * postedOn}, then the ledger's per-day movements walked forward to {@code today}: the number of reads does not grow with how
+     * far back the void goes.
      */
-    boolean voidWouldOverdraw(CashPostings.PaidFrom source, UUID branch, LocalDate postedOn, long amountMinor) {
-        long held = source == CashPostings.PaidFrom.SAVINGS
-                ? savingsBalance(branch, postedOn)
-                : bankBalance(branch, postedOn);
-        return held >= 0 && held - amountMinor < 0;
+    boolean voidWouldOverdraw(
+            CashPostings.PaidFrom source, UUID branch, LocalDate postedOn, LocalDate today, long amountMinor) {
+        LocalDate last = today.isBefore(postedOn) ? postedOn : today;
+        long held;
+        Map<LocalDate, Long> movement = new TreeMap<>();
+        if (source == CashPostings.PaidFrom.SAVINGS) {
+            held = savingsBalance(branch, postedOn);
+            if (postedOn.isBefore(last)) {
+                movement.putAll(ledger.movementByDay("savings_reserve", branch, postedOn.plusDays(1), last));
+            }
+        } else {
+            // The bank is one balance across every branch: walk the movements of each branch that has an entry by then.
+            held = 0;
+            for (String bank : accounts("bank", branch)) {
+                held += ledger.balanceByBranch(bank, postedOn).values().stream()
+                        .mapToLong(Long::longValue)
+                        .sum();
+                if (postedOn.isBefore(last)) {
+                    for (UUID each : ledger.balanceByBranch(bank, last).keySet()) {
+                        ledger.movementByDay(bank, each, postedOn.plusDays(1), last)
+                                .forEach((d, m) -> movement.merge(d, m, Long::sum));
+                    }
+                }
+            }
+        }
+        for (LocalDate d = postedOn; !d.isAfter(last); d = d.plusDays(1)) {
+            held += movement.getOrDefault(d, 0L);
+            if (held >= 0 && held - amountMinor < 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Issue #1134 (ADR-167): the shop's savings reserve, from the ledger, as of the end of {@code asOf}. */

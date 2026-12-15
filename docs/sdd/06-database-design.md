@@ -3396,9 +3396,14 @@ For a branch and a business date, in the tenant's zone:
 - **One void rule.** Every cash book record posts on its own `business_date` (which may be earlier
   than `created_at` for a back-dated record) and counts there whether or not it is voided later;
   its reversal posts on the **void date**, the business date of `voided_at` in the tenant's zone,
-  and shows as a separate voids line on that day. A void is never back-dated onto the record's day:
-  the ledger holds the record on its day and the reversal on the void day, and closing must equal
-  the ledger at the end of each day. A record voided the day it is dated nets to zero. The lines
+  and shows as a separate voids line on that day. ADR-166 (issue #1132) amends this for the six
+  cash book kinds (savings, banking, withdrawals, expenses, advances, repayments): a void of a record
+  of an earlier day reverses on the record's own date (the original entry's `entry_date`) when its till
+  is not closed (no active banking that day), it is within 7 days or the caller holds
+  `retail.entry.backdate`, and its month is open, else today; every
+  voids line is read on the `entry_date` of the record's reversal (`journal_entries.reverses_entry_id`),
+  the void day for a record with no journal, so voids made before the change still read on their void
+  day. Cash sale voids keep the void date. Closing must equal the ledger at the end of each day. A record voided the day it is dated nets to zero. The lines
   are `cash_sale_voids_minor` (sum of `total_minor` of cash sales whose void falls on the date),
   `savings_voids_minor`, `expense_voids_minor`, `advance_voids_minor`, `banking_voids_minor`,
   `repayment_voids_minor` and `withdrawal_voids_minor` (each the sum of the amounts of records of
@@ -3413,7 +3418,7 @@ For a branch and a business date, in the tenant's zone:
 - **Expected to bank** = cash takings, less cash sale voids, less cash purchases, less savings,
   less cash expenses, less advances paid out, plus cash repayments received (each by its own
   `business_date`, voided or not), plus `savings_voids_minor`, `expense_voids_minor` and
-  `advance_voids_minor`, less `repayment_voids_minor` (all of the void date). A banking or
+  `advance_voids_minor`, less `repayment_voids_minor` (all of the date their reversal is dated, ADR-166). A banking or
   withdrawal void moves the banked or withdrawn line, not the expected amount. It is computed from
   the rows and the same query serves the form, the snapshot `expected_minor` and the reports.
 - **Difference** = sum of `amount_minor` banked for the date, less `banking_voids_minor` of the date, less expected, and the flag

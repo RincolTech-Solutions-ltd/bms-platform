@@ -493,12 +493,12 @@ class ExpenseService {
                 items.stream().map(e -> view(e, later.get(e.id()))).toList(), next);
     }
 
-    static Expense view(ExpenseRow e) {
+    Expense view(ExpenseRow e) {
         return view(e, null);
     }
 
     /** {@code addedLater}: the photo added to an expense recorded without a receipt (ADR-124), else null. */
-    static Expense view(ExpenseRow e, UUID addedLater) {
+    Expense view(ExpenseRow e, UUID addedLater) {
         return new Expense(
                 e.id(),
                 e.branchId(),
@@ -520,7 +520,13 @@ class ExpenseService {
                 e.voided().at(),
                 e.voided().reason(),
                 e.historical(),
-                e.paidFrom());
+                e.paidFrom(),
+                support.voidLandsOn(
+                        e.branchId(),
+                        e.businessDate(),
+                        CashPostings.PaidFrom.CASH.value().equals(e.paidFrom()),
+                        e.voided().voided(),
+                        e.historical()));
     }
 
     @Transactional
@@ -613,13 +619,14 @@ class ExpenseService {
         // The same branch-day lock as the savings create and the expense create (ADR-080 decision 3).
         repo.lockBranchDay(row.branchId(), row.businessDate());
         Instant at = support.now();
-        if (row.journalEntryId() != null) {
-            books.reverse(
-                    row.journalEntryId(),
-                    support.dayOf(at),
-                    CashPostings.ref("Void expense", id),
-                    CashPostings.voidKey(CashPostings.EXPENSE, id));
-        }
+        LocalDate reversedOn = support.reverseVoid(
+                row.journalEntryId(),
+                row.branchId(),
+                row.businessDate(),
+                CashPostings.PaidFrom.CASH.value().equals(row.paidFrom()),
+                at,
+                CashPostings.ref("Void expense", id),
+                CashPostings.voidKey(CashPostings.EXPENSE, id));
         repo.markVoided("retail_expenses", id, principal.userId(), reason, at);
         audit.record(new AuditLog.Entry(
                 "retail.expense.voided",
@@ -627,7 +634,7 @@ class ExpenseService {
                 id,
                 row.branchId(),
                 Map.of("business_date", row.businessDate().toString()),
-                Map.of("reason", reason)));
+                CashbookSupport.voidAudit(reason, reversedOn)));
         return viewWithPhoto(repo.expense(id, false).orElseThrow());
     }
 

@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.cashbook.internal;
 
+import com.rincoltech.bms.core.ledger.LedgerPosting;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
@@ -11,6 +12,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.VoidRequest;
 import com.rincoltech.bms.retail.stock.ClosedTills;
 import com.rincoltech.bms.retail.stock.EntryDates;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
+import com.rincoltech.bms.retail.stock.RetailBooks;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
@@ -19,16 +21,27 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What every cash book service shares: the permission names, the business date rules, the profit
@@ -65,6 +78,9 @@ class CashbookSupport implements ClosedTills {
     private final JdbcClient jdbc;
     private final EntryDates entryDates;
     private final ChangeReasons reasons;
+    private final LedgerPosting ledger;
+    private final RetailBooks books;
+    private final TransactionTemplate savepoint;
     private final byte[] tokenKey;
     private final Duration shownGrace;
 
@@ -75,8 +91,17 @@ class CashbookSupport implements ClosedTills {
             EntryDates entryDates,
             @Value("${bms.auth.data-key:}") String dataKey,
             @Value("${bms.retail.savings.shown-grace:PT30M}") Duration shownGrace,
-            ChangeReasons reasons) {
+            ChangeReasons reasons,
+            LedgerPosting ledger,
+            RetailBooks books,
+            PlatformTransactionManager transactions) {
         this.reasons = reasons;
+        this.ledger = ledger;
+        this.books = books;
+        // A savepoint inside the void's transaction (as StatementService does), so a refused back-dated reversal is
+        // undone.
+        this.savepoint = new TransactionTemplate(transactions);
+        this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         if (shownGrace.compareTo(Duration.ofMinutes(1)) < 0 || shownGrace.compareTo(Duration.ofMinutes(60)) > 0) {
             throw new IllegalArgumentException("bms.retail.savings.shown-grace must be 1 to 60 minutes (ADR-130)");
         }
@@ -118,6 +143,141 @@ class CashbookSupport implements ClosedTills {
 
     Instant now() {
         return clock.now();
+    }
+
+    /**
+     * The date a cash book void's reversal posts on (issue #1132, ADR-166), as a pure rule: the record's own day {@code day}
+     * only when it is before today, its till is not closed (no active banking on it, so a banked day never shows a shortfall
+     * it did not have), it is within {@link #RECENT_DAYS} or the caller may back-date at the branch, and its accounting month
+     * is open. Otherwise today, the rule of ADR-022 decision 9.
+     */
+    static LocalDate voidDate(
+            LocalDate day,
+            LocalDate today,
+            BooleanSupplier closed,
+            BooleanSupplier mayBackdate,
+            Predicate<LocalDate> periodOpen) {
+        if (day == null || !day.isBefore(today)) {
+            return today;
+        }
+        if (closed.getAsBoolean()) {
+            return today;
+        }
+        if (day.isBefore(today.minusDays(RECENT_DAYS)) && !mayBackdate.getAsBoolean()) {
+            return today;
+        }
+        return periodOpen.test(day) ? day : today;
+    }
+
+    /**
+     * {@link #voidDate(LocalDate, LocalDate, BooleanSupplier, BooleanSupplier, Predicate)} for the caller at {@code branch}.
+     * {@code drawer} says whether the record moved the till's cash: only then does a banked (closed) day send the reversal to
+     * today. An expense paid from savings or the bank, or a repayment by mobile money or bank, never touched the drawer, so the
+     * day's banking says nothing about it; the 7-day, back-date and open-month checks still apply (ADR-166 decision 1).
+     */
+    LocalDate voidDate(UUID branch, LocalDate day, Instant at, boolean drawer) {
+        return voidDate(
+                day,
+                dayOf(at),
+                () -> drawer && closed(branch, day),
+                () -> CurrentPrincipal.require().may(EntryDates.BACKDATE, branch),
+                ledger::periodOpen);
+    }
+
+    /**
+     * The day a void of this record would correct now, for the caller (the {@code void_lands_on} of a cash book record,
+     * issue #1132): null when the record is voided, imported, or the caller may not void it at its branch. {@code drawer} as
+     * in {@link #voidDate(UUID, LocalDate, Instant, boolean)}.
+     */
+    LocalDate voidLandsOn(UUID branch, LocalDate day, boolean drawer, boolean voided, boolean historical) {
+        if (voided || historical || !CurrentPrincipal.require().may(VOID, branch)) {
+            return null;
+        }
+        // One list asks the same day and month again for every record of it: each is read once per transaction.
+        Map<String, Boolean> seen = landsOnCache();
+        return voidDate(
+                day,
+                dayOf(now()),
+                () -> drawer && seen.computeIfAbsent("closed:" + branch + ":" + day, k -> closed(branch, day)),
+                () -> CurrentPrincipal.require().may(EntryDates.BACKDATE, branch),
+                d -> seen.computeIfAbsent("period:" + YearMonth.from(d), k -> ledger.periodOpen(d)));
+    }
+
+    private static final Object LANDS_ON_CACHE = new Object();
+
+    /**
+     * The closed-till and period answers already read for {@code void_lands_on} in this transaction (a list request is one
+     * read-only transaction), dropped just before it ends; a fresh map outside one. A void never reads it: it decides under the
+     * branch-day lock with fresh reads.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Boolean> landsOnCache() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return new HashMap<>();
+        }
+        Map<String, Boolean> held =
+                (Map<String, Boolean>) TransactionSynchronizationManager.getResource(LANDS_ON_CACHE);
+        if (held != null) {
+            return held;
+        }
+        Map<String, Boolean> fresh = new HashMap<>();
+        TransactionSynchronizationManager.bindResource(LANDS_ON_CACHE, fresh);
+        // Let go before the transaction ends (commit or rollback alike), inside it: nothing runs after commit.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void beforeCompletion() {
+                TransactionSynchronizationManager.unbindResourceIfPossible(LANDS_ON_CACHE);
+            }
+        });
+        return fresh;
+    }
+
+    /** The after-payload of a {@code retail.*.voided} audit row: the reason, and the date of the reversal when one was posted. */
+    static Map<String, Object> voidAudit(String reason, LocalDate reversedOn) {
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("reason", reason);
+        if (reversedOn != null) {
+            after.put("reversed_on", reversedOn.toString());
+        }
+        return after;
+    }
+
+    /**
+     * Posts the reversal of a cash book record's entry for a void (ADR-166) and returns the date it is dated, or null when the
+     * record has no entry (an amount of zero). {@code recordDate} is the record's {@code business_date} ({@code paid_on} for a
+     * repayment), the one anchor of the rule, the lock and {@code void_lands_on}: it is always the original entry's
+     * {@code entry_date}, since every create posts and stores the same date and neither is ever changed (ADR-166 decision 1).
+     * {@code drawer} as in {@link #voidDate(UUID, LocalDate, Instant, boolean)}. Run under the branch-day lock of that day. A
+     * month closed between the check and the posting ({@code period_closed}) is
+     * undone to a savepoint and the reversal is dated today instead.
+     */
+    LocalDate reverseVoid(
+            UUID entryId,
+            UUID branch,
+            LocalDate recordDate,
+            boolean drawer,
+            Instant at,
+            String reference,
+            String idempotencyKey) {
+        if (entryId == null) {
+            return null;
+        }
+        LocalDate today = dayOf(at);
+        LocalDate on = voidDate(branch, recordDate, at, drawer);
+        if (on.equals(today)) {
+            books.reverse(entryId, today, reference, idempotencyKey);
+            return today;
+        }
+        try {
+            savepoint.executeWithoutResult(s -> books.reverse(entryId, on, reference, idempotencyKey));
+            return on;
+        } catch (ApiException refused) {
+            if (!"period_closed".equals(refused.code())) {
+                throw refused;
+            }
+            books.reverse(entryId, today, reference, idempotencyKey);
+            return today;
+        }
     }
 
     ZoneId zone() {

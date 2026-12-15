@@ -114,17 +114,17 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.accountMovement("operating_expenses", hq)).isEqualTo(4_000);
         // The drawer cash book has no line for it: no row for d2 at all, as no cash moved that day.
         assertThat(dailyRow(d2)).isNull();
-        assertThat(cb.get("/expenses", ALL)
-                        .getBody()
-                        .get("items")
-                        .get(0)
-                        .get("paid_from")
-                        .asString())
-                .isEqualTo("savings");
+        JsonNode listed = cb.get("/expenses", ALL).getBody().get("items").get(0);
+        assertThat(listed.get("paid_from").asString()).isEqualTo("savings");
+        // Issue #1132 (ADR-166): the void corrects d2, the day it is dated.
+        assertThat(listed.get("void_lands_on").asString()).isEqualTo(d2.toString());
 
         UUID id = RetailTestSupport.id(r);
         assertThat(cb.voidIt("/expenses/" + id, "Entered twice", ALL).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
+        assertThat(cb.auditPayloads("retail.expense.voided").get(0)).contains("\"reversed_on\": \"" + d2 + "\"");
+        // The back-dated reversal adds no drawer line on d2 either.
+        assertThat(dailyRow(d2)).isNull();
 
         assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
         assertThat(cb.accountMovement("operating_expenses", hq)).isZero();
@@ -176,10 +176,58 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.accountMovement("bank", hq)).isEqualTo(12_000);
         assertThat(cb.accountMovement("cash_on_hand", hq)).isEqualTo(30_000);
         assertThat(dailyRow(d2)).isNull();
+        assertThat(r.getBody().get("void_lands_on").asString()).isEqualTo(d2.toString());
 
         assertThat(cb.voidIt("/expenses/" + RetailTestSupport.id(r), "Typed wrong", ALL)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(20_000);
+        assertThat(cb.accountMovement("operating_expenses", hq)).isZero();
+        assertThat(cb.auditPayloads("retail.expense.voided").get(0)).contains("\"reversed_on\": \"" + d2 + "\"");
+        assertThat(dailyRow(d2)).isNull();
+    }
+
+    /**
+     * ADR-166 decision 1: the drawer's banking is not about money that never passed through it. On a banked day a cash
+     * expense's void is corrected today, while a savings or bank expense's void is still corrected on its own day.
+     */
+    @Test
+    void aBankedDayStillTakesTheVoidOfASavingsOrBankExpenseButNotOfACashOne() {
+        assertThat(cb.post(
+                                "/bankings",
+                                Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 20_000),
+                                ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        LocalDate today = LocalDate.now(com.rincoltech.bms.kernel.BusinessClock.DEFAULT_ZONE);
+
+        ResponseEntity<JsonNode> fromSavings = expense(rent, 2_000, d1, "savings", ALL);
+        ResponseEntity<JsonNode> fromBank = expense(salary, 3_000, d1, "bank", ALL);
+        ResponseEntity<JsonNode> fromCash = expense(rent, 1_000, d1, "cash", ALL);
+        assertThat(fromSavings.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(fromBank.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(fromCash.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(fromSavings.getBody().get("void_lands_on").asString()).isEqualTo(d1.toString());
+        assertThat(fromBank.getBody().get("void_lands_on").asString()).isEqualTo(d1.toString());
+        assertThat(fromCash.getBody().get("void_lands_on").asString()).isEqualTo(today.toString());
+
+        assertThat(cb.voidIt("/expenses/" + RetailTestSupport.id(fromSavings), "Typed wrong", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/expenses/" + RetailTestSupport.id(fromBank), "Typed wrong", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/expenses/" + RetailTestSupport.id(fromCash), "Typed wrong", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        java.util.List<String> audits = cb.auditPayloads("retail.expense.voided");
+        assertThat(audits).hasSize(3);
+        assertThat(audits.stream().filter(a -> a.contains("\"reversed_on\": \"" + d1 + "\"")))
+                .hasSize(2);
+        assertThat(audits.stream().filter(a -> a.contains("\"reversed_on\": \"" + today + "\"")))
+                .hasSize(1);
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
         assertThat(cb.accountMovement("bank", hq)).isEqualTo(20_000);
         assertThat(cb.accountMovement("operating_expenses", hq)).isZero();
     }
@@ -288,6 +336,41 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(7_000);
     }
 
+    /**
+     * Issue #1138 (ADR-166 decision 4): a savings void reversed on the record's own day lowers the reserve on every day from
+     * then to today, so it is refused when any of those days would go below zero, even when today's reserve, refilled by a
+     * later day's savings, would not.
+     */
+    @Test
+    void aBackdatedSavingsVoidIsRefusedWhenAnyDayUpToTodayWouldGoBelowZero() {
+        UUID savings = UUID.fromString(
+                cb.get("/savings", ALL).getBody().get("items").get(0).get("id").asString());
+        UUID spent = RetailTestSupport.id(expense(rent, 10_000, d2, "savings", ALL));
+        LocalDate d3 = daysAgo(1);
+        assertThat(cb.sale(hq, "cash", product, "40", d3).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        JsonNode s = cb.get("/savings/suggestion?branch_id=" + hq + "&date=" + d3, ALL)
+                .getBody();
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("branch_id", hq);
+        b.put("business_date", d3.toString());
+        b.put("suggestion_token", s.get("suggestion_token").asString());
+        assertThat(cb.post("/savings", b, ALL).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // Today's reserve is 10,000 (saved 10,000, spent 10,000, saved 10,000), but d2 ended at 0.
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
+
+        ResponseEntity<JsonNode> refused = cb.voidIt("/savings/" + savings, "Entered twice", ALL);
+
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("savings_spent");
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
+        // With the spending voided first, no day goes below zero and the void goes through on its own day.
+        assertThat(cb.voidIt("/expenses/" + spent, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/savings/" + savings, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
+    }
+
     @Test
     void savingsAlreadySpentCannotBeVoidedUntilTheSpendingIs() {
         UUID savings = UUID.fromString(
@@ -322,6 +405,36 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(cb.accountMovement("bank", hq)).isZero();
+    }
+
+    /**
+     * ADR-167 decision 10: the bank is one balance across branches. Money one branch banked and another branch withdrew
+     * cannot be taken back by voiding the banking until the withdrawal is voided.
+     */
+    @Test
+    void aBankingVoidIsRefusedWhileAnotherBranchHasWithdrawnTheMoneyAndAllowedOnceThatIsVoided() {
+        UUID other = t.secondBranch();
+        UUID banking = RetailTestSupport.id(cb.post(
+                "/bankings", Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 20_000), ALL));
+        Map<String, Object> w = new LinkedHashMap<>();
+        w.put("branch_id", other);
+        w.put("business_date", d2.toString());
+        w.put("amount_minor", 15_000);
+        UUID withdrawal = RetailTestSupport.id(cb.post("/withdrawals", w, ALL));
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other))
+                .isEqualTo(5_000);
+
+        ResponseEntity<JsonNode> refused = cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("bank_spent");
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(20_000);
+
+        assertThat(cb.voidIt("/withdrawals/" + withdrawal, "Typed wrong", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other))
+                .isZero();
     }
 
     @Test

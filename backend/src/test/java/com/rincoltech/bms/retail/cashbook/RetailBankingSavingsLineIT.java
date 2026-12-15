@@ -139,21 +139,32 @@ class RetailBankingSavingsLineIT extends IntegrationTest {
     }
 
     /**
-     * Issue #847: a savings record of an earlier day voided today puts its amount back in today's till. The seller is not sent
-     * the voided amount on its own (their Savings view leaves voided records out); it is folded into the after-savings figure,
-     * with the sign of the owner's net figure.
+     * Issue #847: a voided savings record puts its amount back in the till of the day its reversal is dated. The seller is
+     * not sent the voided amount on its own (their Savings view leaves voided records out); it is folded into the
+     * after-savings figure, with the sign of the owner's net figure. Since ADR-166 (issue #1132) a record of an earlier day
+     * voided today is reversed on its own day, so only today's own record, voided today, puts a void line on today.
      */
     @Test
-    void aSavingsRecordOfAnEarlierDayVoidedTodayIsAddedBackIntoTheSellersFigureOnly() {
+    void aSavingsRecordVoidedTodayIsAddedBackIntoTheSellersFigureOnly() {
         LocalDate earlier = today.minusDays(2);
         UUID lamp = cb.api.product("LAMP-5", 1_000, 1_500);
         cb.api.stockUp(hq, lamp, "10");
         assertThat(cb.sale(hq, "cash", lamp, "4", earlier).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        JsonNode saved = saveSavings(earlier).getBody();
-        long voided = saved.get("amount_minor").asLong();
+        JsonNode savedEarlier = saveSavings(earlier).getBody();
+        ResponseEntity<JsonNode> undoneEarlier =
+                cb.voidIt("/savings/" + savedEarlier.get("id").asString(), "Saved on the wrong day", ALL);
+        assertThat(undoneEarlier.getStatusCode())
+                .as("%s", undoneEarlier.getBody())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(ownersExpected().get("savings_voids_minor").asLong()).isZero();
+        JsonNode todays = cb.get("/savings?branch_id=" + hq + "&from=" + today + "&to=" + today, ALL)
+                .getBody()
+                .get("items")
+                .get(0);
+        long voided = todays.get("amount_minor").asLong();
         assertThat(voided).isPositive();
-        String record = saved.get("id").asString();
-        ResponseEntity<JsonNode> undone = cb.voidIt("/savings/" + record, "Saved on the wrong day", ALL);
+        ResponseEntity<JsonNode> undone =
+                cb.voidIt("/savings/" + todays.get("id").asString(), "Saved twice", ALL);
         assertThat(undone.getStatusCode()).as("%s", undone.getBody()).isEqualTo(HttpStatus.OK);
         theSwitch(true);
 
