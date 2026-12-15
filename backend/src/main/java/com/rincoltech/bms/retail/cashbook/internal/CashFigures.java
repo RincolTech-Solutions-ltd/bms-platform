@@ -48,6 +48,9 @@ class CashFigures {
         this.tenant = tenant;
     }
 
+    /** The expenses the drawer paid (issue #1134): the cash book's filter on {@code retail_expenses}. */
+    static final String CASH_EXPENSE = " AND paid_from = 'cash'";
+
     /** One branch and day. Amounts are minor units. */
     record Day(
             LocalDate date,
@@ -120,8 +123,9 @@ class CashFigures {
         Set<LocalDate> historicalPurchases = purchases.historicalDays(branch, from, to);
         Map<LocalDate, Agg> savings =
                 repo.sumByDate("retail_daily_savings", "business_date", "amount_minor", "", branch, from, to);
+        // Issue #1134 (ADR-167): only an expense paid from the drawer moves the till; savings and bank ones do not.
         Map<LocalDate, Agg> expenses =
-                repo.sumByDate("retail_expenses", "business_date", "amount_minor", "", branch, from, to);
+                repo.sumByDate("retail_expenses", "business_date", "amount_minor", CASH_EXPENSE, branch, from, to);
         Map<LocalDate, Agg> advances =
                 repo.sumByDate("retail_advances", "business_date", "principal_minor", "", branch, from, to);
         Map<LocalDate, Agg> repayments = repo.sumByDate(
@@ -133,7 +137,7 @@ class CashFigures {
         Map<LocalDate, Long> savingsVoids =
                 repo.sumByVoidDate("retail_daily_savings", "amount_minor", "", branch, from, to, zone);
         Map<LocalDate, Long> expenseVoids =
-                repo.sumByVoidDate("retail_expenses", "amount_minor", "", branch, from, to, zone);
+                repo.sumByVoidDate("retail_expenses", "amount_minor", CASH_EXPENSE, branch, from, to, zone);
         Map<LocalDate, Long> advanceVoids =
                 repo.sumByVoidDate("retail_advances", "principal_minor", "", branch, from, to, zone);
         Map<LocalDate, Long> repaymentVoids = repo.sumByVoidDate(
@@ -260,6 +264,23 @@ class CashFigures {
                 .flatMap(bank -> ledger.balanceByBranch(bank, asOf).values().stream())
                 .mapToLong(Long::longValue)
                 .sum();
+    }
+
+    /**
+     * Issue #1134 (ADR-167 decision 10): whether a void that takes {@code amountMinor} out of the shop's savings or the bank,
+     * posted on {@code postedOn} (the day the reversal is dated, today), would newly push that balance below zero. A balance
+     * already below zero (a bank with no opening balance entered) is not this void's doing, so it never blocks the void.
+     */
+    boolean voidWouldOverdraw(CashPostings.PaidFrom source, UUID branch, LocalDate postedOn, long amountMinor) {
+        long held = source == CashPostings.PaidFrom.SAVINGS
+                ? savingsBalance(branch, postedOn)
+                : bankBalance(branch, postedOn);
+        return held >= 0 && held - amountMinor < 0;
+    }
+
+    /** Issue #1134 (ADR-167): the shop's savings reserve, from the ledger, as of the end of {@code asOf}. */
+    long savingsBalance(UUID branch, LocalDate asOf) {
+        return ledger.balanceByBranch("savings_reserve", asOf).getOrDefault(branch, 0L);
     }
 
     /**

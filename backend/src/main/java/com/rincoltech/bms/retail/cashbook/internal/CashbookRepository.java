@@ -377,7 +377,9 @@ class CashbookRepository {
             String byName,
             UUID journalEntryId,
             boolean historical,
-            Void voided) {}
+            Void voided,
+            /* Issue #1134: cash, savings or bank. */
+            String paidFrom) {}
 
     record AdvanceRow(
             UUID id,
@@ -802,7 +804,7 @@ class CashbookRepository {
             SELECT t.id, t.branch_id, t.business_date, t.category_id, t.category_name, t.item_id, t.item_name,
                    t.party_id, p.name AS party_name, t.amount_minor, t.currency, t.explanation, t.receipt_document_id,
                    t.created_at, t.recorded_by, u.full_name AS by_name, t.journal_entry_id, t.historical,
-                   t.voided_at, t.voided_by, t.void_reason
+                   t.voided_at, t.voided_by, t.void_reason, t.paid_from
               FROM retail_expenses t""" + NAME + " LEFT JOIN retail_cash_parties p ON p.id = t.party_id";
 
     private ExpenseRow expense(ResultSet rs) throws SQLException {
@@ -825,7 +827,8 @@ class CashbookRepository {
                 rs.getString("by_name"),
                 uuid(rs, "journal_entry_id"),
                 rs.getBoolean("historical"),
-                voidOf(rs));
+                voidOf(rs),
+                rs.getString("paid_from"));
     }
 
     void insertExpense(
@@ -843,14 +846,15 @@ class CashbookRepository {
             UUID receipt,
             Instant occurredAt,
             UUID by,
-            UUID entryId) {
+            UUID entryId,
+            String paidFrom) {
         jdbc.sql("""
                         INSERT INTO retail_expenses (id, tenant_id, branch_id, business_date, category_id, item_id,
                             category_name, item_name, party_id, amount_minor, currency, explanation, receipt_document_id,
-                            occurred_at, recorded_by, journal_entry_id)
+                            occurred_at, recorded_by, journal_entry_id, paid_from)
                         VALUES (:id, current_setting('app.tenant_id')::uuid, :branch, :date, :category, :item,
                             :categoryName, :itemName, :party, :amount, :currency, :explanation, :receipt,
-                            :at, :by, :entry)
+                            :at, :by, :entry, :paidFrom)
                         """)
                 .param("id", id)
                 .param("branch", branch)
@@ -867,7 +871,33 @@ class CashbookRepository {
                 .param("at", Timestamp.from(occurredAt))
                 .param("by", by)
                 .param("entry", entryId)
+                .param("paidFrom", paidFrom)
                 .update();
+    }
+
+    /**
+     * Issue #1134 (ADR-167): one writer at a time spends from a shop's savings ({@code branch}) or from the business's bank
+     * ({@code branch} null), so two expenses sent together are never both let through on the same balance.
+     */
+    void lockSource(String source, UUID branch) {
+        jdbc.sql(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(current_setting('app.tenant_id') || ':retail.paid_from:'"
+                                + " || ? || ':' || ?, 0))")
+                .params(source, branch == null ? "" : branch.toString())
+                .query(rs -> {});
+    }
+
+    /** Issue #1134: the expenses paid from savings in a range, not voided, for the savings report. */
+    List<ExpenseRow> savingsSpending(List<UUID> branches, LocalDate from, LocalDate to) {
+        Filter f = new Filter()
+                .branches("t.branch_id", branches)
+                .dates("t.business_date", from, to)
+                .live("t", false);
+        return jdbc.sql(EXPENSE_SELECT + f.sql
+                        + " AND t.paid_from = 'savings' ORDER BY t.business_date DESC, t.created_at DESC")
+                .params(f.params)
+                .query((rs, n) -> expense(rs))
+                .list();
     }
 
     /** Issue #819: the receipt is already named by an expense, or was added to one. */
@@ -1209,6 +1239,7 @@ class CashbookRepository {
                             UNION ALL SELECT min(business_date) FROM retail_cash_bankings WHERE branch_id = :b AND NOT historical
                             UNION ALL SELECT min(business_date) FROM retail_cash_withdrawals WHERE branch_id = :b AND NOT historical
                             UNION ALL SELECT min(business_date) FROM retail_expenses WHERE branch_id = :b AND NOT historical
+                                AND paid_from = 'cash'
                             UNION ALL SELECT min(business_date) FROM retail_advances WHERE branch_id = :b AND NOT historical
                             UNION ALL SELECT min(paid_on) FROM retail_advance_repayments WHERE branch_id = :b AND NOT historical
                             UNION ALL SELECT min(sale_date) FROM retail_sales WHERE branch_id = :b AND NOT historical

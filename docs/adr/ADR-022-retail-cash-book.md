@@ -14,6 +14,8 @@ date of a record is amended by ADR-120 (issue #811): the server dates it today, 
 may choose an earlier day, with a reason that is audited; ADR-137 (issue #1007) lets anyone who records an expense or savings also choose any of the last 7 days. Decision 11 is amended by ADR-130 (issue #957, proposed, accepted on
 merge): savings are for the day their form was shown, which a keyed mark on the token proves within a short grace of midnight (30 minutes by default),
 so a save just after midnight is no false 409.
+Decision 5 is amended by ADR-167 (issue #1134): an expense is paid from shop cash (the default, credit `cash_on_hand`), the
+shop's savings (credit `savings_reserve`) or the bank (credit `bank`); only shop cash moves the drawer cash book.
 
 ## Context
 

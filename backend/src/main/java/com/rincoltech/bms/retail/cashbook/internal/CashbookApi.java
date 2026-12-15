@@ -438,7 +438,18 @@ final class CashbookApi {
             @Size(max = 300) @Schema(description = RECENT_DATE_REASON)
             String dateReason,
 
-            @Valid OfflineEntry offline) {
+            @Valid OfflineEntry offline,
+
+            // Issue #1134 (ADR-167): left out of the key's hash when not sent, so a phone's request from before keeps
+            // its key.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Where the money came from: cash (the shop's drawer, the default when not sent), savings"
+                                    + " (the shop's savings; needs retail.profit.read at the shop) or bank (needs"
+                                    + " retail.withdrawal.record). Savings and bank are refused above their balance.",
+                    allowableValues = {"cash", "savings", "bank"})
+            String paidFrom) {
 
         /** An earlier day the owner chose, with its reason, is judged as sent online (ADR-067 decision 13). */
         ExpenseRequest {
@@ -461,7 +472,8 @@ final class CashbookApi {
                     explanation,
                     null,
                     dateReason,
-                    null);
+                    null,
+                    paidFrom);
         }
     }
 
@@ -486,7 +498,12 @@ final class CashbookApi {
             boolean voided,
             Instant voidedAt,
             String voidReason,
-            boolean historical) {}
+            boolean historical,
+
+            @Schema(
+                    description = "Where the money came from (issue #1134): cash (the drawer), savings or bank",
+                    allowableValues = {"cash", "savings", "bank"})
+            String paidFrom) {}
 
     @Schema(name = "RetailExpensePage")
     record ExpensePage(List<Expense> items, String nextCursor) {}
@@ -732,8 +749,38 @@ final class CashbookApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = PROFIT_ONLY)
             Long dailyProfitMinor) {}
 
+    /** Issue #1134 (ADR-167): an expense paid from the shop's savings, shown only where the caller reads profit. */
+    @Schema(name = "RetailSavingsSpending")
+    record SavingsSpending(
+            UUID expenseId,
+            UUID branchId,
+            LocalDate businessDate,
+            String categoryName,
+            String itemName,
+            long amountMinor) {}
+
     @Schema(name = "RetailSavingsReport")
-    record SavingsReport(LocalDate from, LocalDate to, String currency, List<SavingsDay> items) {}
+    record SavingsReport(
+            LocalDate from,
+            LocalDate to,
+            String currency,
+            List<SavingsDay> items,
+
+            @Schema(
+                    description = "Expenses paid from savings in the period, not voided, newest first; only shops where"
+                            + " the caller holds retail.profit.read (issue #1134)")
+            List<SavingsSpending> spending,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "The total of spending; absent without retail.profit.read in any shop asked for")
+            Long spentMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "What the savings hold at the end of the period, from the ledger's savings reserve, over"
+                                    + " the shops where the caller holds retail.profit.read; absent when there is none (issue #1134)")
+            Long balanceMinor) {}
 
     @Schema(name = "RetailAdvanceParty")
     record AdvanceParty(

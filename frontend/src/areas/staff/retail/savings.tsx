@@ -6,7 +6,7 @@ import { useStaff } from '../context';
 import { monthLabel } from './cash-state';
 import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
-import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, holds, savesAsSalesStaff } from './permissions';
+import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
@@ -224,7 +224,36 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
   );
 }
 
+/**
+ * Issue #1134 (ADR-167): the expenses paid from the shop's savings in the period, and what the savings hold at its end, for
+ * whoever reads profit (the savings figures are the owner's). Nothing shows when nothing was spent from savings.
+ */
+export function SavingsSpending({ scope, from, to }: { scope: string[] | undefined; from: string; to: string }) {
+  const shopName = useBranchName();
+  const report = useQuery({ queryKey: ['retail', 'savings-report', scope, from, to], queryFn: () => retail.savingsReport({ branchIds: scope, from, to }) });
+  const r = report.data;
+  // An extra under the records: while it cannot load, the records above still stand, so it shows nothing rather than a second alert.
+  if (!r || (r.spending ?? []).length === 0) return null;
+  return (
+    <section aria-label="Spent from savings" className="stack">
+      <h3>Spent from savings</h3>
+      <ul className="rt-group-list">
+        {r.spending?.map((e) => (
+          <li key={e.expense_id} className="rt-card">
+            <p className="rt-row"><strong>{showDate(e.business_date)}</strong><strong>{money(e.amount_minor ?? 0)}</strong></p>
+            <p className="hint">{e.category_name} / {e.item_name}, {shopName(e.branch_id)}</p>
+          </li>
+        ))}
+      </ul>
+      {r.spent_minor !== undefined && <p className="rt-total">Spent {money(r.spent_minor)}</p>}
+      {/* The savings reserve at the end of the period the records show (the report's to date). */}
+      {r.balance_minor !== undefined && <p>Savings on {showDate(to)}: <strong>{money(r.balance_minor)}</strong></p>}
+    </section>
+  );
+}
+
 export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => void }) {
+  const { me } = useStaff();
   const scope = useReadScope();
   const window = useWindow();
   const { from, to } = window;
@@ -259,6 +288,7 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
           )}
         />
       )}
+      {canSeeProfit(me) && <SavingsSpending scope={scope} from={from} to={to} />}
     </section>
   );
 }

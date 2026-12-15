@@ -518,13 +518,9 @@ class SavingsService {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
-    /** An amount as people write it: "UGX 4,000"; a currency with cents shows two decimals. */
+    /** An amount as people write it (CashbookSupport#money, shared with the expense refusals of issue #1134). */
     private String money(long minor) {
-        String currency = support.currency();
-        if ("UGX".equals(currency)) {
-            return String.format(Locale.ROOT, "UGX %,d", minor);
-        }
-        return String.format(Locale.ROOT, "%s %,.2f", currency, minor / 100.0);
+        return support.money(minor);
     }
 
     private static ApiException savingsExist() {
@@ -728,6 +724,16 @@ class SavingsService {
         String reason = support.reason(r);
         Instant at = support.now();
         LocalDate today = support.dayOf(at);
+        // Issue #1134 (ADR-167 decision 10): savings already spent on an expense cannot be taken back, so a void that
+        // would
+        // leave the reserve below zero on the record's day or today is refused, under the lock the spending takes.
+        repo.lockSource(CashPostings.PaidFrom.SAVINGS.value(), row.branchId());
+        if (figures.voidWouldOverdraw(CashPostings.PaidFrom.SAVINGS, row.branchId(), today, row.amountMinor())) {
+            throw ApiException.rule(
+                    "savings_spent",
+                    "Part of these savings was already spent on an expense paid from savings. Void that expense first,"
+                            + " then void these savings.");
+        }
         if (row.journalEntryId() != null) {
             books.reverse(
                     row.journalEntryId(),

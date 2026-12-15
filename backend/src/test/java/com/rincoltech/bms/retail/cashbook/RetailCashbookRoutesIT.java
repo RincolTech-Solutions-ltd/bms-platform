@@ -164,8 +164,10 @@ class RetailCashbookRoutesIT extends IntegrationTest {
         UUID withdrawal = com.rincoltech.bms.retail.RetailTestSupport.id(
                 cb.post("/withdrawals", Map.of("branch_id", hq, "amount_minor", 100), ALL));
         cb.voidIt("/expenses/" + expense, "Entered twice", ALL);
-        cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
+        // The withdrawal first: the banked money it took out must be back before the banking can be voided (issue
+        // #1134).
         cb.voidIt("/withdrawals/" + withdrawal, "Typed twice", ALL);
+        cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
         for (String action : new String[] {
             "retail.expense_category.created",
             "retail.expense_item.created",

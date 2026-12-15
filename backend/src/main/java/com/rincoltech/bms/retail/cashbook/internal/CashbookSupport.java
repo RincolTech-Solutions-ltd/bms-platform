@@ -128,6 +128,15 @@ class CashbookSupport implements ClosedTills {
         return tenant.profile().currency();
     }
 
+    /** An amount as people write it: "UGX 4,000"; a currency with cents shows two decimals. */
+    String money(long minor) {
+        String currency = currency();
+        if ("UGX".equals(currency)) {
+            return String.format(java.util.Locale.ROOT, "UGX %,d", minor);
+        }
+        return String.format(java.util.Locale.ROOT, "%s %,.2f", currency, minor / 100.0);
+    }
+
     /**
      * The date of a new entry that may have been kept on the phone offline (ADR-067 decision 13): offline, the day it was
      * made, judged as an offline sale is, with no backdate of ADR-120 to check, since the person did not choose it (past 7

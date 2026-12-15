@@ -19,6 +19,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpenseGroup;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpenseReport;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.SavingsDay;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.SavingsReport;
+import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.SavingsSpending;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.AdvanceRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.BankingRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ExpenseGroupRow;
@@ -241,7 +242,39 @@ class CashReportsService {
                     profit ? r.overwritten() : null,
                     dailyProfit));
         }
-        return new SavingsReport(range[0], range[1], support.currency(), items);
+        // Issue #1134 (ADR-167): what was spent from savings, and what the savings hold, where the caller reads profit.
+        List<UUID> profitBranches = branchesFor(branchIds).stream()
+                .map(Branches.Branch::id)
+                .filter(CashbookSupport::mayProfit)
+                .toList();
+        List<SavingsSpending> spending = profitBranches.isEmpty()
+                ? List.of()
+                : repo.savingsSpending(profitBranches, range[0], range[1]).stream()
+                        .map(e -> new SavingsSpending(
+                                e.id(),
+                                e.branchId(),
+                                e.businessDate(),
+                                e.categoryName(),
+                                e.itemName(),
+                                e.amountMinor()))
+                        .toList();
+        Long balance = profitBranches.isEmpty()
+                ? null
+                : profitBranches.stream()
+                        .mapToLong(b -> figures.savingsBalance(b, range[1]))
+                        .sum();
+        return new SavingsReport(
+                range[0],
+                range[1],
+                support.currency(),
+                items,
+                spending,
+                balance == null
+                        ? null
+                        : spending.stream()
+                                .mapToLong(SavingsSpending::amountMinor)
+                                .sum(),
+                balance);
     }
 
     // ----------------------------------------------------------------------------------- advances

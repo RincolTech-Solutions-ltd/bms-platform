@@ -273,6 +273,10 @@ export type WithdrawalRequest = S['RetailWithdrawalRequest'];
 export type Expense = S['RetailExpense'];
 export type ExpenseRequest = S['RetailExpenseRequest'];
 export type ExpenseReport = S['RetailExpenseReport'];
+/** Issue #1134: savings by day, what was spent from them and what they hold (GET /reports/cash/savings). */
+export type SavingsReport = S['RetailSavingsReport'];
+/** Where an expense's money came from (issue #1134): the shop's drawer, its savings or the bank. */
+export type PaidFrom = NonNullable<ExpenseRequest['paid_from']>;
 export type ExpenseGroup = S['RetailExpenseGroup'];
 export type ExpenseCategory = S['RetailCashExpenseCategory'];
 export type ExpenseItem = S['RetailCashExpenseItem'];
@@ -822,6 +826,8 @@ export interface RetailApi {
   cashDaily(q: CashQuery): Promise<CashDailyReport>;
   bankingReport(q: CashQuery & { flag?: string }): Promise<BankingReport>;
   expensesReport(q: CashQuery & { groupBy: 'category' | 'item' | 'branch' | 'month' }): Promise<ExpenseReport>;
+  /** Issue #1134: the savings report, with the expenses paid from savings and what the savings hold. */
+  savingsReport(q: CashQuery): Promise<SavingsReport>;
   advancesReport(q: { branchIds?: string[] }): Promise<AdvanceReport>;
 }
 
@@ -1970,6 +1976,11 @@ const realRetail: RetailApi = {
 
   async expensesReport(q) {
     return unwrap(await api.GET('/api/v1/retail/reports/cash/expenses', { params: { query: { ...cashParams(q), group_by: q.groupBy } } }));
+  },
+
+  async savingsReport(q) {
+    const { branch_id, from, to } = cashParams(q);
+    return unwrap(await api.GET('/api/v1/retail/reports/cash/savings', { params: { query: { branch_id, from, to } } }));
   },
 
   async advancesReport({ branchIds }) {

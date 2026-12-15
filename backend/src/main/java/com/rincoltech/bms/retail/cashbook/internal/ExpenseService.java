@@ -45,7 +45,8 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * Company expenses (FR-RET-24; ADR-022 decision 5): a debit to the category's expense account
- * (operating expenses when unmapped) and a credit to cash on hand. The category and item names are
+ * (operating expenses when unmapped) and a credit to the account the money came from (issue #1134, ADR-167): cash on
+ * hand by default, else the shop's savings reserve or the bank. The category and item names are
  * snapshots, so a rename never changes an old record.
  */
 @Service
@@ -68,6 +69,7 @@ class ExpenseService {
     private final Approvals approvals;
     private final ObjectMapper mapper;
     private final NewRecordRefs refs;
+    private final CashFigures figures;
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
     ExpenseService(
@@ -80,8 +82,10 @@ class ExpenseService {
             AuditLog audit,
             @Lazy Approvals approvals,
             ObjectMapper mapper,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            CashFigures figures) {
         this.refs = refs;
+        this.figures = figures;
         this.approvals = approvals;
         this.mapper = mapper;
         this.repo = repo;
@@ -129,11 +133,13 @@ class ExpenseService {
             PartyRow party,
             String explanation,
             /* Issue #819: the receipt photo the expense names, null when none or when its file is gone. */
-            UUID receipt) {
+            UUID receipt,
+            /* Issue #1134: where the money came from, its balance checked under its lock. */
+            CashPostings.PaidFrom paidFrom) {
 
         /** The same expense with another explanation (issue #838: the edit's link is added after the check). */
         Checked withExplanation(String words) {
-            return new Checked(branch, date, backdate, category, item, party, words, receipt);
+            return new Checked(branch, date, backdate, category, item, party, words, receipt, paidFrom);
         }
     }
 
@@ -162,7 +168,8 @@ class ExpenseService {
                 r.explanation(),
                 r.receiptDocumentId(),
                 r.dateReason(),
-                r.offline());
+                r.offline(),
+                r.paidFrom());
     }
 
     /**
@@ -187,7 +194,8 @@ class ExpenseService {
                     // The approval keeps the resolved date c.date() above (for an entry kept offline, the day it was
                     // made, issue #812) and the offline block, so the approval checks the closed till again and the
                     // expense is audited as dated by the phone when it is written.
-                    r.offline());
+                    r.offline(),
+                    c.paidFrom().value());
             UUID id = UUID.randomUUID();
             Approvals.Outcome o = approvals.request(
                     new ActionRequest(
@@ -223,11 +231,14 @@ class ExpenseService {
      * of the approval) and its reason, if any, is audited with the expense.
      */
     private Checked check(UUID branch, ExpenseRequest r, boolean approved) {
-        return check(branch, r, approved, null);
+        return check(branch, r, approved, null, null);
     }
 
-    /** As above for an edit, which may keep the receipt of the expense it replaces ({@code replacing}). */
-    private Checked check(UUID branch, ExpenseRequest r, boolean approved, UUID replacing) {
+    /**
+     * As above for an edit, which may keep the receipt of the expense it replaces ({@code replacing}) and the source it was
+     * paid from ({@code kept}, issue #1134).
+     */
+    private Checked check(UUID branch, ExpenseRequest r, boolean approved, UUID replacing, CashPostings.PaidFrom kept) {
         LocalDate date;
         EntryDates.Backdate backdate;
         if (approved) {
@@ -274,7 +285,88 @@ class ExpenseService {
                             List.of(new FieldProblem("party_id", "unknown_party", "No such active beneficiary."))));
         }
         UUID receipt = checkReceipt(r.receiptDocumentId(), approved, replacing);
-        return new Checked(branch, date, backdate, category, item, party, explanation, receipt);
+        CashPostings.PaidFrom from = paidFrom(r, branch, date, approved, kept);
+        return new Checked(branch, date, backdate, category, item, party, explanation, receipt, from);
+    }
+
+    /**
+     * Issue #1134 (ADR-167): where the money came from. Shop cash is the default and is never checked against the drawer, as
+     * before. Shop savings needs {@code retail.profit.read} at the shop (the savings figures are the owner's, ADR-022 decision
+     * 13) and the bank {@code retail.withdrawal.record} (the bank is the owner's, as withdrawals are); the maker's permission
+     * is judged when they ask, not again on approval. Savings or bank is refused above its balance, both on the expense's day
+     * and today, under a lock on that source so two expenses sent together never spend the same money.
+     *
+     * <p>An edit ({@code kept} is the source of the expense it replaces) keeps that source when none is sent, and keeping it
+     * needs no permission. Moving an expense off savings or the bank needs that source's permission too, so a person who may
+     * not choose it cannot change it (the lead's decision on the review of #1135).
+     */
+    private CashPostings.PaidFrom paidFrom(
+            ExpenseRequest r, UUID branch, LocalDate date, boolean approved, CashPostings.PaidFrom kept) {
+        CashPostings.PaidFrom from = CashPostings.PaidFrom.of(r.paidFrom());
+        if (from == null) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("paid_from", "invalid", "Paid from is cash, savings or bank.")));
+        }
+        Principal principal = CurrentPrincipal.require();
+        if (!approved
+                && kept != null
+                && kept != from
+                && kept != CashPostings.PaidFrom.CASH
+                && !mayChoose(principal, kept, branch)) {
+            throw notAllowed(
+                    kept == CashPostings.PaidFrom.SAVINGS
+                            ? "This expense was paid from the shop's savings. Only the owner can change where it was paid from."
+                            : "This expense was paid from the bank. Only the owner can change where it was paid from.");
+        }
+        if (from == CashPostings.PaidFrom.CASH) {
+            return from;
+        }
+        boolean savings = from == CashPostings.PaidFrom.SAVINGS;
+        if (!approved && from != kept && !mayChoose(principal, from, branch)) {
+            throw notAllowed(
+                    savings
+                            ? "Only the owner can pay an expense from the shop's savings. Choose Shop cash."
+                            : "Only the owner can pay an expense from the bank. Choose Shop cash.");
+        }
+        repo.lockSource(from.value(), savings ? branch : null);
+        LocalDate today = support.today();
+        long balance = savings
+                ? Math.min(figures.savingsBalance(branch, date), figures.savingsBalance(branch, today))
+                : Math.min(figures.bankBalance(branch, date), figures.bankBalance(branch, today));
+        if (r.amountMinor() > balance) {
+            // The figure only to someone who may choose this source (review of #1135): a person keeping the source of
+            // an
+            // edited expense, or an approver, without that permission is told it is too small, never what it holds.
+            String held = mayChoose(principal, from, branch) ? " " + support.money(Math.max(0, balance)) + "," : null;
+            throw savings
+                    ? ApiException.rule(
+                            "savings_too_small",
+                            (held == null
+                                            ? "The shop's savings hold less than this expense."
+                                            : "The shop's savings hold" + held + " less than this expense.")
+                                    + " Enter a smaller amount or choose Shop cash.")
+                    : ApiException.rule(
+                            "bank_too_small",
+                            (held == null
+                                            ? "The bank holds less than this expense."
+                                            : "The bank holds" + held + " less than this expense.")
+                                    + " Enter a smaller amount or choose Shop cash.");
+        }
+        return from;
+    }
+
+    /** Savings needs profit read at the shop, the bank the withdrawal permission (ADR-167 decision 5). */
+    private static boolean mayChoose(Principal principal, CashPostings.PaidFrom source, UUID branch) {
+        return switch (source) {
+            case CASH -> true;
+            case SAVINGS -> principal.may(CashbookSupport.PROFIT_READ, branch);
+            case BANK -> principal.may(CashbookSupport.WITHDRAWAL_RECORD, branch);
+        };
+    }
+
+    private static ApiException notAllowed(String words) {
+        return new ApiException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "paid_from_not_allowed", "Not allowed", words);
     }
 
     /**
@@ -327,7 +419,8 @@ class ExpenseService {
         PartyRow party = c.party();
         String explanation = c.explanation();
         long amount = r.amountMinor();
-        UUID entry = books.post(CashPostings.expense(branch, date, id, amount, category.expenseAccountId()))
+        UUID entry = books.post(
+                        CashPostings.expense(branch, date, id, amount, category.expenseAccountId(), c.paidFrom()))
                 .map(PostedEntry::entryId)
                 .orElseThrow();
         repo.insertExpense(
@@ -345,12 +438,14 @@ class ExpenseService {
                 c.receipt(),
                 support.now(),
                 by,
-                entry);
+                entry,
+                c.paidFrom().value());
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("business_date", date.toString());
         after.put("category", category.name());
         after.put("item", item.name());
         after.put("amount_minor", amount);
+        after.put("paid_from", c.paidFrom().value());
         audit.record(AuditLog.Entry.created("retail.expense.created", "retail.expense", id, branch, after));
         support.entryDates().audit(c.backdate(), "retail.expense", id, branch);
         // Dated by the phone (issue #812), audited once the expense exists, on approval for one that waited.
@@ -424,7 +519,8 @@ class ExpenseService {
                 e.voided().voided(),
                 e.voided().at(),
                 e.voided().reason(),
-                e.historical());
+                e.historical(),
+                e.paidFrom());
     }
 
     @Transactional
@@ -459,10 +555,12 @@ class ExpenseService {
                     r.receiptDocumentId(),
                     r.dateReason(),
                     // Edits stay online only (issue #812).
-                    null);
+                    null,
+                    // Issue #1134: the edit keeps where the money came from unless it names another source.
+                    r.paidFrom() != null ? r.paidFrom() : old.paidFrom());
             UUID branch = branchContext.resolve(CashbookSupport.EXPENSE_RECORD, old.branchId());
             // ADR-120: the edited expense is a new entry; an earlier day is the owner's, with a reason, audited.
-            Checked typed = check(branch, edited, false, id);
+            Checked typed = check(branch, edited, false, id, CashPostings.PaidFrom.of(old.paidFrom()));
             Checked c = typed.withExplanation(linked(typed.explanation(), old.itemName(), old.businessDate()));
             if (approvals.rule(ExpenseAction.TYPE).asks(edited.amountMinor())) {
                 throw ApiException.rule(

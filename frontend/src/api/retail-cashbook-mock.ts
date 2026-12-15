@@ -1,5 +1,5 @@
 import type {
-  Advance, AdvanceParty, ApprovalWaiting, Banking, BankingDay, CashDailyRow, CashParty, CashQuery, Expense, ExpenseCategory, ExpenseGroup, RetailApi, Savings, Withdrawal,
+  Advance, AdvanceParty, ApprovalWaiting, Banking, BankingDay, CashDailyRow, CashParty, CashQuery, Expense, ExpenseCategory, ExpenseGroup, PaidFrom, RetailApi, Savings, SavingsReport, Withdrawal,
 } from './retail';
 import { RetailError, daysBefore } from './retail';
 import { demoShopSeed } from './retail-mock-demo-shop';
@@ -34,7 +34,7 @@ type Keys = 'savingsSuggestion' | 'createSavings' | 'listSavings' | 'savingsGrou
   | 'createWithdrawal' | 'listWithdrawals' | 'voidWithdrawal' | 'listExpenseCategories' | 'createExpenseCategory' | 'updateExpenseCategory'
   | 'createExpenseItem' | 'updateExpenseItem' | 'listCashParties' | 'createCashParty' | 'createExpense' | 'listExpenses' | 'voidExpense' | 'replaceExpense'
   | 'createAdvance' | 'listAdvances' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'bankingReport'
-  | 'expensesReport' | 'advancesReport';
+  | 'expensesReport' | 'savingsReport' | 'advancesReport';
 
 const refuse = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => {
   throw new RetailError(retailMessage({ code, detail, ...extra }, status), status, code, { code, detail, ...extra });
@@ -52,7 +52,9 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
   const savings: (Rec & { amount: number; total_sold: number; suggested: number; overwritten: boolean; reason?: string; rateBp: number; basis: 'after' | 'before' })[] = [];
   const bankings: (Rec & { amount: number; expected: number; banked_at: string; reference?: string; entryBy: typeof USER })[] = [];
   const withdrawals: (Rec & { amount: number; purpose?: string; withdrawn_at: string })[] = [];
-  const expenses: (Rec & { amount: number; category_id: string; item_id: string; party_id?: string; explanation?: string })[] = [];
+  const expenses: (Rec & { amount: number; category_id: string; item_id: string; party_id?: string; explanation?: string; paid_from?: PaidFrom })[] = [];
+  /** Issue #1134: the expenses the drawer paid; savings and bank ones leave the cash book alone. */
+  const fromDrawer = (r: (typeof expenses)[number]) => (r.paid_from ?? 'cash') === 'cash';
   const advances: (Rec & { advance_no: string; party_id: string; taken_by_party_id?: string; principal: number; purpose?: string })[] = [];
   const repayments: (Rec & { advance_id: string; amount: number; method: string; paid_on: string })[] = [];
   const parties: CashParty[] = [
@@ -99,12 +101,14 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     const live = (r: Rec) => !r.voided && r.branch_id === branch && r.business_date === date;
     const sum = (rows: (Rec & { amount: number })[]) => rows.filter(live).reduce((s, r) => s + r.amount, 0);
     const sold = env.sold(branch, date);
-    const expensesMinor = sum(expenses);
+    // Issue #1134: profit and the savings cap count every expense; the drawer only the cash ones.
+    const allExpensesMinor = sum(expenses);
+    const expensesMinor = sum(expenses.filter(fromDrawer));
     const advancesOut = advances.filter(live).reduce((s, r) => s + r.principal, 0);
     const repaymentsIn = repayments.filter((r) => !r.voided && r.branch_id === branch && r.paid_on === date && r.method === 'cash').reduce((s, r) => s + r.amount, 0);
     const savingsMinor = sum(savings);
     const cashExpected = sold.cash - expensesMinor - advancesOut + repaymentsIn;
-    return { sold, expensesMinor, advancesOut, repaymentsIn, savingsMinor, cashExpected, expected: cashExpected - savingsMinor, banked: sum(bankings), withdrawn: sum(withdrawals) };
+    return { sold, expensesMinor, allExpensesMinor, advancesOut, repaymentsIn, savingsMinor, cashExpected, expected: cashExpected - savingsMinor, banked: sum(bankings), withdrawn: sum(withdrawals) };
   };
   const flagOf = (expected: number, banked: number): 'ok' | 'shortfall' | 'surplus' | 'not_banked' => (banked === 0 ? 'not_banked' : banked === expected ? 'ok' : banked < expected ? 'shortfall' : 'surplus');
   const suggestion = (branch: string, date: string, under?: { rateBp: number; basis: 'after' | 'before' }) => {
@@ -114,9 +118,9 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     // #1065) its profit alone. The suggestion is the Owner's share of that (half unless set); a saved day is read `under`
     // the share and basis it was saved with.
     const { rateBp, basis } = under ?? env.savingsSettings?.() ?? { rateBp: 5000, basis: 'after' as const };
-    const available = Math.max(0, basis === 'before' ? profit : profit - f.expensesMinor);
+    const available = Math.max(0, basis === 'before' ? profit : profit - f.allExpensesMinor);
     const suggested = Math.min(available, Math.round((available * rateBp) / 10000));
-    return { total: f.sold.total, profit, expenses: f.expensesMinor, available, suggested, rateBp, basis, token: `tok-${branch.slice(-2)}-${date}-${suggested}` };
+    return { total: f.sold.total, profit, expenses: f.allExpensesMinor, available, suggested, rateBp, basis, token: `tok-${branch.slice(-2)}-${date}-${suggested}` };
   };
 
   const savingsRow = (r: (typeof savings)[number]): Savings => ({
@@ -135,7 +139,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     return {
       ...common(r), amount_minor: r.amount, category_id: r.category_id, category_name: category?.name, item_id: r.item_id,
       item_name: category?.items?.find((i) => i.id === r.item_id)?.name, ...(r.party_id ? { party_id: r.party_id, party_name: parties.find((p) => p.id === r.party_id)?.name } : {}),
-      ...(r.explanation ? { explanation: r.explanation } : {}),
+      ...(r.explanation ? { explanation: r.explanation } : {}), paid_from: r.paid_from ?? 'cash',
     };
   };
   const repayRow = (r: (typeof repayments)[number]): NonNullable<Advance['repayments']>[number] => {
@@ -356,7 +360,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         if (item?.requires_explanation && (body.explanation ?? '').trim().length < 3) refuse(422, 'explanation_required', 'Explanation required.');
         const waits = env.waiting('retail_expense', body.amount_minor);
         if (waits) return waits;
-        const row = { ...r, amount: body.amount_minor, category_id: body.category_id, item_id: body.item_id, ...(body.party_id ? { party_id: body.party_id } : {}), ...(body.explanation ? { explanation: body.explanation } : {}) };
+        const row = { ...r, amount: body.amount_minor, category_id: body.category_id, item_id: body.item_id, ...(body.party_id ? { party_id: body.party_id } : {}), ...(body.explanation ? { explanation: body.explanation } : {}), paid_from: body.paid_from ?? 'cash' };
         expenses.push(row);
         return expenseRow(row);
       })),
@@ -379,7 +383,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         // Past 500 characters the typed part is cut, never the link (issue #838).
         const own = body.explanation?.trim().slice(0, 500 - link.length - 1).trimEnd();
         const explanation = own ? `${own} ${link}` : link;
-        const row = { ...fresh, amount: body.amount_minor, category_id: body.category_id, item_id: body.item_id, ...(body.party_id ? { party_id: body.party_id } : {}), explanation };
+        const row = { ...fresh, amount: body.amount_minor, category_id: body.category_id, item_id: body.item_id, ...(body.party_id ? { party_id: body.party_id } : {}), explanation, paid_from: body.paid_from ?? 'cash' };
         expenses.push(row);
         return expenseRow(row);
       })),
@@ -485,6 +489,21 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         const to = q.to ?? env.today();
         const rows = expenses.filter((r) => inWindow(r, { ...q, from, to })).map(expenseRow);
         return { currency: 'UGX', from, to, group_by: q.groupBy, items: group(rows, q.groupBy), count: rows.length, total_minor: rows.reduce((s, r) => s + (r.amount_minor ?? 0), 0) };
+      }),
+
+    // Issue #1134: what was spent from savings in the window, and what the savings hold at its end (profit read only).
+    savingsReport: (q) =>
+      run((): SavingsReport => {
+        const from = q.from ?? daysBefore(env.today(), 30);
+        const to = q.to ?? env.today();
+        const inScope = (r: Rec) => !r.voided && (!q.branchIds || q.branchIds.length === 0 || q.branchIds.includes(r.branch_id));
+        const spent = env.profit() ? newestFirst(expenses.filter((r) => inScope(r) && r.paid_from === 'savings' && r.business_date >= from && r.business_date <= to)) : [];
+        const upTo = (rows: (Rec & { amount: number })[]) => rows.filter((r) => inScope(r) && r.business_date <= to).reduce((s, r) => s + r.amount, 0);
+        return {
+          currency: 'UGX', from, to, items: [],
+          spending: spent.map((r) => { const e = expenseRow(r); return { expense_id: r.id, branch_id: r.branch_id, business_date: r.business_date, category_name: e.category_name, item_name: e.item_name, amount_minor: r.amount }; }),
+          ...(env.profit() ? { spent_minor: spent.reduce((s, r) => s + r.amount, 0), balance_minor: upTo(savings) - upTo(expenses.filter((r) => r.paid_from === 'savings')) } : {}),
+        };
       }),
 
     advancesReport: ({ branchIds }) =>
