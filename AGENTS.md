@@ -1425,8 +1425,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (403 `paid_from_not_allowed`, judged when asked, not again on approval); either is refused above its ledger balance on the
   expense's day or today (422 `savings_too_small`, `bank_too_small`, under an advisory lock per source). The drawer cash book
   (`CashFigures`, the first live day) counts only cash expenses and their voids; profit, the savings cap and the expenses
-  report count every expense. An edit keeps the source when none is sent; a savings void or a banking void that would newly take the
-  reserve or the bank below zero today is refused (422 `savings_spent`, `bank_spent`, under the same locks; a balance already
+  report count every expense. An edit keeps the source when none is sent; a savings void, a banking void or a void of a repayment by bank that would newly take the
+  reserve or the bank below zero on any day from the reversal's date to today is refused (422 `savings_spent`, `bank_spent`, under the same locks; a balance already
   below zero never blocks it); follow-ups #1137 and #1138. `GET /reports/cash/savings` adds `spending`, `spent_minor` and `balance_minor` for the shops
   where the caller reads profit; the data export names "Expense from savings" or "Expense from bank". PWA: "Paid from: Shop
   cash / Shop savings / Bank" on the expense form (only the sources the person may use; shop cash only offline), "from
