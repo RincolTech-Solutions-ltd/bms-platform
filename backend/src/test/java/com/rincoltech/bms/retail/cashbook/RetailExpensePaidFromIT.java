@@ -354,4 +354,42 @@ class RetailExpensePaidFromIT extends IntegrationTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void aRefusalToSomeoneWhoMayNotChooseSavingsNeverSaysWhatTheyHold() {
+        UUID first = RetailTestSupport.id(expense(rent, 4_000, d2, "savings", ALL));
+
+        // CASHBOOK_ADMIN keeps the savings source on an edit but holds no retail.profit.read: too small, with no
+        // figure.
+        ResponseEntity<JsonNode> r = edit(first, rent, 20_000, null, CASHBOOK_ADMIN);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(r.getBody().get("code").asString()).isEqualTo("savings_too_small");
+        assertThat(r.getBody().get("detail").asString())
+                .contains("less than this expense")
+                .doesNotContain("UGX")
+                .doesNotContainPattern("\\d");
+        assertThat(voided(first)).isFalse();
+        // The owner is told the figure.
+        assertThat(edit(first, rent, 20_000, null, ALL).getBody().get("detail").asString())
+                .contains("UGX");
+    }
+
+    @Test
+    void aBankingVoidIsAllowedWhenTheBankWasAlreadyBelowZero() {
+        // No opening bank balance was entered: a withdrawal takes the bank below zero (a warning, as before).
+        Map<String, Object> w = new LinkedHashMap<>();
+        w.put("branch_id", hq);
+        w.put("business_date", d1.toString());
+        w.put("amount_minor", 5_000);
+        assertThat(cb.post("/withdrawals", w, ALL).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        UUID banking = RetailTestSupport.id(cb.post(
+                "/bankings", Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 2_000), ALL));
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(-3_000);
+
+        // The void does not newly push the bank below zero; it was already there, so it is not refused.
+        assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(-5_000);
+    }
 }

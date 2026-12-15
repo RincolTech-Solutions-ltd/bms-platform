@@ -728,8 +728,7 @@ class SavingsService {
         // would
         // leave the reserve below zero on the record's day or today is refused, under the lock the spending takes.
         repo.lockSource(CashPostings.PaidFrom.SAVINGS.value(), row.branchId());
-        if (figures.wouldGoBelowZero(
-                CashPostings.PaidFrom.SAVINGS, row.branchId(), row.businessDate(), today, row.amountMinor())) {
+        if (figures.voidWouldOverdraw(CashPostings.PaidFrom.SAVINGS, row.branchId(), today, row.amountMinor())) {
             throw ApiException.rule(
                     "savings_spent",
                     "Part of these savings was already spent on an expense paid from savings. Void that expense first,"

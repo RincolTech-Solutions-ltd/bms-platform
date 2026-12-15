@@ -252,12 +252,8 @@ class BankingService {
             // so a void that would leave the bank below zero on the banking's day or today is refused, under the bank's
             // lock.
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
-            if (figures.wouldGoBelowZero(
-                    CashPostings.PaidFrom.BANK,
-                    row.branchId(),
-                    row.businessDate(),
-                    support.dayOf(at),
-                    row.amountMinor())) {
+            if (figures.voidWouldOverdraw(
+                    CashPostings.PaidFrom.BANK, row.branchId(), support.dayOf(at), row.amountMinor())) {
                 throw ApiException.rule(
                         "bank_spent",
                         "The bank no longer holds this money: it was withdrawn or spent from the bank. Void that"
@@ -331,6 +327,9 @@ class BankingService {
             dated = support.withTime(dated, at, "withdrawn_at", r.dateReason(), branch);
         }
         long amount = r.amountMinor();
+        // Issue #1134: the bank lock an expense from the bank and a banking void take, so the warning reads a settled
+        // balance.
+        repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
         List<String> warnings = new ArrayList<>();
         if (figures.bankBalance(branch, support.today()) - amount < 0) {
             warnings.add("bank_balance_negative");

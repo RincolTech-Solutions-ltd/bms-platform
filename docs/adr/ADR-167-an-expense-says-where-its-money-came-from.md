@@ -34,9 +34,11 @@ stored.
 4. **Refused above the balance.** Savings: the shop's `savings_reserve` balance; bank: the bank balance the withdrawals read
    (every branch, ADR-105 accounts). Both are read from the ledger on the expense's day and today, and the smaller must cover
    the amount, so a backdated expense never spends money the pot did not hold then or no longer holds now. 422
-   `savings_too_small` or `bank_too_small` names the balance in plain words. An advisory lock per source (the shop's savings, the
-   business's bank) is held while checking and posting, so two expenses sent together never spend the same money. Withdrawals
-   keep their warning; an expense is refused because it is a cost, not a transfer the owner may knowingly overdraw.
+   `savings_too_small` or `bank_too_small` says so in plain words, and names the balance only to a person who may choose that
+   source: someone keeping the source of an edited expense, or an approver, without that permission is told it holds less
+   than the expense, never how much (review of #1135). An advisory lock per source (the shop's savings, the business's bank)
+   is held while checking and posting, so two expenses sent together never spend the same money; a withdrawal takes the bank
+   lock too. Withdrawals keep their warning; an expense is refused because it is a cost, not a transfer the owner may knowingly overdraw.
 5. **Who may choose.** Savings needs `retail.profit.read` at the shop, since the savings figures are the owner's (ADR-022
    decision 13, ADR-115) and a refusal would otherwise tell a till user what the savings hold. The bank needs
    `retail.withdrawal.record`, the owner's bank permission. 403 `paid_from_not_allowed` otherwise. The maker is judged when they
@@ -59,11 +61,12 @@ stored.
 9. **No change to the cash book for old records.** A drawer expense already entered for money that came from savings is fixed by
    voiding it and entering it again with Paid from: Shop savings (or Edit, which does both).
 10. **Money already spent cannot be voided back.** A savings void takes the shop's savings lock and is refused (422
-    `savings_spent`) when the reserve, less the record's amount, would go below zero on the record's day or today: void the
-    expense paid from savings first. A banking void takes the bank lock and is refused (422 `bank_spent`) on the same rule
-    for the bank: void the withdrawal or the expense from the bank first. A withdrawal void takes the bank lock too, since it
-    puts money back. Savings have no overwrite of an existing record (an overwrite is the amount chosen when the record is
-    made, which only adds), so there is nothing more to guard there.
+    `savings_spent`) when it would newly push the reserve below zero: the reserve today is zero or more and less than the
+    record's amount. A banking void takes the bank lock and is refused (422 `bank_spent`) on the same rule for the bank. The
+    balance is read today, the day the reversal is dated; a balance already below zero (a bank with no opening balance entered)
+    never blocks a void, since the void does not cause it. Void the expense from savings, or the withdrawal or expense from the
+    bank, first. A withdrawal void takes the bank lock too, since it puts money back. Savings have no overwrite of an existing
+    record (an overwrite is the amount chosen when the record is made, which only adds), so there is nothing more to guard.
 
 ## Consequences
 
@@ -75,12 +78,12 @@ stored.
 - The savings and bank checks read the ledger twice per non-cash expense, and the per-source lock serialises such expenses for
   one shop (savings) or the whole business (bank). They are rare, so this is acceptable.
 - The check reads the balance at two points, not every day in between: a backdated expense could still take a past day below
-  zero between those points if money was moved out and back in.
+  zero between those points if money was moved out and back in (issue #1138).
 
 **Watch for:**
-- An edit of a backdated savings expense: the void of the old one is dated by the rule of pending ADR-166, and the new one is checked on its
-  own day. Until pending ADR-166 dates the void on the record's own day, an edit that keeps the full savings of an earlier day can be
-  refused.
+- An edit of a backdated savings expense: the void of the old one is dated today, and the new one is checked on its own day,
+  so an edit that keeps the full savings of an earlier day can be refused. Issue #1138 checks every day from the record's day
+  to today once pending ADR-166 (#1133) dates a void on its record's own day; the void checks above move to that range then.
 - Savings never go down except by an expense paid from them: moving savings to the bank or taking them out is issue #1137.
-- A banking void after a withdrawal that took the bank below zero is now refused until the withdrawal is voided.
+- A banking void that would take a bank at zero or more below zero is refused until the withdrawal or bank expense is voided.
 - A request to pay an expense from mobile money: a fourth source is a new value of `paid_from` and its own balance rule.

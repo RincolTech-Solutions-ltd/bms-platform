@@ -267,15 +267,15 @@ class CashFigures {
     }
 
     /**
-     * Issue #1134 (ADR-167): whether taking {@code amountMinor} out of the shop's savings or the bank would leave it below
-     * zero on {@code day} or {@code today}, the two points the expense check reads.
+     * Issue #1134 (ADR-167 decision 10): whether a void that takes {@code amountMinor} out of the shop's savings or the bank,
+     * posted on {@code postedOn} (the day the reversal is dated, today), would newly push that balance below zero. A balance
+     * already below zero (a bank with no opening balance entered) is not this void's doing, so it never blocks the void.
      */
-    boolean wouldGoBelowZero(
-            CashPostings.PaidFrom source, UUID branch, LocalDate day, LocalDate today, long amountMinor) {
+    boolean voidWouldOverdraw(CashPostings.PaidFrom source, UUID branch, LocalDate postedOn, long amountMinor) {
         long held = source == CashPostings.PaidFrom.SAVINGS
-                ? Math.min(savingsBalance(branch, day), savingsBalance(branch, today))
-                : Math.min(bankBalance(branch, day), bankBalance(branch, today));
-        return held - amountMinor < 0;
+                ? savingsBalance(branch, postedOn)
+                : bankBalance(branch, postedOn);
+        return held >= 0 && held - amountMinor < 0;
     }
 
     /** Issue #1134 (ADR-167): the shop's savings reserve, from the ledger, as of the end of {@code asOf}. */

@@ -334,16 +334,23 @@ class ExpenseService {
                 ? Math.min(figures.savingsBalance(branch, date), figures.savingsBalance(branch, today))
                 : Math.min(figures.bankBalance(branch, date), figures.bankBalance(branch, today));
         if (r.amountMinor() > balance) {
-            String held = support.money(Math.max(0, balance));
+            // The figure only to someone who may choose this source (review of #1135): a person keeping the source of
+            // an
+            // edited expense, or an approver, without that permission is told it is too small, never what it holds.
+            String held = mayChoose(principal, from, branch) ? " " + support.money(Math.max(0, balance)) + "," : null;
             throw savings
                     ? ApiException.rule(
                             "savings_too_small",
-                            "The shop's savings hold " + held + ", less than this expense. Enter a smaller amount or"
-                                    + " choose Shop cash.")
+                            (held == null
+                                            ? "The shop's savings hold less than this expense."
+                                            : "The shop's savings hold" + held + " less than this expense.")
+                                    + " Enter a smaller amount or choose Shop cash.")
                     : ApiException.rule(
                             "bank_too_small",
-                            "The bank holds " + held + ", less than this expense. Enter a smaller amount or choose"
-                                    + " Shop cash.");
+                            (held == null
+                                            ? "The bank holds less than this expense."
+                                            : "The bank holds" + held + " less than this expense.")
+                                    + " Enter a smaller amount or choose Shop cash.");
         }
         return from;
     }
