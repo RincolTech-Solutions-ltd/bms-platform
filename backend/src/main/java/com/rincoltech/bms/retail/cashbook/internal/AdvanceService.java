@@ -250,7 +250,8 @@ class AdvanceService {
                 a.voided().at(),
                 a.voided().reason(),
                 a.historical(),
-                support.voidLandsOn(a.branchId(), a.businessDate(), true, a.voided().voided(), a.historical()));
+                support.voidLandsOn(
+                        a.branchId(), a.businessDate(), true, a.voided().voided(), a.historical()));
     }
 
     Repayment view(RepaymentRow p, Long balance) {
@@ -270,7 +271,12 @@ class AdvanceService {
                 p.voided().at(),
                 p.voided().reason(),
                 p.historical(),
-                support.voidLandsOn(p.branchId(), p.paidOn(), "cash".equals(p.method()), p.voided().voided(), p.historical()));
+                support.voidLandsOn(
+                        p.branchId(),
+                        p.paidOn(),
+                        "cash".equals(p.method()),
+                        p.voided().voided(),
+                        p.historical()));
     }
 
     // ----------------------------------------------------------------------------- repayments

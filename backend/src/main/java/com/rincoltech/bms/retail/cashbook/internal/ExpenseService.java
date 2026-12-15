@@ -525,7 +525,8 @@ class ExpenseService {
                         e.branchId(),
                         e.businessDate(),
                         CashPostings.PaidFrom.CASH.value().equals(e.paidFrom()),
-                        e.voided().voided(), e.historical()));
+                        e.voided().voided(),
+                        e.historical()));
     }
 
     @Transactional

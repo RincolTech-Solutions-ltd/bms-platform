@@ -164,9 +164,10 @@ class RetailCashbookSummaryIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.OK);
 
         JsonNode after = daily(ALL, d1, today);
-        // Both record days were banked (closed) when their records were voided, so those voids fall back to the void day
-        // (ADR-166 decision 1): a past banked day is never rewritten. The one exception is the repayment of d2: d2's only
-        // banking was voided just before it, so d2 was no longer closed and the repayment reverses on d2 itself.
+        // Both record days were banked (closed) when their records were voided, so those voids fall back to the void
+        // day (ADR-166 decision 1): a past banked day is never rewritten. The one exception is the repayment of d2:
+        // d2's only banking was voided just before it, so d2 was no longer closed and the repayment reverses on d2
+        // itself.
         for (LocalDate d : new LocalDate[] {d1, d2}) {
             JsonNode r = row(after, d);
             assertThat(r.get("closing_minor").asLong()).as("closing %s", d).isEqualTo(cb.cashOnHand(hq, d));
@@ -321,8 +322,8 @@ class RetailCashbookSummaryIT extends IntegrationTest {
         assertThat(cb.voidIt("/expenses/" + old, "Entered twice", ALL).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(reversalDate("retail.expense", old)).isEqualTo(dated);
-        // The ledger refuses a change to a posted entry (insufficient_privilege) unless the table owner lets it through for
-        // this statement, as BusinessClosureIT arranges its fixture.
+        // The ledger refuses a change to a posted entry (insufficient_privilege) unless the table owner lets it through
+        // for this statement, as BusinessClosureIT arranges its fixture.
         TestDatabase.owner()
                 .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
                         + " UPDATE journal_entries SET entry_date = DATE '" + today + "' WHERE tenant_id = '"

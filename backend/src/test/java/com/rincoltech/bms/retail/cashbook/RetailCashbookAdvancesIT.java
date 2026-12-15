@@ -133,7 +133,8 @@ class RetailCashbookAdvancesIT extends IntegrationTest {
         UUID withdrawal = RetailTestSupport.id(cb.post("/withdrawals", w, ALL));
         assertThat(repayOn(id, 30_000, "bank", hq, today).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         // The bank: 20,000 on the repayment's day, 5,000 after the other branch's withdrawal, 35,000 today.
-        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isEqualTo(35_000);
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other))
+                .isEqualTo(35_000);
         assertThat(repaymentOf(id, repayment).get("void_lands_on").asString()).isEqualTo(repaid.toString());
 
         ResponseEntity<JsonNode> refused =
@@ -149,7 +150,8 @@ class RetailCashbookAdvancesIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.OK);
         assertThat(cb.auditPayloads("retail.advance_repayment.voided").get(0))
                 .contains("\"reversed_on\": \"" + repaid + "\"");
-        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isEqualTo(30_000);
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other))
+                .isEqualTo(30_000);
     }
 
     @Test

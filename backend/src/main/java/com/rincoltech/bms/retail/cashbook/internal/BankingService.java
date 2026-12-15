@@ -230,7 +230,8 @@ class BankingService {
                 b.voided().at(),
                 b.voided().reason(),
                 b.historical(),
-                support.voidLandsOn(b.branchId(), b.businessDate(), true, b.voided().voided(), b.historical()));
+                support.voidLandsOn(
+                        b.branchId(), b.businessDate(), true, b.voided().voided(), b.historical()));
     }
 
     @Transactional
@@ -248,10 +249,10 @@ class BankingService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
-            // The day lock first, then the bank's (the expense path's order). Issue #1134 (ADR-167 decision 10): money banked
-            // and then withdrawn or spent from the bank cannot be taken back, so a void that would leave the bank below
-            // zero on any day from the one its reversal is dated (ADR-166) to today is refused, under the bank's lock
-            // (issue #1138).
+            // The day lock first, then the bank's (the expense path's order). Issue #1134 (ADR-167 decision 10): money
+            // banked and then withdrawn or spent from the bank cannot be taken back, so a void that would leave the
+            // bank below zero on any day from the one its reversal is dated (ADR-166) to today is refused, under the
+            // bank's lock (issue #1138).
             repo.lockBranchDay(row.branchId(), row.businessDate());
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
             if (figures.voidWouldOverdraw(
@@ -398,7 +399,8 @@ class BankingService {
                 w.voided().at(),
                 w.voided().reason(),
                 w.historical(),
-                support.voidLandsOn(w.branchId(), w.businessDate(), true, w.voided().voided(), w.historical()));
+                support.voidLandsOn(
+                        w.branchId(), w.businessDate(), true, w.voided().voided(), w.historical()));
     }
 
     @Transactional
@@ -416,8 +418,9 @@ class BankingService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
-            // The day lock first, then the bank's (the expense path's order, so the two never wait on each other); issue
-            // #1134: a withdrawal void puts money back into the bank, under the lock an expense from the bank takes.
+            // The day lock first, then the bank's (the expense path's order, so the two never wait on each other);
+            // issue #1134: a withdrawal void puts money back into the bank, under the lock an expense from the bank
+            // takes.
             repo.lockBranchDay(row.branchId(), row.businessDate());
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
             LocalDate reversedOn = support.reverseVoid(

@@ -703,7 +703,8 @@ class SavingsService {
                 r.voided().at(),
                 r.voided().reason(),
                 r.historical(),
-                support.voidLandsOn(r.branchId(), r.businessDate(), true, r.voided().voided(), r.historical()));
+                support.voidLandsOn(
+                        r.branchId(), r.businessDate(), true, r.voided().voided(), r.historical()));
     }
 
     @Transactional
@@ -724,10 +725,10 @@ class SavingsService {
         }
         String reason = support.reason(r);
         Instant at = support.now();
-        // The same branch-day lock as the savings and expense creates of that day (ADR-080 decision 3, ADR-166), then the
-        // savings' own lock (the expense path's order). Issue #1134 (ADR-167 decision 10): savings already spent on an
-        // expense cannot be taken back, so a void that would leave the reserve below zero on any day from the one its
-        // reversal is dated to today is refused (issue #1138).
+        // The same branch-day lock as the savings and expense creates of that day (ADR-080 decision 3, ADR-166), then
+        // the savings' own lock (the expense path's order). Issue #1134 (ADR-167 decision 10): savings already spent on
+        // an expense cannot be taken back, so a void that would leave the reserve below zero on any day from the one
+        // its reversal is dated to today is refused (issue #1138).
         repo.lockBranchDay(row.branchId(), row.businessDate());
         repo.lockSource(CashPostings.PaidFrom.SAVINGS.value(), row.branchId());
         if (figures.voidWouldOverdraw(

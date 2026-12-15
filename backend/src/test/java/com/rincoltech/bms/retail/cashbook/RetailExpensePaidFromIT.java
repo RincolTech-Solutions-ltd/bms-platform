@@ -421,7 +421,8 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         w.put("business_date", d2.toString());
         w.put("amount_minor", 15_000);
         UUID withdrawal = RetailTestSupport.id(cb.post("/withdrawals", w, ALL));
-        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isEqualTo(5_000);
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other))
+                .isEqualTo(5_000);
 
         ResponseEntity<JsonNode> refused = cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -432,7 +433,8 @@ class RetailExpensePaidFromIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.OK);
         assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isZero();
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other))
+                .isZero();
     }
 
     @Test
