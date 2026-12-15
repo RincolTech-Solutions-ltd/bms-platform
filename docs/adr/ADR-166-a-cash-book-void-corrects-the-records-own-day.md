@@ -63,7 +63,8 @@ call, as entering one is (ADR-120).
    the record's own day, the void lowers that balance on every day from that day to today, so `CashFigures.voidWouldOverdraw`
    checks the end of each of those days, not only today. It reads the balance once at the reversal's date and walks the
    ledger's per-day movements (`LedgerAccounts.movementByDay`) forward to today, so the reads do not grow with how far back
-   the void goes; the bank, one balance across branches, walks each branch's movements. The day lock is taken before the source lock, in the order of the
+   the void goes; the bank, one balance across branches, walks each branch's movements. A repayment by bank is checked the
+   same way, since its void takes money out of the bank (`AdvanceService.voidRepayment`, under the bank lock). The day lock is taken before the source lock, in the order of the
    expense path, so the two never wait on each other.
 5. **Audit.** Every `retail.*.voided` row carries `reversed_on`, the date the reversal was dated, beside the reason; a record
    with no entry (an amount of zero) has none.

@@ -54,6 +54,7 @@ class AdvanceService {
     private final TenantSequences sequences;
     private final AuditLog audit;
     private final NewRecordRefs refs;
+    private final CashFigures figures;
 
     AdvanceService(
             CashbookRepository repo,
@@ -63,8 +64,10 @@ class AdvanceService {
             RetailBranchContext branchContext,
             TenantSequences sequences,
             AuditLog audit,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            CashFigures figures) {
         this.refs = refs;
+        this.figures = figures;
         this.repo = repo;
         this.support = support;
         this.books = books;
@@ -410,6 +413,23 @@ class AdvanceService {
                     String reason = support.reason(r);
                     Instant at = support.now();
                     repo.lockBranchDay(row.branchId(), row.paidOn());
+                    if (CashPostings.PaidFrom.BANK.value().equals(row.method())) {
+                        // A repayment by bank put money in the bank; its void takes it back out. As for a banking void
+                        // (ADR-167 decision 10, ADR-166 decision 4): the day lock first, then the bank's, and refused
+                        // when the bank would go below zero on any day from the reversal's date to today.
+                        repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
+                        if (figures.voidWouldOverdraw(
+                                CashPostings.PaidFrom.BANK,
+                                row.branchId(),
+                                support.voidDate(row.branchId(), row.paidOn(), at, false),
+                                support.dayOf(at),
+                                row.amountMinor())) {
+                            throw ApiException.rule(
+                                    "bank_spent",
+                                    "The bank no longer holds this money: it was withdrawn or spent from the bank."
+                                            + " Void that withdrawal or expense first, then void this repayment.");
+                        }
+                    }
                     LocalDate reversedOn = support.reverseVoid(
                             row.journalEntryId(),
                             row.branchId(),

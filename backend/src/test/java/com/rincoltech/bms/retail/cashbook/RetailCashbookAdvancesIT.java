@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +68,88 @@ class RetailCashbookAdvancesIT extends IntegrationTest {
         b.put("method", method);
         b.put("paid_on", daysAgo(1).toString());
         return cb.post("/advances/" + advance + "/repayments", b, ALL);
+    }
+
+    ResponseEntity<JsonNode> repayOn(UUID advance, long amount, String method, UUID branch, LocalDate on) {
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("branch_id", branch);
+        b.put("amount_minor", amount);
+        b.put("method", method);
+        b.put("paid_on", on.toString());
+        return cb.post("/advances/" + advance + "/repayments", b, ALL);
+    }
+
+    JsonNode repaymentOf(UUID advance, UUID repayment) {
+        for (JsonNode r : cb.get("/advances/" + advance, ALL).getBody().get("repayments")) {
+            if (r.get("id").asString().equals(repayment.toString())) {
+                return r;
+            }
+        }
+        throw new AssertionError("no repayment " + repayment);
+    }
+
+    /**
+     * ADR-166 decision 1: a repayment by mobile money never passed through the drawer, so the day's banking says
+     * nothing about it and its void is still corrected on its own day.
+     */
+    @Test
+    void aMobileMoneyRepaymentOnABankedDayIsStillVoidedOnItsOwnDay() {
+        LocalDate day = daysAgo(1);
+        UUID id = RetailTestSupport.id(advance(50_000, owner, hq));
+        assertThat(cb.post(
+                                "/bankings",
+                                Map.of("branch_id", hq, "business_date", day.toString(), "amount_minor", 1_000),
+                                ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        UUID repayment = RetailTestSupport.id(repayOn(id, 4_000, "mobile_money", hq, day));
+
+        assertThat(repaymentOf(id, repayment).get("void_lands_on").asString()).isEqualTo(day.toString());
+        assertThat(cb.voidIt("/advances/" + id + "/repayments/" + repayment, "Typed twice", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.auditPayloads("retail.advance_repayment.voided").get(0))
+                .contains("\"reversed_on\": \"" + day + "\"");
+        assertThat(cb.accountMovement("mobile_money", hq)).isZero();
+    }
+
+    /**
+     * ADR-167 decision 10, ADR-166 decision 4: voiding a repayment by bank takes the money back out of the bank, so it
+     * is refused while the bank, one balance across branches, would go below zero on any day from the repayment's day
+     * to today, even when today's balance alone would allow it.
+     */
+    @Test
+    void aBankRepaymentVoidIsRefusedWhileAnotherBranchsWithdrawalWouldLeaveAnEarlierDayBelowZero() {
+        LocalDate repaid = daysAgo(2);
+        LocalDate withdrawn = daysAgo(1);
+        LocalDate today = LocalDate.now(com.rincoltech.bms.kernel.BusinessClock.DEFAULT_ZONE);
+        UUID other = t.secondBranch();
+        UUID id = RetailTestSupport.id(advance(100_000, owner, hq));
+        UUID repayment = RetailTestSupport.id(repayOn(id, 20_000, "bank", hq, repaid));
+        Map<String, Object> w = new LinkedHashMap<>();
+        w.put("branch_id", other);
+        w.put("business_date", withdrawn.toString());
+        w.put("amount_minor", 15_000);
+        UUID withdrawal = RetailTestSupport.id(cb.post("/withdrawals", w, ALL));
+        assertThat(repayOn(id, 30_000, "bank", hq, today).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // The bank: 20,000 on the repayment's day, 5,000 after the other branch's withdrawal, 35,000 today.
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isEqualTo(35_000);
+        assertThat(repaymentOf(id, repayment).get("void_lands_on").asString()).isEqualTo(repaid.toString());
+
+        ResponseEntity<JsonNode> refused =
+                cb.voidIt("/advances/" + id + "/repayments/" + repayment, "Typed twice", ALL);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("bank_spent");
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(50_000);
+
+        assertThat(cb.voidIt("/withdrawals/" + withdrawal, "Typed wrong", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/advances/" + id + "/repayments/" + repayment, "Typed twice", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.auditPayloads("retail.advance_repayment.voided").get(0))
+                .contains("\"reversed_on\": \"" + repaid + "\"");
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isEqualTo(30_000);
     }
 
     @Test

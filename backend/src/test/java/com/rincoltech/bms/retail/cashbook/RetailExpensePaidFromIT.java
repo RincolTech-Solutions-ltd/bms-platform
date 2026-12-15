@@ -407,6 +407,34 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.accountMovement("bank", hq)).isZero();
     }
 
+    /**
+     * ADR-167 decision 10: the bank is one balance across branches. Money one branch banked and another branch withdrew
+     * cannot be taken back by voiding the banking until the withdrawal is voided.
+     */
+    @Test
+    void aBankingVoidIsRefusedWhileAnotherBranchHasWithdrawnTheMoneyAndAllowedOnceThatIsVoided() {
+        UUID other = t.secondBranch();
+        UUID banking = RetailTestSupport.id(cb.post(
+                "/bankings", Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 20_000), ALL));
+        Map<String, Object> w = new LinkedHashMap<>();
+        w.put("branch_id", other);
+        w.put("business_date", d2.toString());
+        w.put("amount_minor", 15_000);
+        UUID withdrawal = RetailTestSupport.id(cb.post("/withdrawals", w, ALL));
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isEqualTo(5_000);
+
+        ResponseEntity<JsonNode> refused = cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("bank_spent");
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(20_000);
+
+        assertThat(cb.voidIt("/withdrawals/" + withdrawal, "Typed wrong", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("bank", hq) + cb.accountMovement("bank", other)).isZero();
+    }
+
     @Test
     void aBankingVoidAndAnExpenseFromTheBankSentTogetherNeverBothPass() throws Exception {
         // The bank lock (issue #1134): whichever comes second sees the other's posting and is refused.
