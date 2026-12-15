@@ -502,8 +502,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         return {
           currency: 'UGX', from, to, items: [],
           spending: spent.map((r) => { const e = expenseRow(r); return { expense_id: r.id, branch_id: r.branch_id, business_date: r.business_date, category_name: e.category_name, item_name: e.item_name, amount_minor: r.amount }; }),
-          spent_minor: spent.reduce((s, r) => s + r.amount, 0),
-          ...(env.profit() ? { balance_minor: upTo(savings) - upTo(expenses.filter((r) => r.paid_from === 'savings')) } : {}),
+          ...(env.profit() ? { spent_minor: spent.reduce((s, r) => s + r.amount, 0), balance_minor: upTo(savings) - upTo(expenses.filter((r) => r.paid_from === 'savings')) } : {}),
         };
       }),
 

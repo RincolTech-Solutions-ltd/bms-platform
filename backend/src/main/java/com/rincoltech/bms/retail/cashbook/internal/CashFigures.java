@@ -266,6 +266,18 @@ class CashFigures {
                 .sum();
     }
 
+    /**
+     * Issue #1134 (ADR-167): whether taking {@code amountMinor} out of the shop's savings or the bank would leave it below
+     * zero on {@code day} or {@code today}, the two points the expense check reads.
+     */
+    boolean wouldGoBelowZero(
+            CashPostings.PaidFrom source, UUID branch, LocalDate day, LocalDate today, long amountMinor) {
+        long held = source == CashPostings.PaidFrom.SAVINGS
+                ? Math.min(savingsBalance(branch, day), savingsBalance(branch, today))
+                : Math.min(bankBalance(branch, day), bankBalance(branch, today));
+        return held - amountMinor < 0;
+    }
+
     /** Issue #1134 (ADR-167): the shop's savings reserve, from the ledger, as of the end of {@code asOf}. */
     long savingsBalance(UUID branch, LocalDate asOf) {
         return ledger.balanceByBranch("savings_reserve", asOf).getOrDefault(branch, 0L);

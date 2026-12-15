@@ -20686,7 +20686,7 @@ export interface components {
             spending?: components["schemas"]["RetailSavingsSpending"][];
             /**
              * Format: int64
-             * @description The total of spending
+             * @description The total of spending; absent without retail.profit.read in any shop asked for
              */
             spent_minor?: number;
             /** Format: date */

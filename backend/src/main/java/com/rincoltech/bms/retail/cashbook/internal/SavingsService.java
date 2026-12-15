@@ -724,6 +724,17 @@ class SavingsService {
         String reason = support.reason(r);
         Instant at = support.now();
         LocalDate today = support.dayOf(at);
+        // Issue #1134 (ADR-167 decision 10): savings already spent on an expense cannot be taken back, so a void that
+        // would
+        // leave the reserve below zero on the record's day or today is refused, under the lock the spending takes.
+        repo.lockSource(CashPostings.PaidFrom.SAVINGS.value(), row.branchId());
+        if (figures.wouldGoBelowZero(
+                CashPostings.PaidFrom.SAVINGS, row.branchId(), row.businessDate(), today, row.amountMinor())) {
+            throw ApiException.rule(
+                    "savings_spent",
+                    "Part of these savings was already spent on an expense paid from savings. Void that expense first,"
+                            + " then void these savings.");
+        }
         if (row.journalEntryId() != null) {
             books.reverse(
                     row.journalEntryId(),

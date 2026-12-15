@@ -38,6 +38,8 @@ export interface ExpenseInput {
   explanation: string;
   /** Issue #1134: where the money came from; shop cash when not chosen. */
   paidFrom?: PaidFrom;
+  /** An edit (issue #830) always names its source, so moving it back to shop cash is sent too. */
+  editing?: boolean;
 }
 
 export interface ExpensePlan {
@@ -57,8 +59,8 @@ export function planExpense(input: ExpenseInput, categories: ExpenseCategory[]):
     amount_minor: minor ?? 0,
     ...(input.partyId ? { party_id: input.partyId } : {}),
     ...(explain ? { explanation: input.explanation.trim() } : {}),
-    // Shop cash is the server's default, so a cash expense is sent as it was before issue #1134.
-    ...(input.paidFrom && input.paidFrom !== 'cash' ? { paid_from: input.paidFrom } : {}),
+    // Shop cash is the server's default, so a new cash expense is sent as it was before issue #1134; an edit always names it.
+    ...((input.paidFrom && input.paidFrom !== 'cash') || input.editing ? { paid_from: input.paidFrom ?? 'cash' } : {}),
   };
   if (!input.categoryId) return { problem: 'Choose a category.', request };
   if (!input.itemId || !itemsOf(categories, input.categoryId).some((i) => i.id === input.itemId)) return { problem: 'Choose an item.', request };
@@ -99,6 +101,9 @@ export const PAID_FROM_LABELS: Record<PaidFrom, string> = { cash: 'Shop cash', s
 export function paidFromChoices(may: { savings: boolean; bank: boolean }): PaidFrom[] {
   return (['cash', 'savings', 'bank'] as const).filter((p) => p === 'cash' || may[p]);
 }
+
+/** Issue #1134 (the lead's decision on the review of #1135): offline the form keeps a non cash source and blocks the save. */
+export const PAID_FROM_NEEDS_NETWORK = 'Paying from savings or the bank needs the network.';
 
 /** The words after an expense's amount in a list: "from savings" or "from bank"; nothing for shop cash. */
 export function paidFromWords(paidFrom: PaidFrom | undefined): string {

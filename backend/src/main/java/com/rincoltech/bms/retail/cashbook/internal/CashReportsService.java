@@ -269,7 +269,11 @@ class CashReportsService {
                 support.currency(),
                 items,
                 spending,
-                spending.stream().mapToLong(SavingsSpending::amountMinor).sum(),
+                balance == null
+                        ? null
+                        : spending.stream()
+                                .mapToLong(SavingsSpending::amountMinor)
+                                .sum(),
                 balance);
     }
 

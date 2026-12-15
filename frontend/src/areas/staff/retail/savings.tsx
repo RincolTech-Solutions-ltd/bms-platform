@@ -237,7 +237,7 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
   return (
     <section aria-label="Spent from savings" className="stack">
       <h3>Spent from savings</h3>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
+      <ul className="rt-group-list">
         {r.spending?.map((e) => (
           <li key={e.expense_id} className="rt-card">
             <p className="rt-row"><strong>{showDate(e.business_date)}</strong><strong>{money(e.amount_minor ?? 0)}</strong></p>
@@ -245,8 +245,9 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
           </li>
         ))}
       </ul>
-      <p className="rt-total">Spent {money(r.spent_minor ?? 0)}</p>
-      {r.balance_minor !== undefined && <p>Savings now: <strong>{money(r.balance_minor)}</strong></p>}
+      {r.spent_minor !== undefined && <p className="rt-total">Spent {money(r.spent_minor)}</p>}
+      {/* The savings reserve at the end of the period the records show (the report's to date). */}
+      {r.balance_minor !== undefined && <p>Savings on {showDate(to)}: <strong>{money(r.balance_minor)}</strong></p>}
     </section>
   );
 }

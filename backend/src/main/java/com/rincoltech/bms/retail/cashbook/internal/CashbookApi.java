@@ -771,7 +771,9 @@ final class CashbookApi {
                             + " the caller holds retail.profit.read (issue #1134)")
             List<SavingsSpending> spending,
 
-            @Schema(description = "The total of spending") long spentMinor,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "The total of spending; absent without retail.profit.read in any shop asked for")
+            Long spentMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(

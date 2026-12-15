@@ -247,6 +247,22 @@ class BankingService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
+            // Issue #1134 (ADR-167 decision 10): money banked and then withdrawn or spent from the bank cannot be taken
+            // back,
+            // so a void that would leave the bank below zero on the banking's day or today is refused, under the bank's
+            // lock.
+            repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
+            if (figures.wouldGoBelowZero(
+                    CashPostings.PaidFrom.BANK,
+                    row.branchId(),
+                    row.businessDate(),
+                    support.dayOf(at),
+                    row.amountMinor())) {
+                throw ApiException.rule(
+                        "bank_spent",
+                        "The bank no longer holds this money: it was withdrawn or spent from the bank. Void that"
+                                + " withdrawal or expense first, then void this banking.");
+            }
             if (row.journalEntryId() != null) {
                 books.reverse(
                         row.journalEntryId(),
@@ -393,6 +409,9 @@ class BankingService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
+            // Issue #1134: a withdrawal void puts money back into the bank, under the lock an expense from the bank
+            // takes.
+            repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
             if (row.journalEntryId() != null) {
                 books.reverse(
                         row.journalEntryId(),

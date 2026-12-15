@@ -40,18 +40,30 @@ stored.
 5. **Who may choose.** Savings needs `retail.profit.read` at the shop, since the savings figures are the owner's (ADR-022
    decision 13, ADR-115) and a refusal would otherwise tell a till user what the savings hold. The bank needs
    `retail.withdrawal.record`, the owner's bank permission. 403 `paid_from_not_allowed` otherwise. The maker is judged when they
-   ask; on approval (ADR-091) only the balance is checked again.
+   ask; on approval (ADR-091) only the balance is checked again. An edit (`/replace`) that sends no `paid_from` keeps the
+   source of the expense it replaces, and keeping it needs no permission. Moving an expense off savings or the bank needs that
+   source's permission as well as the new one's, so a person who may not choose the old source cannot change it (403
+   `paid_from_not_allowed`; the edit is one transaction, so the old expense stands).
 6. **Keys stay the same.** `paid_from` is left out of the request's key hash when not sent, so a request kept on a phone before
-   this change replays under its key. The form sends it only for savings or bank.
+   this change replays under its key. A new expense sends it only for savings or bank; an edit always names it.
 7. **Reports.** Every expense answers `paid_from`. `GET /reports/cash/savings` adds `spending` (the expenses paid from savings,
    not voided), `spent_minor` and `balance_minor` (the savings reserve at the end of the period), only over shops where the
-   caller reads profit. The data export names "Expense from savings" or "Expense from bank".
+   caller reads profit; `spent_minor` and `balance_minor` are absent without it. The data export names "Expense from
+   savings" or "Expense from bank".
 8. **The screen.** "Paid from" is a segmented control after the amount: Shop cash (chosen), Shop savings, Bank, offering only
-   the sources the person may use and nothing when shop cash is the only one. Offline it is shop cash only, since the server
-   checks the balance when the entry is sent. The list and the saved panel say "from savings" or "from bank". The savings
-   screen shows "Spent from savings" and "Savings now" under its records.
+   the sources the person may use and nothing when shop cash is the only one. An edited expense keeps its source: one the
+   person may not choose shows as a read-only "Paid from" line and is sent as it was, never turned into shop cash. Offline the
+   choice stays, and a savings or bank expense is not saved: the form says "Paying from savings or the bank needs the
+   network.", since the server checks the balance. The list and the saved panel say "from savings" or "from bank". The
+   savings screen shows "Spent from savings" and "Savings on <the period's last day>" under its records.
 9. **No change to the cash book for old records.** A drawer expense already entered for money that came from savings is fixed by
    voiding it and entering it again with Paid from: Shop savings (or Edit, which does both).
+10. **Money already spent cannot be voided back.** A savings void takes the shop's savings lock and is refused (422
+    `savings_spent`) when the reserve, less the record's amount, would go below zero on the record's day or today: void the
+    expense paid from savings first. A banking void takes the bank lock and is refused (422 `bank_spent`) on the same rule
+    for the bank: void the withdrawal or the expense from the bank first. A withdrawal void takes the bank lock too, since it
+    puts money back. Savings have no overwrite of an existing record (an overwrite is the amount chosen when the record is
+    made, which only adds), so there is nothing more to guard there.
 
 ## Consequences
 
@@ -69,4 +81,6 @@ stored.
 - An edit of a backdated savings expense: the void of the old one is dated by the rule of pending ADR-166, and the new one is checked on its
   own day. Until pending ADR-166 dates the void on the record's own day, an edit that keeps the full savings of an earlier day can be
   refused.
+- Savings never go down except by an expense paid from them: moving savings to the bank or taking them out is issue #1137.
+- A banking void after a withdrawal that took the bank below zero is now refused until the withdrawal is voided.
 - A request to pay an expense from mobile money: a fourth source is a new value of `paid_from` and its own balance rule.

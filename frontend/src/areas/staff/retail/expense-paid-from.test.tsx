@@ -7,6 +7,7 @@ import { ExpenseForm, ExpenseRecords } from './expenses';
 import { PAID_FROM_LABELS, draftOfExpense, paidFromChoices, paidFromWords, planExpense } from './expenses-state';
 import { PROFIT, WITHDRAWAL_RECORD } from './permissions';
 import { SavingsSpending } from './savings';
+import { showDate } from './transfers';
 
 // Issue #1134 (ADR-167): an expense is paid from the shop's cash (the default), the shop's savings or the bank. Fabricated data.
 
@@ -22,6 +23,11 @@ describe('paid from rules', () => {
     expect('paid_from' in planExpense({ ...base, paidFrom: 'cash' }, categories).request).toBe(false);
     expect(planExpense({ ...base, paidFrom: 'savings' }, categories).request.paid_from).toBe('savings');
     expect(planExpense({ ...base, paidFrom: 'bank' }, categories).request.paid_from).toBe('bank');
+  });
+
+  it('names the source on an edit even when it is shop cash, so moving it back to the drawer is sent', () => {
+    expect(planExpense({ ...base, paidFrom: 'cash', editing: true }, categories).request.paid_from).toBe('cash');
+    expect(planExpense({ ...base, paidFrom: 'savings', editing: true }, categories).request.paid_from).toBe('savings');
   });
 
   it('offers shop cash always, savings with profit access and the bank with the withdrawal permission', () => {
@@ -67,6 +73,16 @@ describe('paid from on the form and the list', () => {
     expect(cashOnly).not.toContain('Shop savings');
   });
 
+  it('keeps and shows the source of an edited expense the person may not choose, never turning it into shop cash', () => {
+    const replaces: Expense = { id: 'x1', branch_id: branch, business_date: today, category_id: 'c1', item_id: 'i1', amount_minor: 4000, voided: false, paid_from: 'savings' };
+    const out = pageAs(sessionOf('admin', [PROFIT]), <ExpenseForm branchId={branch} replaces={replaces} />, clientWith());
+    expect(out).toContain('data-testid="expense-paid-from-kept">Shop savings<');
+    expect(out).not.toContain('role="radio"');
+    // The owner sees the choice with the expense's own source chosen.
+    const owner = page('admin', <ExpenseForm branchId={branch} replaces={replaces} />, clientWith());
+    expect(owner).toMatch(/aria-checked="true"[^>]*>Shop savings|data-state="on"[^>]*>Shop savings/);
+  });
+
   it('offers the bank without savings to a person without profit access', () => {
     const out = pageAs(sessionOf('admin', [PROFIT]), <ExpenseForm branchId={branch} />, clientWith());
     expect(out).toContain('Paid from');
@@ -104,7 +120,7 @@ describe('spent from savings', () => {
     expect(out).toContain('Spent from savings');
     expect(out).toContain('Premises / Shop rent');
     expect(out).toContain('Spent UGX 9,000');
-    expect(out).toContain('Savings now: <strong>UGX 1,000</strong>');
+    expect(out).toContain(`Savings on ${showDate(today)}: <strong>UGX 1,000</strong>`);
   });
 
   it('shows nothing when nothing was spent from savings', () => {

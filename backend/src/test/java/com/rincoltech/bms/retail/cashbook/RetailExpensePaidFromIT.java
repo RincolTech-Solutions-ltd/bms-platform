@@ -230,4 +230,128 @@ class RetailExpensePaidFromIT extends IntegrationTest {
                 .getBody();
         assertThat(expenses.get("total_minor").asLong()).isEqualTo(9_000);
     }
+
+    ResponseEntity<JsonNode> edit(UUID id, UUID[] item, long amount, String paidFrom, String perms) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("business_date", d2.toString());
+        body.put("category_id", item[0]);
+        body.put("item_id", item[1]);
+        body.put("amount_minor", amount);
+        if (paidFrom != null) {
+            body.put("paid_from", paidFrom);
+        }
+        return cb.post("/expenses/" + id + "/replace", body, perms);
+    }
+
+    boolean voided(UUID id) {
+        for (JsonNode row :
+                cb.get("/expenses?include_voided=true", ALL).getBody().get("items")) {
+            if (row.get("id").asString().equals(id.toString())) {
+                return row.get("voided").asBoolean();
+            }
+        }
+        throw new AssertionError("no expense " + id);
+    }
+
+    @Test
+    void anEditThatSendsNoSourceKeepsTheOneTheExpenseWasPaidFrom() {
+        UUID first = RetailTestSupport.id(expense(rent, 4_000, d2, "savings", ALL));
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(6_000);
+
+        ResponseEntity<JsonNode> r = edit(first, rent, 5_000, null, ALL);
+
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(r.getBody().get("paid_from").asString()).isEqualTo("savings");
+        // The old 4,000 went back to savings and the new 5,000 came out of them; the drawer never moved.
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(5_000);
+        assertThat(cb.accountMovement("cash_on_hand", hq)).isEqualTo(50_000);
+        assertThat(cb.accountMovement("operating_expenses", hq)).isEqualTo(5_000);
+    }
+
+    @Test
+    void aPersonWhoMayNotChooseSavingsKeepsThemOnAnEditButCannotMoveTheExpenseOffThem() {
+        UUID first = RetailTestSupport.id(expense(rent, 4_000, d2, "savings", ALL));
+
+        // CASHBOOK_ADMIN may edit (record and void) but holds no retail.profit.read.
+        ResponseEntity<JsonNode> moved = edit(first, rent, 4_000, "cash", CASHBOOK_ADMIN);
+        assertThat(moved.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(moved.getBody().get("code").asString()).isEqualTo("paid_from_not_allowed");
+        // The whole edit is one transaction: the old expense stands, its savings still spent.
+        assertThat(voided(first)).isFalse();
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(6_000);
+        assertThat(cb.accountMovement("cash_on_hand", hq)).isEqualTo(50_000);
+
+        ResponseEntity<JsonNode> kept = edit(first, rent, 3_000, null, CASHBOOK_ADMIN);
+        assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(kept.getBody().get("paid_from").asString()).isEqualTo("savings");
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(7_000);
+    }
+
+    @Test
+    void savingsAlreadySpentCannotBeVoidedUntilTheSpendingIs() {
+        UUID savings = UUID.fromString(
+                cb.get("/savings", ALL).getBody().get("items").get(0).get("id").asString());
+        UUID spent = RetailTestSupport.id(expense(rent, 4_000, d2, "savings", ALL));
+
+        ResponseEntity<JsonNode> refused = cb.voidIt("/savings/" + savings, "Entered twice", ALL);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("savings_spent");
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(6_000);
+
+        assertThat(cb.voidIt("/expenses/" + spent, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/savings/" + savings, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("savings_reserve", hq)).isZero();
+    }
+
+    @Test
+    void aBankingWhoseMoneyWasSpentFromTheBankCannotBeVoidedUntilTheSpendingIs() {
+        UUID banking = RetailTestSupport.id(cb.post(
+                "/bankings", Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 20_000), ALL));
+        UUID spent = RetailTestSupport.id(expense(salary, 8_000, d2, "bank", ALL));
+
+        ResponseEntity<JsonNode> refused = cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("bank_spent");
+        assertThat(cb.accountMovement("bank", hq)).isEqualTo(12_000);
+
+        assertThat(cb.voidIt("/expenses/" + spent, "Typed wrong", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("bank", hq)).isZero();
+    }
+
+    @Test
+    void aBankingVoidAndAnExpenseFromTheBankSentTogetherNeverBothPass() throws Exception {
+        // The bank lock (issue #1134): whichever comes second sees the other's posting and is refused.
+        UUID banking = RetailTestSupport.id(cb.post(
+                "/bankings", Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 20_000), ALL));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Future<ResponseEntity<JsonNode>> voiding = pool.submit(() -> {
+                start.await();
+                return cb.voidIt("/bankings/" + banking, "Wrong slip", ALL);
+            });
+            java.util.concurrent.Future<ResponseEntity<JsonNode>> spending = pool.submit(() -> {
+                start.await();
+                return expense(salary, 15_000, d2, "bank", ALL);
+            });
+            start.countDown();
+            boolean voidPassed = voiding.get(60, java.util.concurrent.TimeUnit.SECONDS)
+                    .getStatusCode()
+                    .is2xxSuccessful();
+            boolean spendPassed = spending.get(60, java.util.concurrent.TimeUnit.SECONDS)
+                    .getStatusCode()
+                    .is2xxSuccessful();
+            assertThat(voidPassed && spendPassed).isFalse();
+            assertThat(voidPassed || spendPassed).isTrue();
+            assertThat(cb.accountMovement("bank", hq)).isGreaterThanOrEqualTo(0);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

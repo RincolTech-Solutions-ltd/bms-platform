@@ -231,11 +231,14 @@ class ExpenseService {
      * of the approval) and its reason, if any, is audited with the expense.
      */
     private Checked check(UUID branch, ExpenseRequest r, boolean approved) {
-        return check(branch, r, approved, null);
+        return check(branch, r, approved, null, null);
     }
 
-    /** As above for an edit, which may keep the receipt of the expense it replaces ({@code replacing}). */
-    private Checked check(UUID branch, ExpenseRequest r, boolean approved, UUID replacing) {
+    /**
+     * As above for an edit, which may keep the receipt of the expense it replaces ({@code replacing}) and the source it was
+     * paid from ({@code kept}, issue #1134).
+     */
+    private Checked check(UUID branch, ExpenseRequest r, boolean approved, UUID replacing, CashPostings.PaidFrom kept) {
         LocalDate date;
         EntryDates.Backdate backdate;
         if (approved) {
@@ -282,7 +285,7 @@ class ExpenseService {
                             List.of(new FieldProblem("party_id", "unknown_party", "No such active beneficiary."))));
         }
         UUID receipt = checkReceipt(r.receiptDocumentId(), approved, replacing);
-        CashPostings.PaidFrom from = paidFrom(r, branch, date, approved);
+        CashPostings.PaidFrom from = paidFrom(r, branch, date, approved, kept);
         return new Checked(branch, date, backdate, category, item, party, explanation, receipt, from);
     }
 
@@ -292,24 +295,35 @@ class ExpenseService {
      * 13) and the bank {@code retail.withdrawal.record} (the bank is the owner's, as withdrawals are); the maker's permission
      * is judged when they ask, not again on approval. Savings or bank is refused above its balance, both on the expense's day
      * and today, under a lock on that source so two expenses sent together never spend the same money.
+     *
+     * <p>An edit ({@code kept} is the source of the expense it replaces) keeps that source when none is sent, and keeping it
+     * needs no permission. Moving an expense off savings or the bank needs that source's permission too, so a person who may
+     * not choose it cannot change it (the lead's decision on the review of #1135).
      */
-    private CashPostings.PaidFrom paidFrom(ExpenseRequest r, UUID branch, LocalDate date, boolean approved) {
+    private CashPostings.PaidFrom paidFrom(
+            ExpenseRequest r, UUID branch, LocalDate date, boolean approved, CashPostings.PaidFrom kept) {
         CashPostings.PaidFrom from = CashPostings.PaidFrom.of(r.paidFrom());
         if (from == null) {
             throw ApiException.validation(
                     List.of(new FieldProblem("paid_from", "invalid", "Paid from is cash, savings or bank.")));
         }
+        Principal principal = CurrentPrincipal.require();
+        if (!approved
+                && kept != null
+                && kept != from
+                && kept != CashPostings.PaidFrom.CASH
+                && !mayChoose(principal, kept, branch)) {
+            throw notAllowed(
+                    kept == CashPostings.PaidFrom.SAVINGS
+                            ? "This expense was paid from the shop's savings. Only the owner can change where it was paid from."
+                            : "This expense was paid from the bank. Only the owner can change where it was paid from.");
+        }
         if (from == CashPostings.PaidFrom.CASH) {
             return from;
         }
-        Principal principal = CurrentPrincipal.require();
         boolean savings = from == CashPostings.PaidFrom.SAVINGS;
-        if (!approved
-                && !principal.may(savings ? CashbookSupport.PROFIT_READ : CashbookSupport.WITHDRAWAL_RECORD, branch)) {
-            throw new ApiException(
-                    org.springframework.http.HttpStatus.FORBIDDEN,
-                    "paid_from_not_allowed",
-                    "Not allowed",
+        if (!approved && from != kept && !mayChoose(principal, from, branch)) {
+            throw notAllowed(
                     savings
                             ? "Only the owner can pay an expense from the shop's savings. Choose Shop cash."
                             : "Only the owner can pay an expense from the bank. Choose Shop cash.");
@@ -332,6 +346,20 @@ class ExpenseService {
                                     + " Shop cash.");
         }
         return from;
+    }
+
+    /** Savings needs profit read at the shop, the bank the withdrawal permission (ADR-167 decision 5). */
+    private static boolean mayChoose(Principal principal, CashPostings.PaidFrom source, UUID branch) {
+        return switch (source) {
+            case CASH -> true;
+            case SAVINGS -> principal.may(CashbookSupport.PROFIT_READ, branch);
+            case BANK -> principal.may(CashbookSupport.WITHDRAWAL_RECORD, branch);
+        };
+    }
+
+    private static ApiException notAllowed(String words) {
+        return new ApiException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "paid_from_not_allowed", "Not allowed", words);
     }
 
     /**
@@ -521,11 +549,11 @@ class ExpenseService {
                     r.dateReason(),
                     // Edits stay online only (issue #812).
                     null,
-                    // Issue #1134: the edit says where the money came from, as a new expense does.
-                    r.paidFrom());
+                    // Issue #1134: the edit keeps where the money came from unless it names another source.
+                    r.paidFrom() != null ? r.paidFrom() : old.paidFrom());
             UUID branch = branchContext.resolve(CashbookSupport.EXPENSE_RECORD, old.branchId());
             // ADR-120: the edited expense is a new entry; an earlier day is the owner's, with a reason, audited.
-            Checked typed = check(branch, edited, false, id);
+            Checked typed = check(branch, edited, false, id, CashPostings.PaidFrom.of(old.paidFrom()));
             Checked c = typed.withExplanation(linked(typed.explanation(), old.itemName(), old.businessDate()));
             if (approvals.rule(ExpenseAction.TYPE).asks(edited.amountMinor())) {
                 throw ApiException.rule(

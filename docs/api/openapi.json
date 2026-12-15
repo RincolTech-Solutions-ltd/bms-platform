@@ -22695,7 +22695,7 @@
             "type" : "array"
           },
           "spent_minor" : {
-            "description" : "The total of spending",
+            "description" : "The total of spending; absent without retail.profit.read in any shop asked for",
             "format" : "int64",
             "type" : "integer"
           },
