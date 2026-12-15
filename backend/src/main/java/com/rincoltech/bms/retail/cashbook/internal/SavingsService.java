@@ -703,7 +703,7 @@ class SavingsService {
                 r.voided().at(),
                 r.voided().reason(),
                 r.historical(),
-                support.voidLandsOn(r.branchId(), r.businessDate(), r.voided().voided(), r.historical()));
+                support.voidLandsOn(r.branchId(), r.businessDate(), true, r.voided().voided(), r.historical()));
     }
 
     @Transactional
@@ -733,7 +733,7 @@ class SavingsService {
         if (figures.voidWouldOverdraw(
                 CashPostings.PaidFrom.SAVINGS,
                 row.branchId(),
-                support.voidDate(row.branchId(), row.businessDate(), at),
+                support.voidDate(row.branchId(), row.businessDate(), at, true),
                 support.dayOf(at),
                 row.amountMinor())) {
             throw ApiException.rule(
@@ -745,6 +745,7 @@ class SavingsService {
                 row.journalEntryId(),
                 row.branchId(),
                 row.businessDate(),
+                true,
                 at,
                 CashPostings.ref("Void savings", id),
                 CashPostings.voidKey(CashPostings.SAVINGS, id));

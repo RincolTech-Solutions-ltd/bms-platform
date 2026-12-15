@@ -251,10 +251,17 @@ export function savedFor<T>(saved: { branchId: string | null; value: T } | null,
 /**
  * The day a void corrects, in the words the void form shows (issue #1132, ADR-166), from the server's `void_lands_on`
  * for the record, never the phone's clock: the record's own day, or today when that day's cash is banked, it is more than
- * 7 days back for someone who may not back-date, or its month is closed. Null when the server sent no day.
+ * 7 days back for someone who may not back-date, or its month is closed. {@code from} is where the money came from or went
+ * ({@code paid_from} of an expense, {@code method} of a repayment); absent or cash means the drawer. Null when the server
+ * sent no day.
  */
-export function voidLandsOn(landsOn: string | undefined, day: string | undefined): string | null {
+export function voidLandsOn(landsOn: string | undefined, day: string | undefined, from?: string): string | null {
   if (!landsOn) return null;
+  // Money that never passed through the drawer (an expense paid from savings or the bank, a repayment by mobile money or
+  // bank) is not on the cash book: say where it is corrected, never the cash book or its banking (ADR-166 decision 1).
+  if (from === 'savings') return `It comes off the shop's savings on ${shortDate(landsOn)}.`;
+  if (from === 'bank') return `It comes off the bank on ${shortDate(landsOn)}.`;
+  if (from === 'mobile_money') return `It is corrected on ${shortDate(landsOn)}.`;
   if (!day || landsOn <= day) return `It comes off the cash book of ${shortDate(landsOn)}, the day it is dated.`;
   return `It comes off today's cash book (${shortDate(landsOn)}), not that of ${shortDate(day)}: that day's cash is banked, it is too far back to change, or its month is closed.`;
 }

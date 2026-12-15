@@ -14982,7 +14982,7 @@ export interface components {
             taken_by_party_id?: string;
             /**
              * Format: date
-             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
              */
             void_lands_on?: string;
             void_reason?: string;
@@ -15193,7 +15193,7 @@ export interface components {
             reference?: string;
             /**
              * Format: date
-             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
              */
             void_lands_on?: string;
             void_reason?: string;
@@ -17085,7 +17085,7 @@ export interface components {
             receipt_document_id?: string;
             /**
              * Format: date
-             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
              */
             void_lands_on?: string;
             void_reason?: string;
@@ -19878,7 +19878,7 @@ export interface components {
             paid_on?: string;
             /**
              * Format: date
-             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
              */
             void_lands_on?: string;
             void_reason?: string;
@@ -20634,7 +20634,7 @@ export interface components {
             total_sold_minor?: number;
             /**
              * Format: date
-             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
              */
             void_lands_on?: string;
             void_reason?: string;
@@ -22651,7 +22651,7 @@ export interface components {
             purpose?: string;
             /**
              * Format: date
-             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
              */
             void_lands_on?: string;
             void_reason?: string;

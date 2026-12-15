@@ -275,13 +275,37 @@ class CashFigures {
      * or the bank, with its reversal dated {@code postedOn} (the record's own day or today, ADR-166), would newly push that
      * balance below zero at the end of any day from {@code postedOn} to {@code today}: a back-dated reversal lowers every
      * later day too, and money spent in between must not go negative. A balance already below zero on a day (a bank with no
-     * opening balance entered) is not this void's doing, so that day never blocks the void.
+     * opening balance entered) is not this void's doing, so that day never blocks the void. One balance read at {@code
+     * postedOn}, then the ledger's per-day movements walked forward to {@code today}: the number of reads does not grow with how
+     * far back the void goes.
      */
     boolean voidWouldOverdraw(
             CashPostings.PaidFrom source, UUID branch, LocalDate postedOn, LocalDate today, long amountMinor) {
         LocalDate last = today.isBefore(postedOn) ? postedOn : today;
+        long held;
+        Map<LocalDate, Long> movement = new TreeMap<>();
+        if (source == CashPostings.PaidFrom.SAVINGS) {
+            held = savingsBalance(branch, postedOn);
+            if (postedOn.isBefore(last)) {
+                movement.putAll(ledger.movementByDay("savings_reserve", branch, postedOn.plusDays(1), last));
+            }
+        } else {
+            // The bank is one balance across every branch: walk the movements of each branch that has an entry by then.
+            held = 0;
+            for (String bank : accounts("bank", branch)) {
+                held += ledger.balanceByBranch(bank, postedOn).values().stream()
+                        .mapToLong(Long::longValue)
+                        .sum();
+                if (postedOn.isBefore(last)) {
+                    for (UUID each : ledger.balanceByBranch(bank, last).keySet()) {
+                        ledger.movementByDay(bank, each, postedOn.plusDays(1), last)
+                                .forEach((d, m) -> movement.merge(d, m, Long::sum));
+                    }
+                }
+            }
+        }
         for (LocalDate d = postedOn; !d.isAfter(last); d = d.plusDays(1)) {
-            long held = source == CashPostings.PaidFrom.SAVINGS ? savingsBalance(branch, d) : bankBalance(branch, d);
+            held += movement.getOrDefault(d, 0L);
             if (held >= 0 && held - amountMinor < 0) {
                 return true;
             }

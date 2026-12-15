@@ -242,7 +242,7 @@ export function ExpenseRowActions({ row, onDeleted }: { row: Expense; onDeleted?
   });
   const branchId = row.branch_id ?? '';
   if (mode === 'edit') {
-    const landsOn = voidLandsOn(row.void_lands_on, row.business_date);
+    const landsOn = voidLandsOn(row.void_lands_on, row.business_date, row.paid_from);
     return (
       <>
         {landsOn && <p className="hint" data-testid="edit-expense-lands-on">Saving deletes the old expense. {landsOn}</p>}
@@ -254,7 +254,7 @@ export function ExpenseRowActions({ row, onDeleted }: { row: Expense; onDeleted?
     return (
       <form className="stack" aria-label="Delete this expense" onSubmit={(e) => { e.preventDefault(); if (!remove.isPending) remove.mutate(); }}>
         <p className="alert alert-warning" data-testid="delete-expense-question">
-          <strong>Delete this expense?</strong> It stops counting in the cash book and the reports. It stays in this list marked Voided. {voidLandsOn(row.void_lands_on, row.business_date)}
+          <strong>Delete this expense?</strong> {row.paid_from === 'savings' || row.paid_from === 'bank' ? 'It stops counting in the reports.' : 'It stops counting in the cash book and the reports.'} It stays in this list marked Voided. {voidLandsOn(row.void_lands_on, row.business_date, row.paid_from)}
         </p>
         <label htmlFor={`delete-expense-${row.id ?? ''}`}>Why? (optional)</label>
         <input id={`delete-expense-${row.id ?? ''}`} maxLength={300} value={reason} onChange={(e) => { key.current = newIdempotencyKey(); setReason(e.target.value); }} />

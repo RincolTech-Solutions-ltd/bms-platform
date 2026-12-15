@@ -335,7 +335,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
               {r.historical && <> <ImportedBadge /></>}
               {r.voided && <> <span className="badge badge-warning">Voided</span>{r.void_reason ? ` because: ${r.void_reason}` : ''}</>}
             </p>
-            {voidOffered(r, mayVoid) && <VoidAction what="repayment" run={(reason, key) => retail.voidRepayment(advance.id ?? '', r.id ?? '', reason, key)} onVoided={() => onVoided?.('Repayment voided.')} day={r.paid_on} landsOn={r.void_lands_on} />}
+            {voidOffered(r, mayVoid) && <VoidAction what="repayment" run={(reason, key) => retail.voidRepayment(advance.id ?? '', r.id ?? '', reason, key)} onVoided={() => onVoided?.('Repayment voided.')} day={r.paid_on} landsOn={r.void_lands_on} from={r.method} />}
           </li>
         ))}
       </ul>

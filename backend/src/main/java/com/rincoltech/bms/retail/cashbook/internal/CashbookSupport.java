@@ -169,21 +169,27 @@ class CashbookSupport implements ClosedTills {
         return periodOpen.test(day) ? day : today;
     }
 
-    /** {@link #voidDate(LocalDate, LocalDate, BooleanSupplier, BooleanSupplier, Predicate)} for the caller at {@code branch}. */
-    LocalDate voidDate(UUID branch, LocalDate day, Instant at) {
+    /**
+     * {@link #voidDate(LocalDate, LocalDate, BooleanSupplier, BooleanSupplier, Predicate)} for the caller at {@code branch}.
+     * {@code drawer} says whether the record moved the till's cash: only then does a banked (closed) day send the reversal to
+     * today. An expense paid from savings or the bank, or a repayment by mobile money or bank, never touched the drawer, so the
+     * day's banking says nothing about it; the 7-day, back-date and open-month checks still apply (ADR-166 decision 1).
+     */
+    LocalDate voidDate(UUID branch, LocalDate day, Instant at, boolean drawer) {
         return voidDate(
                 day,
                 dayOf(at),
-                () -> closed(branch, day),
+                () -> drawer && closed(branch, day),
                 () -> CurrentPrincipal.require().may(EntryDates.BACKDATE, branch),
                 ledger::periodOpen);
     }
 
     /**
      * The day a void of this record would correct now, for the caller (the {@code void_lands_on} of a cash book record,
-     * issue #1132): null when the record is voided, imported, or the caller may not void it at its branch.
+     * issue #1132): null when the record is voided, imported, or the caller may not void it at its branch. {@code drawer} as
+     * in {@link #voidDate(UUID, LocalDate, Instant, boolean)}.
      */
-    LocalDate voidLandsOn(UUID branch, LocalDate day, boolean voided, boolean historical) {
+    LocalDate voidLandsOn(UUID branch, LocalDate day, boolean drawer, boolean voided, boolean historical) {
         if (voided || historical || !CurrentPrincipal.require().may(VOID, branch)) {
             return null;
         }
@@ -192,7 +198,7 @@ class CashbookSupport implements ClosedTills {
         return voidDate(
                 day,
                 dayOf(now()),
-                () -> seen.computeIfAbsent("closed:" + branch + ":" + day, k -> closed(branch, day)),
+                () -> drawer && seen.computeIfAbsent("closed:" + branch + ":" + day, k -> closed(branch, day)),
                 () -> CurrentPrincipal.require().may(EntryDates.BACKDATE, branch),
                 d -> seen.computeIfAbsent("period:" + YearMonth.from(d), k -> ledger.periodOpen(d)));
     }
@@ -241,16 +247,23 @@ class CashbookSupport implements ClosedTills {
      * record has no entry (an amount of zero). {@code recordDate} is the record's {@code business_date} ({@code paid_on} for a
      * repayment), the one anchor of the rule, the lock and {@code void_lands_on}: it is always the original entry's
      * {@code entry_date}, since every create posts and stores the same date and neither is ever changed (ADR-166 decision 1).
-     * Run under the branch-day lock of that day. A month closed between the check and the posting ({@code period_closed}) is
+     * {@code drawer} as in {@link #voidDate(UUID, LocalDate, Instant, boolean)}. Run under the branch-day lock of that day. A
+     * month closed between the check and the posting ({@code period_closed}) is
      * undone to a savepoint and the reversal is dated today instead.
      */
     LocalDate reverseVoid(
-            UUID entryId, UUID branch, LocalDate recordDate, Instant at, String reference, String idempotencyKey) {
+            UUID entryId,
+            UUID branch,
+            LocalDate recordDate,
+            boolean drawer,
+            Instant at,
+            String reference,
+            String idempotencyKey) {
         if (entryId == null) {
             return null;
         }
         LocalDate today = dayOf(at);
-        LocalDate on = voidDate(branch, recordDate, at);
+        LocalDate on = voidDate(branch, recordDate, at, drawer);
         if (on.equals(today)) {
             books.reverse(entryId, today, reference, idempotencyKey);
             return today;

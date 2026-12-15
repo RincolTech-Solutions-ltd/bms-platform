@@ -29,7 +29,9 @@ call, as entering one is (ADR-120).
    - the day is before today in the tenant's zone (a record of today reverses today, so a same-day void still nets to zero);
    - the day's till is not closed: no active banking record of the branch on that day (`ClosedTills.closed`, issue #812), so a
      banked day never gets a shortfall it did not have. A banking voided on a later day therefore always reverses today, since
-     it closes its own day;
+     it closes its own day. This check applies only to a record that moved the drawer's cash: an expense paid from savings or
+     the bank (`paid_from` not `cash`, ADR-167) and a repayment by mobile money or bank (`method` not `cash`) never passed
+     through the till, so the day's banking says nothing about them and is skipped; the two checks below still apply;
    - the day is within `CashbookSupport.RECENT_DAYS` (7) of today, or the caller holds `retail.entry.backdate` at the branch
      (`EntryDates.BACKDATE`), so nobody who may not back-date restates an old day;
    - the day's accounting month is open in `gl_periods`.
@@ -44,7 +46,11 @@ call, as entering one is (ADR-120).
    voided or imported, or the caller may not void it at its branch. The Void form, the expense Delete question and the expense
    Edit form (which voids the old expense through `POST /retail/expenses/{id}/replace`) word the day from it, never from the
    phone's clock: "It comes off the cash book of 3 Oct 2026, the day it is dated.", or "It comes off today's cash book (8 Oct
-   2026), not that of 3 Oct 2026: that day's cash is banked, it is too far back to change, or its month is closed."
+   2026), not that of 3 Oct 2026: that day's cash is banked, it is too far back to change, or its month is closed." For a
+   record that never touched the drawer the words name where the money is corrected and never the cash book or banking: "It
+   comes off the shop's savings on 3 Oct 2026." (expense paid from savings), "It comes off the bank on 3 Oct 2026." (expense
+   paid from the bank, repayment by bank) and "It is corrected on 3 Oct 2026." (repayment by mobile money); the expense
+   Delete question then says only that it stops counting in the reports.
 3. **Locks and the closing race.** Every cash book void takes the branch-day lock of the record's day
    (`CashbookRepository.lockBranchDay`, ADR-080 decision 3), as the expense void already did, so it is ordered with that day's
    savings and expense creates. The ledger reads a month's status `FOR SHARE` when it posts (`JdbcLedgerPosting.openPeriod`),
@@ -55,7 +61,9 @@ call, as entering one is (ADR-120).
 4. **A void that takes money back out of savings or the bank checks every day it touches (issue #1138).** ADR-167 decision
    10 refuses a savings or banking void that would push the savings reserve or the bank below zero. With a reversal dated
    the record's own day, the void lowers that balance on every day from that day to today, so `CashFigures.voidWouldOverdraw`
-   checks the end of each of those days, not only today. The day lock is taken before the source lock, in the order of the
+   checks the end of each of those days, not only today. It reads the balance once at the reversal's date and walks the
+   ledger's per-day movements (`LedgerAccounts.movementByDay`) forward to today, so the reads do not grow with how far back
+   the void goes; the bank, one balance across branches, walks each branch's movements. The day lock is taken before the source lock, in the order of the
    expense path, so the two never wait on each other.
 5. **Audit.** Every `retail.*.voided` row carries `reversed_on`, the date the reversal was dated, beside the reason; a record
    with no entry (an amount of zero) has none.

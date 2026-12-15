@@ -138,7 +138,7 @@ export function Warnings({ words }: { words: string[] }) {
  * Voids a record with a reason (FR-RET-28). One Idempotency-Key per attempt: a retry after a lost
  * answer reuses it, and changing the reason starts a fresh one.
  */
-export function VoidAction({ what, run, onVoided, day, landsOn }: { what: string; run: (reason: string, key: string) => Promise<unknown>; onVoided?: () => void; day?: string; landsOn?: string }) {
+export function VoidAction({ what, run, onVoided, day, landsOn, from }: { what: string; run: (reason: string, key: string) => Promise<unknown>; onVoided?: () => void; day?: string; landsOn?: string; from?: string }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -172,7 +172,7 @@ export function VoidAction({ what, run, onVoided, day, landsOn }: { what: string
         if (reasonGiven(asked, reason.trim() !== '') && !void_.isPending) void_.mutate();
       }}
     >
-      {voidLandsOn(landsOn, day) && <p className="hint" data-testid="void-lands-on">{voidLandsOn(landsOn, day)}</p>}
+      {voidLandsOn(landsOn, day, from) && <p className="hint" data-testid="void-lands-on">{voidLandsOn(landsOn, day, from)}</p>}
       <ReasonField id={id} label={`Why is this ${what} being voided?`} value={reason} onChange={(r) => { key.current = newIdempotencyKey(); setReason(r); }} asked={asked} />
       <Problem error={void_.error} />
       <div className="cluster">

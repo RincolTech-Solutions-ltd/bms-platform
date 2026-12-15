@@ -26,8 +26,9 @@ final class CashbookApi {
 
     static final String VOID_LANDS_ON =
             "Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own"
-                    + " day when it is earlier, its till is not closed, it is within 7 days or the caller may back-date, and its month is"
-                    + " open; else today. Absent when the record is voided or imported, or the caller may not void it.";
+                    + " day when it is earlier, its till is not closed (cash records only), it is within 7 days or the"
+                    + " caller may back-date, and its month is open; else today. Absent when the record is voided or"
+                    + " imported, or the caller may not void it.";
     static final String PROFIT_ONLY = "Present only with retail.profit.read in the record's branch";
     /** Issue #814: the day's savings on the expected-to-bank answer. */
     static final String SAVINGS_LINE = "Present with retail.profit.read in the branch, or while the owner's setting"

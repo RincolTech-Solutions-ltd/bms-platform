@@ -7,6 +7,11 @@ describe('cash book plain logic', () => {
     expect(voidLandsOn('2026-11-30', '2026-11-30')).toBe('It comes off the cash book of 30 Nov 2026, the day it is dated.');
     expect(voidLandsOn('2026-12-15', '2026-11-30')).toBe("It comes off today's cash book (15 Dec 2026), not that of 30 Nov 2026: that day's cash is banked, it is too far back to change, or its month is closed.");
     expect(voidLandsOn(undefined, '2026-11-30')).toBeNull();
+    expect(voidLandsOn('2026-11-30', '2026-11-30', 'cash')).toBe('It comes off the cash book of 30 Nov 2026, the day it is dated.');
+    expect(voidLandsOn('2026-11-30', '2026-11-30', 'savings')).toBe("It comes off the shop's savings on 30 Nov 2026.");
+    expect(voidLandsOn('2026-12-15', '2026-11-30', 'bank')).toBe('It comes off the bank on 15 Dec 2026.');
+    expect(voidLandsOn('2026-11-30', '2026-11-30', 'mobile_money')).toBe('It is corrected on 30 Nov 2026.');
+    expect(voidLandsOn(undefined, '2026-11-30', 'savings')).toBeNull();
   });
 
   it('reads an amount in whole shillings and refuses anything else', () => {

@@ -230,7 +230,7 @@ class BankingService {
                 b.voided().at(),
                 b.voided().reason(),
                 b.historical(),
-                support.voidLandsOn(b.branchId(), b.businessDate(), b.voided().voided(), b.historical()));
+                support.voidLandsOn(b.branchId(), b.businessDate(), true, b.voided().voided(), b.historical()));
     }
 
     @Transactional
@@ -257,7 +257,7 @@ class BankingService {
             if (figures.voidWouldOverdraw(
                     CashPostings.PaidFrom.BANK,
                     row.branchId(),
-                    support.voidDate(row.branchId(), row.businessDate(), at),
+                    support.voidDate(row.branchId(), row.businessDate(), at, true),
                     support.dayOf(at),
                     row.amountMinor())) {
                 throw ApiException.rule(
@@ -269,6 +269,7 @@ class BankingService {
                     row.journalEntryId(),
                     row.branchId(),
                     row.businessDate(),
+                    true,
                     at,
                     CashPostings.ref("Void banked", id),
                     CashPostings.voidKey(CashPostings.BANKING, id));
@@ -397,7 +398,7 @@ class BankingService {
                 w.voided().at(),
                 w.voided().reason(),
                 w.historical(),
-                support.voidLandsOn(w.branchId(), w.businessDate(), w.voided().voided(), w.historical()));
+                support.voidLandsOn(w.branchId(), w.businessDate(), true, w.voided().voided(), w.historical()));
     }
 
     @Transactional
@@ -423,6 +424,7 @@ class BankingService {
                     row.journalEntryId(),
                     row.branchId(),
                     row.businessDate(),
+                    true,
                     at,
                     CashPostings.ref("Void withdrawal", id),
                     CashPostings.voidKey(CashPostings.WITHDRAWAL, id));

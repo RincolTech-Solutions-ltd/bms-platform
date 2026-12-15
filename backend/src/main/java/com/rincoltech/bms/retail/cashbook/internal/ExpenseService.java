@@ -521,7 +521,11 @@ class ExpenseService {
                 e.voided().reason(),
                 e.historical(),
                 e.paidFrom(),
-                support.voidLandsOn(e.branchId(), e.businessDate(), e.voided().voided(), e.historical()));
+                support.voidLandsOn(
+                        e.branchId(),
+                        e.businessDate(),
+                        CashPostings.PaidFrom.CASH.value().equals(e.paidFrom()),
+                        e.voided().voided(), e.historical()));
     }
 
     @Transactional
@@ -618,6 +622,7 @@ class ExpenseService {
                 row.journalEntryId(),
                 row.branchId(),
                 row.businessDate(),
+                CashPostings.PaidFrom.CASH.value().equals(row.paidFrom()),
                 at,
                 CashPostings.ref("Void expense", id),
                 CashPostings.voidKey(CashPostings.EXPENSE, id));
