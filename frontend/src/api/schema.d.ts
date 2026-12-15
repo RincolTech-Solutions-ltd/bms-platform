@@ -17063,6 +17063,11 @@ export interface components {
             /** Format: uuid */
             item_id?: string;
             item_name?: string;
+            /**
+             * @description Where the money came from (issue #1134): cash (the drawer), savings or bank
+             * @enum {string}
+             */
+            paid_from?: "cash" | "savings" | "bank";
             /** Format: uuid */
             party_id?: string;
             party_name?: string;
@@ -17115,6 +17120,11 @@ export interface components {
             /** Format: uuid */
             item_id: string;
             offline?: components["schemas"]["RetailOfflineEntry"];
+            /**
+             * @description Where the money came from: cash (the shop's drawer, the default when not sent), savings (the shop's savings; needs retail.profit.read at the shop) or bank (needs retail.withdrawal.record). Savings and bank are refused above their balance.
+             * @enum {string}
+             */
+            paid_from?: "cash" | "savings" | "bank";
             /** Format: uuid */
             party_id?: string;
             /** Format: uuid */
@@ -20663,10 +20673,22 @@ export interface components {
             user_id?: string;
         };
         RetailSavingsReport: {
+            /**
+             * Format: int64
+             * @description What the savings hold at the end of the period, from the ledger's savings reserve, over the shops where the caller holds retail.profit.read; absent when there is none (issue #1134)
+             */
+            balance_minor?: number;
             currency?: string;
             /** Format: date */
             from?: string;
             items?: components["schemas"]["RetailSavingsDay"][];
+            /** @description Expenses paid from savings in the period, not voided, newest first; only shops where the caller holds retail.profit.read (issue #1134) */
+            spending?: components["schemas"]["RetailSavingsSpending"][];
+            /**
+             * Format: int64
+             * @description The total of spending
+             */
+            spent_minor?: number;
             /** Format: date */
             to?: string;
         };
@@ -20693,6 +20715,18 @@ export interface components {
             /** Format: int64 */
             total_minor?: number;
             years?: components["schemas"]["RetailSavingsYear"][];
+        };
+        RetailSavingsSpending: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: date */
+            business_date?: string;
+            category_name?: string;
+            /** Format: uuid */
+            expense_id?: string;
+            item_name?: string;
         };
         RetailSavingsSuggestion: {
             /**

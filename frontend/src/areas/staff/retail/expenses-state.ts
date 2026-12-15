@@ -1,4 +1,4 @@
-import type { Expense, ExpenseCategory, ExpenseItem, ExpenseRequest } from '../../../api/retail';
+import type { Expense, ExpenseCategory, ExpenseItem, ExpenseRequest, PaidFrom } from '../../../api/retail';
 import { amountOrNull, dateFields, type EntryDate } from './cash-state';
 import { deleteReasonOf, typedAmount } from './sale-actions-state';
 
@@ -36,6 +36,8 @@ export interface ExpenseInput {
   partyId: string;
   amount: string;
   explanation: string;
+  /** Issue #1134: where the money came from; shop cash when not chosen. */
+  paidFrom?: PaidFrom;
 }
 
 export interface ExpensePlan {
@@ -55,6 +57,8 @@ export function planExpense(input: ExpenseInput, categories: ExpenseCategory[]):
     amount_minor: minor ?? 0,
     ...(input.partyId ? { party_id: input.partyId } : {}),
     ...(explain ? { explanation: input.explanation.trim() } : {}),
+    // Shop cash is the server's default, so a cash expense is sent as it was before issue #1134.
+    ...(input.paidFrom && input.paidFrom !== 'cash' ? { paid_from: input.paidFrom } : {}),
   };
   if (!input.categoryId) return { problem: 'Choose a category.', request };
   if (!input.itemId || !itemsOf(categories, input.categoryId).some((i) => i.id === input.itemId)) return { problem: 'Choose an item.', request };
@@ -81,6 +85,22 @@ export const draftOfExpense = (e: Expense) => ({
   itemId: e.item_id ?? '',
   partyId: e.party_id ?? '',
   amount: typedAmount(e.amount_minor ?? 0),
+  paidFrom: e.paid_from ?? 'cash',
   // The words the server adds to name the expense it replaced are not the person's own: the next edit adds them afresh.
   explanation: (e.explanation ?? '').replace(/\s*Replaces the .* entry of .*, edited\.$/, ''),
 });
+
+// Issue #1134 (ADR-167): an expense is paid from the shop's cash (the drawer, the default), its savings or the bank.
+
+/** The choices of "Paid from", in the order the form shows them. */
+export const PAID_FROM_LABELS: Record<PaidFrom, string> = { cash: 'Shop cash', savings: 'Shop savings', bank: 'Bank' };
+
+/** The sources a person may pay from at a shop: shop cash always, savings with profit read, the bank with withdrawals. */
+export function paidFromChoices(may: { savings: boolean; bank: boolean }): PaidFrom[] {
+  return (['cash', 'savings', 'bank'] as const).filter((p) => p === 'cash' || may[p]);
+}
+
+/** The words after an expense's amount in a list: "from savings" or "from bank"; nothing for shop cash. */
+export function paidFromWords(paidFrom: PaidFrom | undefined): string {
+  return paidFrom === 'savings' ? 'from savings' : paidFrom === 'bank' ? 'from bank' : '';
+}

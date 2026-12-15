@@ -29,4 +29,14 @@ class OfflineAdvanceKeyShapeTest {
                 .contains("dateReason");
         assertThat(repayment).doesNotContain("offline").contains("dateReason");
     }
+
+    @Test
+    void anExpenseSentWithoutPaidFromHashesAsBeforeIssue1134() {
+        String old = MAPPER.writeValueAsString(
+                new CashbookApi.ExpenseRequest(ID, null, ID, ID, null, 900L, null, null, null, null, null).forKey());
+        String bank = MAPPER.writeValueAsString(
+                new CashbookApi.ExpenseRequest(ID, null, ID, ID, null, 900L, null, null, null, null, "bank").forKey());
+        assertThat(old).doesNotContain("paidFrom").contains("dateReason");
+        assertThat(bank).contains("\"paidFrom\":\"bank\"");
+    }
 }

@@ -107,6 +107,8 @@ export const CASHBOOK_VOID = 'retail.cashbook.void';
 export const BACKDATE = 'retail.entry.backdate';
 export const EXPENSE_MANAGE = 'retail.expense.manage';
 export const EXPENSE_RECORD = 'retail.expense.record';
+/** Record a bank withdrawal; also pays an expense from the bank (issue #1134). */
+export const WITHDRAWAL_RECORD = 'retail.withdrawal.record';
 /** Report usage or damage; also adds the receipt photo to such an entry (issue #819). */
 export const USAGE_REPORT = 'retail.usage.report';
 

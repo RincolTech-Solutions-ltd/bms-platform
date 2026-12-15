@@ -518,13 +518,9 @@ class SavingsService {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
-    /** An amount as people write it: "UGX 4,000"; a currency with cents shows two decimals. */
+    /** An amount as people write it (CashbookSupport#money, shared with the expense refusals of issue #1134). */
     private String money(long minor) {
-        String currency = support.currency();
-        if ("UGX".equals(currency)) {
-            return String.format(Locale.ROOT, "UGX %,d", minor);
-        }
-        return String.format(Locale.ROOT, "%s %,.2f", currency, minor / 100.0);
+        return support.money(minor);
     }
 
     private static ApiException savingsExist() {

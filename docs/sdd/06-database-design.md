@@ -3336,6 +3336,7 @@ an imported row with no shop takes the tenant's single head office branch whatev
 | `amount_minor`, `currency` | | The pilot's Total Cost, `> 0` |
 | `explanation` | varchar(500) | Required when the item `requires_explanation` (service rule, FR-RET-24) |
 | `receipt_document_id` | uuid | Optional, `core.documents` |
+| `paid_from` | text | `cash` (default), `savings` or `bank` (V169, issue #1134, ADR-167): the account the entry credits (`cash_on_hand`, `savings_reserve`, `bank`). The cash book counts only `cash` rows; profit and the expenses report count every row |
 | `occurred_at`, `recorded_by`, `journal_entry_id`, `historical`, void columns | | |
 
 Indexes `(tenant_id, branch_id, business_date)` and `(tenant_id, category_id, business_date)` for the

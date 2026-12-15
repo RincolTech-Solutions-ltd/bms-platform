@@ -5,17 +5,17 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
-import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem } from '../../../api/retail';
+import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { useStaff } from '../context';
 import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import type { CashFigures } from './cash-state';
 import { EXPENSE_ORDER } from './list-chain-state';
 import {
-  MIN_EXPLANATION, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, planExpense, withItem,
+  MIN_EXPLANATION, PAID_FROM_LABELS, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
 } from './expenses-state';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
-import { CASHBOOK_READ, EXPENSE_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
+import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { ScreenLink } from './screen-link';
 import { sayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch } from './ui';
@@ -31,7 +31,7 @@ import { RECEIPT_KEPT, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bou
 // beneficiary, the amount, and an explanation when the item needs one. An optional receipt photo (issue #819, ADR-124) is
 // sent first and named by the expense's receipt_document_id; offline the expense is kept without it.
 
-interface ExpenseDraft { date: string; dateReason?: string; categoryId: string; itemId: string; partyId: string; amount: string; explanation: string }
+interface ExpenseDraft { date: string; dateReason?: string; categoryId: string; itemId: string; partyId: string; amount: string; explanation: string; paidFrom?: PaidFrom }
 
 export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }: {
   branchId: string;
@@ -59,7 +59,11 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
   // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason. Issue #1041: offline
   // too, the date box shows and the day chosen travels with the entry kept on the phone; today is the phone's day.
   const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);
-  const plan = planExpense({ branchId, ...draft, entry }, list);
+  // Issue #1134 (ADR-167): Paid from, shop cash unless the owner chooses the shop's savings or the bank. Offline it is shop
+  // cash only: the savings and bank balances are checked by the server when the expense is sent.
+  const sources = entries.offlineMode ? ['cash' as const] : paidFromChoices({ savings: holdsAt(me, PROFIT, branchId), bank: holdsAt(me, WITHDRAWAL_RECORD, branchId) });
+  const paidFrom = draft.paidFrom && sources.includes(draft.paidFrom) ? draft.paidFrom : 'cash';
+  const plan = planExpense({ branchId, ...draft, paidFrom, entry }, list);
   const detail = [list.find((c) => c.id === draft.categoryId)?.name, items.find((i) => i.id === draft.itemId)?.name, entry.earlier ? `for ${showDate(entry.day)}` : undefined].filter(Boolean).join(', ');
   // Issue #819: the photo is sent once per file chosen, so a retry under the same key names the same document; an edit keeps
   // the photo the expense had unless another is chosen. A photo that fails, or takes longer than RECEIPT_SEND_MS, is left out,
@@ -184,6 +188,14 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
       <label htmlFor="expense-amount">Amount</label>
       <MoneyAmountInput id="expense-amount" value={draft.amount} onChange={(v) => update({ amount: v })} />
 
+      {sources.length > 1 && (
+        <>
+          <p className="field-label">Paid from</p>
+          <Segmented label="Paid from" tour="expense-paid-from" options={sources.map((value) => ({ value, label: PAID_FROM_LABELS[value] }))} value={paidFrom} onChange={(value) => update({ paidFrom: value })} />
+          {paidFrom !== 'cash' && <p className="hint">Leaves the drawer alone and still counts in profit.</p>}
+        </>
+      )}
+
       <ReceiptPhotoChoice id="expense-receipt" file={receipt} onChange={setReceipt} />
 
       {plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
@@ -280,7 +292,7 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
           actions={(row, mayVoid) => (mayVoid ? <ExpenseRowActions row={row} onDeleted={() => onVoided?.('Expense deleted.')} /> : null)}
           renderRow={(row) => (
             <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted">{money(row.amount_minor ?? 0)}</span>
+              <strong>{showDate(row.business_date)}</strong> <span className="muted">{money(row.amount_minor ?? 0)}{paidFromWords(row.paid_from) && ` ${paidFromWords(row.paid_from)}`}</span>
               <br />
               {row.category_name} / {row.item_name}
               {row.party_name ? `, for ${row.party_name}` : ''}
@@ -318,7 +330,7 @@ export function ExpensesScreen() {
       ) : saved ? (
         <Saved title="Expense recorded" again="Record another expense" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}>
           <p>
-            <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong>{money(saved.amount_minor ?? 0)}</strong>
+            <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong>{money(saved.amount_minor ?? 0)}</strong>{paidFromWords(saved.paid_from) && ` ${paidFromWords(saved.paid_from)}`}
             {saved.party_name ? `, for ${saved.party_name}` : ''}.
           </p>
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>

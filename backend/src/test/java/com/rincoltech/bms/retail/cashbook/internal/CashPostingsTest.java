@@ -77,6 +77,34 @@ class CashPostingsTest {
         assertThat(unmapped.idempotencyKey()).isEqualTo("retail.expense:" + ID);
     }
 
+    // JUSTIFICATION-A3: issue #1134 adds a posting rule per source; one test per rule, as the table's other rules have.
+    @Test
+    void anExpenseCreditsTheAccountItWasPaidFromAndKeepsItsDebit() {
+        // Issue #1134 (ADR-167): shop cash, shop savings or the bank; the expense account is debited either way.
+        for (CashPostings.PaidFrom from : CashPostings.PaidFrom.values()) {
+            Posting p = CashPostings.expense(BRANCH, DAY, ID, 900, null, from);
+            balanced(p, 900);
+            assertThat(debit(p)).isEqualTo("operating_expenses");
+            assertThat(p.idempotencyKey()).isEqualTo("retail.expense:" + ID);
+        }
+        assertThat(credit(CashPostings.expense(BRANCH, DAY, ID, 1, null, CashPostings.PaidFrom.CASH)))
+                .isEqualTo("cash_on_hand");
+        assertThat(credit(CashPostings.expense(BRANCH, DAY, ID, 1, null, CashPostings.PaidFrom.SAVINGS)))
+                .isEqualTo("savings_reserve");
+        assertThat(credit(CashPostings.expense(BRANCH, DAY, ID, 1, null, CashPostings.PaidFrom.BANK)))
+                .isEqualTo("bank");
+    }
+
+    @Test
+    void aPaidFromValueIsReadAsSentAndNoneIsCash() {
+        assertThat(CashPostings.PaidFrom.of(null)).isEqualTo(CashPostings.PaidFrom.CASH);
+        assertThat(CashPostings.PaidFrom.of("cash")).isEqualTo(CashPostings.PaidFrom.CASH);
+        assertThat(CashPostings.PaidFrom.of("savings")).isEqualTo(CashPostings.PaidFrom.SAVINGS);
+        assertThat(CashPostings.PaidFrom.of("bank")).isEqualTo(CashPostings.PaidFrom.BANK);
+        assertThat(CashPostings.PaidFrom.of("BANK")).isNull();
+        assertThat(CashPostings.PaidFrom.of("mobile_money")).isNull();
+    }
+
     @Test
     void anAdvanceAndItsRepaymentCarryTheAdvanceAsSubledger() {
         Posting out = CashPostings.advance(BRANCH, DAY, ID, 10_000);

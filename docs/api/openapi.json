@@ -15769,6 +15769,11 @@
           "item_name" : {
             "type" : "string"
           },
+          "paid_from" : {
+            "description" : "Where the money came from (issue #1134): cash (the drawer), savings or bank",
+            "enum" : [ "cash", "savings", "bank" ],
+            "type" : "string"
+          },
           "party_id" : {
             "format" : "uuid",
             "type" : "string"
@@ -15896,6 +15901,11 @@
           },
           "offline" : {
             "$ref" : "#/components/schemas/RetailOfflineEntry"
+          },
+          "paid_from" : {
+            "description" : "Where the money came from: cash (the shop's drawer, the default when not sent), savings (the shop's savings; needs retail.profit.read at the shop) or bank (needs retail.withdrawal.record). Savings and bank are refused above their balance.",
+            "enum" : [ "cash", "savings", "bank" ],
+            "type" : "string"
           },
           "party_id" : {
             "format" : "uuid",
@@ -22659,6 +22669,11 @@
       },
       "RetailSavingsReport" : {
         "properties" : {
+          "balance_minor" : {
+            "description" : "What the savings hold at the end of the period, from the ledger's savings reserve, over the shops where the caller holds retail.profit.read; absent when there is none (issue #1134)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -22671,6 +22686,18 @@
               "$ref" : "#/components/schemas/RetailSavingsDay"
             },
             "type" : "array"
+          },
+          "spending" : {
+            "description" : "Expenses paid from savings in the period, not voided, newest first; only shops where the caller holds retail.profit.read (issue #1134)",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSavingsSpending"
+            },
+            "type" : "array"
+          },
+          "spent_minor" : {
+            "description" : "The total of spending",
+            "format" : "int64",
+            "type" : "integer"
           },
           "to" : {
             "format" : "date",
@@ -22731,6 +22758,32 @@
               "$ref" : "#/components/schemas/RetailSavingsYear"
             },
             "type" : "array"
+          }
+        }
+      },
+      "RetailSavingsSpending" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "category_name" : {
+            "type" : "string"
+          },
+          "expense_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "item_name" : {
+            "type" : "string"
           }
         }
       },

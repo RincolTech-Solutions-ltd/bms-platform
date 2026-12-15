@@ -80,6 +80,15 @@ final class CashPostings {
 
     /** Debit the category's expense account (or operating expenses when none is mapped), credit cash on hand. */
     static Posting expense(UUID branch, LocalDate date, UUID id, long amountMinor, UUID categoryAccountId) {
+        return expense(branch, date, id, amountMinor, categoryAccountId, PaidFrom.CASH);
+    }
+
+    /**
+     * Issue #1134 (ADR-167): the same debit, and the credit to the account the money came from: cash on hand, the savings
+     * reserve or the bank. A void reverses the entry, so it puts the money back where it came from.
+     */
+    static Posting expense(
+            UUID branch, LocalDate date, UUID id, long amountMinor, UUID categoryAccountId, PaidFrom from) {
         Leg debit = categoryAccountId == null
                 ? Leg.debit("operating_expenses", amountMinor)
                 : Leg.debitAccount(categoryAccountId, amountMinor);
@@ -87,11 +96,55 @@ final class CashPostings {
                 branch,
                 date,
                 ref("Expense", id),
-                "Company expense",
+                from.memo(),
                 EXPENSE,
                 id,
                 key(EXPENSE, id),
-                List.of(debit, Leg.credit("cash_on_hand", amountMinor)));
+                List.of(debit, Leg.credit(from.account(), amountMinor)));
+    }
+
+    /** Where an expense's money came from (issue #1134, ADR-167): the value stored in {@code retail_expenses.paid_from}. */
+    enum PaidFrom {
+        CASH("cash", "cash_on_hand", "Company expense"),
+        SAVINGS("savings", "savings_reserve", "Company expense paid from savings"),
+        BANK("bank", "bank", "Company expense paid from the bank");
+
+        private final String value;
+        private final String account;
+        private final String memo;
+
+        PaidFrom(String value, String account, String memo) {
+            this.value = value;
+            this.account = account;
+            this.memo = memo;
+        }
+
+        /** The stored and sent value: cash, savings or bank. */
+        String value() {
+            return value;
+        }
+
+        /** The system key of the account the expense credits. */
+        String account() {
+            return account;
+        }
+
+        String memo() {
+            return memo;
+        }
+
+        /** The source named by a stored or sent value; none (a request from before #1134) is cash; anything else is null. */
+        static PaidFrom of(String value) {
+            if (value == null) {
+                return CASH;
+            }
+            for (PaidFrom p : values()) {
+                if (p.value.equals(value)) {
+                    return p;
+                }
+            }
+            return null;
+        }
     }
 
     /** An advance paid out of the source branch's till: debit the receivable with the advance as subledger. */

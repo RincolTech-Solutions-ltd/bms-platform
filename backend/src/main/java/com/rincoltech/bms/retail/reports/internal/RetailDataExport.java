@@ -515,7 +515,9 @@ class RetailDataExport implements DataExportSection {
                    recorded_by
               FROM retail_cash_withdrawals
             UNION ALL
-            SELECT tenant_id, business_date, occurred_at, branch_id, 'Expense',
+            SELECT tenant_id, business_date, occurred_at, branch_id,
+                   CASE paid_from WHEN 'savings' THEN 'Expense from savings' WHEN 'bank' THEN 'Expense from bank'
+                        ELSE 'Expense' END,
                    concat_ws(': ', category_name, item_name, explanation), amount_minor, voided_at, recorded_by
               FROM retail_expenses
             UNION ALL
