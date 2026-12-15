@@ -20716,6 +20716,7 @@ export interface components {
             total_minor?: number;
             years?: components["schemas"]["RetailSavingsYear"][];
         };
+        /** @description Expenses paid from savings in the period, not voided, newest first; only shops where the caller holds retail.profit.read (issue #1134) */
         RetailSavingsSpending: {
             /** Format: int64 */
             amount_minor?: number;

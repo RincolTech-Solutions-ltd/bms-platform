@@ -22762,6 +22762,7 @@
         }
       },
       "RetailSavingsSpending" : {
+        "description" : "Expenses paid from savings in the period, not voided, newest first; only shops where the caller holds retail.profit.read (issue #1134)",
         "properties" : {
           "amount_minor" : {
             "format" : "int64",
