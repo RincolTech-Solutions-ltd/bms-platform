@@ -223,7 +223,7 @@ class AdvanceService {
                         .toList());
     }
 
-    static Advance view(AdvanceRow a, List<Repayment> repayments) {
+    Advance view(AdvanceRow a, List<Repayment> repayments) {
         return new Advance(
                 a.id(),
                 a.advanceNo(),
@@ -246,10 +246,11 @@ class AdvanceService {
                 a.voided().voided(),
                 a.voided().at(),
                 a.voided().reason(),
-                a.historical());
+                a.historical(),
+                support.voidLandsOn(a.branchId(), a.businessDate(), a.voided().voided(), a.historical()));
     }
 
-    static Repayment view(RepaymentRow p, Long balance) {
+    Repayment view(RepaymentRow p, Long balance) {
         return new Repayment(
                 p.id(),
                 p.advanceId(),
@@ -265,7 +266,8 @@ class AdvanceService {
                 p.voided().voided(),
                 p.voided().at(),
                 p.voided().reason(),
-                p.historical());
+                p.historical(),
+                support.voidLandsOn(p.branchId(), p.paidOn(), p.voided().voided(), p.historical()));
     }
 
     // ----------------------------------------------------------------------------- repayments
@@ -362,13 +364,14 @@ class AdvanceService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
-            if (row.journalEntryId() != null) {
-                books.reverse(
-                        row.journalEntryId(),
-                        support.dayOf(at),
-                        CashPostings.ref("Void advance", id),
-                        CashPostings.voidKey(CashPostings.ADVANCE, id));
-            }
+            repo.lockBranchDay(row.branchId(), row.businessDate());
+            LocalDate reversedOn = support.reverseVoid(
+                    row.journalEntryId(),
+                    row.branchId(),
+                    row.businessDate(),
+                    at,
+                    CashPostings.ref("Void advance", id),
+                    CashPostings.voidKey(CashPostings.ADVANCE, id));
             repo.markVoided("retail_advances", id, principal.userId(), reason, at);
             audit.record(new AuditLog.Entry(
                     "retail.advance.voided",
@@ -376,7 +379,7 @@ class AdvanceService {
                     id,
                     row.branchId(),
                     Map.of("advance_no", row.advanceNo()),
-                    Map.of("reason", reason)));
+                    CashbookSupport.voidAudit(reason, reversedOn)));
             return view(repo.advance(id, false).orElseThrow(), null);
         });
     }
@@ -405,13 +408,14 @@ class AdvanceService {
                     }
                     String reason = support.reason(r);
                     Instant at = support.now();
-                    if (row.journalEntryId() != null) {
-                        books.reverse(
-                                row.journalEntryId(),
-                                support.dayOf(at),
-                                CashPostings.ref("Void repayment", repaymentId),
-                                CashPostings.voidKey(CashPostings.REPAYMENT, repaymentId));
-                    }
+                    repo.lockBranchDay(row.branchId(), row.paidOn());
+                    LocalDate reversedOn = support.reverseVoid(
+                            row.journalEntryId(),
+                            row.branchId(),
+                            row.paidOn(),
+                            at,
+                            CashPostings.ref("Void repayment", repaymentId),
+                            CashPostings.voidKey(CashPostings.REPAYMENT, repaymentId));
                     repo.markVoided("retail_advance_repayments", repaymentId, principal.userId(), reason, at);
                     repo.addRepaid(advanceId, -row.amountMinor());
                     audit.record(new AuditLog.Entry(
@@ -420,7 +424,7 @@ class AdvanceService {
                             repaymentId,
                             row.branchId(),
                             Map.of("advance_id", advanceId.toString()),
-                            Map.of("reason", reason)));
+                            CashbookSupport.voidAudit(reason, reversedOn)));
                     return view(repo.repayment(repaymentId, false).orElseThrow(), null);
                 });
     }

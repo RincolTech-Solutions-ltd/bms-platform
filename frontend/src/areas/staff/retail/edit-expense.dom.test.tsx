@@ -59,6 +59,23 @@ async function expense(): Promise<Expense> {
 
 const all = () => retail.listExpenses({ branchIds: [branch], includeVoided: true });
 
+describe('Delete and Edit name the day the server says the void lands on (issue #1132)', () => {
+  it('words the question from void_lands_on, and says nothing when the server sent no day', async () => {
+    const row = { ...(await expense()), business_date: '2026-11-30', void_lands_on: '2026-12-15' };
+    screenOf(admin, <ExpenseRowActions row={row} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByTestId('delete-expense-question').textContent).toContain("It comes off today's cash book (15 Dec 2026), not that of 30 Nov 2026");
+    cleanup();
+    screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: '2026-11-30' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByTestId('edit-expense-lands-on').textContent).toBe('Saving deletes the old expense. It comes off the cash book of 30 Nov 2026, the day it is dated.');
+    cleanup();
+    screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: undefined }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByTestId('delete-expense-question').textContent).not.toContain('It comes off');
+  });
+});
+
 describe('Delete an expense (issue #830)', () => {
   it('asks first, and only Yes voids it, keeping it marked Voided', async () => {
     const row = await expense();

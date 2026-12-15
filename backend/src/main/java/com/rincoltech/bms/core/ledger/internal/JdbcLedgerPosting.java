@@ -223,7 +223,9 @@ class JdbcLedgerPosting implements LedgerPosting {
                         VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, 'open')
                         ON CONFLICT (tenant_id, year, month) DO NOTHING
                         """).params(UUID.randomUUID(), year, month).update();
-        var period = jdbc.sql("SELECT id, status FROM gl_periods WHERE year = ? AND month = ?")
+        // FOR SHARE: a month closed while this entry is being posted waits for it to commit, so no entry lands in a month
+        // closed after its status was read (ADR-166 decision 3). Postings share the lock; no code path here closes a month.
+        var period = jdbc.sql("SELECT id, status FROM gl_periods WHERE year = ? AND month = ? FOR SHARE")
                 .params(year, month)
                 .query((rs, n) -> new PeriodRow(rs.getObject(1, UUID.class), rs.getString(2)))
                 .single();

@@ -7,7 +7,7 @@ import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
 import { DateField as DayField } from '../../../app/ui/DateField';
 import { showDate } from './maths';
-import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
+import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidLandsOn, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
@@ -138,7 +138,7 @@ export function Warnings({ words }: { words: string[] }) {
  * Voids a record with a reason (FR-RET-28). One Idempotency-Key per attempt: a retry after a lost
  * answer reuses it, and changing the reason starts a fresh one.
  */
-export function VoidAction({ what, run, onVoided }: { what: string; run: (reason: string, key: string) => Promise<unknown>; onVoided?: () => void }) {
+export function VoidAction({ what, run, onVoided, day, landsOn }: { what: string; run: (reason: string, key: string) => Promise<unknown>; onVoided?: () => void; day?: string; landsOn?: string }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -172,6 +172,7 @@ export function VoidAction({ what, run, onVoided }: { what: string; run: (reason
         if (reasonGiven(asked, reason.trim() !== '') && !void_.isPending) void_.mutate();
       }}
     >
+      {voidLandsOn(landsOn, day) && <p className="hint" data-testid="void-lands-on">{voidLandsOn(landsOn, day)}</p>}
       <ReasonField id={id} label={`Why is this ${what} being voided?`} value={reason} onChange={(r) => { key.current = newIdempotencyKey(); setReason(r); }} asked={asked} />
       <Problem error={void_.error} />
       <div className="cluster">
@@ -201,7 +202,7 @@ export function useMayVoid(): (branchId: string | undefined) => boolean {
   return (branchId) => holds(me, CASHBOOK_VOID) && branchesWhere(me, CASHBOOK_VOID).some((b) => b.id === branchId);
 }
 
-interface RecordLike { id?: string; branch_id?: string; business_date?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
+interface RecordLike { id?: string; branch_id?: string; business_date?: string; void_lands_on?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
 
 /** A group's name: the period in words for a year, month or day, the shop or category name otherwise. */
 const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
@@ -316,7 +317,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
                 {row.voided && <> <span className="badge badge-warning">Voided</span>{row.void_reason ? ` because: ${row.void_reason}` : ''}</>}
               </p>
               {voidWith && voidOffered(row, mayVoid(row)) && (
-                <VoidAction what={what} run={(reason, key) => voidWith(row, reason, key)} onVoided={onVoided} />
+                <VoidAction what={what} run={(reason, key) => voidWith(row, reason, key)} onVoided={onVoided} day={row.business_date} landsOn={row.void_lands_on} />
               )}
               {actions?.(row, voidOffered(row, mayVoid(row)))}
             </li>

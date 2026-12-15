@@ -288,6 +288,41 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(7_000);
     }
 
+    /**
+     * Issue #1138 (ADR-166 decision 4): a savings void reversed on the record's own day lowers the reserve on every day from
+     * then to today, so it is refused when any of those days would go below zero, even when today's reserve, refilled by a
+     * later day's savings, would not.
+     */
+    @Test
+    void aBackdatedSavingsVoidIsRefusedWhenAnyDayUpToTodayWouldGoBelowZero() {
+        UUID savings = UUID.fromString(
+                cb.get("/savings", ALL).getBody().get("items").get(0).get("id").asString());
+        UUID spent = RetailTestSupport.id(expense(rent, 10_000, d2, "savings", ALL));
+        LocalDate d3 = daysAgo(1);
+        assertThat(cb.sale(hq, "cash", product, "40", d3).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        JsonNode s = cb.get("/savings/suggestion?branch_id=" + hq + "&date=" + d3, ALL)
+                .getBody();
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("branch_id", hq);
+        b.put("business_date", d3.toString());
+        b.put("suggestion_token", s.get("suggestion_token").asString());
+        assertThat(cb.post("/savings", b, ALL).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // Today's reserve is 10,000 (saved 10,000, spent 10,000, saved 10,000), but d2 ended at 0.
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
+
+        ResponseEntity<JsonNode> refused = cb.voidIt("/savings/" + savings, "Entered twice", ALL);
+
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("savings_spent");
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
+        // With the spending voided first, no day goes below zero and the void goes through on its own day.
+        assertThat(cb.voidIt("/expenses/" + spent, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.voidIt("/savings/" + savings, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(cb.accountMovement("savings_reserve", hq)).isEqualTo(10_000);
+    }
+
     @Test
     void savingsAlreadySpentCannotBeVoidedUntilTheSpendingIs() {
         UUID savings = UUID.fromString(

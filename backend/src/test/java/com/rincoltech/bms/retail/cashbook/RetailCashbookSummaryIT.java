@@ -22,9 +22,9 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * FR-RET-27 and FR-RET-29 (ADR-022 decision 9): the daily cash summary agrees with the ledger's cash
+ * FR-RET-27 and FR-RET-29 (ADR-022 decision 9, ADR-166): the daily cash summary agrees with the ledger's cash
  * on hand at the end of every day, on the day a record is dated and on the later day it is voided,
- * with a cash purchase and with voids made for earlier days; and the expenses report totals the
+ * with a cash purchase and with voids made for earlier days (reversed on the record's own day); and the expenses report totals the
  * rows. One product costs 1,000 and sells at 1,500. All names and amounts are fabricated.
  */
 class RetailCashbookSummaryIT extends IntegrationTest {
@@ -164,7 +164,9 @@ class RetailCashbookSummaryIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.OK);
 
         JsonNode after = daily(ALL, d1, today);
-        // A past day is never rewritten: the record days still read as they did and still agree.
+        // Both record days were banked (closed) when their records were voided, so those voids fall back to the void day
+        // (ADR-166 decision 1): a past banked day is never rewritten. The one exception is the repayment of d2: d2's only
+        // banking was voided just before it, so d2 was no longer closed and the repayment reverses on d2 itself.
         for (LocalDate d : new LocalDate[] {d1, d2}) {
             JsonNode r = row(after, d);
             assertThat(r.get("closing_minor").asLong()).as("closing %s", d).isEqualTo(cb.cashOnHand(hq, d));
@@ -178,12 +180,166 @@ class RetailCashbookSummaryIT extends IntegrationTest {
         assertThat(voidDay.get("savings_voids_minor").asLong()).isEqualTo(savedOnD1);
         assertThat(voidDay.get("expense_voids_minor").asLong()).isEqualTo(2_000);
         assertThat(voidDay.get("advance_voids_minor").asLong()).isEqualTo(1_000);
-        assertThat(voidDay.get("repayment_voids_minor").asLong()).isEqualTo(400);
+        assertThat(voidDay.get("repayment_voids_minor").asLong()).isZero();
+        assertThat(row(after, d2).get("repayment_voids_minor").asLong()).isEqualTo(400);
         assertThat(voidDay.get("banking_voids_minor").asLong()).isEqualTo(2_000);
         assertThat(voidDay.get("withdrawal_voids_minor").asLong()).isEqualTo(500);
         assertThat(voidDay.get("closing_minor").asLong()).isEqualTo(cb.cashOnHand(hq, today));
         assertThat(voidDay.get("other_movements_minor").asLong()).isZero();
         assertThat(voidDay.get("opening_minor").asLong()).isEqualTo(cb.cashOnHand(hq, today.minusDays(1)));
+    }
+
+    /**
+     * Issue #1132: an expense of an earlier day voided today corrects that day and the opening of every
+     * later day, and today's expected to bank does not grow by money that never came into the till. An expense of today
+     * voided today still nets out today, as before.
+     */
+    @Test
+    void anExpenseOfAnEarlierDayVoidedTodayCorrectsThatDayAndLeavesTodaysExpectedToBankAlone() {
+        LocalDate rentDay = daysAgo(4);
+        LocalDate between = daysAgo(2);
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        UUID old = RetailTestSupport.id(cb.expense(hq, rent[0], rent[1], 6_000, rentDay));
+        cb.sale(hq, "cash", product, "2", between);
+        cb.sale(hq, "cash", product, "4", today);
+        JsonNode before = daily(ALL, rentDay, today);
+        long todayExpected = row(before, today).get("expected_to_bank_minor").asLong();
+        long todayOpening = row(before, today).get("opening_minor").asLong();
+        long betweenOpening = row(before, between).get("opening_minor").asLong();
+        long rentDayExpected =
+                row(before, rentDay).get("expected_to_bank_minor").asLong();
+
+        assertThat(cb.voidIt("/expenses/" + old, "Paid from last month's savings", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        JsonNode after = daily(ALL, rentDay, today);
+        JsonNode r = row(after, rentDay);
+        assertThat(r.get("expenses_minor").asLong()).isEqualTo(6_000);
+        assertThat(r.get("expense_voids_minor").asLong()).isEqualTo(6_000);
+        assertThat(r.get("expected_to_bank_minor").asLong()).isEqualTo(rentDayExpected + 6_000);
+        assertThat(row(after, between).get("opening_minor").asLong()).isEqualTo(betweenOpening + 6_000);
+        JsonNode now = row(after, today);
+        assertThat(now.get("expense_voids_minor").asLong()).isZero();
+        assertThat(now.get("expected_to_bank_minor").asLong()).isEqualTo(todayExpected);
+        assertThat(now.get("opening_minor").asLong()).isEqualTo(todayOpening + 6_000);
+        for (LocalDate d : new LocalDate[] {rentDay, between, today}) {
+            assertThat(row(after, d).get("closing_minor").asLong())
+                    .as("closing %s", d)
+                    .isEqualTo(cb.cashOnHand(hq, d));
+            assertThat(row(after, d).get("other_movements_minor").asLong())
+                    .as("other %s", d)
+                    .isZero();
+        }
+        LocalDate reversedOn = TestDatabase.owner()
+                .sql("SELECT entry_date FROM journal_entries WHERE tenant_id = ? AND idempotency_key LIKE ?")
+                .params(t.tenantId(), "%retail.expense:" + old + ":void")
+                .query(LocalDate.class)
+                .single();
+        assertThat(reversedOn).isEqualTo(rentDay);
+
+        // Today's expense voided today nets out today, as it always did.
+        UUID same = RetailTestSupport.id(cb.expense(hq, rent[0], rent[1], 1_000, today));
+        assertThat(cb.voidIt("/expenses/" + same, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        JsonNode sameDay = row(daily(ALL, today, today), today);
+        assertThat(sameDay.get("expenses_minor").asLong()).isEqualTo(1_000);
+        assertThat(sameDay.get("expense_voids_minor").asLong()).isEqualTo(1_000);
+        assertThat(sameDay.get("expected_to_bank_minor").asLong()).isEqualTo(todayExpected);
+    }
+
+    JsonNode bankingDay(LocalDate day) {
+        ResponseEntity<JsonNode> r =
+                cb.get("/reports/cash/banking?branch_id=" + hq + "&from=" + day + "&to=" + day, ALL);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return row(r.getBody(), day);
+    }
+
+    LocalDate reversalDate(String kind, UUID id) {
+        return TestDatabase.owner()
+                .sql("SELECT entry_date FROM journal_entries WHERE tenant_id = ? AND idempotency_key LIKE ?")
+                .params(t.tenantId(), "%" + kind + ":" + id + ":void")
+                .query(LocalDate.class)
+                .single();
+    }
+
+    /**
+     * ADR-166 decision 1: an expense of a day whose till was closed (its cash banked) is reversed today, so the banked day
+     * keeps its expected amount and gets no shortfall it did not have; the void is a line of today and every day agrees.
+     */
+    @Test
+    void anExpenseOfABankedDayVoidedTodayFallsBackToTodayAndTheBankedDayKeepsItsFlag() {
+        LocalDate banked = daysAgo(3);
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        cb.sale(hq, "cash", product, "4", banked);
+        UUID spent = RetailTestSupport.id(cb.expense(hq, rent[0], rent[1], 1_000, banked));
+        cb.sale(hq, "cash", product, "2", today);
+        long expected = row(daily(ALL, banked, banked), banked)
+                .get("expected_to_bank_minor")
+                .asLong();
+        bank(expected, banked);
+        JsonNode before = bankingDay(banked);
+        assertThat(before.get("flag").asString()).isEqualTo("ok");
+        String listed = cb.get("/expenses?branch_id=" + hq + "&from=" + banked + "&to=" + banked, ALL)
+                .getBody()
+                .get("items")
+                .get(0)
+                .get("void_lands_on")
+                .asString();
+        assertThat(listed).isEqualTo(today.toString());
+
+        assertThat(cb.voidIt("/expenses/" + spent, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        assertThat(reversalDate("retail.expense", spent)).isEqualTo(today);
+        JsonNode after = bankingDay(banked);
+        assertThat(after.get("flag").asString()).isEqualTo("ok");
+        assertThat(after.get("expected_minor").asLong())
+                .isEqualTo(before.get("expected_minor").asLong());
+        JsonNode report = daily(ALL, banked, today);
+        assertThat(row(report, banked).get("expense_voids_minor").asLong()).isZero();
+        assertThat(row(report, today).get("expense_voids_minor").asLong()).isEqualTo(1_000);
+        for (LocalDate d : new LocalDate[] {banked, today}) {
+            assertThat(row(report, d).get("closing_minor").asLong())
+                    .as("closing %s", d)
+                    .isEqualTo(cb.cashOnHand(hq, d));
+        }
+        assertThat(cb.auditPayloads("retail.expense.voided").get(0)).contains("\"reversed_on\": \"" + today + "\"");
+    }
+
+    /**
+     * ADR-166 decision 3: a void made before the change has its reversal on the day the void was made, and still reads on
+     * that day (the voids lines follow the reversal's own date). Here the reversal is moved to today by hand, as the old
+     * rule would have posted it.
+     */
+    @Test
+    void anOldReversalDatedOnItsVoidDayStillReadsOnItsVoidDay() {
+        LocalDate dated = daysAgo(2);
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        UUID old = RetailTestSupport.id(cb.expense(hq, rent[0], rent[1], 2_500, dated));
+        cb.sale(hq, "cash", product, "2", today);
+        assertThat(cb.voidIt("/expenses/" + old, "Entered twice", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(reversalDate("retail.expense", old)).isEqualTo(dated);
+        // The ledger refuses a change to a posted entry (insufficient_privilege) unless the table owner lets it through for
+        // this statement, as BusinessClosureIT arranges its fixture.
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE journal_entries SET entry_date = DATE '" + today + "' WHERE tenant_id = '"
+                        + t.tenantId() + "' AND idempotency_key LIKE '%retail.expense:" + old + ":void'; END $$")
+                .update();
+
+        JsonNode report = daily(ALL, dated, today);
+        assertThat(row(report, dated).get("expense_voids_minor").asLong()).isZero();
+        assertThat(row(report, today).get("expense_voids_minor").asLong()).isEqualTo(2_500);
+        for (LocalDate d : new LocalDate[] {dated, today}) {
+            assertThat(row(report, d).get("closing_minor").asLong())
+                    .as("closing %s", d)
+                    .isEqualTo(cb.cashOnHand(hq, d));
+            assertThat(row(report, d).get("other_movements_minor").asLong())
+                    .as("other %s", d)
+                    .isZero();
+        }
     }
 
     @Test

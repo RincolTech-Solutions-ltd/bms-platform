@@ -1,5 +1,6 @@
 import { RETAIL_CURRENCY, businessZone, daysBefore } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
+import { shortDate } from './range-state';
 
 // Plain logic shared by the cash book screens (ADR-022): grouping of records, amounts typed by people,
 // the order and wording of what the server sends. No figure is ever computed that the server left out.
@@ -245,6 +246,17 @@ export function warningWords(warning: string): string | null {
 /** The saved panel of a screen, only while the shop it was saved for is still the one selected (a branch switch clears it). */
 export function savedFor<T>(saved: { branchId: string | null; value: T } | null, branchId: string | null): T | null {
   return saved !== null && saved.branchId === branchId ? saved.value : null;
+}
+
+/**
+ * The day a void corrects, in the words the void form shows (issue #1132, ADR-166), from the server's `void_lands_on`
+ * for the record, never the phone's clock: the record's own day, or today when that day's cash is banked, it is more than
+ * 7 days back for someone who may not back-date, or its month is closed. Null when the server sent no day.
+ */
+export function voidLandsOn(landsOn: string | undefined, day: string | undefined): string | null {
+  if (!landsOn) return null;
+  if (!day || landsOn <= day) return `It comes off the cash book of ${shortDate(landsOn)}, the day it is dated.`;
+  return `It comes off today's cash book (${shortDate(landsOn)}), not that of ${shortDate(day)}: that day's cash is banked, it is too far back to change, or its month is closed.`;
 }
 
 /** Whether the Void action is offered: the person may void there, the record is live, and it was not imported (imported records cannot be voided). */

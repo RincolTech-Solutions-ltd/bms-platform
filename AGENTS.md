@@ -2056,6 +2056,11 @@ Accepted (this list is the ADR index):
 - ADR-165 The business sets its own low stock level (Accepted, #1125, owner ask): `low_stock_level` in the retail settings group,
   0 to 100,000, default 10; at 0 an item with no level of its own is low only when out; read once through `RetailCatalogue` by the stock lists, Home, the
   dashboard and the sale screen's level; amends ADR-029 and ADR-077; no migration
+- ADR-166 A cash book void corrects the record's own day (Accepted, part of #1132): a void of a savings, banking, withdrawal,
+  expense, advance or repayment record of an earlier day reverses on the record's own date when its till is not closed, it is
+  within 7 days or the caller may back-date, and its month is open (else today, savepoint on a closing race); the voids lines
+  are read on the reversal's date; records carry `void_lands_on`, audit rows `reversed_on`; sales voids keep the void date;
+  amends ADR-022 decisions 8 to 10; no migration
 
 Pending (cite only as "pending ADR-NNN"):
 

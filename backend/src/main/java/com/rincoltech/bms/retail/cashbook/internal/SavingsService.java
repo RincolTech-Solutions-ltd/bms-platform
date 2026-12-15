@@ -681,7 +681,7 @@ class SavingsService {
     }
 
     /** A savings row as the caller may see it: the suggestion needs profit read; the amount follows {@link #amountShown}. */
-    static Savings view(SavingsRow r, SalespeopleSavings setting) {
+    Savings view(SavingsRow r, SalespeopleSavings setting) {
         boolean profit = mayProfit(r.branchId());
         boolean amount = amountShown(r, setting);
         return new Savings(
@@ -702,7 +702,8 @@ class SavingsService {
                 r.voided().voided(),
                 r.voided().at(),
                 r.voided().reason(),
-                r.historical());
+                r.historical(),
+                support.voidLandsOn(r.branchId(), r.businessDate(), r.voided().voided(), r.historical()));
     }
 
     @Transactional
@@ -723,24 +724,30 @@ class SavingsService {
         }
         String reason = support.reason(r);
         Instant at = support.now();
-        LocalDate today = support.dayOf(at);
-        // Issue #1134 (ADR-167 decision 10): savings already spent on an expense cannot be taken back, so a void that
-        // would
-        // leave the reserve below zero on the record's day or today is refused, under the lock the spending takes.
+        // The same branch-day lock as the savings and expense creates of that day (ADR-080 decision 3, ADR-166), then the
+        // savings' own lock (the expense path's order). Issue #1134 (ADR-167 decision 10): savings already spent on an
+        // expense cannot be taken back, so a void that would leave the reserve below zero on any day from the one its
+        // reversal is dated to today is refused (issue #1138).
+        repo.lockBranchDay(row.branchId(), row.businessDate());
         repo.lockSource(CashPostings.PaidFrom.SAVINGS.value(), row.branchId());
-        if (figures.voidWouldOverdraw(CashPostings.PaidFrom.SAVINGS, row.branchId(), today, row.amountMinor())) {
+        if (figures.voidWouldOverdraw(
+                CashPostings.PaidFrom.SAVINGS,
+                row.branchId(),
+                support.voidDate(row.branchId(), row.businessDate(), at),
+                support.dayOf(at),
+                row.amountMinor())) {
             throw ApiException.rule(
                     "savings_spent",
                     "Part of these savings was already spent on an expense paid from savings. Void that expense first,"
                             + " then void these savings.");
         }
-        if (row.journalEntryId() != null) {
-            books.reverse(
-                    row.journalEntryId(),
-                    today,
-                    CashPostings.ref("Void savings", id),
-                    CashPostings.voidKey(CashPostings.SAVINGS, id));
-        }
+        LocalDate reversedOn = support.reverseVoid(
+                row.journalEntryId(),
+                row.branchId(),
+                row.businessDate(),
+                at,
+                CashPostings.ref("Void savings", id),
+                CashPostings.voidKey(CashPostings.SAVINGS, id));
         repo.markVoided(TABLE, id, principal.userId(), reason, at);
         audit.record(new AuditLog.Entry(
                 "retail.savings.voided",
@@ -748,7 +755,7 @@ class SavingsService {
                 id,
                 row.branchId(),
                 Map.of("business_date", row.businessDate().toString()),
-                Map.of("reason", reason)));
+                CashbookSupport.voidAudit(reason, reversedOn)));
         return view(repo.savings(id, false).orElseThrow(), support.salespeopleSavings());
     }
 }

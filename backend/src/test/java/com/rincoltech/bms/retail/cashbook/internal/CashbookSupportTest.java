@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.cashbook.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rincoltech.bms.core.ledger.LedgerPosting;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.time.Clock;
@@ -20,6 +21,40 @@ class CashbookSupportTest {
     static final UUID BRANCH = UUID.fromString("00000000-0000-4000-8000-0000000000b1");
 
     static CashbookSupport support(Instant at, String dataKey) {
+        return support(at, dataKey, d -> true);
+    }
+
+    /** A ledger that answers only whether a month is open; anything else is a test mistake. */
+    static LedgerPosting periods(java.util.function.Predicate<LocalDate> open) {
+        return new LedgerPosting() {
+            @Override
+            public PostedEntry post(EntryRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public boolean periodOpen(LocalDate date) {
+                return open.test(date);
+            }
+
+            @Override
+            public PostedEntry reverse(ReversalRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Totals totals(UUID entryId) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<TransactionEntry> postedInThisTransaction() {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    static CashbookSupport support(Instant at, String dataKey, java.util.function.Predicate<LocalDate> open) {
         CurrentTenant tenant =
                 () -> new CurrentTenant.Profile(TENANT, "test", "Test Shop", "UGX", ZoneId.of("Africa/Kampala"));
         return new CashbookSupport(
@@ -29,7 +64,10 @@ class CashbookSupportTest {
                 null,
                 dataKey,
                 java.time.Duration.ofMinutes(30),
-                () -> false);
+                () -> false,
+                periods(open),
+                null,
+                null);
     }
 
     @Test
@@ -40,6 +78,40 @@ class CashbookSupportTest {
 
         assertThat(s.dayOf(s.now())).isEqualTo(LocalDate.parse("2026-10-07"));
         assertThat(s.dayOf(s.now())).isEqualTo(s.today());
+    }
+
+    static final LocalDate TODAY = LocalDate.parse("2026-12-15");
+
+    static LocalDate rule(LocalDate day, boolean closed, boolean mayBackdate, boolean monthOpen) {
+        return CashbookSupport.voidDate(day, TODAY, () -> closed, () -> mayBackdate, d -> monthOpen);
+    }
+
+    /** Issue #1132 (ADR-166): a void of an earlier day reverses on the record's day only when all four checks pass. */
+    @Test
+    void aVoidOfAnEarlierDayReversesOnItsOwnDayOnlyWhenTheTillIsOpenItIsRecentOrMayBeBackdatedAndTheMonthIsOpen() {
+        LocalDate yesterday = TODAY.minusDays(1);
+        LocalDate lastRecent = TODAY.minusDays(CashbookSupport.RECENT_DAYS);
+        LocalDate older = lastRecent.minusDays(1);
+
+        assertThat(rule(yesterday, false, false, true)).isEqualTo(yesterday);
+        assertThat(rule(lastRecent, false, false, true)).isEqualTo(lastRecent);
+        assertThat(rule(older, false, true, true)).isEqualTo(older);
+        // Today's record, a later day and no day reverse today.
+        assertThat(rule(TODAY, false, true, true)).isEqualTo(TODAY);
+        assertThat(rule(TODAY.plusDays(1), false, true, true)).isEqualTo(TODAY);
+        assertThat(rule(null, false, true, true)).isEqualTo(TODAY);
+        // A banked (closed) day, an old day without back-date, a closed month: today, the old rule.
+        assertThat(rule(yesterday, true, true, true)).isEqualTo(TODAY);
+        assertThat(rule(older, false, false, true)).isEqualTo(TODAY);
+        assertThat(rule(yesterday, false, true, false)).isEqualTo(TODAY);
+    }
+
+    @Test
+    void theVoidAuditCarriesTheReasonAndTheReversalDateWhenOneWasPosted() {
+        assertThat(CashbookSupport.voidAudit("Entered twice", TODAY))
+                .containsEntry("reason", "Entered twice")
+                .containsEntry("reversed_on", "2026-12-15");
+        assertThat(CashbookSupport.voidAudit("Entered twice", null)).doesNotContainKey("reversed_on");
     }
 
     @Test

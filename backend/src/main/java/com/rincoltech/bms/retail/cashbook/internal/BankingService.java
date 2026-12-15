@@ -210,7 +210,7 @@ class BankingService {
                 next);
     }
 
-    static Banking view(BankingRow b, boolean profit, Long difference, String flag, List<String> warnings) {
+    Banking view(BankingRow b, boolean profit, Long difference, String flag, List<String> warnings) {
         return new Banking(
                 b.id(),
                 b.branchId(),
@@ -229,7 +229,8 @@ class BankingService {
                 b.voided().voided(),
                 b.voided().at(),
                 b.voided().reason(),
-                b.historical());
+                b.historical(),
+                support.voidLandsOn(b.branchId(), b.businessDate(), b.voided().voided(), b.historical()));
     }
 
     @Transactional
@@ -247,25 +248,30 @@ class BankingService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
-            // Issue #1134 (ADR-167 decision 10): money banked and then withdrawn or spent from the bank cannot be taken
-            // back,
-            // so a void that would leave the bank below zero on the banking's day or today is refused, under the bank's
-            // lock.
+            // The day lock first, then the bank's (the expense path's order). Issue #1134 (ADR-167 decision 10): money banked
+            // and then withdrawn or spent from the bank cannot be taken back, so a void that would leave the bank below
+            // zero on any day from the one its reversal is dated (ADR-166) to today is refused, under the bank's lock
+            // (issue #1138).
+            repo.lockBranchDay(row.branchId(), row.businessDate());
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
             if (figures.voidWouldOverdraw(
-                    CashPostings.PaidFrom.BANK, row.branchId(), support.dayOf(at), row.amountMinor())) {
+                    CashPostings.PaidFrom.BANK,
+                    row.branchId(),
+                    support.voidDate(row.branchId(), row.businessDate(), at),
+                    support.dayOf(at),
+                    row.amountMinor())) {
                 throw ApiException.rule(
                         "bank_spent",
                         "The bank no longer holds this money: it was withdrawn or spent from the bank. Void that"
                                 + " withdrawal or expense first, then void this banking.");
             }
-            if (row.journalEntryId() != null) {
-                books.reverse(
-                        row.journalEntryId(),
-                        support.dayOf(at),
-                        CashPostings.ref("Void banked", id),
-                        CashPostings.voidKey(CashPostings.BANKING, id));
-            }
+            LocalDate reversedOn = support.reverseVoid(
+                    row.journalEntryId(),
+                    row.branchId(),
+                    row.businessDate(),
+                    at,
+                    CashPostings.ref("Void banked", id),
+                    CashPostings.voidKey(CashPostings.BANKING, id));
             repo.markVoided("retail_cash_bankings", id, principal.userId(), reason, at);
             audit.record(new AuditLog.Entry(
                     "retail.banking.voided",
@@ -273,7 +279,7 @@ class BankingService {
                     id,
                     row.branchId(),
                     Map.of("business_date", row.businessDate().toString()),
-                    Map.of("reason", reason)));
+                    CashbookSupport.voidAudit(reason, reversedOn)));
             return view(repo.banking(id, false).orElseThrow(), mayProfit(row.branchId()), null, null, null);
         });
     }
@@ -374,7 +380,7 @@ class BankingService {
         return new WithdrawalPage(items.stream().map(w -> view(w, List.of())).toList(), next);
     }
 
-    static Withdrawal view(WithdrawalRow w, List<String> warnings) {
+    Withdrawal view(WithdrawalRow w, List<String> warnings) {
         return new Withdrawal(
                 w.id(),
                 w.branchId(),
@@ -390,7 +396,8 @@ class BankingService {
                 w.voided().voided(),
                 w.voided().at(),
                 w.voided().reason(),
-                w.historical());
+                w.historical(),
+                support.voidLandsOn(w.branchId(), w.businessDate(), w.voided().voided(), w.historical()));
     }
 
     @Transactional
@@ -408,16 +415,17 @@ class BankingService {
             }
             String reason = support.reason(r);
             Instant at = support.now();
-            // Issue #1134: a withdrawal void puts money back into the bank, under the lock an expense from the bank
-            // takes.
+            // The day lock first, then the bank's (the expense path's order, so the two never wait on each other); issue
+            // #1134: a withdrawal void puts money back into the bank, under the lock an expense from the bank takes.
+            repo.lockBranchDay(row.branchId(), row.businessDate());
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
-            if (row.journalEntryId() != null) {
-                books.reverse(
-                        row.journalEntryId(),
-                        support.dayOf(at),
-                        CashPostings.ref("Void withdrawal", id),
-                        CashPostings.voidKey(CashPostings.WITHDRAWAL, id));
-            }
+            LocalDate reversedOn = support.reverseVoid(
+                    row.journalEntryId(),
+                    row.branchId(),
+                    row.businessDate(),
+                    at,
+                    CashPostings.ref("Void withdrawal", id),
+                    CashPostings.voidKey(CashPostings.WITHDRAWAL, id));
             repo.markVoided("retail_cash_withdrawals", id, principal.userId(), reason, at);
             audit.record(new AuditLog.Entry(
                     "retail.withdrawal.voided",
@@ -425,7 +433,7 @@ class BankingService {
                     id,
                     row.branchId(),
                     Map.of("business_date", row.businessDate().toString()),
-                    Map.of("reason", reason)));
+                    CashbookSupport.voidAudit(reason, reversedOn)));
             return view(repo.withdrawal(id, false).orElseThrow(), List.of());
         });
     }

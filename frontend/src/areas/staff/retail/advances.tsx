@@ -321,7 +321,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
       {voidOffered(advance, mayVoid) && (
         <>
           {repayments.some((r) => !r.voided) && <Hint full>This advance has repayments. Void them first, then the advance.</Hint>}
-          <VoidAction what="advance" run={(reason, key) => retail.voidAdvance(advance.id ?? '', reason, key)} onVoided={() => onVoided?.('Advance voided.')} />
+          <VoidAction what="advance" run={(reason, key) => retail.voidAdvance(advance.id ?? '', reason, key)} onVoided={() => onVoided?.('Advance voided.')} day={advance.business_date} landsOn={advance.void_lands_on} />
         </>
       )}
       <h3>Repayments</h3>
@@ -335,7 +335,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
               {r.historical && <> <ImportedBadge /></>}
               {r.voided && <> <span className="badge badge-warning">Voided</span>{r.void_reason ? ` because: ${r.void_reason}` : ''}</>}
             </p>
-            {voidOffered(r, mayVoid) && <VoidAction what="repayment" run={(reason, key) => retail.voidRepayment(advance.id ?? '', r.id ?? '', reason, key)} onVoided={() => onVoided?.('Repayment voided.')} />}
+            {voidOffered(r, mayVoid) && <VoidAction what="repayment" run={(reason, key) => retail.voidRepayment(advance.id ?? '', r.id ?? '', reason, key)} onVoided={() => onVoided?.('Repayment voided.')} day={r.paid_on} landsOn={r.void_lands_on} />}
           </li>
         ))}
       </ul>

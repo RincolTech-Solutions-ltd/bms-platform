@@ -1189,18 +1189,29 @@ class CashbookRepository {
         return out;
     }
 
-    /** Sum by the day the record was voided in the tenant's zone (the void line of that day). */
+    /**
+     * Sum of the voided records by the day their reversal is dated (the void line of that day): the record's own date for a
+     * void of an earlier day made since issue #1132 (ADR-166), the day the void was made in the tenant's zone for one made
+     * before it, for a record of today, or for a record of a closed month (ADR-022 decision 9). Reading the reversal's own
+     * date keeps every day's closing equal to the ledger whichever rule dated it. A record without a journal (an amount of
+     * zero) has no reversal and counts on the void day. A reversal is never dated after its void, so a void made before
+     * {@code from} is never in the window. {@code extra} is a constant fragment on the record's own columns.
+     */
     Map<LocalDate, Long> sumByVoidDate(
             String table, String amountColumn, String extra, UUID branch, LocalDate from, LocalDate to, ZoneId zone) {
         Map<LocalDate, Long> out = new TreeMap<>();
-        jdbc.sql("SELECT (voided_at AT TIME ZONE :zone)::date AS day, sum(" + amountColumn + ") AS total FROM " + table
-                        + " WHERE branch_id = :branch AND NOT historical AND voided_at >= :start AND voided_at < :end"
+        String day = "coalesce(r.entry_date, (t.voided_at AT TIME ZONE :zone)::date)";
+        jdbc.sql("SELECT " + day + " AS day, sum(t." + amountColumn + ") AS total FROM " + table + " t"
+                        + " LEFT JOIN journal_entries r ON r.reverses_entry_id = t.journal_entry_id"
+                        + " WHERE t.branch_id = :branch AND NOT t.historical AND t.voided_at >= :start"
                         + extra
+                        + " AND " + day + " BETWEEN :from AND :to"
                         + " GROUP BY 1")
                 .param("zone", zone.getId())
                 .param("branch", branch)
                 .param("start", Timestamp.from(from.atStartOfDay(zone).toInstant()))
-                .param("end", Timestamp.from(to.plusDays(1).atStartOfDay(zone).toInstant()))
+                .param("from", Date.valueOf(from))
+                .param("to", Date.valueOf(to))
                 .query((rs, n) -> out.put(rs.getDate("day").toLocalDate(), rs.getLong("total")))
                 .list();
         return out;
