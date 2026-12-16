@@ -58,6 +58,10 @@ jobs:
       # Shard 1: unit and architecture tests (Surefire), formatting (Spotless), then its integration tests against
       # PostgreSQL 16 in Testcontainers (Failsafe), OpenAPI snapshot included. Shards 2 to 4: compile, then only their
       # integration tests (RLS isolation, ledger invariants, the APIs, actuator exposure, route permissions and the rest).
+      # it_shards.py applies the pom's Failsafe includes and excludes (-Dit.test overrides them), leaves out the
+      # on-request ITs (ReportMemoryIT, ImportBigFileIT and the like) and names each class as FQN,FQN$* so its @Nested
+      # classes run. The only other verify-phase check is Spotless; the pom has no coverage or enforcer threshold that a
+      # partial shard could fail (test_it_shards.py fails when a new build plugin appears).
       # The lending insights demo seed test runs one heavy report query that takes about 55 s on a
       # hosted runner, close to the 60 s statement timeout; CI alone allows 180 s (production keeps 60 s).
       - name: Build and test
@@ -99,7 +103,7 @@ jobs:
         run: |
           echo "Backend shards: $SHARDS"
           case "$SHARDS" in
-            success|skipped) ;;
+            success) ;;
             *) echo "::error::a backend shard did not pass ($SHARDS); open the red shard's log and its backend-test-reports artifact"; exit 1 ;;
           esac
 

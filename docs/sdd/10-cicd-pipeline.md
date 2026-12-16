@@ -97,12 +97,18 @@ same runners with the same setup and the prose-only step. Shard 1 runs the Spotl
 tests (Surefire) and its share of the integration tests, always including `OpenApiSnapshotIT`, which writes
 `openapi.generated.json` into the reports. Shards 2 to 4 compile and run only their share of the integration tests
 (`-Dtest=NoUnitTestsHere -Dspotless.check.skip=true`). `.github/scripts/it_shards.py` names a shard's integration tests:
-every class Failsafe's default includes find under `backend/src/test/java`, abstract ones left out, sorted by fully
-qualified name and dealt round robin, passed as `-Dit.test`; a new IT lands in a shard by itself, and a shard that would
-be empty fails. Its unit test, `test_it_shards.py`, runs in the Delivery job. `BMS_DB_STATEMENT_TIMEOUT: 180s` is kept on
+every class under `backend/src/test/java` that the Failsafe `<includes>` and `<excludes>` of `backend/pom.xml` select
+(Failsafe's defaults while the pom sets none), read from the pom because `-Dit.test` overrides them; abstract classes
+and the on-request ITs (switched off at class level with `@Disabled` or `@EnabledIfSystemProperty`: `ReportMemoryIT`,
+`ImportBigFileIT`, `InsightsPerformanceIT`, `ControlsQueryPlansIT`) are left out. The rest is sorted by fully qualified
+name and dealt round robin, passed as `-Dit.test` with each class named as `FQN,FQN$*` so its JUnit 5 `@Nested` classes
+run too (`FQN*` would also pick up `FQNCase`); a new IT lands in a shard by itself, and a shard that would be empty
+fails. The only other `verify` check is Spotless: the pom binds no coverage or enforcer threshold that a partial shard
+could fail. Its unit test, `test_it_shards.py`, runs in the Delivery job; it also works out the expected split of the
+real tree from the pom and a fixed on-request list, and fails when a new build plugin appears in the pom. `BMS_DB_STATEMENT_TIMEOUT: 180s` is kept on
 every shard; each shard keeps its reports on failure as `backend-test-reports-N` (the generated contract is in shard
 1's). The required check keeps its name: the job `Backend (mvn verify)` needs the shards, runs `if: always()` and fails
-unless they all succeeded (a prose-only pull request succeeds in every shard). Locally, `make test` still runs the
+unless the shards' result is `success` (a skipped result fails too) (a prose-only pull request succeeds in every shard). Locally, `make test` still runs the
 whole suite in one `mvn -B verify`. With three laptop runners, a fourth shard queues until one is free or the staging
 host's runner takes it.
 

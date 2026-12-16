@@ -9,7 +9,8 @@ path below is unchanged.
 
 Amended (2026-12-16, issue #1167, owner decision D879): the backend part of `ci.yml` runs as four parallel shards
 instead of one `mvn verify`. Shard 1 runs formatting, the unit and architecture tests and its share of the integration
-tests (always the OpenAPI snapshot); shards 2 to 4 run only their share, named by `.github/scripts/it_shards.py`. The
+tests (always the OpenAPI snapshot); shards 2 to 4 run only their share, named by `.github/scripts/it_shards.py`, which
+applies the pom's Failsafe includes and excludes and leaves the on-request integration tests out of every shard. The
 required check `Backend (mvn verify)` is now an aggregator job that fails unless every shard succeeded. What the
 backend check proves is unchanged; only its wall time is (SDD chapter 10 section 10.3).
 
