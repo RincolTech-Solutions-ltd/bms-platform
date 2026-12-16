@@ -215,8 +215,8 @@ export interface Crumb { key: string; label: string }
  */
 export function DrillTrail({ crumbs, onRoot, onJump, onBack, backButton = true }: {
   crumbs: Crumb[];
-  /** The list's name; the first crumb reads All on every list (issue #1159). */
-  rootLabel: string;
+  /** Not drawn: the first crumb reads All on every list (issue #1159); optional, kept only so the lists' callers need no change. */
+  rootLabel?: string;
   onRoot: () => void;
   onJump: (key: string) => void;
   /** One step back; the header arrow's own step (stepBack) unless a screen needs its own. */
@@ -269,7 +269,9 @@ export function LevelSearch({ id, label, search, count, rows }: { id: string; la
   useEffect(() => {
     if (asked) document.getElementById(id)?.focus();
   }, [asked, id]);
-  if (rows <= SEARCH_FROM) return null;
+  // A short level has no search, unless words are still in it (review of #1162: a new period left twelve rows or fewer while
+  // the filter held), so a filter that hides rows always has its box in sight to clear it.
+  if (rows <= SEARCH_FROM && search.text === '') return null;
   return (
     <>
       <ReportTool>

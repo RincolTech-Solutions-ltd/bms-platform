@@ -86,7 +86,7 @@ export function useWindow(days: number = 30, day?: string): { from: string; to: 
   return { from, to, setFrom, setTo, query: { from, to } };
 }
 
-/** The days of a list or report: the one PeriodPicker (issue #526), Today, This week, This month or Custom. */
+/** The days of a list or report: the one PeriodPicker (issue #526), Today, Week, Month or Custom (issue #1159). */
 export function WindowFields({ window, tools }: { id?: string; window: ReturnType<typeof useWindow>; tools?: ReactNode }) {
   return (
     <PeriodPicker

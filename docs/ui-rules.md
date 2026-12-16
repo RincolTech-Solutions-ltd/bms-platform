@@ -166,7 +166,8 @@ back to what opened it.
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).
 21. An empty list, a "nothing in this range" and a no-access state are one plain line with at most one action, with no
     border or box. The no-access line (`NoAccess`) says who can give access and links Home.
-22. A date range is the one `PeriodPicker`: Today, This week, This month and Custom, Custom in the kit's Sheet. There is one
+22. A date range is the one `PeriodPicker`: Today, Week, Month and Custom (issue #1159, rule 50: "This week" and "This month"
+    for a screen reader), Custom in the kit's Sheet. There is one
     days chooser (issue #988, ADR-134): Custom, and Choose days of the shop Home's `RangePicker`, open the same `DaysSheet`
     (From above To, each the full width, 48px tall, 8px apart, Show these days). A From and To typed on a screen is
     `DateRangeFields`, stacked at every width, and every other day is `DateField` (`app/ui/DateField.tsx`), whose field is a
@@ -486,7 +487,9 @@ back to what opened it.
     48 with an `aria-label`, `.report-tool`), then one line of navigation: the back arrow and, `--tap-gap` (8px) from it, the
     breadcrumb, All its first crumb, scrolling sideways when long, never two lines. An icon is named for what its sheet holds
     (Past purchases: Show and group), and a choice in a sheet that is not how the page opens is shown under the dates
-    ("Showing: Voided only"), never only inside the sheet. No Back button of its own, no Start again, no inline Group by card
-    (Group by opens a `Sheet`), no search box until Search is tapped. On a 412 by 900 phone the first row of figures starts
+    in the sheet's own words ("Showing: Voided"), never only inside the sheet. No Back button of its own, no Start again, no
+    inline Group by card (Group by opens a `Sheet`), no search box until Search is tapped, and the box stays while it still
+    holds words, even on a level that drops to twelve rows or fewer. A drill-down place in the address that does not follow
+    the levels drawn now, in their order (Back onto a step from before a new Group by order), is cut back to the top in place. On a 412 by 900 phone the first row of figures starts
     within the top 45% of the screen at every level (`layout/compact-header.layout.test.ts`, the eight lists of rule 49 with All
     sales and Past purchases).

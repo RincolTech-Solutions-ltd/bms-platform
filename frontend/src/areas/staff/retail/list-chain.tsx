@@ -8,7 +8,7 @@ import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, openChildKey, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -243,8 +243,16 @@ function useLevel<L extends string, G extends TreeGroup>({ kind, filterKey, chai
 }
 
 export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, ...shared }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode }) {
-  const { view } = shared;
-  const crumbs = trailOf(view.open);
+  const { view, chain } = shared;
+  // Review of #1162: a path that does not follow the levels drawn now, in their order (Back onto a step written under an older
+  // Group by order: the year first, the supplier now), opens nowhere; it is cut back to the top in place, so the screen never
+  // shows a crumb over the rows of another level.
+  const first = view.open.keys().next().value;
+  const stale = first !== undefined && !pathFollowsChain(view.open, chain);
+  useEffect(() => {
+    if (stale && first !== undefined) view.trim(first);
+  }, [stale, first, view]);
+  const crumbs = stale ? [] : trailOf(view.open);
   return (
     <div data-tour="list-groups" className="rt-groups">
       <DrillTrail crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} />

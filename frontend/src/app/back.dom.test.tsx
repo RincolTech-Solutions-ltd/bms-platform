@@ -67,7 +67,7 @@ const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
 const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
 const { saveLayout } = await import('../areas/staff/layout-choice');
 const { Sheet } = await import('./ui/Sheet');
-const { LEAVE_GIVE_UP_MS, LEAVE_POLL_MS, backClosesAt, leaveOverlayStep, takeOwnStepOff, useAddressRecord, useAddressText } = await import('./back');
+const { LEAVE_GIVE_UP_MS, LEAVE_POLL_MS, backClosesAt, leaveOverlayStep, takeOwnStepOff, useAddressRecord, useAddressText, writeParams } = await import('./back');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
@@ -534,5 +534,51 @@ describe('leaving an overlay step before a navigation (issue #1079)', () => {
     leaveOverlayStep(then);
     expect(then).toHaveBeenCalledTimes(1);
     expect(back).not.toHaveBeenCalled();
+  });
+});
+
+// JUSTIFICATION-A3: the review of #1162 (nice-to-have 3, asked for by the lead) needs these tests of the kept change; tests, not a wrapper.
+// Review of #1162 (FR-UXN-17): a change written while a sheet's own step is current (a new Group by order resets the drill-down)
+// is carried into the very step under the sheet when Back lands there, and never into another step of the same screen: not
+// after a new step was pushed, and not after a Back that lands on a step outside the sheet's lineage.
+describe('a change made under an open sheet (review of #1162)', () => {
+  const page = '/staff/retail/restocks';
+  const deep = `${page}?drill=${encodeURIComponent(JSON.stringify([['year:2026', '2026'], ['supplier:s1', 'Test Supplier 01']]))}`;
+  const year = `${page}?drill=${encodeURIComponent(JSON.stringify([['year:2026', '2026']]))}`;
+  const drill = () => new URLSearchParams(window.location.search).get('drill');
+  /** The sheet's own step over the step `k1`, then the top written in place, as a new order does. */
+  const changedUnderSheet = () => {
+    window.history.replaceState({ __TSR_key: 'k1', __TSR_index: 3, overlay: 1 }, '', deep);
+    writeParams({ drill: '[]' }, false);
+    expect(drill()).toBe('[]');
+  };
+  /** The history lands on a step, as a Back would. */
+  const land = (state: Record<string, unknown>, url: string) => {
+    window.history.replaceState(state, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  it('writes the change into the step under the sheet when Back lands on it', () => {
+    changedUnderSheet();
+    land({ __TSR_key: 'k1', __TSR_index: 3 }, deep);
+    expect(drill()).toBe('[]');
+  });
+
+  it('drops the change when Back lands on another step of the same screen, and never writes it later', () => {
+    changedUnderSheet();
+    // The sheet closed by a navigation, with no popstate of its own; Back then lands on the step before.
+    land({ __TSR_key: 'k0', __TSR_index: 2 }, year);
+    expect(JSON.parse(drill() ?? '[]')).toEqual([['year:2026', '2026']]);
+    land({ __TSR_key: 'k1', __TSR_index: 3 }, deep);
+    expect(JSON.parse(drill() ?? '[]')).toHaveLength(2);
+  });
+
+  it('drops the change once a new step is pushed', () => {
+    changedUnderSheet();
+    // The sheet's step gone with no popstate, then a level opened: a step of its own.
+    window.history.replaceState({ __TSR_key: 'k1', __TSR_index: 3 }, '', deep);
+    writeParams({ drill: JSON.stringify([['supplier:s1', 'Test Supplier 01']]) }, true);
+    land({ __TSR_key: 'k1', __TSR_index: 3 }, deep);
+    expect(JSON.parse(drill() ?? '[]')).toHaveLength(2);
   });
 });

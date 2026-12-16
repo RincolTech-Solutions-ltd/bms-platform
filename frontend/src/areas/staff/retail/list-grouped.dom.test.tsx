@@ -48,6 +48,8 @@ vi.mock('../../../api/retail', async (original) => {
 
 const { StockPage } = await import('./stock');
 const { RestocksPage } = await import('./restocks');
+const { LevelSearch } = await import('./drill-ui');
+const { useLiveSearch } = await import('../../../app/ui/useLiveSearch');
 
 const me = mockMe('admin');
 const hq = me.branches?.[0]?.id ?? '';
@@ -92,6 +94,29 @@ const viewAs = async (name: string) => {
   fireEvent.click(await screen.findByRole('radio', { name }));
   await closeGroupBy();
 };
+
+// JUSTIFICATION-A3: the review of #1162 (nice-to-have 5, asked for by the lead) needs this test of LevelSearch; a test, not a wrapper.
+// Review of #1162: a level's search box is hidden behind its icon only while it holds no words, so a filter that still hides rows
+// after a new period left twelve rows or fewer is always in sight to clear.
+describe('a level search that still holds words', () => {
+  function Searched({ rows, words }: { rows: number; words: string }) {
+    const search = useLiveSearch({ initialText: words });
+    return <LevelSearch id="test-level-search" label="Search the suppliers" search={search} count={undefined} rows={rows} />;
+  }
+
+  it('stays on a short level while it holds words, and goes once they are cleared', async () => {
+    render(<Searched rows={5} words="Cab" />);
+    expect(screen.getByRole('searchbox', { name: 'Search the suppliers' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Search the suppliers' }));
+    await waitFor(() => expect(screen.queryByRole('searchbox', { name: 'Search the suppliers' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Search the suppliers' })).toBeNull();
+  });
+
+  it('draws nothing on a short level with no words', () => {
+    render(<Searched rows={5} words="" />);
+    expect(screen.queryByRole('button', { name: 'Search the suppliers' })).toBeNull();
+  });
+});
 
 // ---- stock -------------------------------------------------------------------------------------
 
@@ -262,9 +287,10 @@ describe('the past restocks, grouped', () => {
     expect(screen.getByRole('dialog', { name: 'Show and group' })).toBeTruthy();
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'voided' } });
     await closeGroupBy();
-    expect((await screen.findByText('Showing: Voided only')).className).toBe('rt-filters-now');
+    // The same word as the choice in the sheet (review of #1162).
+    expect((await screen.findByText('Showing: Voided')).className).toBe('rt-filters-now');
     await viewAs('Flat list');
-    expect(await screen.findByText('Showing: Voided only, Flat list')).toBeTruthy();
+    expect(await screen.findByText('Showing: Voided, Flat list')).toBeTruthy();
     // The flat list has no levels, so the button is named for what it still holds.
     expect(screen.getByRole('button', { name: 'Show and group' })).toBeTruthy();
     await openGroupBy();
@@ -405,10 +431,15 @@ describe('the past restocks, one level at a time', () => {
     expect(screen.queryByText('RP00000001')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
 
-    // One Back: the step before it, the year opened earlier, never the same deep path a second time.
+    // One Back: the step before it, never the same deep path a second time. That step named the year opened under the old
+    // order, which the new order (supplier first) cannot open, so it is cut back to the top in place: the suppliers, with no
+    // crumb over rows of another level (review of #1162).
     act(() => window.history.back());
     await waitFor(() => expect(at()).toBe(2));
-    expect(JSON.parse(drill() ?? '[]')).toEqual([['year:2026', '2026']]);
+    await waitFor(() => expect(drill()).toBe('[]'));
+    expect(await head(/^Test Supplier 01/)).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    expect(screen.queryByText('RP00000001')).toBeNull();
   });
 
   it('the All row shows the restocks directly, skipping the supplier grouping', async () => {

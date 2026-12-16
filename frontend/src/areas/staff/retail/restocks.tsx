@@ -164,7 +164,7 @@ export function RestocksPage() {
   const items = (page.data?.pages ?? []).flatMap((p) => p.items ?? []);
   // Review of #1162: a choice made in the sheet that is not how the page opens stays in sight, as All sales' filters do, so
   // a list of voided purchases only is never read as purchases gone missing.
-  const showing = [{ all: '', posted: 'Not voided', voided: 'Voided only' }[status], grouped ? '' : 'Flat list'].filter(Boolean).join(', ');
+  const showing = [{ all: '', posted: 'Not voided', voided: 'Voided' }[status], grouped ? '' : 'Flat list'].filter(Boolean).join(', ');
   return (
     <Gate screen="restock" title={WORDS.pastPurchases}>
       {/* Issue #1159 (ADR-169 decision 6): the period on top, then the list. Flat list or Grouped, which purchases and the Group by
