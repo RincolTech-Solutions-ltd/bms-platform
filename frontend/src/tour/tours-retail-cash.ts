@@ -475,6 +475,21 @@ export const cashWhyPage: Tour = {
   ],
 };
 
+/** Issue #1147 (ADR-175): Check mobile money, a pasted statement matched to the shop's sales. */
+export const momoMatchPage: Tour = {
+  id: 'page-momo-match',
+  version: 1,
+  title: 'This page: check mobile money',
+  audience: (me) => held(me, CASHBOOK_READ) && held(me, TILL),
+  autoStart: false,
+  page: '/staff/retail/cash-summary/momo',
+  steps: [
+    step({ id: 'shop', target: 'momo-shop', title: 'The shop', body: 'The statement is checked against this shop\'s sales.' }),
+    step({ id: 'paste', target: 'momo-paste', title: 'Paste the statement', body: 'Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone, then tap Check. Nothing is kept.' }),
+    step({ id: 'result', target: 'momo-result', title: 'What each payment matched', body: 'In the books means a sale or payment matches it. Saved as cash means a cash sale has the same amount: open the sale to change it to mobile money. Not found means nothing matches.' }),
+  ],
+};
+
 export const savingsPage: Tour = {
   id: 'page-savings',
   // Version 2: the date is any of the last 7 days, and the day it is for is shown (issue #1007). Version 3: the list alone; the
@@ -552,7 +567,7 @@ export const customerAgeingPage: Tour = {
 
 export const RETAIL_CASH_TOURS: readonly Tour[] = [
   productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
-  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage, cashWhyPage,
+  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage, cashWhyPage, momoMatchPage,
   savingsPage, savingsAddPage,
   branchRolesPage, customerGroupsPage, customerAgeingPage,
 ];

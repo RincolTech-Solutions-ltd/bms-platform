@@ -789,6 +789,91 @@ final class CashbookApi {
                                     + " else it is absent, as it is when no provider answers or the business's daily limit is spent")
             String sentence) {}
 
+    // JUSTIFICATION-A3: the request and answer of the new mobile money statement match (#1147, ADR-175).
+    @Schema(name = "RetailMomoMatchRequest")
+    record MomoMatchRequest(
+            @Schema(description = "Left out only when the caller's scope holds one branch")
+            UUID branchId,
+
+            @NotBlank
+            @Size(max = 500000)
+            @Schema(
+                    description =
+                            "The MTN MoMo or Airtel Money statement as CSV text, or the SMS lines pasted one after another")
+            String text) {}
+
+    @Schema(name = "RetailMomoRecord", description = "A record of the shop a statement line matched (issue #1147)")
+    record MomoRecord(
+            @Schema(allowableValues = {"sale", "credit_payment", "account_payment"})
+            String kind,
+
+            @Schema(description = "The sale's id (sale and credit_payment) or the receipt's (account_payment)")
+            UUID id,
+
+            @Schema(description = "The sale number or the receipt number")
+            String ref,
+
+            @Schema(allowableValues = {"cash", "mobile_money"})
+            String method,
+
+            long amountMinor,
+            LocalDate businessDate) {}
+
+    @Schema(name = "RetailMomoLine", description = "One payment into the mobile money line, read from the statement")
+    record MomoLine(
+            @Schema(description = "The line or message of the text it was read from, from 1")
+            int line,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(allowableValues = {"mtn", "airtel"})
+            String provider,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) String transactionId,
+            long amountMinor,
+
+            @Schema(description = "As the statement shows it, in the business's time")
+            java.time.LocalDateTime paidAt,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) String senderName,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "The last four digits only")
+            String senderPhone,
+
+            @Schema(allowableValues = {"matched", "wrong_method", "unmatched"})
+            String status,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) MomoRecord record,
+
+            @Schema(description = "What agreed: amount, day, phone, name, time")
+            List<String> reasons) {}
+
+    @Schema(name = "RetailMomoSkipped", description = "A line of the text not read, and why")
+    record MomoSkipped(
+            int line,
+
+            @Schema(allowableValues = {"not_money_in", "unreadable", "no_date", "future_date", "duplicate"})
+            String reason) {}
+
+    @Schema(
+            name = "RetailMomoMatch",
+            description = "A mobile money statement matched to a shop's money (issue #1147, ADR-175)")
+    record MomoMatch(
+            UUID branchId,
+            String currency,
+            @Schema(allowableValues = {"csv", "sms"}) String format,
+            @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate from,
+            @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate to,
+            int matched,
+            int wrongMethod,
+            int unmatched,
+
+            @Schema(description = "Every payment read, oldest first")
+            List<MomoLine> lines,
+
+            @Schema(description = "Mobile money sales and payments saved in the shop that no statement line matched")
+            List<MomoRecord> notOnStatement,
+
+            List<MomoSkipped> skipped) {}
+
     @Schema(name = "RetailBankingEntry")
     record BankingEntry(UUID id, long amountMinor, Instant bankedAt, UUID by, String byName, boolean voided) {}
 

@@ -1,0 +1,191 @@
+package com.rincoltech.bms.retail.cashbook;
+
+import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.ALL;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.IntegrationTest;
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.retail.RetailTestSupport;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Issue #1147 (ADR-175, FR-RET-124) on a fixed clock, 15 Dec 2026 at 09:00 in Kampala: {@code POST /retail/momo-match}
+ * matches a pasted mobile money statement to the shop's sales: a mobile money sale is matched, a cash sale of the same
+ * amount is a suspected wrong method, a payment with nothing to match is unmatched, and a mobile money sale with no
+ * payment is listed as not on the statement. Nothing is stored. Fabricated statement, names and amounts.
+ */
+@Import(RetailMomoMatchIT.FixedClock.class)
+class RetailMomoMatchIT extends IntegrationTest {
+
+    /** 2026-12-15 09:00 in Kampala. */
+    static final Instant NOW = Instant.parse("2026-12-15T06:00:00Z");
+
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 15);
+
+    @TestConfiguration
+    static class FixedClock {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
+    }
+
+    @Autowired
+    TestRestTemplate http;
+
+    @Autowired
+    BusinessClock clock;
+
+    TestDatabase.Fixture t;
+    CashbookTestSupport cb;
+    UUID hq;
+    UUID product;
+
+    @BeforeEach
+    void setUp() {
+        assertThat(clock.today(BusinessClock.DEFAULT_ZONE)).isEqualTo(TODAY);
+        t = TestDatabase.tenant("cb-momo", false, true);
+        cb = new CashbookTestSupport(http, t);
+        hq = t.headOffice();
+        product = cb.api.product("SOAP-1", 1_000, 1_500);
+        cb.api.stockUp(hq, product, "100");
+    }
+
+    static String sms(long amount, String name, String phone, String time, String id) {
+        return "Y'ello. You have received UGX " + String.format(java.util.Locale.ROOT, "%,d", amount) + " from " + name
+                + " (" + phone + ") on"
+                + " 2026-12-15 " + time + ". Reason: goods. Your new balance: UGX 500,000. Financial Transaction Id: "
+                + id
+                + ".";
+    }
+
+    ResponseEntity<JsonNode> match(String text, String perms) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("text", text);
+        return cb.post("/momo-match", body, perms);
+    }
+
+    static List<String> statuses(JsonNode lines) {
+        List<String> out = new ArrayList<>();
+        lines.forEach(n -> out.add(n.get("status").asString()));
+        return out;
+    }
+
+    @Test
+    void frRet124_aStatementIsMatchedToTheShopsSalesAndACashSaleOfAPaymentIsAWrongMethod() {
+        JsonNode momo = cb.sale(hq, "mobile_money", product, "2", TODAY).getBody();
+        JsonNode cash = cb.sale(hq, "cash", product, "1", TODAY).getBody();
+        JsonNode notPaid = cb.sale(hq, "mobile_money", product, "3", TODAY).getBody();
+        long before = TestDatabase.owner()
+                .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+        String text = String.join(
+                "\n\n",
+                sms(3_000, "TEST BUYER ONE", "256700000101", "08:10:00", "50000000101"),
+                sms(1_500, "TEST BUYER TWO", "256700000102", "08:20:00", "50000000102"),
+                sms(9_000, "TEST BUYER THREE", "256700000103", "08:30:00", "50000000103"),
+                "You have sent UGX 2,000 to TEST SUPPLIER 01 on 2026-12-15 08:40. Transaction Id: 50000000104.");
+
+        ResponseEntity<JsonNode> r = match(text, ALL);
+
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getHeaders().getCacheControl()).contains("no-store");
+        JsonNode body = r.getBody();
+        assertThat(body.get("format").asString()).isEqualTo("sms");
+        assertThat(body.get("from").asString()).isEqualTo(TODAY.toString());
+        assertThat(body.get("matched").asInt()).isEqualTo(1);
+        assertThat(body.get("wrong_method").asInt()).isEqualTo(1);
+        assertThat(body.get("unmatched").asInt()).isEqualTo(1);
+        JsonNode lines = body.get("lines");
+        assertThat(statuses(lines)).containsExactly("matched", "wrong_method", "unmatched");
+        JsonNode matched = lines.get(0);
+        assertThat(matched.get("record").get("kind").asString()).isEqualTo("sale");
+        assertThat(matched.get("record").get("id").asString())
+                .isEqualTo(RetailTestSupport.id(momo).toString());
+        assertThat(matched.get("record").get("method").asString()).isEqualTo("mobile_money");
+        assertThat(matched.get("provider").asString()).isEqualTo("mtn");
+        assertThat(matched.get("transaction_id").asString()).isEqualTo("50000000101");
+        // The sender's number leaves masked: the last four digits only.
+        assertThat(matched.get("sender_phone").asString()).endsWith("0101").doesNotContain("700000");
+        JsonNode wrong = lines.get(1);
+        assertThat(wrong.get("record").get("id").asString())
+                .isEqualTo(RetailTestSupport.id(cash).toString());
+        assertThat(wrong.get("record").get("method").asString()).isEqualTo("cash");
+        assertThat(lines.get(2).has("record")).isFalse();
+        assertThat(body.get("not_on_statement")).hasSize(1);
+        assertThat(body.get("not_on_statement").get(0).get("id").asString())
+                .isEqualTo(RetailTestSupport.id(notPaid).toString());
+        assertThat(body.get("skipped")).hasSize(1);
+        assertThat(body.get("skipped").get(0).get("reason").asString()).isEqualTo("not_money_in");
+        assertThat(body.get("skipped").get(0).get("line").asInt()).isEqualTo(7);
+        // A read: nothing is written, not even an audit row.
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ?")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(before);
+    }
+
+    @Test
+    void frRet124_aCreditSalesMobileMoneyPaymentIsMatchedToo() {
+        JsonNode credit = cb.sale(hq, "credit", product, "4", TODAY).getBody();
+        UUID sale = RetailTestSupport.id(credit);
+        assertThat(cb.pay(sale, 2_500, "mobile_money", TODAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode body = match(sms(2_500, "TEST BUYER 01", "256700000105", "08:50:00", "50000000105"), ALL)
+                .getBody();
+
+        assertThat(statuses(body.get("lines"))).containsExactly("matched");
+        JsonNode record = body.get("lines").get(0).get("record");
+        assertThat(record.get("kind").asString()).isEqualTo("credit_payment");
+        assertThat(record.get("id").asString()).isEqualTo(sale.toString());
+    }
+
+    @Test
+    void frRet124_onlyTheTillMayMatchAndAnEmptyOrTooLongStatementIsRefused() {
+        String sellerWithRead = RetailTestSupport.SALES + ",retail.cashbook.read";
+        assertThat(match(sms(1_500, "TEST BUYER ONE", "256700000101", "08:10:00", "1"), sellerWithRead)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(match(sms(1_500, "TEST BUYER ONE", "256700000101", "08:10:00", "1"), RetailTestSupport.SALES)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        String longAgo =
+                "You have received UGX 1,000 from TEST BUYER ONE on 2026-09-01 09:00. Transaction Id: 50000000201.";
+        ResponseEntity<JsonNode> tooLong =
+                match(longAgo + "\n" + sms(1_000, "TEST BUYER ONE", "256700000101", "08:10:00", "50000000202"), ALL);
+        assertThat(tooLong.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(tooLong.getBody().get("code").asString()).isEqualTo("statement_too_long");
+
+        JsonNode nothing = match("Hello, see you tomorrow", ALL).getBody();
+        assertThat(nothing.get("lines")).isEmpty();
+        assertThat(nothing.has("from")).isFalse();
+        assertThat(nothing.get("skipped").get(0).get("reason").asString()).isEqualTo("unreadable");
+    }
+}

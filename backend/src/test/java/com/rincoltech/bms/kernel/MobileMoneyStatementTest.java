@@ -1,0 +1,125 @@
+package com.rincoltech.bms.kernel;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.rincoltech.bms.kernel.MobileMoneyStatement.Payment;
+import com.rincoltech.bms.kernel.MobileMoneyStatement.Read;
+import com.rincoltech.bms.kernel.MobileMoneyStatement.Skipped;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Issue #1147 (ADR-175, FR-RET-124): {@link MobileMoneyStatement} reads the money that came in from a pasted CSV export or
+ * SMS lines by fixed rules, and lists every line it does not read with why, never guessing. Fabricated statements only:
+ * invented names, numbers in the +2567000001NN range, made up transaction ids.
+ */
+class MobileMoneyStatementTest {
+
+    static final LocalDate TODAY = LocalDate.of(2026, 12, 15);
+
+    static final String MTN = "Y'ello. You have received UGX 25,000 from TEST BUYER ONE (256700000101) on 2026-12-15"
+            + " 10:31:22. Reason: sugar. Your new balance: UGX 125,000. Financial Transaction Id: 50000000001.";
+    static final String AIRTEL = "Received UGX 40,000 from 0700000102, TEST BUYER TWO. TID: MP261215.1104.A00002."
+            + " Date: 15/12/2026 11:04. Bal: UGX 90,000. Airtel Money";
+
+    @Test
+    void frRet124_readsAnMtnAndAnAirtelSmsSeparatedByABlankLine() {
+        Read read = MobileMoneyStatement.read(MTN + "\n\n" + AIRTEL + "\n", 0, TODAY);
+
+        assertThat(read.format()).isEqualTo("sms");
+        assertThat(read.skipped()).isEmpty();
+        assertThat(read.payments()).hasSize(2);
+        Payment mtn = read.payments().get(0);
+        assertThat(mtn.line()).isEqualTo(1);
+        assertThat(mtn.provider()).isEqualTo("mtn");
+        assertThat(mtn.amountMinor()).isEqualTo(25_000);
+        assertThat(mtn.paidAt()).isEqualTo(LocalDateTime.of(2026, 12, 15, 10, 31, 22));
+        assertThat(mtn.senderName()).isEqualTo("TEST BUYER ONE");
+        assertThat(mtn.senderPhone()).isEqualTo("+256700000101");
+        assertThat(mtn.transactionId()).isEqualTo("50000000001");
+        Payment airtel = read.payments().get(1);
+        assertThat(airtel.line()).isEqualTo(3);
+        assertThat(airtel.provider()).isEqualTo("airtel");
+        assertThat(airtel.amountMinor()).isEqualTo(40_000);
+        assertThat(airtel.paidAt()).isEqualTo(LocalDateTime.of(2026, 12, 15, 11, 4));
+        assertThat(airtel.senderName()).isEqualTo("TEST BUYER TWO");
+        assertThat(airtel.senderPhone()).isEqualTo("+256700000102");
+        assertThat(airtel.transactionId()).isEqualTo("MP261215.1104.A00002");
+    }
+
+    @Test
+    void frRet124_oneMessageALineWhenThereIsNoBlankLineAndEveryOtherLineSaysWhyItWasNotRead() {
+        String text = String.join(
+                "\n",
+                MTN,
+                "You have sent UGX 10,000 to TEST SUPPLIER 01 0700000103 on 2026-12-15 12:00. Transaction Id: 50000000003.",
+                "You have received UGX 5,000 from TEST BUYER THREE. TID: X1234567.",
+                "You have received UGX 6,000 from TEST BUYER FOUR on 2026-12-16 08:00. Transaction Id: 50000000005.",
+                MTN.replace("UGX 25,000", "UGX 26,000"),
+                "Hello, see you tomorrow");
+
+        Read read = MobileMoneyStatement.read(text, 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1);
+        assertThat(read.skipped())
+                .containsExactly(
+                        new Skipped(2, "not_money_in"),
+                        new Skipped(3, "no_date"),
+                        new Skipped(4, "future_date"),
+                        new Skipped(5, "duplicate"),
+                        new Skipped(6, "unreadable"));
+    }
+
+    @Test
+    void frRet124_readsACsvExportByItsHeaderAndSkipsMoneyOutDuplicatesAndBadDates() {
+        String csv = """
+                Transaction ID,Date,Type,From Name,From Number,Amount,Balance
+                50000000011,15/12/2026 09:15,Payment Received,TEST BUYER ONE,256700000101,"15,000","115,000"
+                50000000012,15/12/2026 09:40,Transfer Sent,TEST SUPPLIER 01,256700000103,-20000,95000
+                50000000011,15/12/2026 09:15,Payment Received,TEST BUYER ONE,256700000101,15000,95000
+                50000000013,not a date,Payment Received,TEST BUYER FOUR,,3000,98000
+                50000000014,14-Dec-2026 18:05,Payment Received,=TEST BUYER FIVE,,"2,500",100500
+                """;
+
+        Read read = MobileMoneyStatement.read(csv, 0, TODAY);
+
+        assertThat(read.format()).isEqualTo("csv");
+        assertThat(read.payments()).hasSize(2);
+        Payment first = read.payments().get(0);
+        assertThat(first.line()).isEqualTo(2);
+        assertThat(first.amountMinor()).isEqualTo(15_000);
+        assertThat(first.paidAt()).isEqualTo(LocalDateTime.of(2026, 12, 15, 9, 15));
+        assertThat(first.senderPhone()).isEqualTo("+256700000101");
+        assertThat(first.transactionId()).isEqualTo("50000000011");
+        Payment last = read.payments().get(1);
+        assertThat(last.paidAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 18, 5));
+        assertThat(last.amountMinor()).isEqualTo(2_500);
+        // A name can never carry a spreadsheet formula on to a screen.
+        assertThat(last.senderName()).isEqualTo("TEST BUYER FIVE");
+        assertThat(last.senderPhone()).isNull();
+        assertThat(read.skipped())
+                .containsExactly(
+                        new Skipped(3, "not_money_in"), new Skipped(4, "duplicate"), new Skipped(5, "no_date"));
+    }
+
+    @Test
+    void frRet124_aSlashDateIsDayFirstAndAnImpossibleOneIsNotRead() {
+        assertThat(MobileMoneyStatement.dateTime("on 03/12/2026 at 07:45"))
+                .contains(LocalDateTime.of(2026, 12, 3, 7, 45));
+        assertThat(MobileMoneyStatement.dateTime("on 12/31/2026")).isEmpty();
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 25:10")).isEmpty();
+    }
+
+    @Test
+    void frRet124_anEmptyOrHugeTextIsRefused() {
+        assertThatThrownBy(() -> MobileMoneyStatement.read("  \n ", 0, TODAY))
+                .isInstanceOfSatisfying(
+                        ApiException.class, e -> assertThat(e.code()).isEqualTo("statement_empty"));
+        String huge = "x".repeat(MobileMoneyStatement.MAX_CHARS + 1);
+        assertThatThrownBy(() -> MobileMoneyStatement.read(huge, 0, TODAY))
+                .isInstanceOfSatisfying(
+                        ApiException.class, e -> assertThat(e.code()).isEqualTo("statement_too_large"));
+    }
+}

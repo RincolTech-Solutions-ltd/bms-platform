@@ -1488,6 +1488,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Share picture, Save PDF), the card on Retail settings, the page tour `page-evening-report`. Tests: `EveningReportIT`,
   `EveningNotesTest`, `EveningPictureTest`, `EveningTextTest`, `evening-report.dom.test.tsx`, `evening-state.test.ts`,
   `permissions.test.ts`, `corpus.test.ts`. Sample: `docs/ui/evening-report/sample.png`.
+- **Built (mobile money matching, first slice, issue #1147, ADR-175, FR-RET-124, FR-SAV-08):** no migration, no new permission, nothing
+  stored. `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV export or SMS lines by fixed rules (lines not read
+  are listed with why, never guessed) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and day, ranked by the
+  sender's number, name and time: matched, `wrong_method` (a cash record of it) or unmatched, and mobile money records left are not on
+  the statement. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
+  `CashSales.receivedBetween`) and `POST /lending/momo-match` (insights; repayments and deposits by read scope, a day either side).
+  Screen: Check mobile money (`/staff/retail/cash-summary/momo`, tour `page-momo-match`), a cash sale one tap to the sale for Edit this
+  sale. Deferred: PDF upload, the grounded AI fallback, a stored match feeding the cash book's Why? and the evening report, float
+  moves (#987), the lending screen. Tests: `MobileMoneyStatementTest`, `MobileMoneyMatchTest`, `RetailMomoMatchIT`,
+  `LendingMomoMatchIT`, `momo-match.dom.test.tsx`, `permissions.test.ts`.
 - **Built (why the cash looks wrong, issue #1146, ADR-172, FR-RET-123):** no migration, no new permission. `CashGapRules`
   (pure: the signals and the causes with their words), `CashGapService` (implements the port `retail.reports.CashGapCauses`;
   reads 31 days of positions, cash expenses, cash restocks through `CashPurchases.cashRestocks`, the day's cash and mobile money
@@ -2167,6 +2177,12 @@ Accepted (this list is the ADR index):
   is one purchase paid from each shop's own till), Paid with (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
   using the app) on Quick add and Add many (`paid_from` on the import), Category wording, and `sold_without_cost` on the daily
   profit; amends ADR-101; no migration
+- ADR-175 A mobile money statement is matched by fixed rules and never stored (Accepted, #1147): the pure
+  `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV or SMS lines (lines not read are listed with why,
+  never guessed, no AI) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and the day, the sender's number,
+  name and time ranking the pairs: matched to mobile money, `wrong_method` against cash, else unmatched;
+  `POST /retail/momo-match` (the cash book and the till; sales, credit payments, payments on account) and
+  `POST /lending/momo-match` (insights; repayments and deposits by read scope); nothing stored, the number masked; no migration
 
 Pending (cite only as "pending ADR-NNN"):
 

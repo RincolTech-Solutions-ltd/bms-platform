@@ -6940,6 +6940,175 @@
         },
         "required" : [ "decision" ]
       },
+      "LendingMomoLine" : {
+        "description" : "One payment into the mobile money line, read from the statement",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "line" : {
+            "description" : "The line or message of the text it was read from, from 1",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "paid_at" : {
+            "description" : "As the statement shows it, in the business's time",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "provider" : {
+            "enum" : [ "mtn", "airtel" ],
+            "type" : "string"
+          },
+          "reasons" : {
+            "description" : "What agreed: amount, day, phone, name, time",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "record" : {
+            "$ref" : "#/components/schemas/LendingMomoRecord"
+          },
+          "sender_name" : {
+            "type" : "string"
+          },
+          "sender_phone" : {
+            "description" : "The last four digits only",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "matched", "wrong_method", "unmatched" ],
+            "type" : "string"
+          },
+          "transaction_id" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LendingMomoMatch" : {
+        "description" : "A mobile money statement matched to repayments and deposits (ADR-175)",
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "format" : {
+            "enum" : [ "csv", "sms" ],
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "Every payment read, oldest first",
+            "items" : {
+              "$ref" : "#/components/schemas/LendingMomoLine"
+            },
+            "type" : "array"
+          },
+          "matched" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "not_on_statement" : {
+            "description" : "Mobile money repayments and deposits saved that no statement line matched",
+            "items" : {
+              "$ref" : "#/components/schemas/LendingMomoRecord"
+            },
+            "type" : "array"
+          },
+          "skipped" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LendingMomoSkipped"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "unmatched" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong_method" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "LendingMomoMatchRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "description" : "One branch; left out for every branch the caller reads",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "The MTN MoMo or Airtel Money statement as CSV text, or the SMS lines pasted one after another",
+            "maxLength" : 500000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "text" ]
+      },
+      "LendingMomoRecord" : {
+        "description" : "A repayment or deposit a statement line matched (issue #1147)",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "description" : "The transaction's id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "loan_repayment", "savings_deposit" ],
+            "type" : "string"
+          },
+          "member_name" : {
+            "type" : "string"
+          },
+          "member_no" : {
+            "type" : "string"
+          },
+          "parent_id" : {
+            "description" : "The loan's id (loan_repayment) or the savings account's (savings_deposit)",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "payment_method_key" : {
+            "enum" : [ "cash", "mtn_momo", "airtel_money" ],
+            "type" : "string"
+          },
+          "ref" : {
+            "description" : "The receipt number, else the loan or account number",
+            "type" : "string"
+          },
+          "value_date" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "LendingMomoSkipped" : {
+        "description" : "A line of the text not read, and why",
+        "properties" : {
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "enum" : [ "not_money_in", "unreadable", "no_date", "future_date", "duplicate" ],
+            "type" : "string"
+          }
+        }
+      },
       "LiftMemberSmsOptOutRequest" : {
         "properties" : {
           "reason" : {
@@ -17957,6 +18126,168 @@
           },
           "totals" : {
             "$ref" : "#/components/schemas/RetailMarginTotals"
+          }
+        }
+      },
+      "RetailMomoLine" : {
+        "description" : "One payment into the mobile money line, read from the statement",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "line" : {
+            "description" : "The line or message of the text it was read from, from 1",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "paid_at" : {
+            "description" : "As the statement shows it, in the business's time",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "provider" : {
+            "enum" : [ "mtn", "airtel" ],
+            "type" : "string"
+          },
+          "reasons" : {
+            "description" : "What agreed: amount, day, phone, name, time",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "record" : {
+            "$ref" : "#/components/schemas/RetailMomoRecord"
+          },
+          "sender_name" : {
+            "type" : "string"
+          },
+          "sender_phone" : {
+            "description" : "The last four digits only",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "matched", "wrong_method", "unmatched" ],
+            "type" : "string"
+          },
+          "transaction_id" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailMomoMatch" : {
+        "description" : "A mobile money statement matched to a shop's money (issue #1147, ADR-175)",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "format" : {
+            "enum" : [ "csv", "sms" ],
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "Every payment read, oldest first",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailMomoLine"
+            },
+            "type" : "array"
+          },
+          "matched" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "not_on_statement" : {
+            "description" : "Mobile money sales and payments saved in the shop that no statement line matched",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailMomoRecord"
+            },
+            "type" : "array"
+          },
+          "skipped" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailMomoSkipped"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "unmatched" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wrong_method" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailMomoMatchRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "description" : "Left out only when the caller's scope holds one branch",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "The MTN MoMo or Airtel Money statement as CSV text, or the SMS lines pasted one after another",
+            "maxLength" : 500000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "text" ]
+      },
+      "RetailMomoRecord" : {
+        "description" : "A record of the shop a statement line matched (issue #1147)",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "The sale's id (sale and credit_payment) or the receipt's (account_payment)",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "sale", "credit_payment", "account_payment" ],
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "cash", "mobile_money" ],
+            "type" : "string"
+          },
+          "ref" : {
+            "description" : "The sale number or the receipt number",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailMomoSkipped" : {
+        "description" : "A line of the text not read, and why",
+        "properties" : {
+          "line" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "enum" : [ "not_money_in", "unreadable", "no_date", "future_date", "duplicate" ],
+            "type" : "string"
           }
         }
       },
@@ -37716,6 +38047,36 @@
         "tags" : [ "lending-members" ]
       }
     },
+    "/api/v1/lending/momo-match" : {
+      "post" : {
+        "description" : "ADR-175: reads the payments into the line from an MTN MoMo or Airtel Money CSV export or pasted SMS lines by fixed rules (lines it cannot read are listed as skipped, never guessed) and matches each, on the exact amount within a day either side, to a mobile money repayment (branches of lending.loans.read) or deposit (branches of lending.savings.read), by the member's phone and name first (matched), else to a cash one (wrong_method: reverse it and record it again), else unmatched. Stores nothing; the sender's number is masked. 404 for a branch outside the scope; 422 statement_empty, statement_too_large, statement_too_long (more than 62 days)",
+        "operationId" : "matchLendingMomoStatement",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LendingMomoMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LendingMomoMatch"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Match a mobile money statement to loan repayments and savings deposits (issue #1147)",
+        "tags" : [ "lending-insights" ]
+      }
+    },
     "/api/v1/lending/next-of-kin/{kin_id}" : {
       "delete" : {
         "operationId" : "deleteNextOfKin",
@@ -46189,6 +46550,36 @@
         },
         "summary" : "Void a landed cost as a whole by reversal, once; refused while a payment stands against the payee's invoice, while a credit note touches its lines, or when the goods have moved on (issue #199); M",
         "tags" : [ "retail-payables" ]
+      }
+    },
+    "/api/v1/retail/momo-match" : {
+      "post" : {
+        "description" : "ADR-175: reads the payments into the line from an MTN MoMo or Airtel Money CSV export or pasted SMS lines by fixed rules (lines it cannot read are listed as skipped, never guessed) and matches each, on the same day and the exact amount, to a mobile money sale, a payment on a credit sale or a payment on account of the shop (matched), else to a cash sale (wrong_method: open the sale and use Edit this sale), else unmatched. Stores nothing; the sender's number is masked. 422 statement_empty, statement_too_large, statement_too_long (more than 62 days). ADR-055: besides the permission of the route the caller needs retail.till.close, else 403 permission_denied",
+        "operationId" : "matchRetailMomoStatement",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailMomoMatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailMomoMatch"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Match a mobile money statement to a shop's sales and payments (issue #1147)",
+        "tags" : [ "retail-cashbook" ]
       }
     },
     "/api/v1/retail/offline-failures" : {

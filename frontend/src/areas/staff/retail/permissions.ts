@@ -39,6 +39,8 @@ export type RetailScreen =
   | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal' | 'recordAdvance' | 'repayAdvance'
   // Issue #1146 (ADR-172): why a day's cash looks wrong, reached only by the small Why? of a cash summary day or a banking.
   | 'cashWhy'
+  // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
+  | 'momoMatch'
   // The administrator's retail settings (profile and capabilities) and the screens of a capability (ADR-033).
   | 'settings' | 'branchRoles';
 
@@ -237,6 +239,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   cashSummary: [CASHBOOK_READ, TILL],
   // Issue #1146: the cash summary's own checks (the route's are the daily summary's); every signal rests on profit-only figures, so the page is for those who read them.
   cashWhy: [CASHBOOK_READ, TILL, PROFIT],
+  // Issue #1147: the route's own checks, the cash book read and the till (ADR-055).
+  momoMatch: [CASHBOOK_READ, TILL],
   bankingReport: [CASHBOOK_READ],
   expensesReport: [CASHBOOK_READ],
   expenseSetup: ['retail.expense.manage', CASHBOOK_READ],
@@ -456,6 +460,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'withdrawals', path: '/staff/retail/withdrawals', label: 'Cash withdrawals', hint: 'Cash taken out of the bank' },
   { screen: 'advances', path: '/staff/retail/advances', label: 'Advances', hint: 'Money advanced, and repaid' },
   { screen: 'cashSummary', path: '/staff/retail/cash-summary', label: 'Cash summary', hint: 'Each shop, each day' },
+  { screen: 'momoMatch', path: '/staff/retail/cash-summary/momo', label: 'Check mobile money', hint: 'Match the MoMo or Airtel statement to sales' },
   { screen: 'bankingReport', path: '/staff/retail/banking-report', label: 'Banking report', hint: 'Expected, banked and unbanked' },
   { screen: 'expensesReport', path: '/staff/retail/expenses-report', label: 'Expenses report', hint: 'Spending by category and item' },
   { screen: 'expenseSetup', path: '/staff/retail/expense-lists', label: 'Expense lists', hint: 'Categories and items' },
@@ -540,6 +545,7 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money', recordAdvance: 'money', repayAdvance: 'money',
   // Issue #1146: never a tile either (the small Why? of a day opens it).
   cashWhy: 'money',
+  momoMatch: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
   purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',

@@ -1,0 +1,67 @@
+# ADR-175: A mobile money statement is matched by fixed rules and never stored
+
+## Status
+
+Accepted (issue #1147, the lead's list of 16 Dec 2026, after the owner asked for the mobile money line in #987; the comment of
+17 Dec 2026 adds lenders). First slice: pasted text, deterministic reading, a read that stores nothing. Builds on ADR-022 (the
+cash book is derived from the records), ADR-044 decision 7 (Edit this sale), ADR-055 (the cash book is the till's), ADR-030 (the
+lending insights read model) and ADR-172 (the cash book says why a day looks wrong).
+
+## Context
+
+A shop takes mobile money all day on one MTN MoMo or Airtel Money line. When a seller saves a mobile money sale as cash, the
+drawer is short at banking and the owner cannot see why without going through the phone's messages by hand. A lender has the
+same problem with repayments and savings deposits paid by mobile money. The networks give no interface we can use; what the
+owner has is the statement the account exports (CSV or PDF) and the SMS of each payment. Their exact layouts are not documented
+to us and change. Reading them with an AI model would cope with odd layouts but could invent an amount, a name or a date, and
+a statement holds the names and numbers of the business's customers.
+
+## Decision
+
+1. **One reader and one matcher in the kernel**, `kernel.MobileMoneyStatement` and `kernel.MobileMoneyMatch`, pure code with no
+   network, clock or database, used by retail and lending alike. The kernel is the only module both verticals may use, and the
+   reading has nothing of either vertical in it.
+2. **Reading is by fixed rules only.** A CSV is recognised by its header (an amount and a date column under their usual names;
+   the id, type, sender name, sender number and a separate time are read when present). Otherwise the text is SMS: a message
+   per paragraph, or per line when there is no blank line; a message that says money was received gives the first amount with
+   its currency, the sender after "from", the date and time and the transaction id. A slash or hyphen date is day first. Each
+   line not read is listed with its reason (`not_money_in`, `unreadable`, `no_date`, `future_date`, `duplicate`), never
+   guessed and never silently dropped. There is no AI reading in this slice: an odd layout shows as unreadable lines.
+3. **Matching is exact and deterministic.** A payment may pair with a record of exactly the same amount, whose day is the
+   payment's (a shop) or within one day either side (a lender, whose repayment is often taken the next morning), and whose
+   network agrees when both name one. The pairs are ranked by the sender's number equal to the record's (+4), a shared word of
+   the name (+2), the same day (+1) and within 30 minutes (+1), then the nearer time, the statement line and the reference,
+   and taken greedily, each payment and record once. Mobile money records are matched first (`matched`); a payment left that
+   pairs with a cash record is `wrong_method`; the rest is `unmatched`; mobile money records left are "not on the statement".
+4. **Retail: `POST /retail/momo-match`** in the cash book module, under `retail.cashbook.read` and the till (ADR-055). It reads
+   the shop's completed cash and mobile money sales, the cash and mobile money payments on credit sales not allocated from a
+   payment on account, and the posted payments on account, through the sales port `CashSales.receivedBetween`. Only a cash
+   sale can be a wrong method, since Edit this sale corrects its way of paying; the screen opens the sale for that one tap.
+5. **Lending: `POST /lending/momo-match`** in the insights read model, which already reads the loan and savings tables:
+   repayments from the branches of `lending.loans.read` (the route's permission) and deposits from those of
+   `lending.savings.read`. A wrong method is corrected by the reversal (its maker-checker, ADR-026) and a new record, never by
+   the match.
+6. **Nothing is stored.** The statement, its names and numbers live only in the request; the answer is `no-store`, the
+   sender's number leaves masked to its last four digits, and nothing is logged or audited. No migration and no permission.
+
+## Consequences
+
+**Better:**
+- The owner sees in one screen which mobile money payments are in the books, which were saved as cash and which are missing,
+  and goes to the sale in one tap.
+- Every pairing can be explained (`reasons`) and the same paste always gives the same answer.
+- Holding no statement means no new personal data to keep, erase or export.
+
+**Worse:**
+- A PDF statement must be exported or copied as text first; a layout the rules do not know shows as unreadable lines.
+- The result is not kept, so it does not yet feed the cash book's Why? (ADR-172) or the evening close report (ADR-170); both
+  would need a stored match, which is a later slice with its own retention decision.
+- Float moves and the company and shop accounts of #987 are not matched: they are not recorded in BMS yet.
+
+**Watch for:**
+- Real statements whose columns or wording the rules miss: add the column name or the phrase to the reader with a fabricated
+  test line, never a real one.
+- Two equal payments on one day with no number or name to tell them apart are paired by time and line order; the screen says
+  what agreed, so a person can check.
+- The AI fallback for odd layouts the issue asks for must stay grounded (every figure it returns found in the pasted text)
+  before it is added.
