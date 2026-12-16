@@ -1344,7 +1344,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   sale's `.cb-text strong` rows (Count stock's shape). #1087 review: `layout/item-scroll-checks.ts` climbs back up through rows
   not yet measured and holds the top row within 1px, in Chromium (`item-list.layout.test.ts`) and WebKit
   (`item-scroll.webkit.layout.test.ts`, in CI's WebKit step), and in 180px steps read three frames on, which found the spacers
-  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition; typing clears the arrow key flag; the live floor check answers an
+  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition.
+  Issue #1166: that check asserts directly that the spacers take no transition. After each step it waits up to 2s for the top
+  row to read the same on three frames running, then holds it within 1px. That wait showed a real 3px jump in WebKit: a row
+  drawn in the view was left to the observer's late report and, once scrolled above the top row, put back as if it had just
+  grown, so every new row is now read in the commit that draws it and the put back moves the top row back to where it was drawn
+  (ADR-156, follow-up for #1166). Three frames on, the row must have moved less than a row (put
+  back before paint); a smaller early jump counts as a late step, and more than 2 late steps of 12 fail. The climb runs once
+  and prints its worst wait. The slowed offline copy mount is timed on 3 pages: median under 1000ms, worst under 2500ms. Typing clears the arrow key flag; the live floor check answers an
   unknown `customer_id` 422 `unknown_customer` as resolve does. Issue #1091: a touch fling in Chromium with touch emulation
   (`item-list.layout.test.ts`, real touch events through CDP) climbs through rows not yet measured with no step back, no blank
   space and no stop after the finger lifts; it found the row divider's border making the first drawn row 1px shorter, so the

@@ -20,7 +20,8 @@ import { openLayout } from './open';
 //    makes every key dearer, or two of three passes dearer, still fails.
 //  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
 //    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
-//  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, under MOUNT_MS slowed 4 times.
+//  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, slowed 4 times, on MOUNTS fresh pages:
+//    the median mount under MOUNT_MS and the worst under 2.5 times MOUNT_MS (issue #1166).
 //  The frame time to the second animation frame, paint included, is printed with the numbers but not asserted.
 
 let browser: Browser;
@@ -37,8 +38,14 @@ const HEIGHT = 400;
 /** The worst key's work (script, style, layout) with the CPU at full speed, and slowed 4 times: measured on this suite, with headroom. */
 const UNSLOWED_MS = 100;
 const SLOWED_MS = 100;
-/** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. */
+/** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. Issue #1166 (its last comment): one mount of
+ *  1065.6ms failed #1162, which did not touch the picker, so the mount is timed on MOUNTS fresh pages and the MEDIAN is gated
+ *  under MOUNT_MS, the same limit everywhere; the worst mount must stay under 2.5 times MOUNT_MS (a freeze guard, as gateKeys).
+ *  A regression that makes every mount dearer, or two of three, still fails; one slow mount in three on a busy runner does not. */
 const MOUNT_MS = 1000;
+const MOUNTS = 3;
+/** Three slowed mounts of 5,000 items on top of the key passes: this one test gets twice the suite's 60s. */
+const OFFLINE_COPY_TIMEOUT_MS = 120_000;
 const SLOWDOWN = 4;
 const PASSES = 3;
 type Box = { x: number; y: number; width: number; height: number };
@@ -185,12 +192,20 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     await page.close();
   });
 
-  it('on the sale screen\'s offline copy of 5,000 items: mounts in time, lists them, and filters on each key under the same two gates', async () => {
-    const slowPage = await opened(width, false, true, SLOWDOWN);
-    const mountSlow = await slowPage.evaluate(() => (window as unknown as { mountMs: number }).mountMs);
-    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x: ${mountSlow.toFixed(0)}ms`);
-    expect(mountSlow).toBeLessThan(MOUNT_MS);
-    await slowPage.close();
+  it('on the sale screen\'s offline copy of 5,000 items: mounts in time (median of 3), lists them, and filters on each key under the same two gates', async () => {
+    const mounts: number[] = [];
+    for (let i = 0; i < MOUNTS; i++) {
+      const slowPage = await opened(width, false, true, SLOWDOWN);
+      mounts.push(await slowPage.evaluate(() => (window as unknown as { mountMs: number }).mountMs));
+      await slowPage.close();
+    }
+    const sortedMounts = [...mounts].sort((a, b) => a - b);
+    const medianMount = sortedMounts[Math.floor(MOUNTS / 2)] as number;
+    const worstMount = sortedMounts[MOUNTS - 1] as number;
+    const allMounts = mounts.map((t) => t.toFixed(0)).join(' ');
+    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x, ${MOUNTS} pages: ${allMounts}ms; median ${medianMount.toFixed(0)}ms (limit ${MOUNT_MS}ms), worst ${worstMount.toFixed(0)}ms (limit ${MOUNT_MS * 2.5}ms)`);
+    expect(medianMount, `median mount of ${MOUNTS}: ${allMounts}`).toBeLessThan(MOUNT_MS);
+    expect(worstMount, `worst mount of ${MOUNTS}: ${allMounts}`).toBeLessThan(MOUNT_MS * 2.5);
     const page = await opened(width, false, true);
     console.log(`offline copy ${width}px: mount of the page, full speed: ${(await page.evaluate(() => (window as unknown as { mountMs: number }).mountMs)).toFixed(0)}ms`);
     expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
@@ -203,7 +218,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     expect(await page.getByRole('option').count()).toBe(1);
     expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
     await page.close();
-  });
+  }, OFFLINE_COPY_TIMEOUT_MS);
 
   it('offline, on the sale screen\'s copy of 5,000 items: opens from the copy, lists them, filters, and a tap adds', async () => {
     const page = await opened(width, false, true, 1, true);
@@ -274,7 +289,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
     await page.close();
   });
 
-  it('keeps it still too three frames after each big step up, with no spacer left over from a transition', async () => {
+  it('keeps it still too after each big step up, put back before paint and within 1px once settled, with spacers that take no transition', async () => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await checkBigStepsHold(page, width);
     await page.close();
