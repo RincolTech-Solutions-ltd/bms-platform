@@ -240,6 +240,12 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
   const [costCleared, setCostCleared] = useState<string | null>(null);
   // No focus on Name at opening (issue #642): a tour that starts over the page takes the focus, which is a blur of Name, and its
   // error would show before the person did anything. Add another, Start again and Change the name focus it: the person asked.
+  // Review of #1163: in the commit that closes the panel or clears the form, never on a later timer another change can beat.
+  const [nameAsked, setNameAsked] = useState(0);
+  useEffect(() => {
+    if (nameAsked > 0) document.getElementById('qa-name')?.focus();
+  }, [nameAsked]);
+  const focusName = () => setNameAsked((n) => n + 1);
 
   const chosenUnit = (units.data ?? []).find((u) => u.id === unitId);
   const unitName = chosenUnit?.name ?? 'Piece';
@@ -413,7 +419,7 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
     setPhoto(null);
     setShowErrors(false);
     add.reset();
-    setTimeout(() => document.getElementById('qa-name')?.focus());
+    focusName();
   };
   /** Start again: everything typed is cleared, after the server said for certain that nothing was saved. */
   const startAgain = () => {
@@ -689,10 +695,10 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
             setCost('');
             setPhoto(null);
             setShowErrors(false);
-            setTimeout(() => document.getElementById('qa-name')?.focus());
+            focusName();
           }}
           onAddAnyway={(reason) => add.mutate({ duplicateReason: reason })}
-          onChangeName={() => { setExists(null); setPanelNote(null); setTimeout(() => document.getElementById('qa-name')?.focus()); }}
+          onChangeName={() => { setExists(null); setPanelNote(null); add.reset(); focusName(); }}
         />
       )}
       {kept && <p role="status" className="hint" data-testid="qa-kept">{kept}</p>}

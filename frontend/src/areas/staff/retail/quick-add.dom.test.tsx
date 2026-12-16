@@ -452,6 +452,8 @@ describe('quick add', () => {
     expect(screen.queryByTestId('name-exists')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(name));
     expect(name.value).toBe('Test Cup');
+    // The refusal is over once the person changes the name: it is not said again under the form.
+    expect(screen.queryByText('This product already exists: Test Cup (GNR-0003).')).toBeNull();
   });
 
   it('takes a new key once the server refuses for certain', async () => {

@@ -76,6 +76,8 @@ interface ListDraft {
 
 /** One apply: the import file of the rows it carries (by row key), the shop, and the key it goes under. */
 interface Plan { csv: string; branchId?: string; keys: number[]; key: string; paidFrom?: string; supplierId?: string }
+/** Review of #1163: Paid with goes to the import only for a bought list; a list with no quantities carries no paid_from at all. */
+const paidSent = (plan: Plan) => ({ ...(plan.paidFrom ? { paidFrom: plan.paidFrom } : {}), ...(plan.supplierId ? { supplierId: plan.supplierId } : {}) });
 
 /** The item already in the list under a row's name, for the name it was found for (from the import's check). */
 type Found = Record<number, { forName: string; item: ExistingItem }>;
@@ -207,7 +209,7 @@ function AddManyFields() {
           // Fixed later, the list comes back without its spent key, so it is a new request.
           fix: { to: '/staff/retail/catalogue/import', draftName, draft: { rows: draft.rows, where: draft.where, pending: null, keys: plan.keys } },
         },
-        () => retail.importProducts(plan.csv, false, false, { branchId: plan.branchId, key: plan.key, paidFrom: plan.paidFrom, supplierId: plan.supplierId }),
+        () => retail.importProducts(plan.csv, false, false, { branchId: plan.branchId, key: plan.key, ...paidSent(plan) }),
       );
     },
     onSuccess: (answer, plan) => {
@@ -284,7 +286,7 @@ function AddManyFields() {
 
   /** The import's check of the rows sent: the rows it would add, and the others marked on the screen. */
   const checkOnServer = async (plan: Plan): Promise<number[]> => {
-    const answer = await retail.importProducts(plan.csv, true, false, { branchId: plan.branchId, paidFrom: plan.paidFrom, supplierId: plan.supplierId });
+    const answer = await retail.importProducts(plan.csv, true, false, { branchId: plan.branchId, ...paidSent(plan) });
     const ok: number[] = [];
     const nextFound: Found = { ...found };
     const marks = new Map<number, { field: string; message: string }>();

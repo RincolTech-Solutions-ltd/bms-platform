@@ -361,7 +361,7 @@ class PurchasingService implements QuickAddPurchase {
             throw ApiException.validation(problems);
         }
         // Review of #1163: each shop's share is what record() credits that shop's account, the journal's own figure.
-        Recorded done = recorded(r);
+        Booked done = recorded(r);
         return new Bought(done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
@@ -390,7 +390,7 @@ class PurchasingService implements QuickAddPurchase {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        Recorded done = recorded(r);
+        Booked done = recorded(r);
         return new Bought(done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
@@ -428,9 +428,9 @@ class PurchasingService implements QuickAddPurchase {
      * Review of #1163: the purchase and what it credits each branch's cash, mobile money or supplier account, the very
      * amounts the journal of each branch posts, so Quick add's split never works them out a second time.
      */
-    private record Recorded(Purchase made, Map<UUID, Long> paidByBranch) {}
+    private record Booked(Purchase made, Map<UUID, Long> paidByBranch) {}
 
-    private Recorded recorded(PurchaseRequest sent) {
+    private Booked recorded(PurchaseRequest sent) {
         LocalDate today = clock.today(tenant.profile().timezone());
         // ADR-120: the app dates the purchase today when no date is sent.
         PurchaseRequest r = sent.purchasedOn() != null
@@ -710,10 +710,10 @@ class PurchasingService implements QuickAddPurchase {
         Purchase made = repo.find(id).orElseThrow();
         Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
         if (sizesKept.isEmpty()) {
-            return new Recorded(made, paidByBranch);
+            return new Booked(made, paidByBranch);
         }
         // Issue #624: the line whose "use from now on" was left out says so, so nobody is told the opposite.
-        return new Recorded(
+        return new Booked(
                 made.withLinesAndTotal(
                         made.lines().stream()
                                 .map(l -> sizesKept.containsKey(l.id()) ? l.withSizeKept(sizesKept.get(l.id())) : l)
