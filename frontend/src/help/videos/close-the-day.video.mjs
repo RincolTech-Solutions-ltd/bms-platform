@@ -28,11 +28,17 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
         await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Cash book', exact: true }).first());
       },
+      async after(d) {
+        // Issue #1164: `?day=` today, so the drill-down opens straight onto the shop's card for the day, whatever days the seed
+        // holds (the business day in the app's zone, as businessToday works it).
+        const today = await d.page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+        await d.go(`/staff/retail/cash-summary?day=${today}`);
+      },
     },
     {
-      say: 'The card for the shop and the day walks from the opening cash to the closing cash. Tap Show every line to see each one.',
+      say: 'The cash summary goes shop, year, month, then day, each row with its cash in, cash out and closing cash. The day opens onto every line, from the opening cash to the closing cash.',
       async run(d) {
-        await d.tap(d.page.getByRole('button', { name: /^Show every line/ }).first());
+        await d.scrollTo(d.page.locator('[data-tour="cash-days"] .rt-card').first());
         await d.hide();
         await d.pause(900);
       },

@@ -23,7 +23,7 @@ its long sections closed until asked. A list that cannot be grouped is paged wit
 
 **Do.** All sales opens on the years with a total on each; a tap opens the months, then the days, then the sales of that
 day (#328, #341). Stock groups items by category with the count on each header, open only when the list is short
-(`OPEN_UP_TO`). Cash summary shows Closing cash and Cash expected, and Show every line opens the rest (#798).
+(`OPEN_UP_TO`). Cash summary goes shop, year, month, day, each row with its cash in, cash out, expected and closing cash, and a day opens onto every line (#798, #1164).
 
 **Don't.** The old Stock moves showed the last 50 moves as one flat list with nothing said about older ones. The old On the
 way screen opened every move with its whole receive form, so every card carried a brand button. Both were fixed in #798.

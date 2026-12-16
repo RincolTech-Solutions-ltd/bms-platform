@@ -237,6 +237,114 @@ class RetailCashbookBankingIT extends IntegrationTest {
         assertThat(bank(2_000, third, ALL).getBody().get("flag").asString()).isEqualTo("shortfall");
     }
 
+    // JUSTIFICATION-A3: a new test case for issue #1164; no existing test reads the daily summary's flag.
+    @Test
+    void theDailyCashSummaryCarriesTheBankingReportsOwnFlagForTheProfitReaderOnly() {
+        // Issue #1164: the Cash summary's day row says a shortfall or surplus in words, from the same rule and
+        // tolerance as the banking report, so the two pages never disagree about a day.
+        LocalDate within = daysAgo(4);
+        LocalDate shortDay = daysAgo(3);
+        LocalDate overDay = daysAgo(2);
+        LocalDate notBanked = daysAgo(1);
+        cb.sale(hq, "cash", product, "2", within);
+        cb.sale(hq, "cash", product, "10", shortDay);
+        cb.sale(hq, "cash", product, "2", overDay);
+        cb.sale(hq, "cash", product, "2", notBanked);
+        cb.setting("retail.cashbook.tolerance_minor", 500);
+        bank(2_800, within, ALL);
+        bank(10_000, shortDay, ALL);
+        bank(5_000, overDay, ALL);
+
+        Map<String, String> daily = dailyFlags(within, notBanked);
+
+        // The flag and its amount, banked less expected to bank: 2,800 of 3,000, 10,000 of 15,000, 5,000 of 3,000.
+        assertThat(daily)
+                .containsEntry(within.toString(), "ok -200")
+                .containsEntry(shortDay.toString(), "shortfall -5000")
+                .containsEntry(overDay.toString(), "surplus 2000")
+                .containsEntry(notBanked.toString(), "not_banked -3000");
+        assertThat(daily).isEqualTo(bankingFlags(within, notBanked));
+
+        // A cashier is sent no flag and no amount: both are worked from the expected amount to bank, a profit figure.
+        for (JsonNode r : dailyReport(CASHIER, within, notBanked).get("items")) {
+            assertThat(r.has("banking_flag")).isFalse();
+            assertThat(r.has("banking_difference_minor")).isFalse();
+        }
+    }
+
+    // JUSTIFICATION-A3: the review of #1165 asks for a void of an earlier day's banking, an imported day and a
+    // zero-expected day.
+    @Test
+    void theDailyCashSummarysFlagAndAmountMatchTheBankingReportOnAVoidAnImportedDayAndADayExpectingNothing() {
+        // Issue #1164: the page shows the server's amount beside the server's flag and never works one out, so a
+        // banking voided later (ADR-166), a day from the old app and a day with nothing expected read as the
+        // banking report.
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        LocalDate old = daysAgo(10);
+        LocalDate nothingExpected = daysAgo(6);
+        LocalDate earlier = daysAgo(3);
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, currency,
+                            total_minor, cost_total_minor, paid_minor, status, historical, created_by)
+                        VALUES (gen_random_uuid(), ?, ?, 'RSHIST1164', ?, 'cash', 'UGX', 9000, 6000, 9000, 'completed', true,
+                            '00000000-0000-0000-0000-000000000000')
+                        """)
+                .params(t.tenantId(), hq, java.sql.Date.valueOf(old))
+                .update();
+        assertThat(bank(1_000, nothingExpected, ALL).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        cb.sale(hq, "cash", product, "10", earlier);
+        UUID voided = RetailTestSupport.id(bank(4_000, earlier, ALL));
+        bank(11_000, earlier, ALL);
+        cb.sale(hq, "cash", product, "2", today);
+        assertThat(cb.voidIt("/bankings/" + voided, "Wrong slip", ALL).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        Map<String, String> daily = dailyFlags(old, today);
+
+        assertThat(daily)
+                .containsKeys(old.toString(), nothingExpected.toString(), earlier.toString(), today.toString());
+        // Nothing expected and 1,000 banked: the amount is the whole deposit, whatever the tolerance makes of it.
+        assertThat(daily.get(nothingExpected.toString())).endsWith(" 1000");
+        assertThat(daily).isEqualTo(bankingFlags(old, today));
+    }
+
+    /** Each day's flag and amount on the daily cash summary, as "flag difference". */
+    Map<String, String> dailyFlags(LocalDate from, LocalDate to) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (JsonNode r : dailyReport(ALL, from, to).get("items")) {
+            out.put(
+                    r.get("business_date").asString(),
+                    field(r, "banking_flag") + " " + field(r, "banking_difference_minor"));
+        }
+        return out;
+    }
+
+    /** Each day's flag and amount on the banking report, as "flag difference". */
+    Map<String, String> bankingFlags(LocalDate from, LocalDate to) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (JsonNode r : report(ALL, from, to).get("items")) {
+            out.put(r.get("business_date").asString(), field(r, "flag") + " " + field(r, "difference_minor"));
+        }
+        return out;
+    }
+
+    /** A field as text, or "absent", so a report that leaves one out fails the map comparison clearly, not with an NPE. */
+    static String field(JsonNode r, String name) {
+        if (!r.has(name)) {
+            return "absent";
+        }
+        JsonNode v = r.get(name);
+        return v.isNumber() ? String.valueOf(v.asLong()) : v.asString();
+    }
+
+    JsonNode dailyReport(String perms, LocalDate from, LocalDate to) {
+        ResponseEntity<JsonNode> r =
+                cb.get("/reports/cash/daily?branch_id=" + hq + "&from=" + from + "&to=" + to, perms);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return r.getBody();
+    }
+
     JsonNode report(String perms, LocalDate from, LocalDate to) {
         ResponseEntity<JsonNode> r =
                 cb.get("/reports/cash/banking?branch_id=" + hq + "&from=" + from + "&to=" + to, perms);
