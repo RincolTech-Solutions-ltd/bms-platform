@@ -367,6 +367,20 @@ class RetailQuickAddShopsIT extends IntegrationTest {
         ResponseEntity<JsonNode> sizes = api.post("/product-families", family, ADMIN);
         assertThat(sizes.getStatusCode()).as("%s", sizes.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(sizes.getBody().toString()).contains("cost_required");
+
+        // CI on #1163: a buying price left out is the same plain cost_required, never a bean validation 400.
+        item.remove("cost_minor");
+        ResponseEntity<JsonNode> itemLeftOut = api.post("/products", item, ADMIN);
+        assertThat(itemLeftOut.getStatusCode())
+                .as("%s", itemLeftOut.getBody())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(itemLeftOut.getBody().toString()).contains("cost_required");
+        family.remove("cost_minor");
+        ResponseEntity<JsonNode> sizesLeftOut = api.post("/product-families", family, ADMIN);
+        assertThat(sizesLeftOut.getStatusCode())
+                .as("%s", sizesLeftOut.getBody())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sizesLeftOut.getBody().toString()).contains("cost_required");
         assertThat(scalar(
                         "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description LIKE 'Test No Cost%'",
                         t.tenantId()))

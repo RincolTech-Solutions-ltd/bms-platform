@@ -10633,9 +10633,9 @@ export interface components {
             colours?: string[];
             /**
              * Format: int64
-             * @description Each variant's cost unless it has its own; 0 without retail.profit.read
+             * @description Each variant's cost unless it has its own. A variant left with none or 0 is refused with 422 cost_required (issue #1161, ADR-174)
              */
-            cost_minor: number;
+            cost_minor?: number;
             /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The item's name, as Baby romper */
@@ -10667,8 +10667,11 @@ export interface components {
              * @description Leave it out: the app always gives the category's next code, such as BLB-0001 (issue #562, ADR-081 as amended). A code that is not blank is refused with 400 item_code_made_by_app
              */
             code?: string;
-            /** Format: int64 */
-            cost_minor: number;
+            /**
+             * Format: int64
+             * @description What was paid for one. Needed: left out or 0 is refused with 422 cost_required (issue #1161, ADR-174)
+             */
+            cost_minor?: number;
             description: string;
             /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;

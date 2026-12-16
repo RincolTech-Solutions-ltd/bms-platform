@@ -598,6 +598,9 @@ class CatalogueService {
         if (!keptBeforeCostRule) {
             requireCost(r.costMinor(), "cost_minor");
         }
+        // CI on #1163: cost_minor may be left out, so requireCost answers cost_required; only a Quick add kept offline
+        // before the rule gets here without one, and its item is made at 0 as before.
+        long costMinor = r.costMinor() == null ? 0L : r.costMinor();
         // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
         // resolved here to the record it became before anything is checked.
         UUID categoryId = refs.resolved(NewRecordRefs.Kind.CATEGORY, r.categoryId());
@@ -623,7 +626,7 @@ class CatalogueService {
                 unitId,
                 null,
                 r.sellMinor(),
-                r.costMinor(),
+                costMinor,
                 currentTenant.profile().currency(),
                 true,
                 null,
@@ -644,7 +647,7 @@ class CatalogueService {
                         "initial",
                         null,
                         null,
-                        r.costMinor(),
+                        costMinor,
                         null,
                         r.sellMinor(),
                         p.currency(),

@@ -209,11 +209,18 @@ class RetailProductImportIT extends IntegrationTest {
 
         String blankOrZero = HEADER
                 + "\nIMP-2,Test plain bucket,Cleaning,piece,,1500\nIMP-3,Test plain broom,Cleaning,piece,0,900\n";
+        // The check (dry run) names the problem on each row; the apply refuses the list and adds nothing.
+        JsonNode checked = run(blankOrZero, true, manager).getBody();
+        assertThat(checked.get("errors").asInt()).as("%s", checked).isEqualTo(2);
+        for (int i = 0; i < 2; i++) {
+            JsonNode row = checked.get("rows").get(i);
+            assertThat(row.get("outcome").asString()).isEqualTo("error");
+            assertThat(row.get("message").asString())
+                    .isEqualTo("Type the buying price: every item is added with what you paid for one.");
+        }
         ResponseEntity<JsonNode> applied = run(blankOrZero, false, manager);
         assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(applied.getBody().get("code").asString()).isEqualTo("import_has_errors");
-        assertThat(applied.getBody().toString())
-                .contains("Type the buying price: every item is added with what you paid for one.");
         assertThat(products()).isEqualTo(1);
 
         String withPrices = blankOrZero.replace(",,1500", ",900,1500").replace(",0,900", ",600,900");

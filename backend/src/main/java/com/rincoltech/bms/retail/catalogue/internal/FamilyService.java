@@ -98,8 +98,10 @@ class FamilyService {
             throw CatalogueService.codeMadeByApp("base_code", CatalogueService.MADE_BY_APP);
         }
         String base = repo.nextItemCode(r.categoryId());
+        // CI on #1163: a cost left out plans at 0, so the check below answers cost_required rather than a 400.
+        long cost = r.costMinor() == null ? 0L : r.costMinor();
         List<Planned> plan =
-                VariantGrid.plan(base, r.sizes(), r.colours(), r.variants(), r.costMinor(), r.sellMinor(), Set.of(), 0);
+                VariantGrid.plan(base, r.sizes(), r.colours(), r.variants(), cost, r.sellMinor(), Set.of(), 0);
         requireSome(plan);
         // Issue #1161 (ADR-174), review of #1163: every size and colour is added with what was paid for one.
         for (Planned p : plan) {

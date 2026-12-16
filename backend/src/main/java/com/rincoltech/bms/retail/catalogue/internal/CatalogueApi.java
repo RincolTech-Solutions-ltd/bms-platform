@@ -182,7 +182,11 @@ final class CatalogueApi {
             @NotNull UUID categoryId,
             @NotNull UUID unitId,
 
-            @NotNull @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @PositiveOrZero
+            @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @Schema(
+                    description = "What was paid for one. Needed: left out or 0 is refused with 422 cost_required"
+                            + " (issue #1161, ADR-174)")
             Long costMinor,
 
             @NotNull @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
@@ -1135,10 +1139,11 @@ final class CatalogueApi {
             @NotNull UUID categoryId,
             @NotNull UUID unitId,
 
-            @NotNull
             @PositiveOrZero
             @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
-            @Schema(description = "Each variant's cost unless it has its own; 0 without retail.profit.read")
+            @Schema(
+                    description = "Each variant's cost unless it has its own. A variant left with none or 0 is refused"
+                            + " with 422 cost_required (issue #1161, ADR-174)")
             Long costMinor,
 
             @NotNull
