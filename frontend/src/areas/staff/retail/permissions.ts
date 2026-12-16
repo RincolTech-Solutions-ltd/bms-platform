@@ -37,6 +37,8 @@ export type RetailScreen =
   | 'savings' | 'banking' | 'expenses' | 'withdrawals' | 'advances' | 'cashSummary' | 'bankingReport' | 'expensesReport' | 'expenseSetup'
   // Issue #1142 (ADR-169): each cash book entry form on its own page, reached by the small Add button of its list.
   | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal' | 'recordAdvance' | 'repayAdvance'
+  // Issue #1146 (ADR-172): why a day's cash looks wrong, reached only by the small Why? of a cash summary day or a banking.
+  | 'cashWhy'
   // The administrator's retail settings (profile and capabilities) and the screens of a capability (ADR-033).
   | 'settings' | 'branchRoles';
 
@@ -232,6 +234,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   // Advances open to whoever may record an advance or a repayment (see ANY_OF).
   advances: [],
   cashSummary: [CASHBOOK_READ, TILL],
+  // Issue #1146: the cash summary's own checks (the route's are the daily summary's); every signal rests on profit-only figures, so the page is for those who read them.
+  cashWhy: [CASHBOOK_READ, TILL, PROFIT],
   bankingReport: [CASHBOOK_READ],
   expensesReport: [CASHBOOK_READ],
   expenseSetup: ['retail.expense.manage', CASHBOOK_READ],
@@ -533,6 +537,8 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   pricesToCheck: 'stock',
   // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.
   recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money', recordAdvance: 'money', repayAdvance: 'money',
+  // Issue #1146: never a tile either (the small Why? of a day opens it).
+  cashWhy: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
   purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',

@@ -15,6 +15,8 @@ const BANKING = 'retail.banking.record';
 const EXPENSE_RECORD = 'retail.expense.record';
 const EXPENSE_MANAGE = 'retail.expense.manage';
 const CASHBOOK_READ = 'retail.cashbook.read';
+const TILL = 'retail.till.close';
+const PROFIT = 'retail.profit.read';
 const WITHDRAWAL = 'retail.withdrawal.record';
 const ADVANCE_CREATE = 'retail.advance.create';
 const ADVANCE_REPAY = 'retail.advance.repay';
@@ -447,14 +449,29 @@ export const advanceRepayPage: Tour = {
 
 export const cashSummaryPage: Tour = {
   id: 'page-cash-summary',
-  version: 2,
+  // Version 3: a day that looks wrong has one small Why? beside its name (issue #1146).
+  version: 3,
   title: 'This page: cash summary',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/cash-summary',
   steps: [
     step({ id: 'window', target: 'cash-window', title: 'Choose the dates', body: 'It starts with the last seven days. Change the first and the last day to see more.' }),
-    step({ id: 'days', target: 'cash-days', title: 'One card for each shop and day', body: 'Each card shows the closing cash and the cash expected. Tap Show every line for the rest. Tap a name, such as Expenses, to see its rows.' }),
+    step({ id: 'days', target: 'cash-days', title: 'One card for each shop and day', body: 'Each card shows the closing cash and the cash expected. Tap Show every line for the rest. Tap a name, such as Expenses, to see its rows. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
+  ],
+};
+
+/** Issue #1146 (ADR-172): why a day's cash looks wrong, opened by the small Why? of a day or a banking. */
+export const cashWhyPage: Tour = {
+  id: 'page-cash-why',
+  version: 1,
+  title: 'This page: why the cash looks wrong',
+  audience: (me) => held(me, CASHBOOK_READ) && held(me, TILL) && held(me, PROFIT),
+  autoStart: false,
+  page: '/staff/retail/cash-summary/why',
+  steps: [
+    step({ id: 'day', target: 'cash-why-day', title: 'The shop and the day', body: 'This is the day you tapped Why? on.' }),
+    step({ id: 'causes', target: 'cash-why-result', title: 'What looks wrong and why', body: 'The note says what does not add up: the opening cash, the banking, or cash not banked for days. Below it, the most likely cause is first. Tap one to open the record and fix it, for example to say an expense was paid from savings.' }),
   ],
 };
 
@@ -535,7 +552,7 @@ export const customerAgeingPage: Tour = {
 
 export const RETAIL_CASH_TOURS: readonly Tour[] = [
   productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
-  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage,
+  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage, cashWhyPage,
   savingsPage, savingsAddPage,
   branchRolesPage, customerGroupsPage, customerAgeingPage,
 ];

@@ -13143,6 +13143,14 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "checks" : {
+            "description" : "Issue #1146, ADR-172: what looks wrong on the day, each a code of GET /retail/reports/cash/why (opening_below_zero, banked_differs, unbanked_growing); empty when the day looks right. The app shows its one small Why? control only when it is not empty. Present only with retail.profit.read in the record's branch",
+            "items" : {
+              "description" : "Issue #1146, ADR-172: what looks wrong on the day, each a code of GET /retail/reports/cash/why (opening_below_zero, banked_differs, unbanked_growing); empty when the day looks right. The app shows its one small Why? control only when it is not empty. Present only with retail.profit.read in the record's branch",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "closing_minor" : {
             "description" : "Present only with retail.profit.read in the record's branch",
             "format" : "int64",
@@ -13275,6 +13283,106 @@
           "version" : {
             "format" : "int32",
             "type" : "integer"
+          }
+        }
+      },
+      "RetailCashGapCause" : {
+        "description" : "One likely cause, worked out by a fixed rule (issue #1146, ADR-172)",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "business_date" : {
+            "description" : "The record's day; for banking_not_recorded the last banking, absent when never",
+            "format" : "date",
+            "type" : "string"
+          },
+          "code" : {
+            "enum" : [ "cash_expense_on_small_day", "cash_restock_on_small_day", "cash_sale_like_mobile_money", "banking_not_recorded", "entered_late" ],
+            "type" : "string"
+          },
+          "entered_on" : {
+            "description" : "entered_late: the day it was entered",
+            "format" : "date",
+            "type" : "string"
+          },
+          "record_id" : {
+            "description" : "The record to open to fix it; absent for banking_not_recorded",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "record_kind" : {
+            "enum" : [ "expense", "restock", "sale", "savings", "banking" ],
+            "type" : "string"
+          },
+          "signal" : {
+            "description" : "The signal it explains",
+            "type" : "string"
+          },
+          "words" : {
+            "description" : "The cause in plain words",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCashGapExplanation" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "causes" : {
+            "description" : "Most likely first, at most 5",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCashGapCause"
+            },
+            "type" : "array"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "signals" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCashGapSignal"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailCashGapSentence" : {
+        "properties" : {
+          "sentence" : {
+            "description" : "One sentence on the top likely cause by the free tier models of Ask BMS, only for a business named in BMS_CASH_GAP_AI_TENANTS; every number in it appears in the causes' facts, else it is absent, as it is when no provider answers or the business's daily limit is spent",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCashGapSignal" : {
+        "description" : "Something that looks wrong on the day (issue #1146, ADR-172)",
+        "properties" : {
+          "amount_minor" : {
+            "description" : "The opening below zero, banked less expected, or the unbanked running total",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "enum" : [ "opening_below_zero", "banked_differs", "unbanked_growing" ],
+            "type" : "string"
+          },
+          "days" : {
+            "description" : "unbanked_growing: the days with nothing banked; else 0",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "since" : {
+            "description" : "opening_below_zero: the day the cash went below zero and stayed there, when among the last 31 days with movement",
+            "format" : "date",
+            "type" : "string"
           }
         }
       },
@@ -49721,6 +49829,80 @@
           }
         },
         "summary" : "Savings per shop and day (FR-RET-29)",
+        "tags" : [ "retail-cashbook" ]
+      }
+    },
+    "/api/v1/retail/reports/cash/why" : {
+      "get" : {
+        "description" : "ADR-172: worked out by fixed rules from the records, tenant and branch scoped; branch_id may be left out only when the caller's scope holds one branch, date defaults to today and is never after it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest on figures for retail.profit.read only, so without it both lists are empty. Each cause names the record to open to fix it. Answers at once: the optional sentence is GET /retail/reports/cash/why/sentence. ADR-055: besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "operationId" : "getRetailCashGapExplanation",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCashGapExplanation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Why a shop's cash looks wrong on a day: the signals and the likely causes (issue #1146)",
+        "tags" : [ "retail-cashbook" ]
+      }
+    },
+    "/api/v1/retail/reports/cash/why/sentence" : {
+      "get" : {
+        "description" : "ADR-172: the same branch, day and checks as GET /retail/reports/cash/why. For a business named in BMS_CASH_GAP_AI_TENANTS, the Ask BMS providers (never Claude) are sent the causes as structured facts only (cause, amount, date, record kind; no names or free text) and write one sentence, kept only when it is at most 280 characters, every number in it is in those facts as written, and it spells out no number the facts do not use as a word themselves (below zero is kept; four hundred, half or percent drop it). Cached per business and facts; at most BMS_CASH_GAP_AI_DAILY new sentences a business a day. For any other business, or with no provider set, the day is not read again. The sentence is absent otherwise, with no error",
+        "operationId" : "getRetailCashGapSentence",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCashGapSentence"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One optional sentence on the top likely cause of GET /retail/reports/cash/why (issue #1146)",
         "tags" : [ "retail-cashbook" ]
       }
     },

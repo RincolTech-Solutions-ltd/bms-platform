@@ -1,5 +1,6 @@
 import { RETAIL_CURRENCY, businessZone, daysBefore } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
+import type { RetailScreen } from './permissions';
 import { shortDate } from './range-state';
 
 // Plain logic shared by the cash book screens (ADR-022): grouping of records, amounts typed by people,
@@ -277,3 +278,55 @@ export function voidLandsOn(landsOn: string | undefined, day: string | undefined
 export function voidOffered(row: { voided?: boolean; historical?: boolean }, mayVoid: boolean): boolean {
   return mayVoid && !row.voided && !row.historical;
 }
+
+// ------------------------------------------------------------------------------------- why (issue #1146, ADR-172)
+
+/** The server's signals of a day (`checks` on the daily summary, `signals` on the why page), the only ones the app knows. */
+export type GapSignalCode = 'opening_below_zero' | 'banked_differs' | 'unbanked_growing';
+
+/** Whether a day shows its one small Why? control: the server found something that looks wrong on it. */
+export const looksWrong = (checks: readonly string[] | undefined): boolean => (checks ?? []).length > 0;
+
+/** A signal of the why page in plain words, from the figures the server sent; an unknown one is left out. */
+export function signalWords(s: { code?: string; amount_minor?: number; days?: number; since?: string }, show: (minor: number) => string): string | null {
+  const amount = Math.abs(s.amount_minor ?? 0);
+  switch (s.code) {
+    case 'opening_below_zero':
+      return `Opening cash is below zero, minus ${show(amount)}.${s.since ? ` It went below zero on ${shortDate(s.since)}.` : ''}`;
+    case 'banked_differs':
+      return (s.amount_minor ?? 0) < 0 ? `${show(amount)} less was banked than expected.` : `${show(amount)} more was banked than expected.`;
+    case 'unbanked_growing':
+      return `Nothing banked for ${s.days ?? 0} days. ${show(amount)} is waiting to be banked.`;
+    default:
+      return null;
+  }
+}
+
+/** Where a cause's one tap goes: the screen it needs, the address, and the words of the button. */
+export interface GapFix { screen: RetailScreen; to: string; search?: Record<string, string>; label: string }
+
+/**
+ * The record a cause names, as a one-tap fix (issue #1146): an expense opens Change an expense (Paid from is there), a restock
+ * its purchase's page (its Edit changes how it was paid), a sale its own page (Edit this sale), a banking not recorded Add
+ * banking, savings and a banking their lists. Null for a kind the app does not know.
+ */
+export function gapFix(c: { record_kind?: string; record_id?: string; business_date?: string }, branchId: string): GapFix | null {
+  const id = c.record_id;
+  switch (c.record_kind) {
+    case 'expense':
+      return id ? { screen: 'recordExpense', to: '/staff/retail/expenses/new', search: { edit: id, branch: branchId, ...(c.business_date ? { day: c.business_date } : {}) }, label: 'Change the expense' } : null;
+    case 'restock':
+      return id ? { screen: 'restock', to: `/staff/retail/restocks/${id}`, label: 'Open the purchase' } : null;
+    case 'sale':
+      return id ? { screen: 'salesHistory', to: `/staff/retail/sales/${id}`, label: 'Open the sale' } : null;
+    case 'banking':
+      return id ? { screen: 'banking', to: '/staff/retail/banking', label: 'Open banking' } : { screen: 'recordBanking', to: '/staff/retail/banking/new', label: 'Add banking' };
+    case 'savings':
+      return { screen: 'savings', to: '/staff/retail/savings', label: 'Open savings' };
+    default:
+      return null;
+  }
+}
+
+/** The why page of a shop and day (issue #1146): its own page under the cash summary. */
+export const CASH_WHY = '/staff/retail/cash-summary/why';

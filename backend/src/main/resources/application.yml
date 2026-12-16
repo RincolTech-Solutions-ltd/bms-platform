@@ -375,15 +375,21 @@ bms:
     account-id: ${BMS_CLOUDFLARE_ACCOUNT_ID:}
     tunnel-id: ${BMS_CLOUDFLARE_TUNNEL_ID:}
     tunnel-service: ${BMS_CLOUDFLARE_TUNNEL_SERVICE:http://proxy:8080}
+  retail:
+    cash-gap:
+      # The cash book's "why" (issue #1146, ADR-172): the businesses (tenant ids, comma separated, never slugs) whose causes
+      # may go to the Ask BMS providers for one plain sentence. Empty (the default) shows the rules alone everywhere.
+      ai-tenants: ${BMS_CASH_GAP_AI_TENANTS:}
+      # The most sentences one business may ask the providers for in a day (cached ones are free); past it, rules only.
+      ai-daily: ${BMS_CASH_GAP_AI_DAILY:50}
+    # The evening close report on the owner's WhatsApp (issue #1144, ADR-170, docs/runbooks/evening-report.md). Off for every
+    # business until the operator names it here (tenant ids, comma separated); then the owner switches it on in the app.
+    evening-report:
+      tenants: ${BMS_EVENING_REPORT_TENANTS:}
   # The nightly arrears run (FR-ARR-01, lending.loan-arrears, every quarter hour). On by default; the integration
   # tests switch it off so that a tick never charges penalties on a test's loans, and drive the run themselves.
   lending:
     arrears-job-enabled: ${BMS_LENDING_ARREARS_JOB_ENABLED:true}
-  # The evening close report on the owner's WhatsApp (issue #1144, ADR-170, docs/runbooks/evening-report.md). Off for every
-  # business until the operator names it here (tenant ids, comma separated); then the owner switches it on in the app.
-  retail:
-    evening-report:
-      tenants: ${BMS_EVENING_REPORT_TENANTS:}
   # Subscription billing (issue #480, ADR-075): the reminders and the overdue move, every quarter hour. Nothing is ever
   # suspended by it. On by default; the integration tests switch it off and call the run themselves. The SMS reminder to
   # the Owner goes only when sms-enabled is true (and then through the SMS channel's own checks). The receipt's issuer

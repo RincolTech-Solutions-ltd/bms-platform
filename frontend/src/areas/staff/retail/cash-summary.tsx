@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
 import { useStaff } from '../context';
 import { ImportedBadge, WindowFields, useReadScope, useWindow } from './cash-ui';
+import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
 import { Gate, Problem, money, useBranchName } from './ui';
 import { showDate } from './transfers';
@@ -13,7 +14,7 @@ import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOff
 // server sent it. Without retail.profit.read the server leaves out the cash restock total and every figure
 // net of savings (opening, closing, other movements, savings, expected to bank, the running unbanked total)
 // and the day's profit; nothing here ever works one of them out. A day with ledger_basis false came from the
-// pilot app and is labelled as imported.
+// pilot app and is labelled as imported. A day the server marks with `checks` (issue #1146) has one small Why? beside its name.
 
 /** Where a figure of the summary can be read row by row; a figure whose screen the session may not open has no link. */
 export interface DayLinks { sales?: string; expenses?: string; advances?: string; withdrawals?: string; banked?: string; savings?: string }
@@ -38,7 +39,11 @@ export function DayCard({ row, shop, links = {}, open = false }: { row: CashDail
   const voided = (label: string, minor: number | undefined) => (minor === undefined || minor === 0 ? null : <Line label={label} minor={minor} />);
   return (
     <li className="rt-card">
-      <strong>{shop}, {showDate(row.business_date)}</strong>
+      {/* Issue #1146: one small Why? beside the day's name, only when the server found something wrong with it. */}
+      <div className="day-head">
+        <strong>{shop}, {showDate(row.business_date)}</strong>
+        <WhyLink branchId={row.branch_id} day={row.business_date} checks={row.checks} shop={shop} />
+      </div>
       {imported && (
         <p className="hint"><ImportedBadge /> These figures come from the old app, not from the books.</p>
       )}

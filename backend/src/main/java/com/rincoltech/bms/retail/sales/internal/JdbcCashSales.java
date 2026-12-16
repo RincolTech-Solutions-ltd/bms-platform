@@ -4,6 +4,7 @@ import com.rincoltech.bms.retail.sales.CashSales;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -227,5 +228,24 @@ class JdbcCashSales implements CashSales {
         Map<LocalDate, Day> out = new TreeMap<>();
         acc.forEach((d, a) -> out.put(d, new Day(a.takings(), a.voids(), a.sold(), a.historical())));
         return out;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public List<Sale> cashAndMobileSales(UUID branchId, LocalDate day) {
+        return jdbc.sql("""
+                        SELECT id, sale_no, payment_method, total_minor FROM retail_sales
+                         WHERE branch_id = :branch AND sale_date = :day AND status = 'completed' AND NOT historical
+                           AND payment_method IN ('cash', 'mobile_money') AND money_day IS NULL
+                         ORDER BY total_minor DESC, sale_no
+                        """)
+                .param("branch", branchId)
+                .param("day", java.sql.Date.valueOf(day))
+                .query((rs, n) -> new Sale(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("sale_no"),
+                        rs.getString("payment_method"),
+                        rs.getLong("total_minor")))
+                .list();
     }
 }

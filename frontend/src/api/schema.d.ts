@@ -7591,6 +7591,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/reports/cash/why": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why a shop's cash looks wrong on a day: the signals and the likely causes (issue #1146)
+         * @description ADR-172: worked out by fixed rules from the records, tenant and branch scoped; branch_id may be left out only when the caller's scope holds one branch, date defaults to today and is never after it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest on figures for retail.profit.read only, so without it both lists are empty. Each cause names the record to open to fix it. Answers at once: the optional sentence is GET /retail/reports/cash/why/sentence. ADR-055: besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         */
+        get: operations["getRetailCashGapExplanation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reports/cash/why/sentence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One optional sentence on the top likely cause of GET /retail/reports/cash/why (issue #1146)
+         * @description ADR-172: the same branch, day and checks as GET /retail/reports/cash/why. For a business named in BMS_CASH_GAP_AI_TENANTS, the Ask BMS providers (never Claude) are sent the causes as structured facts only (cause, amount, date, record kind; no names or free text) and write one sentence, kept only when it is at most 280 characters, every number in it is in those facts as written, and it spells out no number the facts do not use as a word themselves (below zero is kept; four hundred, half or percent drop it). Cached per business and facts; at most BMS_CASH_GAP_AI_DAILY new sentences a business a day. For any other business, or with no provider set, the day is not read again. The sentence is absent otherwise, with no error
+         */
+        get: operations["getRetailCashGapSentence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/credit-control": {
         parameters: {
             query?: never;
@@ -15607,6 +15647,8 @@ export interface components {
             cash_sale_voids_minor?: number;
             /** Format: int64 */
             cash_takings_minor?: number;
+            /** @description Issue #1146, ADR-172: what looks wrong on the day, each a code of GET /retail/reports/cash/why (opening_below_zero, banked_differs, unbanked_growing); empty when the day looks right. The app shows its one small Why? control only when it is not empty. Present only with retail.profit.read in the record's branch */
+            checks?: string[];
             /**
              * Format: int64
              * @description Present only with retail.profit.read in the record's branch
@@ -15686,6 +15728,68 @@ export interface components {
             requires_explanation?: boolean;
             /** Format: int32 */
             version?: number;
+        };
+        /** @description One likely cause, worked out by a fixed rule (issue #1146, ADR-172) */
+        RetailCashGapCause: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /**
+             * Format: date
+             * @description The record's day; for banking_not_recorded the last banking, absent when never
+             */
+            business_date?: string;
+            /** @enum {string} */
+            code?: "cash_expense_on_small_day" | "cash_restock_on_small_day" | "cash_sale_like_mobile_money" | "banking_not_recorded" | "entered_late";
+            /**
+             * Format: date
+             * @description entered_late: the day it was entered
+             */
+            entered_on?: string;
+            /**
+             * Format: uuid
+             * @description The record to open to fix it; absent for banking_not_recorded
+             */
+            record_id?: string;
+            /** @enum {string} */
+            record_kind?: "expense" | "restock" | "sale" | "savings" | "banking";
+            /** @description The signal it explains */
+            signal?: string;
+            /** @description The cause in plain words */
+            words?: string;
+        };
+        RetailCashGapExplanation: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: date */
+            business_date?: string;
+            /** @description Most likely first, at most 5 */
+            causes?: components["schemas"]["RetailCashGapCause"][];
+            currency?: string;
+            signals?: components["schemas"]["RetailCashGapSignal"][];
+        };
+        RetailCashGapSentence: {
+            /** @description One sentence on the top likely cause by the free tier models of Ask BMS, only for a business named in BMS_CASH_GAP_AI_TENANTS; every number in it appears in the causes' facts, else it is absent, as it is when no provider answers or the business's daily limit is spent */
+            sentence?: string;
+        };
+        /** @description Something that looks wrong on the day (issue #1146, ADR-172) */
+        RetailCashGapSignal: {
+            /**
+             * Format: int64
+             * @description The opening below zero, banked less expected, or the unbanked running total
+             */
+            amount_minor?: number;
+            /** @enum {string} */
+            code?: "opening_below_zero" | "banked_differs" | "unbanked_growing";
+            /**
+             * Format: int32
+             * @description unbanked_growing: the days with nothing banked; else 0
+             */
+            days?: number;
+            /**
+             * Format: date
+             * @description opening_below_zero: the day the cash went below zero and stayed there, when among the last 31 days with movement
+             */
+            since?: string;
         };
         RetailCashItemPatch: {
             active?: boolean;
@@ -37586,6 +37690,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailSavingsReport"];
+                };
+            };
+        };
+    };
+    getRetailCashGapExplanation: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCashGapExplanation"];
+                };
+            };
+        };
+    };
+    getRetailCashGapSentence: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCashGapSentence"];
                 };
             };
         };

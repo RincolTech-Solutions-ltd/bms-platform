@@ -5,6 +5,7 @@ import { AddAdvanceScreen, AdvancesScreen, RepayAdvanceScreen } from '../areas/s
 import { AddBankingScreen, BankingReportScreen, BankingScreen } from '../areas/staff/retail/banking';
 import { BranchRoles } from '../areas/staff/retail/branch-roles';
 import { CashSummary } from '../areas/staff/retail/cash-summary';
+import { CashWhyScreen } from '../areas/staff/retail/cash-why';
 import { ImportPage } from '../areas/staff/retail/catalogue-import';
 import { LabelsPage } from '../areas/staff/retail/labels';
 import { CategoriesPage, UnitsPage } from '../areas/staff/retail/catalogue-lists';
@@ -62,6 +63,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/advances/new': return <AddAdvanceScreen />;
     case '/staff/retail/advances/repay': return <RepayAdvanceScreen />;
     case '/staff/retail/cash-summary': return <CashSummary />;
+    case '/staff/retail/cash-summary/why': return <CashWhyScreen />;
     case '/staff/retail/savings': return <SavingsScreen />;
     case '/staff/retail/savings/new': return <AddSavingsScreen />;
     case '/staff/retail/branch-roles': return <BranchRoles />;
@@ -101,6 +103,7 @@ describeTours(
     'page-advance-add': [ADMIN],
     'page-advance-repay': [ADMIN, REPAYER],
     'page-cash-summary': [ADMIN, SELLER],
+    'page-cash-why': [ADMIN],
     'page-savings': [ADMIN, SELLER],
     'page-savings-add': [ADMIN, SELLER],
     'page-branch-roles': [ADMIN],

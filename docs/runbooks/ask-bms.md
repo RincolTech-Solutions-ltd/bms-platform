@@ -131,3 +131,24 @@ SELECT kind, source, outcome, provider, count(*), sum(rows_drafted) AS rows, sum
 
 To stop it for one business, remove its id from `BMS_SETUP_AI_TENANTS` and restart: the box disappears and the imports work as
 before. Nothing of a list is kept to delete.
+
+## 8. Why the cash looks wrong (ADR-172, issue #1146)
+
+The why page of the cash book (`GET /retail/reports/cash/why`) lists likely causes from fixed rules and answers at once, with
+no provider. For a business named here the page then asks `GET /retail/reports/cash/why/sentence`, which sends the same
+providers (through `FigureNotes`, never Claude) structured facts only: each signal and cause as its code, amount, date and
+record kind. No item, category, buyer or supplier name and no other text a person typed is sent. The server keeps the sentence
+only when every number in it is in those facts as written, it spells out no number the facts do not use as a word themselves
+("below zero" is the facts' own wording and is kept; "four hundred", "half" or "percent" drop it) and it is at most 280
+characters; otherwise there is no sentence and the page shows the rules alone. For a business not named here, or with no
+provider set, the sentence route still checks the caller, branch and date but does not read the day again. Kept sentences are
+cached in the API's memory (500 at most, keyed by business and the facts themselves) until a restart; each call is a spend row
+in `help_ask_spend` like Ask BMS's.
+
+| Name | Default | Notes |
+|---|---|---|
+| `BMS_CASH_GAP_AI_TENANTS` | empty | Tenant **ids**, comma separated; an entry that is not a UUID names nobody. Separate from `BMS_HELP_ASK_TENANTS`. Empty: rules only |
+| `BMS_CASH_GAP_AI_DAILY` | 50 | New sentences one business may ask for in a UTC day (cached ones are free), counted in the API's memory; past it, rules only. 0 stops them |
+
+To switch a business on: add its id and restart. Check: open a day with a Why? on the Cash summary as the owner; the causes show
+at once and the sentence appears under the note, headed "In short". To stop it, remove the id and restart.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { retailMessage } from '../../../api/retail-errors';
-import { amountOrNull, clockTime, dateFields, enteredBy, entryDate, flagWords, groupByShopMonth, monthLabel, voidLandsOn, warningWords } from './cash-state';
+import { amountOrNull, clockTime, dateFields, enteredBy, entryDate, flagWords, gapFix, groupByShopMonth, looksWrong, monthLabel, signalWords, voidLandsOn, warningWords } from './cash-state';
 
 describe('cash book plain logic', () => {
   it("says which day a void corrects from the server's void_lands_on (issue #1132)", () => {
@@ -112,5 +112,37 @@ describe('cash book refusals in plain words', () => {
 
   it('says a future date plainly', () => {
     expect(retailMessage({ code: 'validation_failed', errors: [{ field: 'business_date', code: 'future_date', message: 'x' }] }, 422)).toBe('The date cannot be in the future.');
+  });
+});
+
+describe('why the cash looks wrong (issue #1146)', () => {
+  const show = (minor: number) => `UGX ${minor.toLocaleString('en-US')}`;
+
+  it('shows the one small Why? only when the server found something', () => {
+    expect(looksWrong(['opening_below_zero'])).toBe(true);
+    expect(looksWrong([])).toBe(false);
+    expect(looksWrong(undefined)).toBe(false);
+  });
+
+  it('says each signal in plain words from the figures sent, and leaves out one it does not know', () => {
+    expect(signalWords({ code: 'opening_below_zero', amount_minor: -400000, since: '2026-03-06' }, show)).toBe('Opening cash is below zero, minus UGX 400,000. It went below zero on 6 Mar 2026.');
+    expect(signalWords({ code: 'opening_below_zero', amount_minor: -400000 }, show)).toBe('Opening cash is below zero, minus UGX 400,000.');
+    expect(signalWords({ code: 'banked_differs', amount_minor: -2500 }, show)).toBe('UGX 2,500 less was banked than expected.');
+    expect(signalWords({ code: 'banked_differs', amount_minor: 3000 }, show)).toBe('UGX 3,000 more was banked than expected.');
+    expect(signalWords({ code: 'unbanked_growing', amount_minor: 90000, days: 5 }, show)).toBe('Nothing banked for 5 days. UGX 90,000 is waiting to be banked.');
+    expect(signalWords({ code: 'something_new', amount_minor: 1 }, show)).toBeNull();
+  });
+
+  it('opens the record a cause names, one tap away', () => {
+    const shop = 'b0000000-0000-4000-8000-000000000001';
+    expect(gapFix({ record_kind: 'expense', record_id: 'e1', business_date: '2026-03-06' }, shop)).toEqual({ screen: 'recordExpense', to: '/staff/retail/expenses/new', search: { edit: 'e1', branch: shop, day: '2026-03-06' }, label: 'Change the expense' });
+    expect(gapFix({ record_kind: 'restock', record_id: 'p1' }, shop)).toMatchObject({ screen: 'restock', to: '/staff/retail/restocks/p1' });
+    expect(gapFix({ record_kind: 'sale', record_id: 's1' }, shop)).toMatchObject({ screen: 'salesHistory', to: '/staff/retail/sales/s1' });
+    expect(gapFix({ record_kind: 'banking' }, shop)).toMatchObject({ screen: 'recordBanking', to: '/staff/retail/banking/new', label: 'Add banking' });
+    expect(gapFix({ record_kind: 'banking', record_id: 'k1' }, shop)).toMatchObject({ screen: 'banking', label: 'Open banking' });
+    expect(gapFix({ record_kind: 'savings', record_id: 'v1' }, shop)).toMatchObject({ screen: 'savings' });
+    expect(gapFix({ record_kind: 'withdrawal', record_id: 'w1' }, shop)).toBeNull();
+    expect(gapFix({ record_kind: 'expense' }, shop)).toBeNull();
+    expect(gapFix({ record_kind: 'unknown', record_id: 'x' }, shop)).toBeNull();
   });
 });

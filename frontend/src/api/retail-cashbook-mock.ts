@@ -1,5 +1,5 @@
 import type {
-  Advance, AdvanceParty, ApprovalWaiting, Banking, BankingDay, CashDailyRow, CashParty, CashQuery, Expense, ExpenseCategory, ExpenseGroup, PaidFrom, RetailApi, Savings, SavingsReport, Withdrawal,
+  Advance, AdvanceParty, ApprovalWaiting, Banking, BankingDay, CashDailyRow, CashGapCause, CashParty, CashQuery, Expense, ExpenseCategory, ExpenseGroup, PaidFrom, RetailApi, Savings, SavingsReport, Withdrawal,
 } from './retail';
 import { RetailError, daysBefore } from './retail';
 import { demoShopSeed } from './retail-mock-demo-shop';
@@ -33,7 +33,7 @@ export interface CashbookEnv {
 type Keys = 'savingsSuggestion' | 'createSavings' | 'listSavings' | 'savingsGroups' | 'voidSavings' | 'bankingExpected' | 'createBanking' | 'listBankings' | 'voidBanking'
   | 'createWithdrawal' | 'listWithdrawals' | 'voidWithdrawal' | 'listExpenseCategories' | 'createExpenseCategory' | 'updateExpenseCategory'
   | 'createExpenseItem' | 'updateExpenseItem' | 'listCashParties' | 'createCashParty' | 'createExpense' | 'listExpenses' | 'voidExpense' | 'replaceExpense'
-  | 'createAdvance' | 'listAdvances' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'bankingReport'
+  | 'createAdvance' | 'listAdvances' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'cashGapSentence' | 'bankingReport'
   | 'expensesReport' | 'savingsReport' | 'advancesReport';
 
 const refuse = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => {
@@ -109,6 +109,27 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     const savingsMinor = sum(savings);
     const cashExpected = sold.cash - expensesMinor - advancesOut + repaymentsIn;
     return { sold, expensesMinor, allExpensesMinor, advancesOut, repaymentsIn, savingsMinor, cashExpected, expected: cashExpected - savingsMinor, banked: sum(bankings), withdrawn: sum(withdrawals) };
+  };
+  /**
+   * Issue #1146 (ADR-172), a small stand-in for the server's rules: a day whose banking is off what was expected, with each cash
+   * expense of the day larger than the difference or than the cash taken as a likely cause, else the day's banking itself.
+   */
+  const gaps = (branch: string, date: string) => {
+    const f = figures(branch, date);
+    if (f.banked === 0 || f.banked === f.expected) return { signals: [], causes: [] as CashGapCause[] };
+    const gap = f.banked - f.expected;
+    const money = (m: number) => formatMinor(m, 'UGX');
+    const fromCash = expenses.filter((r) => !r.voided && r.branch_id === branch && r.business_date === date && fromDrawer(r) && (r.amount === Math.abs(gap) || r.amount > f.sold.cash));
+    const causes: CashGapCause[] = gap > 0 && fromCash.length > 0
+      ? fromCash.map((r) => ({
+        code: 'cash_expense_on_small_day', signal: 'banked_differs', business_date: date, amount_minor: r.amount, record_kind: 'expense', record_id: r.id,
+        words: `An expense of ${money(r.amount)} on ${showDate(date)} is saved as paid from shop cash, but the shop took only ${money(f.sold.cash)} in cash that day. If savings or the bank paid it, change Paid from.`,
+      }))
+      : bankings.filter((r) => !r.voided && r.branch_id === branch && r.business_date === date).slice(0, 1).map((r) => ({
+        code: 'entered_late', signal: 'banked_differs', business_date: date, amount_minor: r.amount, record_kind: 'banking', record_id: r.id, entered_on: date,
+        words: `A banking of ${money(r.amount)} for ${showDate(date)} does not match the cash expected. Check that it belongs to that day.`,
+      }));
+    return { signals: [{ code: 'banked_differs' as const, amount_minor: gap, days: 0 }], causes };
   };
   const flagOf = (expected: number, banked: number): 'ok' | 'shortfall' | 'surplus' | 'not_banked' => (banked === 0 ? 'not_banked' : banked === expected ? 'ok' : banked < expected ? 'shortfall' : 'surplus');
   const suggestion = (branch: string, date: string, under?: { rateBp: number; basis: 'after' | 'before' }) => {
@@ -450,12 +471,22 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
             Object.assign(row, {
               cash_purchases_minor: 0, savings_minor: f.savingsMinor, savings_voids_minor: 0, opening_minor: 0, closing_minor: f.expected - f.banked + f.withdrawn, other_movements_minor: 0,
               expected_to_bank_minor: f.expected, unbanked_running_minor: running, daily_profit_minor: f.sold.total - f.sold.cost,
+              checks: gaps(branch, date).signals.map((x) => x.code),
             });
           }
           return row;
         });
         return { currency: 'UGX', from, to, items: items.reverse() };
       }),
+
+    cashGaps: ({ branchId, date }) =>
+      run(() => {
+        const found = env.profit() ? gaps(branchId, date) : { signals: [], causes: [] };
+        return { branch_id: branchId, business_date: date, currency: 'UGX', ...found };
+      }),
+
+    // The demo has no provider: the rules alone, as for a business not named in BMS_CASH_GAP_AI_TENANTS.
+    cashGapSentence: () => run(() => ({})),
 
     bankingReport: (q) =>
       run(() => {
