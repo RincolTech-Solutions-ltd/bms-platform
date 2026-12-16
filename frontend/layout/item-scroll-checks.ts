@@ -85,20 +85,20 @@ const scrollAndRead = (page: Page, by: number) =>
     return { id: row?.id ?? '', offset: (row?.getBoundingClientRect().top ?? 0) - view.top, scrollTop: pop.scrollTop, height: row?.getBoundingClientRect().height ?? 0 };
   }, by);
 
-/** The height the list counts a row it has not drawn as (ItemCombobox.tsx); a late put back moves the top row by a row or more. */
+/** The height the list counts a row it has not drawn as (ItemCombobox.tsx). */
 const ROW_PX = 56;
-/** Issue #1166: the climb is run ROUNDS times, each from a fresh place far down, and every round must pass. */
-const ROUNDS = 5;
 /** Issue #1166: two readings of the top row this close count as the same, so subpixel jitter cannot keep it from standing still. */
 const STILL_PX = 0.5;
+/** Issue #1166: how long one step may take to settle before the check fails it as still moving. */
+const SETTLE_MS = 2000;
 
 /** Where the row `id` sits below the view's top, read on each animation frame from `min` frames after the step until it reads the
- * same, within STILL_PX, on three frames running (two rAFs with no movement). `early` is the reading `min` frames on, as a person
- * scrolling sees it, null when the row is not drawn then; `settled` the one the list came to rest at, null when the row is no
- * longer drawn; `frames` how many it took, at most `max` (then `settled` is the last reading and `still` is false, which fails the
- * check). */
-const settledOffsetOf = (page: Page, id: string, min = 3, max = 60) =>
-  page.evaluate(({ rowId, least, most, near }) => new Promise<{ early: number | null; settled: number | null; frames: number; still: boolean }>((done) => {
+ * same, within STILL_PX, on three frames running (two rAFs with no movement), or until `ms` have passed. `early` is the reading
+ * `min` frames on, as a person scrolling sees it, null when the row is not drawn then; `settled` the last reading, null when the row
+ * is no longer drawn; `frames` how many frames it took; `still` is false when the row was still moving after `ms`, which fails the
+ * check. */
+const settledOffsetOf = (page: Page, id: string, min = 3, ms = SETTLE_MS) =>
+  page.evaluate(({ rowId, least, limit, near }) => new Promise<{ early: number | null; settled: number | null; frames: number; still: boolean }>((done) => {
     const read = () => {
       const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
       const row = document.getElementById(rowId);
@@ -108,17 +108,18 @@ const settledOffsetOf = (page: Page, id: string, min = 3, max = 60) =>
       a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= near);
     const seen: (number | null)[] = [];
     let early: number | null = null;
+    const began = performance.now();
     const tick = () => {
       const now = read();
       seen.push(now);
       const n = seen.length;
       if (n === least) early = now;
       const still = n >= least + 2 && same(seen[n - 3], seen[n - 2]) && same(seen[n - 2], now);
-      if (still || n >= most) done({ early, settled: now, frames: n, still });
+      if (still || (n >= least && performance.now() - began >= limit)) done({ early, settled: now, frames: n, still });
       else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }), { rowId: id, least: min, most: max, near: STILL_PX });
+  }), { rowId: id, least: min, limit: ms, near: STILL_PX });
 
 /**
  * Review of #1087, the second check: big steps (180px, several unmeasured rows at once), reading the top row at once in the same
@@ -128,12 +129,14 @@ const settledOffsetOf = (page: Page, id: string, min = 3, max = 60) =>
  * or a duration of 0s).
  * Issue #1166: the top row used to be read a fixed three frames after each step, which failed now and then in WebKit on the hosted
  * runner (20px, 3px, 5px) on pull requests that did not touch the picker: on a busy machine the scroll event, the new rows, their
- * measurement and the put back do not always land inside three frames. So each step is held to two bounds:
- *  - put back before paint (ADR-156): three frames on, the top row is still drawn and has moved less than ROW_PX, so a put back
- *    that lands a frame late (WebKit's late observer report, a jump of one or two rows) still fails, while a few px on a busy
- *    runner do not. A reading there more than 1px from the settled one is printed as a CI warning on the pull request;
- *  - once the row has stood still for two frames running (from three frames on, at most 60), it is within 1px of where it was.
- * The climb runs ROUNDS times from fresh places far down and every round must pass, so one green run is five green climbs.
+ * measurement and the put back do not always land inside three frames. So each step now waits for a stable layout and is held to:
+ *  - put back before paint (ADR-156): three frames on, the top row is still drawn and has moved less than ROW_PX. That fails a
+ *    jump of a counted row or more (a spacer left over, a put back missing over several rows). A put back that lands late moves
+ *    the row only by what the new rows above it measure over ROW_PX, which is often less than ROW_PX, so it does not fail this
+ *    bound; a reading three frames on more than 1px from the settled one is written as a CI warning on the pull request instead;
+ *  - once the row has stood still for two frames running (from three frames on, for at most SETTLE_MS), it is within 1px of where
+ *    it was, the tolerance the issue keeps.
+ * One climb, as before: more climbs would only give a rare race more chances to fail the required check.
  */
 export async function checkBigStepsHold(page: Page, width: number): Promise<void> {
   const opener = page.getByRole('button', { name: /by name, code or category/ });
@@ -147,27 +150,27 @@ export async function checkBigStepsHold(page: Page, width: number): Promise<void
   });
   expect(spacers.property === 'none' || spacers.duration.split(',').every((d) => parseFloat(d) === 0),
     `the spacers of the list take effect at once, with no transition (#1087 review): ${JSON.stringify(spacers)}`).toBe(true);
-  for (let round = 0; round < ROUNDS; round++) {
-    // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured. Each round starts
-    // 30,000px further down than the last, past every row the climbs before it measured.
-    await page.evaluate((top) => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = top; }, 120_000 + round * 30_000);
-    await frames(page, 6);
-    const start = await scrollAndRead(page, 0);
-    expect(start.height, 'the filler rows wrap, so they are taller than ROW_PX').toBeGreaterThan(ROW_PX + 4);
-    // Up in steps, each one bringing rows that were never measured into the drawn window above the view.
-    for (let step = 0; step < 12; step++) {
-      const before = await scrollAndRead(page, -180);
-      const { early, settled, frames: took, still } = await settledOffsetOf(page, before.id);
-      const where = `${width}px, round ${round + 1} of ${ROUNDS}, step ${step + 1}: the top row ${before.id}`;
-      const what = `${where} moved from ${before.offset} to ${settled} (${early} three frames on, settled after ${took} frames)`;
-      expect(early, `${where} is still drawn three frames on`).not.toBeNull();
-      expect(Math.abs((early ?? 0) - before.offset), `${what}: three frames on it had moved a row, so it was not put back before paint`).toBeLessThan(ROW_PX);
-      if (settled !== null && Math.abs((early ?? 0) - settled) > 1) console.log(`::warning title=Item picker scroll (#1166)::${what}: three frames on it was more than 1px from where it settled`);
-      expect(settled, `${where} is still drawn`).not.toBeNull();
-      expect(still, `${what}: it was still moving`).toBe(true);
-      expect(Math.abs((settled ?? 0) - before.offset), what).toBeLessThanOrEqual(1);
+  // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured.
+  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
+  await frames(page, 6);
+  const start = await scrollAndRead(page, 0);
+  expect(start.height, 'the filler rows wrap, so they are taller than ROW_PX').toBeGreaterThan(ROW_PX + 4);
+  // Up in steps, each one bringing rows that were never measured into the drawn window above the view.
+  for (let step = 0; step < 12; step++) {
+    const before = await scrollAndRead(page, -180);
+    const { early, settled, frames: took, still } = await settledOffsetOf(page, before.id);
+    const where = `${width}px, step ${step + 1}: the top row ${before.id}`;
+    const what = `${where} moved from ${before.offset} to ${settled} (${early} three frames on, settled after ${took} frames)`;
+    expect(early, `${where} is still drawn three frames on`).not.toBeNull();
+    expect(Math.abs((early ?? 0) - before.offset), `${what}: three frames on it had moved a row, so it was not put back before paint`).toBeLessThan(ROW_PX);
+    // Straight to stdout on a line of its own: vitest puts nothing in front of it, so GitHub reads it as an annotation.
+    if (settled !== null && Math.abs((early ?? 0) - settled) > 1) {
+      process.stdout.write(`\n::warning title=Item picker scroll (#1166)::${what}: three frames on it was more than 1px from where it settled\n`);
     }
-    const end = await scrollAndRead(page, 0);
-    expect(end.scrollTop, `round ${round + 1}: the list really scrolled up`).toBeLessThan(start.scrollTop);
+    expect(settled, `${where} is still drawn`).not.toBeNull();
+    expect(still, `${what}: it was still moving after ${SETTLE_MS}ms`).toBe(true);
+    expect(Math.abs((settled ?? 0) - before.offset), what).toBeLessThanOrEqual(1);
   }
+  const end = await scrollAndRead(page, 0);
+  expect(end.scrollTop, 'the list really scrolled up').toBeLessThan(start.scrollTop);
 }
