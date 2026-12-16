@@ -13,6 +13,7 @@ export type ReorderSupplier = S['RetailReorderSupplier'];
 export type ReorderLine = S['RetailReorderLine'];
 export type ReorderBuildLine = S['RetailReorderBuildLine'];
 export type ReorderBuilt = S['RetailReorderBuilt'];
+export type ReorderLeadDays = S['RetailSupplierLeadDays'];
 
 export const reorder = {
   async plan(branchId?: string): Promise<Reorder> {
@@ -24,8 +25,13 @@ export const reorder = {
     return unwrap(await api.POST('/api/v1/retail/reorder/orders', { params: { header: { 'Idempotency-Key': key } }, body: { lines } }));
   },
 
+  /** A supplier's lead days, read from the supplier itself, for the Delivery days page. */
+  async leadDays(supplierId: string): Promise<ReorderLeadDays> {
+    return unwrap(await api.GET('/api/v1/retail/reorder/suppliers/{supplier_id}', { params: { path: { supplier_id: supplierId } } }));
+  },
+
   /** Sets a supplier's lead days, or clears them with null. */
-  async setLeadDays(supplierId: string, leadDays: number | null): Promise<S['RetailSupplierLeadDays']> {
+  async setLeadDays(supplierId: string, leadDays: number | null): Promise<ReorderLeadDays> {
     return unwrap(await api.PUT('/api/v1/retail/reorder/suppliers/{supplier_id}', { params: { path: { supplier_id: supplierId } }, body: { lead_days: leadDays ?? undefined } }));
   },
 

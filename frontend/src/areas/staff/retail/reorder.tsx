@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useRef, useState, type FormEvent } from 'react';
-import { reorder, type Reorder, type ReorderBuilt, type ReorderSupplier } from '../../../api/reorder';
+import { reorder, type Reorder, type ReorderBuilt, type ReorderLeadDays, type ReorderSupplier } from '../../../api/reorder';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -13,7 +13,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { canUse } from './permissions';
-import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, lineKey, orderCount, pressKey, runsOutWords, suggestionWords, type MakePress } from './reorder-state';
+import { DEFAULT_LEAD_DAYS, buildLines, leadDaysChanged, leadDaysProblem, leadDaysValue, lineFacts, lineKey, orderCount, pressKey, runsOutWords, suggestionWords, type MakePress } from './reorder-state';
 import { ItemLink } from './screen-link';
 import { Gate, Money, Problem } from './ui';
 
@@ -32,16 +32,19 @@ export function useReorder(enabled: boolean) {
 
 function SupplierCard({ group }: { group: ReorderSupplier }) {
   const named = Boolean(group.supplier_id);
+  const inactive = named && group.active === false;
+  // Only a supplier still in use can be ordered from here, so only its card shows the order and its total.
+  const orderable = named && !inactive;
   return (
-    <Card title={named ? group.supplier_name : 'No supplier yet'} action={named ? <Money minor={group.total_minor ?? 0} /> : undefined}>
-      {named ? (
+    <Card title={named ? (inactive ? `${group.supplier_name ?? 'Supplier'} (not in use)` : group.supplier_name) : 'No supplier yet'} action={orderable ? <Money minor={group.total_minor ?? 0} /> : undefined}>
+      {orderable && (
         <p className="hint">
           {group.lead_days === undefined ? `Delivery taken as ${group.lead_days_used ?? 7} days.` : `Delivers in ${group.lead_days} days.`}{' '}
           <Link to="/staff/retail/reorder/suppliers/$supplierId" params={{ supplierId: group.supplier_id ?? '' }}>Change delivery days</Link>
         </p>
-      ) : (
-        <Hint>These were never bought from a supplier. Buy them once from one and they move under that supplier.</Hint>
       )}
+      {inactive && <Hint>These were last bought from a supplier that is no longer in use, so they are not ordered here. Order them from another supplier on a new purchase order.</Hint>}
+      {!named && <Hint>These were never bought from a supplier. Buy them once from one and they move under that supplier.</Hint>}
       <ul className="row-list" aria-label={`Items from ${group.supplier_name ?? 'no supplier'}`}>
         {(group.lines ?? []).map((l) => (
           <li key={lineKey(l)} className="list-row">
@@ -49,7 +52,7 @@ function SupplierCard({ group }: { group: ReorderSupplier }) {
               <span className="list-row-title"><ItemLink productId={l.product_id} branch={l.branch_id}>{l.description}</ItemLink></span>{' '}
               <span className="list-row-meta">{runsOutWords(l.days_left)}. {lineFacts(l)}.</span>
             </span>
-            {named && <span className="list-row-amount">Order {suggestionWords(l)}</span>}
+            {orderable && <span className="list-row-amount">Order {suggestionWords(l)}</span>}
           </li>
         ))}
       </ul>
@@ -139,26 +142,32 @@ export function ReorderPage() {
 
 const leadRoute = getRouteApi('/staff/retail/reorder/suppliers/$supplierId');
 
-/** The one field of a supplier's delivery days. Bad input shows a field error and is never sent, so it never clears them. */
-function LeadDaysForm({ supplierId, group }: { supplierId: string; group?: ReorderSupplier }) {
+/**
+ * The one field of a supplier's delivery days, opened with the days saved on the supplier itself. Bad input shows a field
+ * error and is never sent, and only a change is sent, so the days are cleared only when someone empties the box on purpose.
+ */
+function LeadDaysForm({ supplierId, supplier }: { supplierId: string; supplier: ReorderLeadDays }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const name = group?.supplier_name ?? 'this supplier';
-  const [days, setDays] = useState(group?.lead_days === undefined ? '' : String(group.lead_days));
+  const name = supplier.supplier_name ?? 'this supplier';
+  const [days, setDays] = useState(supplier.lead_days === undefined ? '' : String(supplier.lead_days));
   const [tried, setTried] = useState(false);
   const problem = leadDaysProblem(days);
+  const back = () => void navigate({ to: '/staff/retail/reorder' });
   const save = useMutation({
     mutationFn: () => reorder.setLeadDays(supplierId, leadDaysValue(days)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['retail', 'reorder'] });
-      void navigate({ to: '/staff/retail/reorder' });
+      back();
     },
     meta: { success: () => `Delivery days of ${name} saved` },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!problem) save.mutate();
+    if (problem) return;
+    if (leadDaysChanged(supplier.lead_days, days)) save.mutate();
+    else back();
   };
   return (
     <form aria-label={LEAD_DAYS_TITLE} onSubmit={submit} noValidate>
@@ -166,13 +175,13 @@ function LeadDaysForm({ supplierId, group }: { supplierId: string; group?: Reord
         <Field
           id="lead-days"
           label={`Days ${name} takes to deliver`}
-          hint={`From the day you order to the day the goods arrive. Leave it empty to use ${group?.lead_days_used ?? 7} days.`}
+          hint={`From the day you order to the day the goods arrive. Leave it empty to use ${DEFAULT_LEAD_DAYS} days.`}
           error={problem}
           showError={tried}
           value={days}
           inputMode="numeric"
           autoComplete="off"
-          placeholder={String(group?.lead_days_used ?? 7)}
+          placeholder={String(DEFAULT_LEAD_DAYS)}
           onChange={(e) => setDays(e.target.value)}
         />
       </div>
@@ -187,15 +196,15 @@ function LeadDaysForm({ supplierId, group }: { supplierId: string; group?: Reord
 
 export function LeadDaysPage({ supplierId }: { supplierId: string }) {
   const { me } = useStaff();
-  const plan = useReorder(canUse(me, 'reorder'));
-  const group = plan.data?.suppliers?.find((g) => g.supplier_id === supplierId);
-  useCrumbLabel(group?.supplier_name);
+  // The supplier itself, not its card on Running out: a supplier with nothing running out still opens with its saved days.
+  const supplier = useQuery({ queryKey: ['retail', 'reorder', 'supplier', supplierId], queryFn: () => reorder.leadDays(supplierId), enabled: canUse(me, 'reorder') });
+  useCrumbLabel(supplier.data?.supplier_name);
   return (
     <Gate screen="reorder" title={LEAD_DAYS_TITLE}>
       <Hint full>Saving the days to deliver changes what Running out lists. It never makes an order.</Hint>
-      {plan.isPending && <SkeletonList label="Loading the supplier" />}
-      <Problem error={plan.error} />
-      {plan.data && <LeadDaysForm key={supplierId} supplierId={supplierId} group={group} />}
+      {supplier.isPending && <SkeletonList label="Loading the supplier" />}
+      <Problem error={supplier.error} />
+      {supplier.data && <LeadDaysForm key={supplierId} supplierId={supplierId} supplier={supplier.data} />}
     </Gate>
   );
 }

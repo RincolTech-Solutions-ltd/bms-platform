@@ -41,12 +41,12 @@ export function suggestionWords(l: ReorderLine, qty?: string): string {
 /**
  * The lines to send for one tap: every line of a supplier the list names, at its suggestion. The list is a report (owner rule:
  * forms on their own page), so a number is changed, or a line taken out, on the draft order each tap makes. Items with no
- * supplier cannot be ordered here.
+ * supplier, or from a supplier no longer in use, cannot be ordered here.
  */
 export function buildLines(plan: Reorder | undefined): ReorderBuildLine[] {
   const out: ReorderBuildLine[] = [];
   for (const g of plan?.suppliers ?? []) {
-    if (!g.supplier_id) continue;
+    if (!g.supplier_id || g.active === false) continue;
     for (const l of g.lines ?? []) {
       const qty = plainQty(l.qty);
       if (!l.branch_id || !l.product_id || qty === '0') continue;
@@ -55,6 +55,9 @@ export function buildLines(plan: Reorder | undefined): ReorderBuildLine[] {
   }
   return out;
 }
+
+/** The delivery days used for a supplier with none set, as the server's ReorderMath.DEFAULT_LEAD_DAYS. */
+export const DEFAULT_LEAD_DAYS = 7;
 
 /** What is wrong with typed delivery days, or null: an empty box clears them (7 is then used), else whole days from 0 to 90. */
 export function leadDaysProblem(typed: string): string | null {
@@ -68,6 +71,14 @@ export function leadDaysProblem(typed: string): string | null {
 export function leadDaysValue(typed: string): number | null {
   const t = typed.trim();
   return t === '' ? null : Number(t);
+}
+
+/**
+ * Whether the typed delivery days differ from the supplier's saved ones (review of #1173): only a change is sent, so the
+ * days are cleared only when someone empties a box that held them, never by saving a box that opened empty.
+ */
+export function leadDaysChanged(saved: number | undefined, typed: string): boolean {
+  return leadDaysValue(typed) !== (saved ?? null);
 }
 
 /** How many orders one tap makes: one per supplier and shop. */

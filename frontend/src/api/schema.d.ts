@@ -7532,7 +7532,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** How many days a supplier takes to deliver, as the Delivery days page shows it (issue #1150) */
+        get: operations["getRetailSupplierLeadDays"];
         /** Set or clear how many days a supplier takes to deliver (issue #1150) */
         put: operations["setRetailSupplierLeadDays"];
         post?: never;
@@ -20500,6 +20501,8 @@ export interface components {
         };
         /** @description One supplier's items; no supplier_id for items never bought from one */
         RetailReorderSupplier: {
+            /** @description False for a supplier no longer in use; its items cannot be ordered here */
+            active?: boolean;
             /** @description The supplier's phone, for WhatsApp */
             contact?: string;
             /**
@@ -22472,10 +22475,21 @@ export interface components {
             website?: string;
         };
         RetailSupplierLeadDays: {
-            /** Format: int32 */
+            /** @description False for a supplier no longer in use */
+            active?: boolean;
+            /**
+             * Format: int32
+             * @description The supplier's own lead days; absent when never set
+             */
             lead_days?: number;
+            /**
+             * Format: int32
+             * @description The lead days Running out uses for this supplier
+             */
+            lead_days_used?: number;
             /** Format: uuid */
             supplier_id?: string;
+            supplier_name?: string;
         };
         RetailSupplierLeadDaysRequest: {
             /**
@@ -37907,6 +37921,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailReorderBuilt"];
+                };
+            };
+        };
+    };
+    getRetailSupplierLeadDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSupplierLeadDays"];
                 };
             };
         };

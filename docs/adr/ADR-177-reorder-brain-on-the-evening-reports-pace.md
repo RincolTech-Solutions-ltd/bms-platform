@@ -20,10 +20,16 @@ quantity in whole cartons or rolls. The app kept no lead time.
    twice and the four before once, over 84 days. No calendar model, no year over year.
 3. **Lead time.** `retail_suppliers.lead_days` (V171, 0 to 90, null meaning never set, then 7). Set on its own small page,
    Delivery days (`/staff/retail/reorder/suppliers/$supplierId`, reached from the supplier's card on Running out), through
-   `PUT /retail/reorder/suppliers/{id}`, audited as `retail.supplier.lead_days_set`. Saving makes no order. Input that is not
-   whole days from 0 to 90 shows a field error and is never sent, so it never clears the days by mistake.
+   `PUT /retail/reorder/suppliers/{id}`, audited as `retail.supplier.lead_days_set`. Saving makes no order. The page opens
+   with the days read from the supplier itself (`GET /retail/reorder/suppliers/{id}`), not from the list, so a supplier with
+   nothing running out still shows the days already set. Only a change is sent, so the days are cleared only when someone
+   empties a box that held them; the same days again change nothing and write no audit row. Input that is not whole days
+   from 0 to 90 shows a field error and is never sent, so it never clears the days by mistake.
 4. **Which supplier.** The supplier an item was last bought from: the latest Buy stock not voided, posted goods received or
    purchase order not cancelled. An item never bought from a supplier is listed apart and cannot be ordered from the page.
+   An item last bought from a supplier no longer in use stays under that supplier, marked not in use (`active` false), with
+   no suggestion; Make draft orders leaves it out, and a build that names such a supplier is refused (422
+   `supplier_inactive` on `lines`, naming the supplier).
 5. **The rule.** An item is listed when what is left plus what is still to come on draft, sent and partly received orders lasts
    fewer days than lead days plus 7 (the week until the owner looks again). The suggestion covers lead days plus 14 days, less
    left and on order, rounded up to whole buying packs (the usual buy level of ADR-107, else the smallest pack for buying);

@@ -64,6 +64,9 @@ final class ReorderApi {
             @Schema(description = "The supplier's phone, for WhatsApp")
             String contact,
 
+            @Schema(description = "False for a supplier no longer in use; its items cannot be ordered here")
+            Boolean active,
+
             @Schema(description = "The supplier's own lead days; absent when never set")
             Integer leadDays,
 
@@ -151,5 +154,16 @@ final class ReorderApi {
 
     @Schema(name = "RetailSupplierLeadDays")
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record LeadDays(UUID supplierId, Integer leadDays) {}
+    record LeadDays(
+            UUID supplierId,
+            String supplierName,
+
+            @Schema(description = "False for a supplier no longer in use")
+            boolean active,
+
+            @Schema(description = "The supplier's own lead days; absent when never set")
+            Integer leadDays,
+
+            @Schema(description = "The lead days Running out uses for this supplier")
+            int leadDaysUsed) {}
 }

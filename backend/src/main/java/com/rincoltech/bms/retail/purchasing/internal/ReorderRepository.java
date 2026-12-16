@@ -78,7 +78,6 @@ class ReorderRepository {
                         + " WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id IN (:ids)")
                 .param("ids", List.copyOf(ids))
                 .query(rs -> {
-                    int lead = rs.getInt("lead_days");
                     UUID id = rs.getObject("id", UUID.class);
                     out.put(
                             id,
@@ -87,7 +86,7 @@ class ReorderRepository {
                                     rs.getString("name"),
                                     rs.getString("contact"),
                                     rs.getBoolean("active"),
-                                    rs.wasNull() ? null : lead));
+                                    rs.getObject("lead_days", Integer.class)));
                 });
         return out;
     }

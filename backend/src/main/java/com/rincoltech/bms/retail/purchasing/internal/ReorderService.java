@@ -38,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -135,10 +136,9 @@ class ReorderService {
         UUID none = new UUID(0L, 0L);
         for (ItemPace p : items) {
             String key = ReorderRepository.key(p.branchId(), p.productId());
+            // A supplier no longer in use keeps its own group, marked inactive, so its items are not taken as never
+            // bought.
             SupplierRow s = suppliers.get(last.get(p.productId()));
-            if (s != null && !s.active()) {
-                s = null;
-            }
             int lead = ReorderMath.leadDays(s == null ? null : s.leadDays());
             BigDecimal blended = ReorderMath.blendedSold(recentSold.get(key), p.sold());
             BigDecimal due = onOrder.getOrDefault(key, BigDecimal.ZERO);
@@ -191,13 +191,15 @@ class ReorderService {
                     s == null ? null : s.id(),
                     s == null ? null : s.name(),
                     s == null ? null : s.contact(),
+                    s == null ? null : s.active(),
                     s == null ? null : s.leadDays(),
                     ReorderMath.leadDays(s == null ? null : s.leadDays()),
                     total,
                     List.copyOf(lines)));
         });
-        // The most urgent supplier first; the items with no supplier, which cannot be ordered here, last.
+        // The most urgent supplier first; those that cannot be ordered here last: inactive suppliers, then no supplier.
         groups.sort(Comparator.comparing((SupplierGroup g) -> g.supplierId() == null)
+                .thenComparing(g -> !Boolean.TRUE.equals(g.active()))
                 .thenComparingInt(g -> g.lines().getFirst().daysLeft())
                 .thenComparing(g -> g.supplierName() == null ? "" : g.supplierName()));
         boolean truncated = longer.size() >= PACE_LIMIT || recent.size() >= PACE_LIMIT || out.size() >= PACE_LIMIT;
@@ -248,12 +250,21 @@ class ReorderService {
                     "unknown_supplier",
                     "A supplier on the list is not one of this business's. Open the list again.")));
         }
+        for (UUID id : supplierIds) {
+            SupplierRow s = suppliers.get(id);
+            if (!s.active()) {
+                throw ApiException.validation(List.of(new FieldProblem(
+                        "lines",
+                        "supplier_inactive",
+                        s.name() + " is no longer in use, so nothing can be ordered from them here.")));
+            }
+        }
         LocalDate today = clock.today(tenant.profile().timezone());
         List<Order> made = new ArrayList<>();
         for (List<BuildLine> lines : groups.values()) {
             BuildLine first = lines.getFirst();
             SupplierRow s = suppliers.get(first.supplierId());
-            int lead = ReorderMath.leadDays(s == null ? null : s.leadDays());
+            int lead = ReorderMath.leadDays(s.leadDays());
             made.add(orders.record(new OrderRequest(
                     first.supplierId(),
                     first.branchId(),
@@ -267,12 +278,36 @@ class ReorderService {
         return new Built(List.copyOf(made));
     }
 
-    /** Sets or clears a supplier's lead days, with an audit row. */
+    /**
+     * A supplier's lead days as the Delivery days page shows them, read from the supplier itself and not from the list, so a
+     * supplier with nothing running out still opens with the days already set (review of #1173).
+     */
+    @Transactional(readOnly = true)
+    LeadDays leadDays(UUID supplierId) {
+        capabilities.require(RetailCapabilities.PURCHASING);
+        SupplierRow s = repo.suppliers(List.of(supplierId)).get(supplierId);
+        if (s == null) {
+            throw ApiException.notFound();
+        }
+        return leadDays(s, s.leadDays());
+    }
+
+    private static LeadDays leadDays(SupplierRow s, Integer days) {
+        return new LeadDays(s.id(), s.name(), s.active(), days, ReorderMath.leadDays(days));
+    }
+
+    /** Sets or clears a supplier's lead days, with an audit row. The same days again change nothing and audit nothing. */
     @Transactional
     LeadDays setLeadDays(UUID supplierId, LeadDaysRequest r) {
         capabilities.require(RetailCapabilities.PURCHASING);
         SupplierRow was = repo.suppliers(List.of(supplierId)).get(supplierId);
-        if (was == null || !repo.setLeadDays(supplierId, r.leadDays())) {
+        if (was == null) {
+            throw ApiException.notFound();
+        }
+        if (Objects.equals(was.leadDays(), r.leadDays())) {
+            return leadDays(was, was.leadDays());
+        }
+        if (!repo.setLeadDays(supplierId, r.leadDays())) {
             throw ApiException.notFound();
         }
         Map<String, Object> before = new LinkedHashMap<>();
@@ -281,6 +316,6 @@ class ReorderService {
         after.put("lead_days", r.leadDays());
         audit.record(new AuditLog.Entry(
                 "retail.supplier.lead_days_set", "retail.supplier", supplierId, null, before, after));
-        return new LeadDays(supplierId, r.leadDays());
+        return leadDays(was, r.leadDays());
     }
 }

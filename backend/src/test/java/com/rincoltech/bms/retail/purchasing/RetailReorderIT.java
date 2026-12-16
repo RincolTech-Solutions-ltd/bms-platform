@@ -216,6 +216,8 @@ class RetailReorderIT extends LandedCostTestBase {
         ResponseEntity<JsonNode> set =
                 api.call(HttpMethod.PUT, "/reorder/suppliers/" + theirSupplier, body, BUYER, "*", Map.of());
         assertThat(set.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(api.get("/reorder/suppliers/" + theirSupplier, BUYER).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
         String withDays = "SELECT count(*) FROM retail_suppliers WHERE id = ? AND lead_days IS NOT NULL";
         assertThat(scalar(withDays, theirSupplier)).isZero();
 
@@ -232,6 +234,85 @@ class RetailReorderIT extends LandedCostTestBase {
         assertThat(built.getBody().get("errors").get(0).get("code").asString()).isEqualTo("unknown_supplier");
         assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
+    }
+
+    // JUSTIFICATION-A3: the review of #1173 round 3 asked that the Delivery days page read the supplier itself.
+    @Test
+    void theDeliveryDaysPageReadsTheSupplierItselfAndTheSameDaysAgainAuditNothing() {
+        assertThat(leadDays(60).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Nothing of this supplier runs out, so the list does not name it; the page still opens with its 60 days.
+        assertThat(reorder().get("suppliers")).isEmpty();
+        ResponseEntity<JsonNode> read = api.get("/reorder/suppliers/" + supplier, BUYER);
+        assertThat(read.getStatusCode()).as("%s", read.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(read.getBody().get("supplier_id").asString()).isEqualTo(supplier.toString());
+        assertThat(read.getBody().get("supplier_name").asString()).isEqualTo("Test Supplier 01");
+        assertThat(read.getBody().get("active").asBoolean()).isTrue();
+        assertThat(read.getBody().get("lead_days").asInt()).isEqualTo(60);
+        assertThat(read.getBody().get("lead_days_used").asInt()).isEqualTo(60);
+
+        // The same days again change nothing: no second audit row, the version stays.
+        String audits =
+                "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.supplier.lead_days_set'";
+        String version = "SELECT version FROM retail_suppliers WHERE id = ?";
+        long before = scalar(version, supplier);
+        ResponseEntity<JsonNode> same = leadDays(60);
+        assertThat(same.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(same.getBody().get("lead_days").asInt()).isEqualTo(60);
+        assertThat(scalar(audits, t.tenantId())).isEqualTo(1);
+        assertThat(scalar(version, supplier)).isEqualTo(before);
+
+        // Cleared, the page says 7 days are used and shows no days of its own.
+        assertThat(leadDays(null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode cleared = api.get("/reorder/suppliers/" + supplier, BUYER).getBody();
+        assertThat(cleared.has("lead_days")).isFalse();
+        assertThat(cleared.get("lead_days_used").asInt()).isEqualTo(7);
+        assertThat(scalar(audits, t.tenantId())).isEqualTo(2);
+
+        assertThat(api.get("/reorder/suppliers/" + UUID.randomUUID(), BUYER).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(api.get("/reorder/suppliers/" + supplier, "retail.stock.read")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    // JUSTIFICATION-A3: the review of #1173 round 3 asked that an inactive supplier be shown as one and refused.
+    @Test
+    void anInactiveSuppliersItemsAreListedUnderItAsInactiveAndNothingIsOrderedFromIt() {
+        receive(hq, product, "30", 100);
+        assertThat(api.sell(hq, "cash", product, "28").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String orders = "SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?";
+        long ordersBefore = scalar(orders, t.tenantId());
+        long version = scalar("SELECT version FROM retail_suppliers WHERE id = ?", supplier);
+        ResponseEntity<JsonNode> off = api.call(
+                HttpMethod.PATCH,
+                "/suppliers/" + supplier,
+                Map.of("active", false),
+                ADMIN,
+                "*",
+                Map.of("If-Match", String.valueOf(version)));
+        assertThat(off.getStatusCode()).as("%s", off.getBody()).isEqualTo(HttpStatus.OK);
+
+        // Still under the supplier it was bought from, marked inactive, not under "No supplier yet".
+        JsonNode plan = reorder();
+        JsonNode group = plan.get("suppliers").get(0);
+        assertThat(group.get("supplier_id").asString()).isEqualTo(supplier.toString());
+        assertThat(group.get("active").asBoolean()).isFalse();
+        assertThat(lineOf(plan, product)).isNotNull();
+
+        Map<String, Object> l = new LinkedHashMap<>();
+        l.put("supplier_id", supplier);
+        l.put("branch_id", hq);
+        l.put("product_id", product);
+        l.put("qty", "14");
+        l.put("cost_minor", 100);
+        ResponseEntity<JsonNode> built =
+                api.postKeyed("/reorder/orders", Map.of("lines", List.of(l)), BUYER, "*", key());
+        assertThat(built.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        JsonNode error = built.getBody().get("errors").get(0);
+        assertThat(error.get("field").asString()).isEqualTo("lines");
+        assertThat(error.get("code").asString()).isEqualTo("supplier_inactive");
+        assertThat(error.get("message").asString()).startsWith("Test Supplier 01 is no longer in use");
+        assertThat(scalar(orders, t.tenantId())).isEqualTo(ordersBefore);
     }
 
     @Test

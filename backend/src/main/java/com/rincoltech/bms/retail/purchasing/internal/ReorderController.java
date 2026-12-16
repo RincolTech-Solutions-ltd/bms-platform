@@ -66,6 +66,15 @@ class ReorderController {
         return response.body(outcome.body());
     }
 
+    @GetMapping(path = "/suppliers/{supplier_id}")
+    @RequiresPermission("retail.purchase.create")
+    @Operation(
+            summary = "How many days a supplier takes to deliver, as the Delivery days page shows it (issue #1150)",
+            operationId = "getRetailSupplierLeadDays")
+    LeadDays leadDays(@PathVariable("supplier_id") UUID supplierId) {
+        return service.leadDays(supplierId);
+    }
+
     @PutMapping(path = "/suppliers/{supplier_id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @RequiresPermission("retail.purchase.create")
     @Operation(

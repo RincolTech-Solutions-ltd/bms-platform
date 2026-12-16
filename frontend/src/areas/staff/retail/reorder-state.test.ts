@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Reorder } from '../../../api/reorder';
-import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, orderCaption, orderCount, pressKey, runsOutWords, suggestionWords } from './reorder-state';
+import { DEFAULT_LEAD_DAYS, buildLines, leadDaysChanged, leadDaysProblem, leadDaysValue, lineFacts, orderCaption, orderCount, pressKey, runsOutWords, suggestionWords } from './reorder-state';
 
 // The Running out page's words and order lines (issue #1150, ADR-177, FR-RET-124). Fabricated names and figures.
 
@@ -50,6 +50,26 @@ describe('the lines one tap sends', () => {
     ]);
     expect(orderCount(lines)).toBe(2);
     expect(buildLines(undefined)).toEqual([]);
+  });
+
+  it('sends nothing for a supplier no longer in use (review of #1173)', () => {
+    const suppliers = PLAN.suppliers ?? [];
+    expect(buildLines({ ...PLAN, suppliers: suppliers.map((g) => ({ ...g, active: false })) })).toEqual([]);
+    expect(buildLines({ ...PLAN, suppliers: suppliers.map((g) => ({ ...g, active: true })) })).toHaveLength(2);
+  });
+});
+
+// JUSTIFICATION-A3: the tests the review of #1173 round 3 asked for (an inactive supplier, only a change sent).
+describe('the delivery days sent (review of #1173)', () => {
+  it('sends only a change, so a box that opened empty never clears saved days', () => {
+    expect(leadDaysChanged(60, '60')).toBe(false);
+    expect(leadDaysChanged(60, ' 60 ')).toBe(false);
+    expect(leadDaysChanged(undefined, '')).toBe(false);
+    expect(leadDaysChanged(60, '30')).toBe(true);
+    expect(leadDaysChanged(undefined, '7')).toBe(true);
+    // Emptying a box that held 60 is the one way to clear them.
+    expect(leadDaysChanged(60, '')).toBe(true);
+    expect(DEFAULT_LEAD_DAYS).toBe(7);
   });
 });
 

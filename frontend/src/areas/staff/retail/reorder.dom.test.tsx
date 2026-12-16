@@ -4,7 +4,7 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { reorder, type Reorder } from '../../../api/reorder';
+import { reorder, type Reorder, type ReorderSupplier } from '../../../api/reorder';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -22,17 +22,12 @@ configure({ asyncUtilTimeout: 10000 });
 const ME = { ...mockMe('admin'), module_capabilities: { retail: ['purchasing'] }, permissions: [...(mockMe('admin').permissions ?? []), 'retail.purchase.create'] };
 const SUPPLIER = 's0000000-0000-4000-8000-000000001150';
 
-const PLAN: Reorder = {
-  as_of: '2026-12-17',
-  currency: 'UGX',
-  truncated: false,
-  suppliers: [
-    {
-      supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', lead_days_used: 7, total_minor: 2_000,
-      lines: [{ branch_id: 'b1', branch_name: 'Test Shop 01', product_id: 'p1', description: 'Test Item 01', unit: 'piece', left: '0.000', on_order: '0.000', sold_per_week: '0.000', days_left: 0, buy_unit: 'piece', pack_factor: '1.000', qty: '1.000', cost_minor: 2_000, line_total_minor: 2_000 }],
-    },
-  ],
+const GROUP: ReorderSupplier = {
+  supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', active: true, lead_days_used: 7, total_minor: 2_000,
+  lines: [{ branch_id: 'b1', branch_name: 'Test Shop 01', product_id: 'p1', description: 'Test Item 01', unit: 'piece', left: '0.000', on_order: '0.000', sold_per_week: '0.000', days_left: 0, buy_unit: 'piece', pack_factor: '1.000', qty: '1.000', cost_minor: 2_000, line_total_minor: 2_000 }],
 };
+
+const PLAN: Reorder = { as_of: '2026-12-17', currency: 'UGX', truncated: false, suppliers: [GROUP] };
 
 function show(ui: ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
@@ -85,19 +80,54 @@ describe('Running out', () => {
   });
 });
 
+describe('Running out with a supplier no longer in use', () => {
+  const INACTIVE: Reorder = { ...PLAN, suppliers: [{ ...GROUP, active: false }] };
+
+  it('lists its items under it as not in use, not as never bought, with no order and no Make action', () => {
+    show(<ReorderView plan={INACTIVE} onMake={vi.fn()} busy={false} error={null} />);
+    expect(screen.getByText('Test Supplier 01 (not in use)')).toBeTruthy();
+    expect(screen.getByText(/last bought from a supplier that is no longer in use/)).toBeTruthy();
+    expect(screen.queryByText(/never bought from a supplier/)).toBeNull();
+    expect(screen.queryByText(/^Order /)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Make .*draft order/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Change delivery days' })).toBeNull();
+  });
+});
+
 describe('Delivery days', () => {
-  const page = () => {
+  // The page reads the supplier itself: the Running out list is never asked.
+  const page = (leadDays?: number) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(['retail', 'reorder'], PLAN);
-    vi.spyOn(reorder, 'plan').mockResolvedValue(PLAN);
+    const plan = vi.spyOn(reorder, 'plan');
+    vi.spyOn(reorder, 'leadDays').mockResolvedValue({ supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', active: true, lead_days: leadDays, lead_days_used: leadDays ?? 7 });
     show(<LeadDaysPage supplierId={SUPPLIER} />, client);
+    return plan;
   };
+  const field = () => screen.findByLabelText(/Days Test Supplier 01 takes to deliver/);
+
+  it('opens a supplier with nothing running out with its saved days, and saving them unchanged sends nothing', async () => {
+    const save = vi.spyOn(reorder, 'setLeadDays');
+    const plan = page(60);
+    expect(((await field()) as HTMLInputElement).value).toBe('60');
+    fireEvent.click(screen.getByRole('button', { name: 'Save delivery days' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(save).not.toHaveBeenCalled();
+    expect(plan).not.toHaveBeenCalled();
+  });
+
+  it('clears the days only when the box that held them is emptied on purpose', async () => {
+    const save = vi.spyOn(reorder, 'setLeadDays').mockResolvedValue({ supplier_id: SUPPLIER, active: true, lead_days_used: 7 });
+    page(60);
+    fireEvent.change(await field(), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save delivery days' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(SUPPLIER, null));
+  });
 
   it('shows a field error for bad input and never sends it, so the days are never cleared by mistake', async () => {
     const save = vi.spyOn(reorder, 'setLeadDays');
     const build = vi.spyOn(reorder, 'build');
     page();
-    fireEvent.change(screen.getByLabelText(/Days Test Supplier 01 takes to deliver/), { target: { value: 'abc' } });
+    fireEvent.change(await field(), { target: { value: 'abc' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save delivery days' }));
     expect(await screen.findByText(/Type the days as a whole number, like 7\./)).toBeTruthy();
     expect(screen.getByLabelText(/Days Test Supplier 01 takes to deliver/).getAttribute('aria-invalid')).toBe('true');
@@ -106,10 +136,10 @@ describe('Delivery days', () => {
   });
 
   it('saves whole days and makes no order', async () => {
-    const save = vi.spyOn(reorder, 'setLeadDays').mockResolvedValue({ supplier_id: SUPPLIER, lead_days: 10 });
+    const save = vi.spyOn(reorder, 'setLeadDays').mockResolvedValue({ supplier_id: SUPPLIER, active: true, lead_days: 10, lead_days_used: 10 });
     const build = vi.spyOn(reorder, 'build');
     page();
-    fireEvent.change(screen.getByLabelText(/Days Test Supplier 01 takes to deliver/), { target: { value: '10' } });
+    fireEvent.change(await field(), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save delivery days' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(SUPPLIER, 10));
     expect(build).not.toHaveBeenCalled();
