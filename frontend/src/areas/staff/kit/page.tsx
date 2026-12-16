@@ -199,7 +199,7 @@ export function KitPage() {
         </KeyFigure>
       </Example>
 
-      <Example title="PeriodPicker" about="Today, This week, This month or Custom. Custom opens a sheet with the two days.">
+      <Example title="PeriodPicker" about="Today, Week, Month or Custom. Custom opens a sheet with the two days.">
         <PeriodPicker from={days.from} to={days.to} onChange={setDays} />
       </Example>
 

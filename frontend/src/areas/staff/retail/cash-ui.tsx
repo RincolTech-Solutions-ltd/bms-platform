@@ -86,12 +86,13 @@ export function useWindow(days: number = 30, day?: string): { from: string; to: 
   return { from, to, setFrom, setTo, query: { from, to } };
 }
 
-/** The days of a list or report: the one PeriodPicker (issue #526), Today, This week, This month or Custom. */
-export function WindowFields({ window }: { id?: string; window: ReturnType<typeof useWindow> }) {
+/** The days of a list or report: the one PeriodPicker (issue #526), Today, Week, Month or Custom (issue #1159). */
+export function WindowFields({ window, tools }: { id?: string; window: ReturnType<typeof useWindow>; tools?: ReactNode }) {
   return (
     <PeriodPicker
       from={window.from}
       to={window.to}
+      tools={tools}
       onChange={(range) => {
         window.setFrom(range.from);
         window.setTo(range.to);
@@ -369,7 +370,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
   };
   return (
     <>
-    {/* Group by under the period (issue #1142): a new order is stored and closes everything (useListView), and the parent's new
+    {/* Group by on the period's days line (issue #1142; issue #1159: a small icon opening a sheet): a new order is stored and closes everything (useListView), and the parent's new
         key draws a fresh tree that opens at the start of that order. */}
     <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} onChange={(next) => { view.setChain(next); onChain(next); }} />
     <ListChain<CashLevel, CashGroup>

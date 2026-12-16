@@ -216,7 +216,7 @@ describe('a sale opened from All sales', () => {
     show(router);
     // Handed back to the same day (issue #933); the very next choice made here is this screen's own again, so it
     // should start persisting from here on, same as a fresh visit's would.
-    fireEvent.click(await screen.findByRole('button', { name: 'All sales' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'All' }));
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
     cleanup();
     // A plain reopen, no further handback: lands at the top just chosen, never snapping back to the handback's own day.

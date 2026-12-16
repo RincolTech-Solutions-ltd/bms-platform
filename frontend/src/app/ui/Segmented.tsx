@@ -10,6 +10,8 @@ import type { ReactNode } from 'react';
 export interface SegmentedOption<T extends string> {
   value: T;
   label: ReactNode;
+  /** The option's full name for a screen reader when the label shown is a short form of it ("Week" for "This week"). */
+  ariaLabel?: string;
 }
 
 type SegmentedProps<T extends string> = {
@@ -43,7 +45,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
       }}
     >
       {options.map((o) => (
-        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)}>
+        <ToggleGroup.Item key={o.value} type="button" value={key(o.value)} aria-label={o.ariaLabel}>
           {o.label}
         </ToggleGroup.Item>
       ))}

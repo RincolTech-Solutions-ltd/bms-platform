@@ -899,14 +899,37 @@ th[scope='rowgroup'] .cat-head {
   margin-top: var(--space-2);
 }
 
+/* Issue #1159: the back arrow and the breadcrumb on one line; a long trail scrolls sideways inside it, never a second line. The
+   arrow stands --tap-gap (8px) from All, so a thumb aimed at Back never lands on the crumb (review of #1162). */
+.rt-trail-line {
+  display: flex;
+  align-items: center;
+  gap: var(--tap-gap);
+  min-width: 0;
+  margin: 0 0 var(--space-1);
+}
+
+.rt-trail-line > .rt-group-trail {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .rt-group-trail ol {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
   list-style: none;
-  margin: 0 0 var(--space-2);
+  margin: 0;
   padding: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.rt-group-trail li {
+  flex: none;
 }
 
 .rt-group-trail li + li::before {
@@ -920,6 +943,7 @@ th[scope='rowgroup'] .cat-head {
   padding: 0 var(--space-1);
   border: 0;
   background: transparent;
+  box-shadow: none;
   color: var(--color-link);
   text-decoration: underline;
 }

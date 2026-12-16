@@ -128,15 +128,41 @@ export function writeParams(changes: Record<string, string | null>, push: boolea
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
     window.history.replaceState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
+    underOverlay = null;
   } else if (push) {
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
     window.history.pushState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
+    // A new step of its own: the step under an overlay is no longer where Back lands next (review of #1162).
+    underOverlay = null;
   } else {
     window.history.replaceState(state, '', href);
+    const depth = typeof state.overlay === 'number' ? state.overlay : 0;
+    if (depth > 0) {
+      const step = stepKey(state);
+      const same = underOverlay?.depth === depth && underOverlay.path === window.location.pathname && underOverlay.step === step;
+      underOverlay = { depth, path: window.location.pathname, step, changes: { ...(same ? underOverlay?.changes : {}), ...changes } };
+    }
   }
   window.dispatchEvent(new Event(DRILL_EVENT));
 }
+
+/**
+ * A step replaced while an overlay's own step was current (review of #1162: a new Group by order chosen in its sheet resets
+ * the drill-down in place): only the overlay's step took the change, so the screen's step under it still names the old path,
+ * and Done or Back, which take the overlay's step off, would open that old path again. The change is kept here and written
+ * into the step under the overlay as soon as the history lands there (the popstate listener below). `step` is that step's own
+ * key, which the overlay's step copies (pushOverlayStep): the change is written only into that very step, never into another
+ * step of the same screen that Back reaches later (a sheet closed by a navigation, with no popstate of its own).
+ */
+let underOverlay: { depth: number; path: string; step: string | undefined; changes: Record<string, string | null> } | null = null;
+
+/** The router's key of a history step: an overlay's step carries the key of the step it opened over. */
+const stepKey = (state: unknown): string | undefined => {
+  const s = state as { __TSR_key?: unknown; key?: unknown } | null;
+  const key = s?.__TSR_key ?? s?.key;
+  return typeof key === 'string' ? key : undefined;
+};
 
 /** Writes a drill-down path into the address: `push` adds one history step (a level opened, a crumb tapped). */
 export function writeDrill(open: DrillPath, push: boolean): void {
@@ -281,6 +307,14 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     ownBack = ownBacks > 0;
     if (ownBack) ownBacks--;
+    // Registered first, so the step under a closed overlay holds the change before any list reads the address.
+    // A step outside the overlay's lineage (another key or another screen) drops the kept change unwritten (review of #1162).
+    const kept = underOverlay;
+    if (kept && (kept.step !== stepKey(window.history.state) || kept.path !== window.location.pathname)) underOverlay = null;
+    else if (kept && overlayDepth() < kept.depth) {
+      underOverlay = null;
+      writeParams(kept.changes, false);
+    }
   });
 }
 

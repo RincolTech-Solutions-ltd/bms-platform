@@ -162,23 +162,32 @@ export function RestocksPage() {
   });
   const names = new Map((suppliers.data ?? []).map((s) => [s.id, s.name]));
   const items = (page.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  // Review of #1162: a choice made in the sheet that is not how the page opens stays in sight, as All sales' filters do, so
+  // a list of voided purchases only is never read as purchases gone missing.
+  const showing = [{ all: '', posted: 'Not voided', voided: 'Voided' }[status], grouped ? '' : 'Flat list'].filter(Boolean).join(', ');
   return (
     <Gate screen="restock" title={WORDS.pastPurchases}>
-      <Hint>Every purchase is kept. If you entered one wrongly, open Correct this purchase, then enter it again with the right quantity.</Hint>
-      {message && <Success>{message}</Success>}
+      {/* Issue #1159 (ADR-169 decision 6): the period on top, then the list. Flat list or Grouped, which purchases and the Group by
+          order wait in the one sheet the small Show and group icon on the days line opens. */}
       <div data-tour="restocks-filters">
         <PeriodPicker from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
-        <div>
-          <label htmlFor="restocks-status">Show</label>
-          <select id="restocks-status" value={status} onChange={(e) => setStatus(e.target.value as 'all' | 'posted' | 'voided')}>
-            <option value="all">All purchases</option>
-            <option value="posted">Not voided</option>
-            <option value="voided">Voided</option>
-          </select>
-        </div>
+        {showing && <p className="rt-filters-now">Showing: {showing}</p>}
       </div>
-      <ViewSwitch view={list.view} onChange={list.setView} />
-      {grouped && <ListGroupBy chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} />}
+      {message && <Success>{message}</Success>}
+      <ListGroupBy
+        label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
+        before={(
+          <>
+            <ViewSwitch view={list.view} onChange={list.setView} />
+            <label htmlFor="restocks-status">Show</label>
+            <select id="restocks-status" value={status} onChange={(e) => setStatus(e.target.value as 'all' | 'posted' | 'voided')}>
+              <option value="all">All purchases</option>
+              <option value="posted">Not voided</option>
+              <option value="voided">Voided</option>
+            </select>
+          </>
+        )}
+      />
       {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && (
         <div data-tour="restocks-list">
@@ -197,6 +206,8 @@ export function RestocksPage() {
         </ul>
       )}
       {!grouped && page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage}>{page.isFetchingNextPage ? 'Loading' : 'Show older purchases'}</button>}
+      {/* Under the list, never above the figures (issue #1159, rule 49). */}
+      <Hint>Every purchase is kept. If you entered one wrongly, open Correct this purchase, then enter it again with the right quantity.</Hint>
     </Gate>
   );
 }

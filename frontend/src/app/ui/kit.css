@@ -771,21 +771,16 @@ button.list-row:focus-visible {
    can never collapse in a nowrap flex row or an auto grid track. In a tight row This month wraps onto two lines inside its
    48px button rather than pushing the row past the screen. */
 .period-picker {
-  margin: 0 0 var(--space-4);
-}
-
-/* The four choices are 48px targets 8px apart (rule 12; issue #971): two by two in equal halves on a phone, one row from 720px. */
-.period-picker .segmented {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--tap-gap);
   margin: 0 0 var(--space-2);
 }
 
-@media (min-width: 720px) {
-  .period-picker .segmented {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+/* The four choices are 48px targets 8px apart (rule 12; issue #971), one row (issue #1159: Today, Week, Month, Custom fit a 360px
+   phone). Only a picker squeezed into a narrow column (beside a select, say) puts them two by two rather than cut a word. */
+.period-picker .segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr));
+  gap: var(--tap-gap);
+  margin: 0 0 var(--space-1);
 }
 
 /* Never under the 48px target (#825), the small text size. */
@@ -860,6 +855,51 @@ button.period-days {
   min-height: var(--tap);
   padding-inline: 0;
   color: var(--color-link);
+}
+
+/* The days line (issue #1159): the days in words at the left, the report's small icon buttons (Totals, Group by) at the right end,
+   each a 48px target 8px apart, so the controls take this one line and the figures start right under it. */
+.period-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tap-gap);
+  min-height: var(--tap);
+}
+
+.period-foot > .period-days {
+  min-width: 0;
+}
+
+.report-tools {
+  display: flex;
+  flex: none;
+  gap: var(--tap-gap);
+}
+
+.report-tools:empty {
+  display: none;
+}
+
+.report-tools-alone {
+  justify-content: flex-end;
+  margin: 0 0 var(--space-2);
+}
+
+.report-tool {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  color: var(--color-text);
+}
+
+.report-tool svg {
+  width: 22px;
+  height: 22px;
+}
+
+.report-tool[aria-pressed='true'] {
+  background: var(--color-neutral-tint);
 }
 
 /* A link to another screen (issue #526): a row with its label and a chevron on the plain surface, the whole row the target,

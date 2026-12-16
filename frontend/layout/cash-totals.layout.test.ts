@@ -76,7 +76,12 @@ describe('cash book totals at 412px (#816)', () => {
     await visit();
 
     // Back to the top: both shops, with the voided record left out of the total and counted apart.
-    await open(page.getByRole('button', { name: 'All records' }));
+    // The breadcrumb's first crumb, All (issue #1159). The top level's own first row reads All too, so open()'s wait for a button
+    // with the tapped words to go would never end there; the top is known by the breadcrumb going, as DrillTrail draws none.
+    const trail = page.getByRole('navigation', { name: 'Where you are' });
+    await trail.getByRole('button', { name: 'All', exact: true }).click();
+    await trail.waitFor({ state: 'detached' });
+    await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).waitFor();
     await visit();
     const shopA = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).textContent()) ?? '';
     const shopB = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch B' }).textContent()) ?? '';

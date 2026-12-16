@@ -61,14 +61,14 @@ describe.each([720, 1024])('the period picker at %ipx, from where the periods sh
   });
 });
 
-describe('the period picker just under 720px (#971)', () => {
-  it('keeps the periods two by two at 719px', async () => {
+describe('the period picker just under 720px (#971, #1159)', () => {
+  it('keeps the periods on one row at 719px', async () => {
     const page = await browser.newPage({ viewport: { width: 719, height: 800 }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/period-picker.html', page.locator('.period-picker'));
     await settle(page.locator('main'));
     await checkPeriods(page, 719, '719px');
     const tops = new Set((await boxes(page, '.period-picker .segmented > button')).map((b) => Math.round(b.y)));
-    expect(tops.size, 'two rows of periods').toBe(2);
+    expect(tops.size, 'one row of periods (issue #1159)').toBe(1);
     await page.close();
   });
 });

@@ -68,8 +68,8 @@ back to what opened it.
     (submit, cancel, a link); a field's own trigger (the category picker's button, the shared data picker's `ItemCombobox`
     button, issue #1030) is a field, not an action, and keeps the width of its field like a select or an input would
     (`layout/buttons.layout.test.ts`'s exemption list, which names each one so a reviewer sees it move, not a general escape).
-    The one `PeriodPicker` of every date range keeps its four periods 8px apart and 48px, two by two on a phone and in one row
-    from 720px, in plain CSS with no size containment so it never collapses beside other filters, and its Choose the days
+    The one `PeriodPicker` of every date range keeps its four periods 8px apart and 48px, in one row at every
+    width (issue #1159: Today, Week, Month, Custom; two by two only when squeezed into a narrow column), in plain CSS with no size containment so it never collapses beside other filters, and its Choose the days
     sheet stacks From above To, each the full width of the sheet (issue #971); `layout/period-picker.layout.test.ts` measures it
     at 360, 390 and 412px. That sheet is the one days chooser, `DaysSheet`, which the shop Home's `RangePicker` opens too
     (issue #988, ADR-134); `layout/home-range.layout.test.ts` measures it there, an empty To included, in Chromium and WebKit.
@@ -166,7 +166,8 @@ back to what opened it.
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).
 21. An empty list, a "nothing in this range" and a no-access state are one plain line with at most one action, with no
     border or box. The no-access line (`NoAccess`) says who can give access and links Home.
-22. A date range is the one `PeriodPicker`: Today, This week, This month and Custom, Custom in the kit's Sheet. There is one
+22. A date range is the one `PeriodPicker`: Today, Week, Month and Custom (issue #1159, rule 50: "This week" and "This month"
+    for a screen reader), Custom in the kit's Sheet. There is one
     days chooser (issue #988, ADR-134): Custom, and Choose days of the shop Home's `RangePicker`, open the same `DaysSheet`
     (From above To, each the full width, 48px tall, 8px apart, Show these days). A From and To typed on a screen is
     `DateRangeFields`, stacked at every width, and every other day is `DateField` (`app/ui/DateField.tsx`), whose field is a
@@ -240,8 +241,8 @@ back to what opened it.
     ending it on a flat list; only the last level opens onto rows, and below a category or an item it offers All only where
     rule 28 allows: where a level has one above it, All reads that level's own already-summed figure; only the first
     screen, with none above it, sums the groups already asked for, and only once every page of them is in hand, showing no
-    total rather than an undercounted one. The place is remembered per person, with a Start again link back to the top where
-    that place is not where a list already opens on arrival (the cash book's own newest-first start, issue #816). One shared
+    total rather than an undercounted one. The place is remembered per person; the breadcrumb's first crumb, All, goes back to the
+    top (issue #1159, rule 50, in place of the Start again link). One shared
     engine, `drill-ui.tsx`, built into `ListChain` and `SalesChain`.
 
 ## A field error that needs a round trip (issue #1022)
@@ -406,7 +407,7 @@ back to what opened it.
     No sentence of figures and no second amount on a row; a level adds only what it cannot do without (a Paid by group's
     share and the credit payments it took in, what Credit still owes). Only the current level is on screen: the chosen
     group is named in the breadcrumb and its figure is on the All row, never left as a card above the next level. A level's
-    own search box shows only once it holds more than eight rows. On All sales the default chain (shop, year, month,
+    own search shows only once it holds more than twelve rows, as a Search icon (rule 50). On All sales the default chain (shop, year, month,
     salesperson, day, product category, item) runs all the way and ends on the items, whose own sale lines (item, quantity
     and price, day and time, how it was paid, the sale number) add up to the amount on the item's row; over more than a
     month they come a page at a time with Show more, under a line that says so. In the profit view a missing profit is
@@ -470,11 +471,25 @@ back to what opened it.
 ## A report page is only a report (issue #1142)
 
 49. A list or report page (Expenses, the Expenses report, Savings, Banking, the Banking report, Cash withdrawals, Advances and every new one)
-    is only the list (ADR-169): the title, then the period picker, then Group by and the drill-down or the report. No entry form,
+    is only the list (ADR-169): the title, then the period picker (Group by an icon on its days line, rule 50), then the drill-down or the report. No entry form,
     explanatory paragraph, hint, card or duplicate link above the period; a related page is a link row under the list, and a
-    rarely used second view is one small control under the period, its label fixed and its state in `aria-pressed`. The entry form has its own page under the list (`.../new`),
+    rarely used second view is one small icon control on the period's days line (rule 50), its label fixed and its state in `aria-pressed`. The entry form has its own page under the list (`.../new`),
     opened by the one shared round + (`AddButton`, `.add-fab`): a circle at least 48 by 48 in the primary colour with a plus
     icon and an `aria-label` ("Add expense"), fixed at the bottom right above the bottom tabs, theme tokens only, and the page
     keeps room under its last row so it never covers one. Its done screen's main button is Done, back to the list.
     `design-guard.test.ts`, `money-pages.dom.test.tsx` and `layout/money-pages.layout.test.ts`.
 
+## The figures first: one compact report header (issue #1159)
+
+50. Every drill-down list (rule 42) opens with one compact header (ADR-169 decision 6), the same on every list: the period on one
+    row (Today, Week, Month, Custom; "This week" and "This month" for a screen reader), the days in words under it with the
+    report's small icon buttons at the right end (Totals, Group by and, on a level of more than twelve rows, Search; each 48 by
+    48 with an `aria-label`, `.report-tool`), then one line of navigation: the back arrow and, `--tap-gap` (8px) from it, the
+    breadcrumb, All its first crumb, scrolling sideways when long, never two lines. An icon is named for what its sheet holds
+    (Past purchases: Show and group), and a choice in a sheet that is not how the page opens is shown under the dates
+    in the sheet's own words ("Showing: Voided"), never only inside the sheet. No Back button of its own, no Start again, no
+    inline Group by card (Group by opens a `Sheet`), no search box until Search is tapped, and the box stays while it still
+    holds words, even on a level that drops to twelve rows or fewer. A drill-down place in the address that does not follow
+    the levels drawn now, in their order (Back onto a step from before a new Group by order), is cut back to the top in place. On a 412 by 900 phone the first row of figures starts
+    within the top 45% of the screen at every level (`layout/compact-header.layout.test.ts`, the eight lists of rule 49 with All
+    sales and Past purchases).

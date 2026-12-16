@@ -1,0 +1,72 @@
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// Issue #1159 (ADR-169 decision 6, docs/ui-rules.md rule 50) on the owner's phone, 412 by 900: on every drill-down list the
+// figures come first. The compact header (the period on one row, the back arrow and breadcrumb on one line, Totals and Group by
+// as small icons) leaves room for the rows, so at every level, from the top down to the records, the first row of figures
+// starts within the top 45% of the screen. The fixture draws the page without the staff top bar, so its height is added.
+// The page is layout/compact-header.html. With SHOTS=<folder> each level of each page is saved there.
+
+let browser: Browser;
+
+const WIDTH = 412;
+const HEIGHT = 900;
+/** The staff top bar on a phone (56px and 8px above and under it, navigation.css), which the fixture does not draw. */
+const TOP_BAR = 72;
+const LIMIT = HEIGHT * 0.45;
+const ROWS = 'main .rt-drill-list .list-row, main .rt-card';
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+/** The top of the first row of figures on screen, or null when the level has none. */
+async function firstRowTop(page: Page): Promise<number | null> {
+  return page.evaluate((sel) => {
+    const rows = [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.getBoundingClientRect().height > 0);
+    return rows.length > 0 ? Math.min(...rows.map((e) => e.getBoundingClientRect().top + window.scrollY)) : null;
+  }, ROWS);
+}
+
+const PAGES = ['report', 'expenses', 'savings', 'banking', 'withdrawals', 'advances', 'sales', 'purchases'];
+
+describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
+  it('starts the first row of figures within the top 45% of the screen at every level', async () => {
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/compact-header.html?page=${name}`, page.locator(ROWS));
+    await settle(page.locator('main'));
+    // Up to the top first: the cash book lists open on their newest month.
+    const root = page.locator('main .rt-group-trail li:first-child button');
+    if (await root.count()) {
+      await root.click();
+      await page.locator('main .rt-drill-list').first().waitFor();
+      await settle(page.locator('main'));
+    }
+    const shots = process.env.SHOTS;
+    const tops: string[] = [];
+    for (let level = 0; level < 10; level++) {
+      const top = await firstRowTop(page);
+      if (top === null) break;
+      tops.push(`level ${level}: ${Math.round(top + TOP_BAR)}px`);
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${level}.png` });
+      expect(top + TOP_BAR, `the first row at level ${level} (${tops.join(', ')})`).toBeLessThanOrEqual(LIMIT);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at level ${level}`).toBeLessThanOrEqual(WIDTH);
+      // One level down: the first group after All, or the end when this level is the records.
+      const groups = page.locator('main .rt-drill-list .list-row');
+      const count = await groups.count();
+      if (count < 2) break;
+      const before = await page.evaluate(() => window.location.href);
+      await groups.nth(1).click();
+      await page.waitForFunction((was) => window.location.href !== was, before);
+      await page.waitForTimeout(150);
+      await settle(page.locator('main'));
+    }
+    expect(tops.length, 'at least the top and one level under it').toBeGreaterThanOrEqual(2);
+    await page.close();
+  });
+});

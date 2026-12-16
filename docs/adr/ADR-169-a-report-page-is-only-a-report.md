@@ -8,7 +8,9 @@ don't make it cluttered, no page should be cluttered, make the app simple yet in
 usual chain of the expense lists, and which lists read a stored chain back), ADR-022 (the cash book screens: each entry form now
 has its own page) and ADR-167 (Paid from is on the expense form's own page, unchanged). Builds on ADR-140 (one level at a time),
 ADR-155 (bare lists), ADR-159 (Back one step at a time) and ADR-049 (every route has a tour). Amended on the review of PR #1143
-(Advances split too, Fix of an entry kept before the move, the remembered place with one shop chosen). No migration, no API
+(Advances split too, Fix of an entry kept before the move, the remembered place with one shop chosen), and by issue #1159
+(decision 6, the compact report header, 16 Dec 2026: the first screen of every level was all controls on the owner's phone).
+No migration, no API
 change, no permission added: each new page needs exactly what its list's page, or its tab, needed for the form.
 
 ## Context
@@ -68,6 +70,35 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
 5. **Arrival.** A list (not the report) still opens on its newest month; a category or item level, wherever the owner puts it,
    opens on its own only when it holds a single group, so the list never picks one category out of several.
 
+6. **One compact header on every drill-down list (issue #1159).** On the HATS owner's own Expenses report at 412px the figures
+   started below the fold at every level: a 2 by 2 grid of periods, the days line, a Totals button, an inline Group by card, a
+   Back button, a breadcrumb over two lines, Start again and a search box. Now the same shared pieces draw, on the Expenses
+   report, Expenses, Savings, Banking, Cash withdrawals, Advances, All sales and Past purchases (and Past usage and the grouped
+   stock list, which use them too):
+   - **The period is one row**, at the top as before: the `PeriodPicker`'s Segmented reads Today, Week, Month, Custom (a screen
+     reader hears "This week" and "This month"), in one row of four 48px targets 8px apart at every phone width; only a picker
+     squeezed into a narrow column falls back to two by two. The days in words are the line under it.
+   - **The report's controls are small icon buttons at the right end of that days line** (`ReportTool`, `.report-tool`, 48 by
+     48, each with an `aria-label`): Totals (the Expenses report's second view, `aria-pressed` while on), Group by and, on a level
+     of more than twelve rows, Search. Group by opens the kit's `Sheet` with the levels (move up, down, remove, add back, the
+     usual order), never an inline card; on Past purchases the same sheet also holds Flat list or Grouped and which purchases
+     to show, so its icon and sheet are named Show and group, and a choice that is not how the page opens (Not voided, Voided,
+     Flat list, in the sheet's own words) stays in sight under the dates as "Showing: ..." (All sales' Filters line does the
+     same); the explanation of corrections moved under the list. A new order chosen in the sheet starts the list at the top of
+     that order in the step the sheet covered too, so Done or Back, which take the sheet's own step off, never open the old path
+     again (`writeParams`, review of #1162); the change is written only into that very step (the key the sheet's step copies),
+     and is dropped once a new step is pushed or Back lands anywhere else. An earlier step that names a path of the old order
+     is cut back to the top in place when Back reaches it (`ListChain`), never a crumb over rows of another level. Search opens
+     the level's search box above the rows and takes the focus; a level of twelve rows or fewer has no search, unless its box
+     still holds words. The page (`Gate`) holds the place (`ReportToolsPlace`), the
+     picker fills it, and a control drawn deeper in the drill-down is portalled there; a page with no visible picker (All sales,
+     whose period waits in Filters, and the stock list) draws the icons in a small row of their own.
+   - **Navigation is one line:** the back arrow (8px, `--tap-gap`, from All; the same step as the header arrow and the phone's Back, ADR-159, unchanged; All
+     sales keeps only the header arrow, as before) and the breadcrumb, which scrolls sideways and keeps its newest crumb in view.
+     Its first crumb is **All** on every list and goes back to the top, so the separate Back button and Start again are gone.
+   - **Measured:** on a 412 by 900 phone the first row of figures starts within the top 45% of the screen at every level, from
+     the top to the records, on all eight lists (`layout/compact-header.layout.test.ts`, the staff top bar's 72px included).
+
 ## Consequences
 
 **Better:**
@@ -78,13 +109,20 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
   `layout/money-pages.layout.test.ts` checks at 412px that nothing sits above the period and the last row ends above the + on
   pages long enough to scroll; `money-pages.dom.test.tsx` draws each list and report page with records and finds no form.
 
+- (#1159) The figures are the first thing seen at every level of every drill-down list; the controls take two short lines.
+
 **Worse:**
 - Recording is one more tap from the list (the +), and a person who used to see the form first now sees the records first.
 - Six more routes and page tours to keep.
 - The published "close the day" help video still shows the old Savings and Banking pages until it is recorded again; its script
   already goes to the new pages.
 
+- (#1159) Group by and Search are one more tap away (an icon, then the sheet or the box), and an icon needs its label learnt; the
+  page tours name each icon.
+
 **Watch for:**
 - A long Custom range still loads every record of it into the browser for the drill-down (follow-up #1141).
 - The + floats over the right edge of a row while scrolling; the page's bottom room keeps the last row clear.
 - A new list page must use `AddButton` and keep its form on its own page; add it to `LIST_PAGES` in the design guard.
+- (#1159) A new drill-down list gets the compact header by using `PeriodPicker`, `ListGroupBy`, `DrillTrail` and `LevelSearch` inside
+  `Gate`; add it to `layout/compact-header.layout.test.ts`.

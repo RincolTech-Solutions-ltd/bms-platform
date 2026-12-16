@@ -86,14 +86,15 @@ export const usagePage: Tour = {
 
 export const usageHistoryPage: Tour = {
   id: 'page-usage-history',
-  // Version 2: opens grouped by year, month and day (issue #1139).
-  version: 2,
+  // Version 2: opens grouped by year, month and day (issue #1139). Version 3: the days are Today, Week, Month or Custom
+  // (issue #1159, review of #1162).
+  version: 3,
   title: 'This page: past usage and damage',
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/usage-history',
   steps: [
-    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Choose the first and last day. Type part of an item name to see only that item. The branch at the top of the page picks the shop.' }),
+    retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top of the page picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a year, a month and a day, then the category and the item. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
   ],
 };
