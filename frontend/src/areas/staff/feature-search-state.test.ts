@@ -60,6 +60,13 @@ describe('feature search: what it lists (issue #551)', () => {
       '/staff/users/new': '/staff/users',
       '/staff/lending/members/new': '/staff/lending/members',
       '/staff/retail/catalogue/categories': '/staff/retail/catalogue/categories',
+      // Issue #1142: each money form's page, opened from its list.
+      '/staff/retail/expenses/new': '/staff/retail/expenses',
+      '/staff/retail/banking/new': '/staff/retail/banking',
+      '/staff/retail/savings/new': '/staff/retail/savings',
+      '/staff/retail/withdrawals/new': '/staff/retail/withdrawals',
+      '/staff/retail/advances/new': '/staff/retail/advances',
+      '/staff/retail/advances/repay': '/staff/retail/advances',
     };
     for (const to of paths(me)) expect(menu.has(to) || menu.has(actions[to] ?? to), to).toBe(true);
   });
@@ -190,9 +197,28 @@ describe('feature search: the synonym table (issue #551)', () => {
   });
 
   it('opens only real routes: every action, and everything listed with everything on', () => {
-    expect(ACTIONS.map((a) => a.to)).toEqual(['/staff/retail/catalogue/categories', '/staff/users/new', '/staff/lending/members/new', '/staff/lending/applications/new']);
+    expect(ACTIONS.map((a) => a.to)).toEqual([
+      '/staff/retail/catalogue/categories',
+      '/staff/retail/expenses/new', '/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/withdrawals/new',
+      '/staff/retail/advances/new', '/staff/retail/advances/repay',
+      '/staff/users/new', '/staff/lending/members/new', '/staff/lending/applications/new',
+    ]);
     for (const a of ACTIONS) expect(routes, a.to).toContain(a.to);
     for (const f of featuresFor(everything, { sells: true })) expect(routes, f.to).toContain(f.to);
+  });
+
+  it('finds each money form on its own page by what people type (issue #1142)', () => {
+    expect(labels(everything, 'add expense')).toContain('Add expense');
+    expect(labels(everything, 'record expense')).toContain('Add expense');
+    expect(labels(everything, 'add banking')).toContain('Add banking');
+    expect(labels(everything, 'add savings')).toContain('Add savings');
+    expect(labels(everything, 'add withdrawal')).toContain('Add withdrawal');
+    expect(labels(everything, 'new advance')).toContain('New advance');
+    const repays = { ...everything, permissions: [...(everything.permissions ?? []), 'retail.advance.repay'] } as Me;
+    expect(labels(repays, 'repay')).toContain('Repay an advance');
+    expect(labels(everything, 'repay')).not.toContain('Repay an advance');
+    const noExpense = { ...everything, permissions: (everything.permissions ?? []).filter((p) => p !== 'retail.expense.record') } as Me;
+    expect(labels(noExpense, 'add expense')).not.toContain('Add expense');
   });
 
   it('offers Add an item only with the catalogue permission the Add an item button asks for', () => {

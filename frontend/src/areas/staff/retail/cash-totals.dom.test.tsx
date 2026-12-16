@@ -37,7 +37,7 @@ function show(list: Expense[] = rows) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
-        <RecordsByShop list="expenses" levels={EXPENSE_ORDER} figures={FIGURES} totalWord="Spent" rows={list} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+        <RecordsByShop list="expenses" levels={CASH_ORDER} figures={FIGURES} totalWord="Spent" rows={list} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
       </StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -124,7 +124,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
-          <RecordsByShop list="expenses" levels={EXPENSE_ORDER} figures={FIGURES} totalWord="Spent" rows={september} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+          <RecordsByShop list="expenses" levels={CASH_ORDER} figures={FIGURES} totalWord="Spent" rows={september} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
@@ -247,7 +247,7 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
   const draw = (range: { from?: string; to?: string }, fromTop = true) => render(
     <QueryClientProvider client={new QueryClient()}>
       <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
-        <RecordsByShop list="expensesReport" levels={EXPENSE_ORDER} range={range} fromTop={fromTop} figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+        <RecordsByShop list="expensesReport" levels={CASH_ORDER} range={range} fromTop={fromTop} figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
       </StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -302,7 +302,7 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <StaffContext.Provider value={{ me: admin, branch: a ?? null }}>
-          <RecordsByShop list="expensesReport" levels={EXPENSE_ORDER} range={{ from: '2026-11-16', to: '2026-12-16' }} fromTop figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+          <RecordsByShop list="expensesReport" levels={CASH_ORDER} range={{ from: '2026-11-16', to: '2026-12-16' }} fromTop figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
         </StaffContext.Provider>
       </QueryClientProvider>,
     );

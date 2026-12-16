@@ -6,12 +6,12 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment } from '../../../api/retail';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
-import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { usePersistedDraft } from './idempotency';
+import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { forgetDraft, restoredDraft, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
-import { CASHBOOK_READ, holds } from './permissions';
+import { CASHBOOK_READ, canUse, holds } from './permissions';
 import { ContactLinks } from './contact-links';
-import { BranchLink, ScreenLink, useAddress } from './screen-link';
+import { AddButton, BranchLink, ScreenLink, useAddress } from './screen-link';
 import { useToast } from './toast';
 import { BranchRequired, Gate, Money, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
@@ -22,7 +22,7 @@ import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../off
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import type { OutboxItem } from '../../../offline/outbox';
-import { useAddressRecord, useAddressText } from '../../../app/back';
+import { useAddressRecord } from '../../../app/back';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -30,6 +30,10 @@ import { useAddressRecord, useAddressText } from '../../../app/back';
 
 export const ADVANCE_CREATE = 'retail.advance.create';
 export const ADVANCE_REPAY = 'retail.advance.repay';
+// Issue #1142 (ADR-169, review of #1143): Advances is only the list; a new advance and a repayment each have a page of their own.
+export const ADVANCES = '/staff/retail/advances';
+export const ADD_ADVANCE = '/staff/retail/advances/new';
+export const REPAY_ADVANCE = '/staff/retail/advances/repay';
 const ADVANCE_KINDS = ['owner', 'staff', 'related_entity'] as const;
 
 const METHODS: { value: 'cash' | 'mobile_money' | 'bank'; label: string }[] = [
@@ -74,7 +78,8 @@ export function repaymentProblem(advance: Advance | undefined, amountText: strin
 /** `clientRef`: the temporary id of a refused advance being fixed (ADR-154), kept so the repayment kept after it still names it. */
 interface AdvanceDraft { date: string; dateReason?: string; partyId: string; takenById: string; principal: string; purpose: string; clientRef?: string }
 
-export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Advance) => void }) {
+/** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
+export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Advance) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
@@ -104,7 +109,7 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
     } },
     mutationFn: () => entries.save(
       {
-        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: '/staff/retail/advances', search: { show: 'new' }, draftName: name, draft: { ...draft, clientRef: ref } },
+        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: ADD_ADVANCE, draftName: name, draft: { ...draft, clientRef: ref } },
         newRecord: { id: ref, name: `to ${partyName ?? 'unknown'}` },
       },
       () => retail.createAdvance(body, key),
@@ -127,7 +132,7 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // Offline the date is the phone's (ADR-067 decision 13), so the owner's earlier day and its reason are not asked.
   const blocked = draft.partyId === '' || minor === null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="advance" />}
@@ -156,10 +161,24 @@ export function AdvanceForm({ branchId, onSaved }: { branchId: string; onSaved?:
 
 interface RepaymentDraft { date: string; dateReason?: string; advanceId: string; method: 'cash' | 'mobile_money' | 'bank'; amount: string }
 
-export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Repayment, advance: Advance) => void }) {
+/**
+ * Repay opened on one advance (`?advance=`, review of #1143): a repayment draft kept in this tab for another advance is dropped, so
+ * the form starts fresh on the advance asked for, with no amount and a new key; a draft for the same advance is kept as it is.
+ */
+export function startRepaymentOn(name: string, advanceId: string | undefined): void {
+  if (!advanceId) return;
+  const kept = restoredDraft<RepaymentDraft>(name);
+  if (kept && kept.advanceId !== advanceId) forgetDraft(name);
+}
+
+/** `advanceId`: the advance chosen to start with (Repay on an advance's page); `onDone` as on the advance form. */
+export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branchId: string; onSaved?: (saved: Repayment, advance: Advance) => void; onDone?: () => void; advanceId?: string }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<RepaymentDraft>(`repayment:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), advanceId: '', method: 'cash', amount: '' });
+  const draftName = `repayment:${me.user_id ?? ''}:${branchId}`;
+  // Before the draft is read: a draft for another advance gives way to the one asked for.
+  useState(() => startRepaymentOn(draftName, advanceId));
+  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<RepaymentDraft>(draftName, { date: businessToday(), advanceId: advanceId ?? '', method: 'cash', amount: '' });
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
   const canList = holds(me, CASHBOOK_READ);
@@ -193,7 +212,7 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
       return entries.save(
         {
           kind: 'repayment', path: `/api/v1/retail/advances/${draft.advanceId}/repayments`, body, key, branchId,
-          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: '/staff/retail/advances', search: { show: 'repay' }, draftName: name, draft },
+          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: REPAY_ADVANCE, draftName: name, draft },
         },
         () => retail.createRepayment(draft.advanceId, body, key),
       );
@@ -210,7 +229,7 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   });
   const blocked = problem !== null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<RepaymentDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
@@ -252,16 +271,20 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
   );
 }
 
-const SHOW = [{ value: 'all', label: 'All advances' }, { value: 'owing', label: 'Still owing' }] as const;
+/** Show, the one small control of the list (issue #1142): every advance of the period, those still owing, or who owes, by person. */
+export type AdvanceShow = 'all' | 'owing' | 'outstanding';
+const SHOW = [{ value: 'all', label: 'All advances' }, { value: 'owing', label: 'Still owing' }, { value: 'outstanding', label: 'Who owes' }] as const;
 
 /** The advances that still owe but are dated outside the period (issue #1139), voided ones left out. */
 export function owingOutside(owing: readonly Advance[], range: { from: string; to: string }): Advance[] {
   return owing.filter((a) => !a.voided && (a.balance_minor ?? 0) > 0 && ((a.business_date ?? '') < range.from || (a.business_date ?? '') > range.to));
 }
 
-export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
+export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) => void; start?: AdvanceShow }) {
   const scope = useReadScope();
-  const [openOnly, setOpenOnly] = useState(false);
+  const [showing, setShowing] = useState<AdvanceShow>(start);
+  const openOnly = showing === 'owing';
+  const setOpenOnly = (owing: boolean) => setShowing(owing ? 'owing' : 'all');
   // Issue #1139: the days at the top, above Show, as on the other cash book lists. Still owing is every advance with a balance,
   // whatever its day, so a debt is never hidden by the period; the period then gives way to a line that says so.
   const window = useWindow();
@@ -269,12 +292,22 @@ export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
   const rows = useQuery({ queryKey: ['retail', 'advances', scope, openOnly, range.from, range.to], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly, ...range }) });
   // Under All advances, the advances outside the period that still owe are said in one line, so the money owed is never
   // quietly left out of what the list shows (the same request as Still owing, so switching to it is instant).
-  const owing = useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled: !openOnly });
-  const outside = openOnly ? [] : owingOutside(owing.data ?? [], window.query);
+  const owing = useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled: showing === 'all' });
+  const outside = showing === 'all' ? owingOutside(owing.data ?? [], window.query) : [];
+  // Who owes (issue #1142): a view of the list, the balances by person, whatever the day, so it has no period either.
+  if (showing === 'outstanding') {
+    return (
+      <section aria-label="Advances">
+        <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p>
+        <Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />
+        <Outstanding />
+      </section>
+    );
+  }
   return (
     <section aria-label="Advances">
       {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields id="advance-list" window={window} />}
-      <Segmented label="Show" options={SHOW} value={openOnly ? 'owing' : 'all'} onChange={(v) => setOpenOnly(v === 'owing')} />
+      <Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />
       {/* The line about older advances never just goes missing: it says it is checking, or that it could not. */}
       {!openOnly && owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
       {!openOnly && owing.isError && (
@@ -327,6 +360,9 @@ function usePartyContact(): (partyId: string | undefined) => string | undefined 
 }
 
 export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Advance; contact?: string; onVoided?: (message: string) => void }) {
+  const { me } = useStaff();
+  const { go } = useAddress();
+  const repays = !advance.voided && (advance.balance_minor ?? 0) > 0 && canUse(me, 'repayAdvance');
   const mayVoid = useMayVoid()(advance.branch_id);
   const shopName = useBranchName();
   const repayments = advance.repayments ?? [];
@@ -349,6 +385,8 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
         </tbody>
       </table></div>
       <ContactLinks contact={contact} name={advance.party_name} />
+      {/* Repay opens its own page on this advance (issue #1142): the list and this page hold no form. */}
+      {repays && <p><button type="button" data-tour="advance-repay-link" onClick={() => go(REPAY_ADVANCE, { advance: advance.id ?? '' })}>Repay</button></p>}
       <p className="hint">{enteredBy(advance.by_name, advance.at)}{advance.voided && advance.void_reason ? `. Voided because: ${advance.void_reason}` : ''}</p>
       {voidOffered(advance, mayVoid) && (
         <>
@@ -424,72 +462,95 @@ function Outstanding() {
   );
 }
 
-type Mode = 'list' | 'new' | 'repay' | 'outstanding';
-
+/**
+ * Advances (issue #1142, ADR-169, review of #1143): only the list. The period first, then Show (All advances, Still owing, Who
+ * owes) as its one small control, then the advances; an advance opens with its repayments and Repay. A new advance is the round
+ * + ; a person who may only take repayments has Repay an advance as one link row under the list. Who opens it is unchanged: a
+ * recorder of advances or of repayments; the list itself needs the cash book.
+ */
 export function AdvancesScreen() {
   const { me } = useStaff();
-  const { branchId, branchName } = useSingleBranch();
   const canRead = holds(me, CASHBOOK_READ);
-  const modes: { mode: Mode; label: string }[] = [
-    ...(canRead ? [{ mode: 'list' as const, label: 'Advances' }] : []),
-    ...(holds(me, ADVANCE_CREATE) ? [{ mode: 'new' as const, label: 'New advance' }] : []),
-    ...(holds(me, ADVANCE_REPAY) ? [{ mode: 'repay' as const, label: 'Repay' }] : []),
-    ...(canRead ? [{ mode: 'outstanding' as const, label: 'Who owes' }] : []),
-  ];
-  // Issue #1075 (review of b292d9a): the tab and the advance opened are in the address, each a history step.
-  const [mode, setMode] = useAddressText<Mode>('tab', modes[0]?.mode ?? 'list', (raw) => modes.some((m) => m.mode === raw));
-  // Issue #1055: Fix of a refused advance or repayment kept on the phone opens its form, `?show=new` or `?show=repay`, once.
+  // Issue #1055: Fix of a refused advance or repayment kept before issue #1142 asked for its form with `?show=new` or
+  // `?show=repay`; it now goes to that form's own page, in place of this step (Back then leaves, as before).
   const { search: asked, go } = useAddress();
-  const askedMode = asked.show === 'new' || asked.show === 'repay' ? asked.show : null;
-  const offered = modes.some((m) => m.mode === askedMode);
+  // An old link to a tab (`?tab=new`, `?tab=repay`) goes to that form's page too; `?tab=outstanding` opens Who owes (below).
+  const oldTab = typeof asked.tab === 'string' ? asked.tab : '';
+  const askedFor = asked.show === 'new' || oldTab === 'new' ? ADD_ADVANCE : asked.show === 'repay' || oldTab === 'repay' ? REPAY_ADVANCE : null;
   useEffect(() => {
-    if (askedMode === null) return;
-    // In place of the handoff's own step, never one more on top of it: Back then leaves Advances (review of 3b52dde).
-    if (offered) setMode(askedMode, { push: false });
-    go('/staff/retail/advances', {}, true);
-  }, [askedMode, offered, go]);
+    if (askedFor) go(askedFor, {}, true);
+  }, [askedFor, go]);
   const [open, openAdvance, closeAdvance] = useAddressRecord('advance');
-  const [savedAdvance, setSavedAdvance] = useSavedFor<Advance>(branchId);
-  const [savedRepayment, setSavedRepayment] = useSavedFor<{ repayment: Repayment; advance: Advance }>(branchId);
-  const [round, setRound] = useState(0);
   const { show, toast } = useToast();
-  const choose = (next: Mode) => { setMode(next); setSavedAdvance(null); setSavedRepayment(null); };
   return (
     <Gate screen="advances" title="Advances">
-      <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink></p>
-      <Segmented label="Advances" tour="advance-modes" options={modes.map((m) => ({ value: m.mode, label: m.label }))} value={mode} onChange={choose} />
       <div data-tour="advance-body">
+        {canRead
+          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} start={oldTab === 'outstanding' ? 'outstanding' : 'all'} />)
+          : <p className="empty-state">The list of advances needs access to the cash book. You can still record here.</p>}
+      </div>
+      {/* Repay is on an advance's page; whoever cannot get there that way (no list without the cash book, ADR-154's offline
+          repayment, or no + to start from) has it as one link row under the list. */}
+      {!open && canUse(me, 'repayAdvance') && (!canRead || !holds(me, ADVANCE_CREATE)) && <ScreenLink screen="repayAdvance" to={REPAY_ADVANCE} tour="advance-repay-row">Repay an advance</ScreenLink>}
+      {!open && <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink>}
+      {toast}
+      <AddButton screen="recordAdvance" to={ADD_ADVANCE} label="New advance" tour="advance-add-link" />
+    </Gate>
+  );
+}
 
-      {mode === 'list' && canRead && (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} />)}
-      {mode === 'outstanding' && canRead && <Outstanding />}
+export const Route = createLazyRoute(ADVANCES)({ component: AdvancesScreen });
 
-      {mode === 'new' && (branchId === null ? <BranchRequired permissions={[ADVANCE_CREATE]} /> : savedAdvance ? (
-        <Saved title="Advance recorded" again="Record another advance" onAgain={() => { setSavedAdvance(null); setRound((n) => n + 1); }}>
-          <p>{savedAdvance.advance_no}: <strong>{money(savedAdvance.principal_minor ?? 0)}</strong> for {savedAdvance.party_name}, from <BranchLink branchId={branchId}>{branchName}</BranchLink>'s till.</p>
+/** New advance (issue #1142): the form alone, then the done screen with Done, back to the list, and Record another advance. */
+export function AddAdvanceScreen() {
+  const { branchId, branchName } = useSingleBranch();
+  const [saved, setSaved] = useSavedFor<Advance>(branchId);
+  const [round, setRound] = useState(0);
+  const leave = useLeave(ADVANCES);
+  return (
+    <Gate screen="recordAdvance" title="New advance">
+      <div data-tour="advance-form">
+      {branchId === null ? <BranchRequired permissions={[ADVANCE_CREATE]} /> : saved ? (
+        <Saved title="Advance recorded" again="Record another advance" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
+          <p>{saved.advance_no}: <strong>{money(saved.principal_minor ?? 0)}</strong> for {saved.party_name}, from <BranchLink branchId={branchId}>{branchName}</BranchLink>'s till.</p>
         </Saved>
       ) : (
-        <>
-          <AdvanceForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSavedAdvance} />
-        </>
-      ))}
+        <AdvanceForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
+      )}
+      </div>
+    </Gate>
+  );
+}
 
-      {mode === 'repay' && (branchId === null ? <BranchRequired permissions={[ADVANCE_REPAY]} /> : savedRepayment ? (
-        <Saved title="Repayment recorded" again="Record another repayment" onAgain={() => { setSavedRepayment(null); setRound((n) => n + 1); }}>
+export const AddRoute = createLazyRoute(ADD_ADVANCE)({ component: AddAdvanceScreen });
+
+/** Repay an advance (issue #1142): `?advance=<id>` starts on that advance (Repay on its page); then the done screen. */
+export function RepayAdvanceScreen() {
+  const { branchId, branchName } = useSingleBranch();
+  const [saved, setSaved] = useSavedFor<{ repayment: Repayment; advance: Advance }>(branchId);
+  const [round, setRound] = useState(0);
+  const leave = useLeave(ADVANCES);
+  const { search } = useAddress();
+  const advanceId = typeof search.advance === 'string' ? search.advance : undefined;
+  return (
+    <Gate screen="repayAdvance" title="Repay an advance">
+      <div data-tour="repay-form">
+      {branchId === null ? <BranchRequired permissions={[ADVANCE_REPAY]} /> : saved ? (
+        <Saved title="Repayment recorded" again="Record another repayment" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
           <p>
-            {money(savedRepayment.repayment.amount_minor ?? 0)} repaid on {savedRepayment.advance.advance_no} ({savedRepayment.advance.party_name}).
-            {savedRepayment.repayment.balance_minor !== undefined && <> Still owed: <strong>{money(savedRepayment.repayment.balance_minor)}</strong>.</>}
+            {money(saved.repayment.amount_minor ?? 0)} repaid on {saved.advance.advance_no} ({saved.advance.party_name}).
+            {saved.repayment.balance_minor !== undefined && <> Still owed: <strong>{money(saved.repayment.balance_minor)}</strong>.</>}
           </p>
         </Saved>
       ) : (
         <>
           <p className="branch-line">Receiving branch: <strong><BranchLink branchId={branchId}>{branchName}</BranchLink></strong></p>
-          <RepaymentForm key={`${branchId}-${round}`} branchId={branchId} onSaved={(repayment, advance) => setSavedRepayment({ repayment, advance })} />
+          <RepaymentForm key={`${branchId}-${round}`} branchId={branchId} advanceId={round === 0 ? advanceId : undefined} onSaved={(repayment, advance) => setSaved({ repayment, advance })} onDone={leave} />
         </>
-      ))}
+      )}
       </div>
-      {toast}
     </Gate>
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/advances')({ component: AdvancesScreen });
+export const RepayRoute = createLazyRoute(REPAY_ADVANCE)({ component: RepayAdvanceScreen });

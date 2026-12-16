@@ -119,6 +119,13 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
     may: (me) => showRetail(me) && canUse(me, 'categories'),
     synonyms: ['new item', 'add product', 'new product', 'create item'],
   },
+  // Issue #1142 (review of #1143): each money form is a page of its own behind its list's round +, so search finds it by name.
+  { to: '/staff/retail/expenses/new', label: 'Add expense', hint: 'Record money spent', may: (me) => showRetail(me) && canUse(me, 'recordExpense'), synonyms: ['add expense', 'record expense', 'new expense', 'spend'] },
+  { to: '/staff/retail/banking/new', label: 'Add banking', hint: 'Record cash taken to the bank', may: (me) => showRetail(me) && canUse(me, 'recordBanking'), synonyms: ['add banking', 'record banking', 'bank cash', 'deposit'] },
+  { to: '/staff/retail/savings/new', label: 'Add savings', hint: 'Set money aside for a day', may: (me) => showRetail(me) && canUse(me, 'recordSavings'), synonyms: ['add savings', 'record savings', 'save', 'set aside'] },
+  { to: '/staff/retail/withdrawals/new', label: 'Add withdrawal', hint: 'Record cash taken out of the bank', may: (me) => showRetail(me) && canUse(me, 'recordWithdrawal'), synonyms: ['add withdrawal', 'record withdrawal', 'cash out'] },
+  { to: '/staff/retail/advances/new', label: 'New advance', hint: 'Pay out an advance', may: (me) => showRetail(me) && canUse(me, 'recordAdvance'), synonyms: ['new advance', 'add advance', 'record advance', 'salary advance'] },
+  { to: '/staff/retail/advances/repay', label: 'Repay an advance', hint: 'Take money back on an advance', may: (me) => showRetail(me) && canUse(me, 'repayAdvance'), synonyms: ['repay', 'repayment', 'pay back'] },
   { to: '/staff/users/new', label: 'Invite someone', hint: 'Add a member of staff', may: canManageUsers, synonyms: ['invite', 'add staff', 'new user', 'add user', 'abakozi'] },
   { to: '/staff/lending/members/new', label: 'Add a member', hint: 'Register a new member', may: (me) => mayCreateMember(me), synonyms: ['new member', 'register', 'join'] },
   { to: '/staff/lending/applications/new', label: 'New loan application', hint: 'Start a loan for a member', may: (me) => mayApply(me), synonyms: ['apply', 'new loan', 'loan application', 'borrow'] },

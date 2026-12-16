@@ -36,13 +36,17 @@ afterEach(() => {
 });
 
 describe('the Expenses report view in the address (issue #1139)', () => {
-  it('opens by year, month and day, and writes Totals into the address when chosen', () => {
+  it('opens grouped, and writes Totals into the address when its one small button is tapped (issue #1142)', () => {
     window.history.replaceState(null, '', '/staff/retail/expenses-report');
     show();
     expect(screen.queryByRole('radio', { name: 'By category' })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Totals' }));
+    const totals = screen.getByRole('button', { name: 'Totals' });
+    expect(totals.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(totals);
     expect(new URLSearchParams(window.location.search).get('view')).toBe('totals');
     expect(screen.getByRole('radio', { name: 'By category' })).toBeTruthy();
+    // The label stays Totals; only its pressed state says which view is open.
+    expect(screen.getByRole('button', { name: 'Totals' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('opens on Totals when the address says so (Back from a record, a reload)', () => {

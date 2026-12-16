@@ -1432,6 +1432,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   cash / Shop savings / Bank" on the expense form (only the sources the person may use; shop cash only offline), "from
   savings" or "from bank" on the list and the saved panel, and "Spent from savings" with "Savings now" under the savings
   records. Tests: `RetailExpensePaidFromIT`, `CashPostingsTest`, `OfflineAdvanceKeyShapeTest`, `expense-paid-from.test.tsx`.
+- **Built (a report page is only a report, issue #1142, ADR-169, FR-RET-31 as amended):** PWA only, no migration, no API
+  change. Expenses, the Expenses report, Savings, Banking, the Banking report, Cash withdrawals and Advances show only the
+  period, Group by (Show on Advances) and the drill-down; each form is on its own page (`/staff/retail/expenses/new`,
+  `savings/new`, `banking/new`, `withdrawals/new`, `advances/new`, `advances/repay`; screens `recordExpense`, `recordSavings`,
+  `recordBanking`, `recordWithdrawal`, `recordAdvance`, `repayAdvance` with their list's or old tab's permissions) behind the
+  round + (`AddButton`, `.add-fab`); Edit on an expense opens `expenses/new?edit=&branch=&day=`. Done is the main button of the
+  done and Saved on this phone screens; Fix of an entry kept before the move goes to the form's page (`fixTarget`). Group by on the cash
+  book lists (`RecordsByShop` reads the chain back; expenses `EXPENSE_ORDER` shop, year, month, category, day and
+  `EXPENSE_LEVELS` with the item). Tests: `money-group-by.dom.test.tsx`, `edit-expense.dom.test.tsx`, `design-guard.test.ts`,
+  `money-pages.dom.test.tsx`, `offline/fix-moved-forms.dom.test.tsx`, `layout/money-pages.layout.test.ts`. Rule 49 of `docs/ui-rules.md`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API
@@ -2061,6 +2071,11 @@ Accepted (this list is the ADR index):
   within 7 days or the caller may back-date, and its month is open (else today, savepoint on a closing race); the voids lines
   are read on the reversal's date; records carry `void_lands_on`, audit rows `reversed_on`; sales voids keep the void date;
   amends ADR-022 decisions 8 to 10; no migration
+- ADR-169 A report page is only a report; the owner groups the money lists (Accepted, #1142, owner ask): every list or report
+  page is the period, Group by and the drill-down only, its entry form on its own page (`/staff/retail/{expenses,savings,banking,withdrawals,advances}/new`, `advances/repay`)
+  behind one shared round + (`AddButton`); Group by on Expense records, the Expenses report, Savings, Banking and Withdrawals,
+  read back per person and list; expenses usual order shop, year, month, category, day, the item on offer; amends ADR-168
+  decisions 1 and 6, ADR-022 and ADR-167 (screens only); no migration, no API change
 
 Pending (cite only as "pending ADR-NNN"):
 

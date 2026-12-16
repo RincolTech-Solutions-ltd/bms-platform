@@ -1564,3 +1564,55 @@ describe('design guard, an item name in a search list is never cut (issue #1068)
     expect(picker).toMatch(/new ResizeObserver/);
   });
 });
+
+// Issue #1142 (ADR-169, docs/ui-rules.md rule 49): a report or list page is only the report or the list. Its entry form lives on
+// its own page, opened by the one round + (`AddButton`) at the bottom right, so nothing about entering stands above the period.
+const LIST_PAGES: Record<string, string[]> = {
+  'areas/staff/retail/expenses.tsx': ['ExpensesScreen', 'ExpensesReportScreen'],
+  'areas/staff/retail/savings.tsx': ['SavingsScreen'],
+  'areas/staff/retail/banking.tsx': ['BankingScreen', 'BankingReportScreen'],
+  'areas/staff/retail/withdrawals.tsx': ['WithdrawalsScreen'],
+  'areas/staff/retail/advances.tsx': ['AdvancesScreen'],
+};
+
+/** The source of `export function name(` up to the next top level export. */
+function bodyOf(source: string, name: string): string {
+  const start = source.indexOf(`export function ${name}(`);
+  if (start < 0) return '';
+  const next = source.indexOf('\nexport ', start + 1);
+  return source.slice(start, next < 0 ? undefined : next);
+}
+
+// The source scan below reads only what a screen's own body names; money-pages.dom.test.tsx (review of #1143) renders every list
+// and report page with records and checks the drawn page, so a form reached through a child component is caught too.
+describe('design guard, a report page is only a report (issue #1142)', () => {
+  it('finds a form drawn on a list page, and passes one that only links to the form page', () => {
+    const offends = (body: string) => /<form\b|<\w+Form\b/.test(body);
+    expect(offends('export function XScreen() { return <Gate><SavingsForm branchId={b} /><SavingsRecords /></Gate>; }')).toBe(true);
+    expect(offends('export function XScreen() { return <Gate><SavingsRecords /><AddButton screen="recordSavings" to={ADD} label="Add savings" /></Gate>; }')).toBe(false);
+  });
+
+  for (const [file, screens] of Object.entries(LIST_PAGES)) {
+    const source = readFileSync(join(SRC, file), 'utf8');
+    for (const name of screens) {
+      it(`${name} draws no entry form and offers the round + instead`, () => {
+        const body = bodyOf(source, name);
+        expect(body, `${name} is in ${file}`).not.toBe('');
+        expect(body).not.toMatch(/<form\b|<\w+Form\b/);
+        expect(body).toMatch(/<AddButton\b/);
+      });
+    }
+  }
+
+  it('keeps the round + one shared component, at least a tap wide, from the theme tokens only', () => {
+    const css = readFileSync(join(SRC, 'app/ui/retail.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.add-fab {'), css.indexOf('}', css.indexOf('.add-fab {')));
+    expect(rule).toMatch(/min-width:\s*var\(--tap\)/);
+    expect(rule).toMatch(/min-height:\s*var\(--tap\)/);
+    expect(rule).not.toMatch(HEX);
+    expect(css).toMatch(/main:has\(\.add-fab\)\s*\{\s*padding-bottom:/);
+    // Only screen-link.tsx draws it: every page uses AddButton, none its own floating button.
+    const drawers = components.filter((f) => readFileSync(f, 'utf8').includes('"add-fab"')).map((f) => relative(SRC, f));
+    expect(drawers).toEqual(['areas/staff/retail/screen-link.tsx']);
+  });
+});

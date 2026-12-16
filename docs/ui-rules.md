@@ -466,3 +466,15 @@ back to what opened it.
     is, poster only before a tap. One primary button, Talk to us on WhatsApp; Open the demo shop is a plain button and shows only
     when `BMS_DEMO_SHOP_URL` in `/app-config.json` is an https URL. It reads no business data and makes no API data call; the tab
     icon and manifest stay the host's (`/api/v1/branding/app/*`). `about-the-app.dom.test.tsx`.
+
+## A report page is only a report (issue #1142)
+
+49. A list or report page (Expenses, the Expenses report, Savings, Banking, the Banking report, Cash withdrawals, Advances and every new one)
+    is only the list (ADR-169): the title, then the period picker, then Group by and the drill-down or the report. No entry form,
+    explanatory paragraph, hint, card or duplicate link above the period; a related page is a link row under the list, and a
+    rarely used second view is one small control under the period, its label fixed and its state in `aria-pressed`. The entry form has its own page under the list (`.../new`),
+    opened by the one shared round + (`AddButton`, `.add-fab`): a circle at least 48 by 48 in the primary colour with a plus
+    icon and an `aria-label` ("Add expense"), fixed at the bottom right above the bottom tabs, theme tokens only, and the page
+    keeps room under its last row so it never covers one. Its done screen's main button is Done, back to the list.
+    `design-guard.test.ts`, `money-pages.dom.test.tsx` and `layout/money-pages.layout.test.ts`.
+

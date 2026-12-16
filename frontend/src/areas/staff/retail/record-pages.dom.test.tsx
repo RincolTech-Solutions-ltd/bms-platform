@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { ItemStock } from '../../../api/item-page';
 import { businessToday, retail } from '../../../api/retail';
-import { SavingsScreen } from './savings';
+import { AddSavingsScreen } from './savings';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -157,7 +157,7 @@ describe('the saved summary of a cash record names its branch as a link (#336, r
     vi.spyOn(retail, 'savingsSuggestion').mockResolvedValue({ branch_id: BRANCH_A, business_date: today, total_sold_minor: 50000, suggestion_token: 'tok-1', available_minor: 8000, suggested_minor: 4000 });
     vi.spyOn(retail, 'listSavings').mockResolvedValue([]);
     vi.spyOn(retail, 'createSavings').mockResolvedValue({ id: 'sv-1', branch_id: BRANCH_A, business_date: today, currency: 'UGX', amount_minor: 4000, suggested_minor: 4000, overwritten: false, voided: false });
-    show(<SavingsScreen />, '/staff/retail/savings');
+    show(<AddSavingsScreen />, '/staff/retail/savings/new');
     await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
     fireEvent.click(screen.getByRole('button', { name: 'Save savings' }));
     const saved = await screen.findByRole('region', { name: 'Savings recorded' });

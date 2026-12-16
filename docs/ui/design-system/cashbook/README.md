@@ -13,3 +13,14 @@ only. The Cash withdrawals screen, the Expense lists and the Savings records hav
 "Savings set aside UGX 0" for Head Office on 7 Oct while the savings capture shows a record for that shop and day.
 The summary's read model was checked for this (`RetailCashbookSummaryIT`, savings recorded today show in today's
 summary), so read the summary capture as taken before that day's savings were entered. It was not retaken.
+
+## Since issue #1142 (ADR-169)
+
+These captures predate it and are kept as the record of #147. Since #1142 the Savings, Banking, Expenses and Cash withdrawals
+pages, and Advances, show only their records (the period, Group by or Show, the drill-down) and a round + at the bottom right;
+each form is on its own page (`/staff/retail/<list>/new`, and `/staff/retail/advances/repay`), and the Expenses report starts
+with the period. The floating + is `AddButton`
+(`frontend/src/areas/staff/retail/screen-link.tsx`, `.add-fab` in `frontend/src/app/ui/retail.css`): 56px by default, never under
+48px, the primary colour, the large shadow token, above the bottom tabs. `layout/money-pages.layout.test.ts` lays the pages out at
+412px.
+

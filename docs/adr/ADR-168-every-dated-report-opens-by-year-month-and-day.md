@@ -7,6 +7,8 @@ time for every dated record list) and ADR-155 (bare lists) only in the order of 
 Expenses report shows first; the drill-down itself (one level at a time, All first, breadcrumb, Today and Yesterday at a day
 level, place remembered, the path in the address of ADR-159) is unchanged. One API change: the past usage and damage summary
 (`GET /retail/usage/summary`) accepts the levels `year` and `day`. No migration, no permission added.
+Decisions 1 and 6 are amended by ADR-169 (issue #1142): the expense lists open shop, year, month, category, day as the owner's
+old app did, and every money list has Group by with its chain read back from the browser.
 
 ## Context
 

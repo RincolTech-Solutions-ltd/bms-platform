@@ -24,6 +24,15 @@ describe('advances gating', () => {
     expect(canUse(sessionOf('cashier'), 'advances')).toBe(false);
     expect(canUse(sessionOf('admin'), 'advances')).toBe(true);
   });
+
+  it('guards New advance and Repay on their own pages as their tabs were (issue #1142)', () => {
+    expect(canUse({ permissions: ['retail.advance.create'] }, 'recordAdvance')).toBe(true);
+    expect(canUse({ permissions: ['retail.advance.create'] }, 'repayAdvance')).toBe(false);
+    expect(canUse({ permissions: ['retail.advance.repay'] }, 'repayAdvance')).toBe(true);
+    expect(canUse({ permissions: ['retail.advance.repay'] }, 'recordAdvance')).toBe(false);
+    expect(canUse({ permissions: ['retail.cashbook.read'] }, 'recordAdvance')).toBe(false);
+    expect(canUse(sessionOf('cashier'), 'repayAdvance')).toBe(false);
+  });
 });
 
 describe('advance form', () => {
@@ -83,6 +92,9 @@ describe('advance list, detail and outstanding report', () => {
     expect(out).toContain('fully repaid');
     expect(out).toMatch(/aria-checked="true"[^>]*>All advances</);
     expect(out).toContain('>Still owing<');
+    // Who owes is a view of the list (issue #1142), in the same Show control.
+    expect(out).toContain('>Who owes<');
+    expect(out).not.toContain('<form');
   });
 
   it('says under All advances what older advances outside the days still owe, with a way to Still owing (issue #1139)', () => {
@@ -121,6 +133,14 @@ describe('advance list, detail and outstanding report', () => {
     expect(admin).toContain('Void them first');
     expect((admin.match(/>Void</g) ?? []).length).toBe(2);
     expect(page('cashier', <AdvanceDetailView advance={detail} />)).not.toContain('>Void<');
+  });
+
+  it('offers Repay on an advance that still owes, to a person who may take repayments (issue #1142)', () => {
+    expect(page('admin', <AdvanceDetailView advance={detail} />)).toContain('>Repay<');
+    expect(page('admin', <AdvanceDetailView advance={{ ...detail, balance_minor: 0 }} />)).not.toContain('>Repay<');
+    expect(page('admin', <AdvanceDetailView advance={{ ...detail, voided: true }} />)).not.toContain('>Repay<');
+    expect(page('admin', <AdvanceDetailView advance={{ ...detail, repaid_minor: 500000, balance_minor: 0 }} />)).not.toContain('>Repay<');
+    expect(page('cashier', <AdvanceDetailView advance={detail} />)).not.toContain('>Repay<');
   });
 
   it('shows who owes what, with the oldest date and the total', () => {

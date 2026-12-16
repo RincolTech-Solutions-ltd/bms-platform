@@ -29,6 +29,11 @@ export function useListView<L extends string>(
   user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups,
   /** For a list whose groups are in hand: whether a path in the address still names groups it shows (the cash book). */
   holds?: (open: OpenGroups) => boolean,
+  /**
+   * The levels the screen draws, when they are not the whole chain (issue #1142: one shop chosen at the top leaves the shop level
+   * out). A remembered or addressed path follows what is drawn, so it is checked against these; the chain stays Group by's.
+   */
+  drawn?: readonly L[],
 ) {
   const [view, setViewState] = useState<ListView>(() => readView(user, list));
   const [chain, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
@@ -40,10 +45,10 @@ export function useListView<L extends string>(
     () => {
       if (start) return start(chain);
       // A remembered place the list's rows no longer hold (a report whose period changed, issue #1139) is the top.
-      const kept = readDrillPath(user, list, chain);
+      const kept = readDrillPath(user, list, drawn ?? chain);
       return holds && !holds(kept) ? new Map<string, string>() : kept;
     },
-    (open) => pathUsesLevels(open, known) && (holds?.(open) ?? true),
+    (open) => pathUsesLevels(open, drawn ?? known) && (holds?.(open) ?? true),
   );
   // Start again is offered once the screen opened somewhere other than the top on its own (a remembered place, a reload).
   const [remembered] = useState(() => !start && drill.open.size > 0);
@@ -80,9 +85,26 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
   );
 }
 
-export function ListGroupBy<L extends string>({ chain, order, names, onChange }: { chain: L[]; order: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void }) {
-  const out = order.filter((l) => !chain.includes(l));
-  const usual = chain.length === order.length && chain.every((l, i) => l === order[i]);
+/**
+ * Group by: the levels in use, each moved up or down or removed, the ones not used to add back, and the usual order. `usual` is
+ * that order where it is shorter than every level offered (`order`): the expense lists offer the item but do not start with it
+ * (issue #1142).
+ */
+/**
+ * `hidden`: levels kept in the chain but not shown or offered here (issue #1142, review of #1143: with one shop chosen at the top
+ * the shop level is not drawn, so Group by does not list it either). A change keeps each hidden level where it was.
+ */
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [] }: {
+  chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
+}) {
+  const chain = whole.filter((l) => !hidden.includes(l));
+  const onChange = (next: L[]) => {
+    const merged = [...next];
+    whole.forEach((l, i) => { if (hidden.includes(l)) merged.splice(Math.min(i, merged.length), 0, l); });
+    change(merged);
+  };
+  const out = order.filter((l) => !whole.includes(l) && !hidden.includes(l));
+  const usual = whole.length === usualOrder.length && whole.every((l, i) => l === usualOrder[i]);
   return (
     <details className="rt-groupby" data-tour="list-group-by">
       <summary>
@@ -103,11 +125,11 @@ export function ListGroupBy<L extends string>({ chain, order, names, onChange }:
         <p className="rt-groupby-add">
           Not used:{' '}
           {out.map((level) => (
-            <button key={level} type="button" aria-label={`Add ${names[level]}`} onClick={() => onChange(addTo(chain, level, order))}>{names[level]}</button>
+            <button key={level} type="button" aria-label={`Add ${names[level]}`} onClick={() => onChange(addTo(chain, level, order.filter((l) => !hidden.includes(l))))}>{names[level]}</button>
           ))}
         </p>
       )}
-      {!usual && <button type="button" onClick={() => onChange([...order])}>Use the usual order</button>}
+      {!usual && <button type="button" onClick={() => change([...usualOrder])}>Use the usual order</button>}
     </details>
   );
 }
@@ -161,6 +183,11 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
    * incomplete first screen, rather than show it wrong while it waits.
    */
   allFigures?: (items: readonly G[], sel: ListSelection, hasMore: boolean, above?: G, aboveMissing?: boolean) => RowFigures | null;
+  /**
+   * Each row at the end of the chain is in exactly one category and one item (a cash book record, issue #1142), so the last
+   * level keeps its All row below a category or item choice: All then holds exactly that share, not whole restocks.
+   */
+  oneEach?: boolean;
 }
 
 interface Shared<L extends string, G extends TreeGroup> {
@@ -231,7 +258,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   // while the rows at the end of the chain are whole restocks (or whole records) that include it; so the last level
   // offers no All below such a choice. Every other level does (issue #1060): its All goes on down the chain.
   const filtered = sel.categoryId !== undefined || sel.itemId !== undefined;
-  const offersAll = !(last && filtered);
+  const offersAll = !(last && filtered) || kind.oneEach === true;
   const openKey = openChildKey(view.open, parent, level);
   // An All remembered open where none is offered (an old stored path) is read as nothing chosen here.
   const chosenKey = !offersAll && openKey === ALL_KEY ? undefined : openKey;

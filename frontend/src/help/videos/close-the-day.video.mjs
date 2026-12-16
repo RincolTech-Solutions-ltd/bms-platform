@@ -35,7 +35,7 @@ export default {
         await d.pause(900);
       },
       async after(d) {
-        await d.go('/staff/retail/savings');
+        await d.go('/staff/retail/savings/new');
       },
     },
     {
@@ -47,7 +47,7 @@ export default {
         await d.hide();
       },
       async after(d) {
-        await d.go('/staff/retail/banking');
+        await d.go('/staff/retail/banking/new');
       },
     },
     {

@@ -4,11 +4,11 @@ import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type Savings } from '../../../api/retail';
 import { useStaff } from '../context';
 import { monthLabel } from './cash-state';
-import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
-import { BranchLink, ScreenLink } from './screen-link';
+import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { BranchRequired, Gate, Note, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
@@ -62,7 +62,8 @@ export function showInRecords(client: QueryClient, saved: Savings) {
   }
 }
 
-export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Savings) => void }) {
+/** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
+export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Savings) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), ...EMPTY });
@@ -98,7 +99,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
         {
           kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body: plan.request, key, branchId,
           ...(entry.earlier ? { detail: `for ${showDate(entry.day)}` } : {}),
-          amountMinor: plan.request.amount_minor, fix: { to: '/staff/retail/savings', draftName: name, draft },
+          amountMinor: plan.request.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft },
         },
         () => retail.createSavings(plan.request, key, { salesStaff }),
       );
@@ -132,7 +133,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // Validation shows on blur (docs/ui-rules.md rule 10) or when Save is pressed; the cap never waits for the server.
   const showProblem = touched && plan?.problem != null && draft.amount.trim() !== '' && !(plan.overwrite && !canOverwrite);
 
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
@@ -263,7 +264,6 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
   });
   return (
     <section aria-label="Savings records" data-tour="savings-records">
-      <h2>Savings records</h2>
       <WindowFields id="savings-list" window={window} />
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
@@ -311,7 +311,6 @@ export function SavingsByShop() {
   const g = groups.data;
   return (
     <section aria-label="Savings records" data-tour="savings-records">
-      <h2>Savings records</h2>
       {groups.isError && <Problem error={groups.error} />}
       {groups.isPending && <p className="loading">Loading</p>}
       {g && (g.shops?.length ?? 0) === 0 && <p className="empty-state">No savings recorded yet.</p>}
@@ -351,21 +350,40 @@ export function SavingsByShop() {
   );
 }
 
+/** The savings form's own page (issue #1142, ADR-169). */
+export const ADD_SAVINGS = '/staff/retail/savings/new';
+
+/** Savings: the records alone, and the round + (Add savings) that opens the form's page (issue #1142, ADR-169). */
 export function SavingsScreen() {
+  const { me } = useStaff();
+  const salesStaff = savesAsSalesStaff(me);
+  const { show, toast } = useToast();
+  return (
+    <Gate screen="savings" title="Savings">
+      {toast}
+      {salesStaff ? <SavingsByShop /> : holds(me, CASHBOOK_READ) && <SavingsRecords onVoided={(text) => show(text, 'success')} />}
+      <AddButton screen="recordSavings" to={ADD_SAVINGS} label="Add savings" tour="savings-add-link" />
+    </Gate>
+  );
+}
+
+export const Route = createLazyRoute('/staff/retail/savings')({ component: SavingsScreen });
+
+/** Add savings (issue #1142, ADR-169): the form alone, then the done screen with Record another day and Done. */
+export function AddSavingsScreen() {
   const { me } = useStaff();
   const { branchId, branchName } = useSingleBranch();
   const [saved, setSaved] = useSavedFor<Savings>(branchId);
   const salesStaff = savesAsSalesStaff(me);
   const [round, setRound] = useState(0);
-  const { show, toast } = useToast();
+  const leave = useLeave('/staff/retail/savings');
   return (
-    <Gate screen="savings" title="Savings">
-      <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink></p>
+    <Gate screen="recordSavings" title="Add savings">
       <div data-tour="savings-form">
       {branchId === null ? (
         <BranchRequired permissions={[salesStaff ? SALE_CREATE : SAVINGS_RECORD]} />
       ) : saved ? (
-        <Saved title="Savings recorded" again="Record another day" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}>
+        <Saved title="Savings recorded" again="Record another day" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
           <p>
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}. Sold that day: {money(saved.total_sold_minor ?? 0)}.
           </p>
@@ -374,14 +392,12 @@ export function SavingsScreen() {
         </Saved>
       ) : (
         <>
-          <SavingsForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
+          <SavingsForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
         </>
       )}
       </div>
-      {toast}
-      {salesStaff ? <SavingsByShop /> : holds(me, CASHBOOK_READ) && <SavingsRecords onVoided={(text) => show(text, 'success')} />}
     </Gate>
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/savings')({ component: SavingsScreen });
+export const AddRoute = createLazyRoute(ADD_SAVINGS)({ component: AddSavingsScreen });

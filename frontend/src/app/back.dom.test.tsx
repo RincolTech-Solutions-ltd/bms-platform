@@ -367,8 +367,9 @@ describe('Back after a handoff from another screen (review of 3b52dde)', () => {
     const router = app('/staff/retail/cash-summary');
     await arrow();
     await closeAnyTour();
+    // An entry kept before issue #1142 asks Advances for its form; the form is now a page of its own, in place of that step.
     await router.navigate({ to: '/staff/retail/advances', search: { show: 'new' } as never });
-    await waitFor(() => expect(new URLSearchParams(window.location.search).get('tab')).toBe('new'));
+    await at(router, '/staff/retail/advances/new');
     expect(new URLSearchParams(window.location.search).get('show')).toBeNull();
     fireEvent.click(await arrow());
     await at(router, '/staff/retail/cash-summary');

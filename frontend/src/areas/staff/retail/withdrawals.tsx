@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { businessToday, retail, type Withdrawal } from '../../../api/retail';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, warningWords } from './cash-state';
-import { DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
-import { BranchLink, ScreenLink } from './screen-link';
+import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { BranchRequired, Gate, Problem, money, useSingleBranch } from './ui';
 import { showDate } from './transfers';
@@ -21,7 +21,8 @@ import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../off
 
 interface WithdrawalDraft { date: string; dateReason?: string; amount: string; purpose: string }
 
-export function WithdrawalForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Withdrawal) => void }) {
+/** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
+export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Withdrawal) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: '', purpose: '' });
@@ -33,7 +34,7 @@ export function WithdrawalForm({ branchId, onSaved }: { branchId: string; onSave
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     mutationFn: () => entries.save(
-      { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: '/staff/retail/withdrawals', draftName: name, draft } },
+      { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_WITHDRAWAL, draftName: name, draft } },
       () => retail.createWithdrawal(body, key),
     ),
     meta: { success: (saved: Withdrawal) => {
@@ -52,7 +53,7 @@ export function WithdrawalForm({ branchId, onSaved }: { branchId: string; onSave
   });
   // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
   const blocked = minor === null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
@@ -83,7 +84,6 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
   });
   return (
     <section aria-label="Withdrawal records" data-tour="withdrawal-records">
-      <h2>Cash withdrawals</h2>
       <WindowFields id="withdrawal-list" window={window} />
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
@@ -110,32 +110,49 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
   );
 }
 
+/** The withdrawal form's own page (issue #1142, ADR-169). */
+export const ADD_WITHDRAWAL = '/staff/retail/withdrawals/new';
+
+/** Cash withdrawals: the records alone, and the round + (Add withdrawal) that opens the form's page (issue #1142, ADR-169). */
 export function WithdrawalsScreen() {
   const { me } = useStaff();
-  const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Withdrawal>(branchId);
-  const [round, setRound] = useState(0);
   const { show, toast } = useToast();
   return (
     <Gate screen="withdrawals" title="Cash withdrawals">
-      <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink></p>
-      <div data-tour="withdrawal-form">
-      {branchId === null ? (
-        <BranchRequired permissions={needsOf('withdrawals')} />
-      ) : saved ? (
-        <Saved title="Withdrawal recorded" notes={<Warnings words={(saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null)} />} again="Record another withdrawal" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}>
-          <p><BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: <strong>{money(saved.amount_minor ?? 0)}</strong> taken out of the bank.</p>
-        </Saved>
-      ) : (
-        <>
-          <WithdrawalForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
-        </>
-      )}
-      </div>
       {toast}
       {holds(me, CASHBOOK_READ) && <WithdrawalRecords onVoided={(text) => show(text, 'success')} />}
+      <AddButton screen="recordWithdrawal" to={ADD_WITHDRAWAL} label="Add withdrawal" tour="withdrawal-add-link" />
     </Gate>
   );
 }
 
 export const Route = createLazyRoute('/staff/retail/withdrawals')({ component: WithdrawalsScreen });
+
+/** Add withdrawal (issue #1142, ADR-169): the form alone, then the done screen with Record another withdrawal and Done. */
+export function AddWithdrawalScreen() {
+  const { branchId, branchName } = useSingleBranch();
+  const [saved, setSaved] = useSavedFor<Withdrawal>(branchId);
+  const [round, setRound] = useState(0);
+  const leave = useLeave('/staff/retail/withdrawals');
+  return (
+    <Gate screen="recordWithdrawal" title="Add withdrawal">
+      <div data-tour="withdrawal-form">
+      {branchId === null ? (
+        <BranchRequired permissions={needsOf('recordWithdrawal')} />
+      ) : saved ? (
+        <Saved
+          title="Withdrawal recorded" again="Record another withdrawal" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}
+          notes={<><Warnings words={(saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null)} /></>}
+        >
+          <p><BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: <strong>{money(saved.amount_minor ?? 0)}</strong> taken out of the bank.</p>
+          <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
+        </Saved>
+      ) : (
+        <WithdrawalForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
+      )}
+      </div>
+    </Gate>
+  );
+}
+
+export const AddRoute = createLazyRoute(ADD_WITHDRAWAL)({ component: AddWithdrawalScreen });

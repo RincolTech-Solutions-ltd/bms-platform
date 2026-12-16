@@ -174,19 +174,22 @@ describe('expense records, report and lists', () => {
     expect(out).toContain('Transport / Fuel, for Test Vendor 01');
   });
 
-  it('opens the report by year, month and day under the period, the totals a second view (issue #1139)', () => {
+  it('opens the report as the drill-down straight under the period, the totals behind one small button (issues #1139, #1142)', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
     const out = page('admin', <ExpensesReportScreen />, client);
     const picker = out.indexOf('period-picker');
-    const views = out.indexOf('By year, month and day');
+    const views = out.indexOf('>Totals<');
     const year = out.indexOf(`list-row-title">${today.slice(0, 4)}<`);
-    // The period first, then the choice of view, then the drill-down opened at the top (the years: one shop is chosen at
-    // the top of the page, so the shop level is left out), not the newest records.
+    // Nothing above the period (issue #1142: the h1 alone); then the one small Totals button, then the drill-down opened at the
+    // top (the years: one shop is chosen at the top of the page, so the shop level is left out), not the newest records.
     expect(picker).toBeGreaterThan(-1);
+    expect(out.slice(out.indexOf('</h1>') + 5, picker)).not.toMatch(/<(a|button|p|form)\b/);
     expect(views).toBeGreaterThan(picker);
     expect(year).toBeGreaterThan(views);
-    expect(out).toContain('>Totals<');
+    // No entry form on the report: the form is on its own page (ADR-169).
+    expect(out).not.toContain('<form');
+    expect(out).not.toContain('Save expense');
     expect(out).not.toContain('Transport / Fuel');
     // The By category, By item, By shop, By month choice is under Totals, not on the first view.
     expect(out).not.toContain('By category');

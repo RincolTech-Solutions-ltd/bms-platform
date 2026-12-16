@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 149 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 155 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -12,7 +12,7 @@ platform console, member area and style routes are not staff screens). A new scr
   a date range or a top count, and a record keeps its long sections closed. A one record page or a short form meets it.
 - **Rule 2** meets when each sale number, item name, branch name, buyer name and total the screen shows opens its record
   for a person who may open it (`retail/screen-link.tsx`, `retail/analytics-ui.tsx`). Breadcrumbs are structural: every
-  route declares a `crumb` and a test fails without one, so all 149 have them and the column does not repeat it.
+  route declares a `crumb` and a test fails without one, so all 155 have them and the column does not repeat it.
 - **Rule 3** meets when the words are plain (a word a shop owner would not use has a help tip), each view has one brand
   filled primary action, and an empty list says what to do next.
 - **Tour** is the page tour of ADR-049 (`frontend/src/tour/`), with its version.
@@ -20,13 +20,13 @@ platform console, member area and style routes are not staff screens). A new scr
 
 ## Result
 
-Counted over the 148 work routes (the component kit is a review page, outside the rules):
+Counted over the 154 work routes (the component kit is a review page, outside the rules):
 
 | Rule | Meets | Gap |
 |---|---|---|
-| 1 Progressive disclosure | 148 of 148 | None since #941 |
-| 2 Cross links | 147 of 148 | 1: the buyer name on Documents, since the documents list does not carry the buyer's record (#936). Every other sale number, item name, branch name and buyer name opens its record |
-| 3 No training needed | 148 of 148 | None since #941 |
+| 1 Progressive disclosure | 154 of 154 | None since #941 |
+| 2 Cross links | 153 of 154 | 1: the buyer name on Documents, since the documents list does not carry the buyer's record (#936). Every other sale number, item name, branch name and buyer name opens its record |
+| 3 No training needed | 154 of 154 | None since #941 |
 
 **Closed by #941 (tickets 2 and 3, rules 1 and 3).** Frontend only, no endpoint and no migration:
 
@@ -201,9 +201,12 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets |
 | `/staff/retail/accounts` | Customer accounts | `page-accounts` v1 | meets: paged | meets: each buyer opens the account | meets |
 | `/staff/retail/accounts/$customerId` | Account | `page-account` v1 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
-| `/staff/retail/advances` | Advances | `page-advances` v1 | meets: grouped | meets: the branch on the saved summary and the receiving branch open the branch page (this change) | meets |
-| `/staff/retail/banking` | Banking | `page-banking` v1 | meets: grouped | meets: the saved summary's branch opens the branch page (this change) | meets |
-| `/staff/retail/banking-report` | Banking report | `page-banking-report` v1 | meets: bounded by dates | meets: link back to Banking | meets |
+| `/staff/retail/advances` | Advances | `page-advances` v3 | meets: only the list, the period first, Show as its one control (#1142) | meets: the round + opens New advance; Repay on an advance opens Repay an advance | meets |
+| `/staff/retail/advances/new` | New advance | `page-advance-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
+| `/staff/retail/advances/repay` | Repay an advance | `page-advance-repay` v1 | meets: one form (#1142) | meets: the receiving branch opens the branch page | meets |
+| `/staff/retail/banking` | Banking | `page-banking` v2 | meets: grouped in the person's Group by order; fixed #1142: the form left the list page, Add banking is the round + | meets: Banking report row under the list | meets |
+| `/staff/retail/banking/new` | Add banking | `page-banking-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
+| `/staff/retail/banking-report` | Banking report | `page-banking-report` v3 | meets: bounded by dates, nothing above the period (#1142) | meets: the round + opens Add banking | meets |
 | `/staff/retail/branch-roles` | Branch roles | `page-branch-roles` v2 | meets: one row per branch | meets: each branch opens Stores and shops | meets |
 | `/staff/retail/branches/$branchId` | Branch (new) | `page-branch` v1 | meets: one record | meets: stock, past usage, every store and shop | meets: one primary, See its stock; an unknown branch is said |
 | `/staff/retail/cash-summary` | Cash summary | `page-cash-summary` v2 | meets: Show every line (#798) | meets: each figure opens the rows behind it | meets |
@@ -229,8 +232,9 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/documents` | Documents | `page-documents` v1 | meets: paged | gap: the buyer name is plain text, since the list reads no customer id (#936; each document's branch opens; no item lines are shown) | meets |
 | `/staff/retail/evaluation` | Business evaluation | `page-evaluation` v1 | meets: one section per branch, top lists | meets: each branch heading opens the branch page (this change); items and categories open | meets |
 | `/staff/retail/expense-lists` | Expense lists | `page-expense-lists` v2 | meets: closed until tapped (#798) | meets: link to Expenses | meets |
-| `/staff/retail/expenses` | Expenses | `page-expenses` v2 | meets: grouped | meets: the saved summary's branch opens the branch page (this change) | meets |
-| `/staff/retail/expenses-report` | Expenses report | `page-expenses-report` v1 | meets: bounded by dates | meets: link back to Expenses | meets |
+| `/staff/retail/expenses` | Expenses | `page-expenses` v5 | meets: grouped shop, year, month, category, day in the person's Group by order; fixed #1142: the form left the page, Add expense is the round + | meets: Expenses report and Expense lists rows under the list; Edit opens the form page | meets |
+| `/staff/retail/expenses/new` | Add expense | `page-expense-add` v1 | meets: one form (#1142); `?edit=` opens one expense | meets: the saved summary's branch opens the branch page | meets |
+| `/staff/retail/expenses-report` | Expenses report | `page-expenses-report` v4 | meets: only the report, the period first, Group by, Totals behind one small button (#1142) | meets: the round + opens Add expense | meets |
 | `/staff/retail/goods-received` | Goods received | `page-goods-received` v1 | meets: paged | meets: each row opens the delivery | meets |
 | `/staff/retail/goods-received/$receiptId` | Delivery | `page-goods-receipt` v1 | meets: one record | meets: supplier opens; each item opens the item page (this change) | meets |
 | `/staff/retail/goods-received/new` | Receive without an order | `page-receive-blind` v1 | meets: one form | meets | meets |
@@ -262,7 +266,8 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/sales` | All sales | `page-sales` v4 | meets: grouped by year, month, day (#328, #341) and by how it was paid (#970); a shop list with each shop's total and a Cash or Profit switch (#975); the sales under a group grouped by their amount or profit (#983) | meets: each row's buyer opens the account (#936); a sale opens at its own address `/sales/$saleId`, and `?sale=` is taken there (#933) | meets |
 | `/staff/retail/sales-analysis` | Sales analysis | `page-sales-analysis` v1 | meets: top lists; a shop list with each shop's total and a Cash or Profit switch (#975) | meets: totals open All sales; items and branches open their page | meets |
 | `/staff/retail/sales/$saleId` | Sale (new) | `page-sale-record` v1 | meets: one record | meets: the buyer opens the account (#936), the branch and each line's item | meets: an unknown sale, or one at a branch the person does not work at, reads as not found |
-| `/staff/retail/savings` | Savings | `page-savings` v1 | meets: grouped | meets: the saved summary's branch opens the branch page (this change) | meets |
+| `/staff/retail/savings` | Savings | `page-savings` v3 | meets: grouped in the person's Group by order; fixed #1142: the form left the list page, Add savings is the round + | meets | meets |
+| `/staff/retail/savings/new` | Add savings | `page-savings-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/settings` | Retail settings | `page-retail-settings` v5 | meets: sections | meets | meets |
 | `/staff/retail/stock` | Stock | `page-stock` v4 | meets: grouped by category | meets: Open the item on each row; `?item=` and `?branch=` | meets |
 | `/staff/retail/stock-by-location` | Stores and shops | `page-stock-by-location` v1 | meets: branches behind Show branches on a phone | meets: each item and each branch open (this change) | meets |
@@ -284,7 +289,8 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/usage` | Usage and damage | `page-usage` v3 | meets: one form | meets: See the stock | meets |
 | `/staff/retail/usage-history` | Past usage and damage | `page-usage-history` v1 | meets: grouped, Show older records | meets: each item opens the item page at that branch (this change) | meets |
 | `/staff/retail/valuation` | Stock value | `page-valuation` v3 | meets: grouped by category (#798) | meets: items, branches and categories open | meets |
-| `/staff/retail/withdrawals` | Cash withdrawals | `page-withdrawals` v1 | meets: grouped | meets: the saved summary's branch opens the branch page (this change) | meets |
+| `/staff/retail/withdrawals` | Cash withdrawals | `page-withdrawals` v2 | meets: grouped in the person's Group by order; fixed #1142: the form left the list page, Add withdrawal is the round + | meets | meets |
+| `/staff/retail/withdrawals/new` | Add withdrawal | `page-withdrawal-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/setup` | Business set-up | `page-setup` v2 | meets: sections | meets: each opens its page | meets |
 | `/staff/setup/approvals` | Approval rules | `page-approval-rules` v1 | meets: short list | meets | meets |
 | `/staff/setup/billing` | Plan and billing | `page-billing` v2 | meets | meets | meets (#798) |

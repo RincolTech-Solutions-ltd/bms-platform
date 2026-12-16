@@ -2090,3 +2090,44 @@ td.num.qty-packs {
 .count-app-row > p {
   margin: 0;
 }
+
+/* The round + of a list or report page (issue #1142, ADR-169), as in the owner's old app: bottom right, above the bottom tabs
+   (and the home indicator), never at the top of the page. The page keeps room under its last row so the button never covers it. */
+.add-fab {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + max(var(--tab-bar-offset, 0px), env(safe-area-inset-bottom)));
+  z-index: var(--z-nav);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-lg);
+  text-decoration: none;
+  transition: transform var(--transition);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.add-fab svg {
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.add-fab:active {
+  transform: scale(0.96);
+}
+
+.add-fab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+main:has(.add-fab) {
+  padding-bottom: calc(var(--space-8) + 2 * var(--space-4));
+}
