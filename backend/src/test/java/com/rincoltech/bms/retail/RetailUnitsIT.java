@@ -704,13 +704,13 @@ class RetailUnitsIT extends IntegrationTest {
 
     @Test
     void theProductImportReadsThePackColumnsOnlyWhileTheCapabilityIsOn() {
-        String csv = "code,description,category,unit,sell price,pack unit,pack factor\n"
-                + "IMP-U1,Test item one,Test Category,piece,100,carton,12\n"
-                + "IMP-U2,Test item two,Test Category,piece,200,,\n"
-                + "IMP-U3,Test item three,Test Category,piece,300,box,0\n"
-                + "IMP-U4,Test item four,Test Category,piece,400,piece,6\n"
-                + "IMP-U5,Test item five,Test Category,piece,500,box,\"12,5\"\n"
-                + "IMP-U6,Test item six,Test Category,piece,600,box,0.5\n";
+        String csv = "code,description,category,unit,sell price,cost price,pack unit,pack factor\n"
+                + "IMP-U1,Test item one,Test Category,piece,100,60,carton,12\n"
+                + "IMP-U2,Test item two,Test Category,piece,200,150,,\n"
+                + "IMP-U3,Test item three,Test Category,piece,300,250,box,0\n"
+                + "IMP-U4,Test item four,Test Category,piece,400,350,piece,6\n"
+                + "IMP-U5,Test item five,Test Category,piece,500,450,box,\"12,5\"\n"
+                + "IMP-U6,Test item six,Test Category,piece,600,550,box,0.5\n";
         ResponseEntity<JsonNode> off = api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMINISTRATOR);
         assertThat(off.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(off.getBody().get("rows").get(0).get("outcome").asString()).isEqualTo("error");
@@ -752,7 +752,8 @@ class RetailUnitsIT extends IntegrationTest {
                 "/products/import?dry_run=true",
                 Map.of(
                         "csv",
-                        "code,description,category,unit,sell price\nIMP-U9,Test item nine,Test Category,piece,900\n"),
+                        "code,description,category,unit,sell price,cost price\n"
+                                + "IMP-U9,Test item nine,Test Category,piece,900,700\n"),
                 ADMINISTRATOR);
         assertThat(plain.getBody().get("added").asInt()).isEqualTo(1);
     }

@@ -463,9 +463,9 @@ class RetailPackLadderIT extends IntegrationTest {
         assertThat(sizes.getStatusCode()).as("%s", sizes.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(sizes.getBody().toString()).contains("fixed_count");
 
-        String csv = "code,description,category,unit,sell price,pack unit,pack factor\n"
-                + "EGG-1,Test Egg Ten,Test Sockets,Piece,500,Dozen,10\n"
-                + "EGG-2,Test Egg Twelve,Test Sockets,Piece,500,Doz,12\n";
+        String csv = "code,description,category,unit,sell price,cost price,pack unit,pack factor\n"
+                + "EGG-1,Test Egg Ten,Test Sockets,Piece,500,400,Dozen,10\n"
+                + "EGG-2,Test Egg Twelve,Test Sockets,Piece,500,400,Doz,12\n";
         JsonNode rows = api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMIN + ",core.settings.manage")
                 .getBody()
                 .get("rows");

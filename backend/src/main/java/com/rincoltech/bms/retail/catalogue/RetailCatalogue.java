@@ -288,7 +288,7 @@ public interface RetailCatalogue {
      * business has none of that name, and a switched-off one is refused as on Items. Issue #695: its packages are made with
      * it, as a new item's packs on Items (ADR-106, ADR-107), so a refused package saves nothing. Issue #1055: with
      * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151). Issue
-     * #1161 (ADR-174): with {@code keptBeforeCostRule} (see {@link #keptBeforeCostRule(java.time.Instant)}) it is made
+     * #1161 (ADR-174): with {@code keptBeforeCostRule} (see {@link #keptBeforeCostRule(boolean, Integer)}) it is made
      * without a buying price; otherwise it needs one, as on Items (422 {@code cost_required}).
      */
     NewItem createItem(

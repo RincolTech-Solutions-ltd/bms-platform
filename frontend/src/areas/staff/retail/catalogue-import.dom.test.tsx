@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 const admin = { ...mockMe('admin'), permissions: [...(mockMe('admin').permissions ?? []), 'core.settings.manage'] };
-const csv = 'code,description,category,unit,sell price\nOLD-7,Test bulb 12W,Lighting,piece,2000\n';
+const csv = 'code,description,category,unit,buying price,sell price\nOLD-7,Test bulb 12W,Lighting,piece,1500,2000\n';
 const result = (made: boolean) => ({
   dry_run: true, rows_read: 1, added: 1, skipped: 0, errors: 0, categories_created: [], units_created: [],
   rows: [{ line: 2, code: made ? '' : 'OLD-7', description: 'Test bulb 12W', outcome: 'added', message: made ? 'Would be added. The code OLD-7 in the file is not used.' : 'Would be added.' }],
@@ -48,5 +48,21 @@ describe('Let the app make the codes', () => {
     expect(await screen.findByText('Would be added. The code OLD-7 in the file is not used.')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Add 1 items' }));
     await waitFor(() => expect(importProducts).toHaveBeenLastCalledWith(csv, false, true));
+  });
+});
+
+// Review of #1163, must-fix 1 (ADR-174): a file makes every new item with its buying price, so the note no longer calls
+// the column optional for someone who sees buying prices.
+describe('The file note', () => {
+  it('names the buying price as a column every new item needs', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: admin, branch: admin.branches?.[0]?.id ?? '' }}><ImportPage /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    const note = document.querySelector('[data-tour="import-note"]')?.textContent ?? '';
+    expect(note).toContain('code, description, category, unit, buying price, selling price.');
+    expect(note).toContain('Every new item needs its buying price.');
+    expect(note).not.toContain('if you wish');
   });
 });

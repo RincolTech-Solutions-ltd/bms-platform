@@ -147,7 +147,7 @@ export function ItemDraftList({ rows, withCost, onChange }: { rows: ItemEdit[]; 
           <Field id={slug(i, 'category')} label="Category" value={r.category} onChange={(e) => set(i, { category: e.target.value })} />
           <Field id={slug(i, 'unit')} label={WORDS.singleUnit} tip={<HelpTip tip="singleUnit" />} value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} />
           <Field id={slug(i, 'sell')} label="Selling price" inputMode="decimal" value={r.sell} onChange={(e) => set(i, { sell: e.target.value })} error={r.sell.trim() === '' ? 'Add the selling price.' : null} />
-          {withCost && <Field id={slug(i, 'cost')} label="Buying price" optional inputMode="decimal" value={r.cost} onChange={(e) => set(i, { cost: e.target.value })} />}
+          {withCost && <Field id={slug(i, 'cost')} label="Buying price" inputMode="decimal" value={r.cost} onChange={(e) => set(i, { cost: e.target.value })} error={r.cost.trim() === '' ? 'Add the buying price.' : null} />}
           {(r.packUnit !== '' || r.packFactor !== '') && (
             <>
               <Field id={slug(i, 'pack')} label="Comes in a pack of" value={r.packUnit} onChange={(e) => set(i, { packUnit: e.target.value })} />

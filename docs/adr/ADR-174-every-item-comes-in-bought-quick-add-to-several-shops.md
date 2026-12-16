@@ -33,8 +33,11 @@ could only ever be added without one.
    custom role with the catalogue permission and without the profit permission can no longer add items.
 2. **A buying price on every add.** The forms ask it as needed (Add an item, Quick add, Add many, Add it here). On the server,
    every route that makes an item refuses one with no `cost_minor` above 0 with 422 `cost_required`: Quick add,
-   `POST /retail/products` and every size of `POST /retail/product-families`; Import items refuses such a row ("Type the buying
-   price") in a list with a `qty` column (Add many); a plain file of items without quantities reads as before. The one exception
+   `POST /retail/products` and every size of `POST /retail/product-families`; Import items makes an error row of every row that
+   would make an item with no buying price above 0 ("Type the buying price", or "Add a buying price column" when the file has
+   none), with or without a `qty` column: Add many, a plain file of items and a list the setup helper drafted alike (review of
+   #1163, must-fix 1). A row that makes no item (its code or name is there already, or Add to its stock) is read as before, and
+   a caller without `retail.profit.read` adds no items at all (decision 1). The one exception
    is work a phone kept with a build from before the rule, so the offline outbox never sticks (ADR-153). The one marker is the
    client rules version: every build from this one on writes `"rules": 2` (`RetailCatalogue.COST_RULES`) in every offline block
    it keeps, and a Quick add or a list whose `offline` block has no `rules` of 2 or more (`RetailCatalogue.keptBeforeCostRule`,

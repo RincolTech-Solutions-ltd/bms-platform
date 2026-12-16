@@ -65,9 +65,9 @@ class RetailInputGuardsIT extends IntegrationTest {
             assertThat(r.getStatusCode()).as("%s: %s", typed, r.getBody()).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(r.getBody().get("code").asString()).isEqualTo("item_code_made_by_app");
         }
-        String csv = "code,description,category,unit,sell price\n"
-                + "NB-1\u00a0,Test twin,Test Category NB-1,u-nb-1,500\n"
-                + "\uff2e\uff22-1,Test wide twin,Test Category NB-1,u-nb-1,500\n";
+        String csv = "code,description,category,unit,sell price,cost price\n"
+                + "NB-1\u00a0,Test twin,Test Category NB-1,u-nb-1,500,300\n"
+                + "\uff2e\uff22-1,Test wide twin,Test Category NB-1,u-nb-1,500,300\n";
         ResponseEntity<JsonNode> imported =
                 api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMIN + ",core.settings.manage");
         assertThat(imported.getStatusCode()).as("%s", imported.getBody()).isEqualTo(HttpStatus.OK);
@@ -76,10 +76,10 @@ class RetailInputGuardsIT extends IntegrationTest {
                 .isEqualTo(2);
         // The import keeps a file's codes while the tick is off, so it is where a code with a control character or a
         // Unicode space inside is refused now: an error row, never a code of its own.
-        String bad = "code,description,category,unit,sell price\n"
-                + "NB\u200b4,Test zero width,Test Category NB-1,u-nb-1,500\n"
-                + "NB\t5,Test tab,Test Category NB-1,u-nb-1,500\n"
-                + "NB\u00a03,Test inner space,Test Category NB-1,u-nb-1,500\n";
+        String bad = "code,description,category,unit,sell price,cost price\n"
+                + "NB\u200b4,Test zero width,Test Category NB-1,u-nb-1,500,300\n"
+                + "NB\t5,Test tab,Test Category NB-1,u-nb-1,500,300\n"
+                + "NB\u00a03,Test inner space,Test Category NB-1,u-nb-1,500,300\n";
         JsonNode rows = api.post("/products/import?dry_run=true", Map.of("csv", bad), ADMIN + ",core.settings.manage")
                 .getBody()
                 .get("rows");

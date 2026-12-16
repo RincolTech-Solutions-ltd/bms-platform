@@ -823,7 +823,8 @@ Notes:
   once before anything is made, through stock's own branch check (tenant and branch scoped). Such an apply runs under one
   `Idempotency-Key`, whose stored answer replays only to the person who stored it (ADR-026 decision 5). The `cost_price` column still
   needs `retail.profit.read`, the answer carries no cost, and the screen asks the buying price only of whoever holds it, as Quick add
-  does; adding a name that exists already as a second item is not offered on the list (Add to its stock instead).
+  does; since issue #1161 (ADR-174, review of #1163) every row that makes an item needs that buying price, with or without a `qty`
+  column, so an item is never made at cost 0 and its profit never overstated; adding a name that exists already as a second item is not offered on the list (Add to its stock instead).
 - Corrections of entry mistakes (issues #351 and #352, ADR-044, FR-RET-44 to FR-RET-46) add no permission, so the matrix is unchanged. Voiding a
   restock (`POST /retail/purchases/{id}/void`) and reading one restock need `retail.purchase.create`; the void needs it at **every** branch the
   restock added stock to (403 `permission_denied` when one is outside the caller's scope), because it takes stock out of all of them. Correcting a

@@ -304,15 +304,15 @@ class RetailBarcodesIT extends IntegrationTest {
 
     @Test
     void frRet68AnImportedCodeASpreadsheetDamagedIsRefusedUnlessTheRowSaysCode128() {
-        String header = "code,description,category,unit,sell price,barcode,barcode format\n";
+        String header = "code,description,category,unit,sell price,cost price,barcode,barcode format\n";
         JsonNode rows = api.post(
                         "/products/import?dry_run=true",
                         Map.of(
                                 "csv",
                                 header
-                                        + "IMP-SD1,Test soap,Soap,bar,1000,36000291452,\n"
-                                        + "IMP-SD2,Test oil,Oil,bottle,2000,4.00638E+12,\n"
-                                        + "IMP-SD3,Test salt,Salt,packet,500,36000291452,code128\n"),
+                                        + "IMP-SD1,Test soap,Soap,bar,1000,600,36000291452,\n"
+                                        + "IMP-SD2,Test oil,Oil,bottle,2000,1500,4.00638E+12,\n"
+                                        + "IMP-SD3,Test salt,Salt,packet,500,300,36000291452,code128\n"),
                         ADMINISTRATOR)
                 .getBody()
                 .get("rows");
@@ -436,8 +436,8 @@ class RetailBarcodesIT extends IntegrationTest {
                         "/products/import?dry_run=true",
                         Map.of(
                                 "csv",
-                                "code,description,category,unit,sell price,barcode\n"
-                                        + "IMP-IC1,Test soap,Soap,bar,1000," + EAN + "\n"),
+                                "code,description,category,unit,sell price,cost price,barcode\n"
+                                        + "IMP-IC1,Test soap,Soap,bar,1000,600," + EAN + "\n"),
                         ADMINISTRATOR)
                 .getBody()
                 .get("rows")
@@ -448,8 +448,8 @@ class RetailBarcodesIT extends IntegrationTest {
                 "/products/import?dry_run=false",
                 Map.of(
                         "csv",
-                        "code,description,category,unit,sell price,barcode\n" + "IMP-IC1,Test soap,Soap,bar,1000," + EAN
-                                + "\n"),
+                        "code,description,category,unit,sell price,cost price,barcode\n"
+                                + "IMP-IC1,Test soap,Soap,bar,1000,600," + EAN + "\n"),
                 ADMINISTRATOR);
         assertThat(applied.getStatusCode().is2xxSuccessful()).isFalse();
         assertThat(lookup(EAN).getBody().get("product").get("id").asString()).isEqualTo(held.toString());
@@ -462,7 +462,8 @@ class RetailBarcodesIT extends IntegrationTest {
         String etag = api.get("/products/" + old, ADMIN).getHeaders().getETag();
         api.call(HttpMethod.PATCH, "/products/" + old, Map.of("active", false), ADMIN, "*", Map.of("If-Match", etag));
         String csv =
-                "code,description,category,unit,sell price,barcode\nIMP-OFF1,Test soap,Soap,bar,1000," + EAN + "\n";
+                "code,description,category,unit,sell price,cost price,barcode\nIMP-OFF1,Test soap,Soap,bar,1000,600,"
+                        + EAN + "\n";
         JsonNode dry = api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMINISTRATOR)
                 .getBody()
                 .get("rows")
@@ -491,10 +492,10 @@ class RetailBarcodesIT extends IntegrationTest {
                         "/products/import?dry_run=true",
                         Map.of(
                                 "csv",
-                                "code,description,category,unit,sell price,barcode\n"
-                                        + "IMP-ER1,Test soap,Soap,bar,1000,TEST-ER-1|4006381333932\n"
-                                        + "IMP-ER2,Test oil,Oil,bottle,2000,TEST-ER-1\n"
-                                        + "IMP-ER3,Test salt,Salt,packet,500,TEST-ER-3 TEST-ER-3\n"),
+                                "code,description,category,unit,sell price,cost price,barcode\n"
+                                        + "IMP-ER1,Test soap,Soap,bar,1000,600,TEST-ER-1|4006381333932\n"
+                                        + "IMP-ER2,Test oil,Oil,bottle,2000,1500,TEST-ER-1\n"
+                                        + "IMP-ER3,Test salt,Salt,packet,500,300,TEST-ER-3 TEST-ER-3\n"),
                         ADMINISTRATOR)
                 .getBody()
                 .get("rows");
@@ -505,15 +506,15 @@ class RetailBarcodesIT extends IntegrationTest {
 
     @Test
     void frRet68TheImportFileCarriesBarcodesAndRefusesABadOrRepeatedOne() {
-        String header = "code,description,category,unit,sell price,barcode\n";
+        String header = "code,description,category,unit,sell price,cost price,barcode\n";
         ResponseEntity<JsonNode> dry = api.post(
                 "/products/import?dry_run=true",
                 Map.of(
                         "csv",
                         header
-                                + "IMP-BC1,Test soap,Soap,bar,1000," + EAN + " TEST-SOAP\n"
-                                + "IMP-BC2,Test oil,Oil,bottle,2000,4006381333932\n"
-                                + "IMP-BC3,Test salt,Salt,packet,500," + EAN + "\n"),
+                                + "IMP-BC1,Test soap,Soap,bar,1000,600," + EAN + " TEST-SOAP\n"
+                                + "IMP-BC2,Test oil,Oil,bottle,2000,1500,4006381333932\n"
+                                + "IMP-BC3,Test salt,Salt,packet,500,300," + EAN + "\n"),
                 ADMINISTRATOR);
         assertThat(dry.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode rows = dry.getBody().get("rows");
@@ -524,7 +525,7 @@ class RetailBarcodesIT extends IntegrationTest {
 
         ResponseEntity<JsonNode> applied = api.post(
                 "/products/import?dry_run=false",
-                Map.of("csv", header + "IMP-BC1,Test soap,Soap,bar,1000," + EAN + "|TEST-SOAP\n"),
+                Map.of("csv", header + "IMP-BC1,Test soap,Soap,bar,1000,600," + EAN + "|TEST-SOAP\n"),
                 ADMINISTRATOR);
         assertThat(applied.getStatusCode()).as("%s", applied.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(lookup("TEST-SOAP").getBody().get("product").get("code").asString())

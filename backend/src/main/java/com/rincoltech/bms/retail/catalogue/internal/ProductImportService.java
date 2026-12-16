@@ -137,9 +137,7 @@ class ProductImportService {
                                 + shown(required)
                                 + ". The columns are: code (leave it empty and the app makes one from the category),"
                                 + " description, category, unit, "
-                                + (principal.hasPermission("retail.profit.read")
-                                        ? "buying price (if you wish) and "
-                                        : "")
+                                + (principal.hasPermission("retail.profit.read") ? "buying price and " : "")
                                 + "selling price.");
             }
         }
@@ -204,13 +202,11 @@ class ProductImportService {
         if (bought) {
             stock.mayBuy(at);
         }
-        // Issue #1161 (ADR-174): a list with quantities (Add many) adds every new item with its buying price, for
-        // whoever sees buying prices; a file without quantities reads as before. Review of #1163: a list a phone kept
+        // Issue #1161 (ADR-174): every row that makes an item needs its buying price, for whoever sees buying prices,
+        // with or without a qty column (review of #1163, must-fix 1: a plain file is no exception). A list a phone kept
         // offline with a build from before the rule (its block has no rules of RetailCatalogue.COST_RULES) is taken as
-        // it
-        // was made, as Quick add's is.
-        boolean costNeeded = withQty
-                && principal.hasPermission("retail.profit.read")
+        // it was made, as Quick add's is.
+        boolean costNeeded = principal.hasPermission("retail.profit.read")
                 && !RetailCatalogue.keptBeforeCostRule(
                         request.offline() != null,
                         request.offline() == null ? null : request.offline().rules());
@@ -306,8 +302,6 @@ class ProductImportService {
             } else if (bought && qty != null && qty.signum() > 0 && (cost == null || cost <= 0)) {
                 problem = "Type what you paid for one: a list bought needs the buying price on every row with a"
                         + " quantity.";
-            } else if (costNeeded && !stockOnly && (cost == null || cost <= 0)) {
-                problem = "Type the buying price: every item is added with what you paid for one.";
             } else if ((sell != null && sell > RetailCatalogue.MAX_AMOUNT_MINOR)
                     || (cost != null && cost > RetailCatalogue.MAX_AMOUNT_MINOR)) {
                 problem = "A price is too large.";
@@ -406,6 +400,20 @@ class ProductImportService {
                         description.strip(),
                         "skipped",
                         "This name is repeated in the file (same as line " + sameLine + "); the first row is used."));
+                continue;
+            }
+            // Review of #1163, must-fix 1: checked here, on a row that makes an item; a row skipped above makes none.
+            if (costNeeded && (cost == null || cost <= 0)) {
+                seen.remove(key);
+                errors++;
+                report.add(new ImportRow(
+                        line,
+                        code,
+                        description.strip(),
+                        "error",
+                        withCost
+                                ? "Type the buying price: every item is added with what you paid for one."
+                                : "Add a buying price column: every item is added with what you paid for one."));
                 continue;
             }
             String off = offCategories.contains(categoryKey)
