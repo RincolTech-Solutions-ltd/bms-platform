@@ -18520,7 +18520,7 @@ export interface components {
             business_date?: string;
             /**
              * Format: uuid
-             * @description The sale's id (sale and credit_payment) or the receipt's (account_payment)
+             * @description The sale's id (sale), the payment's (credit_payment) or the receipt's (account_payment)
              */
             id?: string;
             /** @enum {string} */
@@ -18529,6 +18529,11 @@ export interface components {
             method?: "cash" | "mobile_money";
             /** @description The sale number or the receipt number */
             ref?: string;
+            /**
+             * Format: uuid
+             * @description The sale to open: the sale itself, or the credit sale a payment was made on
+             */
+            sale_id?: string;
         };
         /** @description A line of the text not read, and why */
         RetailMomoSkipped: {

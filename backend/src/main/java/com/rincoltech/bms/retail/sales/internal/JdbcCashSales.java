@@ -254,14 +254,14 @@ class JdbcCashSales implements CashSales {
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public List<Received> receivedBetween(UUID branchId, LocalDate from, LocalDate to) {
         return jdbc.sql("""
-                        SELECT 'sale' AS kind, s.id, s.sale_no AS ref, s.payment_method AS method, s.total_minor AS amount,
+                        SELECT 'sale' AS kind, s.id, s.id AS sale_id, s.sale_no AS ref, s.payment_method AS method, s.total_minor AS amount,
                                s.sale_date AS day, s.created_at, c.contact, coalesce(c.name, s.buyer_name) AS name
                           FROM retail_sales s
                           LEFT JOIN retail_customers c ON c.id = s.customer_id
                          WHERE s.branch_id = :branch AND s.sale_date BETWEEN :from AND :to AND s.status = 'completed'
                            AND NOT s.historical AND s.payment_method IN ('cash', 'mobile_money') AND s.money_day IS NULL
                         UNION ALL
-                        SELECT 'credit_payment', s.id, s.sale_no, p.method, p.amount_minor, p.paid_on, p.created_at,
+                        SELECT 'credit_payment', p.id, s.id, s.sale_no, p.method, p.amount_minor, p.paid_on, p.created_at,
                                c.contact, coalesce(c.name, s.buyer_name)
                           FROM retail_sale_payments p
                           JOIN retail_sales s ON s.id = p.sale_id
@@ -270,7 +270,7 @@ class JdbcCashSales implements CashSales {
                            AND s.status = 'completed' AND NOT p.historical AND p.method IN ('cash', 'mobile_money')
                            AND NOT EXISTS (SELECT 1 FROM retail_account_payment_allocations a WHERE a.sale_payment_id = p.id)
                         UNION ALL
-                        SELECT 'account_payment', r.id, r.receipt_no, r.method, r.amount_minor, r.paid_on, r.created_at,
+                        SELECT 'account_payment', r.id, NULL::uuid, r.receipt_no, r.method, r.amount_minor, r.paid_on, r.created_at,
                                c.contact, c.name
                           FROM retail_account_payments r
                           JOIN retail_customers c ON c.id = r.customer_id
@@ -284,6 +284,7 @@ class JdbcCashSales implements CashSales {
                 .query((rs, n) -> new Received(
                         rs.getString("kind"),
                         rs.getObject("id", UUID.class),
+                        rs.getObject("sale_id", UUID.class),
                         rs.getString("ref"),
                         rs.getString("method"),
                         rs.getLong("amount"),

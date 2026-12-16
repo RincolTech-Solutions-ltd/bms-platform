@@ -18270,7 +18270,7 @@
             "type" : "string"
           },
           "id" : {
-            "description" : "The sale's id (sale and credit_payment) or the receipt's (account_payment)",
+            "description" : "The sale's id (sale), the payment's (credit_payment) or the receipt's (account_payment)",
             "format" : "uuid",
             "type" : "string"
           },
@@ -18284,6 +18284,11 @@
           },
           "ref" : {
             "description" : "The sale number or the receipt number",
+            "type" : "string"
+          },
+          "sale_id" : {
+            "description" : "The sale to open: the sale itself, or the credit sale a payment was made on",
+            "format" : "uuid",
             "type" : "string"
           }
         }

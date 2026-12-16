@@ -8,6 +8,8 @@ import com.rincoltech.bms.kernel.MobileMoneyStatement.Read;
 import com.rincoltech.bms.kernel.MobileMoneyStatement.Skipped;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -102,6 +104,87 @@ class MobileMoneyStatementTest {
         assertThat(read.skipped())
                 .containsExactly(
                         new Skipped(3, "not_money_in"), new Skipped(4, "duplicate"), new Skipped(5, "no_date"));
+    }
+
+    // JUSTIFICATION-A3: one test per must-fix rule of the PR 1175 review (message split, money out, duplicates, CSV
+    // lines).
+    static String received(long amount, String from, String time, String id) {
+        return "You have received UGX " + String.format(java.util.Locale.ROOT, "%,d", amount) + " from " + from
+                + " on 2026-12-15 " + time + "." + (id == null ? "" : " Transaction Id: " + id + ".");
+    }
+
+    @Test
+    void frRet124_tenMessagesOneALineAboveABlankLineAndOneMoreAreElevenPaymentsNotOne() {
+        List<String> ten = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) {
+            ten.add(received(1_000L * i, "TEST BUYER " + i, "08:" + (10 + i), "500000001" + (10 + i)));
+        }
+        String text = String.join("\n", ten) + "\n\n" + received(11_000, "TEST BUYER 11", "09:00", "50000000121");
+
+        Read read = MobileMoneyStatement.read(text, 0, TODAY);
+
+        assertThat(read.skipped()).isEmpty();
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12);
+        assertThat(read.payments().stream().mapToLong(Payment::amountMinor).sum())
+                .isEqualTo(66_000);
+    }
+
+    @Test
+    void frRet124_aMessageWrappedOverLinesStaysOneAndTwoPaymentsRunTogetherAreUnreadableNeverOne() {
+        String wrapped = "You have received UGX 4,000\nfrom TEST BUYER ONE on 2026-12-15 08:00.\n"
+                + "Your new balance: UGX 9,000. Transaction Id: 50000000131.";
+        String together = received(2_000, "TEST BUYER TWO", "08:10", null) + " "
+                + received(3_000, "TEST BUYER THREE", "08:20", null);
+
+        Read read = MobileMoneyStatement.read(wrapped + "\n\n" + together, 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1);
+        assertThat(read.payments().getFirst().amountMinor()).isEqualTo(4_000);
+        assertThat(read.skipped()).containsExactly(new Skipped(5, "unreadable"));
+    }
+
+    @Test
+    void frRet124_aMoneyOutWordWinsOverReceivedSoASentNoticeIsNotMoneyIn() {
+        String sent = "You have sent UGX 10,000 to TEST SUPPLIER 01 on 2026-12-15 12:00. The recipient has received it."
+                + " Transaction Id: 50000000141.";
+        String reversal = "Transfer to TEST SUPPLIER 02 reversed: UGX 5,000 received back on 2026-12-15 12:30.";
+
+        Read read = MobileMoneyStatement.read(sent + "\n" + reversal, 0, TODAY);
+
+        assertThat(read.payments()).isEmpty();
+        assertThat(read.skipped()).containsExactly(new Skipped(1, "not_money_in"), new Skipped(2, "not_money_in"));
+    }
+
+    @Test
+    void frRet124_anSmsWithoutAnIdPastedTwiceIsADuplicateByItsAmountTimeAndSender() {
+        String once = received(7_000, "TEST BUYER ONE (256700000101)", "10:00", null);
+        String text = String.join(
+                "\n",
+                once,
+                once,
+                received(7_000, "TEST BUYER TWO (256700000102)", "10:00", null),
+                received(7_000, "TEST BUYER ONE (256700000101)", "10:05", null));
+
+        Read read = MobileMoneyStatement.read(text, 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 3, 4);
+        assertThat(read.skipped()).containsExactly(new Skipped(2, "duplicate"));
+    }
+
+    @Test
+    void frRet124_aCsvLineIsThePhysicalLineEvenAfterAQuotedCellThatSpansLines() {
+        String csv = """
+                Transaction ID,Date,Type,From Name,Amount
+                50000000151,15/12/2026 09:15,Payment Received,"TEST BUYER ONE
+                SHOP 2",15000
+                50000000152,15/12/2026 09:40,Transfer Sent,TEST SUPPLIER 01,-20000
+                50000000153,15/12/2026 09:50,Payment Received,TEST BUYER TWO,4000
+                """;
+
+        Read read = MobileMoneyStatement.read(csv, 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(2, 5);
+        assertThat(read.skipped()).containsExactly(new Skipped(4, "not_money_in"));
     }
 
     @Test

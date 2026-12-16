@@ -820,8 +820,14 @@ final class CashbookApi {
             @Schema(allowableValues = {"sale", "credit_payment", "account_payment"})
             String kind,
 
-            @Schema(description = "The sale's id (sale and credit_payment) or the receipt's (account_payment)")
+            @Schema(
+                    description =
+                            "The sale's id (sale), the payment's (credit_payment) or the receipt's (account_payment)")
             UUID id,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "The sale to open: the sale itself, or the credit sale a payment was made on")
+            UUID saleId,
 
             @Schema(description = "The sale number or the receipt number")
             String ref,

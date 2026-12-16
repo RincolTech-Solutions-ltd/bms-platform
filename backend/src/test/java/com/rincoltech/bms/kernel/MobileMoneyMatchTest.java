@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Issue #1147 (ADR-175, FR-RET-124): {@link MobileMoneyMatch} pairs statement payments with records by the exact amount and
  * the day, prefers the sender's number, then a word of the name, then the time, matches mobile money records before cash
- * ones (a suspected wrong method), uses each once and answers the same whatever the order. Fabricated values.
+ * ones (a suspected wrong method, only when the number, the name or the time agrees too), uses each once and answers the
+ * same whatever the order. Fabricated values.
  */
 class MobileMoneyMatchTest {
 
@@ -74,6 +75,26 @@ class MobileMoneyMatchTest {
                 .containsEntry("matched", 1)
                 .containsEntry("wrong_method", 1)
                 .containsEntry("unmatched", 1);
+    }
+
+    @Test
+    void frRet124_aCashRecordWithOnlyTheAmountAndTheDayIsNeverAWrongMethod() {
+        Payment p = pay(1, 1_500, at(16, 0), "TEST BUYER ONE", "+256700000101", null);
+        Candidate morning = rec("S-1", "cash", 1_500, DAY, at(9, 0), null, null);
+        Candidate other = rec("S-2", "cash", 1_500, DAY, at(12, 0), "+256700000199", "Sample Customer Nine");
+
+        Result r = MobileMoneyMatch.match(List.of(p), List.of(morning, other), 0);
+
+        assertThat(r.lines()).extracting(Line::status).containsExactly(MobileMoneyMatch.UNMATCHED);
+        assertThat(r.lines().getFirst().candidate()).isNull();
+
+        Candidate byPhone = rec("S-3", "cash", 1_500, DAY, at(9, 30), "+256700000101", null);
+        Line line = MobileMoneyMatch.match(List.of(p), List.of(morning, other, byPhone), 0)
+                .lines()
+                .getFirst();
+        assertThat(line.status()).isEqualTo(MobileMoneyMatch.WRONG_METHOD);
+        assertThat(line.candidate().ref()).isEqualTo("S-3");
+        assertThat(line.reasons()).containsExactly("amount", "phone", "day");
     }
 
     @Test

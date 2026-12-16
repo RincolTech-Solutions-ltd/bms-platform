@@ -96,7 +96,17 @@ class RetailMomoMatchIT extends IntegrationTest {
     @Test
     void frRet124_aStatementIsMatchedToTheShopsSalesAndACashSaleOfAPaymentIsAWrongMethod() {
         JsonNode momo = cb.sale(hq, "mobile_money", product, "2", TODAY).getBody();
-        JsonNode cash = cb.sale(hq, "cash", product, "1", TODAY).getBody();
+        // A cash sale is a suspected wrong method only when more than the amount and the day agree: here the buyer's
+        // name.
+        Map<String, Object> named = new LinkedHashMap<>();
+        named.put("branch_id", hq);
+        named.put("payment_method", "cash");
+        named.put("sale_date", TODAY.toString());
+        named.put("buyer_name", "Test Buyer Two");
+        named.put("lines", List.of(Map.of("product_id", product, "qty", "1")));
+        JsonNode cash = cb.post("/sales", named, ALL).getBody();
+        // Another cash sale of the same amount with no name or phone: the named one is the one offered.
+        cb.sale(hq, "cash", product, "1", TODAY);
         JsonNode notPaid = cb.sale(hq, "mobile_money", product, "3", TODAY).getBody();
         long before = TestDatabase.owner()
                 .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ?")
@@ -155,7 +165,12 @@ class RetailMomoMatchIT extends IntegrationTest {
     void frRet124_aCreditSalesMobileMoneyPaymentIsMatchedToo() {
         JsonNode credit = cb.sale(hq, "credit", product, "4", TODAY).getBody();
         UUID sale = RetailTestSupport.id(credit);
-        assertThat(cb.pay(sale, 2_500, "mobile_money", TODAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> first = cb.pay(sale, 2_500, "mobile_money", TODAY);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> second = cb.pay(sale, 2_500, "mobile_money", TODAY);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String firstId = first.getBody().get("payment").get("id").asString();
+        String secondId = second.getBody().get("payment").get("id").asString();
 
         JsonNode body = match(sms(2_500, "TEST BUYER 01", "256700000105", "08:50:00", "50000000105"), ALL)
                 .getBody();
@@ -163,7 +178,37 @@ class RetailMomoMatchIT extends IntegrationTest {
         assertThat(statuses(body.get("lines"))).containsExactly("matched");
         JsonNode record = body.get("lines").get(0).get("record");
         assertThat(record.get("kind").asString()).isEqualTo("credit_payment");
-        assertThat(record.get("id").asString()).isEqualTo(sale.toString());
+        // Two payments on one credit sale are two records: each its own id, both naming the sale to open.
+        assertThat(record.get("id").asString()).isIn(firstId, secondId);
+        assertThat(record.get("sale_id").asString()).isEqualTo(sale.toString());
+        JsonNode left = body.get("not_on_statement");
+        assertThat(left).hasSize(1);
+        assertThat(left.get(0).get("id").asString())
+                .isIn(firstId, secondId)
+                .isNotEqualTo(record.get("id").asString());
+        assertThat(left.get(0).get("sale_id").asString()).isEqualTo(sale.toString());
+    }
+
+    // JUSTIFICATION-A3: the cross-tenant check the PR 1175 review asked for on this route.
+    @Test
+    void frRet124_anotherBusinessNeverSeesTheseSalesAndCannotNameThisShop() {
+        cb.sale(hq, "mobile_money", product, "2", TODAY);
+        TestDatabase.Fixture other = TestDatabase.tenant("cb-momo-other", false, true);
+        CashbookTestSupport them = new CashbookTestSupport(http, other);
+        String text = sms(3_000, "TEST BUYER ONE", "256700000101", "08:10:00", "50000000301");
+
+        Map<String, Object> own = new LinkedHashMap<>();
+        own.put("branch_id", other.headOffice());
+        own.put("text", text);
+        ResponseEntity<JsonNode> r = them.post("/momo-match", own, ALL);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(statuses(r.getBody().get("lines"))).containsExactly("unmatched");
+        assertThat(r.getBody().get("not_on_statement")).isEmpty();
+
+        Map<String, Object> ours = new LinkedHashMap<>();
+        ours.put("branch_id", hq);
+        ours.put("text", text);
+        assertThat(them.post("/momo-match", ours, ALL).getStatusCode()).isNotEqualTo(HttpStatus.OK);
     }
 
     @Test

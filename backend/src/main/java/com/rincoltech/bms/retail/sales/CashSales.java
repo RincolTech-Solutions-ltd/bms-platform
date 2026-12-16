@@ -56,8 +56,10 @@ public interface CashSales {
     List<Received> receivedBetween(UUID branchId, LocalDate from, LocalDate to);
 
     /**
-     * @param kind {@code sale}, {@code credit_payment} (the id is the credit sale's) or {@code account_payment} (the id is the
+     * @param kind {@code sale}, {@code credit_payment} (the id is the payment's) or {@code account_payment} (the id is the
      *     receipt's)
+     * @param saleId the sale's id (for a sale, its own id; for a credit payment, the credit sale's), null for a payment on
+     *     account
      * @param ref the sale number or the receipt number
      * @param method {@code cash} or {@code mobile_money}
      * @param contact the customer's contact as typed, or null
@@ -66,6 +68,7 @@ public interface CashSales {
     record Received(
             String kind,
             UUID id,
+            UUID saleId,
             String ref,
             String method,
             long amountMinor,

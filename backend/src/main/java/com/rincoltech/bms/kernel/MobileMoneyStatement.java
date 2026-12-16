@@ -26,12 +26,16 @@ import java.util.regex.Pattern;
  * <p>CSV: a header row names the columns (the usual names, any case, spaces or hyphens for underscores): an amount column
  * and a date column are needed; the transaction id, the type, the sender's name and number, and a separate time are read when
  * present. A row whose type says money went out (sent, transfer to, withdrawal, payment to, debit), or whose amount is below
- * zero, is skipped as {@code not_money_in}. SMS: each message is a paragraph (blank lines between messages) or, with no blank
- * line in the text, a line; a message that says money was received is read for the first amount with its currency, the
- * sender after "from", the date and time, and the transaction id ({@code Transaction Id}, {@code TID}, {@code ID}); a
- * message that says money was sent or withdrawn is skipped as {@code not_money_in}. A slash or hyphen date is day first, the
- * way both networks write it in Uganda. A date after today is skipped as {@code future_date}; a second line with an id
- * already read is skipped as {@code duplicate}.
+ * zero, is skipped as {@code not_money_in}; a row's line is the physical line it starts on, a quoted cell's line breaks
+ * counted. SMS: with no blank line in the text each line is a message; with blank lines each block is a message, and a line
+ * that opens a payment (a received or sent word with an amount and its currency) starts a new one inside a block that
+ * already holds one. A message with a money-out word (sent, withdrawn, paid to and the rest) is skipped as
+ * {@code not_money_in}, even when it also says "received"; a message that says received exactly once is read for the first
+ * amount with its currency, the sender after "from", the date and time, and the transaction id ({@code Transaction Id},
+ * {@code TID}, {@code ID}); one that says it twice or more holds two payments and is skipped as {@code unreadable}, never
+ * read as one. A slash or hyphen date is day first, the way both networks write it in Uganda. A date after today is skipped
+ * as {@code future_date}; a second line with an id already read, or an SMS without an id with the amount, time and sender
+ * of one already read, is skipped as {@code duplicate}.
  */
 public final class MobileMoneyStatement {
 
@@ -74,6 +78,7 @@ public final class MobileMoneyStatement {
     private static final Pattern DATE_TIME = Pattern.compile(
             "(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4}|\\d{1,2}[ -][A-Za-z]{3}[ -]\\d{4})(?:(?:\\s+at\\s+|[ T,]+)(\\d{1,2}:\\d{2}(?::\\d{2})?))?");
     private static final Pattern FORMULA = Pattern.compile("^[=+\\-@]+");
+    private static final Pattern BLANK_LINE = Pattern.compile("\n[ \t]*\n");
 
     private static final Map<String, String> COLUMNS = new HashMap<>();
 
@@ -182,9 +187,12 @@ public final class MobileMoneyStatement {
         List<Payment> payments = new ArrayList<>();
         List<Skipped> skipped = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        int next = 1 + span(rows.getFirst());
         for (int n = 1; n < rows.size(); n++) {
             List<String> cells = rows.get(n);
-            int line = n + 1;
+            // The physical line the row starts on, since a quoted cell can hold line breaks.
+            int line = next;
+            next += span(cells);
             if (cells.stream().allMatch(String::isBlank)) {
                 continue;
             }
@@ -236,49 +244,29 @@ public final class MobileMoneyStatement {
         return new Read("csv", List.copyOf(payments), List.copyOf(skipped));
     }
 
+    /** One pasted message and the physical line it starts on, from 1. */
+    private record Message(int line, String body) {}
+
     private static Read sms(String text, int exponent, LocalDate today) {
-        String[] lines = text.split("\n", -1);
-        boolean paragraphs = text.matches("(?s).*\n\\s*\n.*");
-        List<Payment> payments = new ArrayList<>();
-        List<Skipped> skipped = new ArrayList<>();
-        Set<String> ids = new HashSet<>();
-        int start = -1;
-        StringBuilder message = new StringBuilder();
-        List<String[]> messages = new ArrayList<>();
-        for (int i = 0; i < lines.length; i++) {
-            String l = lines[i].strip();
-            if (l.isEmpty()) {
-                if (start >= 0) {
-                    messages.add(new String[] {String.valueOf(start + 1), message.toString()});
-                    start = -1;
-                    message.setLength(0);
-                }
-                continue;
-            }
-            if (!paragraphs) {
-                messages.add(new String[] {String.valueOf(i + 1), l});
-                continue;
-            }
-            if (start < 0) {
-                start = i;
-            } else {
-                message.append(' ');
-            }
-            message.append(l);
-        }
-        if (start >= 0) {
-            messages.add(new String[] {String.valueOf(start + 1), message.toString()});
-        }
+        List<Message> messages = messages(text);
         if (messages.size() > MAX_LINES) {
             throw invalid(
                     "statement_too_large", "There are more than " + MAX_LINES + " messages; paste them in parts.");
         }
-        for (String[] m : messages) {
-            int line = Integer.parseInt(m[0]);
-            String body = m[1];
-            boolean in = RECEIVED.matcher(body).find();
-            if (!in) {
-                skipped.add(new Skipped(line, MONEY_OUT.matcher(body).find() ? "not_money_in" : "unreadable"));
+        List<Payment> payments = new ArrayList<>();
+        List<Skipped> skipped = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Message m : messages) {
+            int line = m.line();
+            String body = m.body();
+            // Money-out words win over "receive": "the recipient has received" in a sent notice is not money in.
+            if (MONEY_OUT.matcher(body).find()) {
+                skipped.add(new Skipped(line, "not_money_in"));
+                continue;
+            }
+            // No word says money came in, or more than one does: two payments run together are never read as one.
+            if (RECEIVED.matcher(body).results().count() != 1) {
+                skipped.add(new Skipped(line, "unreadable"));
                 continue;
             }
             Matcher amountMatch = AMOUNT_WITH_CURRENCY.matcher(body);
@@ -302,22 +290,73 @@ public final class MobileMoneyStatement {
             }
             Matcher idMatch = TXN_ID.matcher(body);
             String id = idMatch.find() ? safe(idMatch.group(1).replaceAll("[.\\-]+$", ""), 40) : null;
-            if (id != null && !ids.add(id)) {
+            Matcher fromMatch = FROM.matcher(body);
+            String from = fromMatch.find() ? fromMatch.group(1) : null;
+            String name = nameIn(from);
+            String phone = phoneIn(from).orElse(null);
+            // A message without an id is the same message again when its amount, time and sender are the same.
+            String key = id != null
+                    ? "id:" + id
+                    : "at:" + amount + "|" + at.get() + "|"
+                            + (phone != null ? phone : name == null ? "" : name.toLowerCase(Locale.ROOT));
+            if (!seen.add(key)) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
-            Matcher fromMatch = FROM.matcher(body);
-            String from = fromMatch.find() ? fromMatch.group(1) : null;
-            payments.add(new Payment(
-                    line,
-                    provider(body),
-                    id,
-                    amount,
-                    at.get(),
-                    nameIn(from),
-                    phoneIn(from).orElse(null)));
+            payments.add(new Payment(line, provider(body), id, amount, at.get(), name, phone));
         }
         return new Read("sms", List.copyOf(payments), List.copyOf(skipped));
+    }
+
+    /**
+     * The messages of pasted SMS text. With no blank line in the text each line is a message. With blank lines a block is a
+     * message, except that a line opening a payment (a received or sent word with an amount and its currency) starts a new
+     * message when the one being read already holds one: ten messages pasted one a line above a blank line stay ten.
+     */
+    private static List<Message> messages(String text) {
+        String[] lines = text.split("\n", -1);
+        boolean paragraphs = BLANK_LINE.matcher(text).find();
+        List<Message> out = new ArrayList<>();
+        int start = -1;
+        boolean opened = false;
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i <= lines.length; i++) {
+            String l = i < lines.length ? lines[i].strip() : "";
+            boolean opens = !l.isEmpty() && opensAPayment(l);
+            if (l.isEmpty() || !paragraphs || (opens && opened)) {
+                if (start >= 0) {
+                    out.add(new Message(start + 1, body.toString()));
+                }
+                start = -1;
+                opened = false;
+                body.setLength(0);
+                if (l.isEmpty()) {
+                    continue;
+                }
+            }
+            if (start < 0) {
+                start = i;
+            } else {
+                body.append(' ');
+            }
+            body.append(l);
+            opened |= opens;
+        }
+        return out;
+    }
+
+    private static boolean opensAPayment(String line) {
+        return (RECEIVED.matcher(line).find() || MONEY_OUT.matcher(line).find())
+                && AMOUNT_WITH_CURRENCY.matcher(line).find();
+    }
+
+    /** The physical lines a parsed row took: one, and one more for each line break inside a quoted cell. */
+    private static int span(List<String> cells) {
+        int lines = 1;
+        for (String c : cells) {
+            lines += (int) c.chars().filter(ch -> ch == '\n').count();
+        }
+        return lines;
     }
 
     /** {@code mtn}, {@code airtel} or null when the text does not say. */

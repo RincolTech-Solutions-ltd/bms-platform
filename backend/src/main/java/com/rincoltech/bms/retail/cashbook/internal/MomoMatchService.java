@@ -15,7 +15,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -76,8 +78,12 @@ class MomoMatchService {
                     "The statement covers more than " + MAX_DAYS + " days; paste up to two months at a time.");
         }
         ZoneId zone = tenant.profile().timezone();
-        List<Candidate> candidates = sales.receivedBetween(branch, from, to).stream()
+        List<CashSales.Received> received = sales.receivedBetween(branch, from, to).stream()
                 .filter(r -> "mobile_money".equals(r.method()) || "sale".equals(r.kind()))
+                .toList();
+        Map<UUID, UUID> saleOf = new HashMap<>();
+        received.stream().filter(r -> r.saleId() != null).forEach(r -> saleOf.put(r.id(), r.saleId()));
+        List<Candidate> candidates = received.stream()
                 .map(r -> new Candidate(
                         r.kind(),
                         r.id(),
@@ -101,12 +107,12 @@ class MomoMatchService {
                 counts.get(MobileMoneyMatch.MATCHED),
                 counts.get(MobileMoneyMatch.WRONG_METHOD),
                 counts.get(MobileMoneyMatch.UNMATCHED),
-                result.lines().stream().map(MomoMatchService::line).toList(),
-                result.notOnStatement().stream().map(MomoMatchService::record).toList(),
+                result.lines().stream().map(l -> line(l, saleOf)).toList(),
+                result.notOnStatement().stream().map(c -> record(c, saleOf)).toList(),
                 skipped);
     }
 
-    private static CashbookApi.MomoLine line(MobileMoneyMatch.Line l) {
+    private static CashbookApi.MomoLine line(MobileMoneyMatch.Line l, Map<UUID, UUID> saleOf) {
         Payment p = l.payment();
         return new CashbookApi.MomoLine(
                 p.line(),
@@ -117,11 +123,12 @@ class MomoMatchService {
                 p.senderName(),
                 p.senderPhone() == null ? null : Masking.lastFour(p.senderPhone()),
                 l.status(),
-                l.candidate() == null ? null : record(l.candidate()),
+                l.candidate() == null ? null : record(l.candidate(), saleOf),
                 l.reasons());
     }
 
-    private static CashbookApi.MomoRecord record(Candidate c) {
-        return new CashbookApi.MomoRecord(c.kind(), c.id(), c.ref(), c.method(), c.amountMinor(), c.day());
+    private static CashbookApi.MomoRecord record(Candidate c, Map<UUID, UUID> saleOf) {
+        return new CashbookApi.MomoRecord(
+                c.kind(), c.id(), saleOf.get(c.id()), c.ref(), c.method(), c.amountMinor(), c.day());
     }
 }

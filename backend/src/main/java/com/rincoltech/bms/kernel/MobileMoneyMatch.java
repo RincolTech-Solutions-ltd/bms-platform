@@ -30,7 +30,9 @@ import java.util.UUID;
  * <ol>
  *   <li>Records saved as mobile money are matched first: the payment is {@code matched}.</li>
  *   <li>A payment still unmatched that pairs with a record saved as cash (the caller lists only records it can correct) is
- *       {@code wrong_method}: the money came by mobile money and was saved as cash.</li>
+ *       {@code wrong_method}: the money may have come by mobile money and been saved as cash. The amount and the day are not
+ *       enough here: the sender's number, a word of the name or a time within 30 minutes must agree too, since a shop that
+ *       sells many items at one price would otherwise pair every payment with an arbitrary cash sale.</li>
  *   <li>Any other payment is {@code unmatched}; any mobile money record left is listed as not on the statement.</li>
  * </ol>
  */
@@ -134,6 +136,14 @@ public final class MobileMoneyMatch {
                 if (minutes <= 30) {
                     score += 1;
                     reasons.add("time");
+                }
+                // A cash record needs more than the amount and the day: in a shop selling many items at one price, any
+                // cash sale would do, and the owner would be sent to change a genuine cash sale.
+                if (WRONG_METHOD.equals(status)
+                        && !reasons.contains("phone")
+                        && !reasons.contains("name")
+                        && !reasons.contains("time")) {
+                    continue;
                 }
                 pairs.add(new Pair(p, c, score, minutes, List.copyOf(reasons)));
             }

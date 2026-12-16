@@ -1491,11 +1491,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (mobile money matching, first slice, issue #1147, ADR-175, FR-RET-124, FR-SAV-08):** no migration, no new permission, nothing
   stored. `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV export or SMS lines by fixed rules (lines not read
   are listed with why, never guessed) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and day, ranked by the
-  sender's number, name and time: matched, `wrong_method` (a cash record of it) or unmatched, and mobile money records left are not on
-  the statement. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
+  sender's number, name and time: matched, `wrong_method` (a cash record of it whose number, name or time within 30 minutes agrees
+  too, never the amount and day alone) or unmatched, and mobile money records left are not on the statement. SMS messages pasted
+  one a line stay apart even above a blank line, a money-out word wins over "received", two payments in one message are
+  `unreadable`, an SMS without an id is de-duplicated by amount, time and sender, and a CSV line is the physical line; a credit
+  payment is its own record with `sale_id`. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
   `CashSales.receivedBetween`) and `POST /lending/momo-match` (insights; repayments and deposits by read scope, a day either side).
-  Screen: Check mobile money (`/staff/retail/cash-summary/momo`, tour `page-momo-match`), a cash sale one tap to the sale for Edit this
-  sale. Deferred: PDF upload, the grounded AI fallback, a stored match feeding the cash book's Why? and the evening report, float
+  Screen: Check mobile money (`/staff/retail/cash-summary/momo`, tour `page-momo-match`), a cash sale shown as "Maybe saved as cash"
+  with what agreed and one tap to the sale for Edit this sale (a till without the sale history is told to ask the owner). Deferred: PDF upload, the grounded AI fallback, a stored match feeding the cash book's Why? and the evening report, float
   moves (#987), the lending screen. Tests: `MobileMoneyStatementTest`, `MobileMoneyMatchTest`, `RetailMomoMatchIT`,
   `LendingMomoMatchIT`, `momo-match.dom.test.tsx`, `permissions.test.ts`.
 - **Built (why the cash looks wrong, issue #1146, ADR-172, FR-RET-123):** no migration, no new permission. `CashGapRules`
@@ -2194,7 +2197,8 @@ Accepted (this list is the ADR index):
 - ADR-175 A mobile money statement is matched by fixed rules and never stored (Accepted, #1147): the pure
   `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV or SMS lines (lines not read are listed with why,
   never guessed, no AI) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and the day, the sender's number,
-  name and time ranking the pairs: matched to mobile money, `wrong_method` against cash, else unmatched;
+  name and time ranking the pairs: matched to mobile money, `wrong_method` against cash only when the number, name or time agrees
+  too, else unmatched;
   `POST /retail/momo-match` (the cash book and the till; sales, credit payments, payments on account) and
   `POST /lending/momo-match` (insights; repayments and deposits by read scope); nothing stored, the number masked; no migration
 

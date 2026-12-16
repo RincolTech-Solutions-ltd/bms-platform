@@ -22,24 +22,36 @@ a statement holds the names and numbers of the business's customers.
    network, clock or database, used by retail and lending alike. The kernel is the only module both verticals may use, and the
    reading has nothing of either vertical in it.
 2. **Reading is by fixed rules only.** A CSV is recognised by its header (an amount and a date column under their usual names;
-   the id, type, sender name, sender number and a separate time are read when present). Otherwise the text is SMS: a message
-   per paragraph, or per line when there is no blank line; a message that says money was received gives the first amount with
-   its currency, the sender after "from", the date and time and the transaction id. A slash or hyphen date is day first. Each
-   line not read is listed with its reason (`not_money_in`, `unreadable`, `no_date`, `future_date`, `duplicate`), never
-   guessed and never silently dropped. There is no AI reading in this slice: an odd layout shows as unreadable lines.
+   the id, type, sender name, sender number and a separate time are read when present; a row's line is the physical line it
+   starts on, counting the line breaks inside quoted cells). Otherwise the text is SMS: a message per line when there is no
+   blank line; with blank lines a message per block, except that a line opening a payment (a received or sent word with an
+   amount and its currency) starts a new message inside a block that already holds one, so messages pasted one a line above a
+   blank line stay apart. A message with a money-out word (sent, withdrawn, paid to and the rest) is `not_money_in` even when
+   it also says "received"; one that says received exactly once gives the first amount with its currency, the sender after
+   "from", the date and time and the transaction id; one that says it twice or more holds two payments and is `unreadable`,
+   never read as one. A slash or hyphen date is day first. A repeated transaction id, or for an SMS without one the same
+   amount, time and sender, is a `duplicate`. Each line not read is listed with its reason (`not_money_in`, `unreadable`,
+   `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
+   odd layout shows as unreadable lines.
 3. **Matching is exact and deterministic.** A payment may pair with a record of exactly the same amount, whose day is the
    payment's (a shop) or within one day either side (a lender, whose repayment is often taken the next morning), and whose
    network agrees when both name one. The pairs are ranked by the sender's number equal to the record's (+4), a shared word of
    the name (+2), the same day (+1) and within 30 minutes (+1), then the nearer time, the statement line and the reference,
    and taken greedily, each payment and record once. Mobile money records are matched first (`matched`); a payment left that
-   pairs with a cash record is `wrong_method`; the rest is `unmatched`; mobile money records left are "not on the statement".
+   pairs with a cash record whose number, a word of the name or a time within 30 minutes agrees as well as the amount and the
+   day is `wrong_method`, shown as a maybe with what agreed (the amount and the day alone are not enough: a shop selling many
+   items at one price would have every payment paired with an arbitrary cash sale, and the owner sent to change a genuine
+   one); the rest is `unmatched`; mobile money records left are "not on the statement". A payment on a credit sale is its own
+   record (its own id, with the sale's id to open), so two payments on one sale are never one.
 4. **Retail: `POST /retail/momo-match`** in the cash book module, under `retail.cashbook.read` and the till (ADR-055). It reads
    the shop's completed cash and mobile money sales, the cash and mobile money payments on credit sales not allocated from a
    payment on account, and the posted payments on account, through the sales port `CashSales.receivedBetween`. Only a cash
-   sale can be a wrong method, since Edit this sale corrects its way of paying; the screen opens the sale for that one tap.
+   sale can be a wrong method, since Edit this sale corrects its way of paying; the screen opens the sale for that one tap, or
+   tells a till without the sale history to ask the owner.
 5. **Lending: `POST /lending/momo-match`** in the insights read model, which already reads the loan and savings tables:
    repayments from the branches of `lending.loans.read` (the route's permission) and deposits from those of
-   `lending.savings.read`. A wrong method is corrected by the reversal (its maker-checker, ADR-026) and a new record, never by
+   `lending.savings.read`, each list narrowed to the branches its own permission covers when a `branch_id` is named. A wrong
+   method is corrected by the reversal (its maker-checker, ADR-026) and a new record, never by
    the match.
 6. **Nothing is stored.** The statement, its names and numbers live only in the request; the answer is `no-store`, the
    sender's number leaves masked to its last four digits, and nothing is logged or audited. No migration and no permission.
