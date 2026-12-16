@@ -709,6 +709,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help/ask/figures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether questions about the business's own figures may be asked now, and why not (issue #1148) */
+        get: operations["getAskFiguresStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/help/setup": {
         parameters: {
             query?: never;
@@ -1202,6 +1219,23 @@ export interface paths {
         get: operations["getAdvisorBrief"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/advisor/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask about my portfolio: a plain question answered with the figure from the insights report behind it and a link; the model only picks the report and never sees a figure (issues #230, #1148) */
+        post: operations["askLendingFigures"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7474,6 +7508,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/reports/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask your shop: a plain question about the shops' own figures, answered with the figure from the report behind it and a link to that report; the model only picks the report (issue #1148) */
+        post: operations["askRetailFigures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/business-evaluation": {
         parameters: {
             query?: never;
@@ -10121,6 +10172,12 @@ export interface components {
             id?: string;
             title?: string;
         };
+        AskFiguresStatus: {
+            /** @description Questions about the business's own figures may be asked now (issue #1148, ADR-175); while false the box is not shown */
+            enabled?: boolean;
+            /** @description Why not, while enabled is false: ai_off, not_acknowledged, daily_cap or no_provider; null otherwise */
+            reason?: string;
+        };
         AskRequest: {
             /** @description The asker's language, for example en; the articles' language is used when there is none */
             locale?: string;
@@ -11142,6 +11199,22 @@ export interface components {
         };
         FeedbackList: {
             items?: components["schemas"]["FeedbackItem"][];
+        };
+        FigureAnswer: {
+            /** @description One or two sentences, written by the application, never by the model */
+            answer?: string;
+            link?: components["schemas"]["FigureLink"];
+            /** @description For unanswered only: unknown, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider or all_failed; null otherwise */
+            reason?: string;
+            /** @description figure: the answer holds a figure; not_allowed: the asker may not see it; unanswered: no figure, see reason */
+            source?: string;
+        };
+        FigureLink: {
+            label?: string;
+            to?: string;
+        };
+        FigureQuestion: {
+            question: string;
         };
         /** @description The same words whether or not the address matched */
         FindSignInAccepted: {
@@ -25940,6 +26013,26 @@ export interface operations {
             };
         };
     };
+    getAskFiguresStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskFiguresStatus"];
+                };
+            };
+        };
+    };
     getSetupHelperStatus: {
         parameters: {
             query?: never;
@@ -26771,6 +26864,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisorBrief"];
+                };
+            };
+        };
+    };
+    askLendingFigures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FigureQuestion"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureAnswer"];
                 };
             };
         };
@@ -37620,6 +37737,30 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+        };
+    };
+    askRetailFigures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FigureQuestion"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FigureAnswer"];
                 };
             };
         };

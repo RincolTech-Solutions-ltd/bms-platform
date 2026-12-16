@@ -18,6 +18,18 @@ final class AskApi {
             @Schema(description = "The help corpus revision the server answers from (ADR-095)")
             String revision) {}
 
+    @Schema(name = "AskFiguresStatus")
+    record FiguresStatus(
+            @Schema(
+                    description = "Questions about the business's own figures may be asked now (issue #1148, ADR-175);"
+                            + " while false the box is not shown")
+            boolean enabled,
+
+            @Schema(
+                    description = "Why not, while enabled is false: ai_off, not_acknowledged, daily_cap or no_provider;"
+                            + " null otherwise")
+            String reason) {}
+
     @Schema(name = "AskRequest")
     record AskRequest(
             @NotBlank @Size(min = 3, max = 300) String question,

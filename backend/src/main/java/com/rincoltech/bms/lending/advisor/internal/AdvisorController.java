@@ -1,5 +1,6 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
+import com.rincoltech.bms.core.help.FigureQuestions;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.RequiresPermission;
@@ -17,6 +18,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -25,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code /api/v1/lending/advisor} (chapter 7 section 7.11.24, ADR-037): today's brief and the assistant's settings.
- * Responses are never cached. The question box (#230) and the call list are later slices.
+ * Responses are never cached. The question box (#230) is {@code POST /questions} (issue #1148, ADR-175); the call list is a
+ * later slice.
  */
 @RestController
 @RequestMapping(path = "/api/v1/lending/advisor", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -34,10 +37,12 @@ class AdvisorController {
 
     private final BriefReadService briefs;
     private final AdvisorSettingsService settings;
+    private final AskPortfolioService questions;
 
-    AdvisorController(BriefReadService briefs, AdvisorSettingsService settings) {
+    AdvisorController(BriefReadService briefs, AdvisorSettingsService settings, AskPortfolioService questions) {
         this.briefs = briefs;
         this.settings = settings;
+        this.questions = questions;
     }
 
     @Schema(name = "UpdateAdvisorSettingsRequest", description = "Omitted fields are unchanged")
@@ -76,6 +81,17 @@ class AdvisorController {
                 .orElseGet(() -> ResponseEntity.noContent()
                         .cacheControl(CacheControl.noStore())
                         .build());
+    }
+
+    @PostMapping(path = "/questions", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @RequiresPermission("lending.advisor.use")
+    @Operation(
+            summary =
+                    "Ask about my portfolio: a plain question answered with the figure from the insights report behind"
+                            + " it and a link; the model only picks the report and never sees a figure (issues #230, #1148)",
+            operationId = "askLendingFigures")
+    ResponseEntity<FigureQuestions.Answer> question(@Valid @RequestBody FigureQuestions.Asked body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(questions.ask(body.question()));
     }
 
     @GetMapping("/settings")

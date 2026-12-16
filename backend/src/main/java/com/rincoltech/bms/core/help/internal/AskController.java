@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.help.internal;
 
+import com.rincoltech.bms.core.help.FigureQuestions;
 import com.rincoltech.bms.core.help.internal.AskApi.AskAnswer;
 import com.rincoltech.bms.core.help.internal.AskApi.AskRequest;
 import com.rincoltech.bms.core.help.internal.AskApi.AskStatus;
@@ -25,9 +26,21 @@ import org.springframework.web.bind.annotation.RestController;
 class AskController {
 
     private final AskService service;
+    private final FigureQuestions figures;
 
-    AskController(AskService service) {
+    AskController(AskService service, FigureQuestions figures) {
         this.service = service;
+        this.figures = figures;
+    }
+
+    @GetMapping("/figures")
+    @AuthenticatedEndpoint(kind = "staff")
+    @Operation(
+            summary = "Whether questions about the business's own figures may be asked now, and why not (issue #1148)",
+            operationId = "getAskFiguresStatus")
+    AskApi.FiguresStatus figuresStatus() {
+        String reason = figures.refusal();
+        return new AskApi.FiguresStatus(reason == null, reason);
     }
 
     @GetMapping

@@ -44,15 +44,24 @@ class FigureNotesService implements FigureNotes {
 
     @Override
     public Result write(Request request) {
+        return send(
+                request.kind(),
+                new LlmClient.Request(
+                        List.of(
+                                new LlmClient.Message("system", request.instructions()),
+                                new LlmClient.Message("user", request.figures())),
+                        request.maxTokens(),
+                        false));
+    }
+
+    /**
+     * One prompt through the chain, cheapest provider first, each call reserved before it is made; also the path of {@link
+     * FigureQuestionsService} (issue #1148), whose prompt asks for a JSON object.
+     */
+    Result send(String kind, LlmClient.Request prompt) {
         if (providers.chain().isEmpty()) {
             return Result.none("no_provider");
         }
-        LlmClient.Request prompt = new LlmClient.Request(
-                List.of(
-                        new LlmClient.Message("system", request.instructions()),
-                        new LlmClient.Message("user", request.figures())),
-                request.maxTokens(),
-                false);
         long estimatedInput = Math.max(1, (prompt.characters() + 2L) / 3);
         for (AskProviders.Provider provider : providers.chain()) {
             long reserved = provider.config().costMicro(estimatedInput, prompt.maxTokens());
@@ -69,7 +78,7 @@ class FigureNotesService implements FigureNotes {
             } catch (RuntimeException e) {
                 log.warn(
                         "figure notes spend not reserved kind={} error={}",
-                        request.kind(),
+                        kind,
                         e.getClass().getSimpleName());
                 return Result.none("all_failed");
             }
@@ -83,7 +92,7 @@ class FigureNotesService implements FigureNotes {
                 spend.settleFailed(held.get(), clock.now(), provider.config(), e, reserved);
                 log.info(
                         "figure notes provider failed kind={} provider={} reason={}",
-                        request.kind(),
+                        kind,
                         provider.name(),
                         e.kind().reason());
                 continue;
@@ -91,7 +100,7 @@ class FigureNotesService implements FigureNotes {
                 // A bug of ours in the adapter; the type only, since a message can quote data. It may have been billed.
                 log.error(
                         "figure notes provider failed kind={} provider={} error={}",
-                        request.kind(),
+                        kind,
                         provider.name(),
                         e.getClass().getSimpleName());
                 continue;
@@ -109,7 +118,7 @@ class FigureNotesService implements FigureNotes {
             if (result.text() == null || result.text().isBlank()) {
                 continue;
             }
-            log.info("figure notes written kind={} provider={}", request.kind(), provider.name());
+            log.info("figure notes written kind={} provider={}", kind, provider.name());
             return new Result(result.text(), provider.name(), null);
         }
         return Result.none("all_failed");
