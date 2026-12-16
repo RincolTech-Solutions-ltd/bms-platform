@@ -1123,6 +1123,18 @@
           }
         }
       },
+      "AskFiguresStatus" : {
+        "properties" : {
+          "enabled" : {
+            "description" : "Questions about the business's own figures may be asked now (issue #1148, ADR-176); while false the box is not shown",
+            "type" : "boolean"
+          },
+          "reason" : {
+            "description" : "Why not, while enabled is false: ai_off, not_acknowledged, daily_cap or no_provider; null otherwise",
+            "type" : "string"
+          }
+        }
+      },
       "AskRequest" : {
         "properties" : {
           "locale" : {
@@ -3386,6 +3398,45 @@
             "type" : "array"
           }
         }
+      },
+      "FigureAnswer" : {
+        "properties" : {
+          "answer" : {
+            "description" : "One or two sentences, written by the application, never by the model",
+            "type" : "string"
+          },
+          "link" : {
+            "$ref" : "#/components/schemas/FigureLink"
+          },
+          "reason" : {
+            "description" : "For unanswered only: unknown, not_sent, period_too_long, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider or all_failed; null otherwise",
+            "type" : "string"
+          },
+          "source" : {
+            "description" : "figure: the answer holds a figure; not_allowed: the asker may not see it; unanswered: no figure, see reason",
+            "type" : "string"
+          }
+        }
+      },
+      "FigureLink" : {
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "to" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FigureQuestion" : {
+        "properties" : {
+          "question" : {
+            "maxLength" : 300,
+            "minLength" : 3,
+            "type" : "string"
+          }
+        },
+        "required" : [ "question" ]
       },
       "FindSignInAccepted" : {
         "description" : "The same words whether or not the address matched",
@@ -32218,6 +32269,25 @@
         "tags" : [ "help" ]
       }
     },
+    "/api/v1/help/ask/figures" : {
+      "get" : {
+        "operationId" : "getAskFiguresStatus",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskFiguresStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Whether questions about the business's own figures may be asked now, and why not (issue #1148)",
+        "tags" : [ "help" ]
+      }
+    },
     "/api/v1/help/setup" : {
       "get" : {
         "operationId" : "getSetupHelperStatus",
@@ -33305,6 +33375,35 @@
           }
         },
         "summary" : "Today's brief: the stored AI brief for a caller who may see every branch, else the automatic summary",
+        "tags" : [ "lending-advisor" ]
+      }
+    },
+    "/api/v1/lending/advisor/questions" : {
+      "post" : {
+        "operationId" : "askLendingFigures",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FigureQuestion"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FigureAnswer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Ask about my portfolio: a plain question answered with the figure from the insights report behind it and a link; the model only picks the report and never sees a figure (issues #230, #1148)",
         "tags" : [ "lending-advisor" ]
       }
     },
@@ -49660,6 +49759,35 @@
         },
         "summary" : "The receipt PDF a receipt link opens, with no sign-in; a wrong or expired link is a plain page (issue #760)",
         "tags" : [ "retail-documents" ]
+      }
+    },
+    "/api/v1/retail/reports/ask" : {
+      "post" : {
+        "operationId" : "askRetailFigures",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FigureQuestion"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FigureAnswer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Ask your shop: a plain question about the shops' own figures, answered with the figure from the report behind it and a link to that report; the model only picks the report (issue #1148)",
+        "tags" : [ "retail-reports" ]
       }
     },
     "/api/v1/retail/reports/business-evaluation" : {

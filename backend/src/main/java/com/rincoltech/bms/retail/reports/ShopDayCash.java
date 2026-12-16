@@ -15,6 +15,23 @@ public interface ShopDayCash {
     Cash of(UUID branchId, LocalDate date);
 
     /**
+     * The expenses (not voided) of {@code branchId} from {@code from} to {@code to}, both included, for Ask your shop (issue
+     * #1148, ADR-176), with the currency the expenses report labels them in. The cash book answers it in one query for the
+     * whole period; this default, day by day and with no currency of its own, serves only the stand-in used when the cash
+     * book module is absent.
+     */
+    default Spent expenses(UUID branchId, LocalDate from, LocalDate to) {
+        long sum = 0;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            sum = Math.addExact(sum, of(branchId, d).expensesMinor());
+        }
+        return new Spent(sum, null);
+    }
+
+    /** Expenses over a period in integer minor units, and the expenses report's currency ({@code null} when unknown). */
+    record Spent(long expensesMinor, String currency) {}
+
+    /**
      * As the cash summary and the expenses report read them: the expenses by category (not voided), savings set aside and
      * banked net of the voids dated that day, the cash expected in the drawer and the amount expected to bank.
      */
