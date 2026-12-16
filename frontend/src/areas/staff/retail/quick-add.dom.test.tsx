@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { RetailError } from '../../../api/retail';
@@ -69,6 +69,8 @@ const typeShop = (b: typeof branch, value: string) => fireEvent.change(shopBox(b
 /** The owner with one shop only: one box, named for it. */
 const oneShop: Me = { ...owner, branches: [branch!] };
 const choosePaid = (label: string) => fireEvent.click(screen.getByRole('radio', { name: label }));
+/** The Add button holds itself for two ticks after a press (BusyButton's double press guard); a person is slower than that. */
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 
 /** The owner who may not add stock (no retail.stocktake.commit): catalogue manage only. */
 function catalogueOnly(): Me {
@@ -677,9 +679,15 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
     // The row the price is per turns from a carton into a box: the carton price is cleared too.
     type(/^Buying price per carton/, '100,000');
     fireEvent.change(within(screen.getByTestId('package-row')).getByLabelText(/^Package/), { target: { value: 'u8' } });
-    expect((await screen.findByTestId('qa-cost-cleared')).textContent).toContain('The buying price was for one carton');
-    expect((screen.getByLabelText(/^Buying price per/) as HTMLInputElement).value).toBe('');
+    const cleared = (await screen.findByTestId('qa-cost-cleared')).textContent;
+    expect(cleared).toContain('The buying price was for one carton');
+    expect(cleared).toContain('Type what you paid for one box.');
+    // The box's own price box: "Buying price per" alone also names the choice of what the price is per.
+    expect((screen.getByLabelText(/^Buying price per box/) as HTMLInputElement).value).toBe('');
+    // Add is pressed as a person would, after its double press guard let go of the first press.
+    await settle();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await settle();
     expect(quickAdd).not.toHaveBeenCalled();
   });
 

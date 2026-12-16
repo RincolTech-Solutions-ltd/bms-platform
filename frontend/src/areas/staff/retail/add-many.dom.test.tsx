@@ -70,6 +70,8 @@ const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 const type = (id: string, value: string) => fireEvent.change(input(id), { target: { value } });
 /** Issue #1161: the list as stock the shop had before using the app, so the older cases keep their opening stock. */
 const hadBefore = () => fireEvent.click(screen.getByRole('radio', { name: 'Stock I had before using the app' }));
+/** The save button holds itself for two ticks after a press (BusyButton's double press guard); a person is slower than that. */
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 const saveButton = () => screen.getAllByRole('button', { name: 'Save the list' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
 
 /** The lines of an import file after its header, each as its cells (the screen quotes no cell of these names). */
@@ -521,7 +523,9 @@ describe('Add many bought, Paid with (issue #1161)', () => {
     fireEvent.click(saveButton());
     expect((await screen.findByTestId('am-result')).textContent).toBe(screen.getByTestId('am-paid-here').textContent);
     expect(importProducts).not.toHaveBeenCalled();
-    // Chosen by the person, the list goes in as stock they had.
+    // Chosen by the person, the list goes in as stock they had. Save is pressed again as a person would, after its double
+    // press guard let go of the first press (which sent nothing, so busy never showed to release it sooner).
+    await settle();
     hadBefore();
     expect(screen.queryByTestId('am-paid-here')).toBeNull();
     fireEvent.click(saveButton());
