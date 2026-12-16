@@ -167,7 +167,7 @@ describe('the default chain, one level at a time', () => {
     const last = summary.mock.calls.map(([q]) => q).find((q) => q.level === 'item');
     expect(last).toEqual(expect.objectContaining({ level: 'item', sellerId: 'u1', from: '2026-10-01', to: '2026-10-31' }));
     expect(last?.categoryId).toBeUndefined();
-    expect(within(await trail()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026', 'Test Seller One', 'All days', 'All categories']);
+    expect(within(await trail()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All', 'Test Branch Gayaza', '2026', 'October 2026', 'Test Seller One', 'All days', 'All categories']);
     // Never the flat list of whole sales the owner saw after the salesperson (issue #1060, point 2).
     expect(listSales).not.toHaveBeenCalled();
     expect(screen.queryByText('Test Buyer One')).toBeNull();
@@ -207,7 +207,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     const nav = within(await trail());
-    expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+    expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All', 'Test Branch Gayaza', '2026', 'October 2026']);
     expect(nav.getByText('October 2026').getAttribute('aria-current')).toBe('page');
 
     // The back arrow goes up exactly one level: undoing October reopens the months of 2026, with the shop and year
@@ -269,7 +269,7 @@ describe('the default chain, one level at a time', () => {
     try {
       show(<AllSales />);
       expect(await head(/^Test Seller One /)).toBeTruthy();
-      expect(within(await trail()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+      expect(within(await trail()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All', 'Test Branch Gayaza', '2026', 'October 2026']);
       expect(pushSpy).not.toHaveBeenCalled();
     } finally {
       pushSpy.mockRestore();
@@ -664,7 +664,7 @@ describe('the default chain, one level at a time', () => {
 });
 
 describe('remembering the place per person (issue #1019)', () => {
-  it('returns to the same place on reopening, with a Start again link, and Start again goes back to the top', async () => {
+  it('returns to the same place on reopening, and the first crumb, All, goes back to the top (issue #1159: no Start again)', async () => {
     show(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
     fireEvent.click(await head(/^2026 /));
@@ -672,8 +672,9 @@ describe('remembering the place per person (issue #1019)', () => {
     show(<AllSales />);
     expect(await head(/^October 2026 /)).toBeTruthy();
     const nav = within(await trail());
-    expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All sales', 'Test Branch Gayaza', '2026']);
-    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(nav.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All', 'Test Branch Gayaza', '2026']);
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    fireEvent.click(nav.getByRole('button', { name: 'All' }));
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
     expect(await head(/^Test Branch Gayaza /)).toBeTruthy();
   });

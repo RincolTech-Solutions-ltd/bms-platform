@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { businessToday, daysBefore } from '../../api/retail';
 import { Segmented } from './Segmented';
 import { DaysSheet } from './DaysSheet';
@@ -8,14 +9,16 @@ import { DaysSheet } from './DaysSheet';
 // dates; the days apply once Show these days is pressed. A screen keeps its own default window (the last 30 days, say): it shows
 // as Custom, and a tap on its days opens the sheet to change them. Dates are always shown by showDate, the one date formatter.
 // The sheet is the one days chooser, DaysSheet (issue #988), which the shop Home's RangePicker opens too: From above To, each the
-// full width; the periods stand 8px apart, two by two on a phone (issue #971, kit.css).
+// full width; the periods stand 8px apart (issue #971, kit.css). Issue #1159 (ADR-169 decision 6, rule 50): the four periods are
+// one row with short words (Today, Week, Month, Custom; "This week" and "This month" for a screen reader), and the days line under
+// them carries the report's small icon buttons at its right end (Totals, Group by), so the figures start near the top.
 
 export type Period = 'today' | 'week' | 'month' | 'custom';
 
-const PERIODS: readonly { value: Period; label: string }[] = [
+const PERIODS: readonly { value: Period; label: string; ariaLabel?: string }[] = [
   { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
+  { value: 'week', label: 'Week', ariaLabel: 'This week' },
+  { value: 'month', label: 'Month', ariaLabel: 'This month' },
   { value: 'custom', label: 'Custom' },
 ];
 
@@ -69,7 +72,25 @@ export function customProblem(from: string, to: string, today: string, maxDays?:
   return null;
 }
 
-export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDays, openStart = false, tour }: {
+/**
+ * Where a report's small icon buttons go (issue #1159): the right end of the period picker's days line. The page (Gate) holds
+ * the place; the picker fills it with its own element; a control drawn further down the page (Group by, inside the drill-down)
+ * is put there through a portal by ReportTool, or drawn where it stands when the page has no picker.
+ */
+const ToolsContext = createContext<{ slot: HTMLElement | null; setSlot: (el: HTMLElement | null) => void } | null>(null);
+
+export function ReportToolsPlace({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return <ToolsContext.Provider value={{ slot, setSlot }}>{children}</ToolsContext.Provider>;
+}
+
+/** A small icon control of a report: in the period picker's days line when the page has one, else in a row of its own here. */
+export function ReportTool({ children }: { children: ReactNode }) {
+  const slot = useContext(ToolsContext)?.slot;
+  return slot ? createPortal(children, slot) : <div className="report-tools report-tools-alone">{children}</div>;
+}
+
+export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDays, openStart = false, tour, tools, toolsPlace = true }: {
   from: string;
   to: string;
   onChange: (range: { from: string; to: string }) => void;
@@ -79,8 +100,13 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
   /** The list may show every day (an empty first day), as All sales does to start with; the sheet offers Show every day. */
   openStart?: boolean;
   tour?: string;
+  /** The report's own icon buttons (Totals), at the right end of the days line. */
+  tools?: ReactNode;
+  /** False where the picker is out of sight (inside All sales' closed Filters): the page's icons then stand in their own row. */
+  toolsPlace?: boolean;
 }) {
   const today = businessToday();
+  const place = useContext(ToolsContext);
   // The preset last tapped wins while it still covers the days, so This week stays lit on a Monday, when it equals Today.
   const [picked, setPicked] = useState<Exclude<Period, 'custom'> | null>(null);
   const pickedRange = picked ? presetRange(picked, today) : null;
@@ -106,13 +132,16 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
           }
         }}
       />
-      {period === 'custom' ? (
-        <button type="button" className="btn-ghost btn-sm period-days" onClick={openSheet} aria-label={`${showRange(from, to)}. Change the days`}>
-          {showRange(from, to)}
-        </button>
-      ) : (
-        <p className="period-days">{showRange(from, to)}</p>
-      )}
+      <div className="period-foot">
+        {period === 'custom' ? (
+          <button type="button" className="btn-ghost btn-sm period-days" onClick={openSheet} aria-label={`${showRange(from, to)}. Change the days`}>
+            {showRange(from, to)}
+          </button>
+        ) : (
+          <p className="period-days">{showRange(from, to)}</p>
+        )}
+        <div className="report-tools" ref={toolsPlace ? place?.setSlot : undefined}>{tools}</div>
+      </div>
       <DaysSheet
         open={open}
         onClose={() => setOpen(false)}

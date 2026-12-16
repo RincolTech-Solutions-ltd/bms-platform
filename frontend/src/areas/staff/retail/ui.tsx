@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { ReportToolsPlace } from '../../../app/ui/PeriodPicker';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
@@ -137,7 +138,8 @@ export function Gate({ screen, title, children, wide }: { screen: RetailScreen; 
   return (
     <main className={wide ? 'rt rt-wide' : 'rt'}>
       <h1>{title}</h1>
-      {children}
+      {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
+      <ReportToolsPlace>{children}</ReportToolsPlace>
     </main>
   );
 }

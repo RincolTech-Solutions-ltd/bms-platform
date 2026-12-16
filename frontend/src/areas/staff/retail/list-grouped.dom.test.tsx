@@ -67,12 +67,30 @@ afterEach(() => {
   for (const f of [stockSummary, purchasesSummary, listStock, listStockAllBranches, listPurchases]) f.mockReset();
 });
 
-// A group's header, not the category chip of the same name above the list (issue #690).
+// A group's header, not the category chip of the same name above the list (issue #690), nor the breadcrumb's All (issue #1159).
 const head = (name: RegExp | string) => waitFor(() => {
-  const found = screen.getAllByRole('button', { name }).find((b) => !b.closest('.find-chips'));
+  const found = screen.getAllByRole('button', { name }).find((b) => !b.closest('.find-chips') && !b.closest('.rt-group-trail'));
   if (!found) throw new Error(`No group header ${String(name)}`);
   return found;
 });
+
+
+// Issue #1159: on Past purchases, Flat list or Grouped and Show wait in the Group by sheet the small icon opens.
+const openGroupBy = async () => {
+  if (!document.body.querySelector('[role="dialog"]')) fireEvent.click(await screen.findByRole('button', { name: /^Group by/ }));
+};
+// Done takes the sheet's own history step off (issue #1075); the next tap waits for it, as a person's finger would.
+const closeGroupBy = async () => {
+  const done = screen.queryByRole('button', { name: 'Done' });
+  if (done) fireEvent.click(done);
+  await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay ?? 0).toBe(0));
+  await waitFor(() => expect(document.body.querySelector('[role="dialog"]')).toBeNull());
+};
+const viewAs = async (name: string) => {
+  if (!screen.queryByRole('radio', { name })) await openGroupBy();
+  fireEvent.click(await screen.findByRole('radio', { name }));
+  await closeGroupBy();
+};
 
 // ---- stock -------------------------------------------------------------------------------------
 
@@ -146,7 +164,9 @@ describe('the stock list, grouped', () => {
     show(<StockPage />);
     await head(/Test Category Cables/);
     expect(stockSummary.mock.calls[0]?.[0]).toMatchObject({ level: 'category', chain: ['category', 'branch'] });
+    await openGroupBy();
     fireEvent.click(screen.getByRole('button', { name: 'Move Product category down' }));
+    await closeGroupBy();
     await head(/Test Branch Gayaza/);
     expect(JSON.parse(localStorage.getItem(`bms.listChain.stock.${user}`) ?? '[]')).toEqual(['branch', 'category']);
   });
@@ -177,7 +197,7 @@ describe('the past restocks, grouped', () => {
     show(<RestocksPage />);
     await head(/^Test Branch/);
     expect(purchasesSummary.mock.calls[0]?.[0]).toMatchObject({ chain: ['branch', 'year', 'month', 'day', 'supplier', 'category', 'item'] });
-    fireEvent.click(screen.getByRole('radio', { name: 'Flat list' }));
+    await viewAs('Flat list');
     expect(await screen.findByText('RP00000001')).toBeTruthy();
     cleanup();
     purchasesSummary.mockClear();
@@ -192,6 +212,7 @@ describe('the past restocks, grouped', () => {
     expect(purchasesSummary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'supplier', 'category', 'item'], branchId: hq });
     expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
     // Group by still offers the shop: leaving it out here never drops it from the person's own order.
+    await openGroupBy();
     expect(document.querySelector('.rt-groupby-now')?.textContent).toContain('Shop');
   });
 
@@ -205,9 +226,9 @@ describe('the past restocks, grouped', () => {
   it('groups by the chain with the counts, the voided apart and the cost the server sent', async () => {
     writeChainOf(user, 'restocks', ['year', 'supplier']);
     show(<RestocksPage />);
-    const grouped = await screen.findByRole('radio', { name: 'Grouped' });
+    await openGroupBy();
     listPurchases.mockClear();
-    fireEvent.click(grouped);
+    await viewAs('Grouped');
     const y = await head(/^2026/);
     expect(y.textContent).toContain('2 purchases');
     expect(y.textContent).toContain('1 voided (not counted)');
@@ -219,8 +240,9 @@ describe('the past restocks, grouped', () => {
   it('asks the summary and the restocks for the status chosen in Show (#372)', async () => {
     writeChainOf(user, 'restocks', ['supplier']);
     show(<RestocksPage />);
+    await openGroupBy();
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'voided' } });
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/Test Supplier 01/));
     await screen.findByText('RP00000001');
     expect(purchasesSummary.mock.calls.map((c) => c[0]).filter((q) => q.level === 'supplier').at(-1)).toMatchObject({ status: 'voided' });
@@ -231,7 +253,7 @@ describe('the past restocks, grouped', () => {
     writeChainOf(user, 'restocks', ['year']);
     purchasesSummary.mockImplementation(purchaseAnswer(false));
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     const y = await head(/^2026/);
     expect(y.textContent).not.toContain('20,000');
   });
@@ -239,7 +261,7 @@ describe('the past restocks, grouped', () => {
   it('lists the restocks of the last opened group with the cards that correct them', async () => {
     writeChainOf(user, 'restocks', ['supplier']);
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/Test Supplier 01/));
     expect(await screen.findByText('RP00000001')).toBeTruthy();
     expect(listPurchases).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 's1' }));
@@ -250,7 +272,7 @@ describe('the past restocks, grouped', () => {
   it('passes what was opened above to the next level and to the restocks', async () => {
     writeChainOf(user, 'restocks', ['year', 'supplier']);
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/Test Supplier 01/));
     // The group's year is narrowed by the page's own dates, so a restock outside them is never asked for.
@@ -279,7 +301,7 @@ describe('the past restocks, one level at a time', () => {
 
   it('lists only the years first, with an All row, and no breadcrumb yet', async () => {
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     expect(await head(/^2026/)).toBeTruthy();
     expect(await head(/^2025/)).toBeTruthy();
     expect(await head(/^All/)).toBeTruthy();
@@ -288,14 +310,14 @@ describe('the past restocks, one level at a time', () => {
 
   it('choosing a year hides the other years and shows only its suppliers, with a breadcrumb back to them', async () => {
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     expect(screen.queryByRole('button', { name: /^2025/ })).toBeNull();
     // "2026" now names a crumb only (issue #1060: only the current level on screen), not a row or a card any more.
     expect(screen.getAllByText('2026').some((el) => el.closest('.list-row'))).toBe(false);
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
-    expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Past purchases', '2026']);
+    expect(trail.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['All', '2026']);
 
     // Back is one history step (issue #1075): the address goes back to the years, which the browser answers a moment later.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -308,7 +330,7 @@ describe('the past restocks, one level at a time', () => {
   it('walks back one level per phone Back, opens a reloaded level, and goes up in place with no earlier step (issue #1075)', async () => {
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/restocks');
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^Test Supplier 01/));
     expect(await screen.findByText('RP00000001')).toBeTruthy();
@@ -322,7 +344,7 @@ describe('the past restocks, one level at a time', () => {
     const drill = JSON.stringify([['year:2026', '2026'], ['supplier:s1', 'Test Supplier 01']]);
     window.history.replaceState({ __TSR_index: 0 }, '', `/staff/retail/restocks?drill=${encodeURIComponent(drill)}`);
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     expect(await screen.findByText('RP00000001')).toBeTruthy();
     const toParent = vi.fn();
     act(() => stepBack(toParent));
@@ -335,7 +357,7 @@ describe('the past restocks, one level at a time', () => {
 
   it('the All row shows the restocks directly, skipping the supplier grouping', async () => {
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^All/));
     expect(await screen.findByText('RP00000001')).toBeTruthy();
@@ -360,7 +382,7 @@ describe('the past restocks, one level at a time', () => {
       return purchaseAnswer()(q);
     });
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/^2026/));
     const all = await head(/^All/);
     // The year's own figure (20,000, 2 purchases, 1 voided), never 15,000 / 2 summed from the two suppliers' own
@@ -379,7 +401,7 @@ describe('the past restocks, one level at a time', () => {
     const day = daysBefore(businessToday(), 3);
     localStorage.setItem(`bms.drillPath.restocks.${user}`, JSON.stringify([[`/day:${day}`, day]]));
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     const all = await head(/^All/);
     expect(all.textContent).not.toMatch(/\d/);
@@ -400,7 +422,7 @@ describe('the past restocks, one level at a time', () => {
     // below a category (ADR-139/rule 28).
     writeChainOf(user, 'restocks', ['category', 'day', 'supplier', 'item']);
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/Test Category Cables/));
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026/));
     expect(await head(/Test Supplier 01/)).toBeTruthy();
@@ -424,9 +446,10 @@ describe('the past restocks, one level at a time', () => {
     // whole restocks that include Cables.
     writeChainOf(user, 'restocks', ['category', 'supplier']);
     show(<RestocksPage />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
+    await viewAs('Grouped');
     fireEvent.click(await head(/Test Category Cables/));
     expect(await head(/Test Supplier 01/)).toBeTruthy();
-    expect(screen.queryAllByRole('button', { name: /^All/ })).toHaveLength(0);
+    // The breadcrumb's first crumb, All (issue #1159), is not a row.
+    expect(screen.queryAllByRole('button', { name: /^All/ }).filter((b) => !b.closest('.rt-group-trail'))).toHaveLength(0);
   });
 });

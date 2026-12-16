@@ -2,11 +2,13 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
-import { SearchBox } from '../../../app/ui/SearchBox';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
+import { Sheet } from '../../../app/ui/Sheet';
+import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, openChildKey, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, openChildKey, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -50,8 +52,6 @@ export function useListView<L extends string>(
     },
     (open) => pathUsesLevels(open, drawn ?? known) && (holds?.(open) ?? true),
   );
-  // Start again is offered once the screen opened somewhere other than the top on its own (a remembered place, a reload).
-  const [remembered] = useState(() => !start && drill.open.size > 0);
   const { open } = drill;
   const persists = start === undefined;
   useEffect(() => { if (persists) writeDrillPath(user, list, open); }, [persists, user, list, open]);
@@ -71,7 +71,6 @@ export function useListView<L extends string>(
     shutAll: () => drill.go(() => new Map()),
     /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
     trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
-    remembered,
   };
 }
 export type ListViewState<L extends string> = ReturnType<typeof useListView<L>>;
@@ -88,15 +87,18 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
 /**
  * Group by: the levels in use, each moved up or down or removed, the ones not used to add back, and the usual order. `usual` is
  * that order where it is shorter than every level offered (`order`): the expense lists offer the item but do not start with it
- * (issue #1142).
+ * (issue #1142). `hidden`: levels kept in the chain but not shown or offered here (issue #1142, review of #1143: with one shop
+ * chosen at the top the shop level is not drawn, so Group by does not list it either). A change keeps each hidden level where
+ * it was. Issue #1159 (ADR-169 decision 6): one small icon button at the right end of the period picker's days line (ReportTool)
+ * opens the choices in the kit's Sheet, never an inline card above the list. `before`: the list's other view choices, drawn at
+ * the top of the same sheet (Past purchases: Flat list or Grouped, and which purchases); `levels` false leaves the levels out
+ * (the flat list has none).
  */
-/**
- * `hidden`: levels kept in the chain but not shown or offered here (issue #1142, review of #1143: with one shop chosen at the top
- * the shop level is not drawn, so Group by does not list it either). A change keeps each hidden level where it was.
- */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [] }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
+  before?: ReactNode; levels?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const chain = whole.filter((l) => !hidden.includes(l));
   const onChange = (next: L[]) => {
     const merged = [...next];
@@ -105,32 +107,45 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
   };
   const out = order.filter((l) => !whole.includes(l) && !hidden.includes(l));
   const usual = whole.length === usualOrder.length && whole.every((l, i) => l === usualOrder[i]);
+  const now = chain.map((l) => names[l]).join(', ');
   return (
-    <details className="rt-groupby" data-tour="list-group-by">
-      <summary>
-        <strong>Group by</strong>{' '}
-        <span className="rt-groupby-now">{chain.map((l) => names[l]).join(', ')}</span>
-      </summary>
-      <ol className="rt-groupby-list">
-        {chain.map((level, i) => (
-          <li key={level}>
-            <span className="rt-groupby-name">{names[level]}</span>
-            <button type="button" aria-label={`Move ${names[level]} up`} disabled={i === 0} onClick={() => onChange(moveIn(chain, level, -1))}>Up</button>
-            <button type="button" aria-label={`Move ${names[level]} down`} disabled={i === chain.length - 1} onClick={() => onChange(moveIn(chain, level, 1))}>Down</button>
-            <button type="button" aria-label={`Remove ${names[level]}`} disabled={chain.length === 1} onClick={() => onChange(dropFrom(chain, level))}>Remove</button>
-          </li>
-        ))}
-      </ol>
-      {out.length > 0 && (
-        <p className="rt-groupby-add">
-          Not used:{' '}
-          {out.map((level) => (
-            <button key={level} type="button" aria-label={`Add ${names[level]}`} onClick={() => onChange(addTo(chain, level, order.filter((l) => !hidden.includes(l))))}>{names[level]}</button>
-          ))}
-        </p>
-      )}
-      {!usual && <button type="button" onClick={() => change([...usualOrder])}>Use the usual order</button>}
-    </details>
+    <>
+      <ReportTool>
+        <button
+          type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
+          aria-label={levels ? `Group by: ${now}` : 'Group by'} title="Group by" onClick={() => setOpen(true)}
+        >
+          {icons.groupBy}
+        </button>
+      </ReportTool>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Group by" actions={<button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
+        {before}
+        {levels && (
+          <div className="rt-groupby">
+            <p className="rt-groupby-now">{now}</p>
+            <ol className="rt-groupby-list">
+              {chain.map((level, i) => (
+                <li key={level}>
+                  <span className="rt-groupby-name">{names[level]}</span>
+                  <button type="button" aria-label={`Move ${names[level]} up`} disabled={i === 0} onClick={() => onChange(moveIn(chain, level, -1))}>Up</button>
+                  <button type="button" aria-label={`Move ${names[level]} down`} disabled={i === chain.length - 1} onClick={() => onChange(moveIn(chain, level, 1))}>Down</button>
+                  <button type="button" aria-label={`Remove ${names[level]}`} disabled={chain.length === 1} onClick={() => onChange(dropFrom(chain, level))}>Remove</button>
+                </li>
+              ))}
+            </ol>
+            {out.length > 0 && (
+              <p className="rt-groupby-add">
+                Not used:{' '}
+                {out.map((level) => (
+                  <button key={level} type="button" aria-label={`Add ${names[level]}`} onClick={() => onChange(addTo(chain, level, order.filter((l) => !hidden.includes(l))))}>{names[level]}</button>
+                ))}
+              </p>
+            )}
+            {!usual && <button type="button" onClick={() => change([...usualOrder])}>Use the usual order</button>}
+          </div>
+        )}
+      </Sheet>
+    </>
   );
 }
 
@@ -231,10 +246,7 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
   const crumbs = trailOf(view.open);
   return (
     <div data-tour="list-groups" className="rt-groups">
-      <DrillTrail
-        crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut}
-        startAgain={view.remembered} onStartAgain={view.shutAll}
-      />
+      <DrillTrail crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} />
       <LevelList<L, G> index={0} sel={range} parent="" empty={empty} {...shared} />
     </div>
   );
@@ -333,9 +345,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   const all = !hideAll;
   return (
     <>
-      {items.length > SEARCH_FROM && (
-        <SearchBox id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
-      )}
+      <LevelSearch id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} rows={items.length} count={search.term === '' ? undefined : shown.length} />
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {kind.plurals[level]} match &quot;{search.term}&quot;.</p>
       ) : (
@@ -358,7 +368,3 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
     </>
   );
 }
-
-/** A level gets its own search box only once it is longer than a phone screen of rows (issue #1060: the first row is
- * the first thing seen); a short level is read at a glance. */
-const SEARCH_FROM = 8;

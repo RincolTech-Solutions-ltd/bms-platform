@@ -142,7 +142,7 @@ describe('the header back arrow (issue #1075)', () => {
     const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026']]);
     const router = app(`/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
     expect(await row(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
-    expect(await trail()).toEqual(['All sales', 'Test Branch Gayaza', '2026', 'October 2026']);
+    expect(await trail()).toEqual(['All', 'Test Branch Gayaza', '2026', 'October 2026']);
     fireEvent.click(await arrow());
     expect(await row(/^October 2026 /)).toBeTruthy();
     expect(router.state.location.pathname).toBe('/staff/retail/sales');
@@ -447,7 +447,7 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
     expect((screen.getByLabelText('Group by amount') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Paid by') as HTMLSelectElement).value).toBe('cash');
-    expect(await trail()).toEqual(['All sales', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
+    expect(await trail()).toEqual(['All', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
 
     // Review of 18b8eea: the sale page's handback held the same views, and the list took it on that first Back. Forward to
     // the sale and Back again (no handback now, the sale was not opened anew): only the address can bring them back.

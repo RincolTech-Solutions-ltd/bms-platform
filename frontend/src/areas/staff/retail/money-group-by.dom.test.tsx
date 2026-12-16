@@ -49,7 +49,12 @@ const head = (title: RegExp) => {
 };
 const rowTitles = () => [...document.body.querySelectorAll('.rt-drill-list .list-row')].map((el) => el.querySelector('.list-row-title')?.textContent ?? el.textContent);
 const allRow = () => document.body.querySelector('.rt-drill-list .list-row') as HTMLElement;
-const groupBy = () => document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement;
+// Issue #1159: Group by is a small icon that opens a sheet; this opens it (once) and gives the sheet.
+const groupBy = () => {
+  if (!document.body.querySelector('[role="dialog"]')) fireEvent.click(document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement);
+  return document.body.querySelector('[role="dialog"]') as HTMLElement;
+};
+const closeGroupBy = () => fireEvent.click(within(groupBy()).getByRole('button', { name: 'Done' }));
 
 afterEach(() => {
   cleanup();
@@ -108,6 +113,7 @@ describe('Group by on the money lists (issue #1142)', () => {
     writeChainOf(user, 'expensesReport', ['branch', 'year', 'item']);
     expenses('expensesReport', true);
     expect(within(groupBy()).getByText('Year, Item')).toBeTruthy();
+    closeGroupBy();
     fireEvent.click(head(/^2026/));
     expect(head(/^Test item 01/).textContent).toContain('UGX 4,000');
     expect(head(/^Test item 01/).textContent).toContain('2 expenses');

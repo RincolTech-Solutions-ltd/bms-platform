@@ -1616,3 +1616,36 @@ describe('design guard, a report page is only a report (issue #1142)', () => {
     expect(drawers).toEqual(['areas/staff/retail/screen-link.tsx']);
   });
 });
+
+// Issue #1159 (ADR-169 decision 6, docs/ui-rules.md rule 50): one compact header on every drill-down list. The trail is one line
+// with All as its first crumb and no Start again; Group by is a small icon opening a sheet, never an inline <details> card; the
+// report's icons are 48px targets from the tokens; the periods are one row.
+describe('design guard, the compact report header (issue #1159)', () => {
+  it('keeps the breadcrumb on one line, All first, with no Start again and no inline Group by card', () => {
+    const drill = readFileSync(join(SRC, 'areas/staff/retail/drill-ui.tsx'), 'utf8');
+    expect(drill).not.toContain('Start again');
+    expect(drill).toMatch(/onClick=\{onRoot\}>All</);
+    const chain = readFileSync(join(SRC, 'areas/staff/retail/list-chain.tsx'), 'utf8');
+    expect(chain).not.toMatch(/<details[^>]*rt-groupby/);
+    expect(chain).toMatch(/<Sheet\b/);
+    const css = readFileSync(join(SRC, 'app/ui/retail.css'), 'utf8');
+    const trail = css.slice(css.indexOf('.rt-group-trail ol {'), css.indexOf('}', css.indexOf('.rt-group-trail ol {')));
+    expect(trail).toMatch(/flex-wrap:\s*nowrap/);
+    expect(trail).toMatch(/overflow-x:\s*auto/);
+  });
+
+  it('draws the report icons as 48px targets and the four periods as one row', () => {
+    const kit = readFileSync(join(SRC, 'app/ui/kit.css'), 'utf8');
+    const tool = kit.slice(kit.indexOf('.report-tool {'), kit.indexOf('}', kit.indexOf('.report-tool {')));
+    expect(tool).toMatch(/min-width:\s*var\(--tap\)/);
+    expect(tool).toMatch(/min-height:\s*var\(--tap\)/);
+    expect(tool).not.toMatch(HEX);
+    const periods = kit.slice(kit.indexOf('.period-picker .segmented {'), kit.indexOf('}', kit.indexOf('.period-picker .segmented {')));
+    expect(periods).not.toMatch(/repeat\(2,/);
+    // Every icon-only report control is named for a screen reader.
+    for (const file of ['areas/staff/retail/drill-ui.tsx', 'areas/staff/retail/list-chain.tsx', 'areas/staff/retail/expenses.tsx']) {
+      const src = readFileSync(join(SRC, file), 'utf8');
+      for (const m of src.matchAll(/<button[^>]*className="btn-ghost report-tool[^"]*"[^>]*>/gs)) expect(m[0], file).toMatch(/aria-label=/);
+    }
+  });
+});

@@ -752,15 +752,17 @@ export const restocksPage: Tour = {
   // Version 2 adds the grouped view (issue #350).
   // Version 3 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 4: the day straight after the month (issue #1139).
-  version: 4,
+  // Version 5: the compact header (issue #1159): Flat list or Grouped, Show and the Group by order in the sheet of the small
+  // Group by icon on the days line.
+  version: 5,
   title: 'This page: past purchases',
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
-    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Choose the first and last day, or show only the voided ones. Every purchase is kept, even a voided one.' },
+    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Tap Today, Week, Month or Custom to choose the days. Every purchase is kept, even a voided one.' },
     { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on the Stock page instead.' },
-    groupedViewStep('your purchases in groups, with how many in each', 'shop, year, month, day, supplier, category and item'),
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Group by', body: 'Tap the Group by icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. Move a line up or down, or take it out. We remember your choice.' },
   ],
 };
 

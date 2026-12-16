@@ -342,15 +342,16 @@ export const expensesReportPage: Tour = {
   // Version 3: only the report; the owner's Group by order (shop, year, month, category, day by default), Totals behind one small
   // button and Add expense the round + at the bottom (issue #1142).
   // Version 4: Totals keeps its label and says it is on by being pressed; the + has its own anchor (review of #1143).
-  version: 4,
+  // Version 5: the compact header (issue #1159): Totals and Group by are small icons at the right of the dates, All the first crumb.
+  version: 5,
   title: 'This page: expenses report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/expenses-report',
   steps: [
-    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Tap Today, This week, This month or Custom. Only the years, months and days in these dates show below.' }),
-    step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap Totals for the totals by category, item, shop or month. Tap it again to come back to the records.' }),
-    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top to go back up. Tap Group by to choose the order: move a level up or down, take one out, or add one back.' }),
+    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Tap Today, Week, Month or Custom. Only the years, months and days in these dates show below.' }),
+    step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap the Totals icon (the sum sign) for the totals by category, item, shop or month. Tap it again to come back to the records.' }),
+    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose the order. Move a level up or down, take one out, or add one back.' }),
     step({ id: 'record', target: 'expenses-report-add', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap the round + at the bottom to record a new expense.' }),
   ],
 };

@@ -2,14 +2,13 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { ListRow } from '../../../app/ui/ListRow';
-import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
   ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
 import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
@@ -40,8 +39,6 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
     (open) => pathUsesLevels(open, ALL_LEVELS),
     initialOpen !== undefined,
   );
-  // Start again is offered once the screen opened somewhere other than the top on its own (a remembered place, a reload).
-  const [remembered] = useState(() => !initialOpen && drill.open.size > 0);
   const { open } = drill;
   // A handback (issue #933) starts unremembered, since it is the sale page's own place, not this screen's; the very
   // next choice made here is this screen's own again, so from then on it is remembered exactly as a fresh visit's
@@ -72,7 +69,6 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
     },
     /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
     trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
-    remembered,
   };
 }
 export type ChainView = ReturnType<typeof useChainView>;
@@ -154,7 +150,6 @@ export function SalesChain({ range, rootLabel, empty, ...shared }: Shared & { ra
     <div data-tour="sales-groups" className="rt-groups">
       <DrillTrail
         crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} backButton={false}
-        startAgain={view.remembered} onStartAgain={view.shutAll}
       />
       <LevelList index={0} sel={range} parent="" root empty={empty} {...shared} />
     </div>
@@ -380,9 +375,7 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   const lines = overLines(level, sel);
   return (
     <>
-      {items.length > SEARCH_FROM && (
-        <SearchBox id={`sales-search-${level}`} label={`Search the ${LEVEL_PLURALS[level]}`} search={search} fetching={false} count={search.term === '' ? undefined : shown.length} />
-      )}
+      <LevelSearch id={`sales-search-${level}`} label={`Search the ${LEVEL_PLURALS[level]}`} search={search} rows={items.length} count={search.term === '' ? undefined : shown.length} />
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
       ) : (
@@ -409,7 +402,3 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
     </>
   );
 }
-
-/** A level gets its own search box only once it is longer than a phone screen of rows (issue #1060: the first row is
- * the first thing seen); a short level is read at a glance. */
-const SEARCH_FROM = 8;

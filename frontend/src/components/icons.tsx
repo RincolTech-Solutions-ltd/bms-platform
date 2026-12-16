@@ -517,6 +517,17 @@ export const icons = {
       <path d="M5 12h14M13 6l6 6-6 6" />
     </Svg>
   ),
+  // The compact report header (issue #1159): Totals, a sum sign, and Group by, three stacked bars of different lengths.
+  totals: (
+    <Svg>
+      <path d="M18 5H6l6 7-6 7h12" />
+    </Svg>
+  ),
+  groupBy: (
+    <Svg>
+      <path d="M4 6h16M7 12h13M10 18h10" />
+    </Svg>
+  ),
   // Back, out of the full screen item picker (issue #996).
   back: (
     <Svg>

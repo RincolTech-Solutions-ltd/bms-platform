@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { useStaff } from '../context';
@@ -514,14 +515,18 @@ export function ExpensesReportScreen() {
   });
   return (
     <Gate screen="expensesReport" title="Expenses report">
-      {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind the round + ; Totals, the
-          rarely used second view, is one small button under the period, not a row of choices. */}
-      <div data-tour="expenses-report-window"><WindowFields id="expenses-report" window={window} /></div>
-      <p>
-        <button type="button" className="btn-sm" data-tour="expenses-report-view" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
-          Totals
-        </button>
-      </p>
+      {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind the round + . Issue #1159:
+          Totals, the rarely used second view, is one small icon button at the right end of the days line, beside Group by. */}
+      <div data-tour="expenses-report-window">
+        <WindowFields
+          id="expenses-report" window={window}
+          tools={(
+            <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
+              {icons.totals}
+            </button>
+          )}
+        />
+      </div>
       <div data-tour="expenses-report-rows">
         {view === 'days' ? (
           <ExpenseTree window={window} scope={scope} list="expensesReport" fromTop onVoided={(text) => show(text, 'success')} />

@@ -669,7 +669,7 @@ export function AllSales() {
               {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
             </summary>
             <div className="rt-filters-body">
-              <PeriodPicker from={from} to={to} openStart tour="sales-range" onChange={(range) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range)} />
+              <PeriodPicker from={from} to={to} openStart tour="sales-range" toolsPlace={false} onChange={(range) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range)} />
               <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
               <label htmlFor="sales-method">Paid by</label>
               <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>

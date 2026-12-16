@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, stepBack, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
-import { matchesSearch } from '../../../app/ui/useLiveSearch';
+import { matchesSearch, type LiveSearch } from '../../../app/ui/useLiveSearch';
+import { SearchBox } from '../../../app/ui/SearchBox';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { periodTitle } from './sales-grouped-state';
+import { icons } from '../../../components/icons';
 
 // The one drill-down shared by Sales, Savings, Expenses and Purchases (issue #1019): the owner's complaint was that the
 // grouped lists put every year and month on the page at once, open or not. AppSheet's own flow shows one level at a time,
 // an All row first, a breadcrumb that can be tapped back to, and remembers where a person left off. ListChain
 // (list-chain.tsx, Savings, Expenses, Purchases, Stock, Usage) and SalesChain (sales-chain.tsx, Sales) each still fetch and
 // draw their own kind of group (their figures and rows differ too much to share one component for that), but both are
-// built from these same pieces: the breadcrumb with its back arrow and Start again, the browser and phone Back wiring, the
+// built from these same pieces: the breadcrumb with its back arrow (issue #1159: one line, All its first crumb), the browser and phone Back wiring, the
 // All row's key, the per-level search and the Today and Yesterday shortcuts. This is "one shared component for the
 // drill-down" in the sense the issue asks for: the one screen behaviour, not a second copy of it.
 
@@ -204,13 +207,15 @@ export function useMissingChoice(missing: boolean, level: { settled: boolean; ha
 export interface Crumb { key: string; label: string }
 
 /**
- * Where a person is (for example "2026 > June > 12"), each part tappable to jump back to it, with the screen's own back
- * arrow going up exactly one level and Start again (once a remembered path put the person somewhere other than the top)
- * dropping back to the years. Reuses the exact markup and class of the breadcrumb the sales and grouped lists already
- * drew (rt-group-trail), so no new styling is needed and the existing tests of it still find the same crumbs.
+ * Where a person is, on one line (issue #1159, ADR-169 decision 6): the back arrow (one level up, the header arrow's own step,
+ * so the phone's Back does the same), then the breadcrumb "All > 2026 > December > Shop expenses", each part tappable to jump
+ * back to it. The first crumb, All, goes back to the top, so no separate restart link is drawn. A long trail scrolls sideways inside its
+ * line and keeps its last crumb in view; it never wraps onto a second line. Drawn with the markup and class the lists already
+ * used (rt-group-trail), so the tests of it still find the same crumbs.
  */
-export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, backButton = true, startAgain, onStartAgain }: {
+export function DrillTrail({ crumbs, onRoot, onJump, onBack, backButton = true }: {
   crumbs: Crumb[];
+  /** The list's name; the first crumb reads All on every list (issue #1159). */
   rootLabel: string;
   onRoot: () => void;
   onJump: (key: string) => void;
@@ -218,16 +223,25 @@ export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, backButt
   onBack?: () => void;
   /** False where the header's back arrow is the only Back (Sales, issue #1075 review): the same step, drawn once. */
   backButton?: boolean;
-  startAgain?: boolean;
-  onStartAgain?: () => void;
 }) {
+  const line = useRef<HTMLOListElement>(null);
+  const last = crumbs.at(-1)?.key;
+  // The newest crumb in view after every step down or up.
+  useEffect(() => {
+    const el = line.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [last]);
   if (crumbs.length === 0) return null;
   return (
-    <>
-      {backButton && <button type="button" onClick={onBack ?? (() => stepBack())}>Back</button>}
+    <div className="rt-trail-line">
+      {backButton && (
+        <button type="button" className="btn-ghost report-tool rt-trail-back" aria-label="Back" onClick={onBack ?? (() => stepBack())}>
+          {icons.back}
+        </button>
+      )}
       <nav aria-label="Where you are" className="rt-group-trail">
-        <ol>
-          <li><button type="button" className="btn-link" onClick={onRoot}>{rootLabel}</button></li>
+        <ol ref={line}>
+          <li><button type="button" className="btn-link" onClick={onRoot}>All</button></li>
           {crumbs.map((c, i) => {
             const next = crumbs[i + 1];
             return (
@@ -237,8 +251,33 @@ export function DrillTrail({ crumbs, rootLabel, onRoot, onJump, onBack, backButt
             );
           })}
         </ol>
-        {startAgain && onStartAgain && <button type="button" className="btn-link" onClick={onStartAgain}>Start again</button>}
       </nav>
+    </div>
+  );
+}
+
+/** A level gets a search only once it holds more than about a phone screen of rows (issue #1060; issue #1159: more than twelve). */
+export const SEARCH_FROM = 12;
+
+/**
+ * A long level's search (issue #1159): a small magnifier among the report's icons (ReportTool, the days line) and the box itself
+ * only once it is tapped or holds words, so a long level still starts with its first row. The box takes the focus when opened.
+ */
+export function LevelSearch({ id, label, search, count, rows }: { id: string; label: string; search: LiveSearch; count: number | undefined; rows: number }) {
+  const [asked, setAsked] = useState(false);
+  const shown = asked || search.text !== '';
+  useEffect(() => {
+    if (asked) document.getElementById(id)?.focus();
+  }, [asked, id]);
+  if (rows <= SEARCH_FROM) return null;
+  return (
+    <>
+      <ReportTool>
+        <button type="button" className="btn-ghost report-tool" aria-label={label} title={label} aria-expanded={shown} aria-controls={shown ? id : undefined} onClick={() => { if (shown) search.clear(); setAsked(!shown); }}>
+          {icons.search}
+        </button>
+      </ReportTool>
+      {shown && <SearchBox id={id} label={label} search={search} fetching={false} count={count} />}
     </>
   );
 }
