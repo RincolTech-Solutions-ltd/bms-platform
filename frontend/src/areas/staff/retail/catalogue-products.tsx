@@ -27,7 +27,8 @@ import { unitWord } from './units-state';
 import { ItemPhoto, PhotoChoice, PhotoEditor, sendNewPhoto, shownPhoto } from './item-photo';
 import { ItemAddedNext, NextSteps } from './next-steps';
 import { ScreenLink, useAddress } from './screen-link';
-import { UNITS, canUse, capabilityOn, holds, holdsAt, mayAddPacks } from './permissions';
+import { Star } from './purchasing-ui';
+import { ADD_NEEDS_COST, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
 import { StockMinimumEditor } from './stock-minimum';
 import { ItemElsewhere } from './stock-elsewhere';
@@ -260,7 +261,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
     return { key, row, unitId: k.unitId, label, valueMinor, hint: belowCostHint(valueMinor, cost) };
   }));
   const sizeProblem = !sized ? null : sizesProblem(preview.rows) ?? (sizePacks.some((p) => p.valueMinor === null) ? 'Type the price of every package.' : null);
-  const complete = description.trim() !== '' && categoryId !== '' && unitProblem === null && (product ? true : sellOf !== null && (!profit || costOf !== null))
+  const complete = description.trim() !== '' && categoryId !== '' && unitProblem === null && (product ? true : sellOf !== null && (!profit || (costOf !== null && costOf > 0)))
     && (!variant || size.trim() !== '' || colour.trim() !== '') && packages.every((r) => rowProblem(r, packages) === null) && sizeProblem === null;
   const movedFrom = product && !variant && categoryId !== product.category_id ? product.category : null;
   // The name is kept once per unit (issue #352): a close name is a warning, the same name is refused, an administrator may add it anyway.
@@ -473,9 +474,11 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
         <>
           {profit ? (
             <UsualLevel id="item-buy" use="buy" on={packages.length > 0} rows={packages} units={units.data ?? []} smallest={smallest} answer={buyAt} onAnswer={setBuyAt} showErrors={showErrors}>
-              <label htmlFor="item-cost">{`Buying price of one ${oneOf(smallest, 'item')} (${RETAIL_CURRENCY})`}</label>
-              <MoneyAmountInput id="item-cost" value={cost} onChange={setCost} aria-invalid={costMinor === null} autoComplete="off" />
-              <Hint>What you pay the supplier for one. Leave 0 if you do not know it yet; buying stock sets it.</Hint>
+              <label htmlFor="item-cost">{`Buying price of one ${oneOf(smallest, 'item')} (${RETAIL_CURRENCY})`}{!product && <Star />}</label>
+              <MoneyAmountInput id="item-cost" value={cost} onChange={setCost} aria-invalid={costMinor === null || (!product && showErrors && !costMinor)} aria-required={!product || undefined} autoComplete="off" />
+              {/* Issue #1161 (ADR-173): a new item is added with what was paid for one. */}
+              {!product && showErrors && !costMinor && <p role="alert" className="field-error" data-testid="item-cost-needed">Type what you paid for one.</p>}
+              <Hint>What you pay the supplier for one.</Hint>
             </UsualLevel>
           ) : null}
           <UsualLevel id="item-sell-at" use="sell" on={packages.length > 0} rows={packages} units={units.data ?? []} smallest={smallest} answer={sellAt} onAnswer={setSellAt} showErrors={showErrors}>
@@ -754,9 +757,11 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         {canUse(me, 'quickAdd') && <Link className="btn" to={'/staff/retail/quick-add' as never}>Quick add</Link>}
         {/* Issue #870: a list of items at once on Import items, beside Quick add. */}
         {canUse(me, 'importer') && <Link className="btn" to={'/staff/retail/catalogue/import' as never}>Add many items</Link>}
-        <button type="button" onClick={onAdd} data-tour="product-add">Add an item</button>
-        {!phone && sizes}
+        {mayAddItems(me) && <button type="button" onClick={onAdd} data-tour="product-add">Add an item</button>}
+        {!phone && mayAddItems(me) && sizes}
       </p>
+      {/* Issue #1161 (ADR-173): only someone who sees buying prices adds items; anyone else is told so, once. */}
+      {!mayAddItems(me) && <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>}
       <NextSteps at="items" steps={[
         { label: 'Count stock', screen: 'stocktake', to: '/staff/retail/stocktake' },
         { label: 'Buy stock', screen: 'restock', to: '/staff/retail/restock' },
@@ -798,7 +803,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
       </div>
       {page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage || page.isPlaceholderData}>{page.isFetchingNextPage ? 'Loading' : 'Show more items'}</button>}
       {/* On a phone the list comes right after the search; the sizes and colours ways to add follow it. */}
-      {phone && <p className="cluster">{sizes}</p>}
+      {phone && mayAddItems(me) && <p className="cluster">{sizes}</p>}
     </>
   );
 }

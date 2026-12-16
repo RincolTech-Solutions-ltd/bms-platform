@@ -240,5 +240,21 @@ final class ReportsApi {
                             "Present only with on_payment: the profit counted at the sale for credit sales (not imported ones)"
                                     + " entered and dated before the rule started, net of their returns (informational; part of the profit,"
                                     + " never subtracted from Received)")
-            Long countedAtSaleMinor) {}
+            Long countedAtSaleMinor,
+
+            @Schema(
+                    description =
+                            "Issue #1161 (ADR-173): the items sold in the period with no buying price (a line costed at 0),"
+                                    + " so their whole price counts as profit; most sold first. Empty when every item sold had one")
+            List<SoldWithoutCost> soldWithoutCost) {}
+
+    @Schema(
+            name = "RetailSoldWithoutCost",
+            description = "Issue #1161: an item sold with no buying price, how many and for how much, in the period")
+    record SoldWithoutCost(
+            UUID productId,
+            String code,
+            String description,
+            @Schema(type = "string") String qty,
+            long salesMinor) {}
 }

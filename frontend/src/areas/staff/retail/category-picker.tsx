@@ -28,7 +28,7 @@ import { useKeptRecords } from '../../../offline/offline-context';
 // a live region by the field, which a screen reader hears once the sheet has closed. The form under it keeps everything typed.
 // A name already taken, by a switched-off category
 // too, is said in plain words before anything is sent, with the way to choose that category (switching it back on).
-// `thing` names a category in the screen's own words ("group" on Quick add).
+// `thing` names a category in the screen's own words ("category" everywhere items are added since issue #1161).
 
 const MANAGE = 'retail.catalogue.manage';
 const CATEGORIES = ['retail', 'catalogue', 'categories'];
@@ -343,7 +343,7 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
     return (
       <>
         <EmptyChoice id={id} label={label} required={required} load={all} text={`No ${things} yet.`} ask={`Ask the owner to add a ${thing} first.`} add={addFirst} />
-        {/* A Save with none chosen says why under the field, as the list's own field does (Quick add's "Choose a group."). */}
+        {/* A Save with none chosen says why under the field, as the list's own field does (Quick add's "Choose a category."). */}
         {showError && error && <span className="field-error" role="alert" data-testid={`${id}-error`}>{icons.error}{error}</span>}
         {add.sheet}
       </>

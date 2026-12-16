@@ -1,0 +1,250 @@
+package com.rincoltech.bms.retail.stock;
+
+import static com.rincoltech.bms.retail.RetailTestSupport.ADMIN;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.IntegrationTest;
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.RetailTestSupport;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Quick add to several shops (issue #1161, ADR-173, FR-RET-79): one request makes the item once and adds each shop's pieces
+ * there, under one Idempotency-Key, each shop checked for its own permissions before anything is made; bought, one purchase
+ * whose share at each shop leaves that shop's own cash, or is owed to the supplier on credit. Fabricated data.
+ */
+class RetailQuickAddShopsIT extends IntegrationTest {
+
+    @Autowired
+    TestRestTemplate http;
+
+    TestDatabase.Fixture t;
+    RetailTestSupport api;
+    UUID hq;
+    UUID br2;
+
+    @BeforeEach
+    void setUp() {
+        t = TestDatabase.tenant("retail-quick-shops", false, true);
+        api = new RetailTestSupport(http, t);
+        hq = t.headOffice();
+        br2 = t.secondBranch();
+    }
+
+    ResponseEntity<JsonNode> quickAdd(Map<String, Object> body, String key) {
+        return api.postKeyed("/quick-add", body, ADMIN, "*", key);
+    }
+
+    Map<String, Object> split(String name, long cost, String atHq, String atBr2) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("description", name);
+        body.put("sell_minor", cost * 2);
+        body.put("cost_minor", cost);
+        body.put("shops", List.of(Map.of("branch_id", hq, "qty", atHq), Map.of("branch_id", br2, "qty", atBr2)));
+        return body;
+    }
+
+    BigDecimal stockAt(UUID branch, UUID product) {
+        return TestDatabase.owner()
+                .sql("SELECT coalesce(sum(qty), 0) FROM retail_stock_balances WHERE branch_id = ? AND product_id = ?")
+                .params(branch, product)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    long scalar(String sql, Object... params) {
+        return TestDatabase.owner().sql(sql).params(params).query(Long.class).single();
+    }
+
+    /** Debits less credits on the account of `systemKey` at `branch`, from entries of `sourceType`. */
+    long at(String systemKey, String sourceType, UUID branch) {
+        return scalar("""
+                        SELECT coalesce(sum(l.debit - l.credit), 0) FROM journal_lines l
+                          JOIN journal_entries j ON j.id = l.entry_id
+                          JOIN gl_accounts a ON a.id = l.account_id
+                         WHERE l.tenant_id = ? AND a.system_key = ? AND j.source_type = ? AND j.branch_id = ?
+                        """, t.tenantId(), systemKey, sourceType, branch);
+    }
+
+    static UUID productOf(ResponseEntity<JsonNode> r) {
+        return UUID.fromString(r.getBody().get("product_id").asString());
+    }
+
+    @Test
+    void oneTapMakesTheItemOnceAndAddsEachShopsPiecesAsOpeningStock() {
+        ResponseEntity<JsonNode> r =
+                quickAdd(split("Test Lamp", 1_000, "10", "5"), UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID product = productOf(r);
+        assertThat(stockAt(hq, product)).isEqualByComparingTo("10");
+        assertThat(stockAt(br2, product)).isEqualByComparingTo("5");
+        assertThat(r.getBody().get("qty").asString()).isEqualTo("15");
+        assertThat(r.getBody().get("shops").size()).isEqualTo(2);
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = 'Test Lamp'",
+                        t.tenantId()))
+                .isEqualTo(1);
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_stock_movements WHERE product_id = ? AND kind = 'opening'",
+                        product))
+                .isEqualTo(2);
+        assertThat(at("inventory", "retail.quick_add", hq)).isEqualTo(10_000);
+        assertThat(at("inventory", "retail.quick_add", br2)).isEqualTo(5_000);
+    }
+
+    @Test
+    void aSplitBoughtWithCashIsOnePurchaseAndEachShopPaysItsShareFromItsOwnCash() {
+        Map<String, Object> body = split("Test Bucket", 2_000, "3", "7");
+        body.put("paid_from", "cash");
+        ResponseEntity<JsonNode> r = quickAdd(body, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID product = productOf(r);
+        assertThat(r.getBody().get("paid_minor").asLong()).isEqualTo(20_000);
+        assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(1);
+        assertThat(stockAt(hq, product)).isEqualByComparingTo("3");
+        assertThat(stockAt(br2, product)).isEqualByComparingTo("7");
+        assertThat(at("cash_on_hand", "retail.purchase", hq)).isEqualTo(-6_000);
+        assertThat(at("cash_on_hand", "retail.purchase", br2)).isEqualTo(-14_000);
+        // Nothing posts to opening balance equity when the goods were bought.
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_stock_movements WHERE product_id = ? AND kind = 'opening'",
+                        product))
+                .isZero();
+        JsonNode shops = r.getBody().get("shops");
+        long paid = 0;
+        for (JsonNode s : shops) {
+            paid += s.get("paid_minor").asLong();
+        }
+        assertThat(paid).isEqualTo(20_000);
+    }
+
+    @Test
+    void onCreditTheSupplierIsOwedAndNoCashLeaves() {
+        UUID supplier = RetailTestSupport.id(api.post("/suppliers", Map.of("name", "Test Supplier 01"), ADMIN));
+        Map<String, Object> body = split("Test Basin", 1_500, "2", "2");
+        body.put("paid_from", "credit");
+        ResponseEntity<JsonNode> noSupplier = quickAdd(body, UUID.randomUUID().toString());
+        assertThat(noSupplier.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(noSupplier.getBody().toString()).contains("supplier_id");
+
+        body.put("supplier_id", supplier);
+        ResponseEntity<JsonNode> r = quickAdd(body, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_purchases WHERE tenant_id = ? AND payment_method = 'credit'"
+                                + " AND supplier_id = ? AND total_minor = 6000",
+                        t.tenantId(),
+                        supplier))
+                .isEqualTo(1);
+        assertThat(at("cash_on_hand", "retail.purchase", hq)).isZero();
+        assertThat(at("cash_on_hand", "retail.purchase", br2)).isZero();
+    }
+
+    @Test
+    void eachShopIsCheckedBeforeAnythingIsMade() {
+        String counter = "retail.catalogue.manage,retail.stock.read,retail.profit.read,retail.stocktake.count";
+        Map<String, Object> body = split("Test Stool", 3_000, "1", "1");
+        // Counting held only at the head office: the second shop refuses, and nothing is made.
+        ResponseEntity<JsonNode> r = api.call(
+                HttpMethod.POST,
+                "/quick-add",
+                body,
+                counter,
+                "*",
+                Map.of(
+                        "Idempotency-Key",
+                        UUID.randomUUID().toString(),
+                        "X-Dev-Scopes",
+                        "retail.stocktake.commit=" + hq));
+        assertThat(r.getStatusCode().is4xxClientError()).as("%s", r.getBody()).isTrue();
+        // Buying held only at the head office: a split bought for both shops is refused with permission_denied.
+        body.put("paid_from", "cash");
+        ResponseEntity<JsonNode> bought = api.call(
+                HttpMethod.POST,
+                "/quick-add",
+                body,
+                counter + ",retail.stocktake.commit",
+                "*",
+                Map.of(
+                        "Idempotency-Key",
+                        UUID.randomUUID().toString(),
+                        "X-Dev-Scopes",
+                        "retail.purchase.create=" + hq));
+        assertThat(bought.getStatusCode()).as("%s", bought.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(bought.getBody().get("code").asString()).isEqualTo("permission_denied");
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = 'Test Stool'",
+                        t.tenantId()))
+                .isZero();
+        assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
+    }
+
+    @Test
+    void theSameKeyNeverAddsASplitTwice() {
+        Map<String, Object> body = split("Test Mat", 800, "4", "6");
+        body.put("paid_from", "mobile_money");
+        String key = UUID.randomUUID().toString();
+        ResponseEntity<JsonNode> first = quickAdd(body, key);
+        ResponseEntity<JsonNode> again = quickAdd(body, key);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        UUID product = productOf(first);
+        assertThat(stockAt(hq, product)).isEqualByComparingTo("4");
+        assertThat(stockAt(br2, product)).isEqualByComparingTo("6");
+        assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void aSplitIsRefusedWithQtyOrBranchTwiceOrNothingAbove0() {
+        Map<String, Object> body = split("Test Cup", 500, "0", "0");
+        assertThat(quickAdd(body, UUID.randomUUID().toString()).getBody().toString())
+                .contains("shops");
+        Map<String, Object> twice = split("Test Cup", 500, "1", "1");
+        twice.put("shops", List.of(Map.of("branch_id", hq, "qty", "1"), Map.of("branch_id", hq, "qty", "2")));
+        assertThat(quickAdd(twice, UUID.randomUUID().toString()).getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        Map<String, Object> both = split("Test Cup", 500, "1", "1");
+        both.put("qty", "2");
+        assertThat(quickAdd(both, UUID.randomUUID().toString()).getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = 'Test Cup'",
+                        t.tenantId()))
+                .isZero();
+    }
+
+    @Test
+    void theDailyProfitNamesAnItemSoldWithNoBuyingPrice() {
+        // An item made before ADR-173 with no buying price, sold: the report lists it instead of costing it at 0 in
+        // silence.
+        UUID free = api.product("QA-NOCOST", 0, 900);
+        api.stockUp(hq, free, "5");
+        assertThat(api.sell(hq, "cash", free, "2").getStatusCode().is2xxSuccessful())
+                .isTrue();
+        UUID costed = api.product("QA-COSTED", 400, 900);
+        api.stockUp(hq, costed, "5");
+        assertThat(api.sell(hq, "cash", costed, "1").getStatusCode().is2xxSuccessful())
+                .isTrue();
+        JsonNode profit = api.get("/profit/daily", ADMIN).getBody();
+        JsonNode listed = profit.get("sold_without_cost");
+        assertThat(listed.size()).as("%s", profit).isEqualTo(1);
+        assertThat(listed.get(0).get("product_id").asString()).isEqualTo(free.toString());
+        assertThat(listed.get(0).get("qty").asString()).isEqualTo("2");
+        assertThat(listed.get(0).get("sales_minor").asLong()).isEqualTo(1_800);
+    }
+}

@@ -9522,6 +9522,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RetailQuickAddShop: {
+            /** Format: uuid */
+            branch_id: string;
+            qty: string;
+        };
+        RetailQuickAddShopAdded: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: uuid */
+            movement_id?: string;
+            /** Format: int64 */
+            paid_minor?: number;
+            qty?: string;
+            total_qty?: string;
+        };
+        RetailSoldWithoutCost: {
+            code?: string;
+            description?: string;
+            /** Format: uuid */
+            product_id?: string;
+            qty?: string;
+            /** Format: int64 */
+            sales_minor?: number;
+        };
         AcceptInvitationRequest: {
             password: string;
             token: string;
@@ -16239,6 +16263,7 @@ export interface components {
             name?: string;
         };
         RetailDailyProfit: {
+            sold_without_cost?: components["schemas"]["RetailSoldWithoutCost"][];
             /**
              * Format: int64
              * @description The loss of credit sales written off on the day (ADR-043); included in profit_minor as a minus. With on_payment the unpaid share of the cost of goods, with on_sale the whole unpaid amount
@@ -19015,6 +19040,9 @@ export interface components {
             online_as_of: string;
         };
         RetailProductImportRequest: {
+            paid_from?: string;
+            /** Format: uuid */
+            supplier_id?: string;
             /**
              * Format: uuid
              * @description Issue #870: where the qty of every row goes; defaults to the caller's one branch
@@ -19025,6 +19053,9 @@ export interface components {
             offline?: components["schemas"]["RetailProductImportOffline"];
         };
         RetailProductImportResult: {
+            /** Format: int64 */
+            paid_minor?: number;
+            purchase_no?: string;
             /** Format: int32 */
             added?: number;
             /**
@@ -19537,6 +19568,7 @@ export interface components {
             require_costing_before_sale?: boolean;
         };
         RetailQuickAdd: {
+            shops?: components["schemas"]["RetailQuickAddShopAdded"][];
             /** Format: uuid */
             branch_id?: string;
             /** @description True when this add made the General category */
@@ -19586,6 +19618,9 @@ export interface components {
         };
         /** @description Issue #632: an item, its prices and how many there are at a branch, in one tap. With product_id, an item already in the list, only the quantity is added and the other item fields are ignored */
         RetailQuickAddRequest: {
+            shops?: components["schemas"]["RetailQuickAddShop"][];
+            /** Format: uuid */
+            supplier_id?: string;
             /**
              * Format: uuid
              * @description Where the stock is; defaults to the caller's one branch

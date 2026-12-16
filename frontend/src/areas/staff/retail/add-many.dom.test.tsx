@@ -29,6 +29,7 @@ vi.mock('../../../api/retail', async (original) => {
       listCategories: () => Promise.resolve([{ id: 'c1', name: 'Test Drinks', active: true, product_count: 0, version: 1, code_prefix: 'DRK' }]),
       listUnits: () => Promise.resolve([{ id: 'u1', name: 'Piece', active: true, product_count: 0, version: 1 }, { id: 'u2', name: 'Bottle', active: true, product_count: 0, version: 1 }]),
       importProducts: (...a: unknown[]) => importProducts(...a),
+      listSuppliers: () => Promise.resolve([{ id: 's1', name: 'Test Supplier 01', active: true }]),
     },
   };
 });
@@ -67,6 +68,8 @@ function open(me: Me = owner, offline: ReturnType<typeof testOffline> | null = n
 
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
 const type = (id: string, value: string) => fireEvent.change(input(id), { target: { value } });
+/** Issue #1161: the list as stock the shop had before using the app, so the older cases keep their opening stock. */
+const hadBefore = () => fireEvent.click(screen.getByRole('radio', { name: 'Stock I had before using the app' }));
 const saveButton = () => screen.getAllByRole('button', { name: 'Save the list' }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
 
 /** The lines of an import file after its header, each as its cells (the screen quotes no cell of these names). */
@@ -155,8 +158,10 @@ describe('Add many items', () => {
   it('offers to add to the stock of an item already in the list instead of a duplicate', async () => {
     existing = { 'Test Rice 1kg': 'GNR-0009' };
     open();
+    hadBefore();
     type('am-name-1', 'Test Rice 1kg');
     type('am-qty-1', '8');
+    type('am-cost-1', '100');
     type('am-sell-1', '5000');
     fireEvent.click(saveButton());
     await screen.findByText('This product already exists: Test Rice 1kg (GNR-0009).');
@@ -174,12 +179,15 @@ describe('Add many items', () => {
     open();
     type('am-name-1', 'Test Bulb');
     type('am-qty-1', '6');
+    type('am-cost-1', '100');
     type('am-sell-1', '3000');
     type('am-name-2', 'Test Rope');
     type('am-qty-2', '2,5');
+    type('am-cost-2', '100');
     type('am-sell-2', '400');
     type('am-name-3', 'Test Hook');
     type('am-qty-3', '12');
+    type('am-cost-3', '100');
     type('am-sell-3', '1,200');
     fireEvent.click(saveButton());
     await waitFor(() => expect(applies()).toHaveLength(1));
@@ -196,9 +204,11 @@ describe('Add many items', () => {
     open();
     type('am-name-1', 'Test Fan');
     type('am-qty-1', '2');
+    type('am-cost-1', '100');
     type('am-sell-1', '90000');
     type('am-name-2', 'Test Lamp');
     type('am-qty-2', '3');
+    type('am-cost-2', '100');
     type('am-sell-2', '9000');
     fireEvent.click(saveButton());
     await waitFor(() => expect(applies()).toHaveLength(1));
@@ -231,6 +241,7 @@ describe('Add many items', () => {
     open();
     type('am-name-1', 'Test Kettle');
     type('am-qty-1', '1');
+    type('am-cost-1', '100');
     type('am-sell-1', '45000');
     fireEvent.click(saveButton());
     await screen.findByTestId('am-not-sure');
@@ -254,6 +265,7 @@ describe('Add many items', () => {
     open();
     type('am-name-1', 'Test Fan');
     type('am-qty-1', '2');
+    type('am-cost-1', '100');
     type('am-sell-1', '9000');
     fireEvent.click(saveButton());
     expect(await screen.findByText('Another change added an item named Test Fan. Nothing was added.')).toBeTruthy();
@@ -276,8 +288,10 @@ describe('Add many items', () => {
     });
     open(withoutCount());
     type('am-name-1', 'Test Soap');
+    type('am-cost-1', '100');
     type('am-sell-1', '2500');
     type('am-name-2', 'Test Brush');
+    type('am-cost-2', '100');
     type('am-sell-2', '800');
     fireEvent.click(saveButton());
     await waitFor(() => expect(applied).toBe(true));
@@ -292,11 +306,14 @@ describe('Add many items', () => {
       return answer(csv, dry);
     });
     open();
+    hadBefore();
     type('am-name-1', 'Test Soap');
     type('am-qty-1', '24');
+    type('am-cost-1', '100');
     type('am-sell-1', '2500');
     type('am-name-2', 'Test Brush');
     type('am-qty-2', '6');
+    type('am-cost-2', '100');
     type('am-sell-2', '800');
     fireEvent.click(saveButton());
     expect((await screen.findByTestId('am-result')).textContent).toBe('1 item added, 1 needs a look.');
@@ -322,17 +339,11 @@ describe('Add many items', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('am-name-6'));
   });
 
-  it('asks no buying price of someone who may not see it, and sends no buying price column', async () => {
+  it('tells someone who may not see buying prices that only such a person adds items (issue #1161)', () => {
     open(withoutProfit());
-    expect(screen.queryByLabelText(/Buying price/)).toBeNull();
-    type('am-name-1', 'Test Comb');
-    type('am-qty-1', '4');
-    type('am-sell-1', '700');
-    fireEvent.click(saveButton());
-    await waitFor(() => expect(applies()).toHaveLength(1));
-    expect(headerOf(applies()[0]?.[0] ?? '')).toBe('description,category,unit,qty,sell_price,stock_only');
+    expect(screen.getByTestId('am-needs-cost').textContent).toBe('Only someone who sees buying prices can add items. Ask the owner.');
+    expect(screen.queryByRole('button', { name: 'Save the list' })).toBeNull();
   });
-
   it('keeps the list on the phone as one entry while offline and sends it once when back online', async () => {
     const recorded = new Map<string, number>();
     const sends: OutboxItem[] = [];
@@ -343,12 +354,15 @@ describe('Add many items', () => {
     };
     const offline = testOffline(owner, { online: false, deps: { send } });
     open(owner, offline);
+    hadBefore();
     expect(screen.getByTestId('offline-form-note')).toBeTruthy();
     type('am-name-1', 'Test Basin');
     type('am-qty-1', '3');
+    type('am-cost-1', '100');
     type('am-sell-1', '8000');
     type('am-name-2', 'Test Jug');
     type('am-qty-2', '2');
+    type('am-cost-2', '100');
     type('am-sell-2', '6000');
     fireEvent.click(saveButton());
     expect((await screen.findByTestId('am-result')).textContent).toBe('2 items saved on this phone. They are sent when the phone is back online.');
@@ -384,11 +398,14 @@ describe('Add many items', () => {
     });
     const offline = testOffline(owner, { online: false, deps: { send } });
     open(owner, offline);
+    hadBefore();
     type('am-name-1', 'Test Basin');
     type('am-qty-1', '3');
+    type('am-cost-1', '100');
     type('am-sell-1', '8000');
     type('am-name-2', 'Test Jug');
     type('am-qty-2', '2');
+    type('am-cost-2', '100');
     type('am-sell-2', '6000');
     fireEvent.click(saveButton());
     await screen.findByTestId('am-result');
@@ -403,5 +420,56 @@ describe('Add many items', () => {
     expect(item?.error?.message).toBe('1 item is already in your list, so its stock was not added. Tap Fix to add it to its stock.');
     const draft = item?.entry?.fix?.draft as { rows: { name: string; qty: string; addTo?: { code: string } }[] };
     expect(draft.rows.map((r) => [r.name, r.qty, r.addTo?.code])).toEqual([['Test Basin', '3', 'GNR-0077']]);
+  });
+});
+
+describe('Add many bought, Paid with (issue #1161)', () => {
+  it('starts on Cash, shows the total before Save and sends the list as bought, with Category wording', async () => {
+    open();
+    expect(screen.getByRole('radio', { name: 'Cash' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getAllByText(/^Category/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Group/)).toBeNull();
+    type('am-name-1', 'Test Soda 300ml');
+    type('am-qty-1', '24');
+    type('am-cost-1', '1000');
+    type('am-sell-1', '1500');
+    type('am-name-2', 'Test Candle');
+    type('am-qty-2', '5');
+    type('am-cost-2', '300');
+    type('am-sell-2', '500');
+    await waitFor(() => expect(screen.getByTestId('am-paid-total').textContent).toContain('UGX 25,500'));
+    expect(screen.getByTestId('am-paid-total').textContent).toContain('out of Cash at');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(1));
+    expect(applies()[0]?.[3]).toMatchObject({ branchId: branch, paidFrom: 'cash' });
+    // The check is sent as bought too, so a row with no price is found before the apply.
+    expect((importProducts.mock.calls.find((c) => c[1] === true)?.[3] as { paidFrom?: string }).paidFrom).toBe('cash');
+  });
+
+  it('on credit asks for the supplier before anything is sent, then sends it', async () => {
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'On credit' }));
+    type('am-name-1', 'Test Nail Box');
+    type('am-qty-1', '10');
+    type('am-cost-1', '2000');
+    type('am-sell-1', '2500');
+    fireEvent.click(saveButton());
+    expect((await screen.findByTestId('am-result')).textContent).toBe('Choose the supplier you owe.');
+    expect(importProducts).not.toHaveBeenCalled();
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: 's1' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(1));
+    expect(applies()[0]?.[3]).toMatchObject({ paidFrom: 'credit', supplierId: 's1' });
+  });
+
+  it('marks a row with no buying price as needing a look, and sends nothing for it', async () => {
+    open();
+    type('am-name-1', 'Test Lid');
+    type('am-qty-1', '2');
+    type('am-sell-1', '300');
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('Type the buying price: what you paid for one.')).toBeTruthy();
+    expect(importProducts).not.toHaveBeenCalled();
   });
 });

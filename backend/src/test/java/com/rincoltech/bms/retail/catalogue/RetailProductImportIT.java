@@ -139,9 +139,10 @@ class RetailProductImportIT extends IntegrationTest {
         ResponseEntity<JsonNode> refused = run(csv, true, noProfit);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(refused.getBody().get("code").asString()).isEqualTo("cost_not_allowed");
-        assertThat(run(HEADER + "\nIMP-1,Test cable,Cables,roll,1000\n", false, noProfit)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.OK);
+        // Issue #1161 (ADR-173): without buying prices no item is added at all.
+        ResponseEntity<JsonNode> noItems = run(HEADER + "\nIMP-1,Test cable,Cables,roll,1000\n", false, noProfit);
+        assertThat(noItems.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(noItems.getBody().get("code").asString()).isEqualTo("add_item_needs_buying_prices");
 
         assertThat(run(csv.replace("IMP-1", "IMP-2").replace("Test cable", "Test cable two"), false, ADMINISTRATOR)
                         .getStatusCode())

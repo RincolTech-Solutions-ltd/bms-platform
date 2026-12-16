@@ -294,6 +294,25 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
   );
 }
 
+/**
+ * Issue #1161 (ADR-173): items sold with no buying price count their whole price as profit, so the report names them, tinted,
+ * with how many and for how much, instead of costing them at 0 in silence.
+ */
+export function SoldWithoutCost({ report }: { report: DailyProfit }) {
+  const items = report.sold_without_cost ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div role="note" className="alert alert-warning stack" data-testid="profit-no-cost">
+      <p>{`${items.length} ${items.length === 1 ? 'item was' : 'items were'} sold with no buying price, so their whole price counts as profit. Add the buying price on Items.`}</p>
+      <ul>
+        {items.map((i) => (
+          <li key={i.product_id}>{i.description} ({i.code}): <span className="num">{showQty(i.qty ?? '0')}</span> sold for <span className="num">{money(i.sales_minor ?? 0)}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ProfitPage() {
   const { all, branchId } = useBranchView();
   const nameOf = useBranchName();
@@ -321,6 +340,7 @@ export function ProfitPage() {
             </>
           )}
           {profit.data && <ProfitTable report={profit.data} nameOf={all ? nameOf : undefined} />}
+          {profit.data && <SoldWithoutCost report={profit.data} />}
           </div>
         </>
       )}

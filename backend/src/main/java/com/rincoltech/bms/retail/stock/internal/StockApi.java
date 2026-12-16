@@ -299,13 +299,14 @@ final class StockApi {
             @Schema(description = "As on a new item: to add a name that exists already, administrators only")
             String duplicateReason,
 
-            @Pattern(regexp = "cash|mobile_money")
+            @Pattern(regexp = "cash|mobile_money|credit")
             @Schema(
                     description =
                             "Issue #646: the goods were just bought and paid from the branch's cash or mobile money"
-                                    + " (retail.purchase.create there). qty above 0 and cost_minor above 0 are then needed, and the"
-                                    + " stock is recorded as a purchase, as Buy stock does, never against opening balance equity."
-                                    + " Left out: opening stock, as before")
+                                    + " (retail.purchase.create there); issue #1161 (ADR-173): or credit, owed to supplier_id."
+                                    + " qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a"
+                                    + " purchase, as Buy stock does, never against opening balance equity. Left out: opening"
+                                    + " stock, the stock a shop had before it used the app")
             String paidFrom,
 
             @Size(max = 10)
@@ -329,6 +330,23 @@ final class StockApi {
             @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
             @Schema(description = "Issue #695: what one package of paid_level_unit_id cost")
             Long paidLevelCostMinor,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-173 still replays.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1161 (ADR-173): with paid_from credit, the supplier owed; refused otherwise")
+            UUID supplierId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Size(max = 50)
+            @Valid
+            @Schema(
+                    description =
+                            "Issue #1161 (ADR-173): the item split across shops, each shop once with how many go there"
+                                    + " (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from);"
+                                    + " 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With"
+                                    + " paid_from, one purchase names each shop's quantity, so each shop's share leaves that"
+                                    + " shop's own cash or mobile money")
+            List<@NotNull @Valid ShopShare> shops,
 
             @Schema(
                     description =
@@ -367,10 +385,36 @@ final class StockApi {
                             packs,
                             paidLevelUnitId,
                             paidLevelCostMinor,
+                            supplierId,
+                            shops,
                             clientRef,
                             null);
         }
     }
+
+    @Schema(name = "RetailQuickAddShop", description = "Issue #1161: one shop of a Quick add split across shops")
+    record ShopShare(
+            @NotNull UUID branchId,
+
+            @NotNull
+            @PositiveOrZero
+            @Digits(integer = 11, fraction = 3)
+            @Schema(type = "string", example = "12", description = "How many go to this shop, in the item's own unit")
+            BigDecimal qty) {}
+
+    @Schema(name = "RetailQuickAddShopAdded", description = "Issue #1161: what one shop of a split received")
+    record ShopAdded(
+            UUID branchId,
+            @Schema(type = "string") String qty,
+
+            @Schema(type = "string", description = "What the shop holds now")
+            String totalQty,
+
+            @Schema(description = "The opening movement; absent when it was bought (the purchase's movement)")
+            UUID movementId,
+
+            @Schema(description = "What this shop's share cost, from its own account; absent when not bought")
+            Long paidMinor) {}
 
     @Schema(name = "RetailQuickAdd")
     record QuickAdd(
@@ -408,8 +452,15 @@ final class StockApi {
             @Schema(description = "The purchase recorded when the goods were paid for, as on Buy stock")
             String purchaseNo,
 
-            @Schema(description = "What left the cash or mobile money account; absent when not paid for")
-            Long paidMinor) {}
+            @Schema(description = "What left the cash or mobile money account, or is owed; absent when not paid for")
+            Long paidMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1161: present only for a split across shops, each shop that received stock; branch_id"
+                                    + " and total_qty are then absent and qty is the total of the shops")
+            List<ShopAdded> shops) {}
 
     @Schema(
             name = "RetailStockCorrectionRequest",

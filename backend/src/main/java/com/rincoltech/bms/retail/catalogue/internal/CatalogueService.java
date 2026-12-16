@@ -512,6 +512,23 @@ class CatalogueService {
 
     // ---- Products ------------------------------------------------------------------------
 
+    static final String ADD_NEEDS_COST = "Only someone who sees buying prices can add items. Ask the owner.";
+
+    /**
+     * Issue #1161 (ADR-173, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,
+     * and only by someone who sees buying prices. Checked on every way a new item is made (Add an item, Quick add, Add it
+     * here, sizes and colours, Import items); a 403 of its own, since the catalogue permission alone no longer adds items.
+     */
+    static void requireBuyingPriceAccess() {
+        if (!CurrentPrincipal.require().hasPermission(PROFIT_READ)) {
+            throw new ApiException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "add_item_needs_buying_prices",
+                    "Permission denied",
+                    ADD_NEEDS_COST);
+        }
+    }
+
     /**
      * FR-RET-01, FR-RET-02: the product and its first history row, source {@code initial}. Issue #689 (ADR-106): it is never
      * counted in a package, and its packs are made in the same transaction, so a refused pack saves nothing.
@@ -553,6 +570,7 @@ class CatalogueService {
                 return new Made(withPacks(visible(first)), true);
             }
         }
+        requireBuyingPriceAccess();
         // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
         // resolved here to the record it became before anything is checked.
         UUID categoryId = refs.resolved(NewRecordRefs.Kind.CATEGORY, r.categoryId());
@@ -775,6 +793,7 @@ class CatalogueService {
             String duplicateReason,
             List<RetailCatalogue.NewPack> packs,
             UUID clientRef) {
+        requireBuyingPriceAccess();
         UUID by = CurrentPrincipal.require().userId();
         boolean categoryMade = false;
         UUID category = categoryId;

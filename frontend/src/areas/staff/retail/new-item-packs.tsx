@@ -254,7 +254,11 @@ export function UsualLevel({ id, use, on, rows, units, smallest, answer, onAnswe
   );
 }
 
-export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows, onRows, mayPrice, showErrors, refused = null, soldAt = 0 }: {
+export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows, onRows, mayPrice, showErrors, refused = null, soldAt = 0, question = PACKAGES_QUESTION, costHint }: {
+  /** Issue #1161: Quick add's own words for the question. */
+  question?: string;
+  /** Issue #1161: for whoever sees buying prices, what one package costs, worked out from the one buying price, under its price. */
+  costHint?: (row: PackageRow, pieces: bigint | null) => string | undefined;
   /** Issue #699: the row the item is usually sold by, whose price the selling question below asks; 0 for none. */
   soldAt?: number;
   /** The smallest unit chosen, or none yet. */
@@ -298,8 +302,8 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
   const rungs = rowsAsRungs(rows, units, smallest);
   return (
     <div className="stack" data-testid="new-item-packages">
-      <p className="field-label">{PACKAGES_QUESTION}</p>
-      <Segmented label={PACKAGES_QUESTION} options={ANSWERS} value={answer} onChange={onAnswer} />
+      <p className="field-label">{question}</p>
+      <Segmented label={question} options={ANSWERS} value={answer} onChange={onAnswer} />
       {answer === 'yes' && (
         <>
           {rows.map((row, i) => {
@@ -381,6 +385,10 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
                 ) : (
                   <Hint>It sells at the {one} price times its size until someone who may change prices sets its own.</Hint>
                 )}
+                {costHint && row.unitId !== '' && size === null && (() => {
+                  const said = costHint(row, rowPieces(rows, row));
+                  return said ? <p className="hint" data-testid="package-cost">{said}</p> : null;
+                })()}
                 {rows.length > 1 && (
                   <button type="button" className="btn-ghost" onClick={() => onRows(rows.filter((r) => r.key !== row.key).map((r) => (r.holdsKey === row.key ? { ...r, holdsKey: 0 } : r)))}>
                     Remove the {pack}

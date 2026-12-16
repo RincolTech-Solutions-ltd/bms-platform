@@ -341,7 +341,8 @@ class ReportsService {
                 onPayment ? credit.onCredit(filter, periods)[0] : null,
                 startsOn,
                 onPayment ? receivedTotal : null,
-                onPayment ? atSaleTotal : null);
+                onPayment ? atSaleTotal : null,
+                repo.soldWithoutCost(filter, start, end));
     }
 
     /** One row of sales, cost of sales, usage, stock-take difference and bad debt per day then branch (hex order, as the database sorts uuids). */

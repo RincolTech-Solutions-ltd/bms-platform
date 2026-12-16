@@ -1438,11 +1438,30 @@ final class CatalogueApi {
             UUID branchId,
 
             // Issue #870: sent only by a list kept on the phone offline (ADR-067 decision 13).
-            @Valid ImportOffline offline) {
+            @Valid ImportOffline offline,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-173 still replays.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Pattern(regexp = "cash|mobile_money|credit")
+            @Schema(
+                    description =
+                            "Issue #1161 (ADR-173): the rows' quantities were bought at branch_id and paid from its cash or"
+                                    + " mobile money, or owed to supplier_id on credit (retail.purchase.create there): one"
+                                    + " purchase, a line per row with a qty, at the row's cost_price, which every such row then"
+                                    + " needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app")
+            String paidFrom,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1161: with paid_from credit, the supplier owed; refused otherwise")
+            UUID supplierId) {
+
+        ImportRequest(String csv, UUID branchId, ImportOffline offline) {
+            this(csv, branchId, offline, null, null);
+        }
 
         /** What the Idempotency-Key covers: the list without its offline block (ADR-067 decision 13). */
         ImportRequest forKey() {
-            return new ImportRequest(csv, branchId, null);
+            return new ImportRequest(csv, branchId, null, paidFrom, supplierId);
         }
     }
 
@@ -1515,7 +1534,44 @@ final class CatalogueApi {
             int stockAdded,
 
             @Schema(description = "Issue #870: where the quantities go; null when no row has one")
-            UUID branchId) {}
+            UUID branchId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1161: the purchase recorded for a list bought (paid_from); absent otherwise")
+            String purchaseNo,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1161: what left the shop's cash or mobile money, or is owed; absent otherwise")
+            Long paidMinor) {
+
+        ImportResult(
+                boolean dryRun,
+                int rowsRead,
+                int added,
+                int skipped,
+                int errors,
+                List<String> categoriesCreated,
+                List<String> unitsCreated,
+                List<ImportRow> rows,
+                int stockAdded,
+                UUID branchId) {
+            this(
+                    dryRun,
+                    rowsRead,
+                    added,
+                    skipped,
+                    errors,
+                    categoriesCreated,
+                    unitsCreated,
+                    rows,
+                    stockAdded,
+                    branchId,
+                    null,
+                    null);
+        }
+    }
 
     // ---- Pack sizes (ADR-033, issue #194) ------------------------------------------------------
 

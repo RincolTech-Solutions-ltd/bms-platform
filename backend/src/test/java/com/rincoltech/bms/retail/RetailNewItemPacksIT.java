@@ -341,6 +341,7 @@ class RetailNewItemPacksIT extends IntegrationTest {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "Test Bulb 60W");
         body.put("sell_minor", 5_000);
+        body.put("cost_minor", 3_000);
         body.put("category_id", category);
         body.put("unit_id", box);
         body.put("qty", "10");

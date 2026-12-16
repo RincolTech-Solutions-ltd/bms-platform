@@ -246,13 +246,85 @@ class RetailImportWithStockIT extends IntegrationTest {
     }
 
     @Test
-    void sellingBelowBuyingIsAWarningAndTheBuyingPriceIsOptional() {
-        ResponseEntity<JsonNode> r =
-                apply(HEADER + "\nTest Torch,Test Lights,Piece,1,5000,4000\nTest Lamp,Test Lights,Piece,2,,3000\n", hq);
+    void sellingBelowBuyingIsAWarningAndTheBuyingPriceIsNeeded() {
+        ResponseEntity<JsonNode> r = apply(
+                HEADER + "\nTest Torch,Test Lights,Piece,1,5000,4000\nTest Lamp,Test Lights,Piece,2,2500,3000\n", hq);
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(r.getBody().get("rows").get(0).get("message").asString())
                 .contains("The selling price is below the buying price.");
         assertThat(products()).isEqualTo(2);
+        // Issue #1161 (ADR-173): a list with quantities adds every new item with its buying price.
+        ResponseEntity<JsonNode> missing = check(HEADER + "\nTest Shade,Test Lights,Piece,2,,3000\n", hq);
+        assertThat(missing.getBody().get("rows").get(0).get("outcome").asString())
+                .isEqualTo("error");
+        assertThat(missing.getBody().get("rows").get(0).get("message").asString())
+                .contains("buying price");
+    }
+
+    @Test
+    void aListBoughtWithCashIsOnePurchaseAtTheShopPaidFromItsCash() {
+        UUID held = productNamed(apply(HEADER + "\nTest Held Jug,Test Home,Piece,1,700,900\n", hq)
+                .getBody()
+                .get("rows")
+                .get(0)
+                .get("description")
+                .asString());
+        Map<String, Object> list = body(
+                HEADER
+                        + ",stock_only\nTest Paid Jar,Test Home,Piece,4,1000,1500,\nTest Held Jug,Test Home,Piece,2,800,,yes\n",
+                br2);
+        list.put("paid_from", "cash");
+        ResponseEntity<JsonNode> r = apply(list, ADMIN, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().get("paid_minor").asLong()).isEqualTo(5_600);
+        String purchaseNo = r.getBody().get("purchase_no").asString();
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_purchases WHERE tenant_id = ? AND purchase_no = ?"
+                                + " AND payment_method = 'cash' AND total_minor = 5600",
+                        t.tenantId(),
+                        purchaseNo))
+                .isEqualTo(1);
+        assertThat(stockAt(br2, productNamed("Test Paid Jar"))).isEqualByComparingTo("4");
+        assertThat(stockAt(br2, held)).isEqualByComparingTo("2");
+        // Bought, never opening stock: only the first list's row went in against opening balance equity.
+        assertThat(openings()).isEqualTo(1);
+    }
+
+    @Test
+    void aListBoughtNeedsEveryRowsPriceTheSupplierOnCreditAndTheInternet() {
+        Map<String, Object> noPrice = body(HEADER + "\nTest Paid Pot,Test Home,Piece,4,,1500\n", hq);
+        noPrice.put("paid_from", "mobile_money");
+        assertThat(apply(noPrice, ADMIN, UUID.randomUUID().toString())
+                        .getStatusCode()
+                        .is4xxClientError())
+                .isTrue();
+        Map<String, Object> credit = body(HEADER + "\nTest Paid Pot,Test Home,Piece,4,1000,1500\n", hq);
+        credit.put("paid_from", "credit");
+        ResponseEntity<JsonNode> noSupplier =
+                apply(credit, ADMIN, UUID.randomUUID().toString());
+        assertThat(noSupplier.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(noSupplier.getBody().toString()).contains("supplier_id");
+        UUID supplier = RetailTestSupport.id(api.post("/suppliers", Map.of("name", "Test Supplier 01"), ADMIN));
+        credit.put("supplier_id", supplier);
+        assertThat(apply(credit, ADMIN, UUID.randomUUID().toString()).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_purchases WHERE tenant_id = ? AND payment_method = 'credit'"
+                                + " AND supplier_id = ?",
+                        t.tenantId(),
+                        supplier))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void someoneWhoMayNotReadCostAddsNoItemsFromAList() {
+        String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
+        Map<String, Object> list =
+                body("description,category,unit,qty,sell_price\nTest Quiet Fan,Test Home,Piece,2,900\n", hq);
+        ResponseEntity<JsonNode> r = apply(list, noProfit, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(r.getBody().get("code").asString()).isEqualTo("add_item_needs_buying_prices");
+        assertThat(products()).isZero();
     }
 
     @Test

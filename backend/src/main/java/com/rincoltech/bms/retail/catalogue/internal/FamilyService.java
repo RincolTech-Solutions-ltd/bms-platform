@@ -87,6 +87,7 @@ class FamilyService {
     /** FR-RET-51: the item and every variant of the sizes and colours chosen once, each with its first price history row. */
     @Transactional
     Family create(CreateFamilyRequest r) {
+        CatalogueService.requireBuyingPriceAccess();
         catalogue.requireCategoryAndUnit(r.categoryId(), r.unitId(), null, null);
         // Issue #689 (ADR-106): a new item with sizes is never counted in a package either.
         catalogue.refusePackageUnit(r.unitId());

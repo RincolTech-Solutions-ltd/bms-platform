@@ -808,6 +808,13 @@ Notes:
   is refused as on Items, and adding it anyway still needs `core.settings.manage` and a reason. Paying for the goods from the branch's cash
   or mobile money (`paid_from`, issue #646) also needs `retail.purchase.create` at that branch, Buy stock's own permission, checked before
   anything is made (403 `permission_denied`).
+- Only someone who sees buying prices adds items (issue #1161, ADR-173, owner decision of 16 Dec 2026). No permission is added
+  and no role changes: making a new item (`POST /retail/products`, `/retail/quick-add`, `/retail/product-families`, and a row of
+  `/retail/products/import` that makes an item) now needs `retail.profit.read` as well as `retail.catalogue.manage`, checked in the
+  catalogue service (403 `add_item_needs_buying_prices`). The default roles agree already: `retail.catalogue.manage` is granted by
+  default to `tenant_admin` only, which holds every retail permission, and `demo_shop` copies it. Quick add to several shops checks
+  `retail.stocktake.commit` at each shop, and bought `retail.purchase.create` at each, before anything is made; Add many bought checks
+  `retail.purchase.create` at its shop. The Quick add and Import items screens need `retail.profit.read` in the screen list.
 - Add many items on Import items (issue #870, ADR-101 amendment of 6 Nov 2026, FR-RET-93) adds no permission, so the matrix is
   unchanged. `POST /retail/products/import` now needs what Quick add needs, `retail.catalogue.manage` alone: the service no longer
   asks for `core.settings.manage`, so the owner's stock manager imports as they Quick add (the Import items screen opens with

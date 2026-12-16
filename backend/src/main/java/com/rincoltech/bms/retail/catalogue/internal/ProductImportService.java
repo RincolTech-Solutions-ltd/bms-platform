@@ -175,7 +175,32 @@ class ProductImportService {
                 request.offline() == null ? null : request.offline().occurredAt();
         java.time.Instant onlineAsOf =
                 request.offline() == null ? null : request.offline().onlineAsOf();
+        // Issue #1161 (ADR-173): a list bought, one purchase at the shop, paid from its cash or mobile money or owed.
+        String paidFrom = request.paidFrom();
+        boolean bought = paidFrom != null;
+        if (bought && request.offline() != null) {
+            throw problem(
+                    "paid_from",
+                    "Paying from the till needs the internet. Save the list as stock you had, or save it online.");
+        }
+        if (bought && !anyQty) {
+            throw problem("paid_from", "Type how many on the rows bought.");
+        }
+        if ("credit".equals(paidFrom) && request.supplierId() == null) {
+            throw problem("supplier_id", "Choose the supplier you owe.");
+        }
+        if (!"credit".equals(paidFrom) && request.supplierId() != null) {
+            throw problem("supplier_id", "A supplier is named only on credit.");
+        }
         ImportedStock.Opening at = anyQty ? stock.check(request.branchId(), occurredAt, onlineAsOf) : null;
+        if (bought) {
+            stock.mayBuy(at);
+        }
+        // Issue #1161 (ADR-173): a list with quantities (Add many) adds every new item with its buying price, for
+        // whoever
+        // sees buying prices; a file without quantities reads as before.
+        boolean costNeeded = withQty && principal.hasPermission("retail.profit.read");
+        ImportedStock.Paid paid = null;
         List<StockPending> stockPending = new ArrayList<>();
         int stockRows = 0;
 
@@ -264,6 +289,11 @@ class ProductImportService {
                 problem = "The selling price must be " + example(exponent, 12000) + "." + commaNote(sellText);
             } else if (cost == null && !costBlank && !stockOnly) {
                 problem = "The buying price must be " + example(exponent, 9000) + "." + commaNote(costText);
+            } else if (bought && qty != null && qty.signum() > 0 && (cost == null || cost <= 0)) {
+                problem = "Type what you paid for one: a list bought needs the buying price on every row with a"
+                        + " quantity.";
+            } else if (costNeeded && !stockOnly && (cost == null || cost <= 0)) {
+                problem = "Type the buying price: every item is added with what you paid for one.";
             } else if ((sell != null && sell > RetailCatalogue.MAX_AMOUNT_MINOR)
                     || (cost != null && cost > RetailCatalogue.MAX_AMOUNT_MINOR)) {
                 problem = "A price is too large.";
@@ -292,7 +322,7 @@ class ProductImportService {
                     continue;
                 }
                 stockRows++;
-                stockPending.add(new StockPending(same.id(), qty));
+                stockPending.add(new StockPending(same.id(), qty, cost == null ? 0 : cost));
                 report.add(new ImportRow(
                         line,
                         same.code(),
@@ -445,6 +475,10 @@ class ProductImportService {
                     rowFormat,
                     qty));
         }
+        // Issue #1161 (ADR-173): only someone who sees buying prices adds items, on every way an item is made.
+        if (added > 0) {
+            CatalogueService.requireBuyingPriceAccess();
+        }
         if (!dryRun) {
             if (errors > 0) {
                 throw ApiException.rule(
@@ -480,7 +514,18 @@ class ProductImportService {
                                     r.existingCode()));
                 });
                 // Issue #870: the quantities, once every item is made, each through Quick add's opening stock.
-                if (at != null) {
+                if (at != null && bought) {
+                    List<ImportedStock.Line> lines = new ArrayList<>();
+                    for (Pending p : pending) {
+                        if (p.qty() != null && p.qty().signum() > 0) {
+                            lines.add(new ImportedStock.Line(madeIds.get(p.row()), p.qty(), p.cost()));
+                        }
+                    }
+                    for (StockPending s : stockPending) {
+                        lines.add(new ImportedStock.Line(s.productId(), s.qty(), s.cost()));
+                    }
+                    paid = stock.buy(at, lines, paidFrom, request.supplierId());
+                } else if (at != null) {
                     UUID importId = UUID.randomUUID();
                     for (Pending p : pending) {
                         if (p.qty() != null && p.qty().signum() > 0) {
@@ -510,7 +555,9 @@ class ProductImportService {
                 List.copyOf(dryRun || errors == 0 ? newUnits.values() : List.<String>of()),
                 report,
                 stockRows,
-                at == null ? null : at.branchId());
+                at == null ? null : at.branchId(),
+                paid == null ? null : paid.purchaseNo(),
+                paid == null ? null : paid.totalMinor());
     }
 
     /** Adds the rows; returns the code made for each row that had none, by its place in the report. */
@@ -748,7 +795,7 @@ class ProductImportService {
 
     // JUSTIFICATION-A3: issue #870 adds the qty and stock_only columns, read beside the other cells.
     /** Issue #870: a row that adds its quantity to the item already in the list. */
-    private record StockPending(UUID productId, java.math.BigDecimal qty) {}
+    private record StockPending(UUID productId, java.math.BigDecimal qty, long cost) {}
 
     /** Issue #870: the words of stock_only that mean yes. */
     private static final Set<String> YES = Set.of("yes", "y", "true", "1");

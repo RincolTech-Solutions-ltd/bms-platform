@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.catalogue;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -28,6 +29,24 @@ public interface ImportedStock {
 
     /** The audit row of a list kept offline and dated by the phone; nothing for a list sent online. */
     void recordedOffline(Opening at, Instant occurredAt, Instant onlineAsOf, UUID importId);
+
+    /**
+     * Issue #1161 (ADR-173): refuses, with a 403, a caller who may not buy stock ({@code retail.purchase.create}) at the
+     * branch, before anything is made, when the list was bought.
+     */
+    void mayBuy(Opening at);
+
+    /**
+     * Issue #1161: the list's quantities bought at the branch, one purchase of a line per item, paid from its cash or mobile
+     * money or owed to the supplier, as Buy stock records it, in the import's transaction.
+     */
+    Paid buy(Opening at, List<Line> lines, String method, UUID supplierId);
+
+    /** One item of a list bought: how many and what one cost. */
+    record Line(UUID productId, BigDecimal qty, long costMinor) {}
+
+    /** The purchase recorded and what it cost. */
+    record Paid(String purchaseNo, long totalMinor) {}
 
     /** The branch the stock goes to and the day it is dated. */
     record Opening(UUID branchId, LocalDate day) {}

@@ -195,6 +195,44 @@ class ReportsRepository {
                 .list();
     }
 
+    /**
+     * Issue #1161 (ADR-173): the items of completed sales in the period whose line was costed at 0, because the item had no
+     * buying price when it was sold; their whole price counts as profit, so the report names them.
+     */
+    List<ReportsApi.SoldWithoutCost> soldWithoutCost(List<UUID> branchIds, LocalDate from, LocalDate to) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("from", Date.valueOf(from));
+        params.put("to", Date.valueOf(to));
+        String filter = "";
+        if (branchIds != null) {
+            filter = " AND s.branch_id IN (:branchIds)";
+            params.put("branchIds", branchIds);
+        }
+        return jdbc.sql("""
+                        SELECT p.id, p.code, p.description, sum(l.qty) AS qty, sum(l.line_total_minor) AS sales
+                          FROM retail_sale_lines l
+                          JOIN retail_sales s ON s.id = l.sale_id
+                          JOIN retail_products p ON p.id = l.product_id
+                         WHERE s.status = 'completed' AND l.line_cost_minor = 0 AND l.line_total_minor > 0
+                           AND s.sale_date BETWEEN :from AND :to""" + filter + """
+
+                         GROUP BY p.id, p.code, p.description
+                         ORDER BY sum(l.line_total_minor) DESC, p.code
+                         LIMIT 50
+                        """)
+                .params(params)
+                .query((rs, n) -> new ReportsApi.SoldWithoutCost(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("code"),
+                        rs.getString("description"),
+                        rs.getBigDecimal("qty").stripTrailingZeros().toPlainString(),
+                        rs.getLong("sales")))
+                .list();
+    }
+
     record Difference(UUID branchId, LocalDate date, BigDecimal qty, long costMinor) {}
 
     /**

@@ -221,6 +221,8 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 unitRef,
                 "sell_minor",
                 2_000,
+                "cost_minor",
+                1_200,
                 "qty",
                 "3",
                 "branch_id",

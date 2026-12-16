@@ -185,7 +185,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   // The lists these screens read are stock, purchase and sale reads; changing them needs the manage permissions.
   // Quick add (issue #632): making the item is a catalogue change; adding its stock also needs retail.stocktake.commit at the
   // branch, without which the form adds the item with no stock and says who to ask.
-  quickAdd: ['retail.catalogue.manage', 'retail.stock.read'],
+  // Issue #1161 (ADR-173): adding an item needs the buying prices too.
+  quickAdd: ['retail.catalogue.manage', 'retail.stock.read', 'retail.profit.read'],
   products: ['retail.catalogue.manage', 'retail.stock.read'],
   categories: ['retail.catalogue.manage', 'retail.stock.read'],
   units: ['retail.catalogue.manage', 'retail.stock.read'],
@@ -193,7 +194,7 @@ const NEEDS: Record<RetailScreen, string[]> = {
   buyers: ['retail.customer.manage', 'retail.sale.read'],
   // Importing items needs the catalogue permission; core.settings.manage is the administrator's (#146).
   // Issue #870: Quick add's permissions, so an owner or stock manager adds many items here; administrators only before.
-  importer: ['retail.catalogue.manage', 'retail.stock.read'],
+  importer: ['retail.catalogue.manage', 'retail.stock.read', 'retail.profit.read'],
   // Barcode labels (issue #345): making a code for an item is a catalogue change, so the catalogue permission.
   labels: ['retail.catalogue.manage', 'retail.stock.read'],
   // Set up your shop (issue #625) adds categories and units, so it needs what Categories and Units need.
@@ -516,4 +517,12 @@ export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined
   if (MONEY_SCREENS.includes(screen)) return 'money';
   const group = HOME_GROUP[screen];
   return group === 'wholesale' ? undefined : group;
+}
+
+/** Issue #1161 (ADR-173): every item is added with its buying price, so only someone who sees buying prices adds items. */
+export const ADD_NEEDS_COST = 'Only someone who sees buying prices can add items. Ask the owner.';
+
+/** Issue #1161: may make new items: the catalogue permission and the buying prices, as the server checks it. */
+export function mayAddItems(me: Pick<Me, 'permissions'>): boolean {
+  return holds(me, 'retail.catalogue.manage') && holds(me, 'retail.profit.read');
 }

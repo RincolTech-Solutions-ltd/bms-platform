@@ -23,6 +23,7 @@ import { PhotoChoice, sendNewPhoto } from './item-photo';
 import { UnitPicker } from './unit-picker';
 import { ScreenToast } from './toast';
 import { Problem, money } from './ui';
+import { ADD_NEEDS_COST } from './permissions';
 
 // Add an item while buying or counting stock (issue #505): under the item search, "Not in the list? Add it here" opens a
 // short form in the order of the owner's AppSheet form (Hatibu, 23 Oct 2026): Item code (shown, made by the app from the
@@ -110,6 +111,10 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
   if (!(me.permissions ?? []).includes('retail.catalogue.manage')) {
     return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ask}</p>;
   }
+  // Issue #1161 (ADR-173): every item is added with its buying price, so only someone who sees buying prices adds one.
+  if (!(me.permissions ?? []).includes('retail.profit.read')) {
+    return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ADD_NEEDS_COST}</p>;
+  }
   // Issue #1055: a screen that cannot keep its work on the phone says so before anything is typed.
   if (!open && !online && !(keepsOffline && offline)) {
     return <p className="hint" data-testid={`${id}-offline-before`}>{OFFLINE_BEFORE}</p>;
@@ -159,7 +164,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState(initial.trim());
   const [unitId, setUnitId] = useState('');
-  const [cost, setCost] = useState(counting ? '0' : '');
+  const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
   const [qty, setQty] = useState('');
   // Issue #617: the optional photo, sent once the item is on the line; a failed upload leaves the item and says so.
@@ -183,7 +188,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
   const costMinor = askCost ? parseMinor(cost, RETAIL_CURRENCY) : 0;
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const qtyMilli = qtyLabel === undefined ? 0 : counting ? parseCount(qty) : parseQty(qty);
-  const complete = categoryId !== '' && description.trim() !== '' && unitId !== '' && costMinor !== null && sellMinor !== null && qtyMilli !== null;
+  const complete = categoryId !== '' && description.trim() !== '' && unitId !== '' && costMinor !== null && (!askCost || costMinor > 0) && sellMinor !== null && qtyMilli !== null;
   const nameKey = `${description.trim()}|${unitId}`;
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
 
@@ -359,9 +364,9 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
           id={`${id}-cost`}
           label={`${WORDS.buyingPrice} (${RETAIL_CURRENCY})`}
           required
-          error={costMinor === null ? `Type what you pay for one, in ${RETAIL_CURRENCY}.` : null}
+          error={costMinor === null || costMinor <= 0 ? `Type what you pay for one, in ${RETAIL_CURRENCY}.` : null}
           showError={showErrors}
-          hint={counting ? 'What you pay the supplier for one. Leave 0 if you do not know it yet; buying stock sets it.' : undefined}
+          hint={counting ? 'What you pay the supplier for one.' : undefined}
           control={(props) => <MoneyAmountInput {...props} value={cost} onChange={setCost} autoComplete="off" />}
         />
       )}

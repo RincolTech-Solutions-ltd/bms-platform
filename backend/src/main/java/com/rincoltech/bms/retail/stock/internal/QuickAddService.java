@@ -23,6 +23,8 @@ import com.rincoltech.bms.retail.stock.StockLedger;
 import com.rincoltech.bms.retail.stock.StockLedger.Movement;
 import com.rincoltech.bms.retail.stock.internal.StockApi.QuickAdd;
 import com.rincoltech.bms.retail.stock.internal.StockApi.QuickAddRequest;
+import com.rincoltech.bms.retail.stock.internal.StockApi.ShopAdded;
+import com.rincoltech.bms.retail.stock.internal.StockApi.ShopShare;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -50,6 +52,7 @@ class QuickAddService {
     static final String PATH = "/api/v1/retail/quick-add";
     static final String COUNT = "retail.stocktake.commit";
     static final String BUY = "retail.purchase.create";
+    static final String PROFIT = "retail.profit.read";
     static final String SOURCE = "retail.quick_add";
     static final String NOTE = "Quick add";
     /** Issue #870: the words on the movement and the journal entry of stock added by Import items. */
@@ -99,6 +102,26 @@ class QuickAddService {
 
     private QuickAdd addNow(QuickAddRequest r) {
         List<FieldProblem> problems = new ArrayList<>();
+        // Issue #1161 (ADR-173): the item split across shops, sent as shops instead of qty and branch_id.
+        boolean split = r.shops() != null;
+        List<ShopShare> shares =
+                split ? r.shops().stream().filter(s -> s.qty().signum() > 0).toList() : List.of();
+        if (split) {
+            if (r.qty() != null || r.branchId() != null) {
+                problems.add(new FieldProblem("shops", "invalid", "Send the shops instead of qty and branch_id."));
+            }
+            if (r.shops().stream().map(ShopShare::branchId).distinct().count()
+                    != r.shops().size()) {
+                problems.add(new FieldProblem("shops", "duplicate", "Name each shop once."));
+            }
+            if (shares.isEmpty()) {
+                problems.add(new FieldProblem("shops", "required", "Type how many go to at least one shop."));
+            }
+            // Money and several shops leave a till only online, and so does stock split across shops (ADR-153).
+            if (r.offline() != null) {
+                problems.add(new FieldProblem("shops", "offline_shops", "Stock for several shops needs the internet."));
+            }
+        }
         if (r.productId() == null) {
             if (r.description() == null || r.description().isBlank()) {
                 problems.add(new FieldProblem("description", "required", "Type the item's name."));
@@ -106,15 +129,32 @@ class QuickAddService {
             if (r.sellMinor() == null) {
                 problems.add(new FieldProblem("sell_minor", "required", "Type the selling price."));
             }
-        } else if (r.qty() == null || r.qty().signum() <= 0) {
+        } else if (!split && (r.qty() == null || r.qty().signum() <= 0)) {
             problems.add(new FieldProblem("qty", "required", "Type how many you are adding, more than 0."));
         }
         boolean paid = r.paidFrom() != null;
-        if (paid && r.productId() == null && (r.qty() == null || r.qty().signum() <= 0)) {
+        if (paid
+                && !split
+                && r.productId() == null
+                && (r.qty() == null || r.qty().signum() <= 0)) {
             problems.add(new FieldProblem("qty", "required", "Type how many you bought, more than 0."));
         }
         if (paid && (r.costMinor() == null || r.costMinor() <= 0)) {
             problems.add(new FieldProblem("cost_minor", "required", "Type what you paid for one."));
+        } else if (r.productId() == null
+                && r.offline() == null
+                && (r.costMinor() == null || r.costMinor() <= 0)
+                && CurrentPrincipal.require().hasPermission(PROFIT)) {
+            // Issue #1161 (ADR-173): every item comes in bought, so a new item has its buying price. A Quick add kept
+            // on a
+            // phone before this rule is still taken as it was made.
+            problems.add(new FieldProblem("cost_minor", "cost_required", "Type what you paid for one."));
+        }
+        // Issue #1161: on credit the supplier owed is named, and only then.
+        if ("credit".equals(r.paidFrom()) && r.supplierId() == null) {
+            problems.add(new FieldProblem("supplier_id", "required", "Choose the supplier you owe."));
+        } else if (!"credit".equals(r.paidFrom()) && r.supplierId() != null) {
+            problems.add(new FieldProblem("supplier_id", "invalid", "A supplier is named only on credit."));
         }
         // Issue #695: the package bought in comes with its price, and only with goods paid for.
         if ((r.paidLevelUnitId() == null) != (r.paidLevelCostMinor() == null)
@@ -135,16 +175,25 @@ class QuickAddService {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        // The branch first: someone who may not count stock there is refused before anything is made.
-        UUID branch = r.qty() == null ? null : branches.resolveStocking(COUNT, r.branchId());
+        // The branch first: someone who may not count stock there is refused before anything is made. Split, every
+        // shop.
+        UUID branch = split || r.qty() == null ? null : branches.resolveStocking(COUNT, r.branchId());
+        List<UUID> shops = new ArrayList<>();
+        for (ShopShare share : split ? r.shops() : List.<ShopShare>of()) {
+            shops.add(branches.resolveStocking(COUNT, share.branchId()));
+        }
         // Paid from cash: the money leaves under Buy stock's permission at that branch, checked before
         // anything is made. A 403 of its own: the branch is fine for the stock, only the money may not leave.
-        if (paid && !CurrentPrincipal.require().may(BUY, branch)) {
+        if (paid
+                && !(split ? shops : List.of(branch))
+                        .stream().allMatch(b -> CurrentPrincipal.require().may(BUY, b))) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "permission_denied",
                     "Permission denied",
-                    "Taking the money from cash needs the permission to buy stock at this branch.");
+                    split
+                            ? "Buying for several shops needs the permission to buy stock at each of them."
+                            : "Taking the money from cash needs the permission to buy stock at this branch.");
         }
         ProductSnapshot product;
         boolean categoryMade = false;
@@ -174,16 +223,25 @@ class QuickAddService {
             categoryMade = made.categoryMade();
             unitMade = made.unitMade();
         }
+        QuickAddPurchase.Level level = r.paidLevelUnitId() == null
+                ? null
+                : new QuickAddPurchase.Level(r.paidLevelUnitId(), r.paidLevelCostMinor());
+        if (split) {
+            return splitNow(r, product, shares, level, categoryMade, unitMade);
+        }
         UUID id = UUID.randomUUID();
         UUID movementId = null;
         String total = null;
         QuickAddPurchase.Bought bought = null;
         if (paid) {
             // The purchase locks the item, then its balance row (ADR-079 lock order); the total is read after it.
-            QuickAddPurchase.Level level = r.paidLevelUnitId() == null
-                    ? null
-                    : new QuickAddPurchase.Level(r.paidLevelUnitId(), r.paidLevelCostMinor());
-            bought = purchases.buy(branch, product.id(), r.qty(), r.costMinor(), r.paidFrom(), level);
+            bought = purchases.buy(
+                    List.of(new QuickAddPurchase.Share(branch, r.qty())),
+                    product.id(),
+                    r.costMinor(),
+                    r.paidFrom(),
+                    r.supplierId(),
+                    level);
             total = Quantities.format(ledger.lock(branch, product.id()));
             audited(id, branch, product, r.qty(), r.costMinor(), r.paidFrom(), bought, level);
         } else if (branch != null) {
@@ -221,7 +279,79 @@ class QuickAddService {
                 movementId,
                 r.paidFrom(),
                 bought == null ? null : bought.purchaseNo(),
-                bought == null ? null : bought.totalMinor());
+                bought == null ? null : bought.totalMinor(),
+                null);
+    }
+
+    /**
+     * Issue #1161 (ADR-173): the item made once, each shop's quantity added there. Bought, one purchase names every shop's
+     * quantity, so each share leaves that shop's own account (or is owed to the supplier); otherwise each shop gets its own
+     * opening movement. Shops are taken in id order, so two splits at once lock their balance rows in the same order.
+     */
+    private QuickAdd splitNow(
+            QuickAddRequest r,
+            ProductSnapshot product,
+            List<ShopShare> shares,
+            QuickAddPurchase.Level level,
+            boolean categoryMade,
+            boolean unitMade) {
+        List<ShopShare> ordered = shares.stream()
+                .sorted(java.util.Comparator.comparing(ShopShare::branchId))
+                .toList();
+        BigDecimal sum = ordered.stream().map(ShopShare::qty).reduce(BigDecimal.ZERO, BigDecimal::add);
+        QuickAddPurchase.Bought bought = null;
+        if (r.paidFrom() != null) {
+            bought = purchases.buy(
+                    ordered.stream()
+                            .map(s -> new QuickAddPurchase.Share(s.branchId(), s.qty()))
+                            .toList(),
+                    product.id(),
+                    r.costMinor(),
+                    r.paidFrom(),
+                    r.supplierId(),
+                    level);
+        }
+        LocalDate today = clock.today(tenant.profile().timezone());
+        List<ShopAdded> added = new ArrayList<>();
+        for (ShopShare share : ordered) {
+            UUID id = UUID.randomUUID();
+            UUID movementId = null;
+            Long paidHere = null;
+            if (bought == null) {
+                ledger.lock(share.branchId(), product.id());
+                movementId = addStock(id, share.branchId(), product, share.qty(), today, NOTE);
+            } else {
+                paidHere = bought.paidByBranch().get(share.branchId());
+                audited(id, share.branchId(), product, share.qty(), r.costMinor(), r.paidFrom(), bought, level);
+            }
+            String total = Quantities.format(ledger.lock(share.branchId(), product.id()));
+            added.add(new ShopAdded(
+                    share.branchId(),
+                    plain(share.qty()),
+                    new BigDecimal(total).stripTrailingZeros().toPlainString(),
+                    movementId,
+                    paidHere));
+        }
+        return new QuickAdd(
+                product.id(),
+                product.code(),
+                product.description(),
+                product.unit(),
+                r.productId() == null,
+                categoryMade,
+                unitMade,
+                null,
+                plain(sum),
+                null,
+                null,
+                r.paidFrom(),
+                bought == null ? null : bought.purchaseNo(),
+                bought == null ? null : bought.totalMinor(),
+                List.copyOf(added));
+    }
+
+    private static String plain(BigDecimal qty) {
+        return qty.stripTrailingZeros().toPlainString();
     }
 
     /**
@@ -286,7 +416,7 @@ class QuickAddService {
                 after.put("paid_level_unit_id", level.unitId());
                 after.put("paid_level_cost_minor", level.costMinor());
             }
-            after.put("paid_minor", bought.totalMinor());
+            after.put("paid_minor", bought.paidByBranch().getOrDefault(branch, bought.totalMinor()));
         }
         audit.record(AuditLog.Entry.created("retail.stock.quick_added", SOURCE, id, branch, after));
     }
