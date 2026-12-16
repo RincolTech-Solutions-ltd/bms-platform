@@ -25,14 +25,40 @@ const STATUS_WORDS: Record<string, string> = {
 
 const REASON_WORDS: Record<string, string> = { amount: 'amount', day: 'day', phone: 'phone number', name: 'name', time: 'time' };
 
+// Read after a count: "3 money sent out, not received".
 const SKIP_WORDS: Record<string, string> = {
   not_money_in: 'money sent out, not received',
   not_completed: 'failed, pending or reversed, not received',
   unreadable: 'could not be read',
-  no_date: 'has no date',
-  future_date: 'is dated after today',
+  no_date: 'with no date',
+  future_date: 'dated after today',
   duplicate: 'the same transaction twice',
 };
+
+// JUSTIFICATION-A3: the sixth PR 1175 review: the run-on "Lines not read" sentence becomes one counted row per reason.
+/** The lines not read, one row per reason with its count; the line numbers open on request, so a long paste stays short. */
+function SkippedLines({ skipped }: { skipped: NonNullable<MomoMatch['skipped']> }) {
+  const byReason = new Map<string, number[]>();
+  for (const s of skipped) {
+    const reason = SKIP_WORDS[s.reason ?? ''] ? (s.reason as string) : 'unreadable';
+    byReason.set(reason, [...(byReason.get(reason) ?? []), s.line ?? 0]);
+  }
+  return (
+    <>
+      <h2>Lines not read</h2>
+      <ul className="stack" data-testid="momo-skipped">
+        {[...byReason].map(([reason, lines]) => (
+          <li key={reason}>
+            <details>
+              <summary>{lines.length} {SKIP_WORDS[reason]}</summary>
+              <p className="hint">{lines.length === 1 ? 'Line' : 'Lines'} {lines.join(', ')}</p>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 const KIND_WORDS: Record<string, string> = { sale: 'Sale', credit_payment: 'Payment on a credit sale', account_payment: 'Payment on account' };
 
@@ -80,9 +106,7 @@ function Result({ data }: { data: MomoMatch }) {
           <ul>{notOn.map((r) => <li key={r.id}>{KIND_WORDS[r.kind ?? 'sale']} {r.ref}, {money(r.amount_minor ?? 0)}, {r.business_date ? showDate(r.business_date) : ''}</li>)}</ul>
         </>
       )}
-      {skipped.length > 0 && (
-        <p className="hint">Lines not read: {skipped.map((s) => `line ${s.line} ${SKIP_WORDS[s.reason ?? 'unreadable']}`).join('; ')}.</p>
-      )}
+      {skipped.length > 0 && <SkippedLines skipped={skipped} />}
     </div>
   );
 }

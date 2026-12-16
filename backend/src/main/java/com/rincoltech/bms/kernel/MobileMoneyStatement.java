@@ -27,7 +27,8 @@ import java.util.regex.Pattern;
  * and a date column are needed; the transaction id, the type, the status, the network, the sender's name and number, and a
  * separate time are read when present. The id comes only from a column the network fills ({@code Transaction ID},
  * {@code TID}, {@code Financial Transaction Id}, {@code Receipt No}), never from a reference or external id column, which
- * holds what the payer typed. A row whose status is not a completed one (failed, pending, reversed) is skipped as
+ * holds what the payer typed. A row whose status holds no completed word ("Successful", "Transaction Successful",
+ * "Completed successfully", any case), or holds a failed, pending, reversed or "not" word, is skipped as
  * {@code not_completed}. The network comes from a provider or network column, else from the header row, never from a name or
  * a description. A row whose type says money went out (sent, transfer to, withdrawal, payment to, debit), or whose amount is
  * below zero, is skipped as {@code not_money_in}; a row's line is the physical line it starts on, a quoted cell's line breaks
@@ -40,18 +41,27 @@ import java.util.regex.Pattern;
  * {@code not_money_in}, even when a later sentence says "received"; a money-out word in a later sentence never hides a
  * payment. One whose transaction words say failed, unsuccessful, cancelled, declined, reversed or reversal is skipped as
  * {@code not_completed}. The network is read from the transaction words without the sender's name. A message whose
- * transaction words say received (or "sent you") exactly once is read for the first amount with its currency, the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field
+ * transaction words say received (or "sent you", or "credited with") exactly once is read for the first amount with its currency, the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field
  * the network writes ({@code Financial Transaction Id:}, {@code Transaction Id:}, {@code TID:}, a value holding a digit),
  * never from a bare "id" or "ref" nor from what the sender typed; one that says it twice or more, or whose typed text holds
  * an amount with its currency, may hold two payments and is skipped as {@code unreadable}, never read as one. A slash or
  * hyphen date is day first, the way both networks write it in Uganda. A date after today is skipped as {@code future_date};
  * a second line with an id already read, or a CSV row or an SMS without an id with the amount, time and sender of one
- * already read, is skipped as {@code duplicate}.
+ * already read, is skipped as {@code duplicate}. A message over {@link #MAX_MESSAGE_CHARS} characters is skipped as
+ * {@code unreadable} before any pattern runs, and every pattern scans in time linear in what it reads, so no pasted text
+ * can hold a request for long.
  */
 public final class MobileMoneyStatement {
 
     public static final int MAX_CHARS = 500_000;
     public static final int MAX_LINES = 2000;
+    /**
+     * The longest message read, in characters: a real MoMo or Airtel SMS is under 500. A longer one is {@code unreadable}
+     * before any pattern runs, so no pasted text costs more than a bounded scan.
+     */
+    public static final int MAX_MESSAGE_CHARS = 2000;
+    /** The longest CSV amount, date, status or name cell read; a longer one is not read. */
+    private static final int MAX_CELL_CHARS = 200;
 
     /** One payment into the line. {@code senderPhone} is E.164 when it could be read, else null. */
     public record Payment(
@@ -72,10 +82,18 @@ public final class MobileMoneyStatement {
     /** @param format {@code csv} or {@code sms} */
     public record Read(String format, List<Payment> payments, List<Skipped> skipped) {}
 
+    /**
+     * An amount with its currency. The quantifiers are possessive and a bare amount starts only where a run of digits
+     * starts, so a long run of digits is scanned once, never once from each of its digits.
+     */
     private static final Pattern AMOUNT_WITH_CURRENCY = Pattern.compile(
-            "(?:(?:UGX|USH|SHS|USHS)\\.?\\s*(\\d[\\d,]*(?:\\.\\d+)?))|(?:(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:UGX|USH|SHS|USHS)\\b)",
+            "(?:(?:UGX|USH|SHS|USHS)\\.?\\s*+(\\d[\\d,]*+(?:\\.\\d++)?+))"
+                    + "|(?:(?<![\\d,.])(\\d[\\d,]*+(?:\\.\\d++)?+)\\s*+(?:UGX|USH|SHS|USHS)\\b)",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern RECEIVED = Pattern.compile("\\breceived?\\b", Pattern.CASE_INSENSITIVE);
+    /** A word saying money came in: received, or "credited with" (an account credit notice). */
+    private static final Pattern RECEIVED =
+            Pattern.compile("\\b(?:received?|credited\\s+with)\\b", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern MONEY_OUT = Pattern.compile(
             "\\b(sent|send|transferred|transfer to|withdrawn|withdrawal|withdraw|paid to|payment to|payment sent|debit|debited|cash out)\\b",
             Pattern.CASE_INSENSITIVE);
@@ -97,7 +115,7 @@ public final class MobileMoneyStatement {
      * "id" or "ref" is never read, since a sender types those ("Reason: id card").
      */
     private static final Pattern TXN_ID = Pattern.compile(
-            "\\b(?:financial\\s+transaction\\s+id|transaction\\s+id|trans\\.?\\s+id|txn\\s*id|tid)\\s*:\\s*((?=[A-Za-z0-9.\\-]*\\d)[A-Za-z0-9][A-Za-z0-9.\\-]{3,39})",
+            "\\b(?:financial\\s+transaction\\s+id|transaction\\s+id|trans\\.?\\s+id|txn\\s*id|tid)\\s*:\\s*((?=[A-Za-z0-9.\\-]{0,39}\\d)[A-Za-z0-9][A-Za-z0-9.\\-]{3,39})",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern PHONE = Pattern.compile("\\+?\\d[\\d ]{7,14}\\d");
@@ -113,19 +131,25 @@ public final class MobileMoneyStatement {
 
     private static final Pattern SENTENCE_END = Pattern.compile("\\.\\s+");
 
-    /** A CSV status that says the money arrived; any other status (failed, pending, reversed) is not read. */
+    /**
+     * A word of a CSV status saying the money arrived, any case ("Successful", "Transaction Successful", "Completed
+     * successfully"). A status holding none, or holding a word of {@code NOT_DONE}, is not read.
+     */
     private static final Pattern COMPLETED = Pattern.compile(
-            "(?:success|successful|succeeded|complete|completed|ok|done|approved|posted|confirmed|paid)",
+            "\\b(?:success|successful|successfully|succeeded|complete|completed|ok|done|approved|posted|confirmed|paid)\\b",
+            Pattern.CASE_INSENSITIVE);
+    /** A word of a CSV status saying the money did not arrive; it wins over a completed word ("Not successful"). */
+    private static final Pattern NOT_DONE = Pattern.compile(
+            "\\b(?:not|failed|failure|fail|unsuccessful|incomplete|pending|processing|reversed|reversal|cancell?ed"
+                    + "|declined|rejected|expired|timeout|timed)\\b",
             Pattern.CASE_INSENSITIVE);
     /** Words of an SMS saying the transaction did not go through or was taken back. */
     private static final Pattern NOT_COMPLETED = Pattern.compile(
             "\\b(?:failed|unsuccessful|reversed|reversal|cancell?ed|declined)\\b", Pattern.CASE_INSENSITIVE);
-    /** The payer's name in front of "has sent you", up to the start of its sentence. */
-    private static final Pattern NAME_BEFORE_SENT_YOU =
-            Pattern.compile("[^.]*?(?=\\b(?:has\\s+|have\\s+)?sent\\s+you\\b)", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern FORMULA = Pattern.compile("^[=+\\-@]+");
     private static final Pattern BLANK_LINE = Pattern.compile("\n[ \t]*\n");
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private static final Map<String, String> COLUMNS = new HashMap<>();
 
@@ -246,12 +270,19 @@ public final class MobileMoneyStatement {
             }
             // A failed, pending or reversed row never brought the money in, whatever its amount.
             String status = cell(cells, col.get("status"));
-            if (status != null && !COMPLETED.matcher(status).matches()) {
+            if (status != null
+                    && (status.length() > MAX_CELL_CHARS
+                            || NOT_DONE.matcher(status).find()
+                            || !COMPLETED.matcher(status).find())) {
                 skipped.add(new Skipped(line, "not_completed"));
                 continue;
             }
             String type = cell(cells, col.get("type"));
             String rawAmount = cell(cells, col.get("amount"));
+            if (rawAmount != null && rawAmount.length() > MAX_CELL_CHARS) {
+                skipped.add(new Skipped(line, "unreadable"));
+                continue;
+            }
             if (rawAmount == null || rawAmount.isBlank()) {
                 skipped.add(new Skipped(
                         line, type != null && MONEY_OUT.matcher(type).find() ? "not_money_in" : "unreadable"));
@@ -326,7 +357,14 @@ public final class MobileMoneyStatement {
         Set<String> seen = new HashSet<>();
         for (Message m : messages) {
             int line = m.line();
-            String body = m.body();
+            // A message longer than any real SMS is not read, before any pattern runs on it: no pasted text can make
+            // the scans below cost more than a bounded amount. Runs of spaces are one space, so no pattern rescans
+            // them.
+            if (m.body().length() > MAX_MESSAGE_CHARS) {
+                skipped.add(new Skipped(line, "unreadable"));
+                continue;
+            }
+            String body = WHITESPACE.matcher(m.body()).replaceAll(" ");
             // The words of the transaction only: the reason or message the sender typed ("sent for sugar") never
             // decides
             // whether money came in. A typed text holding an amount with its currency may hide a second payment, so the
@@ -399,7 +437,7 @@ public final class MobileMoneyStatement {
             }
             // The network from the words it wrote only: never the reason the sender typed nor the sender's name
             // ("MOMO SHOP", "Airtel Spares"), neither after "from" nor before "has sent you".
-            network = NAME_BEFORE_SENT_YOU.matcher(network).replaceAll(" ");
+            network = withoutPayerBeforeSentYou(network);
             payments.add(new Payment(line, provider(network), id, amount, at.get(), name, phone));
         }
         return new Read("sms", List.copyOf(payments), List.copyOf(skipped));
@@ -419,7 +457,7 @@ public final class MobileMoneyStatement {
         StringBuilder body = new StringBuilder();
         for (int i = 0; i <= lines.length; i++) {
             String l = i < lines.length ? lines[i].strip() : "";
-            boolean opens = !l.isEmpty() && opensAPayment(l);
+            boolean opens = !l.isEmpty() && l.length() <= MAX_MESSAGE_CHARS && opensAPayment(l);
             if (l.isEmpty() || !paragraphs || (opens && opened)) {
                 if (start >= 0) {
                     out.add(new Message(start + 1, body.toString()));
@@ -440,6 +478,27 @@ public final class MobileMoneyStatement {
             opened |= opens;
         }
         return out;
+    }
+
+    // JUSTIFICATION-A3: the sixth PR 1175 review: this scan replaces a lazy pattern that was quadratic on hostile text.
+    /**
+     * The text without the payer's name in front of each "has sent you", from the start of its sentence (or the end of the
+     * last one removed). One pass of a plain scan back to the last full stop, so it costs the length of the text whatever
+     * it holds, where a lazy pattern tried from every position would cost its square.
+     */
+    static String withoutPayerBeforeSentYou(String text) {
+        Matcher m = SENT_YOU.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        int kept = 0;
+        while (m.find()) {
+            int start = m.start();
+            while (start > kept && text.charAt(start - 1) != '.') {
+                start--;
+            }
+            out.append(text, kept, start).append(' ');
+            kept = m.start();
+        }
+        return out.append(text, kept, text.length()).toString();
     }
 
     /** The transaction phrase: the first sentence holding an amount with its currency, empty when none does. */
@@ -552,7 +611,9 @@ public final class MobileMoneyStatement {
         if (text == null) {
             return null;
         }
-        String name = PHONE.matcher(text).replaceAll(" ");
+        // A name is short: only the start of a long cell is read, so the trims below never rescan a long run.
+        String head = text.length() > MAX_CELL_CHARS ? text.substring(0, MAX_CELL_CHARS) : text;
+        String name = PHONE.matcher(head).replaceAll(" ");
         name = name.replaceAll("[()\\[\\],;:]", " ").replaceAll("\\s+", " ").strip();
         name = name.replaceAll("^[-.\\s]+|[-.\\s]+$", "");
         return safe(name, 100);

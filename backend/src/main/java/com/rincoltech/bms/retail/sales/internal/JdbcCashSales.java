@@ -258,8 +258,12 @@ class JdbcCashSales implements CashSales {
                                s.sale_date AS day, s.created_at, c.contact, coalesce(c.name, s.buyer_name) AS name
                           FROM retail_sales s
                           LEFT JOIN retail_customers c ON c.id = s.customer_id
-                         WHERE s.branch_id = :branch AND s.sale_date BETWEEN :from AND :to AND s.status = 'completed'
-                           AND NOT s.historical AND s.payment_method IN ('cash', 'mobile_money') AND s.money_day IS NULL
+                         -- An edit (money_day set) is read too, on the sale date it keeps from the original (voided, so
+                         -- never read twice): that is the day the buyer paid, and the match is on the same day, so a sale
+                         -- edited from cash to mobile money shows matched when the check is run again. money_day only
+                         -- keeps a counted cash day unchanged in the cash book.
+                         WHERE s.branch_id = :branch AND s.sale_date BETWEEN :from AND :to
+                           AND s.status = 'completed' AND NOT s.historical AND s.payment_method IN ('cash', 'mobile_money')
                         UNION ALL
                         -- A payment on a credit sale has no status to filter: the table is append-only and a credit
                         -- sale with payments cannot be voided (sale_has_payments); one made from a payment on account,

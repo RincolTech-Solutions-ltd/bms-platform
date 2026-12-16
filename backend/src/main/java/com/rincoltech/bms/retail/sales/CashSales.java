@@ -48,8 +48,9 @@ public interface CashSales {
     // type.
     /**
      * The money of one branch from {@code from} to {@code to} that a mobile money statement can be matched to (issue #1147,
-     * ADR-175): the completed cash and mobile money sales by sale date (imported sales and edits left out, as in
-     * {@link #cashAndMobileSales}), the cash and mobile money payments on credit sales by paid-on date (those a payment on
+     * ADR-175): the completed cash and mobile money sales by sale date (imported sales left out; an edit by the sale date
+     * it keeps, the day the buyer paid, so a sale edited from cash to mobile money is matched when the check is run
+     * again), the cash and mobile money payments on credit sales by paid-on date (those a payment on
      * account allocated left out, since the payment on account is listed itself), and the posted cash and mobile money
      * payments on account taken at the branch.
      */

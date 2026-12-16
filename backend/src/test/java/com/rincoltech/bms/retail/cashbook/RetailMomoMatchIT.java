@@ -220,6 +220,37 @@ class RetailMomoMatchIT extends IntegrationTest {
         assertThat(record.get("sale_id").asString()).isEqualTo(sale.toString());
     }
 
+    // JUSTIFICATION-A3: the sixth PR 1175 review asked whether an edited sale shows matched on a second check.
+    @Test
+    void frRet124_aSaleEditedFromCashToMobileMoneyIsMatchedWhenTheCheckIsRunAgain() {
+        LocalDate yesterday = TODAY.minusDays(1);
+        UUID original = RetailTestSupport.id(cb.sale(hq, "cash", product, "2", yesterday));
+        String text = "You have received UGX 3,000 from TEST BUYER ONE (256700000107) on " + yesterday
+                + " 17:40. Transaction Id: 50000000401.";
+        // Before the edit the cash sale is no match: no number agrees and it was entered long after the payment.
+        JsonNode first = match(text, ALL).getBody();
+        assertThat(statuses(first.get("lines"))).containsExactly("unmatched");
+
+        // Edited today: the replacement keeps yesterday's sale date and carries today as its money day.
+        Map<String, Object> toMobile = Map.of(
+                "reason", "Paid by mobile money",
+                "payment_method", "mobile_money",
+                "lines", List.of(Map.of("line_no", 1)));
+        ResponseEntity<JsonNode> edited = cb.post("/sales/" + original + "/edit", toMobile, ALL);
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID replacement = RetailTestSupport.id(edited);
+        assertThat(edited.getBody().get("edit").get("money_day").asString()).isEqualTo(TODAY.toString());
+
+        JsonNode again = match(text, ALL).getBody();
+
+        // The edit is read on the day the buyer paid; the voided original is never read.
+        assertThat(statuses(again.get("lines"))).containsExactly("matched");
+        JsonNode record = again.get("lines").get(0).get("record");
+        assertThat(record.get("id").asString()).isEqualTo(replacement.toString());
+        assertThat(record.get("method").asString()).isEqualTo("mobile_money");
+        assertThat(again.get("not_on_statement")).isEmpty();
+    }
+
     // JUSTIFICATION-A3: the cross-tenant check the PR 1175 review asked for on this route.
     @Test
     void frRet124_anotherBusinessNeverSeesTheseSalesAndCannotNameThisShop() {

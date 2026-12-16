@@ -76,9 +76,35 @@ describe('Check mobile money (issue #1147)', () => {
     expect(screen.getByText('Same amount, day, time. Check with the seller before you change it.')).toBeTruthy();
     const open = screen.getByRole('link', { name: 'Open the sale' });
     expect(open.getAttribute('href')).toBe(`/staff/retail/sales/${sale}`);
-    expect(screen.getByText(/line 5 money sent out, not received/)).toBeTruthy();
+    expect(screen.getByText('1 money sent out, not received')).toBeTruthy();
     // A failed, pending or reversed payment is said as such, never as money sent out.
-    expect(screen.getByText(/line 6 failed, pending or reversed, not received/)).toBeTruthy();
+    expect(screen.getByText('1 failed, pending or reversed, not received')).toBeTruthy();
+    expect(screen.getAllByText('Line 5')).toHaveLength(1);
+  });
+
+  // JUSTIFICATION-A3: the sixth PR 1175 review: lines not read are one counted row per reason, never a run-on sentence.
+  it('groups the lines not read by reason with a count, the line numbers on request', async () => {
+    const skipped = [
+      ...Array.from({ length: 200 }, (_, i) => ({ line: i + 10, reason: 'not_money_in' })),
+      { line: 3, reason: 'duplicate' },
+      { line: 4, reason: 'duplicate' },
+      { line: 5, reason: 'no_date' },
+    ];
+    vi.spyOn(retail, 'momoMatch').mockResolvedValue({ ...answer, skipped });
+    draw();
+
+    fireEvent.change(screen.getByLabelText(/Paste the MoMo or Airtel Money statement/), { target: { value: 'You have received UGX 3,000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+
+    expect(await screen.findByRole('heading', { name: 'Lines not read' })).toBeTruthy();
+    const rows = screen.getByTestId('momo-skipped').querySelectorAll(':scope > li');
+    expect(rows).toHaveLength(3);
+    expect(screen.getByText('200 money sent out, not received')).toBeTruthy();
+    expect(screen.getByText('2 the same transaction twice')).toBeTruthy();
+    expect(screen.getByText('1 with no date')).toBeTruthy();
+    // The line numbers sit in a closed disclosure until asked for.
+    expect(screen.getByText('Lines 3, 4').closest('details')?.hasAttribute('open')).toBe(false);
+    expect(screen.queryByText(/Lines not read:/)).toBeNull();
   });
 
   it('tells a till without the sale history to ask the owner instead of offering the sale', async () => {

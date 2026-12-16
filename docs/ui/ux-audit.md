@@ -211,7 +211,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/branches/$branchId` | Branch (new) | `page-branch` v1 | meets: one record | meets: stock, past usage, every store and shop | meets: one primary, See its stock; an unknown branch is said |
 | `/staff/retail/cash-summary` | Cash summary | `page-cash-summary` v4 | meets: shop, year, month, day drill-down with the totals on each row, a day opens its lines (#1164); one small Why? only on a day that looks wrong (#1146) | meets: each figure opens the rows behind it | meets |
 | `/staff/retail/cash-summary/why` | Why the cash looks wrong | `page-cash-why` v1 | meets: what looks wrong, then at most five likely causes (#1146) | meets: each cause is one tap to its record | meets |
-| `/staff/retail/cash-summary/momo` | Check mobile money | `page-momo-match` v1 | meets: one paste, then a count and one line per payment read (#1147) | meets: a payment maybe saved as cash opens its sale | meets: one primary, Check; lines not read say why |
+| `/staff/retail/cash-summary/momo` | Check mobile money | `page-momo-match` v1 | meets: one paste, then a count and one line per payment read (#1147) | meets: a payment maybe saved as cash opens its sale | meets: one primary, Check; lines not read are one counted row per reason, the line numbers on request |
 | `/staff/retail/catalogue` | Catalogue | `page-catalogue` v4 | meets: tiles | meets: each tile opens its list | meets |
 | `/staff/retail/catalogue/buyers` | Customers who owe | `page-buyers` v2 | meets: paged | meets: Open account | meets |
 | `/staff/retail/catalogue/categories` | Categories | `page-categories` v4 | meets: short list | meets: each opens its page and its items | meets |

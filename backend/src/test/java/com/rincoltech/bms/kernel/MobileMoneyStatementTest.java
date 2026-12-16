@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.rincoltech.bms.kernel.MobileMoneyStatement.Payment;
 import com.rincoltech.bms.kernel.MobileMoneyStatement.Read;
 import com.rincoltech.bms.kernel.MobileMoneyStatement.Skipped;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -388,6 +390,105 @@ class MobileMoneyStatementTest {
                         .getFirst()
                         .provider())
                 .isEqualTo("mtn");
+    }
+
+    // JUSTIFICATION-A3: one test per must-fix rule of the sixth PR 1175 review (hostile text, the status word,
+    // credited).
+    @Test
+    void frRet124_aLongHostileMessageIsUnreadableAndReadsInWellUnderASecond() {
+        // One line with no full stop and no "sent you", the shape that made the old name pattern quadratic.
+        String oneLine = "You have received UGX 1,000 on 2026-12-15 09:00 " + "a".repeat(490_000);
+        // Many messages just under the length cap, each built to make a lazy or backtracking pattern rescan itself: no
+        // full stop, a long run of digits, a long run of spaces, many "from" and "reason:" words.
+        List<String> many = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            many.add("You have received UGX 1,000 from TEST BUYER " + i + " " + "1".repeat(1_000) + " "
+                    + "from reason: ".repeat(60) + " ".repeat(150));
+        }
+        String digits = "received " + "9".repeat(400_000) + " UGX";
+
+        Read longRead = Assertions.assertTimeoutPreemptively(
+                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(oneLine, 0, TODAY));
+        Read manyRead = Assertions.assertTimeoutPreemptively(
+                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(String.join("\n", many), 0, TODAY));
+        Read digitRead = Assertions.assertTimeoutPreemptively(
+                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(digits, 0, TODAY));
+
+        assertThat(longRead.payments()).isEmpty();
+        assertThat(longRead.skipped()).containsExactly(new Skipped(1, "unreadable"));
+        assertThat(manyRead.payments()).isEmpty();
+        assertThat(manyRead.skipped()).hasSize(200);
+        assertThat(digitRead.payments()).isEmpty();
+        assertThat(digitRead.skipped()).containsExactly(new Skipped(1, "unreadable"));
+    }
+
+    @Test
+    void frRet124_aHostileCsvCellIsNotReadAndTheFileReadsInWellUnderASecond() {
+        String csv = "Transaction ID,Date,Type,Status,From Name,Amount\n"
+                + "50000000251,15/12/2026 09:15,Payment Received,Successful,TEST BUYER ONE,4000\n"
+                + "50000000252,15/12/2026 09:20,Payment Received,Successful,TEST BUYER TWO,1" + " ".repeat(150_000)
+                + "x\n"
+                + "50000000253,15/12/2026 09:25,Payment Received," + "s".repeat(150_000) + ",TEST BUYER THREE,3000\n"
+                + "50000000254,15/12/2026 09:30,Payment Received,Successful," + ".".repeat(150_000) + "x,2000\n";
+
+        Read read = Assertions.assertTimeoutPreemptively(
+                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(csv, 0, TODAY));
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(2, 5);
+        assertThat(read.skipped()).containsExactly(new Skipped(3, "unreadable"), new Skipped(4, "not_completed"));
+    }
+
+    @Test
+    void frRet124_thePayersNameBeforeSentYouIsRemovedFromTheStartOfItsSentenceOnly() {
+        assertThat(MobileMoneyStatement.withoutPayerBeforeSentYou("Y'ello. MOMO SHOP has sent you UGX 3,000."))
+                .isEqualTo("Y'ello. has sent you UGX 3,000.");
+        assertThat(MobileMoneyStatement.withoutPayerBeforeSentYou("AIRTEL SPARES sent you UGX 2,000"))
+                .isEqualTo(" sent you UGX 2,000");
+        assertThat(MobileMoneyStatement.withoutPayerBeforeSentYou("Received UGX 1,000. Airtel Money"))
+                .isEqualTo("Received UGX 1,000. Airtel Money");
+    }
+
+    @Test
+    void frRet124_aCsvStatusIsReadByItsWordsAnyCaseAndANotDoneWordWins() {
+        String csv = """
+                Transaction ID,Date,Type,Status,From Name,Amount
+                50000000261,15/12/2026 09:15,Payment Received,Transaction Successful,TEST BUYER ONE,1000
+                50000000262,15/12/2026 09:20,Payment Received,Completed successfully,TEST BUYER TWO,2000
+                50000000263,15/12/2026 09:25,Payment Received,SUCCESS,TEST BUYER THREE,3000
+                50000000264,15/12/2026 09:30,Payment Received,Not successful,TEST BUYER FOUR,4000
+                50000000265,15/12/2026 09:35,Payment Received,Transaction Failed,TEST BUYER FIVE,5000
+                50000000266,15/12/2026 09:40,Payment Received,Incomplete,TEST BUYER SIX,6000
+                50000000267,15/12/2026 09:45,Payment Received,Queued,TEST BUYER SEVEN,7000
+                """;
+
+        Read read = MobileMoneyStatement.read(csv, 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(2, 3, 4);
+        assertThat(read.skipped())
+                .containsExactly(
+                        new Skipped(5, "not_completed"),
+                        new Skipped(6, "not_completed"),
+                        new Skipped(7, "not_completed"),
+                        new Skipped(8, "not_completed"));
+    }
+
+    @Test
+    void frRet124_anAccountCreditedWithNoticeIsMoneyIn() {
+        String credited = "Your account has been credited with UGX 12,000 from TEST BUYER SIX (256700000106) on"
+                + " 2026-12-15 12:15. Transaction Id: 50000000241.";
+        String debited = "Your account has been debited with UGX 4,000 to TEST SUPPLIER 01 on 2026-12-15 12:20."
+                + " Transaction Id: 50000000242.";
+
+        Read read = MobileMoneyStatement.read(credited + "\n" + debited, 0, TODAY);
+
+        assertThat(read.payments()).hasSize(1);
+        Payment payment = read.payments().getFirst();
+        assertThat(payment.amountMinor()).isEqualTo(12_000);
+        assertThat(payment.senderName()).isEqualTo("TEST BUYER SIX");
+        assertThat(payment.senderPhone()).isEqualTo("+256700000106");
+        assertThat(payment.paidAt()).isEqualTo(LocalDateTime.of(2026, 12, 15, 12, 15));
+        assertThat(payment.transactionId()).isEqualTo("50000000241");
+        assertThat(read.skipped()).containsExactly(new Skipped(2, "not_money_in"));
     }
 
     @Test

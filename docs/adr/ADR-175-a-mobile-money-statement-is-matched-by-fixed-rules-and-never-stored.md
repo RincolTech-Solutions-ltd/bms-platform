@@ -25,8 +25,9 @@ a statement holds the names and numbers of the business's customers.
    the id, type, status, network, sender name, sender number and a separate time are read when present; a row's line is the
    physical line it starts on, counting the line breaks inside quoted cells). A CSV id comes only from a column the network
    fills (`Transaction ID`, `TID`, `Financial Transaction Id`, `Receipt No`), never from a reference or external id column,
-   which holds what the payer typed, so two payments both marked "goods" are never one duplicate. A row whose status is not a
-   completed one (failed, pending, reversed) is `not_completed`. A CSV row's network comes from a provider or network column,
+   which holds what the payer typed, so two payments both marked "goods" are never one duplicate. A row whose status holds no
+   completed word ("Successful", "Transaction Successful", "Completed successfully", any case), or holds a failed, pending,
+   reversed or "not" word, which wins, is `not_completed`. A CSV row's network comes from a provider or network column,
    else from the header row (MTN's `Financial Transaction Id`), never from a name, a type or a description. Otherwise the text is SMS: a message per line when there is no
    blank line; with blank lines a message per block, except that a line opening a payment (a received or sent word with an
    amount and its currency) starts a new message inside a block that already holds one, so messages pasted one a line above a
@@ -38,7 +39,7 @@ a statement holds the names and numbers of the business's customers.
    charges apply") never hides a payment. One whose transaction words say failed, unsuccessful, cancelled, declined, reversed
    or reversal is `not_completed`. An SMS's network is read from the transaction words without the sender's name (after
    "from", or before "has sent you"), so "Reason: airtel airtime" or a sender called "MOMO SHOP" never names the wrong network
-   and drops a true repayment at the network check. One whose transaction words say received (or "sent you") exactly once gives the
+   and drops a true repayment at the network check. One whose transaction words say received (or "sent you", or "credited with") exactly once gives the
    first amount with its currency, the sender after "from", the date and time (AM and PM honoured) and the transaction id,
    all from the transaction words; the id is read only from the field the network writes (`Financial Transaction Id:`,
    `Transaction Id:`, `TID:`, a value holding a digit), never from a bare "id" or "ref" and never from what the sender typed,
@@ -47,7 +48,11 @@ a statement holds the names and numbers of the business's customers.
    day first. A repeated transaction id, or for a CSV row or an SMS without one the same amount, time and sender, is a
    `duplicate`. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
    `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
-   odd layout shows as unreadable lines.
+   odd layout shows as unreadable lines. The routes are shared by every tenant, so no paste may hold a request for long: a
+   message over 2,000 characters (a real SMS is under 500) is `unreadable` before any pattern runs, a CSV amount, status or
+   name cell over 200 characters is not read, and every pattern scans in time linear in its text (possessive quantifiers, an
+   amount starting only where its digits start, the payer's name before "has sent you" found by a plain scan back to the
+   full stop, never a lazy pattern tried from every position).
 3. **Matching is exact and deterministic.** A payment may pair with a record of exactly the same amount, whose day is the
    payment's (a shop) or within one day either side (a lender, whose repayment is often taken the next morning), and whose
    network agrees when both name one. The pairs are ranked by the sender's number equal to the record's (+4), a shared word of
@@ -63,7 +68,9 @@ a statement holds the names and numbers of the business's customers.
    payment on account, and the posted payments on account, through the sales port `CashSales.receivedBetween`. A payment on
    a credit sale needs no void or status filter: its table is append-only with no status, and a credit sale with payments
    cannot be voided (`sale_has_payments`); one made from a payment on account, which can be reversed, is left out and that
-   payment is read while posted. Only a cash
+   payment is read while posted. An edited sale (ADR-044 decision 7) is read on the sale date it keeps, the day the buyer
+   paid, and its voided original is not read, so a sale edited from cash to mobile money is matched when the check is run
+   again; its money day only keeps a counted cash day unchanged in the cash book. Only a cash
    sale can be a wrong method, since Edit this sale corrects its way of paying; the screen opens the sale for that one tap, or
    tells a till without the sale history to ask the owner.
 5. **Lending: `POST /lending/momo-match`** in the insights read model, which already reads the loan and savings tables:
@@ -97,6 +104,9 @@ a statement holds the names and numbers of the business's customers.
   rules do not know as money in would be listed as money sent out. Add the phrase with a fabricated test line.
 - Real statements whose columns or wording the rules miss: add the column name or the phrase to the reader with a fabricated
   test line, never a real one.
+- Split payments are not matched: one payment covering two sales, or a repayment and a deposit together, pairs with no
+  record of its exact amount, so it shows `unmatched` and each record shows "not on the statement". A person sees both
+  and checks; matching a sum of records is a later slice.
 - Two equal payments on one day with no number or name to tell them apart are paired by time and line order; the screen says
   what agreed, so a person can check.
 - The AI fallback for odd layouts the issue asks for must stay grounded (every figure it returns found in the pasted text)
