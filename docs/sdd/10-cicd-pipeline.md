@@ -13,7 +13,7 @@ short contract developers work to.
 ## 10.2 Overview
 
 ```
-branch --PR--> ci.yml (self-hosted hillary-pi): backend mvn verify | frontend contract, types,
+branch --PR--> ci.yml (self-hosted hillary-pi): backend mvn verify in 4 shards | frontend contract, types,
                tests, build | actionlint, shellcheck, compose config  + dash, ADR citation, model
                guards. Read-only: no packages:write, no deploy secret ever reaches this runner.
    |
@@ -87,9 +87,30 @@ starts in the shared test context. A test that needs one turns it on with `db-sc
 
 | Job | Steps | Proves |
 |---|---|---|
-| Backend | JDK 25 (Temurin), `mvn -B verify` in `backend/` | Unit tests; the Spring Modulith boundary test and the core-never-depends-on-a-vertical rule (NFR-MNT-01); the one-clock rule; Spotless formatting; then integration tests against PostgreSQL 16 in Testcontainers, connected as `bms_app`: the RLS catalogue, cross-tenant and unbound-session suites (NFR-ISO-01 to 03), the tenant binding hook, the role guard (NFR-SEC-03), ledger invariants (ADR-004), the members API, actuator exposure, route permissions (FR-IAM-03) and the OpenAPI snapshot (chapter 7 section 7.3). Reports are uploaded on failure. |
+| Backend | JDK 25 (Temurin), `mvn -B verify` in `backend/`, as four parallel shards and the aggregator `Backend (mvn verify)` (below) | Unit tests; the Spring Modulith boundary test and the core-never-depends-on-a-vertical rule (NFR-MNT-01); the one-clock rule; Spotless formatting; then integration tests against PostgreSQL 16 in Testcontainers, connected as `bms_app`: the RLS catalogue, cross-tenant and unbound-session suites (NFR-ISO-01 to 03), the tenant binding hook, the role guard (NFR-SEC-03), ledger invariants (ADR-004), the members API, actuator exposure, route permissions (FR-IAM-03) and the OpenAPI snapshot (chapter 7 section 7.3). Reports are uploaded on failure. |
 | Frontend | Node 22, `npm ci`, regenerate `src/api/schema.d.ts` from `docs/api/openapi.json` and fail on a diff, `npm run lint` (TypeScript), `npm test` (Vitest), `npm run build` | The typed client matches the committed contract; the PWA builds |
 | Delivery | `actionlint`, `shellcheck` on `deploy/` (including the puller, the host checks and their tests), the host script tests (`deploy/tests/monitor-test.sh`, ADR-058), `docker compose config` on the three compose files, `systemd-analyze verify` on the staging slice and the timers | Workflows, scripts, compose files and unit files are valid; the host checks alert, repeat and clear as designed |
+
+**The backend runs as four shards (issue #1167, ADR-006 amendment of 16 Dec 2026).** One `mvn -B verify` took 40 to 60
+minutes, and every review round waited on it. The job `backend-shard` is a matrix of four (`Backend shard N of 4`) on the
+same runners with the same setup and the prose-only step. Shard 1 runs the Spotless check, the unit and architecture
+tests (Surefire) and its share of the integration tests, always including `OpenApiSnapshotIT`, which writes
+`openapi.generated.json` into the reports. Shards 2 to 4 compile and run only their share of the integration tests
+(`-Dtest=NoUnitTestsHere -Dspotless.check.skip=true`). `.github/scripts/it_shards.py` names a shard's integration tests:
+every class under `backend/src/test/java` that the Failsafe `<includes>` and `<excludes>` of `backend/pom.xml` select
+(Failsafe's defaults while the pom sets none), read from the pom because `-Dit.test` overrides them; abstract classes
+and the on-request ITs (switched off at class level with `@Disabled` or `@EnabledIfSystemProperty`: `ReportMemoryIT`,
+`ImportBigFileIT`, `InsightsPerformanceIT`, `ControlsQueryPlansIT`) are left out. The rest is sorted by fully qualified
+name and dealt round robin, passed as `-Dit.test` with each class named as `FQN,FQN$*` so its JUnit 5 `@Nested` classes
+run too (`FQN*` would also pick up `FQNCase`); a new IT lands in a shard by itself, and a shard that would be empty
+fails. The only other `verify` check is Spotless: the pom binds no coverage or enforcer threshold that a partial shard
+could fail. Its unit test, `test_it_shards.py`, runs in the Delivery job; it also works out the expected split of the
+real tree from the pom and a fixed on-request list, and fails when a new build plugin appears in the pom. `BMS_DB_STATEMENT_TIMEOUT: 180s` is kept on
+every shard; each shard keeps its reports on failure as `backend-test-reports-N` (the generated contract is in shard
+1's). The required check keeps its name: the job `Backend (mvn verify)` needs the shards, runs `if: always()` and fails
+unless the shards' result is `success` (a skipped result fails too) (a prose-only pull request succeeds in every shard). Locally, `make test` still runs the
+whole suite in one `mvn -B verify`. With three laptop runners, a fourth shard queues until one is free or the staging
+host's runner takes it.
 
 The documentation guards (`dash-guard`, `adr-citation-guard`, `architecture-model`,
 `linked-issue-guard`) run as their own workflows (ADR-005), and so does `placeholder-migration-guard`, which fails a pull request that
