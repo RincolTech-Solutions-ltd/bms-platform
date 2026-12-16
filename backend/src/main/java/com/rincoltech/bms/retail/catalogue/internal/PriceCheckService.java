@@ -168,15 +168,11 @@ class PriceCheckService implements PricesToCheck {
             return List.of();
         }
         // The tenant's own prices: row-level security already keeps to them, the predicate is defence in depth.
-        long[] prices = jdbc
-                .sql("""
+        long[] prices = jdbc.sql("""
                         SELECT sell_minor FROM retail_products
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND active AND sell_minor > 0
                          ORDER BY sell_minor
-                        """)
-                .query(Long.class)
-                .list()
-                .stream()
+                        """).query(Long.class).list().stream()
                 .mapToLong(Long::longValue)
                 .toArray();
         // One step per order of magnitude of the target, worked out once whatever the number of rows.

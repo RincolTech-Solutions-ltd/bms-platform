@@ -145,7 +145,8 @@ class RetailPricesToCheckIT extends IntegrationTest {
         assertThat(codes(raisedBy(UUID.randomUUID()))).isEmpty();
     }
 
-    // JUSTIFICATION-A3: the review of PR #1156 (M1 to M3) asks for these three cases; the capability helper elsewhere is
+    // JUSTIFICATION-A3: the review of PR #1156 (M1 to M3) asks for these three cases; the capability helper elsewhere
+    // is
     // package-private to retail.stock.
     @Test
     void frRet122_aDeliveryOntoAnItemAlreadyTooLowListsNothingEvenWhenItPutsTheBranchAverageUp() {
@@ -207,8 +208,8 @@ class RetailPricesToCheckIT extends IntegrationTest {
         body.put("supplier_id", supplier);
         body.put("branch_id", t.headOffice());
         body.put("lines", List.of(line));
-        ResponseEntity<JsonNode> received =
-                api.postKeyed("/goods-receipts", body, RECEIVER, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> received = api.postKeyed(
+                "/goods-receipts", body, RECEIVER, "*", UUID.randomUUID().toString());
         assertThat(received.getStatusCode()).as("%s", received.getBody()).isEqualTo(HttpStatus.CREATED);
         UUID receipt = RetailTestSupport.id(received);
 
