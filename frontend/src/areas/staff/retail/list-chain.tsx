@@ -37,7 +37,12 @@ export function useListView<L extends string>(
   // such start, and a changed Group by order discards an old remembered path that no longer matches it. Issue #1075: a
   // path already in the address (a reload, Back from a record) wins over both.
   const drill = useDrillOpen(
-    () => (start ? start(chain) : readDrillPath(user, list, chain)),
+    () => {
+      if (start) return start(chain);
+      // A remembered place the list's rows no longer hold (a report whose period changed, issue #1139) is the top.
+      const kept = readDrillPath(user, list, chain);
+      return holds && !holds(kept) ? new Map<string, string>() : kept;
+    },
     (open) => pathUsesLevels(open, known) && (holds?.(open) ?? true),
   );
   // Start again is offered once the screen opened somewhere other than the top on its own (a remembered place, a reload).

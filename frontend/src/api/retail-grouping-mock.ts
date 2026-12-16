@@ -118,7 +118,9 @@ export function summariseUsage(movements: StockMovement[], q: UsageSummaryQuery,
     const k = q.level === 'branch' ? { key: m.branch_id ?? '', label: ctx.branchName(m.branch_id) }
       : q.level === 'category' ? { key: p?.categoryId ?? 'unknown', label: p?.categoryName ?? 'Unknown' }
         : q.level === 'item' ? { key: m.product_id ?? '', label: p?.name ?? 'Unknown', unit: p?.unit ?? '' }
-          : { key: month, label: month, from: `${month}-01`, to: `${month}-${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()}` };
+          : q.level === 'year' ? { key: day.slice(0, 4), label: day.slice(0, 4), from: `${day.slice(0, 4)}-01-01`, to: `${day.slice(0, 4)}-12-31` }
+            : q.level === 'day' ? { key: day, label: day, from: day, to: day }
+              : { key: month, label: month, from: `${month}-01`, to: `${month}-${new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()}` };
     const g = groups.get(k.key) ?? { ...k, records_count: 0, used_count: 0, damaged_count: 0, ...(ctx.cost ? { cost_minor: 0 } : {}), qty: 0 };
     g.records_count = (g.records_count ?? 0) + 1;
     if (m.kind === 'usage') g.used_count = (g.used_count ?? 0) + 1;
@@ -127,16 +129,16 @@ export function summariseUsage(movements: StockMovement[], q: UsageSummaryQuery,
     g.qty += Math.abs(milli(m.qty));
     groups.set(k.key, g);
   }
-  const time = q.level === 'month';
+  const time = q.level === 'year' || q.level === 'month' || q.level === 'day';
   const all = [...groups.values()].sort((a, b) => (time ? (b.key ?? '').localeCompare(a.key ?? '') : (a.label ?? '').localeCompare(b.label ?? '')));
-  const size = time ? 12 : 100;
+  const size = q.level === 'day' ? 31 : time ? 12 : 100;
   const offset = time ? 0 : (q.offset ?? 0);
   const page = all.slice(offset, offset + size).map(({ qty, unit, ...g }) => (q.level === 'item' ? { ...g, quantity: String(qty / 1000), unit } : g));
   const more = all.length > offset + size;
   const oldest = page.at(-1)?.from;
   const nextTo = more && time && oldest ? new Date(Date.parse(`${oldest}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : undefined;
   return {
-    group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), available_levels: ['branch', 'month', 'category', 'item'],
+    group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), available_levels: ['branch', 'year', 'month', 'day', 'category', 'item'],
     currency: 'UGX', items: page, has_more: more, ...(nextTo ? { next_to: nextTo } : {}), ...(more && !time ? { next_offset: offset + size } : {}),
   };
 }

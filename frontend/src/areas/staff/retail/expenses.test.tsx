@@ -1,12 +1,18 @@
 import { QueryClient } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RetailError, businessToday, daysBefore, type Expense, type ExpenseCategory } from '../../../api/retail';
 import { createMockRetail, mockMe, setMockProfitAccess } from '../../../api/retail-mock';
 import { branch, html, page } from './cashbook-test-utils';
 import { CategoryCard, ExpenseLists } from './expense-lists';
-import { ExpenseForm, ExpenseGroups, ExpenseRecords } from './expenses';
+import { ExpenseForm, ExpenseGroups, ExpenseRecords, ExpensesReportScreen } from './expenses';
 import { activeCategories, itemsOf, needsExplanation, planExpense } from './expenses-state';
 import { entryDate } from './cash-state';
+
+// The report screen's links are drawn as plain anchors here: these tests render with no router.
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+});
 
 const today = businessToday();
 const categories: ExpenseCategory[] = [
@@ -165,6 +171,23 @@ describe('expense records, report and lists', () => {
     client.setQueryData(['retail', 'cash-parties'], [{ id: 'p-vendor-01', name: 'Test Vendor 01', kind: 'supplier', active: false }]);
     const out = page('admin', <ExpenseRecords />, client);
     expect(out).toContain('Transport / Fuel, for Test Vendor 01');
+  });
+
+  it('opens the report by year, month and day under the period, the totals a second view (issue #1139)', () => {
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
+    const out = page('admin', <ExpensesReportScreen />, client);
+    const picker = out.indexOf('period-picker');
+    const views = out.indexOf('By year, month and day');
+    const shop = out.indexOf('Test Branch A');
+    // The period first, then the choice of view, then the drill-down opened at the top (the shop, not the newest records).
+    expect(picker).toBeGreaterThan(-1);
+    expect(views).toBeGreaterThan(picker);
+    expect(shop).toBeGreaterThan(views);
+    expect(out).toContain('>Totals<');
+    expect(out).not.toContain('Transport / Fuel');
+    // The By category, By item, By shop, By month choice is under Totals, not on the first view.
+    expect(out).not.toContain('By category');
   });
 
   it('shows totals and counts by group', () => {

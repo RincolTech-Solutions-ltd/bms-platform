@@ -277,22 +277,19 @@ export function ExpenseRowActions({ row, onDeleted }: { row: Expense; onDeleted?
 /** Issue #816: each group of the expense records totals what was spent, by category as the old app did. */
 const EXPENSE_FIGURES: CashFigures<Expense> = { amount: (r) => r.amount_minor, category: (r) => ({ id: r.category_id, name: r.category_name }) };
 
-export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
+/**
+ * The expense records of a period in the drill-down (issue #1139: shop, year, month, day, then that day's records, each with
+ * its full card, Edit and Delete as before). The Expense records list opens on the newest records; the Expenses report
+ * (`fromTop`) opens at the years and keeps its own place.
+ */
+function ExpenseTree({ window, scope, list, fromTop, onVoided }: { window: ReturnType<typeof useWindow>; scope: string[] | undefined; list: 'expenses' | 'expensesReport'; fromTop?: boolean; onVoided?: (message: string) => void }) {
   const { me } = useStaff();
-  const pickerScope = useReadScope();
-  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day.
-  const address = useRouter({ warn: false })?.state.location.search as { day?: string; branch?: string } | undefined;
-  const day = address?.day;
-  const scope = address?.branch && day ? [address.branch] : pickerScope;
-  const window = useWindow(30, day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
   const rows = useQuery({
     queryKey: ['retail', 'expenses', scope, window.from, window.to],
     queryFn: () => retail.listExpenses({ branchIds: scope, ...window.query, includeVoided: true }),
   });
   return (
-    <section aria-label="Expense records" data-tour="expense-records">
-      <h2>Expense records</h2>
-      <WindowFields id="expense-list" window={window} />
+    <>
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
       {rows.data && (
@@ -300,7 +297,9 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
           rows={rows.data}
           empty="No expenses recorded in this period."
           what="expense"
-          list="expenses"
+          list={list}
+          range={window.query}
+          fromTop={fromTop}
           levels={EXPENSE_ORDER}
           figures={EXPENSE_FIGURES}
           totalWord="Spent"
@@ -317,6 +316,22 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
           )}
         />
       )}
+    </>
+  );
+}
+
+export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
+  const pickerScope = useReadScope();
+  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day.
+  const address = useRouter({ warn: false })?.state.location.search as { day?: string; branch?: string } | undefined;
+  const day = address?.day;
+  const scope = address?.branch && day ? [address.branch] : pickerScope;
+  const window = useWindow(30, day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined);
+  return (
+    <section aria-label="Expense records" data-tour="expense-records">
+      <h2>Expense records</h2>
+      <WindowFields id="expense-list" window={window} />
+      <ExpenseTree window={window} scope={scope} list="expenses" onVoided={onVoided} />
     </section>
   );
 }
@@ -364,7 +379,8 @@ export function ExpensesScreen() {
 
 export const Route = createLazyRoute('/staff/retail/expenses')({ component: ExpensesScreen });
 
-// The expenses report (FR-RET-29): totals by category, item, shop or month for a period, voided rows left out.
+// The expenses report (FR-RET-29): the period's expenses by year, month and day down to each day's records (issue #1139),
+// and as a second view the totals by category, item, shop or month, voided rows left out.
 
 export type ReportGroup = 'category' | 'item' | 'branch' | 'month';
 const GROUPS: { value: ReportGroup; label: string }[] = [
@@ -395,24 +411,43 @@ export function ExpenseGroups({ groups, total, count, by }: { groups: ExpenseGro
   );
 }
 
+/** Issue #1139: the report opens by day, as All sales does; the totals by category, item, shop or month are the second view. */
+export type ReportView = 'days' | 'totals';
+const VIEWS: { value: ReportView; label: string }[] = [
+  { value: 'days', label: 'By year, month and day' },
+  { value: 'totals', label: 'Totals' },
+];
+
 export function ExpensesReportScreen() {
   const scope = useReadScope();
   const window = useWindow();
+  const [view, setView] = useState<ReportView>('days');
   const [by, setBy] = useState<ReportGroup>('category');
+  const { show, toast } = useToast();
   const report = useQuery({
     queryKey: ['retail', 'expenses-report', scope, window.from, window.to, by],
     queryFn: () => retail.expensesReport({ branchIds: scope, ...window.query, groupBy: by }),
+    enabled: view === 'totals',
   });
   return (
     <Gate screen="expensesReport" title="Expenses report">
       <p><ScreenLink screen="expenses" to="/staff/retail/expenses" tour="expenses-back-link" action>Record an expense</ScreenLink></p>
+      {/* The period stays at the top of both views (issue #1139): the days, months and years below are only those in it. */}
       <div data-tour="expenses-report-window"><WindowFields id="expenses-report" window={window} /></div>
-      <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />
-      {report.isError && <Problem error={report.error} />}
-      {report.isPending && <p className="loading">Loading</p>}
+      <Segmented label="Show" tour="expenses-report-view" options={VIEWS} value={view} onChange={setView} />
       <div data-tour="expenses-report-rows">
-        {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} />}
+        {view === 'days' ? (
+          <ExpenseTree window={window} scope={scope} list="expensesReport" fromTop onVoided={(text) => show(text, 'success')} />
+        ) : (
+          <>
+            <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />
+            {report.isError && <Problem error={report.error} />}
+            {report.isPending && <p className="loading">Loading</p>}
+            {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} />}
+          </>
+        )}
       </div>
+      {toast}
     </Gate>
   );
 }

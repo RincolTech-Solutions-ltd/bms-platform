@@ -12,7 +12,7 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page cash-totals.layout.test.ts lays out in a real browser (issue #816): the expense records of every shop grouped by shop,
-// year, month, category and day with a total at every level, as the owner's old app did, across two shops and two months, with a
+// year, month, day and category (issue #1139) with a total at every level, as the owner's old app did, across two shops and two months, with a
 // long category name and a large amount. The list is in the query cache, so nothing is fetched. Every name and amount is invented.
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;

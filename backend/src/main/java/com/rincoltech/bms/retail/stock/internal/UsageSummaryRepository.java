@@ -21,8 +21,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 class UsageSummaryRepository {
 
-    /** Every level, in the order of the old app's grouping. */
-    static final List<String> LEVELS = List.of("branch", "month", "category", "item");
+    /** Every level, in the order the list opens (issue #1139: shop, year, month, day, then category and item). */
+    static final List<String> LEVELS = List.of("branch", "year", "month", "day", "category", "item");
+
+    /** The levels that are a stretch of days, newest first, paged by {@code to}. */
+    static boolean time(String level) {
+        return level.equals("year") || level.equals("month") || level.equals("day");
+    }
 
     private final JdbcClient jdbc;
 
@@ -52,6 +57,8 @@ class UsageSummaryRepository {
             case "branch" -> "m.branch_id";
             case "category" -> "pr.category_id";
             case "item" -> "m.product_id";
+            case "year" -> "date_trunc('year', " + day + ")::date";
+            case "day" -> day;
             default -> "date_trunc('month', " + day + ")::date";
         };
         StringBuilder sql = new StringBuilder("SELECT " + key + " AS grp, count(*) AS records_count,");
@@ -107,7 +114,7 @@ class UsageSummaryRepository {
             case "branch", "category" -> "x.name";
             default -> "NULL";
         };
-        String order = level.equals("month") ? "g.grp DESC" : "lower(" + label + "), g.grp";
+        String order = time(level) ? "g.grp DESC" : "lower(" + label + "), g.grp";
         String outer = "WITH g AS (" + sql + ") SELECT g.*, " + label + " AS label, " + (item ? "u.name" : "NULL")
                 + " AS unit FROM g" + names + " ORDER BY " + order + " OFFSET :offset LIMIT :limit";
         params.put("offset", spec.offset());
@@ -123,10 +130,18 @@ class UsageSummaryRepository {
         String label;
         LocalDate from = null;
         LocalDate to = null;
-        if (level.equals("month")) {
+        if (time(level)) {
             from = rs.getDate("grp").toLocalDate();
-            to = from.plusMonths(1).minusDays(1);
-            key = from.toString().substring(0, 7);
+            to = switch (level) {
+                case "year" -> from.plusYears(1).minusDays(1);
+                case "month" -> from.plusMonths(1).minusDays(1);
+                default -> from;
+            };
+            key = switch (level) {
+                case "year" -> from.toString().substring(0, 4);
+                case "month" -> from.toString().substring(0, 7);
+                default -> from.toString();
+            };
             label = key;
         } else {
             // Never null: a movement names its branch and product, and a product its category (NOT NULL, V10).

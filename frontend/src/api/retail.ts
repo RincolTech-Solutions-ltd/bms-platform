@@ -404,7 +404,7 @@ export interface UsageSummaryQuery {
   offset?: number;
   signal?: AbortSignal;
 }
-export type UsageLevel = 'branch' | 'month' | 'category' | 'item';
+export type UsageLevel = 'branch' | 'year' | 'month' | 'day' | 'category' | 'item';
 export type UsageSummary = S['RetailUsageSummary'];
 export type UsageSummaryGroup = S['RetailUsageSummaryGroup'];
 
@@ -709,9 +709,9 @@ export interface RetailApi {
   createPurchase(body: PurchaseRequest, idempotencyKey: string): Promise<Purchase>;
   /** The restocks (retail.purchase.create), a voided one included and marked; newest first with the filters of the past restocks screen (issue #351). */
   listPurchases(q: { branchId?: string; from?: string; to?: string; supplierId?: string; categoryId?: string; productId?: string; status?: 'posted' | 'voided'; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<PurchasePage>;
-  /** Groups of restocks at one level of a chain (shop, year, month, supplier, day, category, item); `next_to` (time levels) or `next_offset` continues (#350). */
+  /** Groups of restocks at one level of a chain (shop, year, month, day, supplier, category, item); `next_to` (time levels) or `next_offset` continues (#350). */
   purchasesSummary(q: PurchasesSummaryQuery): Promise<PurchasesSummary>;
-  /** Past usage and damage by shop, month, category and item, summed on the server (issue #816); cost only with retail.profit.read. */
+  /** Past usage and damage by shop, year, month, day, category and item, summed on the server (issues #816, #1139); cost only with retail.profit.read. */
   usageSummary(q: UsageSummaryQuery): Promise<UsageSummary>;
   /** Groups of the stock list by shop or category with the number of items and their value (#350). */
   stockSummary(q: StockSummaryQuery): Promise<StockSummary>;

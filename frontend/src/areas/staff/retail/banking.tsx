@@ -140,6 +140,7 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
           empty="Nothing banked in this period."
           what="banking record"
           list="bankings"
+          range={window.query}
           figures={{ amount: (r) => r.amount_minor }}
           totalWord="Banked"
           voidWith={(row, reason, key) => retail.voidBanking(row.id ?? '', reason, key)}

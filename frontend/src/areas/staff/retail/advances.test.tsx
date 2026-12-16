@@ -71,8 +71,10 @@ describe('repayment form', () => {
 describe('advance list, detail and outstanding report', () => {
   it('shows the balance of each advance and the filter', () => {
     const client = new QueryClient();
-    client.setQueryData(['retail', 'advances', undefined, false], [owing, settled]);
+    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing, settled]);
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
+    // Issue #1139: the days at the top, as on the other cash book lists.
+    expect(out).toContain('period-picker');
     expect(out).toContain('owes UGX 400,000');
     expect(out).toContain('fully repaid');
     expect(out).toMatch(/aria-checked="true"[^>]*>All advances</);

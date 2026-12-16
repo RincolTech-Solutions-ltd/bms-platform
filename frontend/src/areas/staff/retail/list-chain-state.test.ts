@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PURCHASE_ORDER, STOCK_ORDER, addTo, dropFrom, moveIn, offersRestocks, parseOf, readChainOf, readView, selectIn, withoutShop, wholeRestocksNote, writeChainOf, writeView } from './list-chain-state';
+import { CASH_ORDER, EXPENSE_ORDER, PURCHASE_ALL, PURCHASE_ORDER, STOCK_ORDER, USAGE_ORDER, addTo, migrateChain, dropFrom, moveIn, offersRestocks, parseOf, readChainOf, readView, selectIn, withoutShop, wholeRestocksNote, writeChainOf, writeView } from './list-chain-state';
 
 // The pure rules of the grouped stock and restocks lists (issue #350). Fabricated ids.
 
@@ -89,5 +89,47 @@ describe('what was opened above a level', () => {
     expect(offersRestocks(['branch', 'supplier'], 0)).toBe(true);
     expect(offersRestocks(['branch', 'year', 'item'], 1)).toBe(true);
     expect(offersRestocks(['branch', 'year', 'day', 'category', 'item'], 1)).toBe(false);
+  });
+});
+
+// Issue #1139: every dated list opens as All sales does, year, month, then the day; a chain remembered in the browser that is
+// exactly the old usual order moves to the new one, a chain the person changed is kept.
+describe('the usual orders put the day straight after the month (issue #1139)', () => {
+  it('has the day right after the month in every dated list', () => {
+    expect(PURCHASE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'supplier', 'category', 'item']);
+    expect(PURCHASE_ALL).toEqual([...PURCHASE_ORDER, 'variant']);
+    expect(EXPENSE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'category']);
+    expect(CASH_ORDER).toEqual(['branch', 'year', 'month', 'day']);
+    expect(USAGE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'category', 'item']);
+  });
+
+  it('moves a remembered old usual order to the new one, and writes it back', () => {
+    const key = 'bms.listChain.restocks.u1';
+    localStorage.setItem(key, JSON.stringify(['branch', 'year', 'month', 'supplier', 'day', 'category', 'item']));
+    expect(readChainOf('u1', 'restocks', PURCHASE_ORDER, PURCHASE_ALL)).toEqual([...PURCHASE_ORDER]);
+    expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual([...PURCHASE_ORDER]);
+    // The old usual order with the size and colour last moves to the new one with it last too.
+    localStorage.setItem(key, JSON.stringify(['branch', 'year', 'month', 'supplier', 'day', 'category', 'item', 'variant']));
+    expect(readChainOf('u1', 'restocks', PURCHASE_ORDER, PURCHASE_ALL)).toEqual([...PURCHASE_ALL]);
+  });
+
+  it('keeps a chain the person changed, even one close to the old usual order', () => {
+    const changed = ['branch', 'year', 'supplier', 'month', 'day', 'category', 'item'];
+    localStorage.setItem('bms.listChain.restocks.u1', JSON.stringify(changed));
+    expect(readChainOf('u1', 'restocks', PURCHASE_ORDER, PURCHASE_ALL)).toEqual(changed);
+    const shorter = ['branch', 'year', 'month', 'supplier'];
+    localStorage.setItem('bms.listChain.restocks.u2', JSON.stringify(shorter));
+    expect(readChainOf('u2', 'restocks', PURCHASE_ORDER, PURCHASE_ALL)).toEqual(shorter);
+  });
+
+  it('moves the old usual order of each other dated list, and only of that list', () => {
+    expect(migrateChain('expenses', ['branch', 'year', 'month', 'category', 'day'])).toEqual([...EXPENSE_ORDER]);
+    expect(migrateChain('savings', ['branch', 'year', 'month'])).toEqual([...CASH_ORDER]);
+    expect(migrateChain('bankings', ['branch', 'year', 'month'])).toEqual([...CASH_ORDER]);
+    expect(migrateChain('usage', ['branch', 'month', 'category', 'item'])).toEqual([...USAGE_ORDER]);
+    // The stock list is not dated: nothing moves.
+    expect(migrateChain('stock', ['branch', 'category'])).toEqual(['branch', 'category']);
+    // An old usual order of another list is a choice here.
+    expect(migrateChain('expenses', ['branch', 'year', 'month'])).toEqual(['branch', 'year', 'month']);
   });
 });

@@ -1183,8 +1183,8 @@ restock opened for correction and closed finds the same groups open. Nothing is 
   chain the all-branches table or cards for the category. With one shop chosen at the top of the page the shop level is left out.
   The search, category, negative and stock-level filters apply to the groups and to the items. A "Include closed shops that still
   hold stock" box replaces the closed-shops hint while grouped.
-- **Past restocks:** levels shop, year, month, supplier, day, product category and item (`bms.listChain.restocks.<user id>`, default
-  in that order). Every line shows how many restocks, how many were voided and are not counted, what was bought at cost only when the
+- **Past restocks:** levels shop, year, month, day, supplier, product category and item (`bms.listChain.restocks.<user id>`, default
+  in that order; the day straight after the month since issue #1139, ADR-168, and a remembered old usual order moves to it). Every line shows how many restocks, how many were voided and are not counted, what was bought at cost only when the
   server sent it, and at the item level the quantity bought with its unit. The restocks of the last opened group, and "Show the
   restocks here" on a day, on any level of a chain with no day and above a last item level, are the screen's own cards, so **Correct
   this restock** and its void work inside the groups. Under a shop, a category or an item the cards are whole restocks that include
@@ -2801,3 +2801,22 @@ going back jumped straight to Home, and asked for one step at a time on all scre
   every screen it moves to.
 - **Pictures.** 412px phone screenshots of the sales drill-down from the shop to an item's sale lines, fixture data, with the
   arrow: `docs/ui/back-arrow-1075/` (`frontend/scripts/back-arrow-screenshots.mjs`).
+
+## Every report opens by year, month and day (issue #1139, ADR-168)
+
+The owner (Hatibu, 16 Dec 2026, with a screenshot of the Expenses report) asked that the Expenses report, Savings and every other
+report show the same way as the sales: year, month, day, then the records of that day. Now:
+
+- **The usual chains.** Savings, Banked cash records, Cash withdrawals and Advances: shop, year, month, day. Expense records and
+  the Expenses report: shop, year, month, day, category. Past purchases: shop, year, month, day, supplier, category, item (size and
+  colour last where offered). Past usage and damage: shop, year, month, day, category, item. Each level is the bare list of issue
+  #1060 (the name, the count in small grey text, one amount), All first, Today and Yesterday at the day level, and the day (or the
+  category under it) ends on the same record cards as before. A chain remembered as the old usual order moves to the new one; one
+  the person changed in Group by is kept.
+- **The period stays at the top.** Today, This week, This month or Custom, with the date line ("16 Nov to 16 Dec 2026"), sits above
+  the drill-down on every one of these lists and on the Expenses report. Only the years, months and days in the period show, and
+  every count and amount is for the period. Advances has the picker too; under Still owing it gives way to "Every advance with a
+  balance, whatever its day."
+- **The Expenses report.** Under the period, Show: "By year, month and day" (first) or "Totals". The first opens at the top (the
+  shops, or the years with one shop chosen) and remembers where the person left it; Totals is the old By category, By item, By shop,
+  By month summary. The tour `page-expenses-report` is version 2.

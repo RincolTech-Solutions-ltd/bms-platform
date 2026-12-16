@@ -291,8 +291,8 @@ export const bankingReportPage: Tour = {
 export const expensesPage: Tour = {
   id: 'page-expenses',
   // Version 2: Edit and Delete on each expense, the old app's words (issue #830). Version 3: the date is any of the last 7 days and
-  // the category and item are typed (issue #1007).
-  version: 3,
+  // the category and item are typed (issue #1007). Version 4: the report opens by year, month and day (issue #1139).
+  version: 4,
   title: 'This page: expenses',
   audience: (me) => held(me, EXPENSE_RECORD),
   autoStart: false,
@@ -300,22 +300,23 @@ export const expensesPage: Tour = {
   steps: [
     step({ id: 'form', target: 'expense-form', title: 'Record an expense', body: 'Pick the day the expense is for: today, or yesterday if you are entering it the next morning. Tap Category and type its first letters, then tap the name. Do the same for the item. Type the amount. Some items ask you to explain. Then tap save.' }),
     step({ id: 'lists', target: 'expenses-lists-link', needs: [EXPENSE_MANAGE, CASHBOOK_READ], optional: true, title: 'Change what you can pick', body: 'Tap Expense lists to add a category or an item.' }),
-    step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'Totals', body: 'Tap Expenses report to see the totals by category, item, shop or month.' }),
+    step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'The report', body: 'Tap Expenses report to see what was spent by year, month and day, or the totals by category, item, shop or month.' }),
     step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates to list what was spent. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
   ],
 };
 
 export const expensesReportPage: Tour = {
   id: 'page-expenses-report',
-  version: 1,
+  // Version 2: opens by year, month and day down to each day's expenses, the totals a second view (issue #1139).
+  version: 2,
   title: 'This page: expenses report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/expenses-report',
   steps: [
-    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Pick the first and the last day you want to see.' }),
-    step({ id: 'group', target: 'expenses-report-group', title: 'Group the totals', body: 'Tap By category, By item, By shop or By month to change how the totals are grouped.' }),
-    step({ id: 'rows', target: 'expenses-report-rows', title: 'The totals', body: 'Each card is one group with its total and how many expenses it holds. The total for the whole period is at the bottom.' }),
+    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Tap Today, This week, This month or Custom. Only the years, months and days in these dates show below.' }),
+    step({ id: 'view', target: 'expenses-report-view', title: 'Two ways to see it', body: 'By year, month and day goes down to each day\'s expenses. Totals shows the totals by category, item, shop or month.' }),
+    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, then a day to see that day\'s expenses. All shows everything at that level. Tap a name in the line at the top to go back up. Under Totals, tap By category, By item, By shop or By month. The total for the whole period is at the bottom.' }),
     step({ id: 'record', target: 'expenses-back-link', needs: [EXPENSE_RECORD], optional: true, title: 'Record an expense', body: 'Tap here to record a new expense.' }),
   ],
 };

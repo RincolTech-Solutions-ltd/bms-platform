@@ -93,6 +93,7 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
           empty="No cash withdrawn in this period."
           what="withdrawal"
           list="withdrawals"
+          range={window.query}
           figures={{ amount: (r) => r.amount_minor }}
           totalWord="Withdrawn"
           voidWith={(row, reason, key) => retail.voidWithdrawal(row.id ?? '', reason, key)}

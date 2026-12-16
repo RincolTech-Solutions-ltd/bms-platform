@@ -6,7 +6,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment } from '../../../api/retail';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
-import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, useEntryDate, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
+import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, holds } from './permissions';
@@ -257,18 +257,24 @@ const SHOW = [{ value: 'all', label: 'All advances' }, { value: 'owing', label: 
 export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
   const scope = useReadScope();
   const [openOnly, setOpenOnly] = useState(false);
-  const rows = useQuery({ queryKey: ['retail', 'advances', scope, openOnly], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly }) });
+  // Issue #1139: the days at the top, as on the other cash book lists. Still owing is every advance with a balance, whatever
+  // its day, so a debt is never hidden by the period; the period then gives way to a line that says so.
+  const window = useWindow();
+  const range: { from?: string; to?: string } = openOnly ? {} : window.query;
+  const rows = useQuery({ queryKey: ['retail', 'advances', scope, openOnly, range.from, range.to], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly, ...range }) });
   return (
     <section aria-label="Advances">
       <Segmented label="Show" options={SHOW} value={openOnly ? 'owing' : 'all'} onChange={(v) => setOpenOnly(v === 'owing')} />
+      {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields id="advance-list" window={window} />}
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
       {rows.data && (
         <RecordsByShop
           rows={rows.data}
-          empty={openOnly ? 'No advance has a balance.' : 'No advances recorded yet.'}
+          empty={openOnly ? 'No advance has a balance.' : 'No advances recorded in this period.'}
           what="advance"
           list="advances"
+          range={range}
           figures={{ amount: (a) => a.principal_minor, owed: (a) => a.balance_minor }}
           totalWord="Advanced"
           renderRow={(a) => (

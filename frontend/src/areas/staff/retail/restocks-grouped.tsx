@@ -7,7 +7,7 @@ import { periodTitle } from './sales-grouped-state';
 import { Problem, money } from './ui';
 import { WORDS } from '../../../app/glossary';
 
-// Past restocks grouped by a chain of levels (issue #350): shop, year, month, supplier, day, category, item, with a summary at every
+// Past restocks grouped by a chain of levels (issue #350): shop, year, month, day, supplier, category, item (#1139), with a summary at every
 // level. The groups are the server's figures (GET /retail/purchases/summary); the restocks of an opened group are the screen's own
 // cards (RestockCard), so Correct this restock and its void work inside the grouped view exactly as in the flat list.
 
