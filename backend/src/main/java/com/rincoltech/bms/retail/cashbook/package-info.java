@@ -9,7 +9,9 @@
  * or deleted. Savings amounts, the suggestion and every figure that embeds savings or cash
  * purchases leave this module only for a caller holding {@code retail.profit.read} (ADR-022
  * decision 13). It never depends on {@code lending.*}: an advance is not a loan (ADR-022 decision 2).
- * Only {@code retail.imports} depends on it, for the pilot's history.
+ * Only {@code retail.imports} depends on it, for the pilot's history. Its "why" (issue #1146, ADR-172) answers the port
+ * {@link com.rincoltech.bms.retail.reports.CashGapCauses} for other reports, and writes its optional sentence through
+ * {@code core.help}'s {@link com.rincoltech.bms.core.help.FigureNotes}, Ask BMS's chain.
  */
 @ApplicationModule(
         id = "retail.cashbook",
@@ -21,6 +23,7 @@
             "core.audit",
             "core.ledger",
             "core.documents",
+            "core.help",
             "core.operations",
             "retail.catalogue",
             "retail.sales",

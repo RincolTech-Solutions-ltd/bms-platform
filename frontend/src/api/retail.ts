@@ -293,6 +293,11 @@ export type AdvanceReport = S['RetailAdvanceReport'];
 export type AdvanceParty = S['RetailAdvanceParty'];
 export type CashDailyReport = S['RetailCashDailyReport'];
 export type CashDailyRow = S['RetailCashDailyRow'];
+/** Issue #1146 (ADR-172): why a shop's cash looks wrong on a day, the signals and the likely causes. */
+export type CashGapExplanation = S['RetailCashGapExplanation'];
+export type CashGapCause = S['RetailCashGapCause'];
+export type CashGapSignal = S['RetailCashGapSignal'];
+export type CashGapSentence = S['RetailCashGapSentence'];
 
 /** The tenant currency is not on /me yet; the retail pilot trades in shillings. */
 export const RETAIL_CURRENCY = 'UGX';
@@ -828,6 +833,10 @@ export interface RetailApi {
   createRepayment(advanceId: string, body: RepaymentRequest, idempotencyKey: string): Promise<Repayment>;
   voidRepayment(advanceId: string, repaymentId: string, reason: string, idempotencyKey: string): Promise<Repayment>;
   cashDaily(q: CashQuery): Promise<CashDailyReport>;
+  /** Issue #1146 (ADR-172): the signals and likely causes of one shop and day, worked out by the server's rules. */
+  cashGaps(q: { branchId: string; date: string }): Promise<CashGapExplanation>;
+  /** Issue #1146: the optional sentence on the top cause, asked after the causes show; empty when there is none. */
+  cashGapSentence(q: { branchId: string; date: string }): Promise<CashGapSentence>;
   bankingReport(q: CashQuery & { flag?: string }): Promise<BankingReport>;
   expensesReport(q: CashQuery & { groupBy: 'category' | 'item' | 'branch' | 'month' }): Promise<ExpenseReport>;
   /** Issue #1134: the savings report, with the expenses paid from savings and what the savings hold. */
@@ -1976,6 +1985,14 @@ const realRetail: RetailApi = {
   async cashDaily(q) {
     const { branch_id, from, to } = cashParams(q);
     return unwrap(await api.GET('/api/v1/retail/reports/cash/daily', { params: { query: { branch_id, from, to } } }));
+  },
+
+  async cashGaps({ branchId, date }) {
+    return unwrap(await api.GET('/api/v1/retail/reports/cash/why', { params: { query: { branch_id: branchId, date } } }));
+  },
+
+  async cashGapSentence({ branchId, date }) {
+    return unwrap(await api.GET('/api/v1/retail/reports/cash/why/sentence', { params: { query: { branch_id: branchId, date } } }));
   },
 
   async bankingReport(q) {

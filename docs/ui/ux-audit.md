@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 157 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 158 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -209,7 +209,8 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/banking-report` | Banking report | `page-banking-report` v3 | meets: bounded by dates, nothing above the period (#1142) | meets: the round + opens Add banking | meets |
 | `/staff/retail/branch-roles` | Branch roles | `page-branch-roles` v2 | meets: one row per branch | meets: each branch opens Stores and shops | meets |
 | `/staff/retail/branches/$branchId` | Branch (new) | `page-branch` v1 | meets: one record | meets: stock, past usage, every store and shop | meets: one primary, See its stock; an unknown branch is said |
-| `/staff/retail/cash-summary` | Cash summary | `page-cash-summary` v2 | meets: Show every line (#798) | meets: each figure opens the rows behind it | meets |
+| `/staff/retail/cash-summary` | Cash summary | `page-cash-summary` v3 | meets: Show every line (#798); one small Why? only on a day that looks wrong (#1146) | meets: each figure opens the rows behind it | meets |
+| `/staff/retail/cash-summary/why` | Why the cash looks wrong | `page-cash-why` v1 | meets: what looks wrong, then at most five likely causes (#1146) | meets: each cause is one tap to its record | meets |
 | `/staff/retail/catalogue` | Catalogue | `page-catalogue` v4 | meets: tiles | meets: each tile opens its list | meets |
 | `/staff/retail/catalogue/buyers` | Customers who owe | `page-buyers` v2 | meets: paged | meets: Open account | meets |
 | `/staff/retail/catalogue/categories` | Categories | `page-categories` v4 | meets: short list | meets: each opens its page and its items | meets |

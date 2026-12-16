@@ -24,6 +24,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.AdvanceRow
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.BankingRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ExpenseGroupRow;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.SavingsRow;
+import com.rincoltech.bms.retail.reports.CashGapCauses;
 import com.rincoltech.bms.retail.reports.DailyProfits;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
 import java.time.LocalDate;
@@ -95,7 +96,11 @@ class CashReportsService {
             Map<LocalDate, Position> positions = figures.positions(b.id(), days, range[0], range[1]);
             Map<LocalDate, Long> running = figures.unbankedRunning(b.id(), firstLive, days);
             boolean profit = mayProfit(b.id());
+            long tolerance = support.toleranceMinor();
             Map<LocalDate, Long> dailyProfit = profit ? profits.profitByDay(b.id(), range[0], range[1]) : Map.of();
+            // Issue #1146 (ADR-172): read once per branch; each day's signals are then lookups, however long the range.
+            CashGapRules.Book book =
+                    profit ? CashGapRules.Book.of(firstLive, days, positions, running, tolerance) : null;
             for (Day d : days.subMap(range[0], true, range[1], true).values()) {
                 Position p = positions.get(d.date());
                 boolean ledger = !d.historical();
@@ -125,7 +130,14 @@ class CashReportsService {
                         profit && ledger && p != null ? p.otherMovementsMinor() : null,
                         profit ? d.expectedToBank() : null,
                         profit ? running.get(d.date()) : null,
-                        profit ? dailyProfit.getOrDefault(d.date(), 0L) : null));
+                        profit ? dailyProfit.getOrDefault(d.date(), 0L) : null,
+                        // Issue #1146 (ADR-172): the same signals as the Why? page, so the day shows its control only
+                        // then.
+                        profit && ledger
+                                ? CashGapRules.signals(d.date(), book).stream()
+                                        .map(CashGapCauses.Signal::code)
+                                        .toList()
+                                : null));
             }
         }
         rows.sort(Comparator.comparing(CashDay::businessDate).reversed().thenComparing(CashDay::branchId));

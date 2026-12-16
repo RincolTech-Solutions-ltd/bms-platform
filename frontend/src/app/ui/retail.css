@@ -2197,3 +2197,98 @@ main:has(.add-fab) {
 .rt label.price-check-row:has(> input:focus-visible) {
   outline-offset: -2px;
 }
+
+/*
+ * Issue #1146 (ADR-172, docs/ui-rules.md rule 51): the one small Why? of a cash book day or a banking, only when the server found
+ * something wrong. A quiet outlined control in the link colour at the right of the card's title, a full 48px target, never a
+ * coloured strip or a badge. The why page lists the causes as tappable rows, each opening the record to fix.
+ */
+.day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.why-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.why-link:hover {
+  background: var(--color-hover);
+  text-decoration: none;
+}
+
+.why-link:focus-visible,
+.why-fix:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.why-signals {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.why-sentence {
+  margin: 0 0 var(--space-4);
+}
+
+.why-causes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.why-cause > p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.why-fix {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.why-fix:hover {
+  background: var(--color-hover);
+  text-decoration: none;
+}
+
+.why-fix strong {
+  color: var(--color-link);
+}
+
+.why-fix .list-row-chevron {
+  margin-left: auto;
+  flex: none;
+}

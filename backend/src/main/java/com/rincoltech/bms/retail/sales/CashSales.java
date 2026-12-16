@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.sales;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,4 +32,15 @@ public interface CashSales {
      * @param hasHistorical true when an imported row contributes to the day
      */
     record Day(long cashTakingsMinor, long cashSaleVoidsMinor, long totalSoldMinor, boolean hasHistorical) {}
+
+    /**
+     * The completed (not voided) cash and mobile money sales of one branch on one sale date, for the cash book's "why"
+     * (issue #1146, ADR-172): a cash sale with the same total as a mobile money sale of the day may be money recorded under
+     * the wrong method. Imported sales are left out, and so is an edit (a sale with {@code money_day}), whose money counts
+     * on another day.
+     */
+    List<Sale> cashAndMobileSales(UUID branchId, LocalDate day);
+
+    /** @param method {@code cash} or {@code mobile_money} */
+    record Sale(UUID id, String saleNo, String method, long totalMinor) {}
 }

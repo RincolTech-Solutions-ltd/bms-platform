@@ -704,10 +704,90 @@ final class CashbookApi {
             Long unbankedRunningMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = PROFIT_ONLY)
-            Long dailyProfitMinor) {}
+            Long dailyProfitMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description = "Issue #1146, ADR-172: what looks wrong on the day, each a code of"
+                            + " GET /retail/reports/cash/why (opening_below_zero, banked_differs, unbanked_growing); empty"
+                            + " when the day looks right. The app shows its one small Why? control only when it is not"
+                            + " empty. " + PROFIT_ONLY)
+            List<String> checks) {}
 
     @Schema(name = "RetailCashDailyReport")
     record CashDailyReport(LocalDate from, LocalDate to, String currency, List<CashDay> items) {}
+
+    @Schema(name = "RetailCashGapSignal", description = "Something that looks wrong on the day (issue #1146, ADR-172)")
+    record GapSignal(
+            @Schema(allowableValues = {"opening_below_zero", "banked_differs", "unbanked_growing"})
+            String code,
+
+            @Schema(description = "The opening below zero, banked less expected, or the unbanked running total")
+            long amountMinor,
+
+            @Schema(description = "unbanked_growing: the days with nothing banked; else 0")
+            int days,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "opening_below_zero: the day the cash went below zero and stayed there, when among the last 31 days with movement")
+            LocalDate since) {}
+
+    @Schema(
+            name = "RetailCashGapCause",
+            description = "One likely cause, worked out by a fixed rule (issue #1146, ADR-172)")
+    record GapCause(
+            @Schema(
+                    allowableValues = {
+                        "cash_expense_on_small_day",
+                        "cash_restock_on_small_day",
+                        "cash_sale_like_mobile_money",
+                        "banking_not_recorded",
+                        "entered_late"
+                    })
+            String code,
+
+            @Schema(description = "The signal it explains") String signal,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "The record's day; for banking_not_recorded the last banking, absent when never")
+            LocalDate businessDate,
+
+            long amountMinor,
+
+            @Schema(allowableValues = {"expense", "restock", "sale", "savings", "banking"})
+            String recordKind,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "The record to open to fix it; absent for banking_not_recorded")
+            UUID recordId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "entered_late: the day it was entered")
+            LocalDate enteredOn,
+
+            @Schema(description = "The cause in plain words")
+            String words) {}
+
+    @Schema(name = "RetailCashGapExplanation")
+    record GapExplanation(
+            UUID branchId,
+            LocalDate businessDate,
+            String currency,
+            List<GapSignal> signals,
+
+            @Schema(description = "Most likely first, at most 5")
+            List<GapCause> causes) {}
+
+    @Schema(name = "RetailCashGapSentence")
+    record GapSentence(
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "One sentence on the top likely cause by the free tier models of Ask BMS, only for a"
+                                    + " business named in BMS_CASH_GAP_AI_TENANTS; every number in it appears in the causes' facts,"
+                                    + " else it is absent, as it is when no provider answers or the business's daily limit is spent")
+            String sentence) {}
 
     @Schema(name = "RetailBankingEntry")
     record BankingEntry(UUID id, long amountMinor, Instant bankedAt, UUID by, String byName, boolean voided) {}

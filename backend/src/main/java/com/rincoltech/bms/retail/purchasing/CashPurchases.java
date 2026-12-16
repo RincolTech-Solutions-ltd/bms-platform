@@ -1,6 +1,8 @@
 package com.rincoltech.bms.retail.purchasing;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -18,4 +20,15 @@ public interface CashPurchases {
 
     /** The purchase dates in the range with an imported (historical) cash restock: those days have no journal. */
     Set<LocalDate> historicalDays(UUID branchId, LocalDate from, LocalDate to);
+
+    /**
+     * The restocks paid in cash from one branch's till with a purchase date in the range, not voided and not imported, each
+     * valued at the branch's own lines as {@link #byDay} values them, for the cash book's "why" (issue #1146, ADR-172).
+     *
+     * @param zone the tenant's zone, for the day each was entered
+     */
+    List<Restock> cashRestocks(UUID branchId, LocalDate from, LocalDate to, ZoneId zone);
+
+    /** @param enteredOn the day it was entered, in the tenant's zone */
+    record Restock(UUID id, String purchaseNo, LocalDate purchasedOn, long amountMinor, LocalDate enteredOn) {}
 }

@@ -493,3 +493,14 @@ back to what opened it.
     the levels drawn now, in their order (Back onto a step from before a new Group by order), is cut back to the top in place. On a 412 by 900 phone the first row of figures starts
     within the top 45% of the screen at every level (`layout/compact-header.layout.test.ts`, the eight lists of rule 49 with All
     sales and Past purchases).
+
+## Why the cash looks wrong (issue #1146)
+
+51. A screen that shows a day's cash (the Cash summary day card, the banking done screen) adds at most one small Why? link
+    beside the day's name, and only when the server's `checks` for that day are not empty and the person may open the why page
+    (ADR-172). It is a 48 by 48px target (`.why-link`): the word Why? in the link colour, semibold at the small text size, with a 1px
+    neutral border (`--color-border`) on the surface colour, never a banner or a coloured card. It opens its own page, titled as its
+    route: what looks wrong in one tinted warning note, the short sentence only once its own call has answered with one (the causes never wait for it), then "Likely causes", each a
+    full-width row with the server's words, the fix as its label and a chevron, opening the record. The page works out no
+    figure, and a report page carries no explainer of its own (rule 49). `cash-why.dom.test.tsx` and
+    `layout/cash-why.layout.test.ts`.

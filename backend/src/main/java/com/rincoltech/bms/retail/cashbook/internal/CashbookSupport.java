@@ -290,7 +290,11 @@ class CashbookSupport implements ClosedTills {
 
     /** An amount as people write it: "UGX 4,000"; a currency with cents shows two decimals. */
     String money(long minor) {
-        String currency = currency();
+        return money(currency(), minor);
+    }
+
+    /** {@link #money(long)} in a currency already read, outside a transaction (issue #1146). */
+    static String money(String currency, long minor) {
         if ("UGX".equals(currency)) {
             return String.format(java.util.Locale.ROOT, "UGX %,d", minor);
         }

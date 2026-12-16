@@ -1488,6 +1488,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Share picture, Save PDF), the card on Retail settings, the page tour `page-evening-report`. Tests: `EveningReportIT`,
   `EveningNotesTest`, `EveningPictureTest`, `EveningTextTest`, `evening-report.dom.test.tsx`, `evening-state.test.ts`,
   `permissions.test.ts`, `corpus.test.ts`. Sample: `docs/ui/evening-report/sample.png`.
+- **Built (why the cash looks wrong, issue #1146, ADR-172, FR-RET-123):** no migration, no new permission. `CashGapRules`
+  (pure: the signals and the causes with their words), `CashGapService` (implements the port `retail.reports.CashGapCauses`;
+  reads 31 days of positions, cash expenses, cash restocks through `CashPurchases.cashRestocks`, the day's cash and mobile money
+  sales through `CashSales.cashAndMobileSales`, and records entered after their day), `CashGapSentence` (the optional grounded
+  sentence through `core.help.FigureNotes` from structured facts only, tenants in `BMS_CASH_GAP_AI_TENANTS`, a daily limit
+  `BMS_CASH_GAP_AI_DAILY`). `GET /retail/reports/cash/why` (cash book read plus the till; profit or empty lists; 422 for a
+  future day), `GET /retail/reports/cash/why/sentence` (asked after the causes show) and `checks` on
+  `GET /retail/reports/cash/daily`, both from one `CashGapRules.Book` read per branch. PWA: the
+  one small Why? (`WhyLink`) on the Cash summary day card and the banking done screen, and the page
+  `/staff/retail/cash-summary/why` (screen `cashWhy`: cash book, till and profit read; tour `page-cash-why`). Tests: `RetailCashGapIT`, `CashGapRulesTest`,
+  `CashGapSentenceTest`, `cash-why.dom.test.tsx`, `cash-state.test.ts`, `layout/cash-why.layout.test.ts`. Rule 51 of
+  `docs/ui-rules.md`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API
@@ -2130,6 +2142,14 @@ Accepted (this list is the ADR index):
   business's prices use (at least 50 for UGX); the route and page need `retail.profit.read` as well as `retail.price.edit`;
   `GET /retail/prices/to-check` and the port `PricesToCheck` (the evening report, #1144), read only; Update prices is the existing
   audited price change, one per item with its own key; no menu row; no migration
+- ADR-172 The cash book says why a day looks wrong (Accepted, #1146): three server signals (opening below zero, banked differs,
+  unbanked growing) as `checks` on the daily cash report; `GET /retail/reports/cash/why` lists at most five likely causes from
+  fixed rules over the records (cash expense or restock on a slow day, cash sale like a mobile money sale, banking not recorded,
+  entered more than a day late, cash out only), each linked to its record; a catch-up banking is not a surplus; port
+  `retail.reports.CashGapCauses` for the evening report; an optional sentence from the Ask BMS providers through `FigureNotes`
+  on its own call (`/why/sentence`), sent structured facts only and kept only when every number is in them
+  (`BMS_CASH_GAP_AI_TENANTS`, off by default; `BMS_CASH_GAP_AI_DAILY` a business a day); one small Why? on the day card and
+  the banking done screen; no migration, no new permission
 
 - ADR-170 The evening close report goes to the owner's WhatsApp through an outbox relay (Accepted, #1144): module
   `retail.evening`; figures through the `EveningFigures` and `ShopDayCash` ports (ADR-022 decision 1 kept); a deterministic

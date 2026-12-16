@@ -11,6 +11,7 @@ import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
+import { WhyLink } from './cash-why';
 import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { ActionBar } from '../../../app/ui/ActionBar';
@@ -107,14 +108,24 @@ export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; o
   );
 }
 
-/** What a save came to: the flag, the difference and the warnings are shown only when the server sent them. */
-export function BankingResult({ saved }: { saved: Banking }) {
+/**
+ * What a save came to: the flag, the difference and the warnings are shown only when the server sent them. At close, a banking short
+ * of what was expected has the one small Why? of issue #1146, opening the day's likely causes. A surplus has none here: banking
+ * earlier days' cash is no surplus to the server's rules (ADR-172), so the Cash summary's day shows Why? only when it is one.
+ */
+export function BankingResult({ saved, shop = '' }: { saved: Banking; shop?: string }) {
   const flag = flagWords(saved.flag as BankingFlag | undefined, saved.difference_minor, money);
+  const short = saved.flag === 'shortfall';
   return (
     <>
       <p>Banked <strong>{money(saved.amount_minor ?? 0)}</strong> on {showDate(saved.business_date)}.</p>
       {saved.expected_minor !== undefined && <p>Expected to bank: {money(saved.expected_minor)}.</p>}
-      {flag && <p className={saved.flag === 'ok' ? '' : 'rt-flag'}>{flag}</p>}
+      {flag && (
+        <div className="day-head">
+          <p className={saved.flag === 'ok' ? '' : 'rt-flag'}>{flag}</p>
+          <WhyLink branchId={saved.branch_id} day={saved.business_date} checks={short ? ['banked_differs'] : []} shop={shop} />
+        </div>
+      )}
     </>
   );
 }
@@ -196,7 +207,7 @@ export function AddBankingScreen() {
           notes={<Warnings words={bankingWarnings(saved)} />}
         >
           <p><BranchLink branchId={branchId}>{branchName}</BranchLink></p>
-          <BankingResult saved={saved} />
+          <BankingResult saved={saved} shop={branchName} />
         </Saved>
       ) : (
         <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />

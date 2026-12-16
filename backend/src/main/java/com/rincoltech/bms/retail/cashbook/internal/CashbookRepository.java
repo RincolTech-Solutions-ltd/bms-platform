@@ -1321,6 +1321,69 @@ class CashbookRepository {
                 .list();
     }
 
+    /**
+     * Issue #1146 (ADR-172): the live expenses of one branch paid from shop cash in a range, not voided, for the cash book's
+     * "why"; the item's name falls back to the category's.
+     */
+    List<CashGapRules.Expense> cashExpenses(UUID branch, LocalDate from, LocalDate to) {
+        return jdbc.sql("""
+                        SELECT id, business_date, amount_minor, category_name, item_name FROM retail_expenses
+                         WHERE branch_id = :b AND business_date BETWEEN :from AND :to AND paid_from = 'cash'
+                           AND voided_at IS NULL AND NOT historical
+                         ORDER BY business_date, created_at, id
+                        """)
+                .param("b", branch)
+                .param("from", Date.valueOf(from))
+                .param("to", Date.valueOf(to))
+                .query((rs, n) -> new CashGapRules.Expense(
+                        uuid(rs, "id"),
+                        rs.getDate("business_date").toLocalDate(),
+                        rs.getLong("amount_minor"),
+                        rs.getString("category_name"),
+                        rs.getString("item_name")))
+                .list();
+    }
+
+    /**
+     * Issue #1146 (ADR-172): the live records of one branch dated in a range that take cash out of the drawer and were entered
+     * more than {@link CashGapRules#LATE_AFTER_DAYS} day after their own, in the tenant's zone: cash expenses, savings and
+     * bankings, not voided. A withdrawal brings cash in, so it is never one.
+     */
+    List<CashGapRules.Late> enteredLate(UUID branch, LocalDate from, LocalDate to, ZoneId zone) {
+        return jdbc.sql("""
+                        SELECT kind, id, d, amount, entered FROM (
+                            SELECT 'expense' AS kind, id, business_date AS d, amount_minor AS amount,
+                                   (created_at AT TIME ZONE :zone)::date AS entered
+                              FROM retail_expenses
+                             WHERE branch_id = :b AND paid_from = 'cash' AND voided_at IS NULL AND NOT historical
+                               AND business_date BETWEEN :from AND :to
+                            UNION ALL
+                            SELECT 'savings', id, business_date, amount_minor, (created_at AT TIME ZONE :zone)::date
+                              FROM retail_daily_savings
+                             WHERE branch_id = :b AND voided_at IS NULL AND NOT historical AND amount_minor > 0
+                               AND business_date BETWEEN :from AND :to
+                            UNION ALL
+                            SELECT 'banking', id, business_date, amount_minor, (created_at AT TIME ZONE :zone)::date
+                              FROM retail_cash_bankings
+                             WHERE branch_id = :b AND voided_at IS NULL AND NOT historical
+                               AND business_date BETWEEN :from AND :to
+                        ) x WHERE entered > d + :after
+                         ORDER BY d, kind, id
+                        """)
+                .param("zone", zone.getId())
+                .param("b", branch)
+                .param("from", Date.valueOf(from))
+                .param("to", Date.valueOf(to))
+                .param("after", CashGapRules.LATE_AFTER_DAYS)
+                .query((rs, n) -> new CashGapRules.Late(
+                        rs.getString("kind"),
+                        uuid(rs, "id"),
+                        rs.getDate("d").toLocalDate(),
+                        rs.getLong("amount"),
+                        rs.getDate("entered").toLocalDate()))
+                .list();
+    }
+
     /** Days in a range on which the branches have any cash book record, for the daily report's day list. */
     List<LocalDate> activeDays(UUID branch, LocalDate from, LocalDate to) {
         List<LocalDate> days = new ArrayList<>();

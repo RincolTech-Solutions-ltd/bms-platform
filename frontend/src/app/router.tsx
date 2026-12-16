@@ -253,6 +253,8 @@ const retailRepayAdvanceRoute = retailScreen('/advances/repay', 'Repay an advanc
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.Route));
 // `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
 const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash summary', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
+// Issue #1146 (ADR-172): why a day's cash looks wrong, opened by the small Why? of a cash summary day or a banking.
+const retailCashWhyRoute = retailScreen('/cash-summary/why', 'Why the cash looks wrong', textParams('branch', 'day')).lazy(() => screenFile(import('../areas/staff/retail/cash-why')).then((m) => m.Route));
 const retailSavingsRoute = retailScreen('/savings', 'Savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.Route));
 const retailSettingsRoute = retailScreen('/settings', 'Retail settings').lazy(() => screenFile(import('../areas/staff/retail/settings')).then((m) => m.Route));
 const retailBranchRolesRoute = retailScreen('/branch-roles', 'Branch roles').lazy(() => screenFile(import('../areas/staff/retail/branch-roles')).then((m) => m.Route));
@@ -547,6 +549,7 @@ export const router = createRouter({
         retailLabelsRoute,
         retailSavingsRoute,
         retailCashSummaryRoute,
+        retailCashWhyRoute,
         retailAdvancesRoute,
         retailWithdrawalsRoute,
         retailExpensesRoute,
