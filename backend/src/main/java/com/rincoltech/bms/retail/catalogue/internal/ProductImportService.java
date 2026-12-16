@@ -180,8 +180,8 @@ class ProductImportService {
         // buy permission is not asked for it (review of #1163, finding 9).
         boolean buysSome = anyQty
                 && dataRows.stream().anyMatch(c -> {
-                    String text = cell(c, columns, "qty").strip();
-                    java.math.BigDecimal q = text.isEmpty() ? null : quantity(text);
+                    String qtyText = cell(c, columns, "qty").strip();
+                    java.math.BigDecimal q = qtyText.isEmpty() ? null : quantity(qtyText);
                     return q != null && q.signum() > 0;
                 });
         String paidFrom = buysSome ? request.paidFrom() : null;
