@@ -103,7 +103,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       label: 'Money',
       links: [
         shopRow(me, 'Cash book', 'cashSummary', ['cashSummary', 'banking', 'withdrawals']),
-        shopRow(me, 'Expenses', 'expenses', ['expenses']),
+        shopRow(me, 'Expenses', 'expenses', ['expenses', 'expensesReport']),
         shopRow(me, WORDS.customersWhoOwe, 'creditSales', ['creditSales', 'customerAccounts']),
         shopRow(me, WORDS.whatIOweSuppliers, 'supplierPayables', ['supplierPayables']),
         shopRow(me, 'Savings and advances', 'savings', ['savings', 'advances']),

@@ -60,7 +60,7 @@ const { RestockForm } = await import('./restock');
 const { TransferForm } = await import('./transfer');
 const { UsageForm } = await import('./usage');
 const { ExpenseForm } = await import('./expenses');
-const { SavingsScreen } = await import('./savings');
+const { AddSavingsScreen } = await import('./savings');
 const { BankingForm } = await import('./banking');
 const { WithdrawalForm } = await import('./withdrawals');
 const { AdvanceForm } = await import('./advances');
@@ -192,7 +192,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
     api.savingsSuggestion.mockResolvedValue(day);
     api.listSavings.mockResolvedValue([]);
     api.createSavings.mockResolvedValue({ id: 'sv-1', branch_id: branch, business_date: today, currency: 'UGX', amount_minor: 4000, suggested_minor: 4000, overwritten: false, voided: false });
-    screenOf(<SavingsScreen />);
+    screenOf(<AddSavingsScreen />);
     await screen.findByText('UGX 4,000', { selector: '.key-figure-value' });
     fireEvent.click(screen.getByRole('button', { name: 'Save savings' }));
     await toastSays('Savings of UGX 4,000 saved');

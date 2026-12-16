@@ -5,6 +5,7 @@ import type { ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { useOptionalStaff, useStaff } from '../context';
 import { canOpenAccount, canUse, type RetailScreen } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { icons } from '../../../components/icons';
 import { DRILL_PARAM, readParam, viewParams } from '../../../app/back';
 
 // A link to another retail screen, drawn only for a session that may open it (issue #336). `to` is a route of the retail area,
@@ -19,6 +20,22 @@ export function ScreenLink({ screen, to, search, children, label, tour, action =
     <Link className={action ? 'btn btn-primary' : step ? 'btn' : 'link-row'} to={to as never} {...(search ? { search: search as never } : {})} aria-label={label} data-tour={tour} onClick={onClick}>
       {children}
       {!button && <RowChevron />}
+    </Link>
+  );
+}
+
+/**
+ * The round + of a list or report page (issue #1142, ADR-169), as in the owner's old app: it floats at the bottom right above the
+ * bottom tabs and opens the entry form's own page, so the top of the page is the period and the list. `label` names it for a
+ * screen reader ("Add expense"). Drawn only for a session that may open the form; the page keeps room under its last row
+ * (`main:has(.add-fab)`, retail.css) so the button never covers it.
+ */
+export function AddButton({ screen, to, label, tour }: { screen: RetailScreen; to: string; label: string; tour?: string }) {
+  const { me } = useStaff();
+  if (!canUse(me, screen)) return null;
+  return (
+    <Link className="add-fab" to={to as never} aria-label={label} title={label} data-tour={tour}>
+      {icons.plus}
     </Link>
   );
 }

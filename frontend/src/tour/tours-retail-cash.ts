@@ -262,21 +262,37 @@ export const labelsPage: Tour = {
 
 export const bankingPage: Tour = {
   id: 'page-banking',
-  version: 1,
+  // Version 2: the list alone; the form is on its own page behind the round + (issue #1142).
+  version: 2,
   title: 'This page: banking',
   audience: (me) => held(me, BANKING),
   autoStart: false,
   page: '/staff/retail/banking',
   steps: [
-    step({ id: 'form', target: 'banking-form', title: 'Record cash you banked', body: 'Pick the date and look at the cash expected. Type the amount you took to the bank, then tap Save banking.' }),
+    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Choose the dates, then tap a year, a month and a day to see what was banked. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'add', target: 'banking-add-link', title: 'Add banking', body: 'Tap the round + at the bottom to record cash you took to the bank.' }),
     step({ id: 'report', target: 'banking-report-link', optional: true, title: 'See it by day', body: 'Tap Banking report to compare, day by day, what was expected with what was banked.' }),
-    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Choose the dates to list what was banked. If one was a mistake, tap Void and give the reason.' }),
+  ],
+};
+
+/** Issue #1142: the banking form on its own page. */
+export const bankingAddPage: Tour = {
+  id: 'page-banking-add',
+  version: 1,
+  title: 'This page: add banking',
+  audience: (me) => held(me, BANKING),
+  autoStart: false,
+  page: '/staff/retail/banking/new',
+  steps: [
+    step({ id: 'form', target: 'banking-form', title: 'Record cash you banked', body: 'Pick the date and look at the cash expected. Type the amount you took to the bank.' }),
+    step({ id: 'save', target: 'banking-form', title: 'Save, then go back', body: 'Tap Save banking. Then tap Done to go back to the list, where it shows, or record another deposit.' }),
   ],
 };
 
 export const bankingReportPage: Tour = {
   id: 'page-banking-report',
-  version: 1,
+  // Version 2: Add banking is the round + at the bottom (issue #1142).
+  version: 2,
   title: 'This page: banking report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
@@ -284,40 +300,57 @@ export const bankingReportPage: Tour = {
   steps: [
     step({ id: 'window', target: 'banking-report-window', title: 'Choose the dates', body: 'Pick the first and the last day you want to see.' }),
     step({ id: 'days', target: 'banking-report-days', title: 'One card for each day', body: 'Each card shows the cash expected and the cash banked. A day with a gap is marked, so you can look into it.' }),
-    step({ id: 'record', target: 'banking-back-link', needs: [BANKING], optional: true, title: 'Record banking', body: 'Tap here when you have banked more cash.' }),
+    step({ id: 'record', target: 'banking-back-link', needs: [BANKING], optional: true, title: 'Add banking', body: 'Tap the round + when you have banked more cash.' }),
   ],
 };
 
 export const expensesPage: Tour = {
   id: 'page-expenses',
   // Version 2: Edit and Delete on each expense, the old app's words (issue #830). Version 3: the date is any of the last 7 days and
-  // the category and item are typed (issue #1007). Version 4: the report opens by year, month and day (issue #1139).
-  version: 4,
+  // the category and item are typed (issue #1007). Version 4: the report opens by year, month and day (issue #1139). Version 5:
+  // the list alone, by shop, year, month, category and day in the owner's Group by order; the form behind the round + (issue #1142).
+  version: 5,
   title: 'This page: expenses',
   audience: (me) => held(me, EXPENSE_RECORD),
   autoStart: false,
   page: '/staff/retail/expenses',
   steps: [
-    step({ id: 'form', target: 'expense-form', title: 'Record an expense', body: 'Pick the day the expense is for: today, or yesterday if you are entering it the next morning. Tap Category and type its first letters, then tap the name. Do the same for the item. Type the amount. Some items ask you to explain. Then tap save.' }),
+    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates, then tap a year, a month, a category and a day to see what was spent. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
+    step({ id: 'add', target: 'expense-add-link', title: 'Add expense', body: 'Tap the round + at the bottom to record money spent. The form opens on its own page.' }),
+    step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'The report', body: 'Tap Expenses report to see what was spent in the order you choose, or the totals by category, item, shop or month.' }),
     step({ id: 'lists', target: 'expenses-lists-link', needs: [EXPENSE_MANAGE, CASHBOOK_READ], optional: true, title: 'Change what you can pick', body: 'Tap Expense lists to add a category or an item.' }),
-    step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'The report', body: 'Tap Expenses report to see what was spent by year, month and day, or the totals by category, item, shop or month.' }),
-    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates to list what was spent. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
+  ],
+};
+
+/** Issue #1142: the expense form on its own page, reached by the round + of Expenses and the Expenses report. */
+export const expenseAddPage: Tour = {
+  id: 'page-expense-add',
+  version: 1,
+  title: 'This page: add expense',
+  audience: (me) => held(me, EXPENSE_RECORD),
+  autoStart: false,
+  page: '/staff/retail/expenses/new',
+  steps: [
+    step({ id: 'form', target: 'expense-form', title: 'Record an expense', body: 'Pick the day the expense is for: today, or yesterday if you are entering it the next morning. Tap Category and type its first letters, then tap the name. Do the same for the item. Type the amount. Some items ask you to explain.' }),
+    step({ id: 'save', target: 'expense-form', title: 'Save, then go back', body: 'Tap Save expense. Then tap Done to go back to the list, where it shows, or record another expense.' }),
   ],
 };
 
 export const expensesReportPage: Tour = {
   id: 'page-expenses-report',
   // Version 2: opens by year, month and day down to each day's expenses, the totals a second view (issue #1139).
-  version: 2,
+  // Version 3: only the report; the owner's Group by order (shop, year, month, category, day by default), Totals behind one small
+  // button and Add expense the round + at the bottom (issue #1142).
+  version: 3,
   title: 'This page: expenses report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/expenses-report',
   steps: [
     step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Tap Today, This week, This month or Custom. Only the years, months and days in these dates show below.' }),
-    step({ id: 'view', target: 'expenses-report-view', title: 'Two ways to see it', body: 'By year, month and day goes down to each day\'s expenses. Totals shows the totals by category, item, shop or month.' }),
-    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, then a day to see that day\'s expenses. All shows everything at that level. Tap a name in the line at the top to go back up. Under Totals, tap By category, By item, By shop or By month. The total for the whole period is at the bottom.' }),
-    step({ id: 'record', target: 'expenses-back-link', needs: [EXPENSE_RECORD], optional: true, title: 'Record an expense', body: 'Tap here to record a new expense.' }),
+    step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap Show totals for the totals by category, item, shop or month. Tap Show the records to come back.' }),
+    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top to go back up. Tap Group by to choose the order: move a level up or down, take one out, or add one back.' }),
+    step({ id: 'record', target: 'expenses-back-link', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap the round + at the bottom to record a new expense.' }),
   ],
 };
 
@@ -336,14 +369,29 @@ export const expenseListsPage: Tour = {
 
 export const withdrawalsPage: Tour = {
   id: 'page-withdrawals',
-  version: 1,
+  // Version 2: the list alone; the form is on its own page behind the round + (issue #1142).
+  version: 2,
   title: 'This page: cash withdrawals',
   audience: (me) => held(me, WITHDRAWAL),
   autoStart: false,
   page: '/staff/retail/withdrawals',
   steps: [
-    step({ id: 'form', target: 'withdrawal-form', title: 'Record cash taken from the bank', body: 'Pick the date, type the amount and what it is for. Then tap save. The cash goes into the till.' }),
-    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Choose the dates to list what was taken out. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Choose the dates, then tap a year, a month and a day to see what was taken out. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'add', target: 'withdrawal-add-link', title: 'Add withdrawal', body: 'Tap the round + at the bottom to record cash taken from the bank.' }),
+  ],
+};
+
+/** Issue #1142: the withdrawal form on its own page. */
+export const withdrawalAddPage: Tour = {
+  id: 'page-withdrawal-add',
+  version: 1,
+  title: 'This page: add withdrawal',
+  audience: (me) => held(me, WITHDRAWAL),
+  autoStart: false,
+  page: '/staff/retail/withdrawals/new',
+  steps: [
+    step({ id: 'form', target: 'withdrawal-form', title: 'Record cash taken from the bank', body: 'Pick the date, type the amount and what it is for. The cash goes into the till.' }),
+    step({ id: 'save', target: 'withdrawal-form', title: 'Save, then go back', body: 'Tap save. Then tap Done to go back to the list, where it shows, or record another withdrawal.' }),
   ],
 };
 
@@ -375,15 +423,30 @@ export const cashSummaryPage: Tour = {
 
 export const savingsPage: Tour = {
   id: 'page-savings',
-  // Version 2: the date is any of the last 7 days, and the day it is for is shown (issue #1007).
-  version: 2,
+  // Version 2: the date is any of the last 7 days, and the day it is for is shown (issue #1007). Version 3: the list alone; the
+  // form is on its own page behind the round + (issue #1142).
+  version: 3,
   title: 'This page: savings',
   audience: (me) => held(me, SAVINGS),
   autoStart: false,
   page: '/staff/retail/savings',
   steps: [
-    step({ id: 'form', target: 'savings-form', title: 'Set money aside for the day', body: 'Pick the day the savings are for: today, or yesterday if you are entering them the next morning. You see what was sold that day and the amount to set aside. Check it and tap save.' }),
-    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates to list what was set aside. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates, then tap a year, a month and a day to see what was set aside. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'add', target: 'savings-add-link', title: 'Add savings', body: 'Tap the round + at the bottom to set money aside for a day.' }),
+  ],
+};
+
+/** Issue #1142: the savings form on its own page. */
+export const savingsAddPage: Tour = {
+  id: 'page-savings-add',
+  version: 1,
+  title: 'This page: add savings',
+  audience: (me) => held(me, SAVINGS),
+  autoStart: false,
+  page: '/staff/retail/savings/new',
+  steps: [
+    step({ id: 'form', target: 'savings-form', title: 'Set money aside for the day', body: 'Pick the day the savings are for: today, or yesterday if you are entering them the next morning. You see what was sold that day and the amount to set aside. Check it.' }),
+    step({ id: 'save', target: 'savings-form', title: 'Save, then go back', body: 'Tap save. Then tap Done to go back to the list, where it shows, or record another day.' }),
   ],
 };
 
@@ -434,6 +497,7 @@ export const customerAgeingPage: Tour = {
 
 export const RETAIL_CASH_TOURS: readonly Tour[] = [
   productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
-  bankingPage, bankingReportPage, expensesPage, expensesReportPage, expenseListsPage, withdrawalsPage, advancesPage, cashSummaryPage, savingsPage,
+  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, cashSummaryPage,
+  savingsPage, savingsAddPage,
   branchRolesPage, customerGroupsPage, customerAgeingPage,
 ];

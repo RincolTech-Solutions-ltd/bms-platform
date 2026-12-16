@@ -40,7 +40,7 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { businessToday } = await import('../../../api/retail');
-const { SavingsScreen } = await import('./savings');
+const { AddSavingsScreen } = await import('./savings');
 const { ExpenseRecords } = await import('./expenses');
 
 afterEach(() => {
@@ -64,7 +64,7 @@ function open(me = admin) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <StaffContext.Provider value={{ me, branch }}>
-        <SavingsScreen />
+        <AddSavingsScreen />
       </StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -174,7 +174,7 @@ describe('the expenses list opened from the link shows that shop only (#1001)', 
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
-    await screen.findByText('Expense records');
+    await screen.findByRole('region', { name: 'Expense records' });
     await vi.waitFor(() => expect(listExpenses).toHaveBeenCalled());
     expect(listExpenses.mock.calls[0]?.[0]).toMatchObject({ branchIds: ['shop-2'], from: '2026-12-03', to: '2026-12-03' });
     address.search = {};

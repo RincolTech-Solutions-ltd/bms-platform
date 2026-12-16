@@ -112,8 +112,9 @@ describe('the usual orders put the day straight after the month (issue #1139)', 
   it('has the day right after the month in every dated list', () => {
     expect(PURCHASE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'supplier', 'category', 'item']);
     expect(PURCHASE_ALL).toEqual([...PURCHASE_ORDER, 'variant']);
-    // The day opens straight onto that day's records: no category level after it.
-    expect(EXPENSE_ORDER).toEqual(['branch', 'year', 'month', 'day']);
+    // Issue #1142: expenses put the category between the month and the day, as the owner's old app did; the other cash book
+    // lists open straight onto the day's records.
+    expect(EXPENSE_ORDER).toEqual(['branch', 'year', 'month', 'category', 'day']);
     expect(CASH_ORDER).toEqual(['branch', 'year', 'month', 'day']);
     expect(USAGE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'category', 'item']);
   });

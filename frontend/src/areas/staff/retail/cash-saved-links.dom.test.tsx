@@ -9,9 +9,9 @@ import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { AdvancesScreen } from './advances';
-import { BankingScreen } from './banking';
-import { ExpensesScreen } from './expenses';
-import { WithdrawalsScreen } from './withdrawals';
+import { AddBankingScreen } from './banking';
+import { RecordExpenseScreen } from './expenses';
+import { AddWithdrawalScreen } from './withdrawals';
 import { pickChoice, pickData } from '../../../test-utils/item-picker';
 
 // Issue #336 (review of #931): after a cash record is saved, the summary names the branch it was saved at, and that name opens
@@ -57,7 +57,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
   it('Banking', async () => {
     vi.spyOn(retail, 'bankingExpected').mockResolvedValue({ branch_id: BRANCH, business_date: today });
     vi.spyOn(retail, 'createBanking').mockResolvedValue({ id: 'b1', branch_id: BRANCH, business_date: today, amount_minor: 30000 });
-    show(<BankingScreen />);
+    show(<AddBankingScreen />);
     fireEvent.change(await screen.findByLabelText('Amount banked'), { target: { value: '30000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save banking' }));
     expect(await branchLinkIn('Banking recorded')).toEqual([BRANCH_PAGE]);
@@ -65,7 +65,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
 
   it('Cash withdrawals', async () => {
     vi.spyOn(retail, 'createWithdrawal').mockResolvedValue({ id: 'w1', branch_id: BRANCH, business_date: today, amount_minor: 20000 });
-    show(<WithdrawalsScreen />);
+    show(<AddWithdrawalScreen />);
     fireEvent.change(await screen.findByLabelText('Amount withdrawn'), { target: { value: '20000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save withdrawal' }));
     expect(await branchLinkIn('Withdrawal recorded')).toEqual([BRANCH_PAGE]);
@@ -83,7 +83,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
 
   it('Expenses', async () => {
     vi.spyOn(retail, 'createExpense').mockResolvedValue({ id: 'e1', branch_id: BRANCH, business_date: today, amount_minor: 5000, category_name: 'Transport', item_name: 'Fuel' });
-    show(<ExpensesScreen />, (c) => {
+    show(<RecordExpenseScreen />, (c) => {
       c.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Fuel', requires_explanation: false, active: true, version: 1 }] }]);
       c.setQueryData(['retail', 'cash-parties'], []);
     });

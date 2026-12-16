@@ -74,12 +74,17 @@ export const USAGE_PLURALS: Record<UsageLevel, string> = { branch: 'shops', year
 
 /**
  * The cash book levels (issue #816). Issue #1139: every list opens as All sales does, shop, year, month, then the day, which
- * opens straight onto that day's records; expenses too (no category level after the day).
+ * opens straight onto that day's records. Issue #1142: the owner's Group by on every money list (ADR-169). Expenses open shop,
+ * year, month, category, day, as his old app's Expense records did, and may add the item; the other lists offer shop, year,
+ * month and day, in any order.
  */
-export type CashLevel = 'branch' | 'year' | 'month' | 'category' | 'day';
+export type CashLevel = 'branch' | 'year' | 'month' | 'category' | 'day' | 'item';
 export const CASH_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'day'];
-export const EXPENSE_ORDER: readonly CashLevel[] = CASH_ORDER;
-export const CASH_PLURALS: Record<CashLevel, string> = { branch: 'shops', year: 'years', month: 'months', category: 'categories', day: 'days' };
+export const EXPENSE_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'category', 'day'];
+/** Every level an expense list offers in its Group by, the item last (it is not in the usual order). */
+export const EXPENSE_LEVELS: readonly CashLevel[] = [...EXPENSE_ORDER, 'item'];
+export const CASH_PLURALS: Record<CashLevel, string> = { branch: 'shops', year: 'years', month: 'months', category: 'categories', day: 'days', item: 'items' };
+export const CASH_NAMES: Record<CashLevel, string> = { branch: 'Shop', year: 'Year', month: 'Month', category: 'Category', day: 'Day', item: 'Item' };
 
 /** Who the remembered choice belongs to: the user's id, never an email or a phone number. */
 export const listUser = (me: { user_id?: string }) => me.user_id ?? 'staff';
@@ -89,8 +94,8 @@ const viewKey = (user: string, list: ListName) => `bms.listView.${list}.${user}`
 
 /**
  * Issue #1139: the usual orders of Past purchases before the day came straight after the month, each with the order that replaces
- * it. Purchases is the one dated list whose chain is read back from the browser (it has Group by); the cash book lists and Past
- * usage always draw their own fixed chain. A remembered chain that is exactly an old usual order was never chosen by the person
+ * it. Issue #1142: the cash book lists and the Expenses report read their chain back too since they have Group by, but none of
+ * them ever stored one before (they drew a fixed chain and never wrote it), so they need no entry here. A remembered chain that is exactly an old usual order was never chosen by the person
  * (it is what a new user started with, or what "Use the usual order" wrote), so it moves to the new one; a chain the person
  * changed is kept as it is.
  */

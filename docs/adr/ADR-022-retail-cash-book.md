@@ -6,7 +6,8 @@ Proposed (2026-10-06, issue #147). Built in issue #147 (migration V34) with the 
 It becomes Accepted on merge of the pull request that carries it, and the accounting treatment in
 decisions 3 to 7 stays provisional until the Owner confirms it (open questions 1, 2 and 4 at the end are the build gate; the rest have a stated default).
 Decisions 4, 5, 6 and 13 name their open questions where they depend on one.
-Completes the cash book that ADR-020 left out of the first release ("pending ADR-022"). Amends
+The screens are amended by ADR-169 (issue #1142): each entry form (savings, banking, expense, withdrawal) has its own page reached
+by its list's round +, and each list or report page is only the list. Completes the cash book that ADR-020 left out of the first release ("pending ADR-022"). Amends
 nothing in ADR-020. Decision 11 is amended by ADR-080 (issue #538): the suggestion is worked out from the day's profit less its
 expenses, a savings amount may not exceed that, and the overwrite reason is optional. Decision 13 is relaxed by ADR-118 (issue
 #802): adding an item to an active expense category needs `retail.expense.record`, not `retail.expense.manage`. The business

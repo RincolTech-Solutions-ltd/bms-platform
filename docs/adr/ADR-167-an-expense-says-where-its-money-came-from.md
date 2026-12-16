@@ -5,7 +5,7 @@
 Accepted (issue #1134, found in the review of #1133; the issue's decisions are the owner's). Amends ADR-022 decision 5 (an
 expense credited cash on hand only). Builds on ADR-022 decisions 8, 9 and 13 (the posting table, the derived cash book, the
 savings figures behind `retail.profit.read`), ADR-080 (the savings cap), ADR-091 (expenses waiting for approval), ADR-105 (the
-till and the bank follow the payment method mapping) and ADR-067 decision 13 (entries kept on the phone). Migration V169.
+till and the bank follow the payment method mapping) and ADR-067 decision 13 (entries kept on the phone). Migration V169. ADR-169 (issue #1142) moves the expense form, Paid from included and unchanged, to its own page.
 Independent of pending ADR-166 (the day a void lands on, #1133): a void here reverses the same accounts on whatever day ADR-166 dates it.
 
 ## Context

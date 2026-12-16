@@ -43,7 +43,7 @@ vi.mock('../../../api/retail', async (original) => {
 const { businessToday } = await import('../../../api/retail');
 const { retail: realRetail } = await vi.importActual<typeof import('../../../api/retail')>('../../../api/retail');
 const { api } = await import('../../../api/client');
-const { SavingsScreen } = await import('./savings');
+const { AddSavingsScreen, SavingsScreen } = await import('./savings');
 
 afterEach(() => {
   cleanup();
@@ -71,6 +71,8 @@ function open(me = admin) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <StaffContext.Provider value={{ me, branch }}>
+        {/* Issue #1142: the form on its own page; the list page beside it shares the cache, so a save shows in the records. */}
+        <AddSavingsScreen />
         <SavingsScreen />
       </StaffContext.Provider>
     </QueryClientProvider>,

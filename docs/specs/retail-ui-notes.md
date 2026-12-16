@@ -2825,3 +2825,26 @@ report show the same way as the sales: year, month, day, then the records of tha
 - **The Expenses report.** Under the period, Show: "By year, month and day" (first) or "Totals". The first opens at the top (the
   shops, or the years with one shop chosen) and remembers where the person left it; Totals is the old By category, By item, By shop,
   By month summary. The choice is in the address (`?view=totals`), so Back from a record keeps it. The tour `page-expenses-report` is version 2.
+
+## A report page is only a report; the owner groups the money lists (issue #1142, ADR-169)
+
+The owner (16 Dec 2026, 11:46 EAT, and two screen recordings at 11:47: his old app's Expense records, and BMS where he scrolls past
+the form) asked for full reports grouped by shop, year, category and month, and for the expense entry apart from the report. The
+lead widened it the same day: no page cluttered, a report is a report. Now:
+
+- **Group by on every money list.** Expense records, the Expenses report, Savings, Banked cash records and Cash withdrawals have
+  the Group by of Past purchases, remembered per person and list. Expenses open **shop, year, month, category, day** (the old
+  app's order, amending ADR-168), with the item on offer; the others open shop, year, month, day. Every level shows the count and
+  the total, All first, the shop left out with one shop chosen. Group by can make the report shop, year, category, month.
+- **Only the list.** Each of those pages and the Banking report starts with the period picker; under it come Group by and the
+  drill-down (the Expenses report's Totals is one small "Show totals" button under the period). Related pages (Expenses report,
+  Expense lists, Banking report) are link rows under the list. The headings "Expense records", "Savings records" and the like are
+  gone from above the picker (each list keeps them as its region's name for a screen reader).
+- **The round +.** A circle at the bottom right, above the bottom tabs, opens the form's own page: Add expense
+  (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
+  The page keeps room under its last row so the + never covers it. Advances keeps its tabs.
+- **The form pages.** The form exactly as before, then the done screen with Record another ... and Done (back to the list). Edit
+  on an expense opens Add expense filled in (`?edit=<id>&branch=&day=`, titled Change an expense), Cancel or Save goes back.
+- **Tours.** `page-expenses` v5, `page-expenses-report` v3, `page-savings` v3, `page-banking` v2, `page-banking-report` v2,
+  `page-withdrawals` v2, and new `page-expense-add`, `page-savings-add`, `page-banking-add`, `page-withdrawal-add` (v1).
+

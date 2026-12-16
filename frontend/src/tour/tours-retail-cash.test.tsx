@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import type { Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { AdvancesScreen } from '../areas/staff/retail/advances';
-import { BankingReportScreen, BankingScreen } from '../areas/staff/retail/banking';
+import { AddBankingScreen, BankingReportScreen, BankingScreen } from '../areas/staff/retail/banking';
 import { BranchRoles } from '../areas/staff/retail/branch-roles';
 import { CashSummary } from '../areas/staff/retail/cash-summary';
 import { ImportPage } from '../areas/staff/retail/catalogue-import';
@@ -17,10 +17,10 @@ import { JoinPage, NewFamilyPage } from '../areas/staff/retail/catalogue-variant
 import { CustomerAgeingPage } from '../areas/staff/retail/customer-ageing';
 import { CustomerGroups } from '../areas/staff/retail/customer-groups';
 import { ExpenseListsScreen } from '../areas/staff/retail/expense-lists';
-import { ExpensesReportScreen, ExpensesScreen } from '../areas/staff/retail/expenses';
-import { SavingsScreen } from '../areas/staff/retail/savings';
+import { ExpensesReportScreen, ExpensesScreen, RecordExpenseScreen } from '../areas/staff/retail/expenses';
+import { AddSavingsScreen, SavingsScreen } from '../areas/staff/retail/savings';
 import { ShopSetupPage } from '../areas/staff/retail/shop-setup';
-import { WithdrawalsScreen } from '../areas/staff/retail/withdrawals';
+import { AddWithdrawalScreen, WithdrawalsScreen } from '../areas/staff/retail/withdrawals';
 import { RETAIL_CASH_TOURS } from './tours-retail-cash';
 import { describeTours } from './test-kit';
 
@@ -48,14 +48,18 @@ function screen(path: string): ReactElement {
     case '/staff/retail/catalogue/set-up': return <ShopSetupPage />;
     case '/staff/retail/catalogue/labels': return <LabelsPage />;
     case '/staff/retail/banking': return <BankingScreen />;
+    case '/staff/retail/banking/new': return <AddBankingScreen />;
     case '/staff/retail/banking-report': return <BankingReportScreen />;
     case '/staff/retail/expenses': return <ExpensesScreen />;
+    case '/staff/retail/expenses/new': return <RecordExpenseScreen />;
     case '/staff/retail/expenses-report': return <ExpensesReportScreen />;
     case '/staff/retail/expense-lists': return <ExpenseListsScreen />;
     case '/staff/retail/withdrawals': return <WithdrawalsScreen />;
+    case '/staff/retail/withdrawals/new': return <AddWithdrawalScreen />;
     case '/staff/retail/advances': return <AdvancesScreen />;
     case '/staff/retail/cash-summary': return <CashSummary />;
     case '/staff/retail/savings': return <SavingsScreen />;
+    case '/staff/retail/savings/new': return <AddSavingsScreen />;
     case '/staff/retail/branch-roles': return <BranchRoles />;
     case '/staff/retail/customer-groups': return <CustomerGroups />;
     case '/staff/retail/customer-ageing': return <CustomerAgeingPage />;
@@ -81,14 +85,18 @@ describeTours(
     'page-shop-setup': [ADMIN],
     'page-labels': [ADMIN],
     'page-banking': [ADMIN, SELLER],
+    'page-banking-add': [ADMIN, SELLER],
     'page-banking-report': [ADMIN, SELLER],
     'page-expenses': [ADMIN, SELLER],
+    'page-expense-add': [ADMIN, SELLER],
     'page-expenses-report': [ADMIN, SELLER],
     'page-expense-lists': [ADMIN],
     'page-withdrawals': [ADMIN],
+    'page-withdrawal-add': [ADMIN],
     'page-advances': [ADMIN],
     'page-cash-summary': [ADMIN, SELLER],
     'page-savings': [ADMIN, SELLER],
+    'page-savings-add': [ADMIN, SELLER],
     'page-branch-roles': [ADMIN],
     'page-customer-groups': [ADMIN],
     'page-customer-ageing': [ADMIN],

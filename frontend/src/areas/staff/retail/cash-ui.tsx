@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from '@tanstack/react-router';
+import { hasEarlierStep } from '../../../app/back';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { useStaff } from '../context';
@@ -10,8 +12,8 @@ import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidLandsOn, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
-import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
-import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
+import { ListChain, ListGroupBy, useListView, type RowFigures, type TreeKind } from './list-chain';
+import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
@@ -96,6 +98,18 @@ export function WindowFields({ window }: { id?: string; window: ReturnType<typeo
       }}
     />
   );
+}
+
+/**
+ * Issue #1142 (ADR-169): an entry form has its own page. Done, Cancel or a saved edit goes back to the page the person came from
+ * (the list), or to `list` when the form page was opened on its own (a shared link, a reload in a new tab).
+ */
+export function useLeave(list: string): () => void {
+  const router = useRouter({ warn: false });
+  return () => {
+    if (hasEarlierStep()) window.history.back();
+    else void router?.navigate({ to: list as never });
+  };
 }
 
 /** A day or record moved across from the pilot app: shown apart and labelled, never mixed into the live figures. */
@@ -204,13 +218,15 @@ export function useMayVoid(): (branchId: string | undefined) => boolean {
 
 interface RecordLike { id?: string; branch_id?: string; business_date?: string; void_lands_on?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
 
-/** A group's name: the period in words for a year, month or day, the shop or category name otherwise. */
+/** A group's name: the period in words for a year, month or day, the shop, category or item name otherwise. */
 const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
 
 /**
  * The newest records open on arrival: the first group at every level down to the newest month (issue #1139), so the list starts
  * on that month's days, as All sales does, and never picks one day out of several for the person. Below the month a level opens
  * on its own only when it holds a single group (the month had one day): nothing is hidden, and no one-row screen is left to tap.
+ * Issue #1142: a category or item level (the owner may put one above the month) is the same: it opens on its own only when it
+ * holds a single group, so the list never picks one category out of several for the person.
  */
 function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures: CashFigures<T>, shopName: (id: string | undefined) => string, range: ListSelection = {}): Map<string, string> {
   const open = new Map<string, string>();
@@ -220,7 +236,8 @@ function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures:
   for (const [i, level] of chain.entries()) {
     const groups = cashGroups(rows, level, sel, figures, shopName);
     const g = groups[0];
-    if (!g || (month >= 0 && i > month && groups.length > 1)) break;
+    const opensOnlyIfOne = (month >= 0 && i > month) || level === 'category' || level === 'item';
+    if (!g || (opensOnlyIfOne && groups.length > 1)) break;
     const path = pathOf(parent, level, g.key);
     open.set(path, cashTitle(level, g));
     sel = selectIn(sel, level, g);
@@ -255,7 +272,7 @@ function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures
  * drawn by `renderRow`; below it come who entered it, an imported or voided label and, for a holder of retail.cashbook.void in
  * that shop, the Void action when `voidWith` is given.
  */
-export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, figures = {}, totalWord, range, fromTop = false }: {
+export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false }: {
   rows: T[];
   empty: string;
   what: string;
@@ -266,7 +283,10 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   actions?: (row: T, mayVoid: boolean) => ReactNode;
   /** Which list this is, so each keeps what was open apart. */
   list: CashList;
+  /** The usual order, the one a new person starts with (and "Use the usual order" goes back to). */
   levels?: readonly CashLevel[];
+  /** Every level the list's Group by offers (issue #1142), the usual order when absent; the expense lists add the item. */
+  known?: readonly CashLevel[];
   /** What is summed: the amount the reader is shown on each row; no amount on a row, no total over it. */
   figures?: CashFigures<T>;
   /** What the total is, after the amount: "spent", "banked". */
@@ -280,19 +300,25 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   fromTop?: boolean;
 }) {
   const shopName = useBranchName();
+  const { me } = useStaff();
+  const offered = known ?? levels;
+  // Issue #1142 (ADR-169): the owner's own order from Group by, remembered per user and list; the usual order until he changes it.
+  const [chain, setChain] = useState<CashLevel[]>(() => readChainOf(listUser(me), list, levels, offered));
   // With one shop chosen at the top of the page the shop level would be a single row: it is left out (as All sales does).
   const { branchId } = useBranchView();
-  const shown = withoutShop(levels, branchId !== null);
+  const shown = withoutShop(chain, branchId !== null);
   const within: ListSelection = { ...(range?.from ? { from: range.from } : {}), ...(range?.to ? { to: range.to } : {}) };
   if (rowsIn(rows, within).length === 0) return <p className="empty-state">{empty}</p>;
   // Its own component keyed by the newest records' path, so a list that first gets records, gets a newer month or a new period
   // opens its newest groups again instead of keeping the paths of rows no longer there. A report opened from the top keeps
   // its place across new records (the address and the remembered place hold it), and starts again with a new period.
   const newest = `${shown.join(',')}|${fromTop ? `top:${within.from ?? ''}:${within.to ?? ''}` : [...startOpen(rows, shown, figures, shopName, within).keys()].at(-1)}`;
-  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} levels={shown} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} />;
+  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} />;
 }
 
-function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels, figures, totalWord, within, fromTop }: Parameters<typeof RecordsByShop<T>>[0] & { levels: readonly CashLevel[]; figures: CashFigures<T>; within: ListSelection }) {
+function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop }: Parameters<typeof RecordsByShop<T>>[0] & {
+  chain: CashLevel[]; levels: readonly CashLevel[]; usual: readonly CashLevel[]; offered: readonly CashLevel[]; onChain: (next: CashLevel[]) => void; figures: CashFigures<T>; within: ListSelection;
+}) {
   const { me } = useStaff();
   const shopName = useBranchName();
   const mayVoidIn = useMayVoid();
@@ -310,7 +336,9 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     }
     return true;
   };
-  const view = useListView<CashLevel>(listUser(me), list, levels, levels, fromTop ? undefined : () => startOpen(rows, [...levels], figures, shopName, within), namesRows);
+  // `chain` is the person's whole order (the shop kept), stored by RecordsByShop; `levels` is what is drawn. This tree is keyed by
+  // the order, so a new order is a fresh tree that opens at its own start.
+  const view = useListView<CashLevel>(listUser(me), list, chain, chain, fromTop ? undefined : () => startOpen(rows, [...levels], figures, shopName, within), namesRows);
   const mayVoid = (row: T) => mayVoidIn(row.branch_id);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: `cash-${list}`,
@@ -322,8 +350,14 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     nothing: empty,
     // The cash book lists are not paged (issue #816): every row is already in hand, so the All row's total is always complete.
     allFigures: (_items, sel) => cashFigures(allCashGroup(rows, sel, figures), what, totalWord),
+    // A record has one category and one item, so All under one of them is exactly that share (issue #1142).
+    oneEach: true,
   };
   return (
+    <>
+    {/* Group by under the period (issue #1142): a new order is stored and closes everything (useListView), and the parent's new
+        key draws a fresh tree that opens at the start of that order. */}
+    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} onChange={(next) => { view.setChain(next); onChain(next); }} />
     <ListChain<CashLevel, CashGroup>
       kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={within}
       renderRows={(sel) => (
@@ -345,5 +379,6 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
         </ul>
       )}
     />
+    </>
   );
 }

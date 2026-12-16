@@ -2,7 +2,7 @@ import { chromium, type Browser, type Locator } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
-// The expense records grouped with a total at every level (issue #816) on a phone 412 wide: shop, year, month and day
+// The expense records grouped with a total at every level (issue #816) on a phone 412 wide: shop, year, month, category (#1142) and day
 // headers are 48px targets inside the phone, a long category name and a large total wrap instead of widening the page, every
 // total is in tabular figures, and a group has one border width all round and no gradient. The page is layout/cash-totals.html.
 
@@ -93,6 +93,9 @@ describe('cash book totals at 412px (#816)', () => {
     await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await visit();
+    // Issue #1142: expenses put the category between the month and the day, as the owner's old app did; the long name is a row.
+    await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test transport, fuel and delivery costs' }));
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
     await visit();

@@ -99,11 +99,12 @@ export function groupByShopMonth<T extends { branch_id?: string; business_date?:
 /** A cash book record as the grouped list needs it. */
 export interface CashRowLike { branch_id?: string; business_date?: string; voided?: boolean; historical?: boolean }
 
-/** What a list sums (issue #816): the amount of a record, the part still owed, and the category of an expense. */
+/** What a list sums (issue #816): the amount of a record, the part still owed, and the category and item of an expense (issue #1142). */
 export interface CashFigures<T> {
   amount?: (row: T) => number | undefined;
   owed?: (row: T) => number | undefined;
   category?: (row: T) => { id?: string; name?: string };
+  item?: (row: T) => { id?: string; name?: string };
 }
 
 /** One group of a cash book list with its totals: the records that were not voided, summed from the rows the list shows. */
@@ -122,18 +123,19 @@ export interface CashGroup {
 }
 
 /** What was opened above a level (shop, days, category), as list-chain-state's ListSelection. */
-export interface CashSelection { branchId?: string; from?: string; to?: string; categoryId?: string }
+export interface CashSelection { branchId?: string; from?: string; to?: string; categoryId?: string; itemId?: string }
 
 const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
-/** The rows of a selection: the shop, the days and the category opened above. */
+/** The rows of a selection: the shop, the days, the category and the item opened above. */
 export function rowsIn<T extends CashRowLike>(rows: T[], sel: CashSelection, figures: CashFigures<T> = {}): T[] {
   return rows.filter((r) => {
     const day = r.business_date ?? '';
     return (sel.branchId === undefined || r.branch_id === sel.branchId)
       && (sel.from === undefined || day >= sel.from)
       && (sel.to === undefined || day <= sel.to)
-      && (sel.categoryId === undefined || (figures.category?.(r).id ?? '') === sel.categoryId);
+      && (sel.categoryId === undefined || (figures.category?.(r).id ?? '') === sel.categoryId)
+      && (sel.itemId === undefined || (figures.item?.(r).id ?? '') === sel.itemId);
   });
 }
 
@@ -151,7 +153,7 @@ function sumOf<T>(rows: T[], of: ((row: T) => number | undefined) | undefined): 
 
 /**
  * The groups of one level of a cash book list under a selection, with the count and the totals of each (issue #816): shops by
- * name, years, months and days newest first, categories by name. Voided records are counted apart and left out of the totals.
+ * name, years, months and days newest first, categories and items (issue #1142) by name. Voided records are counted apart and left out of the totals.
  */
 export function cashGroups<T extends CashRowLike>(rows: T[], level: string, sel: CashSelection, figures: CashFigures<T>, shopName: (id: string | undefined) => string): CashGroup[] {
   const groups = new Map<string, { key: string; label: string; from?: string; to?: string; rows: T[] }>();
@@ -165,6 +167,11 @@ export function cashGroups<T extends CashRowLike>(rows: T[], level: string, sel:
       case 'category': {
         const c = figures.category?.(row) ?? {};
         g = { key: c.id ?? '', label: c.name ?? 'No category' };
+        break;
+      }
+      case 'item': {
+        const i = figures.item?.(row) ?? {};
+        g = { key: i.id ?? '', label: i.name ?? 'No item' };
         break;
       }
       case 'year': g = { key: y, label: y, from: `${y}-01-01`, to: `${y}-12-31` }; break;

@@ -36,11 +36,11 @@ afterEach(() => {
 });
 
 describe('the Expenses report view in the address (issue #1139)', () => {
-  it('opens by year, month and day, and writes Totals into the address when chosen', () => {
+  it('opens grouped, and writes Totals into the address when its one small button is tapped (issue #1142)', () => {
     window.history.replaceState(null, '', '/staff/retail/expenses-report');
     show();
     expect(screen.queryByRole('radio', { name: 'By category' })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Totals' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show totals' }));
     expect(new URLSearchParams(window.location.search).get('view')).toBe('totals');
     expect(screen.getByRole('radio', { name: 'By category' })).toBeTruthy();
   });

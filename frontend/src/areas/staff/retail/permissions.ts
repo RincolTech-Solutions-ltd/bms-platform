@@ -35,6 +35,8 @@ export type RetailScreen =
   | 'landedCosts' | 'supplierCredits'
   // The cash book (ADR-022, FR-RET-31).
   | 'savings' | 'banking' | 'expenses' | 'withdrawals' | 'advances' | 'cashSummary' | 'bankingReport' | 'expensesReport' | 'expenseSetup'
+  // Issue #1142 (ADR-169): each cash book entry form on its own page, reached by the small Add button of its list.
+  | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal'
   // The administrator's retail settings (profile and capabilities) and the screens of a capability (ADR-033).
   | 'settings' | 'branchRoles';
 
@@ -201,6 +203,11 @@ const NEEDS: Record<RetailScreen, string[]> = {
   savings: [SAVINGS_RECORD, TILL],
   banking: ['retail.banking.record', TILL],
   expenses: ['retail.expense.record'],
+  // Issue #1142 (ADR-169): the entry form of each list on its own page needs what the list's page did (it was the form there).
+  recordSavings: [SAVINGS_RECORD, TILL],
+  recordBanking: ['retail.banking.record', TILL],
+  recordExpense: ['retail.expense.record'],
+  recordWithdrawal: ['retail.withdrawal.record'],
   withdrawals: ['retail.withdrawal.record'],
   // Advances open to whoever may record an advance or a repayment (see ANY_OF).
   advances: [],
@@ -268,7 +275,7 @@ export function savesAsSalesStaff(me: Pick<Me, 'permissions'> & { salespeople_se
 
 export function canUse(me: Pick<Me, 'permissions' | 'module_capabilities'> & { salespeople_see_savings_amount?: boolean }, screen: RetailScreen): boolean {
   if (screen === 'catalogue') return CATALOGUE_SCREENS.some((s) => canUse(me, s));
-  if (screen === 'savings' && savesAsSalesStaff(me)) return true;
+  if ((screen === 'savings' || screen === 'recordSavings') && savesAsSalesStaff(me)) return true;
   const capability = SCREEN_CAPABILITY[screen];
   if (capability && !capabilityOn(me, 'retail', capability)) return false;
   const held = permissionsOf(me);
@@ -488,6 +495,8 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
+  // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.
+  recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
   purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',

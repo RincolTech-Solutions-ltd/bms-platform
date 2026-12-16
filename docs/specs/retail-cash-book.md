@@ -42,7 +42,7 @@ in the tenant's time zone; every record shows who entered it.
 | An explanation is required when the item is "others" | Any item can be flagged "needs an explanation"; "others" is flagged | |
 | Lists come from the "expense categories" tab | The list is exported and imported as it is (question 1); nothing is retyped | A category list invented by us |
 | Not on a ledger | A debit to the category's expense account, credit to cash; it reduces the day's cash and shows in the cash summary | Paying an expense from the bank or mobile money: version one is a till payment |
-| Menu view "Expense records" | The same, and an **expenses report** per shop and period by category and item with totals; an optional receipt photo | |
+| Menu view "Expense records", grouped by shop, year, month, then category with its total; a round + to add one | The same grouping (issue #1142, ADR-169: shop, year, month, category, day, in any order the owner sets in Group by, the item on offer), and an **expenses report** per shop and period by category and item with totals; the form on its own page behind the same round +; an optional receipt photo | |
 
 ### Entering a recent day (issue #1007, ADR-137)
 

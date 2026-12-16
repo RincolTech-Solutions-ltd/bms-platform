@@ -19,7 +19,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
 
-const { ExpenseRowActions } = await import('./expenses');
+const { EditExpense, EditFromAddress, ExpenseRowActions, editExpenseSearch } = await import('./expenses');
 const { VoidAction } = await import('./cash-ui');
 const { DoneToast, doneToasts } = await import('./toast');
 const { EXPENSE_DELETE_REASON, deleteExpenseReason } = await import('./expenses-state');
@@ -67,8 +67,7 @@ describe('Delete and Edit name the day the server says the void lands on (issue 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(screen.getByTestId('delete-expense-question').textContent).toContain("It comes off today's cash book (15 Dec 2026), not that of 30 Nov 2026");
     cleanup();
-    screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: '2026-11-30' }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    screenOf(admin, <EditExpense row={{ ...row, void_lands_on: '2026-11-30' }} onDone={() => undefined} />);
     expect(screen.getByTestId('edit-expense-lands-on').textContent).toBe('Saving deletes the old expense. It comes off the cash book of 30 Nov 2026, the day it is dated.');
     cleanup();
     screenOf(admin, <ExpenseRowActions row={{ ...row, void_lands_on: undefined }} />);
@@ -89,8 +88,7 @@ describe('Delete and Edit name the day the server says the void lands on (issue 
       expect(question).not.toContain('cash book');
       expect(question).not.toContain('banked');
       cleanup();
-      screenOf(admin, <ExpenseRowActions row={{ ...row, paid_from: from }} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      screenOf(admin, <EditExpense row={{ ...row, paid_from: from }} onDone={() => undefined} />);
       expect(screen.getByTestId('edit-expense-lands-on').textContent).toBe(`Saving deletes the old expense. ${words}`);
       cleanup();
     }
@@ -153,6 +151,15 @@ describe('Delete an expense (issue #830)', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
   });
+
+  it('opens the form page on the expense from Edit (issue #1142): its id, shop and day in the address', async () => {
+    const row = await expense();
+    expect(editExpenseSearch(row)).toEqual({ edit: row.id, branch: row.branch_id, day: row.business_date });
+    screenOf(admin, <ExpenseRowActions row={row} />);
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    // Edit no longer opens the form inside the card: the card stays as it is.
+    expect(screen.queryByLabelText('Amount')).toBeNull();
+  });
 });
 
 describe('Edit an expense (issue #830)', () => {
@@ -161,8 +168,7 @@ describe('Edit an expense (issue #830)', () => {
     const replaceSpy = vi.spyOn(retail, 'replaceExpense');
     const voidSpy = vi.spyOn(retail, 'voidExpense');
     const createSpy = vi.spyOn(retail, 'createExpense');
-    screenOf(admin, <ExpenseRowActions row={row} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    screenOf(admin, <EditExpense row={row} onDone={() => undefined} />);
     const amount = (await screen.findByLabelText('Amount')) as HTMLInputElement;
     expect(amount.value).toBe('7,000');
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
@@ -183,13 +189,35 @@ describe('Edit an expense (issue #830)', () => {
   it('changes nothing when the edit is refused, and keeps the form with the reason', async () => {
     const row = await expense();
     vi.spyOn(retail, 'replaceExpense').mockRejectedValue(Object.assign(new Error('This amount needs an administrator\'s approval, so it cannot be edited in place. Delete the expense and record it again.'), { code: 'edit_needs_approval' }));
-    screenOf(admin, <ExpenseRowActions row={row} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    screenOf(admin, <EditExpense row={row} onDone={() => undefined} />);
     await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/needs an administrator's approval/);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
     expect((await all()).find((e) => e.id === row.id)?.voided).toBe(false);
     expect(toastText()).toBeNull();
+  });
+});
+
+describe('the form page opened on an expense (issue #1142)', () => {
+  it('finds the expense again by its shop and day after a reload, and leaves the page once saved', async () => {
+    const row = await expense();
+    const done = vi.fn();
+    screenOf(admin, <EditFromAddress id={row.id ?? ''} day={row.business_date} branch={row.branch_id} onDone={done} />);
+    const amount = (await screen.findByLabelText('Amount')) as HTMLInputElement;
+    expect(amount.value).toBe('7,000');
+    await waitFor(() => expect(screen.getByTestId('expense-item-chosen').textContent).toBe(`Chosen: ${row.item_name}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    // Still the form, never "deleted", while the page is being left: the old expense is now voided on the server.
+    expect(screen.queryByText('This expense was deleted, so it cannot be changed.')).toBeNull();
+  });
+
+  it('says so in words when the address names no day or an expense that is not there', async () => {
+    screenOf(admin, <EditFromAddress id="nope" />);
+    expect(screen.getByRole('alert').textContent).toContain('Open the expense again from the expense records');
+    cleanup();
+    screenOf(admin, <EditFromAddress id="nope" day="2026-11-30" branch={branch} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('not on its day any more');
   });
 });

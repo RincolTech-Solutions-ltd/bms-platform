@@ -6,10 +6,10 @@ import { businessToday, retail, type Banking, type BankingDay, type BankingExpec
 import { useStaff } from '../context';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
-import { DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
-import { BranchLink, ScreenLink } from './screen-link';
+import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
 import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
@@ -64,7 +64,7 @@ export function BankingForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     mutationFn: () => entries.save(
-      { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor, fix: { to: '/staff/retail/banking', draftName: name, draft } },
+      { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_BANKING, draftName: name, draft } },
       () => retail.createBanking(body, key),
     ),
     meta: { success: (saved: Banking) => {
@@ -130,7 +130,6 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
   });
   return (
     <section aria-label="Banking records" data-tour="banking-records">
-      <h2>Banked cash records</h2>
       <WindowFields id="banking-list" window={window} />
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
@@ -160,36 +159,53 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
   );
 }
 
+/** The banking form's own page (issue #1142, ADR-169). */
+export const ADD_BANKING = '/staff/retail/banking/new';
+
+/** Banking: the records, the report's row under them, and the round + (Add banking) that opens the form's page (issue #1142, ADR-169). */
 export function BankingScreen() {
   const { me } = useStaff();
-  const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Banking>(branchId);
-  const [round, setRound] = useState(0);
   const { show, toast } = useToast();
   return (
     <Gate screen="banking" title="Banking">
-      <p><ScreenLink screen="bankingReport" to="/staff/retail/banking-report" tour="banking-report-link">Banking report</ScreenLink></p>
-      <div data-tour="banking-form">
-      {branchId === null ? (
-        <BranchRequired permissions={needsOf('banking')} />
-      ) : saved ? (
-        <Saved title="Banking recorded" notes={<Warnings words={bankingWarnings(saved)} />} again="Record another deposit" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}>
-          <p><BranchLink branchId={branchId}>{branchName}</BranchLink></p>
-          <BankingResult saved={saved} />
-        </Saved>
-      ) : (
-        <>
-          <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
-        </>
-      )}
-      </div>
       {toast}
       {holds(me, CASHBOOK_READ) && <BankingRecords onVoided={(text) => show(text, 'success')} />}
+      <ScreenLink screen="bankingReport" to="/staff/retail/banking-report" tour="banking-report-link">Banking report</ScreenLink>
+      <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="banking-add-link" />
     </Gate>
   );
 }
 
 export const Route = createLazyRoute('/staff/retail/banking')({ component: BankingScreen });
+
+/** Add banking (issue #1142, ADR-169): the form alone, then the done screen with Record another deposit and Done. */
+export function AddBankingScreen() {
+  const { branchId, branchName } = useSingleBranch();
+  const [saved, setSaved] = useSavedFor<Banking>(branchId);
+  const [round, setRound] = useState(0);
+  const leave = useLeave('/staff/retail/banking');
+  return (
+    <Gate screen="recordBanking" title="Add banking">
+      <div data-tour="banking-form">
+      {branchId === null ? (
+        <BranchRequired permissions={needsOf('recordBanking')} />
+      ) : saved ? (
+        <Saved
+          title="Banking recorded" again="Record another deposit" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}
+          notes={<><Warnings words={bankingWarnings(saved)} /><p><button type="button" className="btn-ghost" onClick={leave}>Done</button></p></>}
+        >
+          <p><BranchLink branchId={branchId}>{branchName}</BranchLink></p>
+          <BankingResult saved={saved} />
+        </Saved>
+      ) : (
+        <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
+      )}
+      </div>
+    </Gate>
+  );
+}
+
+export const AddRoute = createLazyRoute(ADD_BANKING)({ component: AddBankingScreen });
 
 // The banking report (FR-RET-23): per shop per day what was expected and what was banked. Expected,
 // difference, flag and the running unbanked total are all net of savings, so they are present only for a
@@ -263,13 +279,13 @@ export function BankingReportScreen() {
   });
   return (
     <Gate screen="bankingReport" title="Banking report">
-      <p><ScreenLink screen="banking" to="/staff/retail/banking" tour="banking-back-link" action>Record banking</ScreenLink></p>
       <div data-tour="banking-report-window"><WindowFields id="banking-report" window={window} /></div>
       {report.isError && <Problem error={report.error} />}
       {report.isPending && <p className="loading">Loading</p>}
       <div data-tour="banking-report-days">
         {report.data && <BankingReportView days={report.data.items ?? []} />}
       </div>
+      <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="banking-back-link" />
     </Gate>
   );
 }
