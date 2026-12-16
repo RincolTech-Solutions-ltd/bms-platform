@@ -14,7 +14,7 @@ import {
   CAPABILITIES, GOVERNED, KEYS, PRESETS, PROFILE_KEYS, WHOLESALE_TOOLS, changeOf, chooseProfile, draftOf, isChange, requestOf, sentencesOf, toggle,
 } from './capabilities-state';
 import { staffAreas } from '../menu';
-import { SCREENS, SCREEN_CAPABILITY, canUse, screensFor } from './permissions';
+import { OPENED_BY_OPERATOR, SCREENS, SCREEN_CAPABILITY, canUse, screensFor } from './permissions';
 import { ChangeReview, RetailSettings } from './settings';
 import { GoodsReceivedPage } from './goods-received';
 import { LandedCostsPage } from './landed-costs';
@@ -221,7 +221,17 @@ describe('a tour per capability starts once when first enabled', () => {
     for (const t of TOURS.filter((x) => x.capability)) {
       expect(KEYS as readonly string[]).toContain(t.capability?.key);
     }
-    expect(Object.values(SCREEN_CAPABILITY)).toSatisfy((v: string[]) => v.every((k) => (KEYS as readonly string[]).includes(k)));
+    expect(Object.values(SCREEN_CAPABILITY)).toSatisfy((v: string[]) => v.every((k) => (KEYS as readonly string[]).includes(k) || OPENED_BY_OPERATOR.includes(k)));
+  });
+
+  it('has no administrator switch and no first-enable tour for a capability only the operator opens', () => {
+    for (const key of OPENED_BY_OPERATOR) {
+      expect(KEYS as readonly string[]).not.toContain(key);
+      expect(TOURS.some((t) => t.capability?.key === key), `${key} has a capability tour`).toBe(false);
+      expect(Object.values(SCREEN_CAPABILITY), `${key} gates no screen`).toContain(key);
+    }
+    expect(screensFor(admins(['evening_report'])).map((s) => s.screen)).toContain('eveningReport');
+    expect(screensFor(admins([])).map((s) => s.screen)).not.toContain('eveningReport');
   });
 
   it('starts when the capability is on and the first-run tour is done', () => {

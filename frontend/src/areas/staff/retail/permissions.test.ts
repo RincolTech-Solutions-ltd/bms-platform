@@ -33,6 +33,18 @@ describe('retail permission gating', () => {
     expect(savesAsSalesStaff({ permissions: ['retail.stock.read'], salespeople_see_savings_amount: true })).toBe(false);
   });
 
+  it('offers the evening report only where the operator opened it, to profit read over every shop (issue #1144)', () => {
+    const open = { ...admin, module_capabilities: { retail: ['evening_report'] } };
+    expect(canUse(admin, 'eveningReport')).toBe(false);
+    expect(canUse(open, 'eveningReport')).toBe(true);
+    expect(homeGroupOf('eveningReport')).toBe('money');
+    const oneShop = { ...open, permission_scopes: { 'retail.profit.read': { all_branches: false, branch_ids: ['b1'] } } };
+    expect(canUse(oneShop, 'eveningReport')).toBe(false);
+    const everyShop = { ...open, permission_scopes: { 'retail.profit.read': { all_branches: true } } };
+    expect(canUse(everyShop, 'eveningReport')).toBe(true);
+    expect(canUse({ ...sales, module_capabilities: { retail: ['evening_report'] } }, 'eveningReport')).toBe(false);
+  });
+
   it('maps each screen to the permission the API route declares', () => {
     const only = (p: string) => screensFor({ permissions: [p] }).map((s) => s.screen);
     expect(only('retail.sale.create')).toEqual(['sale']);

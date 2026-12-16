@@ -1623,6 +1623,21 @@ Error codes: the cash book's codes are listed in section 7.7 (409 `cash_record_v
 `repayment_exceeds_balance`, `advance_settled`, `branch_required`; the field code `future_date`). The cash book has no import endpoint; its history comes through the
 `import-retail` command (chapter 13 section 13.13).
 
+### 7.11.21a Retail evening report (`/retail/evening-report`, ADR-170, issue #1144)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/retail/evening-report?date=&as_sent=` | `retail.profit.read` over every branch | The day's report (today when left out), read live: `total`, `shops` (sales, count, cash, mobile money, credit, other, profit, expenses by category, savings, cash expected, expected to bank, banked, the day before and the same day last week), `top_items`, `running_out`, `owing`, `sellers`, `cancels`, `ai_lines` (empty when live), `sent_copy_at` (when a copy was sent). With `as_sent=true` the copy sent, with its `ai_lines` and `sent_at` (404 `evening_report_not_sent` when none was). 403 `evening_report_owner_only` without profit read in every shop, 403 `evening_report_not_open` for a business the operator has not named; 422 `evening_report_future` |
+| GET | `/retail/evening-report/picture?date=&format=png\|pdf&as_sent=` | as above | Only the format asked for: the phone picture (PNG, 1080 px wide, at most 1600 px tall) or the PDF (that picture, then every shop in detail), of the live figures or, with `as_sent=true`, the stored files of the copy sent; at most two drawn at once (503 `evening_report_busy`); 422 `evening_report_format` |
+| GET | `/retail/evening-report/settings` | `core.settings.manage` and `retail.profit.read` over every branch | `allowed` (the operator's switch), `enabled`, `send_at` (HH:mm), `phones`, `branch_ids`, `ai_lines` (false by default), `provider_configured`, `ai_refusal` (`ai_off`, `not_acknowledged`, `daily_cap` or null, ADR-173), `last_sent_on`, `version`; ETag |
+| PUT | `/retail/evening-report/settings` | as the GET | Under If-Match. A changed list of numbers needs `totp_code` (the person has an authenticator) or `password`, checked before the transaction (422 `totp_required`, `password_required`, a wrong one refused and counted) and again on the locked row (422 `proof_required`); every administrator is then emailed (`retail.evening_numbers_changed`, never the numbers). 403 `evening_report_not_open` to switch on a business the operator has not named; 422 `evening_report_needs_number`, `evening_report_time` (12:00 to 23:45), a phone that is not a mobile number, a shop that is not the business's; 409 `version_conflict`. Audited as `retail.evening_report.settings_updated` with counts, never the numbers |
+
+The WhatsApp relay (`/channels/whatsapp`, ADR-170 decision 5) is for our business line's sender only and is not in the OpenAPI
+document: `GET /channels/whatsapp/pending?max=` (header `X-Relay-Token`; claims up to 20 due rows for 10 minutes and returns each
+row's `id`, `to`, `text`, `files` with signed paths and `attempt`), `POST /channels/whatsapp/{id}/result` with `{"outcome": "sent"}`
+or `{"outcome": "failed", "error": "short_code"}`, and `GET /channels/whatsapp/files/{id}/{n}?expires=&sig=` (the picture, then the
+PDF; valid a day, and only while the row is pending). A missing or wrong token, a bad signature or a row already recorded is a 404.
+
 ### 7.11.23 Retail trade capabilities (`/retail`, ADR-033, issue #190)
 
 Built (issue #1125, ADR-165, FR-RET-120): the same group and route carry `low_stock_level`, the business's low stock level (whole, 0 to 100,000, default 10; at 0 an item with no level of its own is low only when out of stock), read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `low_stock_level` out of range, and for a fraction or a quoted number, which are never coerced). The stock lists' and the dashboard's `low_stock_threshold` report it, and the item search's `low_stock_level` falls back to it (absent while it is 0 and the item has no level).

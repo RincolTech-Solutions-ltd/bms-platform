@@ -83,6 +83,8 @@ class EmailLayoutTest {
         // An import's copy deleted without its warning (issue #139).
         p.put("day", "2026-11-09");
         p.put("reason", "30 days after it was signed off");
+        // The evening report's WhatsApp numbers changed (issue #1144, ADR-170): how many, never the numbers.
+        p.put("count", "two numbers");
         return p;
     }
 
@@ -239,6 +241,20 @@ class EmailLayoutTest {
                         .replaceAll("\\s+", " "))
                 .contains("could not be made this week")
                 .contains("download a copy now from Business set-up");
+    }
+
+    @Test
+    void theEveningNumbersEmailSaysWhoAndHowManyButNeverTheNumbers() {
+        // ADR-170: every administrator learns who changed the numbers and how many there are now, never which.
+        String text = templates
+                .render("email", "retail.evening_numbers_changed", params())
+                .text()
+                .replaceAll("\\s+", " ");
+        assertThat(text)
+                .contains("Test Administrator changed the WhatsApp numbers that get the evening report of Test Shop")
+                .contains("It now goes to two numbers.")
+                .contains("open Retail settings in BMS now");
+        assertThat(text).doesNotContainPattern("\\d{9,}");
     }
 
     @Test

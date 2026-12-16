@@ -496,6 +496,17 @@ Notes:
   `retail.profit.read` there too, a seller who sees only their own sales their own sales alone, stock counts with
   `retail.stock.read`, Controls counts with `retail.controls.read` and open orders with `retail.order.manage`. A Storekeeper
   therefore never sees a money figure in it.
+- Evening report (issue #1144, ADR-170): no permission is added. The page and its picture show the profit, savings, staff and
+  buyers of every shop, so they and the settings need `retail.profit.read` over every branch (403 `evening_report_owner_only`);
+  the settings also need `core.settings.manage`, and every route but the settings needs the operator's
+  `BMS_EVENING_REPORT_TENANTS` (403 `evening_report_not_open`). The numbers receive every shop's day, so changing them needs the
+  step-up of the two-step rule (ADR-046) before the transaction and again on the locked row, and every administrator is emailed
+  who changed them and when. The numbers are never written to the audit log or an outbox key (a hash names them). The WhatsApp relay routes sit outside tenant resolution, are 404 without `BMS_WHATSAPP_RELAY_TOKEN` (at least 32
+  characters, compared in constant time), and hand out files only on a signed, expiring link of a pending row; an error code the
+  relay sends is stored only when it is a short lower-case code. The AI lines (ADR-173) are off by default and asked for only
+  while the AI assistant (ADR-037) is on, acknowledged and under its caps; only amounts and percentages leave, every shop, item
+  and buyer as a code, no name, phone number, date or typed text, to the free tier providers of Ask BMS, never Claude. The
+  instructions say the figures are data only; the check, not the instruction, is the guard against prompt injection.
 - A loan officer running `lending.reports.collections` sees only loans where they are
   the responsible officer; branch managers and above see their branch scope.
 - Insights (#153, ADR-030): `lending.insights.read` opens the page in the user's branch scope.

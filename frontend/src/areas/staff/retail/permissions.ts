@@ -24,7 +24,7 @@ export const COUNT_STOCK = 'retail.stocktake.count';
 export const COMMIT_COUNT = 'retail.stocktake.commit';
 
 export type RetailScreen =
-  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
+  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'eveningReport' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
   | 'catalogue' | 'quickAdd' | 'products' | 'categories' | 'units' | 'suppliers' | 'buyers' | 'importer' | 'labels' | 'shopSetup'
   // The trade screens of ADR-033: offered only while their capability is on (SCREEN_CAPABILITY below).
   | 'stockByLocation' | 'inTransit' | 'priceLists' | 'customerGroups' | 'customerAccounts' | 'customerAgeing' | 'documents' | 'quotations' | 'returns'
@@ -61,7 +61,16 @@ export const SCREEN_CAPABILITY: Partial<Record<RetailScreen, string>> = {
   supplierBills: 'purchasing',
   landedCosts: 'purchasing',
   supplierCredits: 'purchasing',
+  // Issue #1144: listed in /me only for a business the operator opened the evening report for (BMS_EVENING_REPORT_TENANTS).
+  eveningReport: 'evening_report',
 };
+
+/**
+ * The capabilities only the platform operator opens (issue #1144, ADR-170): no administrator switch sets them, so
+ * they are not in the Retail settings list (capabilities-state KEYS) and have no first-enable tour; the page tour
+ * and help follow them instead.
+ */
+export const OPENED_BY_OPERATOR: readonly string[] = ['evening_report'];
 
 /** The catalogue management screens (#146); the Catalogue tile opens when any of them may be used. */
 export const CATALOGUE_SCREENS: RetailScreen[] = ['products', 'categories', 'units', 'suppliers', 'buyers', 'labels'];
@@ -173,6 +182,9 @@ const NEEDS: Record<RetailScreen, string[]> = {
   // Stock value, even at the selling price, is the owner's figure (ADR-055): the server leaves it out without retail.profit.read.
   valuation: ['retail.stock.read', PROFIT],
   profit: [PROFIT],
+  // The evening close report (issue #1144, ADR-170): profit, savings and staff of every shop; the server also wants the profit
+  // read over every branch (403 evening_report_owner_only otherwise).
+  eveningReport: [PROFIT],
   // The analytics reports (issue #149); profit columns arrive only with retail.profit.read.
   // The sales analysis adds up every seller's sales (ADR-055).
   salesAnalysis: ['retail.sale.read', ALL_SELLERS],
@@ -281,8 +293,19 @@ export function savesAsSalesStaff(me: Pick<Me, 'permissions'> & { salespeople_se
   return !till && me.salespeople_see_savings_amount === true && held.includes(SALE_CREATE);
 }
 
-export function canUse(me: Pick<Me, 'permissions' | 'module_capabilities'> & { salespeople_see_savings_amount?: boolean }, screen: RetailScreen): boolean {
+/**
+ * Profit read over every shop, the owner's and the administrators' view (issue #1144): the evening report shows every
+ * shop's profit, so the server refuses anyone else. A payload without scopes counts as every shop, as `branchesWhere` does.
+ */
+export function profitInEveryShop(me: Pick<Me, 'permissions'> & Partial<Pick<Me, 'permission_scopes'>>): boolean {
+  if (!permissionsOf(me).includes(PROFIT)) return false;
+  if (!me.permission_scopes) return true;
+  return me.permission_scopes[PROFIT]?.all_branches === true;
+}
+
+export function canUse(me: Pick<Me, 'permissions' | 'module_capabilities'> & Partial<Pick<Me, 'permission_scopes'>> & { salespeople_see_savings_amount?: boolean }, screen: RetailScreen): boolean {
   if (screen === 'catalogue') return CATALOGUE_SCREENS.some((s) => canUse(me, s));
+  if (screen === 'eveningReport' && !profitInEveryShop(me)) return false;
   if ((screen === 'savings' || screen === 'recordSavings') && savesAsSalesStaff(me)) return true;
   const capability = SCREEN_CAPABILITY[screen];
   if (capability && !capabilityOn(me, 'retail', capability)) return false;
@@ -373,6 +396,8 @@ export function sellingBranches<B extends { id?: string; stocks_goods?: boolean;
 /** The money pages under the phone's Money tab (areas/staff/tabs.tsx): the cash book, then who owes and what is owed. */
 export const MONEY_SCREENS: RetailScreen[] = [
   'cashSummary', 'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'creditSales', 'creditControl', 'customerAccounts', 'customerAgeing', 'supplierPayables',
+  // Issue #1144: the evening report is the close of the day's money, under Money as the issue asks.
+  'eveningReport',
 ];
 
 /**
@@ -412,6 +437,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'inTransit', path: '/staff/retail/in-transit', label: 'On the way', hint: 'Stock sent and not yet received' },
   { screen: 'valuation', path: '/staff/retail/valuation', label: 'Stock value', hint: 'Stock at cost and at price' },
   { screen: 'profit', path: '/staff/retail/profit', label: 'Daily profit', hint: 'Profit per day' },
+  { screen: 'eveningReport', path: '/staff/retail/evening-report', label: 'Evening report', hint: 'Every shop\'s day in one look, as sent to WhatsApp' },
   { screen: 'salesAnalysis', path: '/staff/retail/sales-analysis', label: 'Sales analysis', hint: 'Sales by day, shop, item and seller' },
   { screen: 'margins', path: '/staff/retail/margins', label: 'Margins', hint: 'Profit by item, low margins, price changes' },
   { screen: 'stockHealth', path: '/staff/retail/stock-health', label: 'Stock health', hint: 'Days of cover, reorder, dead stock, lost or damaged stock' },
@@ -502,7 +528,7 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
-  profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
+  profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports', eveningReport: 'money',
   // Issue #1145: never a tile or a menu row (reached from a delivery's note and from search); 'stock' only so the Record stays full.
   pricesToCheck: 'stock',
   // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.

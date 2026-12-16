@@ -5932,6 +5932,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/evening-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The evening close report of a day: every shop's sales, profit and cash, the top items, items about to run out, who owes most and who recorded what, read live; with as_sent the copy sent to WhatsApp (issue #1144) */
+        get: operations["getRetailEveningReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/evening-report/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The evening report of a day as the phone picture (PNG), or the PDF: that picture and then every shop in detail */
+        get: operations["getRetailEveningReportPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/evening-report/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the AI lines */
+        get: operations["getRetailEveningReportSettings"];
+        /** Change the evening report's settings; switching on needs the platform to have opened it and a number; a changed list of numbers needs the person's authenticator code or password and emails every administrator; audited without the numbers */
+        put: operations["updateRetailEveningReportSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/expense-categories": {
         parameters: {
             query?: never;
@@ -17069,6 +17121,182 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+        };
+        /** @description Sales cancelled and goods taken back that day, newest first */
+        RetailEveningCancel: {
+            /** Format: date-time */
+            at?: string;
+            /** @description Who cancelled it or took the goods back */
+            by?: string;
+            /** @description cancelled (a sale voided) or returned (goods taken back) */
+            kind?: string;
+            reason?: string;
+            sale_no?: string;
+            /** @description Whose sale it was */
+            seller?: string;
+            shop?: string;
+            /** Format: int64 */
+            value_minor?: number;
+        };
+        /** @description The same day of last week */
+        RetailEveningCompare: {
+            /** Format: date */
+            date?: string;
+            /** Format: int64 */
+            profit_minor?: number;
+            /** Format: int64 */
+            sales_minor?: number;
+        };
+        RetailEveningExpense: {
+            /** Format: int64 */
+            amount_minor?: number;
+            category?: string;
+        };
+        /** @description The five items that sold most by value */
+        RetailEveningItem: {
+            name?: string;
+            quantity?: string;
+            /** Format: int64 */
+            sales_minor?: number;
+            unit?: string;
+        };
+        /** @description The buyers who owe most, as it stood when the report was made */
+        RetailEveningOwing: {
+            name?: string;
+            /** Format: int32 */
+            oldest_days?: number;
+            /** Format: int64 */
+            overdue_minor?: number;
+            /** Format: int64 */
+            owed_minor?: number;
+        };
+        /** @description The evening close report of one business day */
+        RetailEveningReport: {
+            /** @description At most three What to look at lines, every number checked against the figures; empty when none passed or no provider answered */
+            ai_lines?: string[];
+            /** Format: date */
+            business_date?: string;
+            business_name?: string;
+            /** @description Sales cancelled and goods taken back that day, newest first */
+            cancels?: components["schemas"]["RetailEveningCancel"][];
+            currency?: string;
+            /** @description The buyers who owe most, as it stood when the report was made */
+            owing?: components["schemas"]["RetailEveningOwing"][];
+            /** @description Items whose stock lasts less than a week at the pace of the last 30 days */
+            running_out?: components["schemas"]["RetailEveningRunningOut"][];
+            sellers?: components["schemas"]["RetailEveningSeller"][];
+            /**
+             * Format: date-time
+             * @description Set only on the copy sent to WhatsApp (as_sent=true): when it was queued
+             */
+            sent_at?: string;
+            /**
+             * Format: date-time
+             * @description When a copy of this day was sent to WhatsApp, so the page can offer it; null when none was
+             */
+            sent_copy_at?: string;
+            shops?: components["schemas"]["RetailEveningShopDay"][];
+            /**
+             * @description The business's time zone, for the times of the day
+             * @example Africa/Kampala
+             */
+            timezone?: string;
+            /** @description The five items that sold most by value */
+            top_items?: components["schemas"]["RetailEveningItem"][];
+            total?: components["schemas"]["RetailEveningShopDay"];
+        };
+        /** @description Items whose stock lasts less than a week at the pace of the last 30 days */
+        RetailEveningRunningOut: {
+            /** Format: int32 */
+            days_left?: number;
+            left?: string;
+            name?: string;
+            shop?: string;
+            unit?: string;
+        };
+        RetailEveningSeller: {
+            name?: string;
+            /** Format: int64 */
+            sale_count?: number;
+            /** Format: int64 */
+            sales_minor?: number;
+        };
+        RetailEveningSettings: {
+            /** @description Add up to three What to look at lines written by AI from coded figures; off by default */
+            ai_lines?: boolean;
+            /** @description Why the figures may not be sent to the AI now, or null when they may: ai_off (the AI assistant is off or not open for the business), not_acknowledged (no administrator has read what is sent), daily_cap (today's limit is used up) */
+            ai_refusal?: string;
+            /** @description The platform has opened the evening report for the business; switching on is refused otherwise */
+            allowed?: boolean;
+            /** @description The shops it covers; null means every shop */
+            branch_ids?: string[];
+            enabled?: boolean;
+            /** Format: date */
+            last_sent_on?: string;
+            /** @description Up to three WhatsApp numbers, E.164 */
+            phones?: string[];
+            /** @description A provider is configured on the platform; false means the report goes without AI lines */
+            provider_configured?: boolean;
+            /**
+             * @description The time it goes, HH:mm in the business's time zone
+             * @example 21:30
+             */
+            send_at?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        RetailEveningSettingsRequest: {
+            ai_lines?: boolean;
+            branch_ids?: string[];
+            enabled?: boolean;
+            password?: string;
+            phones: string[];
+            /**
+             * @description HH:mm, from 12:00 to 23:45
+             * @example 21:30
+             */
+            send_at: string;
+            /** @description A changed list of numbers needs proof: the current authenticator code when the person has one, else their password */
+            totp_code?: string;
+        };
+        /** @description One shop's day, or every shop's when branch_id is null */
+        RetailEveningShopDay: {
+            /** Format: int64 */
+            banked_minor?: number;
+            /** Format: uuid */
+            branch_id?: string;
+            /**
+             * Format: int64
+             * @description Cash that should be in the drawer at the close
+             */
+            cash_expected_minor?: number;
+            /** Format: int64 */
+            cash_minor?: number;
+            /** Format: int64 */
+            credit_minor?: number;
+            /** Format: int64 */
+            expected_to_bank_minor?: number;
+            expenses?: components["schemas"]["RetailEveningExpense"][];
+            /** Format: int64 */
+            expenses_minor?: number;
+            last_week?: components["schemas"]["RetailEveningCompare"];
+            /** Format: int64 */
+            mobile_money_minor?: number;
+            name?: string;
+            /**
+             * Format: int64
+             * @description Bank and any other way of paying
+             */
+            other_minor?: number;
+            /** Format: int64 */
+            profit_minor?: number;
+            /** Format: int64 */
+            sale_count?: number;
+            /** Format: int64 */
+            sales_minor?: number;
+            /** Format: int64 */
+            savings_minor?: number;
+            yesterday?: components["schemas"]["RetailEveningCompare"];
         };
         RetailExpense: {
             /** Format: int64 */
@@ -34286,6 +34514,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getRetailEveningReport: {
+        parameters: {
+            query?: {
+                /** @description The business day, today when left out */
+                date?: string;
+                /** @description The copy sent to WhatsApp instead of the live figures; 404 when none was sent */
+                as_sent?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailEveningReport"];
+                };
+            };
+        };
+    };
+    getRetailEveningReportPicture: {
+        parameters: {
+            query?: {
+                date?: string;
+                /** @description png (the default) or pdf */
+                format?: string;
+                /** @description The copy sent to WhatsApp instead of the live figures */
+                as_sent?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture or its PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/png": string;
+                };
+            };
+        };
+    };
+    getRetailEveningReportSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailEveningSettings"];
+                };
+            };
+        };
+    };
+    updateRetailEveningReportSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailEveningSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailEveningSettings"];
+                };
             };
         };
     };

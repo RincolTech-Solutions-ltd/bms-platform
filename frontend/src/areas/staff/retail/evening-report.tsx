@@ -1,0 +1,264 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link, createLazyRoute } from '@tanstack/react-router';
+import { useState } from 'react';
+import { businessToday } from '../../../api/retail';
+import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
+import { DateField } from '../../../app/ui/DateField';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
+import { Segmented } from '../../../app/ui/Segmented';
+import { BusyButton } from '../../../app/ui/BusyButton';
+import { SkeletonList } from '../../../components/states';
+import { useStaff } from '../context';
+import { changeWords, salesWord, weekdayOf } from './evening-state';
+import { canUse } from './permissions';
+import { Gate, Problem, money } from './ui';
+
+// The Evening report (issue #1144, ADR-170 decision 8): the close of one day for every shop, the same figures as the picture
+// that goes to the owner's WhatsApp. A report page only: the day picker, the figures, and the picture and its PDF to share.
+// No form, no primary action (the settings live in Retail settings). The figures are live, as on every other screen; a day
+// that was sent offers a small "As sent at 21:30" switch that shows the copy sent, with its "What to look at" lines.
+
+/** "6% more than Monday, UGX 1,635,000": a change in words and a sign, never colour alone. */
+function Compared({ now, then, label }: { now: number; then: { sales_minor?: number } | undefined; label: string }) {
+  const before = then?.sales_minor ?? 0;
+  const words = changeWords(now, before);
+  if (words === null) return <p className="hint">No sales {label} to compare with.</p>;
+  return <p className="hint">{words === 'the same' ? 'The same as' : `${words} than`} {label}, {money(before)}</p>;
+}
+
+function Row({ label, minor, strong = false }: { label: string; minor: number | undefined; strong?: boolean }) {
+  return (
+    <p className="rt-row">
+      <span>{label}</span>
+      {strong ? <strong className="num">{money(minor ?? 0)}</strong> : <span className="num">{money(minor ?? 0)}</span>}
+    </p>
+  );
+}
+
+function Paid({ day }: { day: EveningShopDay }) {
+  return (
+    <>
+      <KeyFigureRow label="Cash" value={money(day.cash_minor ?? 0)} />
+      <KeyFigureRow label="Mobile money" value={money(day.mobile_money_minor ?? 0)} />
+      <KeyFigureRow label="Credit" value={money(day.credit_minor ?? 0)} />
+      {(day.other_minor ?? 0) !== 0 && <KeyFigureRow label="Other" value={money(day.other_minor ?? 0)} />}
+    </>
+  );
+}
+
+/** The cash side of a shop's day: profit, expenses by category, savings, what the drawer should hold, banked. */
+function CashLines({ day }: { day: EveningShopDay }) {
+  return (
+    <>
+      <Row label="Profit" minor={day.profit_minor} strong />
+      {(day.expenses ?? []).length === 0
+        ? <Row label="Expenses" minor={0} />
+        : (day.expenses ?? []).map((e) => <Row key={e.category} label={`Expense: ${e.category}`} minor={e.amount_minor} />)}
+      <Row label="Savings set aside" minor={day.savings_minor} />
+      <Row label="Cash expected in the drawer" minor={day.cash_expected_minor} />
+      <Row label="Expected to bank" minor={day.expected_to_bank_minor} />
+      <Row label="Banked" minor={day.banked_minor} />
+    </>
+  );
+}
+
+function ShopCard({ day, several }: { day: EveningShopDay; several: boolean }) {
+  return (
+    <li className="rt-card">
+      <p className="rt-row"><strong>{several ? day.name : 'Cash'}</strong>{several && <strong className="num">{money(day.sales_minor ?? 0)}</strong>}</p>
+      {several && (
+        <>
+          <p className="hint">{salesWord(day.sale_count ?? 0)}</p>
+          <Compared now={day.sales_minor ?? 0} then={day.yesterday} label={day.yesterday?.date ? weekdayOf(day.yesterday.date) : 'the day before'} />
+          <Compared now={day.sales_minor ?? 0} then={day.last_week} label={day.last_week?.date ? `last ${weekdayOf(day.last_week.date)}` : 'last week'} />
+        </>
+      )}
+      <CashLines day={day} />
+    </li>
+  );
+}
+
+function Lists({ r }: { r: EveningReport }) {
+  const top = r.top_items ?? [];
+  const out = r.running_out ?? [];
+  const owing = r.owing ?? [];
+  const sellers = r.sellers ?? [];
+  const cancels = r.cancels ?? [];
+  const at = (iso: string | undefined) =>
+    iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: r.timezone ?? undefined }) : '';
+  return (
+    <>
+      {top.length > 0 && (
+        <section className="rt-card" aria-label="Top items">
+          <h2>Top items</h2>
+          {top.map((i) => (
+            <div key={i.name} className="rt-row">
+              <span>{i.name}<br /><span className="hint">Sold {i.quantity} {i.unit}</span></span>
+              <span className="num">{money(i.sales_minor ?? 0)}</span>
+            </div>
+          ))}
+        </section>
+      )}
+      {out.length > 0 && (
+        <section className="rt-card" aria-label="About to run out">
+          <h2>About to run out</h2>
+          {out.map((o) => (
+            <div key={`${o.shop}-${o.name}`} className="rt-row">
+              <span>{o.name}<br /><span className="hint">{o.left} {o.unit} left at {o.shop}</span></span>
+              <strong>About {o.days_left === 1 ? '1 day' : `${o.days_left} days`}</strong>
+            </div>
+          ))}
+        </section>
+      )}
+      {owing.length > 0 && (
+        <section className="rt-card" aria-label="Who owes you most">
+          <h2>Who owes you most</h2>
+          {owing.map((o) => (
+            <div key={o.name} className="rt-row">
+              <span>
+                {o.name}<br />
+                <span className="hint">{(o.overdue_minor ?? 0) > 0 ? `${money(o.overdue_minor ?? 0)} past due${o.oldest_days ? `, ${o.oldest_days} days late` : ''}` : 'Not due yet'}</span>
+              </span>
+              <strong className="num">{money(o.owed_minor ?? 0)}</strong>
+            </div>
+          ))}
+        </section>
+      )}
+      <section className="rt-card" aria-label="Who recorded what">
+        <h2>Who recorded what</h2>
+        {sellers.length === 0 && <p className="hint">No sales recorded.</p>}
+        {sellers.map((s) => (
+          <div key={s.name} className="rt-row">
+            <span>{s.name}<br /><span className="hint">{salesWord(s.sale_count ?? 0)}</span></span>
+            <span className="num">{money(s.sales_minor ?? 0)}</span>
+          </div>
+        ))}
+        <h3>Cancelled or taken back</h3>
+        {cancels.length === 0 && <p className="hint">None this day.</p>}
+        {cancels.map((k) => (
+          <div key={`${k.kind}-${k.sale_no}-${k.at}`} className="rt-row">
+            <span>
+              {k.kind === 'cancelled' ? `Sale ${k.sale_no ?? ''} cancelled at ${at(k.at)}` : `Goods taken back, ${k.sale_no ?? ''} at ${at(k.at)}`}<br />
+              <span className="hint">By {k.by ?? 'someone'}{k.seller ? `, sale by ${k.seller}` : ''}{k.shop ? `, ${k.shop}` : ''}{k.reason ? `. ${k.reason}` : ''}</span>
+            </span>
+            <span className="num">{money(k.value_minor ?? 0)}</span>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+
+/** Hands the file to the phone's share sheet (to forward on WhatsApp), else saves it. */
+async function shareOrSave(blob: Blob, name: string): Promise<void> {
+  const file = new File([blob], name, { type: blob.type });
+  const nav = typeof navigator === 'undefined' ? undefined : navigator;
+  if (nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title: name });
+      return;
+    } catch (e) {
+      if ((e as { name?: string }).name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export function EveningReportView({ r }: { r: EveningReport }) {
+  const total = r.total ?? {};
+  const shops = r.shops ?? [];
+  const several = shops.length > 1;
+  const yesterday = total.yesterday?.date ? weekdayOf(total.yesterday.date) : 'the day before';
+  const lastWeek = total.last_week?.date ? `last ${weekdayOf(total.last_week.date)}` : 'last week';
+  const lines = r.ai_lines ?? [];
+  return (
+    <>
+      <div data-tour="evening-total">
+        <KeyFigure label={several ? 'Sales, all shops' : 'Sales'} value={money(total.sales_minor ?? 0)}>
+          <KeyFigureRow label="Profit" value={money(total.profit_minor ?? 0)} />
+          <Paid day={total} />
+        </KeyFigure>
+        <p>{salesWord(total.sale_count ?? 0)}</p>
+        <Compared now={total.sales_minor ?? 0} then={total.yesterday} label={yesterday} />
+        <Compared now={total.sales_minor ?? 0} then={total.last_week} label={lastWeek} />
+      </div>
+      {lines.length > 0 && (
+        <section className="rt-card" aria-label="What to look at">
+          <h2>What to look at</h2>
+          <ul>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          <p className="hint">Written by AI from these figures; check before you act.</p>
+        </section>
+      )}
+      <div data-tour="evening-shops">
+        {several && <h2>Each shop</h2>}
+        <ul style={{ listStyle: 'none', padding: 0 }}>
+          {shops.map((s) => (
+            <ShopCard key={s.branch_id ?? s.name} day={s} several={several} />
+          ))}
+        </ul>
+      </div>
+      <Lists r={r} />
+    </>
+  );
+}
+
+export function EveningReportPage() {
+  const { me } = useStaff();
+  const today = businessToday();
+  const [day, setDay] = useState(today);
+  const [asSentOf, setAsSentOf] = useState<string | null>(null);
+  const chosen = day === '' || day > today ? today : day;
+  const live = useQuery({ queryKey: ['retail', 'evening-report', chosen], queryFn: () => evening.report(chosen) });
+  const sentAt = live.data?.sent_copy_at ?? null;
+  const asSent = asSentOf === chosen && sentAt !== null;
+  const copy = useQuery({
+    queryKey: ['retail', 'evening-report', chosen, 'as-sent'],
+    queryFn: () => evening.report(chosen, true),
+    enabled: asSent,
+  });
+  const report = asSent ? copy : live;
+  // toast-exempt: saves nothing: it makes the picture or the PDF and hands it to the phone's share sheet or downloads
+  const share = useMutation({
+    mutationFn: async (format: 'png' | 'pdf') => shareOrSave(await evening.picture(chosen, format, asSent), `evening-report-${chosen}.${format}`),
+  });
+  const r = report.data;
+  const at = sentAt ? new Date(sentAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: live.data?.timezone ?? undefined }) : '';
+  return (
+    <Gate screen="eveningReport" title="Evening report">
+      <div data-tour="evening-day">
+        <DateField id="evening-day" label="Day" value={day} max={today} onChange={setDay} />
+      </div>
+      {sentAt && (
+        <Segmented
+          label="Which figures"
+          options={[{ value: 'live', label: 'Now' }, { value: 'sent', label: `As sent at ${at}` }]}
+          value={asSent ? 'sent' : 'live'}
+          onChange={(v) => setAsSentOf(v === 'sent' ? chosen : null)}
+        />
+      )}
+      {report.isPending && <SkeletonList label="Loading the evening report" />}
+      <Problem error={report.error} />
+      {r && <EveningReportView r={r} />}
+      {r && (
+        <div className="form-actions" data-tour="evening-picture">
+          <BusyButton type="button" busy={share.isPending && share.variables === 'png'} onClick={() => share.mutate('png')}>Share picture</BusyButton>
+          <BusyButton type="button" className="btn-ghost" busy={share.isPending && share.variables === 'pdf'} onClick={() => share.mutate('pdf')}>Save PDF</BusyButton>
+        </div>
+      )}
+      <Problem error={share.error} />
+      {canUse(me, 'settings') && (
+        <p className="hint">To get this on your WhatsApp every evening, open <Link to="/staff/retail/settings">Retail settings</Link>.</p>
+      )}
+    </Gate>
+  );
+}
+
+export const Route = createLazyRoute('/staff/retail/evening-report')({ component: EveningReportPage });

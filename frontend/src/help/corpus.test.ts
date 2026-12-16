@@ -48,8 +48,8 @@ const ids = (list: { id: string }[]) => list.map((a) => a.id);
 // local API, so they ship as text first; their pictures are a follow-up and this list shrinks as they land. Getting your shop
 // ready (issue #615), adding a photo (issue #617), an empty list (issue #619), selling packs at their own prices (issue #624),
 // setting up your shop (issue #625), Quick add (issue #632), selling or buying in cartons (issue #630) and the lost phone (issue #647)
-// are text first in the same way.
-const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'install-bms', 'getting-your-shop-ready', 'add-a-photo', 'empty-list', 'sell-packs-at-their-own-price', 'set-up-your-shop', 'add-a-unit', 'add-an-item-quickly', 'sell-or-buy-in-cartons', 'lost-phone', 'where-a-sale-is-made', 'add-many-items'];
+// are text first in the same way, and so is the evening report (issue #1144).
+const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'install-bms', 'getting-your-shop-ready', 'add-a-photo', 'empty-list', 'sell-packs-at-their-own-price', 'set-up-your-shop', 'add-a-unit', 'add-an-item-quickly', 'sell-or-buy-in-cartons', 'lost-phone', 'where-a-sale-is-made', 'add-many-items', 'get-the-evening-report'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it is 40.
@@ -173,6 +173,13 @@ describe('who sees which article', () => {
     const mine = ids(articlesFor(officer));
     expect(mine).toEqual(expect.arrayContaining(['loan-application', 'decide-a-loan-application', 'switch-branch']));
     expect(mine.some((id) => ['record-a-sale', 'store-or-shop', 'move-stock-store-to-shop'].includes(id))).toBe(false);
+  });
+
+  it('shows the evening report article only where the operator opened the report (issue #1144)', () => {
+    expect(ids(articlesFor(owner))).not.toContain('get-the-evening-report');
+    const opened = { ...owner, module_capabilities: { retail: ['evening_report'] } } as Me;
+    expect(ids(articlesFor(opened))).toContain('get-the-evening-report');
+    expect(parseArticle('x', '---\ntitle: How do I x?\njob: money\ncapability: evening_report\n---\nIntro.').capability).toBe('evening_report');
   });
 
   it('shows how to approve only to someone who may decide a request, not to someone who may only read them', () => {

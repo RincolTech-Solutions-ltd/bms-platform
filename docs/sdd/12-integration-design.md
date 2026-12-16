@@ -28,6 +28,7 @@
 | Payment gateway (mobile money, cards) | Outbound collection requests, inbound callbacks, status queries, settlement reports | ADR-035 (proposed): Pesapal v3 | `PaymentGateway` |
 | Object storage | Outbound | Cloudflare R2 over the S3 API (product plan) | `ObjectStorage` |
 | Transactional email | Outbound | Provider chosen with the infrastructure work; no ADR yet. Required in production: the API refuses to start there without SMTP (ADR-059) | `EmailProvider` |
+| WhatsApp (the evening close report) | Outbound, through our business line's own sender polling the relay | ADR-170: a `whatsapp` outbox channel with no platform sender; the relay hands rows out and records results (section 12.6a) | `/api/v1/channels/whatsapp` (relay token) |
 | Cloudflare API (a business's DNS record and tunnel route) | Outbound, after Activate | ADR-131: staging only, off without the four settings (section 12.8) | `CloudflareAddress` (onboarding, internal) |
 
 ## 12.3 SMS aggregator
@@ -288,6 +289,24 @@ platform host, or a business's logo from its public logo route on its own staff 
 for the main link with the raw link below it, and a footer with the sender line, the reason the
 reader got the email and the optional `BMS_SUPPORT_CONTACT`. Every value is HTML-escaped and only
 the link parameters become anchors.
+
+## 12.6a WhatsApp relay (ADR-170, issue #1144)
+
+The platform holds no WhatsApp Business API account (receipts open WhatsApp on the seller's own phone, ADR-061). The evening
+close report is queued as `whatsapp` outbox rows, which no platform channel sends, so they wait as pending. Our business line's
+sender, a small service we run outside the platform, delivers them:
+
+```
+every minute:
+  GET  /api/v1/channels/whatsapp/pending?max=10      X-Relay-Token: <BMS_WHATSAPP_RELAY_TOKEN>
+       -> [{id, to, text, files: [{name, content_type, path}], attempt}]   (each row held 10 minutes)
+  for each row: GET <host><path> for each file (signed, valid a day), send text + picture (+ PDF) to `to`
+  POST /api/v1/channels/whatsapp/{id}/result          {"outcome": "sent"} | {"outcome": "failed", "error": "not_on_whatsapp"}
+```
+
+The claim and the result use the outbox's own functions, so leases, the attempt limit, the 36 hour expiry and the operator's
+failure list behave as for SMS and email. A row not reported within its lease is handed out again; the sender must therefore
+treat a row id it has already sent as sent. The steps for operators are in `docs/runbooks/evening-report.md`.
 
 ## 12.7 Configuration
 

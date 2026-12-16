@@ -233,6 +233,11 @@ bms:
     # The support line in the footer of every email (issue #396, ADR-054), for example an address and a phone number.
     # Empty by default: the line is left out. Never hard-coded.
     support-contact: ${BMS_SUPPORT_CONTACT:}
+    # The WhatsApp relay (issue #1144, ADR-170, docs/runbooks/evening-report.md): our business line's sender polls
+    # /api/v1/channels/whatsapp with this token in X-Relay-Token. Unset, or shorter than 32 characters, the relay is off and
+    # WhatsApp rows wait. Never logged.
+    whatsapp-relay:
+      token: ${BMS_WHATSAPP_RELAY_TOKEN:}
   # Web Push (ADR-050, docs/runbooks/push-notifications.md). Off unless both VAPID keys are set; the subject is a mailto: address or an
   # https: URL the push services can reach. Never logged. Generate the pair with: npx web-push generate-vapid-keys (docs/runbooks/push-notifications.md).
   push:
@@ -374,6 +379,11 @@ bms:
   # tests switch it off so that a tick never charges penalties on a test's loans, and drive the run themselves.
   lending:
     arrears-job-enabled: ${BMS_LENDING_ARREARS_JOB_ENABLED:true}
+  # The evening close report on the owner's WhatsApp (issue #1144, ADR-170, docs/runbooks/evening-report.md). Off for every
+  # business until the operator names it here (tenant ids, comma separated); then the owner switches it on in the app.
+  retail:
+    evening-report:
+      tenants: ${BMS_EVENING_REPORT_TENANTS:}
   # Subscription billing (issue #480, ADR-075): the reminders and the overdue move, every quarter hour. Nothing is ever
   # suspended by it. On by default; the integration tests switch it off and call the run themselves. The SMS reminder to
   # the Owner goes only when sms-enabled is true (and then through the SMS channel's own checks). The receipt's issuer

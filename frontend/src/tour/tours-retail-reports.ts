@@ -1,5 +1,6 @@
 import type { Me } from '../api/client';
-import type { Tour, TourStep } from './model';
+import { capabilityEnabled, type Tour, type TourStep } from './model';
+import { profitInEveryShop } from '../areas/staff/retail/permissions';
 
 // Page tours for retail home, stock moves, usage, restock and the report screens (issue #337). Plain words, short
 // sentences, say what to tap. tours-retail-reports.test.tsx renders each page and fails if an anchor is missing.
@@ -190,6 +191,22 @@ export const profitPage: Tour = {
   ],
 };
 
+export const eveningReportPage: Tour = {
+  id: 'page-evening-report',
+  version: 1,
+  title: 'This page: evening report',
+  // Only where the page opens: a business the operator opened it for, and profit read over every shop (issue #1144).
+  audience: (me) => held(me, PROFIT) && capabilityEnabled(me, { module: 'retail', key: 'evening_report' }) && profitInEveryShop(me),
+  autoStart: false,
+  page: '/staff/retail/evening-report',
+  steps: [
+    retail({ id: 'day', target: 'evening-day', title: 'Pick the day', body: 'Today is shown first. Pick an earlier day to see how it closed.' }),
+    retail({ id: 'total', target: 'evening-total', title: 'The day in one look', body: 'Sales of every shop together, how they were paid and the profit. Each is set against the day before and last week.' }),
+    retail({ id: 'shops', target: 'evening-shops', title: 'Each shop', body: 'Each shop has its own card: expenses, savings, the cash that should be in the drawer and what was banked.' }),
+    retail({ id: 'picture', target: 'evening-picture', title: 'Share it', body: 'Tap Share picture to send this day as one picture on WhatsApp, or Save PDF to keep it.' }),
+  ],
+};
+
 export const salesAnalysisPage: Tour = {
   id: 'page-sales-analysis',
   version: 1,
@@ -284,6 +301,6 @@ export const pricesToCheckPage: Tour = {
 };
 
 export const RETAIL_REPORT_TOURS: readonly Tour[] = [
-  retailHomePage, restockPage, usagePage, usageHistoryPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage,
+  retailHomePage, restockPage, usagePage, usageHistoryPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage, eveningReportPage,
   salesAnalysisPage, marginsPage, stockHealthPage, creditControlPage, evaluationPage, pricesToCheckPage,
 ];

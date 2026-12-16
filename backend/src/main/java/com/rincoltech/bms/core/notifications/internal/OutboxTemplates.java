@@ -312,6 +312,24 @@ class OutboxTemplates {
                     Rincol Tech
                     """,
                     null,
+                    "You got this email because you are an administrator of {business_name} on BMS."),
+            // The WhatsApp numbers of the evening report were changed (issue #1144, ADR-170): every administrator is
+            // told who and when, never the numbers, since a number added by a stolen session receives every shop's day.
+            "retail.evening_numbers_changed",
+            new Template(
+                    "The evening report numbers were changed at {business_name}",
+                    """
+                    Hello,
+
+                    {who} changed the WhatsApp numbers that get the evening report of {business_name} on {when}. \
+                    It now goes to {count}.
+
+                    If you or another administrator did this, nothing more is needed. If you do not know about it, \
+                    open Retail settings in BMS now, check the numbers, and change your password.
+
+                    Rincol Tech
+                    """,
+                    null,
                     "You got this email because you are an administrator of {business_name} on BMS."));
 
     // Sent to the administrators when two-step sign-in is turned off or narrowed (issue #348, ADR-046): what changed,
@@ -820,6 +838,11 @@ class OutboxTemplates {
                     "retail.daily_summary_late",
                     new Template("Yesterday's sales, {day}", "{shops}. Open the sales to see the totals.")));
 
+    // WhatsApp (issue #1144, ADR-170): the caption the relay sends with a row's picture. The text is built by the
+    // vertical
+    // from the figures the picture shows, so the two always agree.
+    private static final Map<String, Template> WHATSAPP = Map.of("retail.evening_report", new Template(null, "{text}"));
+
     private static final Map<String, Template> TELEGRAM = Map.of(
             "onboarding.operator_alert",
             new Template(
@@ -1032,6 +1055,7 @@ class OutboxTemplates {
             case "telegram" -> TELEGRAM;
             case "sms" -> SMS;
             case "push" -> PUSH;
+            case "whatsapp" -> WHATSAPP;
             default -> Map.of();
         };
     }

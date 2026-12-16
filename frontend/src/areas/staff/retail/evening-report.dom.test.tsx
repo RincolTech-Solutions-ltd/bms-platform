@@ -1,0 +1,158 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { evening, type EveningSettings } from '../../../api/evening';
+import { mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
+import { StaffContext } from '../context';
+import { EVENING_SAMPLE } from './evening-test-data';
+
+// The Evening report page and its settings card (issue #1144, FR-RET-121, ADR-170): a report only, the same figures and words
+// as the WhatsApp picture, and the owner's choices with the operator's switch. Fabricated data only.
+
+vi.setConfig({ testTimeout: 20000 });
+
+const { EveningReportPage } = await import('./evening-report');
+const { EveningSettingsForm } = await import('./evening-settings');
+
+// Live by default: no AI lines, and the time a copy was sent; the copy itself when asked for.
+const LIVE = { ...EVENING_SAMPLE, ai_lines: [], sent_at: undefined, sent_copy_at: EVENING_SAMPLE.sent_at };
+const report = vi.fn(async (_date?: string, asSent?: boolean) => (asSent ? EVENING_SAMPLE : LIVE));
+const picture = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
+
+beforeEach(() => {
+  report.mockClear();
+  picture.mockClear();
+  Object.assign(evening, { report, picture });
+});
+
+afterEach(() => cleanup());
+
+// An administrator of a business the operator opened the report for (the retail capability evening_report in /me).
+const base0 = mockMe('admin');
+const admin = { ...base0, module_capabilities: { ...base0.module_capabilities, retail: [...(base0.module_capabilities?.retail ?? []), 'evening_report'] } };
+
+function openPage() {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/evening-report'] }) });
+  return render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: admin, branch: admin.branches?.[0]?.id ?? null }}>
+          <EveningReportPage />
+        </StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+}
+
+describe('the Evening report page', () => {
+  it('shows the live figures as the picture does: sales first, the changes in words, every shop', async () => {
+    const { container } = openPage();
+    expect(await screen.findByText('UGX 1,730,000')).toBeTruthy();
+    expect(screen.getByText('6% more than Monday, UGX 1,635,000')).toBeTruthy();
+    expect(screen.getByText('18% less than last Tuesday, UGX 2,100,000')).toBeTruthy();
+    expect(screen.getByText('40% less than last Tuesday, UGX 800,000')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'What to look at' })).toBeNull();
+    expect(screen.getByText('Town Shop')).toBeTruthy();
+    expect(screen.getByText('Market Shop')).toBeTruthy();
+    expect(screen.getByText('Sale S000412 cancelled at 14:05')).toBeTruthy();
+    // A report page only (ADR-170 decision 8): no form on it.
+    expect(container.querySelector('form')).toBeNull();
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0]?.[1]).toBeFalsy();
+  });
+
+  it('shows the copy sent, with its AI lines marked, when As sent is chosen', async () => {
+    openPage();
+    const which = await screen.findByRole('radiogroup', { name: 'Which figures' });
+    fireEvent.click(within(which).getByRole('radio', { name: 'As sent at 21:30' }));
+    const notes = await screen.findByRole('region', { name: 'What to look at' });
+    expect(within(notes).getByText('Cable 2.5mm runs out at Town Shop in 2 days.')).toBeTruthy();
+    expect(within(notes).getByText('Written by AI from these figures; check before you act.')).toBeTruthy();
+    expect(report.mock.calls.some((c) => c[1] === true)).toBe(true);
+  });
+
+  it('hands the picture of the chosen day to Share picture', async () => {
+    openPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Share picture' }));
+    await vi.waitFor(() => expect(picture).toHaveBeenCalledTimes(1));
+    expect((picture.mock.calls[0] as unknown[])[1]).toBe('png');
+  });
+});
+
+const base: EveningSettings = {
+  allowed: true, enabled: false, send_at: '21:30', phones: [], ai_lines: false, provider_configured: true, version: 0,
+};
+const branches = [{ id: 'b1', name: 'Town Shop' }, { id: 'b2', name: 'Market Shop' }];
+
+function openForm(settings: EveningSettings, onSave = vi.fn()) {
+  render(<EveningSettingsForm settings={settings} branches={branches} onSave={onSave} />);
+  return onSave;
+}
+
+const on = () => fireEvent.click(within(screen.getByRole('group', { name: 'Send it every evening' })).getByRole('radio', { name: 'On' }));
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save evening report' }));
+
+describe('the evening report settings', () => {
+  it('cannot be switched on until the operator opens it', () => {
+    const onSave = openForm({ ...base, allowed: false });
+    expect(screen.getByText(/not open for your business yet/)).toBeTruthy();
+    on();
+    expect(screen.queryByRole('button', { name: 'Save evening report' })).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('needs a number to switch on, and says so under the field', () => {
+    const onSave = openForm(base);
+    on();
+    save();
+    expect(screen.getByText('Enter at least one WhatsApp number to switch it on.')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('asks for the password to change the numbers, and sends it with the time, the numbers and every shop as no list', async () => {
+    const onSave = openForm(base);
+    on();
+    fireEvent.change(screen.getByLabelText(/^WhatsApp number/), { target: { value: ' +256700000041 ' } });
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:00' } });
+    save();
+    expect(screen.getByText('Enter your password to change the numbers.')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/^Your password/), { target: { value: 'Fabricated-Pass-1' } });
+    // The button holds itself for a moment after a press (BusyButton), as a person's second press comes later.
+    await new Promise((done) => setTimeout(done, 20));
+    save();
+    expect(onSave).toHaveBeenCalledWith({
+      enabled: true, send_at: '20:00', phones: ['+256700000041'], branch_ids: undefined, ai_lines: false, password: 'Fabricated-Pass-1',
+    });
+  });
+
+  it('asks for no proof when the numbers stay the same', () => {
+    const onSave = openForm({ ...base, enabled: true, phones: ['+256700000041'] });
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '20:00' } });
+    expect(screen.queryByLabelText(/^Your password/)).toBeNull();
+    save();
+    expect(onSave).toHaveBeenCalledWith(expect.not.objectContaining({ password: expect.anything() }));
+  });
+
+  it('says plainly what leaves BMS for the AI, keeps it off by default, and cannot switch it on while the assistant is off', () => {
+    const onSave = openForm({ ...base, enabled: true, phones: ['+256700000041'], ai_refusal: 'ai_off' });
+    expect(screen.getByText(/leave BMS for an AI service/)).toBeTruthy();
+    expect(screen.getByText(/names, phone numbers, staff/)).toBeTruthy();
+    expect(screen.getByText(/Switch on the AI assistant in Business set-up first/)).toBeTruthy();
+    const group = screen.getByRole('radiogroup', { name: 'Add What to look at' });
+    expect(within(group).getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
+    expect(screen.queryByRole('button', { name: 'Save evening report' })).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('sends the shops left ticked when one is taken out', () => {
+    const onSave = openForm({ ...base, enabled: true, phones: ['+256700000041'] });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Market Shop' }));
+    save();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ branch_ids: ['b1'] }));
+  });
+});
