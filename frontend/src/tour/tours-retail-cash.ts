@@ -262,14 +262,15 @@ export const labelsPage: Tour = {
 
 export const bankingPage: Tour = {
   id: 'page-banking',
-  // Version 2: the list alone; the form is on its own page behind the round + (issue #1142).
-  version: 2,
+  // Version 2: the list alone; the form is on its own page behind the round + (issue #1142). Version 3: Group by is a small
+  // icon at the right of the dates (issue #1159, review of #1162).
+  version: 3,
   title: 'This page: banking',
   audience: (me) => held(me, BANKING),
   autoStart: false,
   page: '/staff/retail/banking',
   steps: [
-    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Choose the dates, then tap a year, a month and a day to see what was banked. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Choose the dates, then tap a year, a month and a day to see what was banked. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
     step({ id: 'add', target: 'banking-add-link', title: 'Add banking', body: 'Tap the round + at the bottom to record cash you took to the bank.' }),
     step({ id: 'report', target: 'banking-report-link', optional: true, title: 'See it by day', body: 'Tap Banking report to compare, day by day, what was expected with what was banked.' }),
   ],
@@ -309,13 +310,14 @@ export const expensesPage: Tour = {
   // Version 2: Edit and Delete on each expense, the old app's words (issue #830). Version 3: the date is any of the last 7 days and
   // the category and item are typed (issue #1007). Version 4: the report opens by year, month and day (issue #1139). Version 5:
   // the list alone, by shop, year, month, category and day in the owner's Group by order; the form behind the round + (issue #1142).
-  version: 5,
+  // Version 6: Group by is a small icon at the right of the dates (issue #1159, review of #1162).
+  version: 6,
   title: 'This page: expenses',
   audience: (me) => held(me, EXPENSE_RECORD),
   autoStart: false,
   page: '/staff/retail/expenses',
   steps: [
-    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates, then tap a year, a month, a category and a day to see what was spent. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
+    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Choose the dates, then tap a year, a month, a category and a day to see what was spent. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Edit to change it, or Delete to take it out of the cash book.' }),
     step({ id: 'add', target: 'expense-add-link', title: 'Add expense', body: 'Tap the round + at the bottom to record money spent. The form opens on its own page.' }),
     step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'The report', body: 'Tap Expenses report to see what was spent in the order you choose, or the totals by category, item, shop or month.' }),
     step({ id: 'lists', target: 'expenses-lists-link', needs: [EXPENSE_MANAGE, CASHBOOK_READ], optional: true, title: 'Change what you can pick', body: 'Tap Expense lists to add a category or an item.' }),
@@ -371,14 +373,15 @@ export const expenseListsPage: Tour = {
 
 export const withdrawalsPage: Tour = {
   id: 'page-withdrawals',
-  // Version 2: the list alone; the form is on its own page behind the round + (issue #1142).
-  version: 2,
+  // Version 2: the list alone; the form is on its own page behind the round + (issue #1142). Version 3: Group by is a small
+  // icon at the right of the dates (issue #1159, review of #1162).
+  version: 3,
   title: 'This page: cash withdrawals',
   audience: (me) => held(me, WITHDRAWAL),
   autoStart: false,
   page: '/staff/retail/withdrawals',
   steps: [
-    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Choose the dates, then tap a year, a month and a day to see what was taken out. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Choose the dates, then tap a year, a month and a day to see what was taken out. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
     step({ id: 'add', target: 'withdrawal-add-link', title: 'Add withdrawal', body: 'Tap the round + at the bottom to record cash taken from the bank.' }),
   ],
 };
@@ -456,14 +459,15 @@ export const cashSummaryPage: Tour = {
 export const savingsPage: Tour = {
   id: 'page-savings',
   // Version 2: the date is any of the last 7 days, and the day it is for is shown (issue #1007). Version 3: the list alone; the
-  // form is on its own page behind the round + (issue #1142).
-  version: 3,
+  // form is on its own page behind the round + (issue #1142). Version 4: Group by is a small icon at the right of the dates
+  // (issue #1159, review of #1162).
+  version: 4,
   title: 'This page: savings',
   audience: (me) => held(me, SAVINGS),
   autoStart: false,
   page: '/staff/retail/savings',
   steps: [
-    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates, then tap a year, a month and a day to see what was set aside. Tap Group by to choose the order: move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
+    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Choose the dates, then tap a year, a month and a day to see what was set aside. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. If one was a mistake, tap Void and give the reason.' }),
     step({ id: 'add', target: 'savings-add-link', title: 'Add savings', body: 'Tap the round + at the bottom to set money aside for a day.' }),
   ],
 };

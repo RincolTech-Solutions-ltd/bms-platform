@@ -483,8 +483,10 @@ back to what opened it.
 50. Every drill-down list (rule 42) opens with one compact header (ADR-169 decision 6), the same on every list: the period on one
     row (Today, Week, Month, Custom; "This week" and "This month" for a screen reader), the days in words under it with the
     report's small icon buttons at the right end (Totals, Group by and, on a level of more than twelve rows, Search; each 48 by
-    48 with an `aria-label`, `.report-tool`), then one line of navigation: the back arrow and the breadcrumb, All its first
-    crumb, scrolling sideways when long, never two lines. No Back button of its own, no Start again, no inline Group by card
+    48 with an `aria-label`, `.report-tool`), then one line of navigation: the back arrow and, `--tap-gap` (8px) from it, the
+    breadcrumb, All its first crumb, scrolling sideways when long, never two lines. An icon is named for what its sheet holds
+    (Past purchases: Show and group), and a choice in a sheet that is not how the page opens is shown under the dates
+    ("Showing: Voided only"), never only inside the sheet. No Back button of its own, no Start again, no inline Group by card
     (Group by opens a `Sheet`), no search box until Search is tapped. On a 412 by 900 phone the first row of figures starts
     within the top 45% of the screen at every level (`layout/compact-header.layout.test.ts`, the eight lists of rule 49 with All
     sales and Past purchases).

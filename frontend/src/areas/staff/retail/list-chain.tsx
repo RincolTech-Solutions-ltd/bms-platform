@@ -92,11 +92,12 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
  * it was. Issue #1159 (ADR-169 decision 6): one small icon button at the right end of the period picker's days line (ReportTool)
  * opens the choices in the kit's Sheet, never an inline card above the list. `before`: the list's other view choices, drawn at
  * the top of the same sheet (Past purchases: Flat list or Grouped, and which purchases); `levels` false leaves the levels out
- * (the flat list has none).
+ * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds
+ * the view and which purchases too, so it is Show and group).
  */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by' }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
-  before?: ReactNode; levels?: boolean;
+  before?: ReactNode; levels?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const chain = whole.filter((l) => !hidden.includes(l));
@@ -113,12 +114,12 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
       <ReportTool>
         <button
           type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
-          aria-label={levels ? `Group by: ${now}` : 'Group by'} title="Group by" onClick={() => setOpen(true)}
+          aria-label={levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
         >
           {icons.groupBy}
         </button>
       </ReportTool>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Group by" actions={<button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={<button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}
         {levels && (
           <div className="rt-groupby">

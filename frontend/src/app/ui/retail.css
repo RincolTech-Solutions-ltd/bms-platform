@@ -899,11 +899,12 @@ th[scope='rowgroup'] .cat-head {
   margin-top: var(--space-2);
 }
 
-/* Issue #1159: the back arrow and the breadcrumb on one line; a long trail scrolls sideways inside it, never a second line. */
+/* Issue #1159: the back arrow and the breadcrumb on one line; a long trail scrolls sideways inside it, never a second line. The
+   arrow stands --tap-gap (8px) from All, so a thumb aimed at Back never lands on the crumb (review of #1162). */
 .rt-trail-line {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--tap-gap);
   min-width: 0;
   margin: 0 0 var(--space-1);
 }

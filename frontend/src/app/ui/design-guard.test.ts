@@ -1632,6 +1632,9 @@ describe('design guard, the compact report header (issue #1159)', () => {
     const trail = css.slice(css.indexOf('.rt-group-trail ol {'), css.indexOf('}', css.indexOf('.rt-group-trail ol {')));
     expect(trail).toMatch(/flex-wrap:\s*nowrap/);
     expect(trail).toMatch(/overflow-x:\s*auto/);
+    // Review of #1162: the back arrow and All, two 48px targets side by side, stand the tap gap apart.
+    const line = css.slice(css.indexOf('.rt-trail-line {'), css.indexOf('}', css.indexOf('.rt-trail-line {')));
+    expect(line).toMatch(/gap:\s*var\(--tap-gap\)/);
   });
 
   it('draws the report icons as 48px targets and the four periods as one row', () => {

@@ -162,16 +162,20 @@ export function RestocksPage() {
   });
   const names = new Map((suppliers.data ?? []).map((s) => [s.id, s.name]));
   const items = (page.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  // Review of #1162: a choice made in the sheet that is not how the page opens stays in sight, as All sales' filters do, so
+  // a list of voided purchases only is never read as purchases gone missing.
+  const showing = [{ all: '', posted: 'Not voided', voided: 'Voided only' }[status], grouped ? '' : 'Flat list'].filter(Boolean).join(', ');
   return (
     <Gate screen="restock" title={WORDS.pastPurchases}>
-      {message && <Success>{message}</Success>}
       {/* Issue #1159 (ADR-169 decision 6): the period on top, then the list. Flat list or Grouped, which purchases and the Group by
-          order wait in the one sheet the small Group by icon on the days line opens. */}
+          order wait in the one sheet the small Show and group icon on the days line opens. */}
       <div data-tour="restocks-filters">
         <PeriodPicker from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+        {showing && <p className="rt-filters-now">Showing: {showing}</p>}
       </div>
+      {message && <Success>{message}</Success>}
       <ListGroupBy
-        chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
+        label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
         before={(
           <>
             <ViewSwitch view={list.view} onChange={list.setView} />

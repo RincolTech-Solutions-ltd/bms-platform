@@ -728,13 +728,14 @@ const groupedViewStep = (what: string, levels: string): TourStep => ({
   target: 'list-view',
   module: 'retail',
   title: 'See it in groups',
-  body: `Choose Grouped to see ${what}. Tap a line to open it. Under Group by, choose the order: ${levels}. Move a line up or down, or take it out. We remember your choice. Choose Flat list to go back.`,
+  body: `Choose Grouped to see ${what}. Tap a line to open it. Tap the Group by icon to choose the order: ${levels}. Move a line up or down, or take it out. We remember your choice. Choose Flat list to go back.`,
 });
 
 export const stockPage: Tour = {
   id: 'page-stock',
   // Version 2 adds the Correct step (issue #351); version 3 the grouped view (issue #350); version 4 the one item from a link (issue #336).
-  version: 4,
+  // Version 5: Group by is a small icon that opens a sheet, no longer a card to open (issue #1159, review of #1162).
+  version: 5,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
@@ -753,7 +754,7 @@ export const restocksPage: Tour = {
   // Version 3 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 4: the day straight after the month (issue #1139).
   // Version 5: the compact header (issue #1159): Flat list or Grouped, Show and the Group by order in the sheet of the small
-  // Group by icon on the days line.
+  // Show and group icon on the days line; a choice that is not the usual one shows under the dates (review of #1162).
   version: 5,
   title: 'This page: past purchases',
   audience: (me) => held(me, RESTOCK),
@@ -762,7 +763,7 @@ export const restocksPage: Tour = {
   steps: [
     { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Tap Today, Week, Month or Custom to choose the days. Every purchase is kept, even a voided one.' },
     { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on the Stock page instead.' },
-    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Group by', body: 'Tap the Group by icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. Move a line up or down, or take it out. We remember your choice.' },
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. What you chose shows under the dates. Choose the order of shop, year, month, day, supplier, category and item. Move a line up or down, or take it out. We remember your choice.' },
   ],
 };
 

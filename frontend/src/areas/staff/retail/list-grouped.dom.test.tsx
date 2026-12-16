@@ -75,9 +75,10 @@ const head = (name: RegExp | string) => waitFor(() => {
 });
 
 
-// Issue #1159: on Past purchases, Flat list or Grouped and Show wait in the Group by sheet the small icon opens.
+// Issue #1159: on Past purchases, Flat list or Grouped and Show wait in the sheet the small icon opens (Show and group there,
+// review of #1162; Group by on the stock list).
 const openGroupBy = async () => {
-  if (!document.body.querySelector('[role="dialog"]')) fireEvent.click(await screen.findByRole('button', { name: /^Group by/ }));
+  if (!document.body.querySelector('[role="dialog"]')) fireEvent.click(await screen.findByRole('button', { name: /^(Group by|Show and group)/ }));
 };
 // Done takes the sheet's own history step off (issue #1075); the next tap waits for it, as a person's finger would.
 const closeGroupBy = async () => {
@@ -249,6 +250,29 @@ describe('the past restocks, grouped', () => {
     expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 's1', status: 'voided' }));
   });
 
+  // JUSTIFICATION-A3: review of #1162 must-fix 1 asks for a visible cue of a choice hidden in the sheet; this is its test.
+  // Review of #1162 (issue #1159): what the sheet holds is named on its button, and a choice in it that is not how the page
+  // opens stays in sight under the dates, so a list of voided purchases only never looks like purchases gone missing.
+  it('names the sheet Show and group and shows a non-default choice under the dates (#1159)', async () => {
+    writeChainOf(user, 'restocks', ['supplier']);
+    show(<RestocksPage />);
+    expect(await screen.findByRole('button', { name: 'Show and group: Supplier' })).toBeTruthy();
+    expect(document.querySelector('.rt-filters-now')).toBeNull();
+    await openGroupBy();
+    expect(screen.getByRole('dialog', { name: 'Show and group' })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'voided' } });
+    await closeGroupBy();
+    expect((await screen.findByText('Showing: Voided only')).className).toBe('rt-filters-now');
+    await viewAs('Flat list');
+    expect(await screen.findByText('Showing: Voided only, Flat list')).toBeTruthy();
+    // The flat list has no levels, so the button is named for what it still holds.
+    expect(screen.getByRole('button', { name: 'Show and group' })).toBeTruthy();
+    await openGroupBy();
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'all' } });
+    await viewAs('Grouped');
+    await waitFor(() => expect(document.querySelector('.rt-filters-now')).toBeNull());
+  });
+
   it('leaves the cost out when the server sent none', async () => {
     writeChainOf(user, 'restocks', ['year']);
     purchasesSummary.mockImplementation(purchaseAnswer(false));
@@ -353,6 +377,38 @@ describe('the past restocks, one level at a time', () => {
     expect(await head(/^2025/)).toBeTruthy();
     act(() => stepBack(toParent));
     expect(toParent).toHaveBeenCalledTimes(1);
+  });
+
+  // JUSTIFICATION-A3: the review of #1162 asks for this one new DOM test (must-fix 4); it is a test, not a wrapper.
+  // Review of #1162 (issue #1159 against #1075, FR-UXN-17): a new order chosen in the Group by sheet, deep in the list, starts
+  // the list again at the top of that order. Done takes off the sheet's own step only, never the drill-down's, and the step it
+  // lands on holds the top, so the old path never opens again and one Back then goes one step up, with no extra Back.
+  it('a new Group by order chosen deep down, then Done, leaves the top in the address and one Back goes one step up', async () => {
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/restocks');
+    const drill = () => new URLSearchParams(window.location.search).get('drill');
+    const at = () => (window.history.state as { __TSR_index?: number } | null)?.__TSR_index;
+    show(<RestocksPage />);
+    await viewAs('Grouped');
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^Test Supplier 01/));
+    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    expect(at()).toBe(3);
+
+    await openGroupBy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Year down' }));
+    await closeGroupBy();
+    expect(JSON.parse(localStorage.getItem(`bms.listChain.restocks.${user}`) ?? '[]')).toEqual(['supplier', 'year']);
+    // The sheet's step is gone and the deep step it covered now names the top of the new order, on screen and in the address.
+    expect(at()).toBe(3);
+    await waitFor(() => expect(drill()).toBe('[]'));
+    expect(await head(/^Test Supplier 01/)).toBeTruthy();
+    expect(screen.queryByText('RP00000001')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+
+    // One Back: the step before it, the year opened earlier, never the same deep path a second time.
+    act(() => window.history.back());
+    await waitFor(() => expect(at()).toBe(2));
+    expect(JSON.parse(drill() ?? '[]')).toEqual([['year:2026', '2026']]);
   });
 
   it('the All row shows the restocks directly, skipping the supplier grouping', async () => {

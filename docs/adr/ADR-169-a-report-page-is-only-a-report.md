@@ -82,11 +82,15 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
      48, each with an `aria-label`): Totals (the Expenses report's second view, `aria-pressed` while on), Group by and, on a level
      of more than twelve rows, Search. Group by opens the kit's `Sheet` with the levels (move up, down, remove, add back, the
      usual order), never an inline card; on Past purchases the same sheet also holds Flat list or Grouped and which purchases
-     to show, and the explanation of corrections moved under the list. Search opens the level's search box above the rows and
+     to show, so its icon and sheet are named Show and group, and a choice that is not how the page opens (Not voided, Voided
+     only, Flat list) stays in sight under the dates as "Showing: ..." (All sales' Filters line does the same); the
+     explanation of corrections moved under the list. A new order chosen in the sheet starts the list at the top of that order
+     in the step the sheet covered too, so Done or Back, which take the sheet's own step off, never open the old path again
+     (`writeParams`, review of #1162). Search opens the level's search box above the rows and
      takes the focus; a level of twelve rows or fewer has no search. The page (`Gate`) holds the place (`ReportToolsPlace`), the
      picker fills it, and a control drawn deeper in the drill-down is portalled there; a page with no visible picker (All sales,
      whose period waits in Filters, and the stock list) draws the icons in a small row of their own.
-   - **Navigation is one line:** the back arrow (the same step as the header arrow and the phone's Back, ADR-159, unchanged; All
+   - **Navigation is one line:** the back arrow (8px, `--tap-gap`, from All; the same step as the header arrow and the phone's Back, ADR-159, unchanged; All
      sales keeps only the header arrow, as before) and the breadcrumb, which scrolls sideways and keeps its newest crumb in view.
      Its first crumb is **All** on every list and goes back to the top, so the separate Back button and Start again are gone.
    - **Measured:** on a 412 by 900 phone the first row of figures starts within the top 45% of the screen at every level, from

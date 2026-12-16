@@ -128,15 +128,29 @@ export function writeParams(changes: Record<string, string | null>, push: boolea
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
     window.history.replaceState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
+    underOverlay = null;
   } else if (push) {
     const key = randomKey();
     const index = typeof state.__TSR_index === 'number' ? state.__TSR_index + 1 : 1;
     window.history.pushState({ key, __TSR_key: key, __TSR_index: index, ...tag }, '', href);
   } else {
     window.history.replaceState(state, '', href);
+    const depth = typeof state.overlay === 'number' ? state.overlay : 0;
+    if (depth > 0) {
+      const kept = underOverlay?.depth === depth && underOverlay.path === window.location.pathname ? underOverlay.changes : {};
+      underOverlay = { depth, path: window.location.pathname, changes: { ...kept, ...changes } };
+    }
   }
   window.dispatchEvent(new Event(DRILL_EVENT));
 }
+
+/**
+ * A step replaced while an overlay's own step was current (review of #1162: a new Group by order chosen in its sheet resets
+ * the drill-down in place): only the overlay's step took the change, so the screen's step under it still names the old path,
+ * and Done or Back, which take the overlay's step off, would open that old path again. The change is kept here and written
+ * into the step under the overlay as soon as the history lands there (the popstate listener below).
+ */
+let underOverlay: { depth: number; path: string; changes: Record<string, string | null> } | null = null;
 
 /** Writes a drill-down path into the address: `push` adds one history step (a level opened, a crumb tapped). */
 export function writeDrill(open: DrillPath, push: boolean): void {
@@ -281,6 +295,12 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     ownBack = ownBacks > 0;
     if (ownBack) ownBacks--;
+    // Registered first, so the step under a closed overlay holds the change before any list reads the address.
+    const kept = underOverlay;
+    if (kept && overlayDepth() < kept.depth) {
+      underOverlay = null;
+      if (kept.path === window.location.pathname) writeParams(kept.changes, false);
+    }
   });
 }
 
