@@ -118,8 +118,8 @@ describe('the totals of a Cash summary level (issue #1164)', () => {
   });
 
   it('says a shortfall or a surplus in words with the difference, and nothing when it matches', () => {
-    expect(dayFlagWords({ ...adminRow, banking_flag: 'shortfall' }, money)).toBe('Shortfall: UGX 20,000 less than expected');
-    expect(dayFlagWords({ ...adminRow, banked_minor: 130000, banking_flag: 'surplus' }, money)).toBe('Surplus: UGX 10,000 more than expected');
+    expect(dayFlagWords({ ...adminRow, banking_flag: 'shortfall', banking_difference_minor: -20000 }, money)).toBe('Shortfall: UGX 20,000 less than expected');
+    expect(dayFlagWords({ ...adminRow, banked_minor: 130000, banking_flag: 'surplus', banking_difference_minor: 10000 }, money)).toBe('Surplus: UGX 10,000 more than expected');
     expect(dayFlagWords({ ...adminRow, banking_flag: 'not_banked' }, money)).toBe('Not banked yet');
     expect(dayFlagWords({ ...adminRow, banking_flag: 'ok' }, money)).toBe('');
     expect(dayFlagWords(cashierRow, money)).toBe('');
