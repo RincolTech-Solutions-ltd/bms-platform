@@ -40,7 +40,8 @@ const SLOWED_MS = 100;
 /** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. */
 const MOUNT_MS = 1000;
 /** Issue #1166: the slowed mount is timed MOUNTS times on fresh pages and the median is gated (one 1065.6ms mount failed #1162 on a
- *  busy hosted runner), with the worst under 2.5 times MOUNT_MS as the freeze guard, as gateKeys does for the keys. */
+ *  busy hosted runner), with the worst under 2.5 times MOUNT_MS as the freeze guard, as gateKeys does for the keys. The price, as
+ *  with gateKeys: a regression that slows only one mount in three past MOUNT_MS, but not past the freeze guard, passes. */
 const MOUNTS = 3;
 const SLOWDOWN = 4;
 const PASSES = 3;
@@ -211,7 +212,8 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     expect(await page.getByRole('option').count()).toBe(1);
     expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
     await page.close();
-  });
+    // Issue #1166: MOUNTS slowed mounts of 5,000 items (up to 2.5s each) plus both key passes; more than the 60s default.
+  }, 120000);
 
   it('offline, on the sale screen\'s copy of 5,000 items: opens from the copy, lists them, filters, and a tap adds', async () => {
     const page = await opened(width, false, true, 1, true);
@@ -282,11 +284,12 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
     await page.close();
   });
 
-  it('keeps it still too after each big step up, once the rows have stood still for two frames, with spacers that take no transition', async () => {
+  // Issue #1166: five climbs of 12 steps, each step waiting up to 60 frames to settle, so this test has more than the 60s default.
+  it('keeps it still too after each big step up, put back before paint and within 1px once settled, in five climbs, with spacers that take no transition', async () => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await checkBigStepsHold(page, width);
     await page.close();
-  });
+  }, 120000);
 });
 
 /** One frame of the fling. `drift`: how far the last frame's top row moved on screen beyond the browser's own scroll step (the

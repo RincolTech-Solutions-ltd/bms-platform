@@ -85,17 +85,27 @@ const scrollAndRead = (page: Page, by: number) =>
     return { id: row?.id ?? '', offset: (row?.getBoundingClientRect().top ?? 0) - view.top, scrollTop: pop.scrollTop, height: row?.getBoundingClientRect().height ?? 0 };
   }, by);
 
+/** The height the list counts a row it has not drawn as (ItemCombobox.tsx); a late put back moves the top row by a row or more. */
+const ROW_PX = 56;
+/** Issue #1166: the climb is run ROUNDS times, each from a fresh place far down, and every round must pass. */
+const ROUNDS = 5;
+/** Issue #1166: two readings of the top row this close count as the same, so subpixel jitter cannot keep it from standing still. */
+const STILL_PX = 0.5;
+
 /** Where the row `id` sits below the view's top, read on each animation frame from `min` frames after the step until it reads the
- * same on two frames running (two rAFs with no movement). `early` is the reading `min` frames on, as a person scrolling sees it;
- * `settled` the one the list came to rest at, null when the row is no longer drawn; `frames` how many it took, at most `max` (then
- * `settled` is the last reading and `still` is false, which fails the check). */
+ * same, within STILL_PX, on three frames running (two rAFs with no movement). `early` is the reading `min` frames on, as a person
+ * scrolling sees it, null when the row is not drawn then; `settled` the one the list came to rest at, null when the row is no
+ * longer drawn; `frames` how many it took, at most `max` (then `settled` is the last reading and `still` is false, which fails the
+ * check). */
 const settledOffsetOf = (page: Page, id: string, min = 3, max = 60) =>
-  page.evaluate(({ rowId, least, most }) => new Promise<{ early: number | null; settled: number | null; frames: number; still: boolean }>((done) => {
+  page.evaluate(({ rowId, least, most, near }) => new Promise<{ early: number | null; settled: number | null; frames: number; still: boolean }>((done) => {
     const read = () => {
       const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
       const row = document.getElementById(rowId);
       return row ? row.getBoundingClientRect().top - pop.getBoundingClientRect().top : null;
     };
+    const same = (a: number | null | undefined, b: number | null | undefined) =>
+      a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= near);
     const seen: (number | null)[] = [];
     let early: number | null = null;
     const tick = () => {
@@ -103,24 +113,27 @@ const settledOffsetOf = (page: Page, id: string, min = 3, max = 60) =>
       seen.push(now);
       const n = seen.length;
       if (n === least) early = now;
-      const still = n >= least + 2 && seen[n - 3] === seen[n - 2] && seen[n - 2] === now;
+      const still = n >= least + 2 && same(seen[n - 3], seen[n - 2]) && same(seen[n - 2], now);
       if (still || n >= most) done({ early, settled: now, frames: n, still });
       else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }), { rowId: id, least: min, most: max });
+  }), { rowId: id, least: min, most: max, near: STILL_PX });
 
 /**
  * Review of #1087, the second check: big steps (180px, several unmeasured rows at once), reading the top row at once in the same
  * task as the scroll. Under reduced motion base.css gives every element a 1ms transition; with the default transition-property of
  * all, a new spacer padding of the list became a transition and the old padding stayed in the layout until the next animation
- * frame, so the top row jumped by a row. That fix is asserted directly: the list's spacers take no transition.
+ * frame, so the top row jumped by a row. That fix is asserted directly: the list's spacers take no transition (a property of none
+ * or a duration of 0s).
  * Issue #1166: the top row used to be read a fixed three frames after each step, which failed now and then in WebKit on the hosted
  * runner (20px, 3px, 5px) on pull requests that did not touch the picker: on a busy machine the scroll event, the new rows, their
- * measurement and the put back do not always land inside three frames. So the row is read once it has stood still for two frames
- * running (from three frames on, at most 60), still within 1px of where it was. A jump the list never puts back still fails; a
- * reading three frames on that differs by more than 1px from the settled one is printed, so a jump a person could see for a frame
- * shows in the CI log.
+ * measurement and the put back do not always land inside three frames. So each step is held to two bounds:
+ *  - put back before paint (ADR-156): three frames on, the top row is still drawn and has moved less than ROW_PX, so a put back
+ *    that lands a frame late (WebKit's late observer report, a jump of one or two rows) still fails, while a few px on a busy
+ *    runner do not. A reading there more than 1px from the settled one is printed as a CI warning on the pull request;
+ *  - once the row has stood still for two frames running (from three frames on, at most 60), it is within 1px of where it was.
+ * The climb runs ROUNDS times from fresh places far down and every round must pass, so one green run is five green climbs.
  */
 export async function checkBigStepsHold(page: Page, width: number): Promise<void> {
   const opener = page.getByRole('button', { name: /by name, code or category/ });
@@ -128,23 +141,33 @@ export async function checkBigStepsHold(page: Page, width: number): Promise<void
   await opener.click();
   await page.getByRole('option').first().waitFor();
   await frames(page);
-  const spacers = await page.evaluate(() => getComputedStyle(document.querySelector('.cb-pop.ip-local .cb-list') as HTMLElement).transitionProperty);
-  expect(spacers, 'the spacers of the list take effect at once, with no transition (#1087 review)').toBe('none');
-  // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured.
-  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
-  await frames(page, 6);
-  const start = await scrollAndRead(page, 0);
-  expect(start.height, 'the filler rows wrap, so they are taller than ROW_PX').toBeGreaterThan(56 + 4);
-  // Up in steps, each one bringing rows that were never measured into the drawn window above the view.
-  for (let step = 0; step < 12; step++) {
-    const before = await scrollAndRead(page, -180);
-    const { early, settled, frames: took, still } = await settledOffsetOf(page, before.id);
-    const what = `${width}px, step ${step + 1}: the top row ${before.id} moved from ${before.offset} to ${settled} (${early} three frames on, settled after ${took} frames)`;
-    if (early !== null && settled !== null && Math.abs(early - settled) > 1) console.log(`item scroll, ${what}: three frames on it was more than 1px from where it settled`);
-    expect(settled, `${width}px, step ${step + 1}: the top row ${before.id} is still drawn`).not.toBeNull();
-    expect(still, `${what}: it was still moving`).toBe(true);
-    expect(Math.abs((settled ?? 0) - before.offset), what).toBeLessThanOrEqual(1);
+  const spacers = await page.evaluate(() => {
+    const style = getComputedStyle(document.querySelector('.cb-pop.ip-local .cb-list') as HTMLElement);
+    return { property: style.transitionProperty, duration: style.transitionDuration };
+  });
+  expect(spacers.property === 'none' || spacers.duration.split(',').every((d) => parseFloat(d) === 0),
+    `the spacers of the list take effect at once, with no transition (#1087 review): ${JSON.stringify(spacers)}`).toBe(true);
+  for (let round = 0; round < ROUNDS; round++) {
+    // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured. Each round starts
+    // 30,000px further down than the last, past every row the climbs before it measured.
+    await page.evaluate((top) => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = top; }, 120_000 + round * 30_000);
+    await frames(page, 6);
+    const start = await scrollAndRead(page, 0);
+    expect(start.height, 'the filler rows wrap, so they are taller than ROW_PX').toBeGreaterThan(ROW_PX + 4);
+    // Up in steps, each one bringing rows that were never measured into the drawn window above the view.
+    for (let step = 0; step < 12; step++) {
+      const before = await scrollAndRead(page, -180);
+      const { early, settled, frames: took, still } = await settledOffsetOf(page, before.id);
+      const where = `${width}px, round ${round + 1} of ${ROUNDS}, step ${step + 1}: the top row ${before.id}`;
+      const what = `${where} moved from ${before.offset} to ${settled} (${early} three frames on, settled after ${took} frames)`;
+      expect(early, `${where} is still drawn three frames on`).not.toBeNull();
+      expect(Math.abs((early ?? 0) - before.offset), `${what}: three frames on it had moved a row, so it was not put back before paint`).toBeLessThan(ROW_PX);
+      if (settled !== null && Math.abs((early ?? 0) - settled) > 1) console.log(`::warning title=Item picker scroll (#1166)::${what}: three frames on it was more than 1px from where it settled`);
+      expect(settled, `${where} is still drawn`).not.toBeNull();
+      expect(still, `${what}: it was still moving`).toBe(true);
+      expect(Math.abs((settled ?? 0) - before.offset), what).toBeLessThanOrEqual(1);
+    }
+    const end = await scrollAndRead(page, 0);
+    expect(end.scrollTop, `round ${round + 1}: the list really scrolled up`).toBeLessThan(start.scrollTop);
   }
-  const end = await scrollAndRead(page, 0);
-  expect(end.scrollTop, 'the list really scrolled up').toBeLessThan(start.scrollTop);
 }

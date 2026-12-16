@@ -59,11 +59,16 @@ From the review of #1070. The decisions stand; four gaps are closed:
   still measures every other row. Only rows above the top row are read, and only while the list is scrolled down, so a key never
   forces a layout. Issue #1166: the fixed three frame reading failed now and then in WebKit on the hosted runner (20px, 3px and
   5px on pull requests that did not touch the picker), because on a busy machine the scroll event, the new rows, their
-  measurement and the put back do not always land inside three frames. The second check now reads the top row once it has stood
-  still for two frames running (from three frames on, at most 60), still within 1px; the reading three frames on is printed
-  when it differs by more than 1px, so a jump seen for a frame shows in the CI log without failing the check. The spacer fix is
-  asserted directly instead (`transition-property` of the list is `none`). The cost: a jump the list puts back within the
-  settling frames is no longer a failure, only a line in the log.
+  measurement and the put back do not always land inside three frames. The second check now holds each step to two bounds. Put
+  back before paint: three frames on, the top row is still drawn and has moved less than a counted row (`ROW_PX`), so a put
+  back that lands a frame late, like WebKit's late observer report, still fails. Once the row has stood still for two frames
+  running (readings within 0.5px, from three frames on, at most 60), it is within 1px of where it was. A reading three frames
+  on that differs from the settled one by more than 1px is a CI warning on the pull request. The climb runs five times from
+  fresh places far down and all five must pass. The spacer fix is asserted directly (the list's transition property is `none`
+  or its duration is 0s). The cost: a jump of a few px that the list puts back within the settling frames is a warning, not a
+  failure. The slowed mount of the offline copy is the median of three, the worst under 2.5 times the limit; as with the key
+  timings, a regression that slows only one mount in three passes unless it trips the freeze guard. The race behind the
+  WebKit flake was not found; issue #1166 stays open until repeated CI runs show it gone.
   Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
   shows; that stays the check on a phone before the HATS rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is
