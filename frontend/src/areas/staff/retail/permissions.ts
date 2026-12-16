@@ -24,7 +24,7 @@ export const COUNT_STOCK = 'retail.stocktake.count';
 export const COMMIT_COUNT = 'retail.stocktake.commit';
 
 export type RetailScreen =
-  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
+  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
   | 'catalogue' | 'quickAdd' | 'products' | 'categories' | 'units' | 'suppliers' | 'buyers' | 'importer' | 'labels' | 'shopSetup'
   // The trade screens of ADR-033: offered only while their capability is on (SCREEN_CAPABILITY below).
   | 'stockByLocation' | 'inTransit' | 'priceLists' | 'customerGroups' | 'customerAccounts' | 'customerAgeing' | 'documents' | 'quotations' | 'returns'
@@ -95,6 +95,8 @@ export const PAYABLE_MANAGE = 'retail.payable.manage';
 export const SETTINGS_MANAGE = 'core.settings.manage';
 /** Prices: manual edit (ADR-020 decision 5); also the minimum profit bands of Retail settings (issue #1022). */
 export const PRICE_EDIT = 'retail.price.edit';
+/** Issue #1145 (ADR-171): the page's name in its title, on its link row at the foot of Margins and in feature search. */
+export const PRICES_TO_CHECK = 'Prices to check';
 /** Sales: price a line at or below the minimum profit floor (issue #64, #1022; ADR-020 decision 5). No default role holds it. */
 export const PRICE_BELOW_COST = 'retail.price.below_cost';
 export const SAVINGS_RECORD = 'retail.savings.record';
@@ -176,6 +178,9 @@ const NEEDS: Record<RetailScreen, string[]> = {
   salesAnalysis: ['retail.sale.read', ALL_SELLERS],
   margins: [PROFIT],
   stockHealth: ['retail.stock.read'],
+  // Issue #1145 (ADR-171 decision 3): the items whose price is below cost or the minimum profit lead to a price change, so the
+  // price permission; every row shows the cost, so the cost permission too.
+  pricesToCheck: [PRICE_EDIT, PROFIT],
   creditControl: ['retail.sale.read'],
   evaluation: [PROFIT],
   // The Controls page (issue #357): voids, returns and changed prices by shop and named person; the administrator's, or a custom role's.
@@ -498,6 +503,8 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
+  // Issue #1145: never a tile or a menu row (reached from a delivery's note and from search); 'stock' only so the Record stays full.
+  pricesToCheck: 'stock',
   // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.
   recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money', recordAdvance: 'money', repayAdvance: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',

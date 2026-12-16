@@ -905,6 +905,11 @@ Notes:
   the branch (it is the cost plus the band, so it would reveal the cost); anyone else is told the price is below the
   minimum profit set by the owner. No permission is added. Issue #1077: a price list item's `lowest_price_minor` follows
   the same rule as its `below_cost`, sent only with `retail.profit.read`.
+  Issue #1145 (ADR-171 decision 3): Prices to check (`GET /retail/prices/to-check`) needs `retail.price.edit`, the permission
+  of the price change it leads to, and `retail.profit.read`, because every row shows the cost it checked and the lowest price
+  allowed; without both the route answers 403, the page is closed and the done screens show no note. Update prices is the
+  ordinary price change, `POST /retail/products/{id}/prices`, one per item with its own Idempotency-Key, so no second way to
+  write a price exists. No permission is added.
 - Write-off approval is deliberately restricted to the tenant admin, the most senior
   role, because write-off removes an asset from the books.
 - The matrix is seeded by migration V2 and `PermissionMatrixIT` asserts the seeded

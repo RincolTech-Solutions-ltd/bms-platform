@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 155 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 156 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -248,6 +248,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/orders-report` | Delivery fees and cancellations | `page-orders-report` v1 | meets: bounded by dates, grouped | meets: each order opens, and a cancelled order's customer opens the account (#936) | meets: both empty lists say to choose other days (#933) |
 | `/staff/retail/orders/$orderId` | Order | `page-order` v2 | meets: one record | meets: the customer opens the account (#936), Open sale, the shop the branch and each line its item | meets |
 | `/staff/retail/price-lists` | Price lists | `page-price-lists` v1 | meets: one list at a time | meets: each item opens the item page (this change) | meets |
+| `/staff/retail/prices-to-check` | Prices to check | `page-prices-to-check` v1 | meets: the list alone, ticked, one Update button, nothing above it (#1145, ADR-169) | meets: no menu row; a delivery's note opens it with what that delivery made dearer, a link row on Margins and search (as a step of Margins) find it, a link row under the list shows every item | meets: an empty list is one line |
 | `/staff/retail/profit` | Daily profit | `page-profit` v2 | meets: bounded by dates, grouped | meets: branches open the branch page; See the sales behind it | meets |
 | `/staff/retail/purchase-orders` | Purchase orders | `page-purchase-orders` v1 | meets: paged | meets: each order opens | meets |
 | `/staff/retail/purchase-orders/$orderId` | Purchase order | `page-purchase-order` v1 | meets: one record | meets: supplier and each item open (this change) | meets |

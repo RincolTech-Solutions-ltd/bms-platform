@@ -2131,3 +2131,45 @@ td.num.qty-packs {
 main:has(.add-fab) {
   padding-bottom: calc(var(--space-8) + 2 * var(--space-4));
 }
+
+/* Prices to check (issue #1145, ADR-171): the done screen's one tinted note, its icon, its line and the Check prices button, which
+   drops under the line on a narrow phone; and the list's rows, each a whole row to tap that ticks or unticks the item. */
+.price-check-alert {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.price-check-alert > p {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.price-check-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.price-check-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.price-check-alert > .btn {
+  min-height: var(--tap);
+}
+
+/* A row of the list in its card, drawn as the list rows around it: no box of its own, the tick shows the choice. */
+.rt label.price-check-row,
+.rt label.price-check-row:has(> input:checked) {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  min-height: 64px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.rt label.price-check-row:has(> input:focus-visible) {
+  outline-offset: -2px;
+}

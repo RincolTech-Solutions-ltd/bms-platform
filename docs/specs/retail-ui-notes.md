@@ -2863,3 +2863,24 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   `page-withdrawals` v2, `page-advances` v3, and new `page-expense-add`, `page-savings-add`, `page-banking-add`,
   `page-withdrawal-add`, `page-advance-add`, `page-advance-repay` (v1).
 
+## Prices to check after a cost goes up (issue #1145, ADR-171, FR-RET-122)
+
+- **Buy stock's done screen** (Purchase saved) and the **goods received page** a saved delivery opens on show, under the summary,
+  one tinted warning note when that delivery made any item too cheap (it put up the item's last price paid from a cost the
+  selling price then still cleared, and the item now sells below its cost or minimum profit): the warning icon, "N items now sell below their cost or
+  minimum profit." and one Check prices button (48px), nothing more. An item that was already too low, or that the delivery
+  bought at no higher cost, is not counted, nor one repriced or made too low again by a later delivery since (a page reopened
+  months later names only what is still that delivery's doing), and a voided delivery counts none. Only a person with both `retail.price.edit` and `retail.profit.read` gets it (the
+  list shows costs), and only when the count is not zero.
+- **Prices to check** (`/staff/retail/prices-to-check`) has no menu row and no Retail tile: it opens from that note
+  (`?delivery=<id>`, kept to what the delivery made dearer), from a link row at the foot of Margins (shown only to a holder of
+  both permissions) and from feature search, as a step of Margins ("Prices to check", "below cost", "loss", "new price"). The page is the list alone (ADR-169): no hint or figures above it. Each row is a whole row to tap that ticks or
+  unticks the item, all ticked at first: the item's name, "Now UGX 5,500, below its cost. Cost UGX 6,000." ("at its cost"
+  when the two are equal, "under the minimum profit" when it clears the cost but not the minimum), and the new price on the
+  right in tabular figures. Under the list, one muted line "Each item's own price is checked. Pack prices are not checked
+  yet." and, opened from a delivery, the link row "Show every item to check". One sticky primary button, "Update N prices",
+  which says "Tick at least one item to change its price." when none is ticked. It sends each chosen item through the item's own
+  price change with a key of its own; the done toast says "N prices updated". An item that changed meanwhile (409) is named in
+  a red alert ("It changed while you were looking") and listed again with its new suggestion; any other refusal shows the
+  server's own words after the item's name. Empty: "No prices to check. Every item sells above its cost and minimum profit."
+  Tour `page-prices-to-check` (the list, then Update).

@@ -49,6 +49,14 @@ describe('retail permission gating', () => {
     expect(only('retail.order.manage')).toEqual(['orders']);
   });
 
+  it('opens Prices to check only with the price and the cost permissions, and never as a tile', () => {
+    // Issue #1145, ADR-171 decision 3: every row shows the cost, so a price editor who may not read cost is not offered it.
+    expect(canUse({ permissions: ['retail.price.edit'] }, 'pricesToCheck')).toBe(false);
+    expect(canUse({ permissions: ['retail.profit.read'] }, 'pricesToCheck')).toBe(false);
+    expect(canUse({ permissions: ['retail.price.edit', 'retail.profit.read'] }, 'pricesToCheck')).toBe(true);
+    expect(SCREENS.map((s) => s.screen)).not.toContain('pricesToCheck');
+  });
+
   it('offers everything to an admin', () => {
     expect(canSeeProfit(admin)).toBe(true);
     // The one addition for the trade slices (#192) is the Retail settings tile, the administrator's way to switch
