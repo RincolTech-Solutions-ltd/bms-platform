@@ -18956,6 +18956,7 @@ export interface components {
              */
             sale_date?: string;
         };
+        /** @description A to Z by name */
         RetailPriceToCheck: {
             code?: string;
             /**

@@ -19357,6 +19357,7 @@
         "required" : [ "lines" ]
       },
       "RetailPriceToCheck" : {
+        "description" : "A to Z by name",
         "properties" : {
           "code" : {
             "type" : "string"
