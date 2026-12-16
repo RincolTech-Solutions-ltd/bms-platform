@@ -21919,7 +21919,7 @@
               "$ref" : "#/components/schemas/RetailReorderBuildLine"
             },
             "maxItems" : 4000,
-            "minItems" : 1,
+            "minItems" : 0,
             "type" : "array"
           }
         },
