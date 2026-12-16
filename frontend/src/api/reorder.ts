@@ -2,7 +2,7 @@ import { api } from './client';
 import { unwrap } from './retail';
 import type { components } from './schema';
 
-// The reorder brain (issue #1150, ADR-175): the items that run out before the next delivery, one tap that makes a draft order
+// The reorder brain (issue #1150, ADR-177): the items that run out before the next delivery, one tap that makes a draft order
 // per supplier and shop, a supplier's lead days, and an order's PDF to share on WhatsApp. Its own module, as evening.ts is, so
 // the fabricated retail mock needs no copy of it.
 

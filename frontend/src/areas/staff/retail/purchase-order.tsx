@@ -7,7 +7,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { showQty } from './maths';
 import { PURCHASE_CREATE, canUse, holdsAt } from './permissions';
-import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, inLineUnit, orderStatusWords, sendOutcomeWords } from './purchasing-state';
+import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder, inLineUnit, orderStatusWords, sendOutcomeWords } from './purchasing-state';
 import { Facts, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys } from './purchasing-ui';
 import { showDate } from './transfers';
 import type { ToastTone } from './toast';
@@ -145,7 +145,7 @@ export function PurchaseOrderPage() {
             {canSendOrder(o) && <BusyButton type="button" className="rt-primary" busy={send.isPending} onClick={() => send.mutate()}>Send to the supplier</BusyButton>
 }
             {canReceiveOrder(o) && <Link className="btn rt-primary" to="/staff/retail/purchase-orders/$orderId/receive" params={{ orderId }}>Receive goods</Link>}
-            {o.status !== 'cancelled' && <ShareOrder order={o} />}
+            {canShareOrder(o) && <ShareOrder order={o} />}
           </p>
           {canSendOrder(o) && <Hint full>Sending locks the order. A large order needs a second person to approve it first.</Hint>}
           <Problem error={send.error} />
@@ -160,7 +160,7 @@ export function PurchaseOrderPage() {
 }
 
 /**
- * Issue #1150 (ADR-175): the order's PDF handed to the phone's share options, where the owner picks the supplier's WhatsApp
+ * Issue #1150 (ADR-177): the order's PDF handed to the phone's share options, where the owner picks the supplier's WhatsApp
  * chat; a browser that cannot share files downloads it. Nothing is stored.
  * JUSTIFICATION-A3: the one new button of the issue on this page, with its own busy state and note.
  */

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Bodies of the reorder routes (issue #1150, ADR-175). Quantities are decimal strings with three places; amounts are integer
+ * Bodies of the reorder routes (issue #1150, ADR-177). Quantities are decimal strings with three places; amounts are integer
  * minor units.
  */
 final class ReorderApi {

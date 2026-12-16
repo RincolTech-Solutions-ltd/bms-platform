@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Reorder } from '../../../api/reorder';
-import { buildLines, lineFacts, orderCaption, orderCount, runsOutWords, suggestionWords, wholeQty } from './reorder-state';
+import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, orderCaption, orderCount, runsOutWords, suggestionWords } from './reorder-state';
 
-// The Running out page's words and order lines (issue #1150, ADR-175, FR-RET-124). Fabricated names and figures.
+// The Running out page's words and order lines (issue #1150, ADR-177, FR-RET-124). Fabricated names and figures.
 
 const PLAN: Reorder = {
   as_of: '2026-12-17',
@@ -30,6 +30,8 @@ describe('the running out words', () => {
     const [first, second] = PLAN.suppliers?.[0].lines ?? [];
     expect(lineFacts(first)).toBe('Test Shop 01: 2 piece left, sells about 4.667 a week');
     expect(lineFacts(second)).toBe('Test Shop 02: 0 piece left, 5 on order, sells about 1 a week');
+    // Out for the whole 8 weeks: still listed, and the line says why it sold nothing.
+    expect(lineFacts({ ...second, on_order: '0.000', sold_per_week: '0.000' })).toBe('Test Shop 02: 0 piece left, none sold in 8 weeks while out');
   });
 
   it('says a carton with what it holds, and a typed number changes it', () => {
@@ -41,25 +43,25 @@ describe('the running out words', () => {
 
 describe('the lines one tap sends', () => {
   it('sends every line of a named supplier at its suggestion, never an item with no supplier', () => {
-    const lines = buildLines(PLAN, {}, new Set());
+    const lines = buildLines(PLAN);
     expect(lines).toEqual([
       { supplier_id: 's1', branch_id: 'b1', product_id: 'p1', unit_id: 'u1', qty: '2', cost_minor: 1_000 },
       { supplier_id: 's1', branch_id: 'b2', product_id: 'p1', unit_id: undefined, qty: '3', cost_minor: 100 },
     ]);
     expect(orderCount(lines)).toBe(2);
+    expect(buildLines(undefined)).toEqual([]);
+  });
+});
+
+describe('the delivery days page (issue #1150, FR-RET-124)', () => {
+  it('takes whole days from 0 to 90, and an empty box clears them', () => {
+    expect([leadDaysProblem(''), leadDaysProblem(' 0 '), leadDaysProblem('10'), leadDaysProblem('90')]).toEqual([null, null, null, null]);
+    expect([leadDaysValue(''), leadDaysValue(' 0 '), leadDaysValue('10')]).toEqual([null, 0, 10]);
   });
 
-  it('takes a typed number, leaves out an unticked line and a line set to nothing', () => {
-    expect(buildLines(PLAN, { 'b1/p1': '5' }, new Set(['b2/p1']))).toEqual([
-      { supplier_id: 's1', branch_id: 'b1', product_id: 'p1', unit_id: 'u1', qty: '5', cost_minor: 1_000 },
-    ]);
-    expect(buildLines(PLAN, { 'b1/p1': '0', 'b2/p1': 'abc' }, new Set())).toEqual([]);
-  });
-
-  it('reads a typed quantity as a whole number of at least one', () => {
-    expect(wholeQty(' 4 ')).toBe(4);
-    expect(wholeQty('0')).toBeNull();
-    expect(wholeQty('2.5')).toBeNull();
+  it('says what is wrong with bad input, so it never clears the days by mistake', () => {
+    for (const bad of ['abc', '2.5', '-3', '7 days']) expect(leadDaysProblem(bad), bad).toMatch(/whole number/);
+    expect(leadDaysProblem('91')).toMatch(/90 days or fewer/);
   });
 });
 

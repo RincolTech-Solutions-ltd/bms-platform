@@ -294,7 +294,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.retailCatalogue -> bms.api.documents "Stores item photos and receipt photos as checked, re-encoded uploads and reads them back for the PWA (ADR-053, ADR-124); registers who may read a receipt photo from each record's own rule"
         bms.api.retailSales -> bms.api.retailCatalogue "Adds and reads the receipt photo of a sale through ReceiptPhotos (ADR-124)"
         bms.api.retailPurchasing -> bms.api.retailCatalogue "Adds and reads the receipt photo of a delivery through ReceiptPhotos (ADR-124)"
-        bms.api.retailPurchasing -> bms.api.retailReports "Reads the selling pace and days left through SalesPace, the evening report's run-out calculation, for the reorder brain (ADR-175)"
+        bms.api.retailPurchasing -> bms.api.retailReports "Reads the selling pace and days left through SalesPace, the evening report's run-out calculation, for the reorder brain (ADR-177)"
         bms.api.retailStock -> bms.api.retailCatalogue "Adds and reads the receipt photo of a usage or damage entry through ReceiptPhotos (ADR-124)"
         bms.api.retailCashbook -> bms.api.retailCatalogue "Adds and reads the receipt photo of an expense through ReceiptPhotos (ADR-124)"
         bms.api.retailCatalogue -> bms.api.tenancy "Reads the tenant currency, the units capability and the business's low stock level (ADR-165); takes the next label code number from the tenant sequences"

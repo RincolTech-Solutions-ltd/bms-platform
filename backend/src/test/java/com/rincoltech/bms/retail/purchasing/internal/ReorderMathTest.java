@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 /**
- * The rules of the reorder brain (issue #1150, ADR-175): the blended pace, the run-out test against the supplier's lead days,
+ * The rules of the reorder brain (issue #1150, ADR-177): the blended pace, the run-out test against the supplier's lead days,
  * and the suggestion in whole packs. Fabricated quantities only.
  */
 class ReorderMathTest {
@@ -46,10 +46,20 @@ class ReorderMathTest {
         // A longer lead time lists an item a short one does not.
         assertThat(ReorderMath.runsOut(q("10"), BigDecimal.ZERO, q("20"), 7)).isFalse();
         assertThat(ReorderMath.runsOut(q("10"), BigDecimal.ZERO, q("20"), 60)).isTrue();
-        // Negative stock is none; an item that did not sell never runs out by pace.
+        // Negative stock is none; an item with stock that did not sell never runs out by pace.
         assertThat(ReorderMath.runsOut(q("-3"), BigDecimal.ZERO, q("1"), 7)).isTrue();
-        assertThat(ReorderMath.runsOut(q("0"), BigDecimal.ZERO, BigDecimal.ZERO, 7))
-                .isFalse();
+        assertThat(ReorderMath.runsOut(q("4"), q("0"), q("0"), 7)).isFalse();
+    }
+
+    @Test
+    void anItemOutForTheWholeWindowStaysListedAsOutNowWithOnePack() {
+        // It sold nothing because there was none: out now, unless something is already on order.
+        assertThat(ReorderMath.runsOut(q("0"), q("0"), q("0"), 7)).isTrue();
+        assertThat(ReorderMath.runsOut(q("-2"), null, null, 7)).isTrue();
+        assertThat(ReorderMath.runsOut(q("0"), q("10"), q("0"), 7)).isFalse();
+        assertThat(ReorderMath.daysLeft(q("0"), q("0"))).isZero();
+        // With no pace the suggestion is the least an order holds: one carton of 12.
+        assertThat(ReorderMath.suggest(q("0"), q("0"), q("0"), 7, q("12"))).isEqualByComparingTo("1");
     }
 
     @Test

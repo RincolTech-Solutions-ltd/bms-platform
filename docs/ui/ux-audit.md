@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 159 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 160 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -253,7 +253,8 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/profit` | Daily profit | `page-profit` v2 | meets: bounded by dates, grouped | meets: branches open the branch page; See the sales behind it | meets |
 | `/staff/retail/evening-report` | Evening report | `page-evening-report` v1 | meets: one day, picked at the top, live figures with a small As sent switch for the copy sent; a report only, no form (ADR-170); under Money, only where the operator opened it | meets: Share picture and Save PDF; the settings live in Retail settings | meets |
 | `/staff/retail/purchase-orders` | Purchase orders | `page-purchase-orders` v1 | meets: paged | meets: each order opens | meets |
-| `/staff/retail/reorder` | Running out | `page-reorder` v1 | meets: one list grouped by supplier, one Make orders button (#1150, ADR-175) | meets: no menu row; a link row on Purchase orders and search find it; each item opens the item page, each order made opens its order | meets: an empty list is one line |
+| `/staff/retail/reorder` | Running out | `page-reorder` v1 | meets: a report, no form: one read-only list grouped by supplier and one Make draft orders button; numbers change on each draft order, delivery days on their own page (#1150, ADR-177) | meets: no menu row; a link row on Purchase orders and search find it; each item opens the item page, each supplier's Change delivery days opens its page, each order made opens its order | meets: an empty list is one line |
+| `/staff/retail/reorder/suppliers/$supplierId` | Delivery days | `page-reorder-lead-days` v1 | meets: one field and Save; saving makes no order, bad input shows a field error and is never sent (#1150, ADR-177) | meets: under Running out in the trail, with the supplier's name; Cancel and Save go back to the list | meets |
 | `/staff/retail/purchase-orders/$orderId` | Purchase order | `page-purchase-order` v1 | meets: one record | meets: supplier and each item open (this change) | meets |
 | `/staff/retail/purchase-orders/$orderId/edit` | Change order | `page-purchase-order-edit` v1 | meets: one form | meets | meets |
 | `/staff/retail/purchase-orders/$orderId/receive` | Receive goods | `page-order-receive` v1 | meets: one form | meets | meets |

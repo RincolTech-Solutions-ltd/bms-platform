@@ -1,4 +1,4 @@
--- V171: a supplier's lead time, for the reorder brain (issue #1150, ADR-175).
+-- V171: a supplier's lead time, for the reorder brain (issue #1150, ADR-177).
 --
 -- The Running out page lists the items that will run out before an order placed today can arrive, and suggests how many to
 -- order. How long a supplier takes to deliver is the one fact it needs that the app did not keep: lead_days, whole days from
@@ -19,4 +19,4 @@ ALTER TABLE retail_suppliers ADD CONSTRAINT retail_suppliers_lead_days_chk
 ALTER TABLE retail_suppliers VALIDATE CONSTRAINT retail_suppliers_lead_days_chk;
 
 COMMENT ON COLUMN retail_suppliers.lead_days IS
-    'Whole days from an order to the goods arriving, 0 to 90; null when never set, and the reorder brain then uses 7 (issue #1150, ADR-175).';
+    'Whole days from an order to the goods arriving, 0 to 90; null when never set, and the reorder brain then uses 7 (issue #1150, ADR-177).';

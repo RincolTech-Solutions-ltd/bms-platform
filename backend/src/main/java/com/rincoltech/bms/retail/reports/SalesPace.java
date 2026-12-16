@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * The selling pace of items per shop and the days their stock lasts at it: the one run-out calculation of the evening close
- * report (issue #1144, ADR-170) and of the reorder brain (issue #1150, ADR-175). Both read it here, so an item "about to run
+ * report (issue #1144, ADR-170) and of the reorder brain (issue #1150, ADR-177). Both read it here, so an item "about to run
  * out" on the owner's WhatsApp and on the Running out page is judged by the same query and the same rounding.
  *
  * <p>It reads no principal and applies no permission: quantities only, no cost and no price. The caller scopes the branches.

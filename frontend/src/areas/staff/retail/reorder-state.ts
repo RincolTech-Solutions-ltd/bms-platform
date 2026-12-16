@@ -1,6 +1,6 @@
 import type { Reorder, ReorderBuildLine, ReorderLine } from '../../../api/reorder';
 
-// The words and the order lines of the Running out page (issue #1150, ADR-175), pure so they are tested on their own.
+// The words and the order lines of the Running out page (issue #1150, ADR-177), pure so they are tested on their own.
 
 /** A line's own key: the same item at two shops is two lines. */
 export const lineKey = (l: Pick<ReorderLine, 'branch_id' | 'product_id'>) => `${l.branch_id ?? ''}/${l.product_id ?? ''}`;
@@ -25,7 +25,8 @@ export function lineFacts(l: ReorderLine): string {
   const unit = l.unit ?? '';
   const parts = [`${plainQty(l.left)} ${unit} left`.replace(/\s+/g, ' ').trim()];
   if (Number(l.on_order ?? 0) > 0) parts.push(`${plainQty(l.on_order)} on order`);
-  parts.push(`sells about ${plainQty(l.sold_per_week)} a week`);
+  // An item out for the whole 8 weeks sold nothing because there was none (issue #1150): it stays listed as out now.
+  parts.push(Number(l.sold_per_week ?? 0) > 0 ? `sells about ${plainQty(l.sold_per_week)} a week` : 'none sold in 8 weeks while out');
   return `${l.branch_name ? `${l.branch_name}: ` : ''}${parts.join(', ')}`;
 }
 
@@ -37,31 +38,36 @@ export function suggestionWords(l: ReorderLine, qty?: string): string {
   return `${q} ${l.buy_unit ?? ''} (${base} ${l.unit ?? ''})`.replace(/\s+\)/, ')').trim();
 }
 
-/** A quantity a person typed: a whole number of at least 1, or null. */
-export function wholeQty(typed: string): number | null {
-  const t = typed.trim();
-  if (!/^\d+$/.test(t)) return null;
-  const n = Number(t);
-  return n >= 1 ? n : null;
-}
-
 /**
- * The lines to send for one tap: every line of a supplier the list names, at the quantity the person left (the suggestion
- * unless changed), skipping a line set to nothing. Items with no supplier cannot be ordered here.
+ * The lines to send for one tap: every line of a supplier the list names, at its suggestion. The list is a report (owner rule:
+ * forms on their own page), so a number is changed, or a line taken out, on the draft order each tap makes. Items with no
+ * supplier cannot be ordered here.
  */
-export function buildLines(plan: Reorder | undefined, typed: Record<string, string>, skipped: ReadonlySet<string>): ReorderBuildLine[] {
+export function buildLines(plan: Reorder | undefined): ReorderBuildLine[] {
   const out: ReorderBuildLine[] = [];
   for (const g of plan?.suppliers ?? []) {
     if (!g.supplier_id) continue;
     for (const l of g.lines ?? []) {
-      const key = lineKey(l);
-      if (skipped.has(key) || !l.branch_id || !l.product_id) continue;
-      const qty = typed[key] === undefined ? plainQty(l.qty) : String(wholeQty(typed[key]) ?? '');
-      if (qty === '' || qty === '0') continue;
+      const qty = plainQty(l.qty);
+      if (!l.branch_id || !l.product_id || qty === '0') continue;
       out.push({ supplier_id: g.supplier_id, branch_id: l.branch_id, product_id: l.product_id, unit_id: l.unit_id, qty, cost_minor: l.cost_minor ?? 0 });
     }
   }
   return out;
+}
+
+/** What is wrong with typed delivery days, or null: an empty box clears them (7 is then used), else whole days from 0 to 90. */
+export function leadDaysProblem(typed: string): string | null {
+  const t = typed.trim();
+  if (t === '') return null;
+  if (!/^\d+$/.test(t)) return 'Type the days as a whole number, like 7.';
+  return Number(t) > 90 ? 'Type 90 days or fewer.' : null;
+}
+
+/** The delivery days to send, null to clear them; only called once leadDaysProblem has nothing to say. */
+export function leadDaysValue(typed: string): number | null {
+  const t = typed.trim();
+  return t === '' ? null : Number(t);
 }
 
 /** How many orders one tap makes: one per supplier and shop. */

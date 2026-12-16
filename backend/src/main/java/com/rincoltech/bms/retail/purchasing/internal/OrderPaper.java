@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.documents.Documents;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.Letterheads;
 import com.rincoltech.bms.core.tenancy.Letterheads.Letterhead;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.Order;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderLine;
 import java.math.BigDecimal;
@@ -16,12 +17,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A purchase order as a clean one-page PDF (issue #1150, ADR-175), the file the owner shares to the supplier's WhatsApp from
+ * A purchase order as a clean one-page PDF (issue #1150, ADR-177), the file the owner shares to the supplier's WhatsApp from
  * the order page: the business letterhead, the supplier, the date expected, every line in the unit it was ordered in with its
  * cost, and the total. Laid out by the shared document renderer (ADR-034, template {@code purchase_order}) in the render place
  * of files people share from their phone (ADR-061), so it never waits behind a report. Nothing is stored.
@@ -52,10 +54,22 @@ class OrderPaper {
         this.reading.setReadOnly(true);
     }
 
-    /** The PDF of an order the caller may open; 404 as {@link OrdersService#get} otherwise. */
+    /** The PDF of an approved (sent) order the caller may open; 404 as {@link OrdersService#get}, 409 for any other status. */
     byte[] pdf(UUID id) {
-        Map<String, Object> model = reading.execute(status -> model(orders.get(id)));
+        Map<String, Object> model = reading.execute(status -> model(shareable(orders.get(id))));
         return documents.renderSharedPdf(TEMPLATE, () -> model);
+    }
+
+    /** A draft may still wait for a second person (ADR-033), so only a sent order with goods to come goes to the supplier. */
+    static Order shareable(Order o) {
+        if ("sent".equals(o.status()) || "partly_received".equals(o.status())) {
+            return o;
+        }
+        throw new ApiException(
+                HttpStatus.CONFLICT,
+                "order_not_shareable",
+                "Order not approved",
+                "Only an order that was approved and sent is shared with the supplier. Send this one first.");
     }
 
     Map<String, Object> model(Order o) {
@@ -85,9 +99,6 @@ class OrderPaper {
         doc.put("title", "PURCHASE ORDER");
         doc.put("number", o.orderNo());
         doc.put("date", date(o.orderedOn()));
-        if ("cancelled".equals(o.status())) {
-            doc.put("voided", "CANCELLED");
-        }
         Map<String, Object> to = new LinkedHashMap<>();
         to.put("name", o.supplierName());
         Map<String, Object> ref = new LinkedHashMap<>();
@@ -142,8 +153,11 @@ class OrderPaper {
         return qty == null ? "" : new BigDecimal(qty).stripTrailingZeros().toPlainString();
     }
 
-    /** The table's even-row tint: the brand colour 88 percent of the way to white, as every document's. */
+    /** The table's even-row tint: the brand colour 88 percent of the way to white, as every document's; light grey without one. */
     static String tint(String hex) {
+        if (hex == null || !hex.matches("#[0-9A-Fa-f]{6}")) {
+            return "#F2F2F2";
+        }
         int rgb = Integer.parseInt(hex.substring(1), 16);
         int[] c = {(rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF};
         StringBuilder out = new StringBuilder("#");

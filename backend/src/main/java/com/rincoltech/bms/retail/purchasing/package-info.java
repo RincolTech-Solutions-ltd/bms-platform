@@ -5,7 +5,7 @@
  * stock movements and its journal entries (ADR-020 decision 5): the price can no longer fail to
  * reach the product, the bug class ADR-020 was written to prevent.
  *
- * <p>The reorder brain (issue #1150, ADR-175) reads the selling pace through {@code retail.reports.SalesPace}, the run-out
+ * <p>The reorder brain (issue #1150, ADR-177) reads the selling pace through {@code retail.reports.SalesPace}, the run-out
  * calculation of the evening report, and the purchase order PDF is laid out by {@code core.documents}.
  */
 @ApplicationModule(

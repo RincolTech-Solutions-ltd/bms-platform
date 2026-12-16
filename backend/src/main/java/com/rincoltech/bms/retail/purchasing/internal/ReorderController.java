@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code /api/v1/retail/reorder} (purchasing capability; issue #1150, ADR-175; chapter 7 section 7.11.20). Each answers 404
+ * {@code /api/v1/retail/reorder} (purchasing capability; issue #1150, ADR-177; chapter 7 section 7.11.20). Each answers 404
  * {@code capability_not_enabled} while purchasing is off.
  */
 @RestController

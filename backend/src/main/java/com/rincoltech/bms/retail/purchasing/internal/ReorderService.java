@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,7 +44,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The reorder brain (issue #1150, ADR-175): which items run out before the next delivery, how many to order, and one tap that
+ * The reorder brain (issue #1150, ADR-177): which items run out before the next delivery, how many to order, and one tap that
  * makes a draft purchase order per supplier and shop. The pace is {@link SalesPace}, the run-out calculation of the evening
  * report (#1144); the rules are {@link ReorderMath}. An order made here is an ordinary draft ({@link OrdersService}): it is
  * checked, numbered and audited as one raised by hand, and sending it keeps its approval rule.
@@ -54,6 +55,8 @@ class ReorderService {
     static final String PATH = "/api/v1/retail/reorder";
     /** Rows read from each pace window; a business past it is told the list may be short. */
     static final int PACE_LIMIT = 2_000;
+    /** How far back an item out of stock must have sold to stay listed as out now: a year, so a dead line drops off. */
+    static final int OUT_SINCE_DAYS = 365;
     /** Orders one tap may make. */
     static final int MAX_ORDERS = 20;
 
@@ -108,8 +111,17 @@ class ReorderService {
         List<ItemPace> recent = pace.pace(ids, today, ReorderMath.RECENT_DAYS, null, PACE_LIMIT);
         Map<String, BigDecimal> recentSold = new HashMap<>();
         recent.forEach(p -> recentSold.put(ReorderRepository.key(p.branchId(), p.productId()), p.sold()));
+        // Items out for the whole window sold nothing in it, so the pace query misses them: they stay listed as out
+        // now.
+        List<ItemPace> items = new ArrayList<>(longer);
+        Set<String> paced = new HashSet<>();
+        longer.forEach(p -> paced.add(ReorderRepository.key(p.branchId(), p.productId())));
+        List<ItemPace> out = repo.outOfStock(ids, today.minusDays(OUT_SINCE_DAYS), PACE_LIMIT);
+        out.stream()
+                .filter(p -> !paced.contains(ReorderRepository.key(p.branchId(), p.productId())))
+                .forEach(items::add);
         Set<UUID> productIds = new LinkedHashSet<>();
-        longer.forEach(p -> productIds.add(p.productId()));
+        items.forEach(p -> productIds.add(p.productId()));
 
         Map<UUID, UUID> last = repo.lastSupplier(productIds);
         Map<UUID, SupplierRow> suppliers = repo.suppliers(new LinkedHashSet<>(last.values()));
@@ -121,7 +133,7 @@ class ReorderService {
         Map<UUID, List<Line>> bySupplier = new LinkedHashMap<>();
         Map<UUID, SupplierRow> groupOf = new HashMap<>();
         UUID none = new UUID(0L, 0L);
-        for (ItemPace p : longer) {
+        for (ItemPace p : items) {
             String key = ReorderRepository.key(p.branchId(), p.productId());
             SupplierRow s = suppliers.get(last.get(p.productId()));
             if (s != null && !s.active()) {
@@ -188,7 +200,8 @@ class ReorderService {
         groups.sort(Comparator.comparing((SupplierGroup g) -> g.supplierId() == null)
                 .thenComparingInt(g -> g.lines().getFirst().daysLeft())
                 .thenComparing(g -> g.supplierName() == null ? "" : g.supplierName()));
-        return reorder(today, longer.size() >= PACE_LIMIT, groups);
+        boolean truncated = longer.size() >= PACE_LIMIT || recent.size() >= PACE_LIMIT || out.size() >= PACE_LIMIT;
+        return reorder(today, truncated, groups);
     }
 
     private Reorder reorder(LocalDate today, boolean truncated, List<SupplierGroup> groups) {
@@ -229,6 +242,12 @@ class ReorderService {
         Set<UUID> supplierIds = new LinkedHashSet<>();
         r.lines().forEach(l -> supplierIds.add(l.supplierId()));
         Map<UUID, SupplierRow> suppliers = repo.suppliers(supplierIds);
+        if (!suppliers.keySet().containsAll(supplierIds)) {
+            throw ApiException.validation(List.of(new FieldProblem(
+                    "lines",
+                    "unknown_supplier",
+                    "A supplier on the list is not one of this business's. Open the list again.")));
+        }
         LocalDate today = clock.today(tenant.profile().timezone());
         List<Order> made = new ArrayList<>();
         for (List<BuildLine> lines : groups.values()) {

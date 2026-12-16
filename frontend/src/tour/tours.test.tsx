@@ -26,7 +26,7 @@ import { DocumentsPage } from '../areas/staff/retail/documents';
 import { QuotationsPage } from '../areas/staff/retail/quotations';
 import { ReturnsPage } from '../areas/staff/retail/returns';
 import { PurchaseOrdersPage } from '../areas/staff/retail/purchase-orders';
-import { ReorderPage } from '../areas/staff/retail/reorder';
+import { LeadDaysPage, ReorderPage } from '../areas/staff/retail/reorder';
 import { LandedCostsPage } from '../areas/staff/retail/landed-costs';
 import { CataloguePage } from '../areas/staff/retail/catalogue';
 import { ControlsPage } from '../areas/staff/retail/controls';
@@ -176,6 +176,8 @@ function screen(path: string | undefined): ReactElement {
       return <PurchaseOrdersPage />;
     case '/staff/retail/reorder':
       return <ReorderPage />;
+    case '/staff/retail/reorder/suppliers/$supplierId':
+      return <LeadDaysPage supplierId="s0000000-0000-4000-8000-000000000001" />;
     case '/staff/retail/landed-costs':
       return <LandedCostsPage />;
     case '/staff/retail/controls':
@@ -413,6 +415,7 @@ const AUDIENCE: Record<string, Me[]> = {
   'capability-purchasing': [BUYER],
   'page-purchase-orders': [BUYER],
   'page-reorder': [BUYER],
+  'page-reorder-lead-days': [BUYER],
   'page-landed-costs': [BUYER],
   'page-controls': [ADMIN],
 };

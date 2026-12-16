@@ -6,7 +6,7 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 
 /**
- * The arithmetic of the reorder brain (issue #1150, ADR-175), pure so a test pins every rule. The pace comes from {@link
+ * The arithmetic of the reorder brain (issue #1150, ADR-177), pure so a test pins every rule. The pace comes from {@link
  * SalesPace}, the run-out calculation of the evening report (#1144); this class only blends two of its windows and turns the
  * pace into a quantity.
  *
@@ -49,11 +49,12 @@ final class ReorderMath {
 
     /**
      * True when what is left (negative counts as none) and on order lasts fewer than lead plus review days, judged exactly:
-     * (left + on order) times {@link #BLEND_DAYS} under blended sold times (lead + review).
+     * (left + on order) times {@link #BLEND_DAYS} under blended sold times (lead + review). An item with no sales in the window
+     * is listed only when it is out now with nothing on order: it sold nothing because there was none to sell.
      */
     static boolean runsOut(BigDecimal qty, BigDecimal onOrder, BigDecimal blended, int leadDays) {
         if (blended == null || blended.signum() <= 0) {
-            return false;
+            return qty.signum() <= 0 && nz(onOrder).signum() <= 0;
         }
         BigDecimal have = qty.max(BigDecimal.ZERO).add(nz(onOrder));
         return have.multiply(BigDecimal.valueOf(BLEND_DAYS))

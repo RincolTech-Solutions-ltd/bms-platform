@@ -3,6 +3,9 @@ package com.rincoltech.bms.retail.purchasing;
 import static com.rincoltech.bms.retail.RetailTestSupport.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.RetailTestSupport;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,7 +20,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The reorder brain (FR-RET-124, issue #1150, ADR-175): an item that runs out before the supplier can deliver is listed under
+ * The reorder brain (FR-RET-124, issue #1150, ADR-177): an item that runs out before the supplier can deliver is listed under
  * the supplier it was last bought from, with a suggestion in whole cartons; one tap makes a draft order per supplier and shop,
  * once for a repeated key, and the item then drops off the list because it is on order; the order's PDF is the file shared on
  * WhatsApp; a supplier's lead days change what is listed; an item never bought from a supplier is listed apart. The clock is
@@ -117,12 +120,20 @@ class RetailReorderIT extends LandedCostTestBase {
         // 20 on order and 2 left last long enough: the item is off the list.
         assertThat(lineOf(reorder(), product)).isNull();
 
-        // The order's PDF, the file shared on WhatsApp.
+        // A draft is not shared: it may still wait for a second person's approval (ADR-033).
+        String pdfPath = "/api/v1/retail/purchase-orders/" + order.get("id").asString() + "/pdf";
+        // Asked as a file, as the order page asks (the route produces only a PDF, so the refusal is read by its
+        // status).
+        ResponseEntity<byte[]> draftPdf = http.exchange(
+                pdfPath, HttpMethod.GET, new HttpEntity<>(api.headers(BUYER, "*", Map.of())), byte[].class);
+        assertThat(draftPdf.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        // Once sent, the order's PDF is the file shared on WhatsApp.
+        ResponseEntity<JsonNode> sent =
+                keyed("/purchase-orders/" + order.get("id").asString() + "/send", Map.of(), BUYER);
+        assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.OK);
         ResponseEntity<byte[]> pdf = http.exchange(
-                "/api/v1/retail/purchase-orders/" + order.get("id").asString() + "/pdf",
-                HttpMethod.GET,
-                new HttpEntity<>(api.headers(BUYER, "*", Map.of())),
-                byte[].class);
+                pdfPath, HttpMethod.GET, new HttpEntity<>(api.headers(BUYER, "*", Map.of())), byte[].class);
         assertThat(pdf.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(pdf.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PDF);
         assertThat(new String(pdf.getBody(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII))
@@ -163,6 +174,76 @@ class RetailReorderIT extends LandedCostTestBase {
         JsonNode last = apart.get("suppliers").get(apart.get("suppliers").size() - 1);
         assertThat(last.has("supplier_id")).isFalse();
         assertThat(last.get("lines").get(0).get("product_id").asString()).isEqualTo(product2.toString());
+    }
+
+    // JUSTIFICATION-A3: the three tests the review asked for (out now, another business's supplier, the order cap).
+    @Test
+    void anItemOutForTheWholeWindowStaysListedAsOutNowWithOnePack() {
+        receive(hq, product, "5", 100);
+        assertThat(api.sell(hq, "cash", product, "5").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // The sale moves to 1 July, 99 days back: nothing sold in the 8 weeks because there was none to sell.
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_sales SET sale_date = DATE '2026-07-01' WHERE tenant_id = '" + t.tenantId()
+                        + "'; END $$")
+                .update();
+
+        JsonNode line = lineOf(reorder(), product);
+        assertThat(line).as("an item out for the whole window is still listed").isNotNull();
+        assertThat(line.get("left").asString()).isEqualTo("0.000");
+        assertThat(line.get("days_left").asInt()).isZero();
+        assertThat(line.get("sold_per_week").asString()).isEqualTo("0.000");
+        assertThat(line.get("qty").asString()).isEqualTo("1.000");
+        // An item that never sold is no reorder, out or not.
+        assertThat(lineOf(reorder(), product2)).isNull();
+    }
+
+    @Test
+    void anotherBusinessesSupplierIsNeitherChangedNorOrderedFrom() {
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-reorder-other", false, true);
+        RetailTestSupport theirs = new RetailTestSupport(http, other);
+        UUID theirSupplier = RetailTestSupport.id(theirs.post("/suppliers", Map.of("name", "Test Supplier 02"), BUYER));
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("lead_days", 30);
+        ResponseEntity<JsonNode> set =
+                api.call(HttpMethod.PUT, "/reorder/suppliers/" + theirSupplier, body, BUYER, "*", Map.of());
+        assertThat(set.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        String withDays = "SELECT count(*) FROM retail_suppliers WHERE id = ? AND lead_days IS NOT NULL";
+        assertThat(scalar(withDays, theirSupplier)).isZero();
+
+        Map<String, Object> l = new LinkedHashMap<>();
+        l.put("supplier_id", theirSupplier);
+        l.put("branch_id", hq);
+        l.put("product_id", product);
+        l.put("qty", "2");
+        l.put("cost_minor", 100);
+        ResponseEntity<JsonNode> built =
+                api.postKeyed("/reorder/orders", Map.of("lines", List.of(l)), BUYER, "*", key());
+        assertThat(built.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(built.getBody().get("errors").get(0).get("field").asString()).isEqualTo("lines");
+        assertThat(built.getBody().get("errors").get(0).get("code").asString()).isEqualTo("unknown_supplier");
+        assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
+    }
+
+    @Test
+    void oneTapMakesAtMostTwentyOrders() {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            Map<String, Object> l = new LinkedHashMap<>();
+            l.put("supplier_id", UUID.randomUUID());
+            l.put("branch_id", hq);
+            l.put("product_id", product);
+            l.put("qty", "1");
+            l.put("cost_minor", 100);
+            lines.add(l);
+        }
+        ResponseEntity<JsonNode> built = api.postKeyed("/reorder/orders", Map.of("lines", lines), BUYER, "*", key());
+        assertThat(built.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(built.getBody().get("errors").get(0).get("code").asString()).isEqualTo("too_many_orders");
+        assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
     }
 
     @Test

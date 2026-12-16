@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** {@link SalesPace} (issue #1150, ADR-175): the stock health report's pace query, the one #1144 reads too. */
+/** {@link SalesPace} (issue #1150, ADR-177): the stock health report's pace query, the one #1144 reads too. */
 @Service
 class SalesPaceService implements SalesPace {
 
