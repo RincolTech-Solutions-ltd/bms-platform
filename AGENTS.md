@@ -1503,6 +1503,20 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `/staff/retail/cash-summary/why` (screen `cashWhy`: cash book, till and profit read; tour `page-cash-why`). Tests: `RetailCashGapIT`, `CashGapRulesTest`,
   `CashGapSentenceTest`, `cash-why.dom.test.tsx`, `cash-state.test.ts`, `layout/cash-why.layout.test.ts`. Rule 51 of
   `docs/ui-rules.md`.
+- **Built (the Cash summary drills like the other reports, issue #1164, ADR-168 as amended, FR-RET-27, FR-RET-31):** no migration, no
+  permission. `GET /retail/reports/cash/daily` adds `banking_flag` per day (the banking report's `CashFlag` with the tenant
+  tolerance, profit readers only) and `banking_difference_minor` beside it (the banking report's own difference, so the page never
+  works the amount out). A level row also shows the ledger's other changes (`other_movements_minor`, when not zero), and the
+  closing everywhere, the day's card included, is `closing_minor` plus `other_movements_minor` (`dayClosing`), the books' cash,
+  so opening + in - out + other changes = closing; days and imported days are both counted as business days. PWA: `/staff/retail/cash-summary` is the period picker over the shared drill-down (`ListChain`
+  with local groups, `?drill=`, Back one level), shop, year, month, day, then the day's card with every line (no Show every line;
+  `DayCard` takes `children` for what a day offers next); the shop level is left out with one shop chosen or one shop in the
+  period; it opens on the newest month's days, as Expenses does, the first crumb All as on every list (#1162). Each row: cash in, cash out and expected under the name, the closing cash (on each
+  shop's last day, added across shops) at the right, or the expected when the closing is not sent; a day says its shortfall or
+  surplus in words (`cashPeriodTotals`, `dayInOut`, `dayFlagWords` in `cash-state.ts`). Totals are summed in the browser from the
+  one request's day rows, so no summary endpoint. Tour `page-cash-summary` v4 (the #1146 Why? kept), help article and video script updated; the video taps down to the day's card. Tests:
+  `RetailCashbookBankingIT`, `cash-summary.test.tsx`, `cash-summary-drill.dom.test.tsx`, `layout/cash-summary.layout.test.ts`.
+  Rule 42 of `docs/ui-rules.md` names the exception.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API

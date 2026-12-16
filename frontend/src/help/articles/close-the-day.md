@@ -9,7 +9,7 @@ words: close, end of day, closing, till, cash, banking, bank, savings, set aside
 ---
 At the end of the day, check the cash, set aside the day's savings and record the cash you bank.
 
-1. Open **Cash book** under Money. The card for each shop and day walks from the opening cash to the closing cash.
+1. Open **Cash book** under Money. It goes shop, year, month, then day, and each row shows the cash in, the cash out, any other changes made in the books, the cash expected and the closing cash. A shortfall or surplus is written on the day. Tap the day: its card walks from the opening cash to the closing cash. Back goes up one level.
    ![The day's card in the cash book](close-the-day-1.webp)
 2. Open **Savings** and tap the round **+** at the bottom (Add savings). Pick the date and check the amount to set aside for the day. Tap **Save savings**, then **Done**.
    ![Set money aside for the day](close-the-day-2.webp)

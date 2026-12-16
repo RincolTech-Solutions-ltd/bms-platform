@@ -914,6 +914,37 @@ th[scope='rowgroup'] .cat-head {
   min-width: 0;
 }
 
+/* The Cash summary's level rows (issue #1164): cash in, cash out and expected under the name, each with its word, wrapping
+   inside the phone; the closing cash at the right with its word small over it. A shortfall or surplus is words in the text
+   colour, never a colour alone. */
+.rt-cash-figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.rt-cash-figs > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rt-cash-flag {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.rt-cash-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.rt-cash-word {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
 .rt-group-trail ol {
   display: flex;
   flex-wrap: nowrap;

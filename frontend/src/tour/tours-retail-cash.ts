@@ -449,15 +449,16 @@ export const advanceRepayPage: Tour = {
 
 export const cashSummaryPage: Tour = {
   id: 'page-cash-summary',
-  // Version 3: a day that looks wrong has one small Why? beside its name (issue #1146).
-  version: 3,
+  // Version 3: a day that looks wrong has one small Why? beside its name (issue #1146). Version 4: shop, year, month and day,
+  // each row with its totals, a day opening onto its lines (issue #1164), the Why? kept on the day's card.
+  version: 4,
   title: 'This page: cash summary',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/cash-summary',
   steps: [
     step({ id: 'window', target: 'cash-window', title: 'Choose the dates', body: 'It starts with the last seven days. Change the first and the last day to see more.' }),
-    step({ id: 'days', target: 'cash-days', title: 'One card for each shop and day', body: 'Each card shows the closing cash and the cash expected. Tap Show every line for the rest. Tap a name, such as Expenses, to see its rows. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
+    step({ id: 'days', target: 'cash-days', title: 'Shop, year, month, then day', body: 'Each row shows the cash in, the cash out, the cash expected and the closing cash. Tap a row to go down one level; a day opens onto every line. A shortfall or surplus is said in words. Back goes up one level. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
   ],
 };
 

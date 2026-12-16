@@ -239,7 +239,7 @@ const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level
  * Issue #1142: a category or item level (the owner may put one above the month) is the same: it opens on its own only when it
  * holds a single group, so the list never picks one category out of several for the person.
  */
-function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures: CashFigures<T>, shopName: (id: string | undefined) => string, range: ListSelection = {}): Map<string, string> {
+export function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures: CashFigures<T>, shopName: (id: string | undefined) => string, range: ListSelection = {}): Map<string, string> {
   const open = new Map<string, string>();
   let sel: ListSelection = range;
   let parent = '';
