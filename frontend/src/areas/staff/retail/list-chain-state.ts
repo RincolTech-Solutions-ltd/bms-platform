@@ -62,8 +62,10 @@ export function parseOf<L extends string>(text: string | null, order: readonly L
   }
 }
 
-/** Which list the choice belongs to: stock, past restocks, past usage and damage and each cash book list remember their own. */
-export type ListName = 'stock' | 'restocks' | 'usage' | CashList;
+/** Which list the choice belongs to: stock, past restocks, past usage and damage and each cash book list remember their own;
+ * the Cash summary (issue #1164) only reads under its name: it passes useListView a start (its newest month), so no open place
+ * is written, and it offers no Group by or view choice, so setChain and setView, the only writers, are never called for it. */
+export type ListName = 'stock' | 'restocks' | 'usage' | 'cashSummary' | CashList;
 
 /** The cash book record lists (issue #816), grouped with a total at every level as the owner's old app did. */
 export type CashList = 'expenses' | 'bankings' | 'savings' | 'withdrawals' | 'advances' | 'expensesReport';

@@ -508,7 +508,12 @@ const SHOTS = {
       await button(page, 'Exact').click();
       await tour(page, 'sale-save').click();
       await page.waitForTimeout(2500);
-      await spa(page, '/staff/retail/cash-summary');
+      // Issue #1164: one shop chosen and `?day=` today, so the drill-down opens straight onto that shop's card for the day,
+      // whatever days and shops the mock holds (the business day in the app's zone, as businessToday works it).
+      await chooseBranch(page, 'Test Shop Ntinda (NTD)');
+      const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+      await spa(page, `/staff/retail/cash-summary?day=${today}`);
+      await tour(page, 'cash-days').locator('.rt-card').first().waitFor();
       await shoot(page, 'close-the-day-1.webp', tour(page, 'cash-days').getByText(/Test Shop Ntinda \(NTD\), \d+ \w+ \d{4}/).first().locator('xpath=..'));
       // Issue #1142 (ADR-169): each form is on its own page, opened by the list's round +.
       await spa(page, '/staff/retail/savings/new');
