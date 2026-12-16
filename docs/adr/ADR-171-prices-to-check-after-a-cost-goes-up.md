@@ -78,8 +78,9 @@ tap away.
    kept to that delivery's items. The page is the list alone (ADR-169): no hint or figures above it. Each row is a whole row to tap
    that ticks or unticks the item (all ticked), with the price now, why, the cost and the new price on the right; under the list,
    the line about pack prices and, opened from a delivery, a link row "Show every item to check"; one sticky Update N prices
-   button. There is no menu row: the page is reached from a delivery's note and from feature search ("Prices to check", "below
-   cost", "new price"), so the Stock menu stays as it was.
+   button. There is no menu row: the page is reached from a delivery's note, from a link row at the foot of Margins (which both
+   permissions always open) and from feature search, which lists it as a step of Margins ("Prices to check", "below cost", "new
+   price"), so the Stock menu stays as it was.
 
 ## Consequences
 

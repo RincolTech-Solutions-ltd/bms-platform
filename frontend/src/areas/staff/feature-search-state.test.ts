@@ -67,6 +67,8 @@ describe('feature search: what it lists (issue #551)', () => {
       '/staff/retail/withdrawals/new': '/staff/retail/withdrawals',
       '/staff/retail/advances/new': '/staff/retail/advances',
       '/staff/retail/advances/repay': '/staff/retail/advances',
+      // Issue #1145: Prices to check, opened from its link row on Margins.
+      '/staff/retail/prices-to-check': '/staff/retail/margins',
     };
     for (const to of paths(me)) expect(menu.has(to) || menu.has(actions[to] ?? to), to).toBe(true);
   });
@@ -201,6 +203,7 @@ describe('feature search: the synonym table (issue #551)', () => {
       '/staff/retail/catalogue/categories',
       '/staff/retail/expenses/new', '/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/withdrawals/new',
       '/staff/retail/advances/new', '/staff/retail/advances/repay',
+      '/staff/retail/prices-to-check',
       '/staff/users/new', '/staff/lending/members/new', '/staff/lending/applications/new',
     ]);
     for (const a of ACTIONS) expect(routes, a.to).toContain(a.to);
@@ -226,6 +229,17 @@ describe('feature search: the synonym table (issue #551)', () => {
     expect(labels(everything, 'add an item')).toContain('Add an item');
     expect(labels(withoutManage, 'add an item')).not.toContain('Add an item');
     expect(labels(seller, 'add an item')).not.toContain('Add an item');
+  });
+
+  // Issue #1145 (review of #1156): no menu row, so an action of Margins, offered only with the price and the cost permissions.
+  it('offers Prices to check as a step of Margins, only with both its permissions', () => {
+    expect(labels(admin, 'prices to check')[0]).toBe('Prices to check');
+    expect(labels(admin, 'below cost')).toContain('Prices to check');
+    expect(paths(admin)).toContain('/staff/retail/margins');
+    const without = (p: string) => ({ ...admin, permissions: (admin.permissions ?? []).filter((q) => q !== p) }) as Me;
+    expect(labels(without('retail.price.edit'), 'below cost')).not.toContain('Prices to check');
+    expect(labels(without('retail.profit.read'), 'below cost')).not.toContain('Prices to check');
+    expect(labels(seller, 'prices to check')).not.toContain('Prices to check');
   });
 
   it('gives every screen of the menu its own everyday words, in lower case', () => {

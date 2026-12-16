@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { createLazyRoute } from '@tanstack/react-router';
+import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type MarginRow, type Margins, type PriceChangeImpact } from '../../../api/retail-analytics';
+import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
+import { useStaff } from '../context';
 import { Choice, DateRange, Empty, Section, ToSales, ToStock, defaultRange, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent, showQty } from './maths';
+import { PRICES_TO_CHECK, canUse } from './permissions';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
 import { Hint } from '../../../app/ui/Hint';
@@ -126,6 +129,17 @@ export function MarginsView({ data }: { data: Margins }) {
   );
 }
 
+/** Issue #1145 (ADR-171): Prices to check has no menu row; it is a step of Margins, a link row for whoever may open it. */
+export function ToPricesToCheck() {
+  const { me } = useStaff();
+  if (!canUse(me, 'pricesToCheck')) return null;
+  return (
+    <Link className="link-row" to="/staff/retail/prices-to-check">
+      {PRICES_TO_CHECK}<RowChevron />
+    </Link>
+  );
+}
+
 export function MarginsPage() {
   const { all, branchId } = useBranchView();
   const initial = defaultRange();
@@ -151,6 +165,7 @@ export function MarginsPage() {
       <Problem error={report.error} />
       {report.data && <MarginsView data={report.data} />}
       </div>
+      <ToPricesToCheck />
     </Gate>
   );
 }

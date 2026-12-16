@@ -2872,8 +2872,8 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   bought at no higher cost, is not counted. Only a person with both `retail.price.edit` and `retail.profit.read` gets it (the
   list shows costs), and only when the count is not zero.
 - **Prices to check** (`/staff/retail/prices-to-check`) has no menu row and no Retail tile: it opens from that note
-  (`?delivery=<id>`, kept to what the delivery made dearer) and from feature search ("Prices to check", "below cost", "loss",
-  "new price"). The page is the list alone (ADR-169): no hint or figures above it. Each row is a whole row to tap that ticks or
+  (`?delivery=<id>`, kept to what the delivery made dearer), from a link row at the foot of Margins (shown only to a holder of
+  both permissions) and from feature search, as a step of Margins ("Prices to check", "below cost", "loss", "new price"). The page is the list alone (ADR-169): no hint or figures above it. Each row is a whole row to tap that ticks or
   unticks the item, all ticked at first: the item's name, "Now UGX 5,500, below its cost. Cost UGX 6,000." ("at its cost"
   when the two are equal, "under the minimum profit" when it clears the cost but not the minimum), and the new price on the
   right in tabular figures. Under the list, one muted line "Each item's own price is checked. Pack prices are not checked

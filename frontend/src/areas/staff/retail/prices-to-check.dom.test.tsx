@@ -39,6 +39,7 @@ vi.mock('../../../api/retail', async (original) => {
 
 const { CHANGE_REASON, PriceCheckAlert, PricesToCheckList, PricesToCheckNote, PricesToCheckPage, checkWords, notChangedWords, rowWords } = await import('./prices-to-check');
 const { RestockSaved } = await import('./restock');
+const { ToPricesToCheck } = await import('./margins');
 const { RetailError } = await import('../../../api/retail');
 
 afterEach(() => {
@@ -229,5 +230,23 @@ describe('the page', () => {
     show(<PricesToCheckPage />, pricesOnly);
     expect(screen.getByText(/You do not have access/)).toBeTruthy();
     expect(pricesToCheck).not.toHaveBeenCalled();
+  });
+});
+
+// Issue #1145 (review of #1156): Prices to check has no menu row, so it is a step of Margins, which both its permissions open.
+describe('the way in from Margins', () => {
+  const costOnly: Me = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.price.edit') };
+
+  it('is a link row to every item to check for a holder of both permissions', () => {
+    show(<ToPricesToCheck />);
+    expect(screen.getByRole('link', { name: /Prices to check/ }).getAttribute('href')).toBe('/staff/retail/prices-to-check');
+  });
+
+  it('is not shown to someone who reads margins but may not change prices, nor to a seller', () => {
+    show(<ToPricesToCheck />, costOnly);
+    expect(screen.queryByRole('link', { name: /Prices to check/ })).toBeNull();
+    cleanup();
+    show(<ToPricesToCheck />, seller);
+    expect(screen.queryByRole('link', { name: /Prices to check/ })).toBeNull();
   });
 });
