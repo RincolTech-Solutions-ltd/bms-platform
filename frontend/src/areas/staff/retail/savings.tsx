@@ -273,6 +273,7 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
           empty="No savings recorded in this period."
           what="savings record"
           list="savings"
+          range={window.query}
           figures={{ amount: (r) => r.amount_minor }}
           totalWord="Saved"
           voidWith={(row, reason, key) => retail.voidSavings(row.id ?? '', reason, key)}

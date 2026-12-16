@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { writeView } from './list-chain-state';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -42,6 +43,8 @@ beforeEach(() => {
   // The remembered drill-down place (issue #1019) is real localStorage, so one test must never leave the next one a
   // stale place to open on (the SAVED key below is a separate, narrower concern and stays its own afterEach).
   localStorage.clear();
+  // Issue #1139: Past purchases and Past usage open grouped; these tests are about the flat list, so each person chose it.
+  writeView(mockMe('admin').user_id ?? 'staff', 'usage', 'flat');
 });
 afterEach(() => {
   cleanup();

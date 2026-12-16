@@ -9,7 +9,8 @@ import { summariseUsage } from '../../../api/retail-grouping-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 
-// Past usage and damage grouped by shop, month, category and item with totals (issue #816, as the owner's old app did): the
+// Past usage and damage grouped by shop, year, month, day, category and item with totals (issue #816, as the owner's old app
+// did; the year and the day of issue #1139, as All sales opens): the
 // groups are the server's sums (GET /retail/usage/summary, here the mock's same rules over the rows), the cost only when the
 // server sends it (retail.profit.read), the count and the quantity for everyone who may read the list. A fabricated set across
 // two shops and two months; items and costs are fabricated.
@@ -68,10 +69,10 @@ function arrange(withCost: boolean) {
   }));
 }
 
-function show(me: typeof admin): ReactElement {
+function show(me: typeof admin, branch: string = ALL_BRANCHES): ReactElement {
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch: ALL_BRANCHES }}><UsageHistoryPage /></StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}><UsageHistoryPage /></StaffContext.Provider>
     </QueryClientProvider>
   );
 }
@@ -101,7 +102,7 @@ afterEach(() => {
 });
 
 describe('Past usage and damage grouped (issue #816)', () => {
-  it('totals each shop, month, category and item of a fabricated set across two shops and two months', async () => {
+  it('totals each shop, year, month, day, category and item of a fabricated set across two shops and two months', async () => {
     arrange(true);
     render(show(admin));
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
@@ -109,29 +110,62 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(shopA.textContent).toContain('UGX 5,250');
     expect(shopA.textContent).toContain('3 records: 2 used, 1 damaged, at buying price');
     expect((await head(/^Test Branch B/)).textContent).toContain('UGX 9,000');
-    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'branch', chain: ['branch', 'month', 'category', 'item'], from: '2026-09-20', to: '2026-10-20' });
+    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'branch', chain: ['branch', 'year', 'month', 'day', 'category', 'item'], from: '2026-09-20', to: '2026-10-20' });
 
     fireEvent.click(shopA);
+    const year = await head(/^2026/);
+    expect(year.textContent).toContain('UGX 5,250');
+    fireEvent.click(year);
     const october = await head(/^October 2026/);
     expect(october.textContent).toContain('UGX 3,750');
     expect((await head(/^September 2026/)).textContent).toContain('UGX 1,500');
     fireEvent.click(october);
+    const tenth = await head(/^Saturday 10 October 2026/);
+    expect(tenth.textContent).toContain('UGX 3,000');
+    expect((await head(/^Monday 12 October 2026/)).textContent).toContain('UGX 750');
+    fireEvent.click(tenth);
     const lights = await head(/^Test lights/);
     expect(lights.textContent).toContain('UGX 3,000');
-    expect((await head(/^Test paints/)).textContent).toContain('UGX 750');
+    expect(document.body.textContent).not.toContain('Test paints');
     fireEvent.click(lights);
     const bulb = await head(/^Test bulb/);
     expect(bulb.textContent).toContain('2 piece taken out, 1 record: 1 used');
     expect(bulb.textContent).toContain('UGX 3,000');
-    // The item opens onto the list's own rows, read with the shop, the month and the item opened above.
+    // The item opens onto the list's own rows, read with the shop, the day and the item opened above.
     fireEvent.click(bulb);
     await waitFor(() => expect(screen.getAllByTestId('usage-row')).toHaveLength(1));
-    expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: a, productId: 'p1', from: '2026-10-01', to: '2026-10-20' }));
+    expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: a, productId: 'p1', from: '2026-10-10', to: '2026-10-10' }));
+  });
+
+  // Issue #1139: with one shop chosen at the top of the page the shop level would be a single row: it starts at that shop's years.
+  it('leaves the shop out with one shop chosen at the top, starting at the years of that shop', async () => {
+    arrange(true);
+    render(show(admin, a));
+    const year = await head(/^2026/);
+    expect(year.textContent).toContain('UGX 5,250');
+    expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
+    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'category', 'item'], branchId: a });
+  });
+
+  // Issue #1139: a custom period at the top limits the years, months and days, and their totals are for it alone.
+  it('shows only the months and days of the period chosen at the top', async () => {
+    arrange(true);
+    render(show(admin));
+    fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
+    await head(/^Test Branch A/);
+    fireEvent.click(screen.getByRole('radio', { name: 'This month' }));
+    const shopA = await head(/^Test Branch A/);
+    await waitFor(() => expect(shopA.textContent).toContain('UGX 3,750'));
+    fireEvent.click(shopA);
+    fireEvent.click(await head(/^2026/));
+    await head(/^October 2026/);
+    expect(screen.queryAllByRole('button', { name: /^September 2026/ })).toHaveLength(0);
+    expect(summary.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'month', branchId: a, from: '2026-10-01', to: '2026-10-20' });
   });
 
   // JUSTIFICATION-A3: the lead's note on the review of 178bacf asked for this DOM test (chain ending at category, flat search).
   // Rows under a group carry every level opened above and the flat search, and a chain that ends at category (one stored
-  // earlier) is never used: the levels are always shop, month, category and item.
+  // earlier) is never used: the levels are always shop, year, month, day, category and item (issue #1139).
   it('reads the rows with every level and the flat search, and never stops the chain at category', async () => {
     arrange(true);
     localStorage.setItem(`bms.listChain.usage.${admin.user_id}`, JSON.stringify(['branch', 'month', 'category']));
@@ -143,8 +177,12 @@ describe('Past usage and damage grouped (issue #816)', () => {
     // Only the bulb counts once the search chose it: 2 in October and 1 in September at head office.
     await waitFor(() => expect(shopA.textContent).toContain('UGX 4,500'));
     fireEvent.click(shopA);
+    fireEvent.click(await head(/^2026/));
     const october = await head(/^October 2026/);
     fireEvent.click(october);
+    // The paint's day (12 October) is gone once the search chose the bulb.
+    expect(screen.queryAllByRole('button', { name: /^Monday 12 October 2026/ })).toHaveLength(0);
+    fireEvent.click(await head(/^Saturday 10 October 2026/));
     const lights = await head(/^Test lights/);
     expect(document.body.textContent).not.toContain('Test paints');
     fireEvent.click(lights);
@@ -152,10 +190,10 @@ describe('Past usage and damage grouped (issue #816)', () => {
     fireEvent.click(bulb);
     await waitFor(() => expect(screen.getAllByTestId('usage-row')).toHaveLength(1));
     for (const [q] of summary.mock.calls as [UsageSummaryQuery][]) {
-      expect(q.chain).toEqual(['branch', 'month', 'category', 'item']);
+      expect(q.chain).toEqual(['branch', 'year', 'month', 'day', 'category', 'item']);
     }
-    expect(summary.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'item', branchId: a, categoryId: 'c1', itemId: 'p1', from: '2026-10-01', to: '2026-10-20' });
-    expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: a, productId: 'p1', from: '2026-10-01', to: '2026-10-20' }));
+    expect(summary.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'item', branchId: a, categoryId: 'c1', itemId: 'p1', from: '2026-10-10', to: '2026-10-10' });
+    expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: a, productId: 'p1', from: '2026-10-10', to: '2026-10-10' }));
   });
 
   it('shows a seller without the profit permission the counts and quantities but no cost total', async () => {
@@ -166,8 +204,9 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(shopB.textContent).toContain('2 records: 1 used, 1 damaged');
     expect(shopB.textContent).not.toContain('UGX');
     fireEvent.click(shopB);
-    const october = await head(/^October 2026/);
-    fireEvent.click(october);
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^October 2026/));
+    fireEvent.click(await head(/^Saturday 3 October 2026/));
     const lights = await head(/^Test lights/);
     fireEvent.click(lights);
     expect((await head(/^Test bulb/)).textContent).toContain('4 piece taken out');

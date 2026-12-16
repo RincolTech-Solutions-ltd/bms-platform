@@ -8,8 +8,11 @@ import { toggleGroup, type OpenGroups } from './sales-chain-state';
 export type PurchaseChainLevel = 'branch' | 'year' | 'month' | 'supplier' | 'day' | 'category' | 'item' | 'variant';
 export type StockLevelName = 'branch' | 'category';
 
-/** The order a new user starts with, which is also the order a dropped level goes back into. */
-export const PURCHASE_ORDER: readonly PurchaseChainLevel[] = ['branch', 'year', 'month', 'supplier', 'day', 'category', 'item'];
+/**
+ * The order a new user starts with, which is also the order a dropped level goes back into. Issue #1139: the day comes straight
+ * after the month, as on All sales, so a purchase is found by year, month and day; the supplier may follow the day.
+ */
+export const PURCHASE_ORDER: readonly PurchaseChainLevel[] = ['branch', 'year', 'month', 'day', 'supplier', 'category', 'item'];
 /** With the size and colour of an item last (issue #384), offered only to a business that has an item with sizes and colours. */
 export const PURCHASE_ALL: readonly PurchaseChainLevel[] = [...PURCHASE_ORDER, 'variant'];
 export const STOCK_ORDER: readonly StockLevelName[] = ['branch', 'category'];
@@ -63,16 +66,19 @@ export function parseOf<L extends string>(text: string | null, order: readonly L
 export type ListName = 'stock' | 'restocks' | 'usage' | CashList;
 
 /** The cash book record lists (issue #816), grouped with a total at every level as the owner's old app did. */
-export type CashList = 'expenses' | 'bankings' | 'savings' | 'withdrawals' | 'advances';
+export type CashList = 'expenses' | 'bankings' | 'savings' | 'withdrawals' | 'advances' | 'expensesReport';
 
-/** Past usage and damage grouped as the old app did (issue #816): shop, month, category and item. */
-export const USAGE_ORDER: readonly UsageLevel[] = ['branch', 'month', 'category', 'item'];
-export const USAGE_PLURALS: Record<UsageLevel, string> = { branch: 'shops', month: 'months', category: 'categories', item: 'items' };
+/** Past usage and damage grouped as the old app did (issue #816), with the year and the day around the month (issue #1139). */
+export const USAGE_ORDER: readonly UsageLevel[] = ['branch', 'year', 'month', 'day', 'category', 'item'];
+export const USAGE_PLURALS: Record<UsageLevel, string> = { branch: 'shops', year: 'years', month: 'months', day: 'days', category: 'categories', item: 'items' };
 
-/** The cash book levels: shop, year and month, and for expenses the category and the day too (issue #816). */
+/**
+ * The cash book levels (issue #816). Issue #1139: every list opens as All sales does, shop, year, month, then the day, which
+ * opens straight onto that day's records; expenses too (no category level after the day).
+ */
 export type CashLevel = 'branch' | 'year' | 'month' | 'category' | 'day';
-export const CASH_ORDER: readonly CashLevel[] = ['branch', 'year', 'month'];
-export const EXPENSE_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'category', 'day'];
+export const CASH_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'day'];
+export const EXPENSE_ORDER: readonly CashLevel[] = CASH_ORDER;
 export const CASH_PLURALS: Record<CashLevel, string> = { branch: 'shops', year: 'years', month: 'months', category: 'categories', day: 'days' };
 
 /** Who the remembered choice belongs to: the user's id, never an email or a phone number. */
@@ -81,9 +87,34 @@ export const listUser = (me: { user_id?: string }) => me.user_id ?? 'staff';
 const chainKey = (user: string, list: ListName) => `bms.listChain.${list}.${user}`;
 const viewKey = (user: string, list: ListName) => `bms.listView.${list}.${user}`;
 
+/**
+ * Issue #1139: the usual orders of Past purchases before the day came straight after the month, each with the order that replaces
+ * it. Purchases is the one dated list whose chain is read back from the browser (it has Group by); the cash book lists and Past
+ * usage always draw their own fixed chain. A remembered chain that is exactly an old usual order was never chosen by the person
+ * (it is what a new user started with, or what "Use the usual order" wrote), so it moves to the new one; a chain the person
+ * changed is kept as it is.
+ */
+const OLD_USUAL: Partial<Record<ListName, readonly (readonly [readonly string[], readonly string[]])[]>> = {
+  restocks: [
+    [['branch', 'year', 'month', 'supplier', 'day', 'category', 'item'], PURCHASE_ORDER],
+    [['branch', 'year', 'month', 'supplier', 'day', 'category', 'item', 'variant'], PURCHASE_ALL],
+  ],
+};
+
+/** A remembered chain, moved to the new usual order when it is exactly an old usual order of that list (issue #1139). */
+export function migrateChain<L extends string>(list: ListName, chain: L[]): L[] {
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((l, i) => l === b[i]);
+  const hit = OLD_USUAL[list]?.find(([old]) => same(old, chain));
+  return hit ? ([...hit[1]] as L[]) : chain;
+}
+
 export function readChainOf<L extends string>(user: string, list: ListName, order: readonly L[], known: readonly L[] = order): L[] {
   try {
-    return parseOf(localStorage.getItem(chainKey(user, list)), known) ?? [...order];
+    const stored = parseOf(localStorage.getItem(chainKey(user, list)), known);
+    if (!stored) return [...order];
+    const moved = migrateChain(list, stored);
+    if (moved !== stored) writeChainOf(user, list, moved);
+    return moved;
   } catch {
     return [...order];
   }
@@ -97,20 +128,37 @@ export function writeChainOf(user: string, list: ListName, chain: readonly strin
   }
 }
 
-/** Whether the list is drawn flat (the way it always was) or grouped by the chain; flat until the person chooses. */
+/** Whether the list is drawn flat (the way it always was) or grouped by the chain; flat until the person chooses, except Past purchases and Past usage (grouped, issue #1139). */
 export type ListView = 'flat' | 'grouped';
 
+/**
+ * Issue #1139: Past purchases and Past usage open grouped (year, month, day, as All sales) unless the person chose the flat list
+ * since; a flat choice stored before this change is read once as grouped, then any later choice stands.
+ */
+const OPENS_GROUPED: readonly ListName[] = ['restocks', 'usage'];
+const viewMovedKey = (user: string, list: ListName) => `bms.listView1139.${list}.${user}`;
+
 export function readView(user: string, list: ListName): ListView {
+  const opensGrouped = OPENS_GROUPED.includes(list);
   try {
-    return localStorage.getItem(viewKey(user, list)) === 'grouped' ? 'grouped' : 'flat';
+    const stored = localStorage.getItem(viewKey(user, list));
+    if (!opensGrouped) return stored === 'grouped' ? 'grouped' : 'flat';
+    if (localStorage.getItem(viewMovedKey(user, list)) === null) {
+      localStorage.setItem(viewMovedKey(user, list), '1');
+      if (stored === 'flat') localStorage.setItem(viewKey(user, list), 'grouped');
+      return 'grouped';
+    }
+    return stored === 'flat' ? 'flat' : 'grouped';
   } catch {
-    return 'flat';
+    return opensGrouped ? 'grouped' : 'flat';
   }
 }
 
 export function writeView(user: string, list: ListName, view: ListView): void {
   try {
     localStorage.setItem(viewKey(user, list), view);
+    // A choice made now stands: it is never moved to grouped again (issue #1139).
+    if (OPENS_GROUPED.includes(list)) localStorage.setItem(viewMovedKey(user, list), '1');
   } catch {
     // A private window or blocked storage: the choice lasts until the page is left.
   }

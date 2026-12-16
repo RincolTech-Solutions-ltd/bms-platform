@@ -160,7 +160,8 @@ class StockController {
     @GetMapping("/usage/summary")
     @RequiresPermission("retail.stock.read")
     @Operation(
-            summary = "Past usage and damage grouped by shop, month, category and item with totals (issue #816)",
+            summary =
+                    "Past usage and damage grouped by shop, year, month, day, category and item with totals (issues #816, #1139)",
             operationId = "summariseRetailUsage")
     UsageSummaryService.Summary usageSummary(
             @RequestParam(name = "group_by") String groupBy,

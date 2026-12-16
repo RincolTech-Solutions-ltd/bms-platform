@@ -9047,7 +9047,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Past usage and damage grouped by shop, month, category and item with totals (issue #816) */
+        /** Past usage and damage grouped by shop, year, month, day, category and item with totals (issues #816, #1139) */
         get: operations["summariseRetailUsage"];
         put?: never;
         post?: never;
@@ -22349,13 +22349,13 @@ export interface components {
             reason?: string;
         };
         RetailUsageSummary: {
-            /** @description Every level group_by accepts: branch, month, category and item */
+            /** @description Every level group_by accepts: branch, year, month, day, category and item */
             available_levels?: string[];
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */
             currency?: string;
             /** @description The level these groups are: one of available_levels */
             group_by?: string;
-            /** @description True when more groups remain: next_to (month) or next_offset (the rest) */
+            /** @description True when more groups remain: next_to (year, month, day) or next_offset (the rest) */
             has_more?: boolean;
             items?: components["schemas"]["RetailUsageSummaryGroup"][];
             /** @description The chain the request asked for, in order */
@@ -22369,7 +22369,7 @@ export interface components {
             next_offset?: number;
             /**
              * Format: date
-             * @description Month level: the day before the oldest month shown; ask again with to = next_to
+             * @description Year, month and day levels: the day before the oldest one shown; ask again with to = next_to
              */
             next_to?: string;
         };
@@ -22386,12 +22386,12 @@ export interface components {
             damaged_count?: number;
             /**
              * Format: date
-             * @description First calendar day of the month; month level only
+             * @description First calendar day of the year, month or day; year, month and day levels only
              */
             from?: string;
-            /** @description A branch id, a category id, a product id, or the month (2026-10); pass it back as branch_id, category_id or item_id, or use from and to for a month */
+            /** @description A branch id, a category id, a product id, or the year (2026), month (2026-10) or day (2026-10-12); pass it back as branch_id, category_id or item_id, or use from and to for a year, month or day */
             key?: string;
-            /** @description The branch, category or item name, or the month key */
+            /** @description The branch, category or item name, or the year, month or day key */
             label?: string;
             /** @description Units taken out, without a sign; item level only */
             quantity?: string;
@@ -22402,7 +22402,7 @@ export interface components {
             records_count?: number;
             /**
              * Format: date
-             * @description Last calendar day of the month; month level only
+             * @description Last calendar day of the year, month or day; year, month and day levels only
              */
             to?: string;
             /** @description The item's unit; item level only */

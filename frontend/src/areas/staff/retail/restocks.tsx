@@ -11,11 +11,11 @@ import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
 import { alreadyVoided, listIsStale, quantityWords, stateOf, voidReasonOf, MIN_VOID_REASON } from './restock-correct-state';
-import { Gate, Problem, Success, money, useProfitAccess } from './ui';
+import { Gate, Problem, Success, money, useBranchView, useProfitAccess } from './ui';
 import { ItemLink } from './screen-link';
 import { DeliveryWorth } from './restock';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
-import { PURCHASE_ALL, PURCHASE_NAMES, PURCHASE_ORDER, listUser } from './list-chain-state';
+import { PURCHASE_ALL, PURCHASE_NAMES, PURCHASE_ORDER, listUser, withoutShop } from './list-chain-state';
 import { useRestockVariantLevel } from './catalogue-variants';
 import { GroupedRestocks } from './restocks-grouped';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -146,7 +146,11 @@ export function RestocksPage() {
   const variants = useRestockVariantLevel(list.view === 'grouped');
   const order = variants ? PURCHASE_ALL : PURCHASE_ORDER;
   const kept = list.chain.filter((l) => variants || l !== 'variant');
-  const chained = { ...list, chain: kept.length > 0 ? kept : [...PURCHASE_ORDER] };
+  // Issue #1139: with one shop chosen at the top of the page the shop level would be a single row: it is left out, and the
+  // groups are that shop's (as the grouped stock list does).
+  const { branchId } = useBranchView();
+  const chosen = kept.length > 0 ? kept : [...PURCHASE_ORDER];
+  const chained = { ...list, chain: withoutShop(chosen, branchId !== null) };
   const grouped = list.view === 'grouped';
   const suppliers = useQuery({ queryKey: ['retail', 'suppliers'], queryFn: () => retail.listSuppliers() });
   const page = useInfiniteQuery({
@@ -174,12 +178,15 @@ export function RestocksPage() {
         </div>
       </div>
       <ViewSwitch view={list.view} onChange={list.setView} />
-      {grouped && <ListGroupBy chain={chained.chain} order={order} names={PURCHASE_NAMES} onChange={list.setChain} />}
+      {grouped && <ListGroupBy chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} />}
+      {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && (
-        <GroupedRestocks
-          view={chained} range={{ from, to }} status={status}
-          render={(p) => <RestockCard key={p.id} purchase={p} supplier={names.get(p.supplier_id)} onDone={setMessage} />}
-        />
+        <div data-tour="restocks-list">
+          <GroupedRestocks
+            view={chained} range={{ from, to, ...(branchId ? { branchId } : {}) }} status={status}
+            render={(p) => <RestockCard key={p.id} purchase={p} supplier={names.get(p.supplier_id)} onDone={setMessage} />}
+          />
+        </div>
       )}
       {!grouped && page.isPending && <p className="loading">Loading</p>}
       {!grouped && <Problem error={page.error} />}

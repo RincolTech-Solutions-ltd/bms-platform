@@ -751,15 +751,16 @@ export const restocksPage: Tour = {
   id: 'page-restocks',
   // Version 2 adds the grouped view (issue #350).
   // Version 3 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
-  version: 3,
+  // Version 4: the day straight after the month (issue #1139).
+  version: 4,
   title: 'This page: past purchases',
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
     { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Choose the first and last day, or show only the voided ones. Every purchase is kept, even a voided one.' },
-    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on the Stock page instead.' },
-    groupedViewStep('your purchases in groups, with how many in each', 'shop, year, month, supplier, day, category and item'),
+    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on the Stock page instead.' },
+    groupedViewStep('your purchases in groups, with how many in each', 'shop, year, month, day, supplier, category and item'),
   ],
 };
 

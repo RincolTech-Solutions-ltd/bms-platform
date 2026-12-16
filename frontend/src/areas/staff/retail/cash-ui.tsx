@@ -11,7 +11,7 @@ import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, ente
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
-import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
+import { CASH_ORDER, CASH_PLURALS, listUser, pathOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
@@ -20,7 +20,7 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
 // date window of a list or report, the success message, the Void action and the records grouped by
-// shop, year and month.
+// shop, year, month and day (issue #1139).
 
 /**
  * ADR-120 (issue #811): the date of a new entry at a branch, from the person's permission and what they chose. `recent` (an expense
@@ -207,14 +207,20 @@ interface RecordLike { id?: string; branch_id?: string; business_date?: string; 
 /** A group's name: the period in words for a year, month or day, the shop or category name otherwise. */
 const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
 
-/** The newest records open on arrival: the first group at every level, as the list showed them before it was grouped. */
-function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures: CashFigures<T>, shopName: (id: string | undefined) => string): Map<string, string> {
+/**
+ * The newest records open on arrival: the first group at every level down to the newest month (issue #1139), so the list starts
+ * on that month's days, as All sales does, and never picks one day out of several for the person. Below the month a level opens
+ * on its own only when it holds a single group (the month had one day): nothing is hidden, and no one-row screen is left to tap.
+ */
+function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures: CashFigures<T>, shopName: (id: string | undefined) => string, range: ListSelection = {}): Map<string, string> {
   const open = new Map<string, string>();
-  let sel: ListSelection = {};
+  let sel: ListSelection = range;
   let parent = '';
-  for (const level of chain) {
-    const g = cashGroups(rows, level, sel, figures, shopName)[0];
-    if (!g) break;
+  const month = chain.indexOf('month');
+  for (const [i, level] of chain.entries()) {
+    const groups = cashGroups(rows, level, sel, figures, shopName);
+    const g = groups[0];
+    if (!g || (month >= 0 && i > month && groups.length > 1)) break;
     const path = pathOf(parent, level, g.key);
     open.set(path, cashTitle(level, g));
     sel = selectIn(sel, level, g);
@@ -241,13 +247,15 @@ function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures
 }
 
 /**
- * Records grouped by shop, year and month (FR-RET-31), and for expenses the category and the day too, with a total at every
- * level (issue #816, as the owner's old app did), in the group tree of the sales, stock and restocks lists. The totals are
+ * Records grouped by shop, year, month and day (FR-RET-31; the day of issue #1139, so every list opens as All sales does, the
+ * shop left out when one is chosen at the top), with a total at every level (issue #816, as the owner's old app did), in the group tree of the
+ * sales, stock and restocks lists. `range` is the period chosen above the list (issue #1139): only the years, months and days in
+ * it are drawn, and every count and total is for it alone, even for a row the list was handed from outside it. The totals are
  * summed from the very rows the list holds (the cash book lists are not paged); voided records are counted apart. Each row is
  * drawn by `renderRow`; below it come who entered it, an imported or voided label and, for a holder of retail.cashbook.void in
  * that shop, the Void action when `voidWith` is given.
  */
-export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, figures = {}, totalWord }: {
+export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, figures = {}, totalWord, range, fromTop = false }: {
   rows: T[];
   empty: string;
   what: string;
@@ -263,22 +271,34 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   figures?: CashFigures<T>;
   /** What the total is, after the amount: "spent", "banked". */
   totalWord?: string;
+  /** The period chosen above the list (issue #1139): the drill-down shows only the days in it. */
+  range?: { from?: string; to?: string };
+  /**
+   * A report (issue #1139, the Expenses report): open at the top, the years, and remember the place left as All sales does,
+   * instead of opening the newest records.
+   */
+  fromTop?: boolean;
 }) {
   const shopName = useBranchName();
-  if (rows.length === 0) return <p className="empty-state">{empty}</p>;
+  // With one shop chosen at the top of the page the shop level would be a single row: it is left out (as All sales does).
+  const { branchId } = useBranchView();
+  const shown = withoutShop(levels, branchId !== null);
+  const within: ListSelection = { ...(range?.from ? { from: range.from } : {}), ...(range?.to ? { to: range.to } : {}) };
+  if (rowsIn(rows, within).length === 0) return <p className="empty-state">{empty}</p>;
   // Its own component keyed by the newest records' path, so a list that first gets records, gets a newer month or a new period
-  // opens its newest groups again instead of keeping the paths of rows no longer there.
-  const newest = [...startOpen(rows, [...levels], figures, shopName).keys()].at(-1);
-  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} levels={levels} figures={figures} totalWord={totalWord} />;
+  // opens its newest groups again instead of keeping the paths of rows no longer there. A report opened from the top keeps
+  // its place across new records (the address and the remembered place hold it), and starts again with a new period.
+  const newest = `${shown.join(',')}|${fromTop ? `top:${within.from ?? ''}:${within.to ?? ''}` : [...startOpen(rows, shown, figures, shopName, within).keys()].at(-1)}`;
+  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} levels={shown} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} />;
 }
 
-function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels, figures, totalWord }: Parameters<typeof RecordsByShop<T>>[0] & { levels: readonly CashLevel[]; figures: CashFigures<T> }) {
+function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels, figures, totalWord, within, fromTop }: Parameters<typeof RecordsByShop<T>>[0] & { levels: readonly CashLevel[]; figures: CashFigures<T>; within: ListSelection }) {
   const { me } = useStaff();
   const shopName = useBranchName();
   const mayVoidIn = useMayVoid();
   // Issue #1075: a path in the address (a reload, Back from a record) opens again only while it still names groups of these rows.
   const namesRows = (open: OpenGroups) => {
-    let sel: ListSelection = {};
+    let sel: ListSelection = within;
     for (const key of open.keys()) {
       const part = key.slice(key.lastIndexOf('/') + 1);
       const level = part.slice(0, part.indexOf(':')) as CashLevel;
@@ -290,7 +310,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     }
     return true;
   };
-  const view = useListView<CashLevel>(listUser(me), list, levels, levels, () => startOpen(rows, [...levels], figures, shopName), namesRows);
+  const view = useListView<CashLevel>(listUser(me), list, levels, levels, fromTop ? undefined : () => startOpen(rows, [...levels], figures, shopName, within), namesRows);
   const mayVoid = (row: T) => mayVoidIn(row.branch_id);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: `cash-${list}`,
@@ -305,7 +325,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
   };
   return (
     <ListChain<CashLevel, CashGroup>
-      kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={{}}
+      kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={within}
       renderRows={(sel) => (
         <ul style={{ listStyle: 'none', padding: 0 }}>
           {rowsIn(rows, sel, figures).map((row) => (

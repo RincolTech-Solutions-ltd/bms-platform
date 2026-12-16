@@ -11,6 +11,7 @@ import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import com.rincoltech.bms.testsupport.MovableClock;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -28,7 +29,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Past usage and damage grouped by shop, month, category and item with totals (issue #816): a fabricated set across two
+ * Past usage and damage grouped by shop, year, month, day, category and item with totals (issues #816, #1139): a fabricated set across two
  * shops and two months, the totals at each level the sum of the rows the list shows, the cost only with
  * retail.profit.read, the counts and quantities for a seller who may read the list. Fabricated items and costs.
  */
@@ -154,6 +155,64 @@ class RetailUsageSummaryIT extends IntegrationTest {
         JsonNode all = body(api.get("/usage/summary?group_by=month", ADMIN));
         assertThat(group(all, "2026-10").get("cost_minor").asLong()).isEqualTo(2_350);
         assertThat(group(all, "2026-09").get("cost_minor").asLong()).isEqualTo(1_600);
+    }
+
+    /** Issue #1139: the list opens as All sales does, shop, year, month, day, and a day's figures are that day's rows. */
+    @Test
+    void yearsAndDaysAddUpAndADayIsItsOwnFromAndTo() {
+        String chain = "group_by=branch,year,month,day,category,item";
+        JsonNode years = body(api.get("/usage/summary?" + chain + "&level=year&branch_id=" + hq, ADMIN));
+        assertThat(years.get("next_level").asString()).isEqualTo("month");
+        JsonNode y2026 = group(years, "2026");
+        assertThat(y2026.get("from").asString()).isEqualTo("2026-01-01");
+        assertThat(y2026.get("to").asString()).isEqualTo("2026-12-31");
+        assertThat(y2026.get("records_count").asLong()).isEqualTo(3);
+        assertThat(y2026.get("cost_minor").asLong()).isEqualTo(2_050);
+
+        JsonNode days = body(api.get(
+                "/usage/summary?" + chain + "&level=day&branch_id=" + hq + "&from=2026-10-01&to=2026-10-31", ADMIN));
+        assertThat(days.get("next_level").asString()).isEqualTo("category");
+        assertThat(days.get("items")).hasSize(1);
+        JsonNode day = group(days, "2026-10-12");
+        assertThat(day.get("from").asString()).isEqualTo("2026-10-12");
+        assertThat(day.get("to").asString()).isEqualTo("2026-10-12");
+        assertThat(day.get("records_count").asLong()).isEqualTo(2);
+        assertThat(day.get("cost_minor").asLong()).isEqualTo(1_450);
+
+        // A range that ends before October leaves the October day out, and the year is only what is in the range.
+        JsonNode september = body(api.get(
+                "/usage/summary?" + chain + "&level=year&branch_id=" + hq + "&from=2026-09-01&to=2026-09-30", ADMIN));
+        assertThat(group(september, "2026").get("cost_minor").asLong()).isEqualTo(600);
+        JsonNode septemberDays = body(api.get(
+                "/usage/summary?" + chain + "&level=day&branch_id=" + hq + "&from=2026-09-01&to=2026-09-30", ADMIN));
+        assertThat(septemberDays.get("items")).hasSize(1);
+        assertThat(septemberDays.get("items").get(0).get("key").asString()).isEqualTo("2026-09-10");
+    }
+
+    @Test
+    void daysComeThirtyOneAPageWithTheNextToOfTheRest() {
+        // Thirty-one more days at head office, 11 October back to 11 September, one record each: thirty-three days in
+        // all.
+        for (int i = 1; i <= 31; i++) {
+            clock.set(OCTOBER.minus(Duration.ofDays(i)));
+            usage(hq, "used", p1, "0.1");
+        }
+        String q = "/usage/summary?group_by=day&branch_id=" + hq + "&from=2026-09-01&to=2026-10-31";
+        JsonNode first = body(api.get(q, ADMIN));
+        assertThat(first.get("items")).hasSize(31);
+        assertThat(first.get("has_more").asBoolean()).isTrue();
+        assertThat(first.get("items").get(0).get("key").asString())
+                .as("newest first")
+                .isEqualTo("2026-10-12");
+        assertThat(first.get("next_to").asString()).isEqualTo("2026-09-11");
+        JsonNode rest = body(api.get(
+                "/usage/summary?group_by=day&branch_id=" + hq + "&from=2026-09-01&to="
+                        + first.get("next_to").asString(),
+                ADMIN));
+        assertThat(rest.get("items")).hasSize(2);
+        assertThat(rest.get("items").get(0).get("key").asString()).isEqualTo("2026-09-11");
+        assertThat(rest.get("items").get(1).get("key").asString()).isEqualTo("2026-09-10");
+        assertThat(rest.get("has_more").asBoolean()).isFalse();
     }
 
     @Test

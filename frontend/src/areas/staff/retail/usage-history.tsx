@@ -3,7 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, daysBefore, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ViewSwitch, useListView, type TreeKind } from './list-chain';
-import { USAGE_ORDER, USAGE_PLURALS, listUser, type ListSelection } from './list-chain-state';
+import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { periodTitle } from './sales-grouped-state';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -111,7 +111,7 @@ function MissingRow({ m, branch }: { m: StockMovement; branch?: string }) {
   );
 }
 
-// JUSTIFICATION-A3: issue #816 asks for this list grouped by shop, month, category and item with totals, as the old app did.
+// JUSTIFICATION-A3: issue #816 asks for this list grouped with totals, as the old app did (issue #1139: by year, month and day too).
 /** "2 used, 1 damaged", leaving out a kind with none. */
 export function kindsWord(g: UsageSummaryGroup): string {
   const parts = [(g.used_count ?? 0) > 0 ? `${g.used_count} used` : '', (g.damaged_count ?? 0) > 0 ? `${g.damaged_count} damaged` : ''].filter(Boolean);
@@ -123,7 +123,7 @@ const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSum
   plurals: USAGE_PLURALS,
   fetch: (level, chain, sel, page, signal) =>
     retail.usageSummary({ level, chain, signal, branchId: sel.branchId, from: sel.from, to: page.to ?? sel.to, categoryId: sel.categoryId, itemId: sel.itemId ?? (filter.productId || undefined), offset: page.offset }),
-  title: (level, g) => (level === 'month' ? periodTitle('month', g.key ?? '') : g.label ?? g.key ?? ''),
+  title: (level, g) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key ?? '') : g.label ?? g.key ?? ''),
   // The cost is the server's, present only with retail.profit.read; the count and the quantity are for everyone who reads the list.
   figures: (_level, g) => ({
     amount: g.cost_minor !== undefined ? <Money minor={g.cost_minor} /> : undefined,
@@ -139,8 +139,9 @@ const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSum
 });
 
 /**
- * The records of an opened item: the list's own rows, read with what was opened above. The chain is always shop, month, category
- * and item (no Group by here, as the old app), so rows open only under an item and the item names them; the category is above it.
+ * The records of an opened item: the list's own rows, read with what was opened above. The chain is always shop, year, month, day,
+ * category and item (no Group by here, as the old app; the year and the day of issue #1139), so rows open only under an item and
+ * the item names them; the category is above it.
  */
 function UsageRows({ sel, all, nameOf }: { sel: ListSelection; all: boolean; nameOf: (id: string | undefined) => string }) {
   const page = useInfiniteQuery({
@@ -186,8 +187,10 @@ export function UsageHistoryPage() {
   const products = useQuery({ queryKey: ['retail', 'products', 'all', itemSearch], queryFn: ({ signal }) => retail.listProducts({ query: itemSearch, signal }), enabled: itemSearch !== '', placeholderData: keepPreviousData });
   const branch = all ? undefined : (branchId ?? undefined);
   const ready = (all || branchId !== null) && from <= to;
-  // Issue #816: Flat list as it always was, or Grouped by shop, month, category and item with the server's totals.
+  // Issue #816: Flat list as it always was, or Grouped with the server's totals; issue #1139: shop, year, month, day, then
+  // category and item, as All sales opens, the shop left out when one is chosen at the top of the page.
   const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER);
+  const shown = withoutShop([...USAGE_ORDER], branch !== undefined);
   const grouped = view.view === 'grouped' && kind === undefined;
   const page = useInfiniteQuery({
     queryKey: ['retail', 'usage-history', from, to, branch ?? 'all', productId, kind ?? 'both'],
@@ -232,12 +235,15 @@ export function UsageHistoryPage() {
         </div>
       )}
       {kind === undefined && <ViewSwitch view={view.view} onChange={view.setView} />}
+      {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && ready && (
-        <ListChain<UsageLevel, UsageSummaryGroup>
-          kind={usageKind({ productId })} filterKey={{ productId }} chain={[...USAGE_ORDER]} enabled={ready} view={view} rootLabel="Past usage and damage"
-          range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
-          renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
-        />
+        <div data-tour="usage-history-list">
+          <ListChain<UsageLevel, UsageSummaryGroup>
+            kind={usageKind({ productId })} filterKey={{ productId }} chain={shown} enabled={ready} view={view} rootLabel="Past usage and damage"
+            range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
+            renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
+          />
+        </div>
       )}
       {!grouped && <>
       {ready && page.isPending && <p className="loading">Loading</p>}

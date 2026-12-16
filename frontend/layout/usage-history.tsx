@@ -7,6 +7,7 @@ import { summariseUsage } from '../src/api/retail-grouping-mock';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
 import { UsageHistoryPage } from '../src/areas/staff/retail/usage-history';
+import { writeView } from '../src/areas/staff/retail/list-chain-state';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
@@ -30,8 +31,10 @@ const rows: StockMovement[] = query.get('empty') === '1' ? [] : [
 const products: Product[] = [
   { id: 'p1', code: 'EXT-CABLE-4WAY-10M-HEAVY', description: 'Test extension cable four way ten metre heavy duty with surge guard' } as Product,
 ];
-// ?grouped=1 (issue #816): the Grouped view by shop, month, category and item, its groups summed by the mock's rules from the rows
+// ?grouped=1 (issue #816): the Grouped view by shop, year, month, day, category and item (#1139), its groups summed by the mock's rules from the rows
 // above and one more month at the second shop; ?seller=1 for a seller without retail.profit.read, so no cost is sent.
+// Issue #1139: the page opens grouped; the other pages lay out the flat list, as a person who chose it sees it.
+if (query.get('grouped') !== '1') writeView(me.user_id ?? 'staff', 'usage', 'flat');
 if (query.get('grouped') === '1') {
   try { localStorage.setItem(`bms.listView.usage.${me.user_id ?? 'staff'}`, 'grouped'); } catch { /* the flat list then */ }
   const seller = query.get('seller') === '1';
