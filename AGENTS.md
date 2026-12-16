@@ -2161,6 +2161,10 @@ Accepted (this list is the ADR index):
   shops, items and buyers as codes, no name, phone, date or typed text; a line passes only with amounts and percentages sent and
   no other name, blame or advice
 
+- ADR-175 The reorder brain reads the evening report's pace (Accepted, #1150): `retail.reports.SalesPace` is the one run-out
+  calculation; recent 4 weeks count twice over 8; `retail_suppliers.lead_days` (V171, default 7); listed when left and on order
+  last fewer than lead plus 7 days; suggestion covers lead plus 14 days in whole buying packs; one tap makes a draft order per
+  supplier and shop; the order's PDF is shared on WhatsApp from the order page
 - ADR-174 Every item comes in bought (Accepted, #1161, pilot owner): only someone who sees buying prices adds items (403
   `add_item_needs_buying_prices` on every path that makes one), a buying price on every add (422 `cost_required` on Quick add, Add
   many, Add an item and sizes; only a Quick add or a list a phone kept with an older build, whose `offline` block has no `"rules": 2`, is taken without one), Quick add in the owner's order with one box per shop (`shops`, one request, one key, each shop checked, a bought split

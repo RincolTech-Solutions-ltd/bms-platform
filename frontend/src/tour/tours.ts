@@ -2165,6 +2165,20 @@ export const purchasingPage: Tour = {
   ],
 };
 
+// The Running out page tour (issue #1150, ADR-175). JUSTIFICATION-A3: a new tour for the new screen, data like the others.
+export const reorderPage: Tour = {
+  id: 'page-reorder',
+  version: 1,
+  title: 'This page: running out',
+  audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
+  autoStart: false,
+  page: '/staff/retail/reorder',
+  steps: [
+    { id: 'help', target: 'reorder-help', module: 'retail', title: 'What runs out', body: 'These items will run out before a new delivery can arrive. Each is under the supplier you last bought it from, with how many to order.' },
+    { id: 'list', target: 'reorder-list', module: 'retail', title: 'Check the numbers', body: 'Change a number, or untick an item you do not want. Set how many days each supplier takes to deliver.' },
+  ],
+};
+
 // The landed costs page tour (issue #199): the money side belongs to whoever may manage what is owed to suppliers.
 // JUSTIFICATION-A3: a new tour for the new screen; each tour is data, like the ones above it.
 export const landedCostsPage: Tour = {
@@ -2253,7 +2267,7 @@ export const CORE_TOURS: readonly Tour[] = [
   adminWelcome, retailSales, staffWelcome, salePage, stockPage, restocksPage, purchasePage, salesPage, creditSalesPage, setupPage, loansPage, loanPage, cataloguePage, stocktakePage,
   retailSettingsPage, branchRolesCapability, wholesaleGroup, stockByLocationPage, inTransitPage, transferReceiptCapability, unitsCapability,
   priceListsCapability, priceListsPage, customerAccountsCapability, accountsPage, returnsCapability, returnsPage, documentsCapability, documentsPage, quotationsPage,
-  purchasingCapability, purchasingPage, landedCostsPage, assistantPage, usersPage, branchesPage, controlsPage, twoStepPage, approvalRulesPage, businessNotificationsPage, billingPage, closePage, importsSignOffPage, importRunsPage, importRunPage, importProblemsPage, notificationsPage, feedbackPage, helpPage, helpArticlePage, moneyPage, morePage, referralsPage, ...CUSTOMER_TOURS,
+  purchasingCapability, purchasingPage, reorderPage, landedCostsPage, assistantPage, usersPage, branchesPage, controlsPage, twoStepPage, approvalRulesPage, businessNotificationsPage, billingPage, closePage, importsSignOffPage, importRunsPage, importRunPage, importProblemsPage, notificationsPage, feedbackPage, helpPage, helpArticlePage, moneyPage, morePage, referralsPage, ...CUSTOMER_TOURS,
 ];
 
 const dynamicSegments = (tour: Tour) => (tour.page ?? '').split('/').filter((part) => part.startsWith('$')).length;

@@ -26,6 +26,7 @@ import { DocumentsPage } from '../areas/staff/retail/documents';
 import { QuotationsPage } from '../areas/staff/retail/quotations';
 import { ReturnsPage } from '../areas/staff/retail/returns';
 import { PurchaseOrdersPage } from '../areas/staff/retail/purchase-orders';
+import { ReorderPage } from '../areas/staff/retail/reorder';
 import { LandedCostsPage } from '../areas/staff/retail/landed-costs';
 import { CataloguePage } from '../areas/staff/retail/catalogue';
 import { ControlsPage } from '../areas/staff/retail/controls';
@@ -173,6 +174,8 @@ function screen(path: string | undefined): ReactElement {
       return <ReturnsPage />;
     case '/staff/retail/purchase-orders':
       return <PurchaseOrdersPage />;
+    case '/staff/retail/reorder':
+      return <ReorderPage />;
     case '/staff/retail/landed-costs':
       return <LandedCostsPage />;
     case '/staff/retail/controls':
@@ -226,6 +229,7 @@ function render(me: Me, path: string | undefined): string {
     daily_summary_time: '20:00', timezone: 'Africa/Kampala', push_available: true, version: 1,
   });
   client.setQueryData(['staff-branches'], []);
+  client.setQueryData(['retail', 'reorder'], { as_of: '2026-12-17', currency: 'UGX', truncated: false, suppliers: [] });
   // What Plan and billing reads (issue #480): a paid business with one payment, fabricated.
   client.setQueryData(['billing'], {
     plan_code: 'test', plan_name: 'Test Plan', currency: 'UGX', monthly_minor: 10000, annual_months: 11, annual_minor: 110000,
@@ -408,6 +412,7 @@ const AUDIENCE: Record<string, Me[]> = {
   'page-returns': [RETURNER],
   'capability-purchasing': [BUYER],
   'page-purchase-orders': [BUYER],
+  'page-reorder': [BUYER],
   'page-landed-costs': [BUYER],
   'page-controls': [ADMIN],
 };

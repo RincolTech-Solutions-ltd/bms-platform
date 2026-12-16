@@ -8,6 +8,7 @@ import { MoreButton, StatusBadge, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, money } from './ui';
 import { WORDS } from '../../../app/glossary';
+import { RowChevron } from '../../../app/ui/ListRow';
 
 // Purchase orders (the purchasing capability, ADR-033, issue #198): the orders to suppliers, newest first, found by their number
 // or the supplier's name. Restock is still there for buying without an order. The search is the shared live search: the term is
@@ -56,6 +57,10 @@ export function PurchaseOrdersPage() {
         <Link className="btn rt-primary" to="/staff/retail/purchase-orders/new" data-tour="purchase-orders-new">New purchase order</Link>
         <Link className="btn-sm" to="/staff/retail/goods-received">Goods received</Link>
       </p>
+      {/* Issue #1150: the items that run out before the next delivery, and one tap to order them. */}
+      <Link className="link-row" to="/staff/retail/reorder" data-tour="purchase-orders-reorder">
+        Running out: what to order this week<RowChevron />
+      </Link>
       {list.query.isPending && <p className="loading">Loading</p>}
       <Problem error={list.query.error} />
       <SearchBox id="search-orders" label="Search by order number or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />

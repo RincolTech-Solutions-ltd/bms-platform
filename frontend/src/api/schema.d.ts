@@ -7232,6 +7232,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/purchase-orders/{order_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The order as a one-page PDF to share with the supplier on WhatsApp (issue #1150); nothing is stored */
+        get: operations["getRetailPurchaseOrderPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/purchase-orders/{order_id}/send": {
         parameters: {
             query?: never;
@@ -7467,6 +7484,57 @@ export interface paths {
         /** The receipt PDF a receipt link opens, with no sign-in; a wrong or expired link is a plain page (issue #760) */
         get: operations["openRetailReceiptLink"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The items that run out before the next delivery at the caller's shops, with a suggested order per supplier (issue #1150) */
+        get: operations["getRetailReorder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reorder/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make one draft purchase order per supplier and shop from the lines sent (issue #1150); M */
+        post: operations["buildRetailReorderOrders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reorder/suppliers/{supplier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or clear how many days a supplier takes to deliver (issue #1150) */
+        put: operations["setRetailSupplierLeadDays"];
         post?: never;
         delete?: never;
         options?: never;
@@ -20315,6 +20383,132 @@ export interface components {
             quantity?: string;
             unit_price?: string;
         };
+        /** @description The items that run out before the next delivery, grouped by the supplier each was last bought from */
+        RetailReorder: {
+            /** Format: date */
+            as_of?: string;
+            /**
+             * Format: int32
+             * @description Days the suggested order keeps on the shelf once it arrives
+             */
+            cover_days?: number;
+            currency?: string;
+            /**
+             * Format: int32
+             * @description Lead days used for a supplier with none set
+             */
+            default_lead_days?: number;
+            /**
+             * Format: int32
+             * @description Days of the longer window
+             */
+            long_days?: number;
+            /**
+             * Format: int32
+             * @description Days of the recent window, which counts twice
+             */
+            recent_days?: number;
+            /**
+             * Format: int32
+             * @description Days until the owner looks again, added to the lead days
+             */
+            review_days?: number;
+            suppliers?: components["schemas"]["RetailReorderSupplier"][];
+            /** @description True when the pace list hit its limit and some items may be missing */
+            truncated?: boolean;
+        };
+        RetailReorderBuildLine: {
+            /** Format: uuid */
+            branch_id: string;
+            /**
+             * Format: int64
+             * @description Cost of one unit as entered
+             */
+            cost_minor: number;
+            /** Format: uuid */
+            product_id: string;
+            /** @example 2 */
+            qty: string;
+            /** Format: uuid */
+            supplier_id: string;
+            /**
+             * Format: uuid
+             * @description A buying pack of the item; absent means its own unit
+             */
+            unit_id?: string;
+        };
+        RetailReorderBuildRequest: {
+            lines: components["schemas"]["RetailReorderBuildLine"][];
+        };
+        /** @description One draft purchase order per supplier and shop, in the order asked */
+        RetailReorderBuilt: {
+            orders?: components["schemas"]["RetailPurchaseOrder"][];
+        };
+        RetailReorderLine: {
+            /** @description The suggestion in base units */
+            base_qty?: string;
+            /** Format: uuid */
+            branch_id?: string;
+            branch_name?: string;
+            /** @description The unit the suggestion is in: the buying pack or the item's unit */
+            buy_unit?: string;
+            code?: string;
+            /**
+             * Format: int64
+             * @description Cost of one buying unit, from the item's cost now
+             */
+            cost_minor?: number;
+            /**
+             * Format: int32
+             * @description Whole days the stock on the shelf lasts, 0 when it is out
+             */
+            days_left?: number;
+            description?: string;
+            /** @description Stock at the shop now, in that unit; none when below zero */
+            left?: string;
+            /** Format: int64 */
+            line_total_minor?: number;
+            /** @description Still to come on draft, sent and partly received orders */
+            on_order?: string;
+            /** @description Base units in one buying unit */
+            pack_factor?: string;
+            /** Format: uuid */
+            product_id?: string;
+            /** @description Suggested quantity in the buying unit, whole packs */
+            qty?: string;
+            /** Format: date */
+            runs_out_on?: string;
+            /** @description Units sold a week at the blended pace */
+            sold_per_week?: string;
+            /** @description The unit the item is counted in */
+            unit?: string;
+            /**
+             * Format: uuid
+             * @description The buying pack, absent when the item is bought in its own unit
+             */
+            unit_id?: string;
+        };
+        /** @description One supplier's items; no supplier_id for items never bought from one */
+        RetailReorderSupplier: {
+            /** @description The supplier's phone, for WhatsApp */
+            contact?: string;
+            /**
+             * Format: int32
+             * @description The supplier's own lead days; absent when never set
+             */
+            lead_days?: number;
+            /**
+             * Format: int32
+             * @description The lead days the list used
+             */
+            lead_days_used?: number;
+            lines?: components["schemas"]["RetailReorderLine"][];
+            /** Format: uuid */
+            supplier_id?: string;
+            supplier_name?: string;
+            /** Format: int64 */
+            total_minor?: number;
+        };
         RetailRepayment: {
             /** Format: uuid */
             advance_id?: string;
@@ -22266,6 +22460,19 @@ export interface components {
             supplier_type?: string;
             /** @description A web address, with or without https:// */
             website?: string;
+        };
+        RetailSupplierLeadDays: {
+            /** Format: int32 */
+            lead_days?: number;
+            /** Format: uuid */
+            supplier_id?: string;
+        };
+        RetailSupplierLeadDaysRequest: {
+            /**
+             * Format: int32
+             * @description Whole days from order to delivery; absent or null clears it
+             */
+            lead_days?: number;
         };
         RetailSupplierList: {
             items?: components["schemas"]["RetailSupplier"][];
@@ -37143,6 +37350,28 @@ export interface operations {
             };
         };
     };
+    getRetailPurchaseOrderPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
     sendRetailPurchaseOrder: {
         parameters: {
             query?: never;
@@ -37620,6 +37849,80 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+        };
+    };
+    getRetailReorder: {
+        parameters: {
+            query?: {
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailReorder"];
+                };
+            };
+        };
+    };
+    buildRetailReorderOrders: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailReorderBuildRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailReorderBuilt"];
+                };
+            };
+        };
+    };
+    setRetailSupplierLeadDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailSupplierLeadDaysRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSupplierLeadDays"];
                 };
             };
         };

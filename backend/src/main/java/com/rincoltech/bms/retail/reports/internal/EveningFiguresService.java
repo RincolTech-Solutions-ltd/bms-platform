@@ -3,17 +3,16 @@ package com.rincoltech.bms.retail.reports.internal;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.retail.reports.DailyProfits;
 import com.rincoltech.bms.retail.reports.EveningFigures;
+import com.rincoltech.bms.retail.reports.SalesPace;
 import com.rincoltech.bms.retail.reports.ShopDayCash;
 import com.rincoltech.bms.retail.reports.internal.ControlsRepository.Event;
 import com.rincoltech.bms.retail.reports.internal.ControlsRepository.Window;
 import com.rincoltech.bms.retail.reports.internal.DashboardRepository.MethodSales;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimension;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
-import com.rincoltech.bms.retail.reports.internal.StockHealthRepository.Pace;
 import com.rincoltech.bms.retail.stock.LowStockRule;
 import com.rincoltech.bms.retail.stock.Quantities;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -35,7 +34,7 @@ class EveningFiguresService implements EveningFigures {
 
     private final DashboardRepository dashboard;
     private final SalesAnalysisRepository analysis;
-    private final StockHealthRepository stock;
+    private final SalesPace pace;
     private final CreditRepository credit;
     private final ControlsRepository controls;
     private final HomeRepository home;
@@ -46,7 +45,7 @@ class EveningFiguresService implements EveningFigures {
     EveningFiguresService(
             DashboardRepository dashboard,
             SalesAnalysisRepository analysis,
-            StockHealthRepository stock,
+            SalesPace pace,
             CreditRepository credit,
             ControlsRepository controls,
             HomeRepository home,
@@ -55,7 +54,7 @@ class EveningFiguresService implements EveningFigures {
             CurrentTenant tenant) {
         this.dashboard = dashboard;
         this.analysis = analysis;
-        this.stock = stock;
+        this.pace = pace;
         this.credit = credit;
         this.controls = controls;
         this.home = home;
@@ -116,8 +115,8 @@ class EveningFiguresService implements EveningFigures {
                 .filter(a -> a.sales() > 0)
                 .map(a -> new Item(a.label(), a.unit(), Quantities.format(a.qty()), a.sales()))
                 .toList();
-        LocalDate since = date.minusDays(LowStockRule.PACE_DAYS - 1L);
-        List<RunningOut> runningOut = stock.pace(ids, since, date, LowStockRule.PACE_DAYS, RUN_OUT_DAYS, TOP).stream()
+        // The one run-out calculation (SalesPace), which the reorder brain of issue #1150 reads too.
+        List<RunningOut> runningOut = pace.pace(ids, date, LowStockRule.PACE_DAYS, RUN_OUT_DAYS, TOP).stream()
                 .map(p -> new RunningOut(
                         names.getOrDefault(p.branchId(), ""),
                         p.description(),
@@ -150,15 +149,8 @@ class EveningFiguresService implements EveningFigures {
     }
 
     /** Whole days the stock lasts at the pace of the window, rounded down; negative stock counts as none. */
-    static int daysLeft(Pace p) {
-        if (p.sold() == null || p.sold().signum() <= 0) {
-            return 0;
-        }
-        return p.qty()
-                .max(BigDecimal.ZERO)
-                .multiply(BigDecimal.valueOf(LowStockRule.PACE_DAYS))
-                .divide(p.sold(), 0, RoundingMode.FLOOR)
-                .intValue();
+    static int daysLeft(SalesPace.ItemPace p) {
+        return SalesPace.daysLeft(p.qty(), p.sold(), LowStockRule.PACE_DAYS);
     }
 
     private static Cancel cancel(String kind, Event e) {

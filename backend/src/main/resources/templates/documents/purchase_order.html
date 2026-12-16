@@ -1,0 +1,50 @@
+<!-- Retail purchase order (issue #1150, ADR-172): what the business orders from a supplier, shared to the supplier's WhatsApp from the order page. Quantities in the unit ordered (a carton, a roll) with what one holds, the cost of each, the total. -->
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head}"></head>
+<body>
+  <div th:replace="~{layout :: letterhead}"></div>
+  <div th:replace="~{layout :: pagefoot}"></div>
+  <h1 th:text="${doc.title}">PURCHASE ORDER</h1>
+
+  <table class="facts">
+    <tr>
+      <td style="width: 50%; padding-right: 6mm;">
+        <div class="muted">To</div>
+        <div class="party" th:text="${to.name}">Supplier</div>
+      </td>
+      <td>
+        <table class="facts">
+          <tr><td class="k">Order</td><td th:text="${doc.number}">PO-HQ-000001</td></tr>
+          <tr><td class="k">Date</td><td th:text="${doc.date}">16 Mar 2026</td></tr>
+          <tr th:if="${ref.expected != null}"><td class="k">Deliver by</td><td th:text="${ref.expected}">23 Mar 2026</td></tr>
+          <tr><td class="k">Deliver to</td><td th:text="${branch.name}">Head Office</td></tr>
+          <tr th:if="${ref.note != null}"><td class="k">Note</td><td th:text="${ref.note}">Note</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+
+  <h2>Goods ordered</h2>
+  <table class="grid">
+    <thead>
+      <tr>
+        <th style="width: 6%;">No</th><th>Item</th><th class="num" style="width: 20%;">Quantity</th>
+        <th class="num" style="width: 17%;" th:text="${'Cost each (' + currency + ')'}">Cost each</th>
+        <th class="num" style="width: 17%;" th:text="${'Amount (' + currency + ')'}">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr th:each="l : ${lines}">
+        <td th:text="${l.no}">1</td>
+        <td><span th:text="${l.description}">Item</span><br/><span class="muted" th:text="${l.code}">CODE</span></td>
+        <td class="num"><span th:text="${l.qty + ' ' + l.unit}">2 carton</span><br th:if="${l.pack != null}"/><span class="muted" th:if="${l.pack != null}" th:text="${l.pack}">10 piece each</span></td>
+        <td class="num" th:text="${l.unitCost}">1,000</td>
+        <td class="num" th:text="${l.total}">2,000</td>
+      </tr>
+    </tbody>
+    <tbody><tr class="total"><td colspan="4" th:text="${'Total (' + currency + ')'}">Total</td><td class="num" th:text="${totals.total}">2,000</td></tr></tbody>
+  </table>
+  <div class="muted" style="margin-top: 2mm;" th:text="${totals.count}">1 line</div>
+  <p class="muted" style="margin-top: 6mm;">Please confirm the quantities and the date you can deliver.</p>
+</body>
+</html>

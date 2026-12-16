@@ -1,0 +1,37 @@
+import { api } from './client';
+import { unwrap } from './retail';
+import type { components } from './schema';
+
+// The reorder brain (issue #1150, ADR-175): the items that run out before the next delivery, one tap that makes a draft order
+// per supplier and shop, a supplier's lead days, and an order's PDF to share on WhatsApp. Its own module, as evening.ts is, so
+// the fabricated retail mock needs no copy of it.
+
+type S = components['schemas'];
+
+export type Reorder = S['RetailReorder'];
+export type ReorderSupplier = S['RetailReorderSupplier'];
+export type ReorderLine = S['RetailReorderLine'];
+export type ReorderBuildLine = S['RetailReorderBuildLine'];
+export type ReorderBuilt = S['RetailReorderBuilt'];
+
+export const reorder = {
+  async plan(branchId?: string): Promise<Reorder> {
+    return unwrap(await api.GET('/api/v1/retail/reorder', { params: { query: { branch_id: branchId } } }));
+  },
+
+  /** One draft order per supplier and shop; all or none. */
+  async build(lines: ReorderBuildLine[], key: string): Promise<ReorderBuilt> {
+    return unwrap(await api.POST('/api/v1/retail/reorder/orders', { params: { header: { 'Idempotency-Key': key } }, body: { lines } }));
+  },
+
+  /** Sets a supplier's lead days, or clears them with null. */
+  async setLeadDays(supplierId: string, leadDays: number | null): Promise<S['RetailSupplierLeadDays']> {
+    return unwrap(await api.PUT('/api/v1/retail/reorder/suppliers/{supplier_id}', { params: { path: { supplier_id: supplierId } }, body: { lead_days: leadDays ?? undefined } }));
+  },
+
+  /** The order as a PDF, the file shared on WhatsApp. */
+  async orderPdf(orderId: string): Promise<Blob> {
+    const result = await api.GET('/api/v1/retail/purchase-orders/{order_id}/pdf', { params: { path: { order_id: orderId } }, parseAs: 'blob' });
+    return unwrap(result as { data?: Blob; error?: unknown; response: Response });
+  },
+};

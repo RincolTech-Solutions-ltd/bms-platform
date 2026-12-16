@@ -1,0 +1,176 @@
+package com.rincoltech.bms.retail.purchasing;
+
+import static com.rincoltech.bms.retail.RetailTestSupport.ADMIN;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * The reorder brain (FR-RET-124, issue #1150, ADR-175): an item that runs out before the supplier can deliver is listed under
+ * the supplier it was last bought from, with a suggestion in whole cartons; one tap makes a draft order per supplier and shop,
+ * once for a repeated key, and the item then drops off the list because it is on order; the order's PDF is the file shared on
+ * WhatsApp; a supplier's lead days change what is listed; an item never bought from a supplier is listed apart. The clock is
+ * pinned (2026-10-08 in Kampala). Every name and amount is fabricated.
+ */
+class RetailReorderIT extends LandedCostTestBase {
+
+    JsonNode reorder() {
+        ResponseEntity<JsonNode> r = api.get("/reorder", BUYER);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        return r.getBody();
+    }
+
+    ResponseEntity<JsonNode> leadDays(Integer days) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("lead_days", days);
+        return api.call(HttpMethod.PUT, "/reorder/suppliers/" + supplier, body, BUYER, "*", Map.of());
+    }
+
+    static JsonNode lineOf(JsonNode reorder, UUID productId) {
+        for (JsonNode g : reorder.get("suppliers")) {
+            for (JsonNode l : g.get("lines")) {
+                if (l.get("product_id").asString().equals(productId.toString())) {
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void anItemThatRunsOutIsListedInWholeCartonsAndOneTapMakesTheDraftOrderOnce() {
+        capability("units", true);
+        UUID carton = api.unit("carton");
+        ResponseEntity<JsonNode> pack =
+                api.post("/products/" + product + "/units", Map.of("unit_id", carton, "factor", "10"), ADMIN);
+        assertThat(pack.getStatusCode()).as("%s", pack.getBody()).isEqualTo(HttpStatus.CREATED);
+        receive(hq, product, "30", 100);
+        assertThat(api.sell(hq, "cash", product, "28").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // 28 sold in both windows: 56 over 84 days, two thirds a day. 2 left last 3 days; lead 7 plus review 7 needs
+        // 9.33.
+        JsonNode plan = reorder();
+        assertThat(plan.get("as_of").asString()).isEqualTo(TODAY);
+        assertThat(plan.get("default_lead_days").asInt()).isEqualTo(7);
+        JsonNode group = plan.get("suppliers").get(0);
+        assertThat(group.get("supplier_id").asString()).isEqualTo(supplier.toString());
+        assertThat(group.has("lead_days")).isFalse();
+        assertThat(group.get("lead_days_used").asInt()).isEqualTo(7);
+        JsonNode line = lineOf(plan, product);
+        assertThat(line).isNotNull();
+        assertThat(line.get("branch_id").asString()).isEqualTo(hq.toString());
+        assertThat(line.get("left").asString()).isEqualTo("2.000");
+        assertThat(line.get("on_order").asString()).isEqualTo("0.000");
+        assertThat(line.get("sold_per_week").asString()).isEqualTo("4.667");
+        assertThat(line.get("days_left").asInt()).isEqualTo(3);
+        assertThat(line.get("runs_out_on").asString()).isEqualTo("2026-10-11");
+        // 14 needed for 7 plus 14 days, 12 short: 2 cartons of 10 at 10 x 100.
+        assertThat(line.get("unit_id").asString()).isEqualTo(carton.toString());
+        assertThat(line.get("pack_factor").asString()).isEqualTo("10.000");
+        assertThat(line.get("qty").asString()).isEqualTo("2.000");
+        assertThat(line.get("base_qty").asString()).isEqualTo("20.000");
+        assertThat(line.get("cost_minor").asLong()).isEqualTo(1_000);
+        assertThat(line.get("line_total_minor").asLong()).isEqualTo(2_000);
+        assertThat(group.get("total_minor").asLong()).isEqualTo(2_000);
+        // An item that did not sell is not listed.
+        assertThat(lineOf(plan, product2)).isNull();
+
+        Map<String, Object> l = new LinkedHashMap<>();
+        l.put("supplier_id", supplier);
+        l.put("branch_id", hq);
+        l.put("product_id", product);
+        l.put("unit_id", carton);
+        l.put("qty", "2");
+        l.put("cost_minor", 1_000);
+        String key = key();
+        ResponseEntity<JsonNode> built = api.postKeyed("/reorder/orders", Map.of("lines", List.of(l)), BUYER, "*", key);
+        assertThat(built.getStatusCode()).as("%s", built.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode orders = built.getBody().get("orders");
+        assertThat(orders).hasSize(1);
+        JsonNode order = orders.get(0);
+        assertThat(order.get("status").asString()).isEqualTo("draft");
+        assertThat(order.get("supplier_id").asString()).isEqualTo(supplier.toString());
+        assertThat(order.get("branch_id").asString()).isEqualTo(hq.toString());
+        assertThat(order.get("expected_on").asString()).isEqualTo("2026-10-15");
+        assertThat(order.get("total_minor").asLong()).isEqualTo(2_000);
+        assertThat(order.get("note").asString()).isEqualTo("Made from Running out");
+
+        // The same key replays the same order and makes no second one.
+        ResponseEntity<JsonNode> again = api.postKeyed("/reorder/orders", Map.of("lines", List.of(l)), BUYER, "*", key);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(again.getBody().get("orders").get(0).get("id").asString())
+                .isEqualTo(order.get("id").asString());
+        assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(1);
+
+        // 20 on order and 2 left last long enough: the item is off the list.
+        assertThat(lineOf(reorder(), product)).isNull();
+
+        // The order's PDF, the file shared on WhatsApp.
+        ResponseEntity<byte[]> pdf = http.exchange(
+                "/api/v1/retail/purchase-orders/" + order.get("id").asString() + "/pdf",
+                HttpMethod.GET,
+                new HttpEntity<>(api.headers(BUYER, "*", Map.of())),
+                byte[].class);
+        assertThat(pdf.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(pdf.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PDF);
+        assertThat(new String(pdf.getBody(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII))
+                .isEqualTo("%PDF");
+    }
+
+    @Test
+    void aSuppliersLeadDaysChangeWhatIsListedAndAnItemWithNoSupplierIsListedApart() {
+        receive(hq, product, "20", 100);
+        api.sell(hq, "cash", product, "10");
+        // 20 over 84 days; 10 left lasts 42 days, past 7 plus 7.
+        assertThat(lineOf(reorder(), product)).isNull();
+
+        // A supplier 60 days away: 10 left is short of 67 days. 17.62 needed for 60 plus 14 days, 8 pieces.
+        ResponseEntity<JsonNode> set = leadDays(60);
+        assertThat(set.getStatusCode()).as("%s", set.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(set.getBody().get("lead_days").asInt()).isEqualTo(60);
+        JsonNode plan = reorder();
+        JsonNode line = lineOf(plan, product);
+        assertThat(line).isNotNull();
+        assertThat(line.has("unit_id")).isFalse();
+        assertThat(line.get("qty").asString()).isEqualTo("8.000");
+        assertThat(plan.get("suppliers").get(0).get("lead_days").asInt()).isEqualTo(60);
+        assertThat(scalar(
+                        "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.supplier.lead_days_set'",
+                        t.tenantId()))
+                .isEqualTo(1);
+
+        // More than 90 days is refused; clearing them goes back to 7.
+        assertThat(leadDays(91).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(leadDays(null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(lineOf(reorder(), product)).isNull();
+
+        // An item counted in but never bought from a supplier is listed with no supplier, after the suppliers.
+        api.stockUp(hq, product2, "5");
+        api.sell(hq, "cash", product2, "4");
+        JsonNode apart = reorder();
+        JsonNode last = apart.get("suppliers").get(apart.get("suppliers").size() - 1);
+        assertThat(last.has("supplier_id")).isFalse();
+        assertThat(last.get("lines").get(0).get("product_id").asString()).isEqualTo(product2.toString());
+    }
+
+    @Test
+    void theListNeedsPurchasingAndThePermissionToOrder() {
+        assertThat(api.get("/reorder", "retail.stock.read").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        capability("purchasing", false);
+        ResponseEntity<JsonNode> off = api.get("/reorder", BUYER);
+        assertThat(off.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(code(off)).isEqualTo("capability_not_enabled");
+    }
+}

@@ -37,9 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 class OrdersController {
 
     private final OrdersService service;
+    private final OrderPaper paper;
 
-    OrdersController(OrdersService service) {
+    OrdersController(OrdersService service, OrderPaper paper) {
         this.service = service;
+        this.paper = paper;
     }
 
     @PostMapping
@@ -83,6 +85,20 @@ class OrdersController {
     ResponseEntity<Order> get(@PathVariable("order_id") UUID id) {
         Order o = service.get(id);
         return ResponseEntity.ok().eTag(String.valueOf(o.version())).body(o);
+    }
+
+    @GetMapping(path = "/{order_id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @RequiresPermission("retail.purchase.create")
+    @Operation(
+            summary =
+                    "The order as a one-page PDF to share with the supplier on WhatsApp (issue #1150); nothing is stored",
+            operationId = "getRetailPurchaseOrderPdf")
+    ResponseEntity<byte[]> pdf(@PathVariable("order_id") UUID id) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header("Content-Disposition", "inline; filename=\"purchase-order.pdf\"")
+                .header("Cache-Control", "no-store")
+                .body(paper.pdf(id));
     }
 
     @PutMapping(path = "/{order_id}", consumes = MediaType.APPLICATION_JSON_VALUE)

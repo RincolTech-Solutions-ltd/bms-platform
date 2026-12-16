@@ -1,0 +1,267 @@
+package com.rincoltech.bms.retail.purchasing.internal;
+
+import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.Order;
+import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderLineRequest;
+import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderRequest;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.BuildLine;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.BuildRequest;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Built;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDays;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDaysRequest;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Line;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Reorder;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.SupplierGroup;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderRepository.Pack;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderRepository.Product;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderRepository.SupplierRow;
+import com.rincoltech.bms.retail.reports.SalesPace;
+import com.rincoltech.bms.retail.reports.SalesPace.ItemPace;
+import com.rincoltech.bms.retail.stock.Quantities;
+import com.rincoltech.bms.retail.stock.RetailBranchContext;
+import com.rincoltech.bms.retail.stock.RetailCapabilities;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The reorder brain (issue #1150, ADR-175): which items run out before the next delivery, how many to order, and one tap that
+ * makes a draft purchase order per supplier and shop. The pace is {@link SalesPace}, the run-out calculation of the evening
+ * report (#1144); the rules are {@link ReorderMath}. An order made here is an ordinary draft ({@link OrdersService}): it is
+ * checked, numbered and audited as one raised by hand, and sending it keeps its approval rule.
+ */
+@Service
+class ReorderService {
+
+    static final String PATH = "/api/v1/retail/reorder";
+    /** Rows read from each pace window; a business past it is told the list may be short. */
+    static final int PACE_LIMIT = 2_000;
+    /** Orders one tap may make. */
+    static final int MAX_ORDERS = 20;
+
+    static final String NOTE = "Made from Running out";
+
+    private final SalesPace pace;
+    private final ReorderRepository repo;
+    private final RetailBranchContext branches;
+    private final RetailCapabilities capabilities;
+    private final CurrentTenant tenant;
+    private final BusinessClock clock;
+    private final OrdersService orders;
+    private final Idempotency idempotency;
+    private final AuditLog audit;
+
+    ReorderService(
+            SalesPace pace,
+            ReorderRepository repo,
+            RetailBranchContext branches,
+            RetailCapabilities capabilities,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            OrdersService orders,
+            Idempotency idempotency,
+            AuditLog audit) {
+        this.pace = pace;
+        this.repo = repo;
+        this.branches = branches;
+        this.capabilities = capabilities;
+        this.tenant = tenant;
+        this.clock = clock;
+        this.orders = orders;
+        this.idempotency = idempotency;
+        this.audit = audit;
+    }
+
+    @Transactional(readOnly = true)
+    Reorder plan(UUID branchId) {
+        capabilities.require(RetailCapabilities.PURCHASING);
+        LocalDate today = clock.today(tenant.profile().timezone());
+        Map<UUID, String> shops = new LinkedHashMap<>();
+        for (Branches.Branch b : branches.visible(OrdersService.PERMISSION)) {
+            if (b.stocksGoods() && (branchId == null || b.id().equals(branchId))) {
+                shops.put(b.id(), b.name());
+            }
+        }
+        if (shops.isEmpty()) {
+            return reorder(today, false, List.of());
+        }
+        List<UUID> ids = List.copyOf(shops.keySet());
+        List<ItemPace> longer = pace.pace(ids, today, ReorderMath.LONG_DAYS, null, PACE_LIMIT);
+        List<ItemPace> recent = pace.pace(ids, today, ReorderMath.RECENT_DAYS, null, PACE_LIMIT);
+        Map<String, BigDecimal> recentSold = new HashMap<>();
+        recent.forEach(p -> recentSold.put(ReorderRepository.key(p.branchId(), p.productId()), p.sold()));
+        Set<UUID> productIds = new LinkedHashSet<>();
+        longer.forEach(p -> productIds.add(p.productId()));
+
+        Map<UUID, UUID> last = repo.lastSupplier(productIds);
+        Map<UUID, SupplierRow> suppliers = repo.suppliers(new LinkedHashSet<>(last.values()));
+        Map<String, BigDecimal> onOrder = repo.onOrder(productIds);
+        Map<UUID, Pack> packs =
+                capabilities.enabled(RetailCapabilities.UNITS) ? repo.buyingPacks(productIds) : Map.of();
+        Map<UUID, Product> products = repo.products(productIds);
+
+        Map<UUID, List<Line>> bySupplier = new LinkedHashMap<>();
+        Map<UUID, SupplierRow> groupOf = new HashMap<>();
+        UUID none = new UUID(0L, 0L);
+        for (ItemPace p : longer) {
+            String key = ReorderRepository.key(p.branchId(), p.productId());
+            SupplierRow s = suppliers.get(last.get(p.productId()));
+            if (s != null && !s.active()) {
+                s = null;
+            }
+            int lead = ReorderMath.leadDays(s == null ? null : s.leadDays());
+            BigDecimal blended = ReorderMath.blendedSold(recentSold.get(key), p.sold());
+            BigDecimal due = onOrder.getOrDefault(key, BigDecimal.ZERO);
+            if (!ReorderMath.runsOut(p.qty(), due, blended, lead)) {
+                continue;
+            }
+            Pack pack = packs.get(p.productId());
+            BigDecimal factor = pack == null ? BigDecimal.ONE : pack.factor();
+            BigDecimal qty = ReorderMath.suggest(p.qty(), due, blended, lead, factor);
+            Product product = products.get(p.productId());
+            long cost = product == null ? 0 : Quantities.packPrice(product.costMinor(), factor);
+            int days = ReorderMath.daysLeft(p.qty(), blended);
+            BigDecimal perWeek = blended.multiply(BigDecimal.valueOf(7))
+                    .divide(BigDecimal.valueOf(ReorderMath.BLEND_DAYS), Quantities.SCALE, RoundingMode.HALF_UP);
+            Line line = new Line(
+                    p.branchId(),
+                    shops.get(p.branchId()),
+                    p.productId(),
+                    p.code(),
+                    p.description(),
+                    p.unit(),
+                    Quantities.format(p.qty().max(BigDecimal.ZERO)),
+                    Quantities.format(due.setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
+                    Quantities.format(perWeek),
+                    days,
+                    today.plusDays(days),
+                    pack == null ? null : pack.unitId(),
+                    pack == null ? p.unit() : pack.unit(),
+                    Quantities.format(factor.setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
+                    Quantities.format(qty.setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
+                    Quantities.format(qty.multiply(factor).setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
+                    cost,
+                    Quantities.value(qty, cost));
+            UUID group = s == null ? none : s.id();
+            bySupplier.computeIfAbsent(group, k -> new ArrayList<>()).add(line);
+            groupOf.put(group, s);
+        }
+        Comparator<Line> urgent = Comparator.comparingInt(Line::daysLeft)
+                .thenComparing(Line::code, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(l -> l.branchName() == null ? "" : l.branchName());
+        List<SupplierGroup> groups = new ArrayList<>();
+        bySupplier.forEach((id, lines) -> {
+            lines.sort(urgent);
+            SupplierRow s = groupOf.get(id);
+            long total = 0;
+            for (Line l : lines) {
+                total = Math.addExact(total, l.lineTotalMinor());
+            }
+            groups.add(new SupplierGroup(
+                    s == null ? null : s.id(),
+                    s == null ? null : s.name(),
+                    s == null ? null : s.contact(),
+                    s == null ? null : s.leadDays(),
+                    ReorderMath.leadDays(s == null ? null : s.leadDays()),
+                    total,
+                    List.copyOf(lines)));
+        });
+        // The most urgent supplier first; the items with no supplier, which cannot be ordered here, last.
+        groups.sort(Comparator.comparing((SupplierGroup g) -> g.supplierId() == null)
+                .thenComparingInt(g -> g.lines().getFirst().daysLeft())
+                .thenComparing(g -> g.supplierName() == null ? "" : g.supplierName()));
+        return reorder(today, longer.size() >= PACE_LIMIT, groups);
+    }
+
+    private Reorder reorder(LocalDate today, boolean truncated, List<SupplierGroup> groups) {
+        return new Reorder(
+                today,
+                tenant.profile().currency(),
+                ReorderMath.RECENT_DAYS,
+                ReorderMath.LONG_DAYS,
+                ReorderMath.REVIEW_DAYS,
+                ReorderMath.COVER_DAYS,
+                ReorderMath.DEFAULT_LEAD_DAYS,
+                truncated,
+                groups);
+    }
+
+    /**
+     * One draft order per supplier and shop of the lines sent, in the order they first appear, each expected after the
+     * supplier's lead days. All or none: a line the order checks refuse rolls every order back.
+     */
+    @Transactional
+    Outcome<Built> build(String key, BuildRequest r) {
+        capabilities.require(RetailCapabilities.PURCHASING);
+        return idempotency.once(key, "POST", PATH + "/orders", r, Built.class, () -> buildNow(r));
+    }
+
+    private Built buildNow(BuildRequest r) {
+        Map<String, List<BuildLine>> groups = new LinkedHashMap<>();
+        for (BuildLine l : r.lines()) {
+            groups.computeIfAbsent(l.supplierId() + "/" + l.branchId(), k -> new ArrayList<>())
+                    .add(l);
+        }
+        if (groups.size() > MAX_ORDERS) {
+            throw ApiException.validation(List.of(new FieldProblem(
+                    "lines",
+                    "too_many_orders",
+                    "At most " + MAX_ORDERS + " orders at once. Make the orders of some suppliers first.")));
+        }
+        Set<UUID> supplierIds = new LinkedHashSet<>();
+        r.lines().forEach(l -> supplierIds.add(l.supplierId()));
+        Map<UUID, SupplierRow> suppliers = repo.suppliers(supplierIds);
+        LocalDate today = clock.today(tenant.profile().timezone());
+        List<Order> made = new ArrayList<>();
+        for (List<BuildLine> lines : groups.values()) {
+            BuildLine first = lines.getFirst();
+            SupplierRow s = suppliers.get(first.supplierId());
+            int lead = ReorderMath.leadDays(s == null ? null : s.leadDays());
+            made.add(orders.record(new OrderRequest(
+                    first.supplierId(),
+                    first.branchId(),
+                    null,
+                    today.plusDays(lead),
+                    NOTE,
+                    lines.stream()
+                            .map(l -> new OrderLineRequest(l.productId(), l.unitId(), l.qty(), l.costMinor()))
+                            .toList())));
+        }
+        return new Built(List.copyOf(made));
+    }
+
+    /** Sets or clears a supplier's lead days, with an audit row. */
+    @Transactional
+    LeadDays setLeadDays(UUID supplierId, LeadDaysRequest r) {
+        capabilities.require(RetailCapabilities.PURCHASING);
+        SupplierRow was = repo.suppliers(List.of(supplierId)).get(supplierId);
+        if (was == null || !repo.setLeadDays(supplierId, r.leadDays())) {
+            throw ApiException.notFound();
+        }
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("lead_days", was.leadDays());
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("lead_days", r.leadDays());
+        audit.record(new AuditLog.Entry(
+                "retail.supplier.lead_days_set", "retail.supplier", supplierId, null, before, after));
+        return new LeadDays(supplierId, r.leadDays());
+    }
+}

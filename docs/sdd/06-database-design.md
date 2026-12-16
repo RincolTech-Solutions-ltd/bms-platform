@@ -3192,6 +3192,12 @@ the day is stored but not yet queued), `created_at`; UNIQUE (`tenant_id`, `busin
 files never changed, `queued_at` set once, and deleted with the business (`EveningErasure`) or by the operator to rebuild a day
 (the runbook). Every read and write of both tables also filters on the bound tenant, a second guard behind RLS.
 
+### 6.11.3i A supplier's lead days (FR-RET-124, issue #1150, ADR-175, V171)
+
+`retail_suppliers.lead_days smallint`, null or 0 to 90 (`retail_suppliers_lead_days_chk`): whole days from an order to the goods
+arriving, set on the Running out page and audited as `retail.supplier.lead_days_set`; null means never set and the reorder brain
+uses 7. Expand only, no default, no rewrite; the table keeps its forced row-level security and grants.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,

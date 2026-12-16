@@ -4,6 +4,9 @@
  * sets each product's cost and sell price, with a history row, in the same transaction as its
  * stock movements and its journal entries (ADR-020 decision 5): the price can no longer fail to
  * reach the product, the bug class ADR-020 was written to prevent.
+ *
+ * <p>The reorder brain (issue #1150, ADR-175) reads the selling pace through {@code retail.reports.SalesPace}, the run-out
+ * calculation of the evening report, and the purchase order PDF is laid out by {@code core.documents}.
  */
 @ApplicationModule(
         id = "retail.purchasing",
@@ -13,9 +16,11 @@
             "core.tenancy",
             "core.approvals",
             "core.audit",
+            "core.documents",
             "core.ledger",
             "core.operations",
             "retail.catalogue",
+            "retail.reports",
             "retail.stock"
         })
 package com.rincoltech.bms.retail.purchasing;
