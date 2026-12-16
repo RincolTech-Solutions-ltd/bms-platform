@@ -65,6 +65,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/in-transit': ['transit', 'dispatch', 'receive', 'arriving'],
   '/staff/retail/valuation': ['value', 'worth', 'cost'],
   '/staff/retail/profit': ['profit', 'gain', 'earnings', 'amagoba', 'magoba'],
+  '/staff/retail/evening-report': ['evening', 'close', 'end of day', 'whatsapp', 'daily report', 'all shops', 'summary'],
   '/staff/retail/sales-analysis': ['analysis', 'best sellers', 'report', 'seller'],
   '/staff/retail/margins': ['margin', 'markup', 'price change', 'profit'],
   '/staff/retail/stock-health': ['reorder', 'dead stock', 'slow', 'running out', 'low stock'],

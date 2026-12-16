@@ -14,6 +14,12 @@ public interface EmailAttachments {
     /** The outbox parameter that names the attached file. */
     String PARAM = "attachment";
 
+    /**
+     * The parameter that names a second file, for a WhatsApp row (issue #1144, ADR-170: the picture and its PDF). The WhatsApp
+     * relay reads both through the same sources, for the row's tenant, as an email reads its one file.
+     */
+    String SECOND_PARAM = "attachment_2";
+
     /** The kind of reference this source reads, the part before the colon. */
     String kind();
 

@@ -251,6 +251,22 @@ Trade capabilities (ADR-033, design only): the strategy in `docs/specs/trade-cap
    tenants; `app_list_active_tenants` returns only ids; `app_list_active_tenants_with_module`
    leaves out a tenant with the module switched off (`PlatformIT`).
 
+Evening close report (FR-RET-121, issue #1144, ADR-170, ADR-173): `EveningReportIT` sells at two shops and proves the page's
+total, count, profit and each shop's sales equal the dashboard's and are live, the picture is a PNG and a PDF drawn from the
+same report, only a reader of profit in every shop sees it or its settings, a business the operator has not named sees no page
+or picture and cannot switch it on, a changed list of numbers needs proof and emails the administrators without the numbers,
+one evening stores the day with its files and queues exactly one outbox row per number under a key with a hash of the number (a
+second tick queues none), a stored day is queued as stored, and the relay hands rows out only with its token, serves the
+stored files only on a valid signature and while pending, and records once, storing a foreign error text as `relay_failed`.
+`EveningNotesTest` proves nothing is sent unless the AI assistant is on, acknowledged and under its caps, the figures sent are
+coded and hold no name, phone, date or typed text, and every case of the review is dropped ("doubled", "halved", "a third",
+"Twenty sales", "3x less", "UGX 2.5 million", a date read as a percentage, "Esther is stealing", "Call Test Buyer 01"); at most
+three lines, the instructions first and saying the data is only data, and a failing or missing provider gives no lines.
+`EveningPictureTest` renders the fabricated sample twice to the same bytes, 1080 px wide and at most 1600 px tall with ten shops
+and long lines, every figure drawn on the picture or in the PDF, a day of no sales and a business of no shops, and a word wider
+than a line broken;
+`EveningTextTest` covers the money format, half up percentages, the all-shops total and the caption.
+
 ## 15.4.3 Migration order
 
 `MigrationOrderIT` runs `DatabaseMigrator` with Flyway's `outOfOrder` off, as every environment

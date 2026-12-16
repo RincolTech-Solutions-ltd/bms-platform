@@ -206,6 +206,7 @@ const retailStockByLocationRoute = retailScreen('/stock-by-location', 'Stores an
 const retailInTransitRoute = retailScreen('/in-transit', 'On the way').lazy(() => screenFile(import('../areas/staff/retail/in-transit')).then((m) => m.Route));
 const retailValuationRoute = retailScreen('/valuation', 'Stock value').lazy(() => screenFile(import('../areas/staff/retail/profit')).then((m) => m.ValuationRoute));
 const retailProfitRoute = retailScreen('/profit', 'Daily profit').lazy(() => screenFile(import('../areas/staff/retail/profit')).then((m) => m.Route));
+const retailEveningReportRoute = retailScreen('/evening-report', 'Evening report').lazy(() => screenFile(import('../areas/staff/retail/evening-report')).then((m) => m.Route));
 const retailSalesAnalysisRoute = retailScreen('/sales-analysis', 'Sales analysis').lazy(() => screenFile(import('../areas/staff/retail/sales-analysis')).then((m) => m.Route));
 const retailMarginsRoute = retailScreen('/margins', 'Margins').lazy(() => screenFile(import('../areas/staff/retail/margins')).then((m) => m.Route));
 const retailStockHealthRoute = retailScreen('/stock-health', 'Stock health').lazy(() => screenFile(import('../areas/staff/retail/stock-health')).then((m) => m.Route));
@@ -523,6 +524,7 @@ export const router = createRouter({
         retailInTransitRoute,
         retailValuationRoute,
         retailProfitRoute,
+        retailEveningReportRoute,
         retailSalesAnalysisRoute,
         retailMarginsRoute,
         retailStockHealthRoute,

@@ -185,8 +185,12 @@ public final class TestDatabase {
      * server (ADR-020 decision 7).
      */
     public static Fixture tenant(String slugPrefix, boolean lending, boolean retail) {
+        return tenant(slugPrefix, lending, retail, UUID.randomUUID());
+    }
+
+    /** As {@link #tenant(String, boolean, boolean)} with a chosen id, for a setting that names a tenant (issue #1144). */
+    public static Fixture tenant(String slugPrefix, boolean lending, boolean retail, UUID tenantId) {
         String slug = slugPrefix + "-" + UUID.randomUUID().toString().substring(0, 8);
-        UUID tenantId = UUID.randomUUID();
         UUID headOffice = UUID.randomUUID();
         UUID secondBranch = UUID.randomUUID();
         JdbcClient owner = owner();

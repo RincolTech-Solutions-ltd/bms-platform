@@ -81,6 +81,39 @@ class DashboardRepository {
                 .list();
     }
 
+    // JUSTIFICATION-A3: the evening report of issue #1144 splits the dashboard's own sale lines by way of paying.
+    /** One branch's sales of a day by way of paying, from the same net sale lines as {@link #sales}. */
+    record MethodSales(UUID branchId, String method, long sales, long saleCount) {}
+
+    /**
+     * The day's sales per branch and way of paying (issue #1144): the lines of {@link #sales} grouped by the sale's payment
+     * method, so the ways of paying of a branch add up to its sales on the dashboard.
+     */
+    List<MethodSales> salesByMethod(List<UUID> branchIds, LocalDate day) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("day", Date.valueOf(day));
+        String branch = "";
+        if (branchIds != null) {
+            params.put("branchIds", branchIds);
+            branch = " AND s.branch_id IN (:branchIds)";
+        }
+        return jdbc.sql("SELECT s.branch_id, s.payment_method, sum(l.line_total_minor) AS sales,"
+                        + " count(DISTINCT s.id) AS sale_count"
+                        + "  FROM " + SalesAnalysisRepository.NET_LINES
+                        + " WHERE s.status = 'completed' AND s.sale_date = :day" + branch
+                        + " GROUP BY s.branch_id, s.payment_method")
+                .params(params)
+                .query((rs, n) -> new MethodSales(
+                        rs.getObject("branch_id", UUID.class),
+                        rs.getString("payment_method"),
+                        rs.getLong("sales"),
+                        rs.getLong("sale_count")))
+                .list();
+    }
+
     /** The first day with a completed sale in the branches (every branch when null), or null with none: where All starts (issue #428). */
     LocalDate firstSaleDay(List<UUID> branchIds) {
         if (branchIds != null && branchIds.isEmpty()) {

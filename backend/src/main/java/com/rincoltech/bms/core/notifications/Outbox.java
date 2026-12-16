@@ -27,6 +27,13 @@ public interface Outbox {
      * template of the key renders the title and body. Off, and never queued, until the VAPID keys are set.
      */
     String PUSH = "push";
+    /**
+     * A WhatsApp message to the owner's own number (issue #1144, ADR-170). The platform holds no WhatsApp sender: the row
+     * waits, pending, for the relay of {@code /api/v1/channels/whatsapp}, which our business line's sender polls, sends and
+     * marks; its files are named by {@link EmailAttachments#PARAM} and {@link EmailAttachments#SECOND_PARAM}. The row needs a
+     * bound tenant. The recipient is an E.164 number.
+     */
+    String WHATSAPP = "whatsapp";
     /** Receipts, payment links: never held by the sending window (ADR-036 decision 5). */
     String TRANSACTIONAL = "transactional";
     /** Reminders before a due date: sent only inside the tenant's sending window. */
@@ -79,9 +86,9 @@ public interface Outbox {
     int countSince(String throttleKey, String templateKey, Instant since, Instant until);
 
     /**
-     * @param channel {@link #EMAIL}, {@link #TELEGRAM}, {@link #SMS} or {@link #PUSH}
+     * @param channel {@link #EMAIL}, {@link #TELEGRAM}, {@link #SMS}, {@link #PUSH} or {@link #WHATSAPP}
      * @param recipient an email address, {@link #OPERATOR_CHAT}, {@link #TELEGRAM_CHAT_PREFIX} and a numeric
-     *     chat id, or an E.164 phone number for SMS; never logged unmasked
+     *     chat id, or an E.164 phone number for SMS and WhatsApp; never logged unmasked
      * @param templateKey for example {@code onboarding.activation}; rendered when sent
      * @param params template values; cleared from the row once it is sent
      * @param idempotencyKey unique per message, for example {@code onboarding.activation:<id>}

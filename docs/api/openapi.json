@@ -15727,6 +15727,397 @@
           }
         }
       },
+      "RetailEveningCancel" : {
+        "description" : "Sales cancelled and goods taken back that day, newest first",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "by" : {
+            "description" : "Who cancelled it or took the goods back",
+            "type" : "string"
+          },
+          "kind" : {
+            "description" : "cancelled (a sale voided) or returned (goods taken back)",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "sale_no" : {
+            "type" : "string"
+          },
+          "seller" : {
+            "description" : "Whose sale it was",
+            "type" : "string"
+          },
+          "shop" : {
+            "type" : "string"
+          },
+          "value_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailEveningCompare" : {
+        "description" : "The same day of last week",
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "profit_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailEveningExpense" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "category" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailEveningItem" : {
+        "description" : "The five items that sold most by value",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "string"
+          },
+          "sales_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailEveningOwing" : {
+        "description" : "The buyers who owe most, as it stood when the report was made",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "oldest_days" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "overdue_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailEveningReport" : {
+        "description" : "The evening close report of one business day",
+        "properties" : {
+          "ai_lines" : {
+            "description" : "At most three What to look at lines, every number checked against the figures; empty when none passed or no provider answered",
+            "items" : {
+              "description" : "At most three What to look at lines, every number checked against the figures; empty when none passed or no provider answered",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "business_name" : {
+            "type" : "string"
+          },
+          "cancels" : {
+            "description" : "Sales cancelled and goods taken back that day, newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningCancel"
+            },
+            "type" : "array"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "owing" : {
+            "description" : "The buyers who owe most, as it stood when the report was made",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningOwing"
+            },
+            "type" : "array"
+          },
+          "running_out" : {
+            "description" : "Items whose stock lasts less than a week at the pace of the last 30 days",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningRunningOut"
+            },
+            "type" : "array"
+          },
+          "sellers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningSeller"
+            },
+            "type" : "array"
+          },
+          "sent_at" : {
+            "description" : "Set only on the copy sent to WhatsApp (as_sent=true): when it was queued",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "sent_copy_at" : {
+            "description" : "When a copy of this day was sent to WhatsApp, so the page can offer it; null when none was",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "shops" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningShopDay"
+            },
+            "type" : "array"
+          },
+          "timezone" : {
+            "description" : "The business's time zone, for the times of the day",
+            "example" : "Africa/Kampala",
+            "type" : "string"
+          },
+          "top_items" : {
+            "description" : "The five items that sold most by value",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningItem"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailEveningShopDay"
+          }
+        }
+      },
+      "RetailEveningRunningOut" : {
+        "description" : "Items whose stock lasts less than a week at the pace of the last 30 days",
+        "properties" : {
+          "days_left" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "left" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "shop" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailEveningSeller" : {
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "sale_count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailEveningSettings" : {
+        "properties" : {
+          "ai_lines" : {
+            "description" : "Add up to three What to look at lines written by AI from coded figures; off by default",
+            "type" : "boolean"
+          },
+          "ai_refusal" : {
+            "description" : "Why the figures may not be sent to the AI now, or null when they may: ai_off (the AI assistant is off or not open for the business), not_acknowledged (no administrator has read what is sent), daily_cap (today's limit is used up)",
+            "type" : "string"
+          },
+          "allowed" : {
+            "description" : "The platform has opened the evening report for the business; switching on is refused otherwise",
+            "type" : "boolean"
+          },
+          "branch_ids" : {
+            "description" : "The shops it covers; null means every shop",
+            "items" : {
+              "description" : "The shops it covers; null means every shop",
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "last_sent_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "phones" : {
+            "description" : "Up to three WhatsApp numbers, E.164",
+            "items" : {
+              "description" : "Up to three WhatsApp numbers, E.164",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "provider_configured" : {
+            "description" : "A provider is configured on the platform; false means the report goes without AI lines",
+            "type" : "boolean"
+          },
+          "send_at" : {
+            "description" : "The time it goes, HH:mm in the business's time zone",
+            "example" : "21:30",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailEveningSettingsRequest" : {
+        "properties" : {
+          "ai_lines" : {
+            "type" : "boolean"
+          },
+          "branch_ids" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 200,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "password" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "phones" : {
+            "items" : {
+              "maxLength" : 20,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 3,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "send_at" : {
+            "description" : "HH:mm, from 12:00 to 23:45",
+            "example" : "21:30",
+            "pattern" : "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "type" : "string"
+          },
+          "totp_code" : {
+            "description" : "A changed list of numbers needs proof: the current authenticator code when the person has one, else their password",
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "phones", "send_at" ]
+      },
+      "RetailEveningShopDay" : {
+        "description" : "One shop's day, or every shop's when branch_id is null",
+        "properties" : {
+          "banked_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cash_expected_minor" : {
+            "description" : "Cash that should be in the drawer at the close",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cash_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "credit_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expected_to_bank_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expenses" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningExpense"
+            },
+            "type" : "array"
+          },
+          "expenses_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "last_week" : {
+            "$ref" : "#/components/schemas/RetailEveningCompare"
+          },
+          "mobile_money_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "other_minor" : {
+            "description" : "Bank and any other way of paying",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profit_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sale_count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "savings_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "yesterday" : {
+            "$ref" : "#/components/schemas/RetailEveningCompare"
+          }
+        }
+      },
       "RetailExpense" : {
         "properties" : {
           "amount_minor" : {
@@ -44424,6 +44815,151 @@
         },
         "summary" : "Record that the person confirmed an entry warning and saved anyway (issue #353)",
         "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/evening-report" : {
+      "get" : {
+        "operationId" : "getRetailEveningReport",
+        "parameters" : [ {
+          "description" : "The business day, today when left out",
+          "in" : "query",
+          "name" : "date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The copy sent to WhatsApp instead of the live figures; 404 when none was sent",
+          "in" : "query",
+          "name" : "as_sent",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailEveningReport"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The evening close report of a day: every shop's sales, profit and cash, the top items, items about to run out, who owes most and who recorded what, read live; with as_sent the copy sent to WhatsApp (issue #1144)",
+        "tags" : [ "retail-evening-report" ]
+      }
+    },
+    "/api/v1/retail/evening-report/picture" : {
+      "get" : {
+        "operationId" : "getRetailEveningReportPicture",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "png (the default) or pdf",
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "default" : "png",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The copy sent to WhatsApp instead of the live figures",
+          "in" : "query",
+          "name" : "as_sent",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/pdf" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              },
+              "image/png" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The picture or its PDF"
+          }
+        },
+        "summary" : "The evening report of a day as the phone picture (PNG), or the PDF: that picture and then every shop in detail",
+        "tags" : [ "retail-evening-report" ]
+      }
+    },
+    "/api/v1/retail/evening-report/settings" : {
+      "get" : {
+        "operationId" : "getRetailEveningReportSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailEveningSettings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the AI lines",
+        "tags" : [ "retail-evening-report" ]
+      },
+      "put" : {
+        "operationId" : "updateRetailEveningReportSettings",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailEveningSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailEveningSettings"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Change the evening report's settings; switching on needs the platform to have opened it and a number; a changed list of numbers needs the person's authenticator code or password and emails every administrator; audited without the numbers",
+        "tags" : [ "retail-evening-report" ]
       }
     },
     "/api/v1/retail/expense-categories" : {

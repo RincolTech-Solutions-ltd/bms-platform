@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,9 +37,30 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
     /** The tenants whose stored rule without a start day was already reported, so a read does not log it again and again. */
     private final Set<String> warned = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /**
+     * The businesses the operator opened the evening report for ({@code BMS_EVENING_REPORT_TENANTS}, issue #1144, ADR-170);
+     * listed in /me as the capability {@link #EVENING_REPORT}, which no setting switches, so the app offers the page, its
+     * tour and its help only to them.
+     */
+    private final Set<String> eveningTenants;
+
+    static final String EVENING_REPORT = "evening_report";
+
     RetailCapabilityGroup(BusinessClock clock, CurrentTenant tenant) {
+        this(clock, tenant, "");
+    }
+
+    @Autowired
+    RetailCapabilityGroup(
+            BusinessClock clock,
+            CurrentTenant tenant,
+            @Value("${bms.retail.evening-report.tenants:}") String eveningTenants) {
         this.clock = clock;
         this.tenant = tenant;
+        this.eveningTenants = java.util.Arrays.stream((eveningTenants == null ? "" : eveningTenants).split(","))
+                .map(e -> e.strip().toLowerCase(java.util.Locale.ROOT))
+                .filter(e -> !e.isEmpty())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     static final String PROFILE = "profile";
@@ -223,8 +246,19 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
         if ("on_payment".equals(normalised.get(CREDIT_RECOGNITION))) {
             out.add(ON_PAYMENT_FLAG);
         }
+        if (!eveningTenants.isEmpty() && eveningTenants.contains(tenantId())) {
+            out.add(EVENING_REPORT);
+        }
         out.sort(null);
         return out;
+    }
+
+    private String tenantId() {
+        try {
+            return tenant.profile().id().toString();
+        } catch (RuntimeException e) {
+            return "";
+        }
     }
 
     /** {@code value} when it is a whole number from {@code min} to {@code max}, else {@code fallback}. */

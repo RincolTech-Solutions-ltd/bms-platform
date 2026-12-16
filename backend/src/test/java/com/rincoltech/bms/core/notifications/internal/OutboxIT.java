@@ -910,6 +910,8 @@ class OutboxIT extends IntegrationTest {
                 Map.entry("business", "test-shop"),
                 // A background import commit stopped by itself (issue #896).
                 Map.entry("time", "14:32 Africa/Kampala"),
+                // The evening report's WhatsApp numbers changed (issue #1144, ADR-170): how many, never the numbers.
+                Map.entry("count", "two numbers"),
                 Map.entry("links", "Test Shop\nhttps://test-bms-staging.rincoltech.test/sign-in"));
         for (String channel : List.of("email", "telegram", "sms")) {
             for (String key : OutboxTemplates.keys(channel)) {
@@ -929,6 +931,14 @@ class OutboxIT extends IntegrationTest {
                 .contains("saved");
         assertThat(OutboxTemplates.placeholders("email", "identity.two_step_policy_weakened"))
                 .containsExactlyInAnyOrder("business_name", "who", "when", "change");
+        // ADR-170: the evening numbers email names who changed them and how many there are, never which.
+        assertThat(templates
+                        .render("email", "retail.evening_numbers_changed", params)
+                        .text())
+                .contains("Test Administrator")
+                .contains("It now goes to two numbers.");
+        assertThat(OutboxTemplates.placeholders("email", "retail.evening_numbers_changed"))
+                .containsExactlyInAnyOrder("business_name", "who", "when", "count");
         // Review B1: the email to an unconfirmed address carries only the server's values.
         assertThat(OutboxTemplates.placeholders("email", "onboarding.verify_email"))
                 .containsExactlyInAnyOrder("link", "reference");

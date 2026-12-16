@@ -128,3 +128,10 @@ enough, so a question no article answers lists none rather than unrelated ones, 
 us" while that line shows, so there is one. With `reason` `no_provider` or `daily_cap` no model was asked, so the box does not
 say the help has none: it lists the matching articles as before. The response gains `reason` (null unless `source` is
 `articles`), the same value as the log's `fallback_reason`; an older app ignores it.
+
+## Amendment: the evening report's coded figures (issue #1144, ADR-173)
+
+Decision 3 holds for Ask BMS. One other caller of the same provider chain, the evening report's "What to look at" lines,
+sends a business's figures: only amounts and percentages, every shop, item and buyer as a code, no name, phone number, date
+or typed text, and only while the business's AI assistant (ADR-037) is on, acknowledged and under its daily caps. ADR-173
+decides it.

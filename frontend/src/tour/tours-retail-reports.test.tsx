@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { Me } from '../api/client';
@@ -6,6 +7,9 @@ import { defaultRange } from '../areas/staff/retail/analytics-ui';
 import { mockMe } from '../api/retail-mock';
 import { CreditControlPage } from '../areas/staff/retail/credit-control';
 import { EvaluationPage } from '../areas/staff/retail/evaluation';
+import { EveningReportPage } from '../areas/staff/retail/evening-report';
+import { EVENING_SAMPLE } from '../areas/staff/retail/evening-test-data';
+import { businessToday } from '../api/retail';
 import { RetailHome } from '../areas/staff/retail/home';
 import { MarginsPage } from '../areas/staff/retail/margins';
 import { ProfitPage, ValuationPage } from '../areas/staff/retail/profit';
@@ -28,6 +32,8 @@ import { describeTours } from './test-kit';
 
 const ADMIN = mockMe('admin');
 const SELLER = mockMe('sales');
+/** An administrator of a business the operator opened the evening report for (issue #1144). */
+const OPENED = { ...ADMIN, module_capabilities: { ...ADMIN.module_capabilities, retail: [...(ADMIN.module_capabilities?.retail ?? []), 'evening_report'] } };
 
 function screen(path: string): ReactElement {
   switch (path) {
@@ -48,6 +54,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/credit-control': return <CreditControlPage />;
     case '/staff/retail/evaluation': return <EvaluationPage />;
     case '/staff/retail/prices-to-check': return <PricesToCheckPage />;
+    case '/staff/retail/evening-report': return <EveningReportPage />;
     default: throw new Error(`no screen for ${path}`);
   }
 }
@@ -68,6 +75,7 @@ function seed(client: QueryClient, me: Me): void {
     product_id: '00000000-0000-4000-8000-00000000c001', code: 'TST-0001', description: 'Test Item', unit: 'pc', sell_minor: 1_000,
     cost_minor: 1_200, lowest_price_minor: 1_201, reason: 'below_cost', suggested_sell_minor: 1_500, currency: 'UGX', version: 1,
   }]);
+  client.setQueryData(['retail', 'evening-report', businessToday()], EVENING_SAMPLE);
 }
 
 describeTours('retail reports', RETAIL_REPORT_TOURS, {
@@ -88,4 +96,13 @@ describeTours('retail reports', RETAIL_REPORT_TOURS, {
   'page-credit-control': [ADMIN],
   'page-evaluation': [ADMIN],
   'page-prices-to-check': [ADMIN],
+  'page-evening-report': [OPENED],
 }, screen, seed);
+
+describe('the evening report tour', () => {
+  it('is not offered where the operator has not opened the report', () => {
+    const tour = RETAIL_REPORT_TOURS.find((t) => t.id === 'page-evening-report');
+    expect(tour?.audience(ADMIN)).toBe(false);
+    expect(tour?.audience(OPENED)).toBe(true);
+  });
+});

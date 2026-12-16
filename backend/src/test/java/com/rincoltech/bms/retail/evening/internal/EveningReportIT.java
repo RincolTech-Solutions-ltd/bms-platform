@@ -1,0 +1,452 @@
+package com.rincoltech.bms.retail.evening.internal;
+
+import static com.rincoltech.bms.retail.RetailTestSupport.ADMIN;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doNothing;
+
+import com.rincoltech.bms.IntegrationTest;
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.core.jobs.TenantJobs;
+import com.rincoltech.bms.core.tenancy.PolicyChangeGuard;
+import com.rincoltech.bms.retail.RetailTestSupport;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The evening close report (FR-RET-121, issue #1144, ADR-170): the page's figures are the dashboard's and live, the picture is
+ * drawn from the same report, only a reader of profit in every shop sees it or its settings, nothing opens for a business the
+ * operator has not listed, a change of the numbers needs proof and tells the administrators, and one evening stores the day
+ * once and queues one WhatsApp message per number that the relay hands out, serves the stored files of and records.
+ * Fabricated data only.
+ */
+class EveningReportIT extends IntegrationTest {
+
+    /** The businesses the operator has opened the report for; every other test business is closed. */
+    static final UUID OPEN = UUID.randomUUID();
+
+    static final UUID OPEN_PAGE = UUID.randomUUID();
+    static final UUID OPEN_RULES = UUID.randomUUID();
+    static final UUID OPEN_STORED = UUID.randomUUID();
+
+    /** The proof the stubbed guard accepts; anything else goes to the real one, which refuses. */
+    static final String PROOF = "Fabricated-Proof-1";
+
+    static final String TOKEN = "test-relay-token-" + "0123456789abcdef0123456789abcdef";
+
+    static final String OWNER = ADMIN + ",core.settings.manage";
+
+    @DynamicPropertySource
+    static void evening(DynamicPropertyRegistry registry) {
+        registry.add(
+                "bms.retail.evening-report.tenants",
+                () -> String.join(
+                        ",",
+                        List.of(OPEN, OPEN_PAGE, OPEN_RULES, OPEN_STORED).stream()
+                                .map(UUID::toString)
+                                .toList()));
+        registry.add("bms.notifications.whatsapp-relay.token", () -> TOKEN);
+    }
+
+    @Autowired
+    TestRestTemplate http;
+
+    @Autowired
+    TenantJobs tenantJobs;
+
+    @Autowired
+    EveningReportService reports;
+
+    @Autowired
+    ObjectMapper mapper;
+
+    @MockitoSpyBean
+    PolicyChangeGuard guard;
+
+    @BeforeEach
+    void acceptTheTestProof() {
+        doNothing().when(guard).requireProof(null, PROOF);
+    }
+
+    /** Two shops: head office sells 2 EVE-1 for cash (3,000), branch two 1 EVE-1 by mobile money (1,500). */
+    RetailTestSupport sales(TestDatabase.Fixture t) {
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        UUID item = api.product("EVE-1", 1_000, 1_500);
+        api.stockUp(t.headOffice(), item, "20");
+        api.stockUp(t.secondBranch(), item, "20");
+        assertThat(api.sell(t.headOffice(), "cash", item, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(api.sell(t.secondBranch(), "mobile_money", item, "1").getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        return api;
+    }
+
+    static JsonNode shop(JsonNode list, UUID id) {
+        for (JsonNode s : list) {
+            if (id.toString().equals(s.get("branch_id").asString())) {
+                return s;
+            }
+        }
+        throw new AssertionError("no shop " + id);
+    }
+
+    @Test
+    void thePageShowsTheDashboardsFiguresAndThePictureIsDrawnFromThem() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_PAGE);
+        RetailTestSupport api = sales(t);
+
+        ResponseEntity<JsonNode> page = api.get("/evening-report", ADMIN);
+        assertThat(page.getStatusCode()).as("%s", page.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode r = page.getBody();
+        JsonNode dash = api.get("/reports/dashboard", ADMIN).getBody();
+
+        assertThat(r.get("total").get("sales_minor").asLong())
+                .isEqualTo(dash.get("today").get("sales_minor").asLong())
+                .isEqualTo(4_500);
+        assertThat(r.get("total").get("sale_count").asLong())
+                .isEqualTo(dash.get("today").get("sale_count").asLong());
+        assertThat(r.get("total").get("profit_minor").asLong())
+                .isEqualTo(dash.get("today").get("gross_profit_minor").asLong())
+                .isEqualTo(1_500);
+        for (UUID branch : List.of(t.headOffice(), t.secondBranch())) {
+            assertThat(shop(r.get("shops"), branch).get("sales_minor").asLong())
+                    .as("shop %s", branch)
+                    .isEqualTo(shop(dash.get("shops"), branch)
+                            .get("today_sales_minor")
+                            .asLong());
+        }
+        assertThat(shop(r.get("shops"), t.headOffice()).get("cash_minor").asLong())
+                .isEqualTo(3_000);
+        assertThat(shop(r.get("shops"), t.secondBranch())
+                        .get("mobile_money_minor")
+                        .asLong())
+                .isEqualTo(1_500);
+        assertThat(r.get("ai_lines")).isEmpty();
+        assertThat(r.get("sent_copy_at").isNull())
+                .as("live, and no copy was sent")
+                .isTrue();
+        ResponseEntity<JsonNode> copy = api.get("/evening-report?as_sent=true", ADMIN);
+        assertThat(copy.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(copy.getBody().toString()).contains("evening_report_not_sent");
+
+        ResponseEntity<byte[]> png = bytes(api, "/evening-report/picture", ADMIN, "*");
+        assertThat(png.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(png.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_PNG);
+        assertThat(png.getBody()).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+        ResponseEntity<byte[]> pdf = bytes(api, "/evening-report/picture?format=pdf", ADMIN, "*");
+        assertThat(pdf.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PDF);
+        assertThat(new String(pdf.getBody(), 0, 5)).isEqualTo("%PDF-");
+
+        // The picture draws the page's figures: same report, same words.
+        EveningApi.Report report = tenantJobs.callAs(t.tenantId(), () -> reports.report(null, false));
+        String drawn = String.join(" ", new EveningPicture().texts(report));
+        assertThat(drawn)
+                .contains("UGX 3,000")
+                .contains("UGX 1,500")
+                .contains("Head Office")
+                .contains("Test Branch Two");
+    }
+
+    @Test
+    void onlyAReaderOfProfitInEveryShopSeesItOrItsSettings() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_RULES);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        ResponseEntity<JsonNode> oneShop = api.call(
+                HttpMethod.GET, "/evening-report", null, ADMIN, t.headOffice().toString(), Map.of());
+        assertThat(oneShop.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(oneShop.getBody().toString()).contains("evening_report_owner_only");
+        ResponseEntity<JsonNode> settingsOfOneShop = api.call(
+                HttpMethod.GET,
+                "/evening-report/settings",
+                null,
+                OWNER,
+                t.headOffice().toString(),
+                Map.of());
+        assertThat(settingsOfOneShop.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(settingsOfOneShop.getBody().toString()).contains("evening_report_owner_only");
+        ResponseEntity<JsonNode> putOfOneShop = api.call(
+                HttpMethod.PUT,
+                "/evening-report/settings",
+                body(false, List.of(), null),
+                OWNER,
+                t.headOffice().toString(),
+                Map.of("If-Match", "\"0\""));
+        assertThat(putOfOneShop.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(api.get("/evening-report", RetailTestSupport.SALES).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(api.get("/evening-report?date=2999-01-01", ADMIN).getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void aBusinessTheOperatorHasNotOpenedSeesNoReportAndCannotSwitchItOn() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        user(t, api);
+        for (String path : List.of("/evening-report", "/evening-report/picture")) {
+            ResponseEntity<byte[]> closed = bytes(api, path, ADMIN, "*");
+            assertThat(closed.getStatusCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(new String(closed.getBody())).as(path).contains("evening_report_not_open");
+        }
+        ResponseEntity<JsonNode> view = api.get("/evening-report/settings", OWNER);
+        assertThat(view.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(view.getBody().get("allowed").asBoolean()).isFalse();
+        assertThat(view.getBody().get("enabled").asBoolean()).isFalse();
+        assertThat(view.getBody().get("ai_lines").asBoolean())
+                .as("off by default")
+                .isFalse();
+        ResponseEntity<JsonNode> on = put(api, view.getHeaders().getETag(), true, List.of("+256700000041"), PROOF);
+        assertThat(on.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(on.getBody().toString()).contains("evening_report_not_open");
+    }
+
+    @Test
+    void oneEveningQueuesOneMessagePerNumberAndTheRelayDeliversIt() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN);
+        RetailTestSupport api = sales(t);
+        user(t, api);
+
+        administrator(t, api);
+        ResponseEntity<JsonNode> view = api.get("/evening-report/settings", OWNER);
+        assertThat(view.getBody().get("ai_lines").asBoolean())
+                .as("off by default")
+                .isFalse();
+        assertThat(view.getBody().get("ai_refusal").asString())
+                .as("the AI assistant is off")
+                .isEqualTo("ai_off");
+        String etag = view.getHeaders().getETag();
+        ResponseEntity<JsonNode> noNumber = put(api, etag, true, List.of(), null);
+        assertThat(noNumber.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(noNumber.getBody().toString()).contains("evening_report_needs_number");
+        ResponseEntity<JsonNode> unproved = put(api, etag, true, List.of("+256700000041", "+256700000042"), null);
+        assertThat(unproved.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(unproved.getBody().toString()).as("a new number needs proof").contains("password_required");
+        ResponseEntity<JsonNode> on = put(api, etag, true, List.of("+256700000041", "+256700000042"), PROOF);
+        assertThat(on.getStatusCode()).as("%s", on.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(on.getBody().get("allowed").asBoolean()).isTrue();
+        assertThat(put(api, etag, false, List.of(), PROOF).getStatusCode())
+                .as("a stale version")
+                .isEqualTo(HttpStatus.CONFLICT);
+        // The same numbers again need no proof.
+        ResponseEntity<JsonNode> same =
+                put(api, on.getHeaders().getETag(), true, List.of("+256700000042", "+256700000041"), null);
+        assertThat(same.getStatusCode()).as("%s", same.getBody()).isEqualTo(HttpStatus.OK);
+        // Every administrator is told who changed the numbers, never the numbers.
+        List<String> notices = TestDatabase.owner()
+                .sql("SELECT params::text FROM notification_outbox WHERE tenant_id = ? AND template_key = ?")
+                .params(OPEN, EveningSettingsService.NUMBERS_CHANGED)
+                .query(String.class)
+                .list();
+        assertThat(notices).hasSize(1);
+        assertThat(notices.getFirst()).contains("2 numbers").doesNotContain("700000041");
+        // The owner's earliest time is midday; the test sends now, whatever the clock says.
+        TestDatabase.owner()
+                .sql("UPDATE retail_evening_settings SET send_at = '00:00' WHERE tenant_id = ?")
+                .param(OPEN)
+                .update();
+
+        assertThat(tenantJobs.callAs(OPEN, reports::sendIfDue)).isEqualTo(EveningReportService.Outcome.QUEUED);
+        assertThat(tenantJobs.callAs(OPEN, reports::sendIfDue)).isEqualTo(EveningReportService.Outcome.DONE_TODAY);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'")
+                        .param(OPEN)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT idempotency_key FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'")
+                        .param(OPEN)
+                        .query(String.class)
+                        .list())
+                .as("the key names a hash of the number, never the number")
+                .allSatisfy(key -> assertThat(key).doesNotContain("700000041").doesNotContain("700000042"));
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_reports WHERE tenant_id = ? AND queued_at IS NOT NULL"
+                                + " AND length(png) > 0 AND length(pdf) > 0")
+                        .param(OPEN)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+
+        assertThat(relay(HttpMethod.GET, "/pending", null, null).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(relay(HttpMethod.GET, "/pending", null, "wrong-token-0123456789abcdef0123456789")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        ResponseEntity<JsonNode> pending = relay(HttpMethod.GET, "/pending?max=20", null, TOKEN);
+        assertThat(pending.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Map<String, JsonNode> mine = new LinkedHashMap<>();
+        for (JsonNode m : pending.getBody()) {
+            mine.put(m.get("to").asString(), m);
+        }
+        assertThat(mine).containsKeys("+256700000041", "+256700000042");
+        JsonNode first = mine.get("+256700000041");
+        assertThat(first.get("text").asString()).contains("evening report").contains("UGX 4,500");
+        assertThat(first.get("files")).hasSize(2);
+        String png = first.get("files").get(0).get("path").asString();
+        assertThat(first.get("files").get(0).get("content_type").asString()).isEqualTo("image/png");
+
+        ResponseEntity<byte[]> file = http.exchange(png, HttpMethod.GET, HttpEntity.EMPTY, byte[].class);
+        assertThat(file.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(file.getBody()).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+        assertThat(http.exchange(png.replace("sig=", "sig=0"), HttpMethod.GET, HttpEntity.EMPTY, byte[].class)
+                        .getStatusCode())
+                .as("a changed signature")
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        String id = first.get("id").asString();
+        ResponseEntity<JsonNode> sent = relay(HttpMethod.POST, "/" + id + "/result", Map.of("outcome", "sent"), TOKEN);
+        assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(sent.getBody().get("status").asString()).isEqualTo("sent");
+        assertThat(relay(HttpMethod.POST, "/" + id + "/result", Map.of("outcome", "sent"), TOKEN)
+                        .getStatusCode())
+                .as("recorded once")
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(http.exchange(png, HttpMethod.GET, HttpEntity.EMPTY, byte[].class)
+                        .getStatusCode())
+                .as("a sent row's files are gone")
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        String other = mine.get("+256700000042").get("id").asString();
+        ResponseEntity<JsonNode> failed = relay(
+                HttpMethod.POST,
+                "/" + other + "/result",
+                Map.of("outcome", "failed", "error", "Number Not On WhatsApp!"),
+                TOKEN);
+        assertThat(failed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT last_error FROM notification_outbox WHERE id = ?::uuid")
+                        .param(other)
+                        .query(String.class)
+                        .single())
+                .as("a code the relay did not make is not stored as given")
+                .isEqualTo("relay_failed");
+
+        // The page shows the live figures and offers the copy sent, which is the stored one.
+        JsonNode live = api.get("/evening-report", ADMIN).getBody();
+        assertThat(live.get("sent_at").isNull()).isTrue();
+        assertThat(live.get("sent_copy_at").isNull()).isFalse();
+        JsonNode copy = api.get("/evening-report?as_sent=true", ADMIN).getBody();
+        assertThat(copy.get("sent_at").isNull()).isFalse();
+        assertThat(copy.get("total").get("sales_minor").asLong()).isEqualTo(4_500);
+        byte[] storedPng = TestDatabase.owner()
+                .sql("SELECT png FROM retail_evening_reports WHERE tenant_id = ?")
+                .param(OPEN)
+                .query((rs, n) -> rs.getBytes(1))
+                .single();
+        assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
+                        .getBody())
+                .isEqualTo(storedPng);
+    }
+
+    /** A day stored but not queued (the queue failed) is queued from what was stored: no new lines, no new drawing. */
+    @Test
+    void aStoredDayIsQueuedAsStoredWithoutAskingOrDrawingAgain() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_STORED);
+        RetailTestSupport api = sales(t);
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, send_at, phones, version)"
+                        + " VALUES (?, ?, true, '00:00', '{+256700000043}', 1)")
+                .params(UUID.randomUUID(), OPEN_STORED)
+                .update();
+        java.time.LocalDate today = tenantJobs.callAs(OPEN_STORED, reports::today);
+        EveningApi.Report made = tenantJobs
+                .callAs(OPEN_STORED, () -> reports.report(today, false))
+                .withLines(List.of("Head Office sold UGX 3,000, a line kept from the first try."));
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_reports (id, tenant_id, business_date, report, png, pdf)"
+                        + " VALUES (?, ?, ?, CAST(? AS jsonb), ?, ?)")
+                .params(
+                        UUID.randomUUID(),
+                        OPEN_STORED,
+                        java.sql.Date.valueOf(today),
+                        mapper.writeValueAsString(made),
+                        png,
+                        "%PDF-stored".getBytes())
+                .update();
+
+        assertThat(tenantJobs.callAs(OPEN_STORED, reports::sendIfDue)).isEqualTo(EveningReportService.Outcome.QUEUED);
+        String text = TestDatabase.owner()
+                .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'")
+                .param(OPEN_STORED)
+                .query(String.class)
+                .single();
+        assertThat(text).contains("a line kept from the first try");
+        assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
+                        .getBody())
+                .isEqualTo(png);
+    }
+
+    static void user(TestDatabase.Fixture t, RetailTestSupport api) {
+        TestDatabase.owner()
+                .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
+                        + " VALUES (?, ?, 'staff', 'Test Owner', ?, 'active')")
+                .params(api.userId(), t.tenantId(), "owner-" + api.userId() + "@example.test")
+                .update();
+    }
+
+    /** The test owner as an administrator of the business, so the notices of a change reach them. */
+    static void administrator(TestDatabase.Fixture t, RetailTestSupport api) {
+        TestDatabase.owner()
+                .sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, branch_id, granted_by)"
+                        + " VALUES (?, ?, ?, 'tenant_admin', NULL, ?)")
+                .params(UUID.randomUUID(), t.tenantId(), api.userId(), api.userId())
+                .update();
+    }
+
+    static Map<String, Object> body(boolean enabled, List<String> phones, String password) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("enabled", enabled);
+        body.put("send_at", "21:30");
+        body.put("phones", phones);
+        body.put("branch_ids", null);
+        body.put("ai_lines", true);
+        body.put("password", password);
+        return body;
+    }
+
+    static ResponseEntity<JsonNode> put(
+            RetailTestSupport api, String etag, boolean enabled, List<String> phones, String password) {
+        return api.call(
+                HttpMethod.PUT,
+                "/evening-report/settings",
+                body(enabled, phones, password),
+                OWNER,
+                "*",
+                Map.of("If-Match", etag));
+    }
+
+    ResponseEntity<byte[]> bytes(RetailTestSupport api, String path, String permissions, String branches) {
+        return http.exchange(
+                RetailTestSupport.BASE + path,
+                HttpMethod.GET,
+                new HttpEntity<>(api.headers(permissions, branches, Map.of())),
+                byte[].class);
+    }
+
+    ResponseEntity<JsonNode> relay(HttpMethod method, String path, Object body, String token) {
+        HttpHeaders h = new HttpHeaders();
+        if (token != null) {
+            h.add("X-Relay-Token", token);
+        }
+        h.setContentType(MediaType.APPLICATION_JSON);
+        return http.exchange("/api/v1/channels/whatsapp" + path, method, new HttpEntity<>(body, h), JsonNode.class);
+    }
+}

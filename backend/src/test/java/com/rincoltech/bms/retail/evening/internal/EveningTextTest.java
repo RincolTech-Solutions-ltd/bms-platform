@@ -1,0 +1,57 @@
+package com.rincoltech.bms.retail.evening.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.retail.evening.internal.EveningApi.Report;
+import com.rincoltech.bms.retail.evening.internal.EveningApi.ShopDay;
+import org.junit.jupiter.api.Test;
+
+/** The evening report's words and sums (FR-RET-121, issue #1144): money, changes, the all-shops total and the WhatsApp caption. */
+class EveningTextTest {
+
+    @Test
+    void moneyIsTheCodeThenGroupedDigitsWithAMinusSignWhenNegative() {
+        assertThat(EveningText.money("UGX", 125_000)).isEqualTo("UGX 125,000");
+        assertThat(EveningText.money("UGX", 0)).isEqualTo("UGX 0");
+        assertThat(EveningText.money("UGX", -5_000)).isEqualTo("-UGX 5,000");
+    }
+
+    @Test
+    void aChangeIsInWholePercentRoundedHalfUpAndNothingFromZero() {
+        assertThat(EveningText.change(1_120, 1_000)).isEqualTo("12% more");
+        assertThat(EveningText.change(600, 1_000)).isEqualTo("40% less");
+        assertThat(EveningText.change(1_000, 1_000)).isEqualTo("the same");
+        assertThat(EveningText.percent(1_005, 1_000)).isEqualTo(1);
+        assertThat(EveningText.percent(1_004, 1_000)).isZero();
+        assertThat(EveningText.change(500, 0)).isNull();
+    }
+
+    @Test
+    void theTotalIsTheSumOfEveryShop() {
+        Report r = EveningSamples.report();
+        ShopDay total = r.total();
+        assertThat(total.name()).isEqualTo("All shops");
+        assertThat(total.salesMinor()).isEqualTo(1_730_000);
+        assertThat(total.cashMinor()).isEqualTo(1_000_000);
+        assertThat(total.mobileMoneyMinor()).isEqualTo(580_000);
+        assertThat(total.creditMinor()).isEqualTo(150_000);
+        assertThat(total.profitMinor()).isEqualTo(406_000);
+        assertThat(total.expensesMinor()).isEqualTo(90_000);
+        assertThat(total.expenses()).extracting(EveningApi.Expense::amountMinor).containsExactly(60_000L, 30_000L);
+        assertThat(total.yesterday().salesMinor()).isEqualTo(1_635_000);
+        assertThat(total.lastWeek().salesMinor()).isEqualTo(2_100_000);
+    }
+
+    @Test
+    void theCaptionNamesTheDayAndEveryShopWithoutDashes() {
+        String caption = EveningText.caption(EveningSamples.report());
+        assertThat(caption)
+                .contains("Demo Hardware")
+                .contains("Tuesday 15 December 2026")
+                .contains("UGX 1,730,000")
+                .contains("Town Shop")
+                .contains("Market Shop")
+                .doesNotContain("\u2014")
+                .doesNotContain("\u2013");
+    }
+}

@@ -1335,6 +1335,15 @@ public class RlsIsolationIT {
                         + " VALUES (?, ?, 'supplier', ?, ?)")
                 .params(t.tenantId(), UUID.randomUUID(), UUID.randomUUID(), user)
                 .update();
+        // The evening report (issue #1144, ADR-170): the owner's settings and one day as it was sent.
+        owner.sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, phones, updated_by)"
+                        + " VALUES (?, ?, true, '{+256700000041}', ?)")
+                .params(UUID.randomUUID(), t.tenantId(), user)
+                .update();
+        owner.sql("INSERT INTO retail_evening_reports (id, tenant_id, business_date, report, png, pdf)"
+                        + " VALUES (?, ?, DATE '2026-12-15', '{}'::jsonb, '\\x00'::bytea, '\\x00'::bytea)")
+                .params(UUID.randomUUID(), t.tenantId())
+                .update();
     }
 
     /**

@@ -3174,6 +3174,24 @@ new advance kept on the phone carries a temporary id; `POST /retail/advances` ke
 and `POST /retail/advances/{advance_id}/repayments` resolves it, so a repayment kept on the phone before its advance was sent is
 recorded against the advance it became.
 
+### 6.11.3h The evening close report (FR-RET-121, issue #1144, ADR-170, V170)
+
+`notification_outbox.channel` accepts `whatsapp` (the CHECK widened; no row changes). `notification_outbox_whatsapp_row(id)`, a
+definer function owned by `bms_owner` and executable by `bms_app` alone, returns the tenant and parameters of one pending
+`whatsapp` row and nothing of any other channel, for the relay that names the row's files.
+
+`retail_evening_settings` (`bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id` (UNIQUE: one row per
+business; no row means off), `enabled boolean DEFAULT false`, `send_at time DEFAULT '21:30'`, `phones text[]` (at most three
+E.164 numbers, CHECK), `branch_ids uuid[]` (NULL: every shop), `ai_lines boolean DEFAULT false` (ADR-173), `last_sent_on date`, `version`,
+`updated_by` (FK to `users` by tenant), `updated_at`.
+
+`retail_evening_reports` (`bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id`, `business_date`, `report
+jsonb` (the day's figures and AI lines exactly as the picture draws them), `ai_provider` (`gemini`, `groq`, `deepseek` or NULL),
+`png bytea` (the phone picture) and `pdf bytea` (that picture and every shop in detail), both drawn once, `queued_at` (NULL while
+the day is stored but not yet queued), `created_at`; UNIQUE (`tenant_id`, `business_date`): a day is made once, its report and
+files never changed, `queued_at` set once, and deleted with the business (`EveningErasure`) or by the operator to rebuild a day
+(the runbook). Every read and write of both tables also filters on the bound tenant, a second guard behind RLS.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,

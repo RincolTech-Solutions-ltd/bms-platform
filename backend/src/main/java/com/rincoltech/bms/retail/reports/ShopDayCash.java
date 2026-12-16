@@ -1,0 +1,37 @@
+package com.rincoltech.bms.retail.reports;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The cash book's figures of one shop and day, for {@link EveningFigures} (issue #1144, ADR-170). Declared here and
+ * implemented by {@code retail.cashbook}, which already depends on this module, so the evening report reaches the cash book's
+ * own read model without any module but the importer depending on the cash book (ADR-022 decision 1). Reads no principal.
+ */
+public interface ShopDayCash {
+
+    /** The cash book's day of {@code branchId}, or {@link Cash#NONE} when nothing was recorded. */
+    Cash of(UUID branchId, LocalDate date);
+
+    /**
+     * As the cash summary and the expenses report read them: the expenses by category (not voided), savings set aside and
+     * banked net of the voids dated that day, the cash expected in the drawer and the amount expected to bank.
+     */
+    record Cash(
+            long expensesMinor,
+            List<Expense> expenses,
+            long savingsMinor,
+            long cashExpectedMinor,
+            long expectedToBankMinor,
+            long bankedMinor) {
+
+        public static final Cash NONE = new Cash(0, List.of(), 0, 0, 0, 0);
+
+        public Cash {
+            expenses = List.copyOf(expenses);
+        }
+    }
+
+    record Expense(String category, long amountMinor) {}
+}

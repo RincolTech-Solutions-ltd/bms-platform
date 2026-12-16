@@ -1,0 +1,17 @@
+---
+title: How do I get the evening report on WhatsApp?
+job: money
+order: 40
+module: retail
+needs: retail.profit.read
+capability: evening_report
+screens: /staff/retail/evening-report, /staff/retail/settings
+words: evening, report, whatsapp, close, end of day, all shops, summary, picture, daily report
+---
+Every evening, one picture of all your shops' day can come to your WhatsApp: sales, the change from the day before and last week, profit, and a line for each shop. A PDF comes with it, with each shop's cash, expenses, savings, banking, top items, what is about to run out, who owes most and who recorded what.
+
+1. Open **Retail settings** and find **Evening report on WhatsApp**. Choose **On**, the time, and type your WhatsApp number. Add up to two more numbers if you like. To change the numbers, type your password: the other administrators get an email.
+2. Choose the shops to put in the report. Tap **Save evening report**.
+3. To see any day, open **Evening report** under Money and pick the day. The figures are as they are now. If the day was sent, tap **As sent** to see the copy that went to WhatsApp. Tap **Share picture** or **Save PDF** to keep it.
+
+> **What to look at** is off unless you switch it on. Then the day's amounts and percentages leave BMS for an AI service: Google Gemini, else Groq, else DeepSeek. Shops, items and buyers go only as codes such as S1. Names, phone numbers, staff and notes never leave BMS. It works only while the AI assistant is on in Business set-up.

@@ -8,6 +8,7 @@ import {
   type CapabilityKey, type Change, type Draft, type Profile,
 } from './capabilities-state';
 import { CreditRecognitionSetting, recognitionOf } from './credit-recognition';
+import { EveningSettingsCard } from './evening-settings';
 import { ProfitBandsSettings } from './profit-bands';
 import { PurchasingSettings } from './purchasing-settings';
 import { SavingsSettings } from './savings-settings';
@@ -277,6 +278,7 @@ export function RetailSettings() {
       {read.data && <OtherShopsSetting key={`shops-${read.data.capabilities.other_shops_stock !== false}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
       <SavingsSettings />
+      <EveningSettingsCard />
       <PurchasingSettings />
       <AboutApp />
     </Gate>
