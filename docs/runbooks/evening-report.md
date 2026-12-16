@@ -17,6 +17,9 @@ delivers them by polling the relay. This runbook is for operators.
 
 Restart the API after changing either environment value.
 
+Both values reach the API through `deploy/compose.yml` and `deploy/compose.pi-staging.yml` (issue #1169); set them in the host's
+`.env` next to the compose file.
+
 ## 2. Open it for a business
 
 1. Find the tenant id in the operator portal (Businesses, the business, Details).

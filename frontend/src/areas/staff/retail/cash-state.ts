@@ -1,4 +1,4 @@
-import { RETAIL_CURRENCY, businessZone, daysBefore } from '../../../api/retail';
+import { RETAIL_CURRENCY, businessZone, daysBefore, type CashDailyRow } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
 import type { RetailScreen } from './permissions';
 import { shortDate } from './range-state';
@@ -229,6 +229,103 @@ export function enteredBy(by: string | undefined, at: string | undefined): strin
   const time = clockTime(at);
   if (!by) return time ? `at ${time}` : '';
   return time ? `by ${by} at ${time}` : `by ${by}`;
+}
+
+// JUSTIFICATION-A3: issue #1164 asks for cash in, cash out, closing and expected at every level of the Cash summary; cashGroups sums one amount per record.
+/** The totals of one level of the Cash summary (issue #1164), summed from the days the server sent for it. */
+export interface CashPeriodTotals {
+  /** Business days with cash recorded (a day of two shops counts once). */
+  days: number;
+  /** Business days that came from the old app, counted as `days` is (a day of two shops counts once). */
+  imported: number;
+  /** Absent without the profit figures (cash restocks and savings), so never a part shown as the whole. */
+  inMinor?: number;
+  outMinor?: number;
+  /**
+   * The ledger's other changes to cash on hand (a manual journal, `other_movements_minor`) over the days kept in the books;
+   * absent without the profit figures. Opening + in - out + other is the closing.
+   */
+  otherMinor?: number;
+  /**
+   * Each shop's cash on hand in the books at the end of its last day in the period (dayClosing), added across shops; absent
+   * when one of those days has none.
+   */
+  closingMinor?: number;
+  expectedMinor?: number;
+}
+
+const n = (v: number | undefined) => v ?? 0;
+
+/** The lines of the daily summary that put cash in the drawer, the voids of what takes it out among them. */
+const IN_LINES = [
+  'cash_takings_minor', 'repayments_in_minor', 'withdrawals_in_minor', 'expense_voids_minor', 'advance_voids_minor', 'savings_voids_minor', 'banking_voids_minor',
+] as const satisfies readonly (keyof CashDailyRow)[];
+/** The lines that take cash out of the drawer, the voids of what puts it in among them. */
+const OUT_LINES = [
+  'cash_sale_voids_minor', 'expenses_minor', 'advances_out_minor', 'cash_purchases_minor', 'savings_minor', 'banked_minor', 'repayment_voids_minor',
+  'withdrawal_voids_minor',
+] as const satisfies readonly (keyof CashDailyRow)[];
+
+/**
+ * Cash in and cash out of a day (issue #1164): the lines of the daily summary that put cash in the drawer and those that take it
+ * out, the voids on the side they move. For a day kept in the books opening + in - out is the closing_minor the server sends
+ * (the movement of CashFigures.Day). Every line must be present: the cash restocks and the savings come to a profit reader
+ * only, and a line left out is never read as 0, so no part is shown as the whole.
+ */
+export function dayInOut(r: CashDailyRow): { inMinor: number; outMinor: number } | undefined {
+  const sum = (lines: readonly ((typeof IN_LINES)[number] | (typeof OUT_LINES)[number])[]) =>
+    lines.reduce<number | undefined>((s, k) => {
+      const line: number | undefined = r[k];
+      return s === undefined || line === undefined ? undefined : s + line;
+    }, 0);
+  const inMinor = sum(IN_LINES);
+  const outMinor = sum(OUT_LINES);
+  return inMinor === undefined || outMinor === undefined ? undefined : { inMinor, outMinor };
+}
+
+/**
+ * The cash on hand in the books at the end of a day (FR-RET-27): the closing the day's lines explain plus the ledger's other
+ * changes, so the card reads opening, every line, other changes, closing, and the next day opens on it. Absent without the
+ * profit figures and on a day from the old app.
+ */
+export function dayClosing(r: CashDailyRow): number | undefined {
+  return r.closing_minor === undefined ? undefined : r.closing_minor + n(r.other_movements_minor);
+}
+
+const imported = (r: CashDailyRow) => r.historical === true || r.ledger_basis === false;
+
+/** The totals of the days of a level: cash in and out and the cash expected added up, the closing at the end of the period. */
+export function cashPeriodTotals(rows: readonly CashDailyRow[]): CashPeriodTotals {
+  const flows = rows.map(dayInOut);
+  const known = flows.every((f) => f !== undefined);
+  const last = new Map<string, CashDailyRow>();
+  for (const r of rows) {
+    const shop = r.branch_id ?? '';
+    const was = last.get(shop);
+    if (!was || (r.business_date ?? '') > (was.business_date ?? '')) last.set(shop, r);
+  }
+  const closings = [...last.values()].map(dayClosing);
+  const expected = rows.map((r) => r.cash_expected_minor);
+  // A day from the old app has no books, so no other changes; a day kept in the books without them is a reader not sent them.
+  const others = rows.filter((r) => !imported(r)).map((r) => r.other_movements_minor);
+  return {
+    days: new Set(rows.map((r) => r.business_date)).size,
+    imported: new Set(rows.filter(imported).map((r) => r.business_date)).size,
+    ...(known && rows.length > 0 ? { inMinor: flows.reduce((s, f) => s + n(f?.inMinor), 0), outMinor: flows.reduce((s, f) => s + n(f?.outMinor), 0) } : {}),
+    ...(others.length > 0 && others.every((o) => o !== undefined) ? { otherMinor: others.reduce((s, o) => s + n(o), 0) } : {}),
+    ...(rows.length > 0 && closings.every((c) => c !== undefined) ? { closingMinor: closings.reduce((s, c) => s + n(c), 0) } : {}),
+    ...(rows.length > 0 && expected.every((e) => e !== undefined) ? { expectedMinor: expected.reduce((s, e) => s + n(e), 0) } : {}),
+  };
+}
+
+/**
+ * A day's shortfall or surplus in words (issue #1164): the banking report's own flag and its own difference (banked less the
+ * expected amount to bank), both sent on the day for a profit reader and never worked out here, so the two pages always agree;
+ * nothing when it matches or was not sent.
+ */
+export function dayFlagWords(r: CashDailyRow, show: (minor: number) => string): string {
+  if (!r.banking_flag || r.banking_flag === 'ok') return '';
+  return flagWords(r.banking_flag, r.banking_difference_minor, show);
 }
 
 export type BankingFlag = 'ok' | 'shortfall' | 'surplus' | 'not_banked';

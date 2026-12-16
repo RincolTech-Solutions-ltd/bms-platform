@@ -712,7 +712,20 @@ final class CashbookApi {
                             + " GET /retail/reports/cash/why (opening_below_zero, banked_differs, unbanked_growing); empty"
                             + " when the day looks right. The app shows its one small Why? control only when it is not"
                             + " empty. " + PROFIT_ONLY)
-            List<String> checks) {}
+            List<String> checks,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description = PROFIT_ONLY + "; the banking report's flag of the day (issue #1164)",
+                    allowableValues = {"ok", "shortfall", "surplus", "not_banked"})
+            String bankingFlag,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            PROFIT_ONLY
+                                    + "; the banking report's difference of the day, banked less expected to bank (issue #1164)")
+            Long bankingDifferenceMinor) {}
 
     @Schema(name = "RetailCashDailyReport")
     record CashDailyReport(LocalDate from, LocalDate to, String currency, List<CashDay> items) {}

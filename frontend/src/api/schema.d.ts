@@ -15706,6 +15706,16 @@ export interface components {
             advances_out_minor?: number;
             /** Format: int64 */
             banked_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in the record's branch; the banking report's difference of the day, banked less expected to bank (issue #1164)
+             */
+            banking_difference_minor?: number;
+            /**
+             * @description Present only with retail.profit.read in the record's branch; the banking report's flag of the day (issue #1164)
+             * @enum {string}
+             */
+            banking_flag?: "ok" | "shortfall" | "surplus" | "not_banked";
             /** Format: int64 */
             banking_voids_minor?: number;
             /** Format: uuid */

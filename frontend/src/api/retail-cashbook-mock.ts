@@ -472,6 +472,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
               cash_purchases_minor: 0, savings_minor: f.savingsMinor, savings_voids_minor: 0, opening_minor: 0, closing_minor: f.expected - f.banked + f.withdrawn, other_movements_minor: 0,
               expected_to_bank_minor: f.expected, unbanked_running_minor: running, daily_profit_minor: f.sold.total - f.sold.cost,
               checks: gaps(branch, date).signals.map((x) => x.code),
+              banking_flag: flagOf(f.expected, f.banked), banking_difference_minor: f.banked - f.expected,
             });
           }
           return row;
