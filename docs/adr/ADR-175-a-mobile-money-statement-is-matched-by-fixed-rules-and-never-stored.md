@@ -26,11 +26,14 @@ a statement holds the names and numbers of the business's customers.
    starts on, counting the line breaks inside quoted cells). Otherwise the text is SMS: a message per line when there is no
    blank line; with blank lines a message per block, except that a line opening a payment (a received or sent word with an
    amount and its currency) starts a new message inside a block that already holds one, so messages pasted one a line above a
-   blank line stay apart. A message with a money-out word (sent, withdrawn, paid to and the rest) is `not_money_in` even when
-   it also says "received"; one that says received exactly once gives the first amount with its currency, the sender after
-   "from", the date and time and the transaction id; one that says it twice or more holds two payments and is `unreadable`,
-   never read as one. A slash or hyphen date is day first. A repeated transaction id, or for an SMS without one the same
-   amount, time and sender, is a `duplicate`. Each line not read is listed with its reason (`not_money_in`, `unreadable`,
+   blank line stay apart. The words of the transaction are the message without the reason or message the sender typed
+   (`Reason:`, `Message:`, `Note:` up to the next sentence or field), so "Reason: sent for sugar" never hides a payment. A
+   message whose transaction words hold a money-out word (sent, withdrawn, paid to and the rest) is `not_money_in` even when
+   it also says "received"; one whose transaction words say received exactly once gives the first amount with its currency,
+   the sender after "from", the date and time and the transaction id; one that says it twice or more, or whose typed text
+   holds an amount with its currency, may hold two payments and is `unreadable`, never read as one. A slash or hyphen date is
+   day first. A repeated transaction id, or for a CSV row or an SMS without one the same amount, time and sender, is a
+   `duplicate`. Each line not read is listed with its reason (`not_money_in`, `unreadable`,
    `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
    odd layout shows as unreadable lines.
 3. **Matching is exact and deterministic.** A payment may pair with a record of exactly the same amount, whose day is the
@@ -38,10 +41,10 @@ a statement holds the names and numbers of the business's customers.
    network agrees when both name one. The pairs are ranked by the sender's number equal to the record's (+4), a shared word of
    the name (+2), the same day (+1) and within 30 minutes (+1), then the nearer time, the statement line and the reference,
    and taken greedily, each payment and record once. Mobile money records are matched first (`matched`); a payment left that
-   pairs with a cash record whose number, a word of the name or a time within 30 minutes agrees as well as the amount and the
-   day is `wrong_method`, shown as a maybe with what agreed (the amount and the day alone are not enough: a shop selling many
-   items at one price would have every payment paired with an arbitrary cash sale, and the owner sent to change a genuine
-   one); the rest is `unmatched`; mobile money records left are "not on the statement". A payment on a credit sale is its own
+   pairs with a cash record whose number agrees, or whose time is within 15 minutes, as well as the amount and the day is
+   `wrong_method`, shown as a maybe with what agreed (the amount and the day alone are not enough: a shop selling many items
+   at one price would have every payment paired with an arbitrary cash sale, and the owner sent to change a genuine one; a
+   shared word of the name is not enough either, since common names and words like "shop" repeat, so it only ranks); the rest is `unmatched`; mobile money records left are "not on the statement". A payment on a credit sale is its own
    record (its own id, with the sale's id to open), so two payments on one sale are never one.
 4. **Retail: `POST /retail/momo-match`** in the cash book module, under `retail.cashbook.read` and the till (ADR-055). It reads
    the shop's completed cash and mobile money sales, the cash and mobile money payments on credit sales not allocated from a

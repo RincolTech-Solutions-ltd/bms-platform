@@ -487,7 +487,7 @@ export const momoMatchPage: Tour = {
   steps: [
     step({ id: 'shop', target: 'momo-shop', title: 'The shop', body: 'The statement is checked against this shop\'s sales.' }),
     step({ id: 'paste', target: 'momo-paste', title: 'Paste the statement', body: 'Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone, then tap Check. Nothing is kept.' }),
-    step({ id: 'result', target: 'momo-result', title: 'What each payment matched', body: 'In the books means a sale or payment matches it. Maybe saved as cash means a cash sale has the same amount and the same phone, name or time: check with the seller, then open the sale if it was mobile money. Not found means nothing matches.' }),
+    step({ id: 'result', target: 'momo-result', title: 'What each payment matched', body: 'In the books means a sale or payment matches it. Maybe saved as cash means a cash sale has the same amount and the same phone, or was saved within 15 minutes of the payment: check with the seller, then open the sale if it was mobile money. Not found means nothing matches.' }),
   ],
 };
 

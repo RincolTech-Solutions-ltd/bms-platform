@@ -9,7 +9,7 @@ import { Gate, Problem, money, useBranchName } from './ui';
 
 // Issue #1147 (ADR-175, FR-RET-124): Check mobile money. The person pastes the shop's MTN MoMo or Airtel Money statement (the
 // CSV export as text, or the SMS lines) and the server says, for each payment into the line, whether a sale or payment of
-// the shop matches it, whether a cash sale of the same amount, with the same phone, name or time, may have been mobile money
+// the shop matches it, whether a cash sale of the same amount, with the same phone or within 15 minutes, may have been mobile money
 // (one tap to the sale, where Edit this sale changes how it was paid; a till without sale history is told to ask the owner),
 // or nothing matches. Nothing is kept: leaving the page forgets the statement.
 

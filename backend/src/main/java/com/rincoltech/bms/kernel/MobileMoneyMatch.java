@@ -31,8 +31,9 @@ import java.util.UUID;
  *   <li>Records saved as mobile money are matched first: the payment is {@code matched}.</li>
  *   <li>A payment still unmatched that pairs with a record saved as cash (the caller lists only records it can correct) is
  *       {@code wrong_method}: the money may have come by mobile money and been saved as cash. The amount and the day are not
- *       enough here: the sender's number, a word of the name or a time within 30 minutes must agree too, since a shop that
- *       sells many items at one price would otherwise pair every payment with an arbitrary cash sale.</li>
+ *       enough here: the sender's number must equal the record's, or the record's time must be within 15 minutes of the
+ *       payment's, since a shop that sells many items at one price would otherwise pair every payment with an arbitrary
+ *       cash sale. A shared word of the name only ranks the pairs; it never lets a cash record pair on its own.</li>
  *   <li>Any other payment is {@code unmatched}; any mobile money record left is listed as not on the statement.</li>
  * </ol>
  */
@@ -41,6 +42,9 @@ public final class MobileMoneyMatch {
     public static final String MATCHED = "matched";
     public static final String WRONG_METHOD = "wrong_method";
     public static final String UNMATCHED = "unmatched";
+
+    /** How near in time a cash record must be to a payment, when the number does not agree, to be a suspected wrong method. */
+    static final int CASH_MINUTES = 15;
 
     /**
      * Something the business recorded.
@@ -138,11 +142,10 @@ public final class MobileMoneyMatch {
                     reasons.add("time");
                 }
                 // A cash record needs more than the amount and the day: in a shop selling many items at one price, any
-                // cash sale would do, and the owner would be sent to change a genuine cash sale.
-                if (WRONG_METHOD.equals(status)
-                        && !reasons.contains("phone")
-                        && !reasons.contains("name")
-                        && !reasons.contains("time")) {
+                // cash sale would do, and the owner would be sent to change a genuine cash sale. A shared word of the
+                // name is never enough on its own (common names and words like "shop" repeat), so only the sender's
+                // number or a time within CASH_MINUTES lets a cash record pair.
+                if (WRONG_METHOD.equals(status) && !reasons.contains("phone") && minutes > CASH_MINUTES) {
                     continue;
                 }
                 pairs.add(new Pair(p, c, score, minutes, List.copyOf(reasons)));

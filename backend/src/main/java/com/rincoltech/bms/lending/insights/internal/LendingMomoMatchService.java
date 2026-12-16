@@ -31,8 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * across modules: it changes nothing. The repayments come only from the branches where the caller holds
  * {@code lending.loans.read}, the deposits only from those where they hold {@code lending.savings.read}. A record's day may be
  * one day either side of the payment's, since a repayment is often taken the morning after the money came in. A cash
- * repayment or deposit of the same amount whose member's number, name or time agrees too is a suspected wrong method; it is
- * corrected by its reversal and a new record
+ * repayment or deposit of the same amount whose member's number agrees too, or whose time is within 15 minutes, is a
+ * suspected wrong method (a shared word of the name alone never is); it is corrected by its reversal and a new record
  * (the reversal's maker-checker, ADR-026), never here. Nothing is stored and the sender's number leaves masked.
  */
 @Service

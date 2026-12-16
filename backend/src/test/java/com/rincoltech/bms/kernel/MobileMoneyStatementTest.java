@@ -187,6 +187,47 @@ class MobileMoneyStatementTest {
         assertThat(read.skipped()).containsExactly(new Skipped(4, "not_money_in"));
     }
 
+    // JUSTIFICATION-A3: one test per must-fix rule of the second PR 1175 review (the typed reason, CSV duplicates).
+    @Test
+    void frRet124_aMoneyOutWordInTheReasonTheSenderTypedNeverHidesAPayment() {
+        String reason = "You have received UGX 20,000 from TEST BUYER ONE on 2026-12-15 09:00. Reason: sent for sugar."
+                + " Your new balance: UGX 70,000. Transaction Id: 50000000161.";
+        String message = "You have received UGX 8,000 from TEST BUYER TWO on 2026-12-15 09:10. Message: payment to mama"
+                + " Transaction Id: 50000000162.";
+        String thanks = "You have received UGX 3,000 from TEST BUYER THREE on 2026-12-15 09:20. Reason: received with"
+                + " thanks. Transaction Id: 50000000163.";
+        String typedAmount = "You have received UGX 5,000 from TEST BUYER FOUR on 2026-12-15 09:30. Reason: UGX 2,000"
+                + " for TEST BUYER FIVE. Transaction Id: 50000000164.";
+        String sent = "You have sent UGX 10,000 to TEST SUPPLIER 01 on 2026-12-15 12:00. Reason: stock."
+                + " Transaction Id: 50000000165.";
+
+        Read read = MobileMoneyStatement.read(String.join("\n", reason, message, thanks, typedAmount, sent), 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 2, 3);
+        assertThat(read.payments()).extracting(Payment::amountMinor).containsExactly(20_000L, 8_000L, 3_000L);
+        assertThat(read.payments().getFirst().senderName()).isEqualTo("TEST BUYER ONE");
+        // A typed text with an amount and its currency may be a second payment: listed, never read as one.
+        assertThat(read.skipped()).containsExactly(new Skipped(4, "unreadable"), new Skipped(5, "not_money_in"));
+    }
+
+    @Test
+    void frRet124_aCsvRowWithoutAnIdPastedTwiceIsADuplicateByItsAmountTimeAndSender() {
+        String csv = """
+                Date,Type,From Name,From Number,Amount
+                15/12/2026 09:15,Payment Received,TEST BUYER ONE,256700000101,7000
+                15/12/2026 09:15,Payment Received,TEST BUYER ONE,256700000101,7000
+                15/12/2026 09:15,Payment Received,TEST BUYER TWO,256700000102,7000
+                15/12/2026 09:20,Payment Received,TEST BUYER ONE,256700000101,7000
+                15/12/2026 09:15,Payment Received,TEST BUYER ONE,256700000101,7500
+                """;
+
+        Read read = MobileMoneyStatement.read(csv, 0, TODAY);
+
+        assertThat(read.format()).isEqualTo("csv");
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(2, 4, 5, 6);
+        assertThat(read.skipped()).containsExactly(new Skipped(3, "duplicate"));
+    }
+
     @Test
     void frRet124_aSlashDateIsDayFirstAndAnImpossibleOneIsNotRead() {
         assertThat(MobileMoneyStatement.dateTime("on 03/12/2026 at 07:45"))

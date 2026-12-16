@@ -29,13 +29,16 @@ import java.util.regex.Pattern;
  * zero, is skipped as {@code not_money_in}; a row's line is the physical line it starts on, a quoted cell's line breaks
  * counted. SMS: with no blank line in the text each line is a message; with blank lines each block is a message, and a line
  * that opens a payment (a received or sent word with an amount and its currency) starts a new one inside a block that
- * already holds one. A message with a money-out word (sent, withdrawn, paid to and the rest) is skipped as
- * {@code not_money_in}, even when it also says "received"; a message that says received exactly once is read for the first
- * amount with its currency, the sender after "from", the date and time, and the transaction id ({@code Transaction Id},
- * {@code TID}, {@code ID}); one that says it twice or more holds two payments and is skipped as {@code unreadable}, never
- * read as one. A slash or hyphen date is day first, the way both networks write it in Uganda. A date after today is skipped
- * as {@code future_date}; a second line with an id already read, or an SMS without an id with the amount, time and sender
- * of one already read, is skipped as {@code duplicate}.
+ * already holds one. The words of the transaction are the message without the reason or message the sender typed
+ * ({@code Reason:}, {@code Message:}, {@code Note:} up to the next sentence or field), so "Reason: sent for sugar" never
+ * hides a payment. A message whose transaction words hold a money-out word (sent, withdrawn, paid to and the rest) is
+ * skipped as {@code not_money_in}, even when it also says "received"; a message whose transaction words say received
+ * exactly once is read for the first amount with its currency, the sender after "from", the date and time, and the
+ * transaction id ({@code Transaction Id}, {@code TID}, {@code ID}); one that says it twice or more, or whose typed text holds
+ * an amount with its currency, may hold two payments and is skipped as {@code unreadable}, never read as one. A slash or
+ * hyphen date is day first, the way both networks write it in Uganda. A date after today is skipped as {@code future_date};
+ * a second line with an id already read, or a CSV row or an SMS without an id with the amount, time and sender of one
+ * already read, is skipped as {@code duplicate}.
  */
 public final class MobileMoneyStatement {
 
@@ -77,6 +80,11 @@ public final class MobileMoneyStatement {
     private static final Pattern PHONE = Pattern.compile("\\+?\\d[\\d ]{7,14}\\d");
     private static final Pattern DATE_TIME = Pattern.compile(
             "(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4}|\\d{1,2}[ -][A-Za-z]{3}[ -]\\d{4})(?:(?:\\s+at\\s+|[ T,]+)(\\d{1,2}:\\d{2}(?::\\d{2})?))?");
+    /** The reason or message a sender typed, up to the next sentence or the next field the network writes. */
+    private static final Pattern SENDER_TEXT = Pattern.compile(
+            "\\b(?:reason|message|note)\\s*:.*?(?=\\.\\s|\\.$|\\b(?:your new balance|new balance|balance|bal|financial transaction id|transaction id|tid|date)\\b|$)",
+            Pattern.CASE_INSENSITIVE);
+
     private static final Pattern FORMULA = Pattern.compile("^[=+\\-@]+");
     private static final Pattern BLANK_LINE = Pattern.compile("\n[ \t]*\n");
 
@@ -186,7 +194,7 @@ public final class MobileMoneyStatement {
         }
         List<Payment> payments = new ArrayList<>();
         List<Skipped> skipped = new ArrayList<>();
-        Set<String> ids = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         int next = 1 + span(rows.getFirst());
         for (int n = 1; n < rows.size(); n++) {
             List<String> cells = rows.get(n);
@@ -231,17 +239,29 @@ public final class MobileMoneyStatement {
                 continue;
             }
             String id = safe(cell(cells, col.get("id")), 40);
-            if (id != null && !ids.add(id)) {
-                skipped.add(new Skipped(line, "duplicate"));
-                continue;
-            }
             String from = cell(cells, col.get("from"));
             String number = cell(cells, col.get("from_number"));
             String phone = phoneIn(number).or(() -> phoneIn(from)).orElse(null);
-            payments.add(
-                    new Payment(line, provider(String.join(" ", cells)), id, amount, at.get(), nameIn(from), phone));
+            String name = nameIn(from);
+            if (!seen.add(key(id, amount, at.get(), phone, name))) {
+                skipped.add(new Skipped(line, "duplicate"));
+                continue;
+            }
+            payments.add(new Payment(line, provider(String.join(" ", cells)), id, amount, at.get(), name, phone));
         }
         return new Read("csv", List.copyOf(payments), List.copyOf(skipped));
+    }
+
+    /**
+     * What makes two lines the same payment: the transaction id when there is one, else the amount, the time and the sender
+     * (the number when read, else the name, any case), for a CSV row and an SMS alike.
+     */
+    private static String key(String id, long amount, LocalDateTime at, String phone, String name) {
+        if (id != null) {
+            return "id:" + id;
+        }
+        return "at:" + amount + "|" + at + "|"
+                + (phone != null ? phone : name == null ? "" : name.toLowerCase(Locale.ROOT));
     }
 
     /** One pasted message and the physical line it starts on, from 1. */
@@ -259,13 +279,26 @@ public final class MobileMoneyStatement {
         for (Message m : messages) {
             int line = m.line();
             String body = m.body();
+            // The words of the transaction only: the reason or message the sender typed ("sent for sugar") never
+            // decides
+            // whether money came in. A typed text holding an amount with its currency may hide a second payment, so the
+            // message is not read rather than read as one.
+            Matcher typed = SENDER_TEXT.matcher(body);
+            boolean typedAmount = false;
+            StringBuilder transaction = new StringBuilder();
+            while (typed.find()) {
+                typedAmount |= AMOUNT_WITH_CURRENCY.matcher(typed.group()).find();
+                typed.appendReplacement(transaction, " ");
+            }
+            typed.appendTail(transaction);
+            String words = transaction.toString();
             // Money-out words win over "receive": "the recipient has received" in a sent notice is not money in.
-            if (MONEY_OUT.matcher(body).find()) {
+            if (MONEY_OUT.matcher(words).find()) {
                 skipped.add(new Skipped(line, "not_money_in"));
                 continue;
             }
             // No word says money came in, or more than one does: two payments run together are never read as one.
-            if (RECEIVED.matcher(body).results().count() != 1) {
+            if (typedAmount || RECEIVED.matcher(words).results().count() != 1) {
                 skipped.add(new Skipped(line, "unreadable"));
                 continue;
             }
@@ -294,12 +327,7 @@ public final class MobileMoneyStatement {
             String from = fromMatch.find() ? fromMatch.group(1) : null;
             String name = nameIn(from);
             String phone = phoneIn(from).orElse(null);
-            // A message without an id is the same message again when its amount, time and sender are the same.
-            String key = id != null
-                    ? "id:" + id
-                    : "at:" + amount + "|" + at.get() + "|"
-                            + (phone != null ? phone : name == null ? "" : name.toLowerCase(Locale.ROOT));
-            if (!seen.add(key)) {
+            if (!seen.add(key(id, amount, at.get(), phone, name))) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }

@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Issue #1147 (ADR-175, FR-RET-124): {@link MobileMoneyMatch} pairs statement payments with records by the exact amount and
  * the day, prefers the sender's number, then a word of the name, then the time, matches mobile money records before cash
- * ones (a suspected wrong method, only when the number, the name or the time agrees too), uses each once and answers the
+ * ones (a suspected wrong method, only when the number agrees too or the time is within 15 minutes, never on a shared word
+ * of the name alone), uses each once and answers the
  * same whatever the order. Fabricated values.
  */
 class MobileMoneyMatchTest {
@@ -95,6 +96,34 @@ class MobileMoneyMatchTest {
         assertThat(line.status()).isEqualTo(MobileMoneyMatch.WRONG_METHOD);
         assertThat(line.candidate().ref()).isEqualTo("S-3");
         assertThat(line.reasons()).containsExactly("amount", "phone", "day");
+    }
+
+    // JUSTIFICATION-A3: the second PR 1175 review: a shared word of the name never flags a cash sale on its own.
+    @Test
+    void frRet124_aCommonNameAloneNeverMakesACashSaleAWrongMethodButTheTimeWithinFifteenMinutesDoes() {
+        Payment p = pay(1, 1_500, at(16, 0), "TEST BUYER ONE", null, null);
+        Candidate sameName = rec("S-1", "cash", 1_500, DAY, at(11, 0), null, "Test Buyer Two");
+        Candidate twentyMinutes = rec("S-2", "cash", 1_500, DAY, at(15, 40), null, "Test Buyer One");
+
+        Result r = MobileMoneyMatch.match(List.of(p), List.of(sameName, twentyMinutes), 0);
+
+        assertThat(r.lines()).extracting(Line::status).containsExactly(MobileMoneyMatch.UNMATCHED);
+        assertThat(r.lines().getFirst().candidate()).isNull();
+
+        Candidate tenMinutes = rec("S-3", "cash", 1_500, DAY, at(16, 10), null, null);
+        Line line = MobileMoneyMatch.match(List.of(p), List.of(sameName, twentyMinutes, tenMinutes), 0)
+                .lines()
+                .getFirst();
+        assertThat(line.status()).isEqualTo(MobileMoneyMatch.WRONG_METHOD);
+        assertThat(line.candidate().ref()).isEqualTo("S-3");
+        assertThat(line.reasons()).containsExactly("amount", "day", "time");
+
+        // A mobile money record still matches on the amount and the day alone: only a cash one needs the extra proof.
+        Candidate momo = rec("S-4", "mobile_money", 1_500, DAY, at(9, 0), null, null);
+        assertThat(MobileMoneyMatch.match(List.of(p), List.of(sameName, momo), 0)
+                        .lines())
+                .extracting(Line::status)
+                .containsExactly(MobileMoneyMatch.MATCHED);
     }
 
     @Test

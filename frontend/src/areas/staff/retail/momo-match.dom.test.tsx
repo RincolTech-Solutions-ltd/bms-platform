@@ -49,7 +49,7 @@ const answer: MomoMatch = {
   unmatched: 0,
   lines: [
     { line: 1, amount_minor: 3000, paid_at: '2026-12-15T08:10:00', sender_name: 'TEST BUYER ONE', sender_phone: '********0101', status: 'matched', record: { kind: 'sale', id: 'b0000000-0000-4000-8000-000000000002', sale_id: 'b0000000-0000-4000-8000-000000000002', ref: 'HQ-000001', method: 'mobile_money', amount_minor: 3000, business_date: '2026-12-15' }, reasons: ['amount', 'day'] },
-    { line: 3, amount_minor: 1500, paid_at: '2026-12-15T08:20:00', sender_name: 'TEST BUYER TWO', status: 'wrong_method', record: { kind: 'sale', id: sale, sale_id: sale, ref: 'HQ-000002', method: 'cash', amount_minor: 1500, business_date: '2026-12-15' }, reasons: ['amount', 'name', 'day'] },
+    { line: 3, amount_minor: 1500, paid_at: '2026-12-15T08:20:00', sender_name: 'TEST BUYER TWO', status: 'wrong_method', record: { kind: 'sale', id: sale, sale_id: sale, ref: 'HQ-000002', method: 'cash', amount_minor: 1500, business_date: '2026-12-15' }, reasons: ['amount', 'day', 'time'] },
   ],
   not_on_statement: [],
   skipped: [{ line: 5, reason: 'not_money_in' }],
@@ -73,7 +73,7 @@ describe('Check mobile money (issue #1147)', () => {
     expect(screen.queryByText(/\*\*\*\*/)).toBeNull();
     // A cash sale is a maybe, with what agreed, never stated as fact.
     expect(screen.getByText(/Maybe saved as cash: Sale HQ-000002/)).toBeTruthy();
-    expect(screen.getByText('Same amount, name, day. Check with the seller before you change it.')).toBeTruthy();
+    expect(screen.getByText('Same amount, day, time. Check with the seller before you change it.')).toBeTruthy();
     const open = screen.getByRole('link', { name: 'Open the sale' });
     expect(open.getAttribute('href')).toBe(`/staff/retail/sales/${sale}`);
     expect(screen.getByText(/line 5 money sent out, not received/)).toBeTruthy();

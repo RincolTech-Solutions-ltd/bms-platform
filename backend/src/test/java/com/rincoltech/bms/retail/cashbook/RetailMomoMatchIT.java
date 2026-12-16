@@ -31,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * Issue #1147 (ADR-175, FR-RET-124) on a fixed clock, 15 Dec 2026 at 09:00 in Kampala: {@code POST /retail/momo-match}
  * matches a pasted mobile money statement to the shop's sales: a mobile money sale is matched, a cash sale of the same
- * amount is a suspected wrong method, a payment with nothing to match is unmatched, and a mobile money sale with no
+ * amount to the sender's number is a suspected wrong method (a buyer of the same name alone is not), a payment with nothing to match is unmatched, and a mobile money sale with no
  * payment is listed as not on the statement. Nothing is stored. Fabricated statement, names and amounts.
  */
 @Import(RetailMomoMatchIT.FixedClock.class)
@@ -96,16 +96,22 @@ class RetailMomoMatchIT extends IntegrationTest {
     @Test
     void frRet124_aStatementIsMatchedToTheShopsSalesAndACashSaleOfAPaymentIsAWrongMethod() {
         JsonNode momo = cb.sale(hq, "mobile_money", product, "2", TODAY).getBody();
-        // A cash sale is a suspected wrong method only when more than the amount and the day agree: here the buyer's
-        // name.
-        Map<String, Object> named = new LinkedHashMap<>();
-        named.put("branch_id", hq);
-        named.put("payment_method", "cash");
-        named.put("sale_date", TODAY.toString());
+        // A cash sale is a suspected wrong method only when more than the amount and the day agree: here the customer's
+        // number. A shared name alone is never enough, so a cash sale to a buyer named like the sender is not offered.
+        UUID buyer = RetailTestSupport.id(
+                cb.api.post("/customers", Map.of("name", "Sample Customer 02", "contact", "+256700000102"), ALL));
+        Map<String, Object> toCustomer = new LinkedHashMap<>();
+        toCustomer.put("branch_id", hq);
+        toCustomer.put("payment_method", "cash");
+        toCustomer.put("sale_date", TODAY.toString());
+        toCustomer.put("customer_id", buyer);
+        toCustomer.put("lines", List.of(Map.of("product_id", product, "qty", "1")));
+        JsonNode cash = cb.post("/sales", toCustomer, ALL).getBody();
+        Map<String, Object> named = new LinkedHashMap<>(toCustomer);
+        named.remove("customer_id");
         named.put("buyer_name", "Test Buyer Two");
-        named.put("lines", List.of(Map.of("product_id", product, "qty", "1")));
-        JsonNode cash = cb.post("/sales", named, ALL).getBody();
-        // Another cash sale of the same amount with no name or phone: the named one is the one offered.
+        cb.post("/sales", named, ALL);
+        // Another cash sale of the same amount with no name or phone: the one with the number is the one offered.
         cb.sale(hq, "cash", product, "1", TODAY);
         JsonNode notPaid = cb.sale(hq, "mobile_money", product, "3", TODAY).getBody();
         long before = TestDatabase.owner()
@@ -145,6 +151,9 @@ class RetailMomoMatchIT extends IntegrationTest {
         assertThat(wrong.get("record").get("id").asString())
                 .isEqualTo(RetailTestSupport.id(cash).toString());
         assertThat(wrong.get("record").get("method").asString()).isEqualTo("cash");
+        List<String> wrongReasons = new ArrayList<>();
+        wrong.get("reasons").forEach(n -> wrongReasons.add(n.asString()));
+        assertThat(wrongReasons).contains("phone");
         assertThat(lines.get(2).has("record")).isFalse();
         assertThat(body.get("not_on_statement")).hasSize(1);
         assertThat(body.get("not_on_statement").get(0).get("id").asString())
