@@ -105,6 +105,8 @@ describe('the category page', () => {
     await screen.findByRole('option', { name: 'piece' });
     fireEvent.change(screen.getByLabelText(/^Single unit/), { target: { value: 'u1' } });
     fireEvent.change(screen.getByLabelText(/^Selling price/), { target: { value: '6000' } });
+    // Issue #1161 (ADR-173): a new item is added with its buying price.
+    if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
     fireEvent.click(screen.getByRole('button', { name: /^Add item/ }));
     await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1));
     const body = createProduct.mock.calls[0]?.[0] as Record<string, unknown>;

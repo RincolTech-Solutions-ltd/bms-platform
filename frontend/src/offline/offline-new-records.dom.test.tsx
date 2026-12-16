@@ -191,6 +191,8 @@ describe('records added with no network (#1055, ADR-153)', () => {
     await waitFor(() => expect([...(document.getElementById('item-unit') as HTMLSelectElement).options].some((o) => o.value === 'u1')).toBe(true));
     fireEvent.change(document.getElementById('item-unit') as HTMLSelectElement, { target: { value: 'u1' } });
     fireEvent.change(document.getElementById('item-sell') as HTMLInputElement, { target: { value: '1500' } });
+    // Issue #1161 (ADR-173): a new item is added with its buying price.
+    fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '900' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(online).not.toHaveBeenCalled();
@@ -212,11 +214,11 @@ describe('records added with no network (#1055, ADR-153)', () => {
     await waitFor(() => expect((screen.getByLabelText(/^Single unit/) as HTMLSelectElement).value).toBe('u1'));
     await chooseCategory(document.getElementById('qa-category') as HTMLElement, 'Test Soaps');
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Test Offline Nylon' } });
-    fireEvent.change(screen.getByLabelText(/^Selling price \(/), { target: { value: '2000' } });
-    const cost = screen.queryByLabelText(/^Buying price/);
-    if (cost) fireEvent.change(cost, { target: { value: '1200' } });
-    const qty = screen.queryByLabelText(/How many do you have here now/);
-    if (qty) fireEvent.change(qty, { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/^Selling price/), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/^Buying price/), { target: { value: '1200' } });
+    // Issue #1161: at one shop, as stock it had before using the app, which is what the phone keeps.
+    fireEvent.change(document.getElementById(`qa-qty-${admin.branches?.[0]?.id ?? ''}`) as HTMLInputElement, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Stock I had before using the app' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await screen.findByTestId('kept-on-phone');
     expect(online).not.toHaveBeenCalled();
@@ -232,7 +234,7 @@ describe('records added with no network (#1055, ADR-153)', () => {
     expect(api.sends[0]?.key).toBe(kept?.key);
   });
 
-  it('Quick add: with paying from the till ticked offline, says so plainly and keeps nothing (review of #1058)', async () => {
+  it('Quick add: paid with cash offline, says so plainly and keeps nothing (review of #1058, issue #1161)', async () => {
     const offline = testOffline(admin, { online: false, catalogue });
     if (!offline) throw new Error('an administrator adds items offline');
     mount(<QuickAddForm />, offline);
@@ -240,10 +242,10 @@ describe('records added with no network (#1055, ADR-153)', () => {
     await waitFor(() => expect((screen.getByLabelText(/^Single unit/) as HTMLSelectElement).value).toBe('u1'));
     await chooseCategory(document.getElementById('qa-category') as HTMLElement, 'Test Soaps');
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Test Offline Paid Rope' } });
-    fireEvent.change(screen.getByLabelText(/^Selling price \(/), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/^Selling price/), { target: { value: '2000' } });
     fireEvent.change(screen.getByLabelText(/^Buying price/), { target: { value: '1200' } });
-    fireEvent.change(screen.getByLabelText(/How many do you have here now/), { target: { value: '3' } });
-    fireEvent.click(document.getElementById('qa-paid') as HTMLInputElement);
+    // Cash is the default of Paid with: money leaves a till only online.
+    fireEvent.change(document.getElementById(`qa-qty-${admin.branches?.[0]?.id ?? ''}`) as HTMLInputElement, { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect((await screen.findByTestId('qa-extras-offline')).textContent).toBe(QUICK_ADD_EXTRAS_OFFLINE);
     expect(offline.engine.snapshot().items).toEqual([]);
