@@ -180,7 +180,7 @@ function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links
   };
   return (
     <ListChain<CashLevel, CashGroup>
-      kind={kind} filterKey="cash-summary" chain={levels} enabled view={view} rootLabel="All days" range={within}
+      kind={kind} filterKey="cash-summary" chain={levels} enabled view={view} rootLabel="All" range={within}
       renderRows={(sel) => <DaysList rows={rowsIn(rows, sel)} links={links} />}
     />
   );

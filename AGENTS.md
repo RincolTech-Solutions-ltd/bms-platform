@@ -1508,10 +1508,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   so opening + in - out + other changes = closing; days and imported days are both counted as business days. PWA: `/staff/retail/cash-summary` is the period picker over the shared drill-down (`ListChain`
   with local groups, `?drill=`, Back one level), shop, year, month, day, then the day's card with every line (no Show every line;
   `DayCard` takes `children` for what a day offers next); the shop level is left out with one shop chosen or one shop in the
-  period; it opens on the newest month's days. Each row: cash in, cash out and expected under the name, the closing cash (on each
+  period; it opens on the newest month's days, as Expenses does, the first crumb All as on every list (#1162). Each row: cash in, cash out and expected under the name, the closing cash (on each
   shop's last day, added across shops) at the right, or the expected when the closing is not sent; a day says its shortfall or
   surplus in words (`cashPeriodTotals`, `dayInOut`, `dayFlagWords` in `cash-state.ts`). Totals are summed in the browser from the
-  one request's day rows, so no summary endpoint. Tour `page-cash-summary` v3, help article and video script updated. Tests:
+  one request's day rows, so no summary endpoint. Tour `page-cash-summary` v4 (the #1146 Why? kept), help article and video script updated; the video taps down to the day's card. Tests:
   `RetailCashbookBankingIT`, `cash-summary.test.tsx`, `cash-summary-drill.dom.test.tsx`, `layout/cash-summary.layout.test.ts`.
   Rule 42 of `docs/ui-rules.md` names the exception.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.

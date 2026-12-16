@@ -64,8 +64,8 @@ describe('the Cash summary at 412px (issue #1164)', () => {
     const days = await page.locator('[data-tour="cash-days"]').boundingBox();
     expect((picker?.y ?? 0) < (days?.y ?? 0), 'the period above the drill-down').toBe(true);
 
-    // The shops, from the top.
-    await page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'All days' }).click();
+    // The shops, from the top (the first crumb reads All on every list, issue #1162).
+    await page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'All', exact: true }).click();
     await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).waitFor();
     await page.waitForTimeout(300);
     await level(page);

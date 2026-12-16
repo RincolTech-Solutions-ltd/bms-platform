@@ -64,9 +64,11 @@ afterEach(() => {
 });
 
 describe('the Cash summary drill-down (issue #1164)', () => {
+  // Issue #1162 (ADR-169 decision 6): the first crumb reads All on every list; the Cash summary opens on the newest month's
+  // days as Expenses does (cash-totals.dom.test.tsx).
   it('opens on the newest month\'s days, each day row with its closing, cash in, cash out, expected and a shortfall in words', () => {
     draw();
-    expect(trailNames()).toEqual(['All days', 'Test Branch A (BR1)', '2026', 'October 2026']);
+    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'October 2026']);
     // No day's lines until a day is chosen, and no Show every line anywhere.
     expect(document.body.textContent).not.toContain('Cash takings');
     expect(screen.queryByRole('button', { name: 'Show every line' })).toBeNull();
@@ -99,7 +101,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     expect(october.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 6,000');
     expect(head(/^September 2026/).querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 2,000');
 
-    fireEvent.click(within(trail() as HTMLElement).getByRole('button', { name: 'All days' }));
+    fireEvent.click(within(trail() as HTMLElement).getByRole('button', { name: 'All' }));
     const shopA = head(/^Test Branch A/);
     expect(shopA.textContent).toContain('3 days');
     expect(shopA.textContent).toContain('In UGX 30,000');
@@ -130,7 +132,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     // 2,000 + 20,000 - 16,000 + 3,000 = 9,000, the closing of the month's last day.
     for (const figure of ['In UGX 20,000', 'Out UGX 16,000', 'Other changes UGX 3,000']) expect(october.textContent).toContain(figure);
     expect(october.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 9,000');
-    fireEvent.click(within(trail() as HTMLElement).getByRole('button', { name: 'All days' }));
+    fireEvent.click(within(trail() as HTMLElement).getByRole('button', { name: 'All' }));
     expect(head(/^2026/).textContent).toContain('Other changes UGX 3,000');
 
     // The day's card reads the same way: other changes, then the closing cash the books hold.
@@ -144,7 +146,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
 
   it('leaves the shop level out when one shop is chosen at the top', () => {
     draw(rows.filter((r) => r.branch_id === a), a);
-    expect(trailNames()).toEqual(['All days', '2026', 'October 2026']);
+    expect(trailNames()).toEqual(['All', '2026', 'October 2026']);
   });
 
   it('shows a reader without the profit figures the cash expected only, never a cash in, out or closing worked out', () => {
@@ -177,7 +179,7 @@ describe('Back one level at a time on the Cash summary (issue #1164, ADR-168)', 
   it('opens the level a reload lands on, not the newest', () => {
     window.history.replaceState(null, '', `/staff/retail/cash-summary?drill=${encodeURIComponent(JSON.stringify(deep))}`);
     draw();
-    expect(trailNames()).toEqual(['All days', ...deep.map(([, label]) => label)]);
+    expect(trailNames()).toEqual(['All', ...deep.map(([, label]) => label)]);
     expect(head(/^Sunday 20 September 2026/)).toBeTruthy();
   });
 
