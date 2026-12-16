@@ -1,20 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
 import { useStaff } from '../context';
-import { ImportedBadge, WindowFields, useReadScope, useWindow } from './cash-ui';
+import { ImportedBadge, WindowFields, startOpen, useReadScope, useWindow } from './cash-ui';
+import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, rowsIn, type CashGroup } from './cash-state';
+import { ALL_KEY } from './drill-ui';
+import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
+import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
-import { Gate, Problem, money, useBranchName } from './ui';
+import { periodTitle } from './sales-grouped-state';
+import { Gate, Money, Problem, money, useBranchName, useBranchView } from './ui';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
-// The daily cash summary (FR-RET-27): one card per shop per day, newest first. A line is drawn only when the
-// server sent it. Without retail.profit.read the server leaves out the cash restock total and every figure
-// net of savings (opening, closing, other movements, savings, expected to bank, the running unbanked total)
-// and the day's profit; nothing here ever works one of them out. A day with ledger_basis false came from the
-// pilot app and is labelled as imported. A day the server marks with `checks` (issue #1146) has one small Why? beside its name.
+// The daily cash summary (FR-RET-27). Issue #1164 (ADR-168 as amended): the same drill-down as the other reports, shop, year,
+// month, day, then the day's lines, one level at a time with the breadcrumb, `?drill=` in the address and Back one level up; the
+// shop level is left out when one shop is chosen at the top or the period holds one shop. Every level row carries its totals on
+// one row: cash in, cash out, the ledger's other changes (a manual journal) when there are some, the closing cash at the end of
+// the period (opening + in - out + other) and the cash expected, all summed in the browser from the
+// very day rows of `GET /retail/reports/cash/daily` (at most 366 days per shop), so they match the days exactly. A line is drawn
+// only when the server sent it. Without retail.profit.read the server leaves out the cash restock total and every figure net of
+// savings (opening, closing, other movements, savings, expected to bank, the running unbanked total), the day's profit and the
+// banking flag; nothing here ever works one of them out, so such a reader sees the cash expected and no cash in or out. A day
+// with ledger_basis false came from the pilot app and is labelled as imported. A day the server marks with
+// `checks` (issue #1146) has one small Why? beside its name.
 
 /** Where a figure of the summary can be read row by row; a figure whose screen the session may not open has no link. */
 export interface DayLinks { sales?: string; expenses?: string; advances?: string; withdrawals?: string; banked?: string; savings?: string }
@@ -30,13 +41,14 @@ export function Line({ label, minor, strong = false, to }: { label: string; mino
 }
 
 /**
- * The lines of a day that move cash in or out, in the order of the daily summary. The card opens on the closing cash and the
- * cash expected (rule 1, issue #798); Show every line opens the rest, and `open` starts it open.
+ * Every line of a day that moves cash in or out, in the order of the daily summary. Issue #1164: the day row of the drill-down
+ * opens it, so it has no Show every line of its own. `children` is drawn at the end of the card: the place for what a day may
+ * offer next (the Why? of issue #1146).
  */
-export function DayCard({ row, shop, links = {}, open = false }: { row: CashDailyRow; shop: string; links?: DayLinks; open?: boolean }) {
+export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow; shop: string; links?: DayLinks; children?: ReactNode }) {
   const imported = row.ledger_basis === false || row.historical === true;
-  const [all, setAll] = useState(open);
   const voided = (label: string, minor: number | undefined) => (minor === undefined || minor === 0 ? null : <Line label={label} minor={minor} />);
+  const flag = dayFlagWords(row, money);
   return (
     <li className="rt-card">
       {/* Issue #1146: one small Why? beside the day's name, only when the server found something wrong with it. */}
@@ -47,14 +59,6 @@ export function DayCard({ row, shop, links = {}, open = false }: { row: CashDail
       {imported && (
         <p className="hint"><ImportedBadge /> These figures come from the old app, not from the books.</p>
       )}
-      {!all && (
-        <>
-          <Line label="Closing cash" minor={row.closing_minor} />
-          <Line label="Cash expected" minor={row.cash_expected_minor} strong />
-          <button type="button" aria-expanded={false} onClick={() => setAll(true)}>Show every line</button>
-        </>
-      )}
-      {all && <>
       <Line label="Opening cash" minor={row.opening_minor} />
       <Line label="Cash takings" minor={row.cash_takings_minor} to={links.sales} />
       <Line label="Cash sales voided or refunded" minor={row.cash_sale_voids_minor} />
@@ -71,26 +75,114 @@ export function DayCard({ row, shop, links = {}, open = false }: { row: CashDail
       <Line label="Advance repayments received" minor={row.repayments_in_minor} to={links.advances} />
       <Line label="Withdrawals from the bank" minor={row.withdrawals_in_minor} to={links.withdrawals} />
       <Line label="Banked" minor={row.banked_minor} to={links.banked} />
-      <Line label="Other movements" minor={row.other_movements_minor} />
-      <Line label="Closing cash" minor={row.closing_minor} />
+      <Line label="Other changes" minor={row.other_movements_minor} />
+      <Line label="Closing cash" minor={dayClosing(row)} />
       <Line label="Cash expected" minor={row.cash_expected_minor} strong />
       <Line label="Expected to bank" minor={row.expected_to_bank_minor} strong />
+      {flag && <p className="rt-row"><strong>{flag}</strong></p>}
       <Line label="Unbanked so far" minor={row.unbanked_running_minor} />
       <Line label="Profit for the day" minor={row.daily_profit_minor} />
-      {!open && <button type="button" aria-expanded onClick={() => setAll(false)}>Show less</button>}
-      </>}
+      {children}
     </li>
   );
 }
 
-export function DaysList({ rows, links, open = false }: { rows: CashDailyRow[]; links?: DayLinks; open?: boolean }) {
+/** The days' lines, newest first and then by shop: what a day row of the drill-down (or its All) opens onto. */
+export function DaysList({ rows, links }: { rows: CashDailyRow[]; links?: DayLinks }) {
   const shopName = useBranchName();
   if (rows.length === 0) return <p className="empty-state">No cash recorded in this period.</p>;
   const newestFirst = [...rows].sort((a, b) => (b.business_date ?? '').localeCompare(a.business_date ?? '') || shopName(a.branch_id).localeCompare(shopName(b.branch_id)));
   return (
     <ul style={{ listStyle: 'none', padding: 0 }}>
-      {newestFirst.map((r) => <DayCard key={`${r.branch_id}-${r.business_date}`} row={r} shop={shopName(r.branch_id)} links={links} open={open} />)}
+      {newestFirst.map((r) => <DayCard key={`${r.branch_id}-${r.business_date}`} row={r} shop={shopName(r.branch_id)} links={links} />)}
     </ul>
+  );
+}
+
+const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
+
+/**
+ * The totals of a level row (issue #1164), on the one compact row of a drill-down level: the closing cash at the right with its
+ * word over it (the cash expected there when the reader is not sent the closing), and under the name the days, cash in, cash
+ * out, any other changes the ledger made and the cash expected, each with its word. Days and imported days are both business
+ * days, a day of two shops counted once. A single day adds its shortfall or surplus in words, never by colour alone.
+ */
+export function levelFigures(rows: CashDailyRow[], day: boolean): RowFigures {
+  const t = cashPeriodTotals(rows);
+  const only = rows.length === 1 ? rows[0] : undefined;
+  const flag = day && only ? dayFlagWords(only, money) : '';
+  const closing = t.closingMinor;
+  const parts: ReactNode[] = [];
+  if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
+  if (t.inMinor !== undefined) parts.push(<span key="in">In <Money minor={t.inMinor} /></span>);
+  if (t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
+  // The ledger's other changes (a manual journal), only when there are some, so opening + in - out + other is the closing.
+  if (t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
+  if (closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
+  if (t.imported > 0) parts.push(<span key="imported">{day ? 'Imported from the old app' : `${daysWord(t.imported)} imported from the old app`}</span>);
+  if (flag) parts.push(<strong key="flag" className="rt-cash-flag">{flag}</strong>);
+  const end = closing !== undefined ? { word: 'Closing', minor: closing } : t.expectedMinor !== undefined ? { word: 'Expected', minor: t.expectedMinor } : undefined;
+  return {
+    meta: parts.length > 0 ? <span className="rt-cash-figs">{parts.flatMap((p, i) => (i === 0 ? [p] : [' ', p]))}</span> : undefined,
+    amount: end ? <span className="rt-cash-end"><span className="rt-cash-word">{end.word}</span> <Money minor={end.minor} /></span> : undefined,
+  };
+}
+
+const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
+
+/**
+ * The days of the period as the drill-down of the other reports (issue #1164): shop, year, month and day, the shop left out with
+ * one shop, opening on the newest month's days as the cash book lists do (issue #1139), a day straight onto its lines.
+ */
+export function CashDays({ rows, links, range = {} }: { rows: CashDailyRow[]; links?: DayLinks; range?: { from?: string; to?: string } }) {
+  const shopName = useBranchName();
+  const { branchId } = useBranchView();
+  const within: ListSelection = { ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) };
+  const shown = rowsIn(rows, within);
+  if (shown.length === 0) return <p className="empty-state">No cash recorded in this period.</p>;
+  const levels = withoutShop(CASH_ORDER, branchId !== null || new Set(shown.map((r) => r.branch_id)).size === 1);
+  // Keyed by the newest records' path, as the cash book lists: a period that brings other days opens its newest month again.
+  const newest = `${levels.join(',')}|${[...startOpen(shown, levels, {}, shopName, within).keys()].at(-1) ?? ''}`;
+  return <CashTree key={newest} rows={shown} links={links} levels={levels} within={within} />;
+}
+
+function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links?: DayLinks; levels: CashLevel[]; within: ListSelection }) {
+  const { me } = useStaff();
+  const shopName = useBranchName();
+  // A path in the address (a reload, Back from a sale opened from a line) opens again only while it still names groups of these days.
+  const holds = (open: OpenGroups) => {
+    let sel: ListSelection = within;
+    for (const key of open.keys()) {
+      const part = key.slice(key.lastIndexOf('/') + 1);
+      const level = levels.find((l) => l === part.slice(0, part.indexOf(':')));
+      const at = part.slice(part.indexOf(':') + 1);
+      // A level these days are not drawn by (a hand-edited `?drill=`) never opens.
+      if (level === undefined) return false;
+      if (at === ALL_KEY) continue;
+      const group = cashGroups(rows, level, sel, {}, shopName).find((g) => g.key === at);
+      if (!group) return false;
+      sel = selectIn(sel, level, group);
+    }
+    return true;
+  };
+  const view = useListView<CashLevel>(listUser(me), 'cashSummary', CASH_ORDER, CASH_ORDER, () => startOpen(rows, levels, {}, shopName, within), holds, levels);
+  const kind: TreeKind<CashLevel, CashGroup> = {
+    name: 'cash-summary',
+    plurals: CASH_PLURALS,
+    fetch: () => Promise.resolve({ items: [] }),
+    local: (level, sel) => cashGroups(rows, level, sel, {}, shopName),
+    title: cashTitle,
+    figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), level === 'day'),
+    nothing: 'No cash recorded in this period.',
+    // Every day of the period is in hand (one request), so the All row's totals are always complete.
+    allFigures: (_items, sel) => levelFigures(rowsIn(rows, sel), false),
+    oneEach: true,
+  };
+  return (
+    <ListChain<CashLevel, CashGroup>
+      kind={kind} filterKey="cash-summary" chain={levels} enabled view={view} rootLabel="All" range={within}
+      renderRows={(sel) => <DaysList rows={rowsIn(rows, sel)} links={links} />}
+    />
   );
 }
 
@@ -129,7 +221,7 @@ export function CashSummary() {
         </>
       )}
       <div data-tour="cash-days">
-        {report.data && <DaysList rows={report.data.items ?? []} links={links} />}
+        {report.data && <CashDays rows={report.data.items ?? []} links={links} range={window.query} />}
       </div>
     </Gate>
   );

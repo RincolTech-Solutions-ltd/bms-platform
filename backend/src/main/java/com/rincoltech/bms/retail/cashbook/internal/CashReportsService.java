@@ -88,6 +88,7 @@ class CashReportsService {
     @Transactional(readOnly = true)
     CashDailyReport daily(List<UUID> branchIds, LocalDate from, LocalDate to) {
         LocalDate[] range = support.range(from, to);
+        long tolerance = support.toleranceMinor();
         List<CashDay> rows = new ArrayList<>();
         for (Branches.Branch b : branchesFor(branchIds)) {
             LocalDate firstLive = repo.firstLiveDay(b.id());
@@ -96,7 +97,6 @@ class CashReportsService {
             Map<LocalDate, Position> positions = figures.positions(b.id(), days, range[0], range[1]);
             Map<LocalDate, Long> running = figures.unbankedRunning(b.id(), firstLive, days);
             boolean profit = mayProfit(b.id());
-            long tolerance = support.toleranceMinor();
             Map<LocalDate, Long> dailyProfit = profit ? profits.profitByDay(b.id(), range[0], range[1]) : Map.of();
             // Issue #1146 (ADR-172): read once per branch; each day's signals are then lookups, however long the range.
             CashGapRules.Book book =
@@ -137,7 +137,11 @@ class CashReportsService {
                                 ? CashGapRules.signals(d.date(), book).stream()
                                         .map(CashGapCauses.Signal::code)
                                         .toList()
-                                : null));
+                                : null,
+                        // Issue #1164: the shortfall or surplus of the day in the banking report's own words.
+                        profit ? CashFlag.of(d.expectedToBank(), d.bankedNet(), tolerance) : null,
+                        // The amount beside it is the banking report's own too, so the page never works one out.
+                        profit ? d.bankedNet() - d.expectedToBank() : null));
             }
         }
         rows.sort(Comparator.comparing(CashDay::businessDate).reversed().thenComparing(CashDay::branchId));

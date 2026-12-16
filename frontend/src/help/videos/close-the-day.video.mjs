@@ -28,11 +28,25 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
         await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Cash book', exact: true }).first());
       },
+      async after(d) {
+        // Issue #1164: `?day=` today, so a freshly opened summary shows only today (the business day in the app's zone, as
+        // businessToday works it); the next scene taps down to the day's card in any case.
+        const today = await d.page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+        await d.go(`/staff/retail/cash-summary?day=${today}`);
+      },
     },
     {
-      say: 'The card for the shop and the day walks from the opening cash to the closing cash. Tap Show every line to see each one.',
+      say: 'The cash summary goes shop, year, month, then day, each row with its cash in, cash out and closing cash. The day opens onto every line, from the opening cash to the closing cash.',
       async run(d) {
-        await d.tap(d.page.getByRole('button', { name: /^Show every line/ }).first());
+        // The day's card is the lines level of the drill-down (#1164 after #1162), so tap down from whatever level the page opens
+        // on (a `?day=` the open page never read leaves it on the newest month's days): the first row below All, at most shop,
+        // year, month and day, until the card shows.
+        const days = d.page.locator('[data-tour="cash-days"]');
+        const card = days.locator('.rt-card').first();
+        const row = days.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^\s*All\b/ }).first();
+        await card.or(row).first().waitFor({ state: 'visible' });
+        for (let step = 0; step < 4 && !(await card.isVisible()); step++) await d.tap(row);
+        await d.scrollTo(card);
         await d.hide();
         await d.pause(900);
       },

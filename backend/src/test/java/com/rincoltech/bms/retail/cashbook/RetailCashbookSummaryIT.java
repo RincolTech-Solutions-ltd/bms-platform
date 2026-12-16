@@ -343,13 +343,11 @@ class RetailCashbookSummaryIT extends IntegrationTest {
         }
     }
 
-    @Test
-    void aManualJournalToCashShowsAsOtherMovementsAndIsNeverHidden() {
-        LocalDate d1 = daysAgo(4);
-        cb.sale(hq, "cash", product, "2", d1);
+    /** A manual journal of {@code amount} into the head office's cash on hand, dated {@code on}, against opening equity. */
+    void manualCashJournal(LocalDate on, long amount) {
         UUID period = TestDatabase.owner()
                 .sql("SELECT id FROM gl_periods WHERE tenant_id = ? AND year = ? AND month = ?")
-                .params(t.tenantId(), d1.getYear(), d1.getMonthValue())
+                .params(t.tenantId(), on.getYear(), on.getMonthValue())
                 .query(UUID.class)
                 .single();
         TestDatabase.owner()
@@ -359,19 +357,28 @@ class RetailCashbookSummaryIT extends IntegrationTest {
                                    VALUES (gen_random_uuid(), ?, ?, 'JE90000001', ?, ?, 'MANUAL-TEST', 'test', 'fixture')
                                    RETURNING id)
                         INSERT INTO journal_lines (id, tenant_id, entry_id, line_no, account_id, debit, credit, currency)
-                        SELECT gen_random_uuid(), ?, e.id, 1, ?, 700, 0, 'UGX' FROM e
-                        UNION ALL SELECT gen_random_uuid(), ?, e.id, 2, ?, 0, 700, 'UGX' FROM e
+                        SELECT gen_random_uuid(), ?, e.id, 1, ?, ?, 0, 'UGX' FROM e
+                        UNION ALL SELECT gen_random_uuid(), ?, e.id, 2, ?, 0, ?, 'UGX' FROM e
                         """)
                 .params(
                         t.tenantId(),
                         hq,
-                        java.sql.Date.valueOf(d1),
+                        java.sql.Date.valueOf(on),
                         period,
                         t.tenantId(),
                         t.account("cash_on_hand"),
+                        amount,
                         t.tenantId(),
-                        t.account("opening_balance_equity"))
+                        t.account("opening_balance_equity"),
+                        amount)
                 .update();
+    }
+
+    @Test
+    void aManualJournalToCashShowsAsOtherMovementsAndIsNeverHidden() {
+        LocalDate d1 = daysAgo(4);
+        cb.sale(hq, "cash", product, "2", d1);
+        manualCashJournal(d1, 700);
 
         JsonNode r = row(daily(ALL, d1, d1), d1);
 
@@ -379,6 +386,36 @@ class RetailCashbookSummaryIT extends IntegrationTest {
         assertThat(r.get("closing_minor").asLong()
                         + r.get("other_movements_minor").asLong())
                 .isEqualTo(cb.cashOnHand(hq, d1));
+    }
+
+    // JUSTIFICATION-A3: the review of #1165 (must-fix A) asks for a server test that a manual journal is not in
+    // `closing_minor` already, so the Cash summary's closing (closing plus other changes) never counts it twice.
+    @Test
+    void aManualJournalIsOnlyInOtherMovementsSoClosingPlusOtherIsTheLedgerAndTheNextOpening() {
+        // Issue #1164: the PWA shows closing_minor + other_movements_minor as the closing cash. That is right only if
+        // closing_minor is the opening plus the listed lines and the journal sits in other_movements_minor alone.
+        LocalDate d1 = daysAgo(4);
+        LocalDate d2 = daysAgo(3);
+        cb.sale(hq, "cash", product, "2", d1);
+        manualCashJournal(d1, 3_000);
+        cb.sale(hq, "cash", product, "1", d2);
+
+        JsonNode report = daily(ALL, d1, d2);
+        JsonNode first = row(report, d1);
+        JsonNode next = row(report, d2);
+
+        long opening = first.get("opening_minor").asLong();
+        assertThat(first.get("closing_minor").asLong())
+                .as("the listed lines only: one sale of 3,000")
+                .isEqualTo(opening + 3_000);
+        assertThat(first.get("other_movements_minor").asLong()).isEqualTo(3_000);
+        long books = first.get("closing_minor").asLong()
+                + first.get("other_movements_minor").asLong();
+        assertThat(books).isEqualTo(cb.cashOnHand(hq, d1)).isEqualTo(opening + 6_000);
+        assertThat(next.get("opening_minor").asLong()).isEqualTo(books);
+        assertThat(next.get("closing_minor").asLong()).isEqualTo(books + 1_500);
+        assertThat(next.get("other_movements_minor").asLong()).isZero();
+        assertThat(next.get("closing_minor").asLong()).isEqualTo(cb.cashOnHand(hq, d2));
     }
 
     @Test

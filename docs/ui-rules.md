@@ -405,7 +405,9 @@ back to what opened it.
     draws an item): the name in full on its own line, wrapping when long and never cut, the one muted line under it, the
     amount at the right, a chevron, at least 56px, a hairline between rows (`.row-list.rt-drill-list`).
     No sentence of figures and no second amount on a row; a level adds only what it cannot do without (a Paid by group's
-    share and the credit payments it took in, what Credit still owes). Only the current level is on screen: the chosen
+    share and the credit payments it took in, what Credit still owes; on the Cash summary, issue #1164, the closing cash at the
+    right with its word over it and, under the name, the days, cash in, cash out and the cash expected, each with its word and
+    wrapping inside the phone, and on a day its shortfall or surplus in words, `layout/cash-summary.layout.test.ts`). Only the current level is on screen: the chosen
     group is named in the breadcrumb and its figure is on the All row, never left as a card above the next level. A level's
     own search shows only once it holds more than twelve rows, as a Search icon (rule 50). On All sales the default chain (shop, year, month,
     salesperson, day, product category, item) runs all the way and ends on the items, whose own sale lines (item, quantity
