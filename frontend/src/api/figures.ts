@@ -1,7 +1,7 @@
 import { api, problemOf } from './client';
 import type { components } from './schema';
 
-// Ask about your figures (issue #1148, ADR-175): whether questions about the business's own figures may be asked now, and one
+// Ask about your figures (issue #1148, ADR-176): whether questions about the business's own figures may be asked now, and one
 // question answered by the application from a report, with a link to that report. The model only picks the report; the
 // sentence is the server's own. The generated schema marks every field optional; these are the shapes the server always
 // sends (core/help/FigureQuestions.java).

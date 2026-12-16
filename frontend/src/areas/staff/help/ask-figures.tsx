@@ -6,24 +6,25 @@ import { Field } from '../../../app/ui/Field';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { useStaff } from '../context';
 
-// Ask about your figures (issue #1148, ADR-175): the owner types a plain question about the business's own figures ("how much
-// did the Kikuubo shop sell this week?") and gets the figure in a sentence with a link to the report behind it. The server
+// Ask about your figures (issue #1148, ADR-176): the owner types a plain question about the business's own figures ("how much
+// did the main shop sell this week?") and gets the figure in a sentence with a link to the report behind it. The server
 // picks the report through the AI assistant and writes the sentence from the report itself; the model never writes a number.
-// Shown only while the server says the AI assistant may be asked, and only to someone who reads the shops' sales (retail) or
+// Shown only while the server says the AI assistant may be asked, and only to someone who reads the shops' sales and profit
+// (retail: the shops' answers include profit, so a seller or cashier without it does not get a box that mostly says no) or
 // uses the assistant (lending). An answer with no figure says why in one line and links the closest report.
 
 export const FIGURES_STATUS_KEY = ['help', 'ask', 'figures'] as const;
 
-/** Which figures this person may ask about, or null: the shops for a reader of sales, else the loan book. */
+/** Which figures this person may ask about, or null: the shops for a reader of sales and profit, else the loan book. */
 export function figuresArea(permissions: readonly string[] | undefined): FiguresArea | null {
   const held = permissions ?? [];
-  if (held.includes('retail.sale.read')) return 'retail';
+  if (held.includes('retail.sale.read') && held.includes('retail.profit.read')) return 'retail';
   if (held.includes('lending.advisor.use')) return 'lending';
   return null;
 }
 
 const EXAMPLE: Record<FiguresArea, string> = {
-  retail: 'For example: how much did the Kikuubo shop sell this week?',
+  retail: 'For example: how much did the main shop sell this week?',
   lending: 'For example: how much did we collect in November?',
 };
 

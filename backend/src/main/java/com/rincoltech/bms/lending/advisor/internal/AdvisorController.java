@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code /api/v1/lending/advisor} (chapter 7 section 7.11.24, ADR-037): today's brief and the assistant's settings.
- * Responses are never cached. The question box (#230) is {@code POST /questions} (issue #1148, ADR-175); the call list is a
+ * Responses are never cached. The question box (#230) is {@code POST /questions} (issue #1148, ADR-176); the call list is a
  * later slice.
  */
 @RestController

@@ -21,7 +21,7 @@ final class AskApi {
     @Schema(name = "AskFiguresStatus")
     record FiguresStatus(
             @Schema(
-                    description = "Questions about the business's own figures may be asked now (issue #1148, ADR-175);"
+                    description = "Questions about the business's own figures may be asked now (issue #1148, ADR-176);"
                             + " while false the box is not shown")
             boolean enabled,
 

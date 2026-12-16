@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code POST /api/v1/retail/reports/ask} (chapter 7 section 7.11.20, issue #1148, ADR-175, FR-AIA-11): Ask your shop. Saves
+ * {@code POST /api/v1/retail/reports/ask} (chapter 7 section 7.11.20, issue #1148, ADR-176, FR-AIA-11): Ask your shop. Saves
  * nothing and moves no money, so no idempotency key. Not transactional: the question may wait on a provider, and each report
  * query opens its own read transaction.
  */

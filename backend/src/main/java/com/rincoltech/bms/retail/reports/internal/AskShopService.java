@@ -10,6 +10,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.reports.EveningFigures;
 import com.rincoltech.bms.retail.reports.ShopDayCash;
@@ -17,7 +18,6 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -26,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Ask your shop (issue #1148, ADR-175): the owner's plain question about the shops' own figures, mapped by the model through
+ * Ask your shop (issue #1148, ADR-176): the owner's plain question about the shops' own figures, mapped by the model through
  * {@link FigureQuestions} to one of six read-only queries, each the query of a report screen run under the asker's own
  * permissions and branches: the owner dashboard (sales, profit, the shop that sold most, the stock value), the cash book's
  * days (expenses) and credit control (who owes). The sentence and the link are written here from the query's result; the
@@ -221,7 +221,7 @@ class AskShopService {
         }
         long days = ChronoUnit.DAYS.between(period.from(), period.to()) + 1;
         if (days > EXPENSE_DAYS) {
-            return Answer.unanswered("unknown", EXPENSES);
+            return Answer.unanswered("period_too_long", EXPENSES);
         }
         Long total = reading.execute(status -> {
             long sum = 0;
@@ -238,9 +238,8 @@ class AskShopService {
                 EXPENSES);
     }
 
-    /** {@code UGX 125,000}, as the evening report writes an amount. */
+    /** The kernel's one display form, the currency's exponent applied: {@code UGX 125,000}, {@code KES 1,250.00}. */
     static String money(String currency, long minor) {
-        String digits = String.format(Locale.ENGLISH, "%,d", Math.abs(minor));
-        return (minor < 0 ? "-" : "") + currency + " " + digits;
+        return Money.display(minor, currency);
     }
 }

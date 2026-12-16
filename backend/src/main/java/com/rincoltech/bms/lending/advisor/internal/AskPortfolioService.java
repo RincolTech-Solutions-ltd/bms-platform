@@ -7,9 +7,11 @@ import com.rincoltech.bms.core.help.FigureQuestions.Link;
 import com.rincoltech.bms.core.help.FigureQuestions.Period;
 import com.rincoltech.bms.core.help.FigureQuestions.Tool;
 import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.insights.InsightsFigures;
 import com.rincoltech.bms.lending.insights.InsightsFigures.ParGroupBy;
@@ -17,7 +19,6 @@ import com.rincoltech.bms.lending.insights.InsightsFigures.PortfolioScope;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -26,7 +27,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Ask about my portfolio (issues #230 and #1148, ADR-175, FR-AIA-11): a lender's plain question about the loan book, mapped by
+ * Ask about my portfolio (issues #230 and #1148, ADR-176, FR-AIA-11): a lender's plain question about the loan book, mapped by
  * the model through {@link FigureQuestions} to one of four read-only queries of the insights figures ({@link InsightsFigures},
  * the queries of the formal reports and the insights page), each resolved for the asker's own scope ({@code
  * lending.insights.read}, their branches, their officers). The sentence and the link are written here; the model never sees a
@@ -51,6 +52,7 @@ class AskPortfolioService {
     private final FigureQuestions questions;
     private final InsightsFigures insights;
     private final Branches branches;
+    private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final TransactionTemplate reading;
 
@@ -58,11 +60,13 @@ class AskPortfolioService {
             FigureQuestions questions,
             InsightsFigures insights,
             Branches branches,
+            CurrentTenant tenant,
             BusinessClock clock,
             PlatformTransactionManager transactions) {
         this.questions = questions;
         this.insights = insights;
         this.branches = branches;
+        this.tenant = tenant;
         this.clock = clock;
         this.reading = new TransactionTemplate(transactions);
         this.reading.setReadOnly(true);
@@ -75,7 +79,8 @@ class AskPortfolioService {
         Map<String, Place> places = places(principal);
         Map<String, String> names = new LinkedHashMap<>();
         places.values().forEach(p -> names.put(p.code(), p.name()));
-        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        // The business's own day, as the shops' path reads it, so "today" near midnight is the lender's today.
+        LocalDate today = clock.today(tenant.profile().timezone());
         FigureQuestions.Result result = questions.choose(
                 new FigureQuestions.Request(KIND, ABOUT, TOOLS, names, question), today, DEFAULT_PERIOD);
         if (result.choice() == null) {
@@ -171,9 +176,9 @@ class AskPortfolioService {
                 INSIGHTS);
     }
 
+    /** The kernel's one display form, the currency's exponent applied: 125000 cents is {@code USD 1,250.00}. */
     static String money(String currency, long minor) {
-        String digits = String.format(Locale.ENGLISH, "%,d", Math.abs(minor));
-        return (minor < 0 ? "-" : "") + currency + " " + digits;
+        return Money.display(minor, currency);
     }
 
     /** Basis points as a percentage with one decimal: 1250 is {@code 12.5%}. */

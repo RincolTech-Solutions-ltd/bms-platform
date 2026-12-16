@@ -37,7 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Ask your shop (FR-AIA-11, issue #1148, ADR-175): every figure in an answer is the result of a report query run for the
+ * Ask your shop (FR-AIA-11, issue #1148, ADR-176): every figure in an answer is the result of a report query run for the
  * asker, the sentence and the link are the application's, the model sees only the codes of the shops the asker may see, and
  * a figure the asker may not see is never read into an answer. Fabricated shops and amounts only.
  */
@@ -204,6 +204,40 @@ class AskShopServiceTest {
         Answer answer = service.ask("which shop sold most this week?");
 
         assertThat(answer.answer()).isEqualTo("Quillam Test Shop sold most this week: UGX 640,000.");
+    }
+
+    // JUSTIFICATION-A3: the review of #1148 asked for a currency with cents and the long expenses period.
+
+    @Test
+    void frAia11_aCurrencyWithCentsIsShownInMajorUnits() {
+        when(tenant.profile())
+                .thenReturn(new CurrentTenant.Profile(
+                        UUID.randomUUID(), "test", "Test Business", "KES", ZoneId.of("Africa/Nairobi"), false));
+        chooses("sales", "S1", THIS_WEEK);
+        DashboardApi.Report report = withRange(125_000, 3, 30_000L);
+        when(dashboard.dashboard(List.of(SHOP_A), "custom", LocalDate.of(2026, 12, 14), TODAY))
+                .thenReturn(report);
+
+        Answer answer = service.ask("how much did Zorvex sell this week?");
+
+        // 125,000 cents are 1,250 shillings, never "KES 125,000".
+        assertThat(answer.answer()).isEqualTo("Zorvex Test Shop sold KES 1,250.00 this week (3 sales).");
+        assertThat(AskShopService.money("UGX", 640_000)).isEqualTo("UGX 640,000");
+        assertThat(AskShopService.money("USD", -5)).isEqualTo("-USD 0.05");
+    }
+
+    @Test
+    void frAia11_expensesOverTooLongAPeriodSayHowLongItMayBe() {
+        signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
+        chooses("expenses", null, Period.resolve("this_year", TODAY).orElseThrow());
+
+        Answer answer = service.ask("what did we spend this year?");
+
+        assertThat(answer.source()).isEqualTo("unanswered");
+        assertThat(answer.reason()).isEqualTo("period_too_long");
+        assertThat(answer.answer()).isEqualTo(Answer.message("period_too_long")).contains("three months");
+        assertThat(answer.link()).isEqualTo(AskShopService.EXPENSES);
+        verifyNoInteractions(cash);
     }
 
     @Test

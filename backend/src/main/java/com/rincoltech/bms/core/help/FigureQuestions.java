@@ -17,18 +17,21 @@ import java.util.regex.Pattern;
 
 /**
  * A plain question about the business's own figures, mapped to one of a fixed set of read-only report queries (issue #1148,
- * ADR-175): "how much did Esther's shop make this week?" becomes {@code sales}, place {@code S2}, period {@code this_week}. The
- * model only chooses; it never sees a figure and never writes the answer. The vertical runs the chosen query under the asker's
- * own permissions and branches and renders the sentence and the link itself, so a number in an answer always comes from a
- * report.
+ * ADR-176): "how much did the Zorvex shop make this week?" becomes {@code sales}, place {@code S2}, period {@code this_week}.
+ * The model only chooses; it never sees a figure and never writes the answer. The vertical runs the chosen query under the
+ * asker's own permissions and branches and renders the sentence and the link itself, so a number in an answer always comes
+ * from a report.
  *
  * <p>The chain, keys, never-Claude guard and spend log are Ask BMS's (ADR-096): Gemini, then Groq, then DeepSeek, every call
- * reserved in {@code help_ask_spend} before it is made. The tool list is the system message, fixed per vertical, so a provider
- * that caches a repeated prefix serves it from its cache; the place codes and the question follow. Before the question leaves,
- * every place name the vertical hands over becomes its code ({@code S1}, {@code B1}) and the rest is scrubbed as an Ask BMS
- * question is (phones, ID numbers, emails, long figures and other names). Nothing is sent unless the business's AI assistant
- * is on, acknowledged and under its daily caps (ADR-037, as ADR-173 for the evening lines), and every question takes the
- * asker's Ask BMS hourly ticket first. Not to be called inside a transaction: a provider may take its whole budget.
+ * reserved in {@code help_ask_spend} before it is made, and every call also held against the AI assistant's daily caps in
+ * {@code ai_calls} as the other AI features are. An answer that is not a valid choice counts as a failed provider and the
+ * next is tried. The tool list is the system message, fixed per vertical, so a provider that caches a repeated prefix serves
+ * it from its cache; the place codes and the question follow. Before the question leaves, every place name the vertical
+ * hands over becomes its code ({@code S1}, {@code B1}); then every word left must be a report word of a fixed list (or a
+ * short number or a year), or nothing is sent at all, so a person's, an item's or a supplier's name never leaves, in any case.
+ * Nothing is sent unless the business's AI assistant is on, acknowledged and under its daily caps (ADR-037), and every
+ * question takes the asker's Ask BMS hourly ticket first. Not to be called inside a transaction: a provider may take its
+ * whole budget.
  */
 public interface FigureQuestions {
 
@@ -48,7 +51,7 @@ public interface FigureQuestions {
      * @param kind what the question is about, for the log, for example {@code retail_ask}
      * @param about one line saying whose figures these are, for the model, for example "a shop owner's shops"
      * @param tools the queries the vertical runs, in a fixed order so the system message is the same on every call
-     * @param places code to name of every place the asker may name ({@code S1} to "Kikuubo shop"); the names never leave
+     * @param places code to name of every place the asker may name ({@code S1} to "Zorvex Test Shop"); the names never leave
      * @param question the question as typed
      */
     record Request(String kind, String about, List<Tool> tools, Map<String, String> places, String question) {
@@ -75,8 +78,10 @@ public interface FigureQuestions {
 
     /**
      * The choice, or why there is none: {@code ai_off}, {@code not_acknowledged}, {@code daily_cap} (the AI assistant may not
-     * be used), {@code rate_limited} (the asker's hourly questions are used up), {@code no_provider}, {@code all_failed}
-     * (every provider failed or answered nothing usable), {@code unknown} (no tool answers the question).
+     * be used, or its caps refused the call), {@code not_sent} (a word of the question is not a report word or a place
+     * name, so it may be a person's or an item's name, and nothing was sent), {@code rate_limited} (the asker's hourly
+     * questions are used up), {@code no_provider}, {@code all_failed} (every provider failed or answered nothing usable),
+     * {@code unknown} (no tool answers the question).
      */
     record Result(Choice choice, String reason) {
 
@@ -117,8 +122,8 @@ public interface FigureQuestions {
             String source,
 
             @Schema(
-                    description = "For unanswered only: unknown, ai_off, not_acknowledged, daily_cap, rate_limited,"
-                            + " no_provider or all_failed; null otherwise")
+                    description = "For unanswered only: unknown, not_sent, period_too_long, ai_off, not_acknowledged,"
+                            + " daily_cap, rate_limited, no_provider or all_failed; null otherwise")
             String reason,
 
             @Schema(description = "One or two sentences, written by the application, never by the model")
@@ -148,6 +153,12 @@ public interface FigureQuestions {
                 case "not_acknowledged" ->
                     "An administrator has to read what the AI assistant sends before it can"
                             + " answer questions about your figures.";
+                case "not_sent" ->
+                    "I did not send that question: it has a word I do not know, which may be a name. Ask with"
+                            + " your shop or branch name and plain words, for example: sales this week.";
+                case "period_too_long" ->
+                    "I can add up expenses for about three months at a time. Ask for a shorter period, or open"
+                            + " the report below.";
                 case "daily_cap" -> "Today's AI questions are used up. The report below has the figure.";
                 case "rate_limited" ->
                     "You have asked many questions in the last hour. Try again later, or open the" + " report below.";

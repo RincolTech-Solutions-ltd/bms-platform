@@ -28,16 +28,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 /**
- * A question about the business's own figures (FR-AIA-11, issue #1148, ADR-175): the model only chooses one of the tools
- * offered, a place code offered and a period of the fixed list; it never sees a figure or a place name; nothing is sent
- * unless the AI assistant is on, acknowledged and under its caps and the asker has an hourly question left. Fabricated
- * names only.
+ * A question about the business's own figures (FR-AIA-11, issue #1148, ADR-176): the model only chooses one of the tools
+ * offered, a place code offered and a period of the fixed list; it never sees a figure, a place name or any word that is
+ * not a report word; nothing is sent unless the AI assistant is on, acknowledged and under its caps and the asker has an
+ * hourly question left. Fabricated names only.
  */
 class FigureQuestionsServiceTest {
 
@@ -92,11 +93,14 @@ class FigureQuestionsServiceTest {
                 1);
     }
 
+    void answers(String json) {
+        when(chain.send(eq("retail_ask"), any(), eq(FigureQuestionsService.PURPOSE), any(), any()))
+                .thenReturn(new FigureNotes.Result(json, "gemini", null));
+    }
+
     @Test
     void frAia11_theChoiceComesBackCheckedAndThePlaceNameNeverLeaves() {
-        when(chain.send(eq("retail_ask"), any()))
-                .thenReturn(new FigureNotes.Result(
-                        "{\"tool\": \"sales\", \"place\": \"S1\", \"period\": \"this_week\"}", "gemini", null));
+        answers("{\"tool\": \"sales\", \"place\": \"S1\", \"period\": \"this_week\"}");
 
         Result result = service.choose(request("How much did Zorvex Test Shop sell this week?"), TODAY, "today");
 
@@ -108,16 +112,66 @@ class FigureQuestionsServiceTest {
         assertThat(result.choice().provider()).isEqualTo("gemini");
 
         ArgumentCaptor<LlmClient.Request> sent = ArgumentCaptor.forClass(LlmClient.Request.class);
-        verify(chain).send(eq("retail_ask"), sent.capture());
+        UUID asker = CurrentPrincipal.require().userId();
+        verify(chain).send(eq("retail_ask"), sent.capture(), eq("figure_question"), eq(asker), any());
         assertThat(sent.getValue().json()).isTrue();
         assertThat(sent.getValue().messages().get(0).content())
                 .isEqualTo(FigureQuestionsService.instructions(request("anything")));
         String user = sent.getValue().messages().get(1).content();
         assertThat(user)
-                .contains("PLACES: S1, S2")
-                .contains("S1")
+                .isEqualTo("PLACES: S1, S2\nQUESTION: how much did S1 sell this week")
                 .doesNotContain("Zorvex")
                 .doesNotContain("Quillam");
+    }
+
+    @Test
+    void frAia11_theCheckInsideTheProviderLoopTurnsDownWhatWasNotOffered() {
+        answers("{\"tool\": \"sales\"}");
+        service.choose(request("how much did we sell?"), TODAY, "today");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Predicate<String>> usable = ArgumentCaptor.forClass(Predicate.class);
+        verify(chain).send(eq("retail_ask"), any(), eq("figure_question"), any(), usable.capture());
+        // Prose, a tool not offered or a code not offered sends the chain on to the next provider.
+        assertThat(usable.getValue().test("Sales were UGX 900,000")).isFalse();
+        assertThat(usable.getValue().test("{\"tool\":\"delete_all\"}")).isFalse();
+        assertThat(usable.getValue().test("{\"tool\":\"sales\",\"place\":\"S9\"}"))
+                .isFalse();
+        // A valid choice, or a plain "none", ends it.
+        assertThat(usable.getValue().test("{\"tool\":\"owed\",\"place\":\"S2\"}"))
+                .isTrue();
+        assertThat(usable.getValue().test("{\"tool\":\"none\"}")).isTrue();
+    }
+
+    @Test
+    void frAia11_aWordThatMayBeANameStopsTheQuestionBeforeAnythingIsSent() {
+        // A buyer's or member's name typed in lower case is not a report word, so nothing leaves at all.
+        for (String question : List.of(
+                "how much does brontu owe at Quillam?",
+                "Did Brontu sell more at Quillam in November?",
+                "sales of flimzo soap this week",
+                "who owes? call 0772 123 456",
+                "email test.person@example.test")) {
+            assertThat(service.choose(request(question), TODAY, "today").reason())
+                    .as(question)
+                    .isEqualTo("not_sent");
+        }
+        verifyNoInteractions(chain);
+        verify(store, never()).ticket(any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    void frAia11_onlyCodesReportWordsShortNumbersAndYearsLeave() {
+        assertThat(FigureQuestionsService.vetted("What did S2 sell in November 2026?", PLACES))
+                .contains("what did S2 sell in november 2026");
+        assertThat(FigureQuestionsService.vetted("profit in the last 7 days, s1's shop", PLACES))
+                .contains("profit in the last 7 days S1 s shop");
+        assertThat(FigureQuestionsService.vetted("PAR30 at all branches", PLACES))
+                .contains("par30 at all branches");
+        // A code the request did not offer, a long figure, or nothing at all is not sent.
+        assertThat(FigureQuestionsService.vetted("sales at S9", PLACES)).isEmpty();
+        assertThat(FigureQuestionsService.vetted("sales over 50000", PLACES)).isEmpty();
+        assertThat(FigureQuestionsService.vetted("?!", PLACES)).isEmpty();
     }
 
     @Test
@@ -219,16 +273,15 @@ class FigureQuestionsServiceTest {
     }
 
     @Test
-    void frAia11_theScrubKeepsCodesAndMonthsButTakesOutOtherNamesAndPhones() {
-        when(chain.send(eq("retail_ask"), any()))
-                .thenReturn(new FigureNotes.Result("{\"tool\":\"sales\",\"period\":\"month_11\"}", "gemini", null));
-        service.choose(request("Did Brontu sell more at Quillam in November? call 0772 123 456"), TODAY, "today");
+    void frAia11_aPlaceNameAndAMonthLeaveAsACodeAndAReportWord() {
+        answers("{\"tool\":\"sales\",\"period\":\"month_11\"}");
+        Result result = service.choose(request("Did Quillam sell more in November?"), TODAY, "today");
 
+        assertThat(result.choice().period().code()).isEqualTo("month_11");
         ArgumentCaptor<LlmClient.Request> sent = ArgumentCaptor.forClass(LlmClient.Request.class);
-        verify(chain).send(eq("retail_ask"), sent.capture());
+        verify(chain).send(eq("retail_ask"), sent.capture(), any(), any(), any());
         String user = sent.getValue().messages().get(1).content();
-        assertThat(user).contains("[name]").contains("S2").contains("November").contains("[phone]");
-        assertThat(user).doesNotContain("Brontu").doesNotContain("Quillam").doesNotContain("0772");
+        assertThat(user).endsWith("QUESTION: did S2 sell more in november").doesNotContain("Quillam");
     }
 
     @Test

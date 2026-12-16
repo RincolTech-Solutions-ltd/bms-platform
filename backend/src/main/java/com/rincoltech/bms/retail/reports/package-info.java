@@ -5,7 +5,7 @@
  * snapshots less usage and damage at cost. Cost, valuation at cost and profit leave this module
  * only for a caller holding {@code retail.profit.read}.
  *
- * <p>Ask your shop (issue #1148, ADR-175): a plain question about the shops' figures is mapped through {@code
+ * <p>Ask your shop (issue #1148, ADR-176): a plain question about the shops' figures is mapped through {@code
  * core.help.FigureQuestions} to one of these reports' queries, run under the asker's own permissions; the answer and its link
  * are written here, never by the model.
  */

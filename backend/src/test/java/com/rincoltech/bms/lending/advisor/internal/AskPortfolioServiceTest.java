@@ -13,6 +13,7 @@ import com.rincoltech.bms.core.help.FigureQuestions.Answer;
 import com.rincoltech.bms.core.help.FigureQuestions.Choice;
 import com.rincoltech.bms.core.help.FigureQuestions.Period;
 import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -23,6 +24,7 @@ import com.rincoltech.bms.lending.insights.InsightsFigures.PortfolioScope;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +38,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Ask about my portfolio (FR-AIA-11, FR-AIA-07, issues #230 and #1148, ADR-175): the figure is the insights figures' own for
+ * Ask about my portfolio (FR-AIA-11, FR-AIA-07, issues #230 and #1148, ADR-176): the figure is the insights figures' own for
  * the asker's scope, the model sees branch codes only, and a refused scope gives no figure. Fabricated branches and amounts.
  */
 class AskPortfolioServiceTest {
@@ -49,12 +51,23 @@ class AskPortfolioServiceTest {
     final FigureQuestions questions = mock(FigureQuestions.class);
     final InsightsFigures insights = mock(InsightsFigures.class);
     final Branches branches = mock(Branches.class);
+    final CurrentTenant tenant = mock(CurrentTenant.class);
     final BusinessClock clock = new BusinessClock(Clock.fixed(Instant.parse("2026-12-17T09:00:00Z"), ZoneOffset.UTC));
-    final AskPortfolioService service =
-            new AskPortfolioService(questions, insights, branches, clock, mock(PlatformTransactionManager.class));
+    final AskPortfolioService service = new AskPortfolioService(
+            questions, insights, branches, tenant, clock, mock(PlatformTransactionManager.class));
+
+    static CurrentTenant.Profile profile(String currency, String zone) {
+        return new CurrentTenant.Profile(
+                UUID.fromString("00000000-0000-4000-8000-00000000a001"),
+                "test-lender",
+                "Test Lender",
+                currency,
+                ZoneId.of(zone));
+    }
 
     @BeforeEach
     void setUp() {
+        when(tenant.profile()).thenReturn(profile("UGX", "Africa/Kampala"));
         when(branches.all())
                 .thenReturn(List.of(
                         new Branches.Branch(HEAD, "HQ", "Test Head Office", true, true, true, true, null),
@@ -137,6 +150,46 @@ class AskPortfolioServiceTest {
 
         assertThat(answer.source()).isEqualTo("not_allowed");
         assertThat(answer.answer()).doesNotContain("UGX");
+    }
+
+    // JUSTIFICATION-A3: the two tests the #1148 review asked for (the business's own zone, a currency with cents).
+
+    @Test
+    void frAia11_todayIsTheBusinessesOwnDayNotTheDefaultZones() {
+        // 23:30 on 17 December in UTC is already 18 December for a lender in Nairobi's zone (UTC+3), and still the 17th
+        // for one whose zone is behind UTC.
+        BusinessClock lateEvening =
+                new BusinessClock(Clock.fixed(Instant.parse("2026-12-17T23:30:00Z"), ZoneOffset.UTC));
+        AskPortfolioService late = new AskPortfolioService(
+                questions, insights, branches, tenant, lateEvening, mock(PlatformTransactionManager.class));
+        when(questions.choose(any(), any(), any())).thenReturn(FigureQuestions.Result.none("unknown"));
+
+        when(tenant.profile()).thenReturn(profile("KES", "Africa/Nairobi"));
+        late.ask("what did we collect today?");
+        verify(questions).choose(any(), eq(LocalDate.of(2026, 12, 18)), eq("this_month"));
+
+        when(tenant.profile()).thenReturn(profile("USD", "America/New_York"));
+        late.ask("what did we collect today?");
+        verify(questions).choose(any(), eq(LocalDate.of(2026, 12, 17)), eq("this_month"));
+    }
+
+    @Test
+    void frAia11_aCurrencyWithCentsIsShownInMajorUnits() {
+        when(tenant.profile()).thenReturn(profile("USD", "UTC"));
+        chooses("outstanding", null, null);
+        PortfolioScope scope = new PortfolioScope(TODAY, TODAY, TODAY, null, null, null);
+        when(insights.scope(TODAY, TODAY, null, null, null)).thenReturn(scope);
+        InsightsFigures.PortfolioGroup total =
+                new InsightsFigures.PortfolioGroup("all", "All", 3, 3, 125_000, 9_000, 0, 41_667L);
+        when(insights.portfolio(eq(scope), eq(ParGroupBy.NONE), any()))
+                .thenReturn(new InsightsFigures.PortfolioFigures(TODAY, "live", "USD", total, List.of()));
+
+        Answer answer = service.ask("what is outstanding?");
+
+        // 125,000 cents are 1,250 dollars, never "USD 125,000".
+        assertThat(answer.answer()).isEqualTo("Principal outstanding is USD 1,250.00 on 3 loans.");
+        assertThat(AskPortfolioService.money("UGX", 4_500_000)).isEqualTo("UGX 4,500,000");
+        assertThat(AskPortfolioService.money("KES", -5)).isEqualTo("-KES 0.05");
     }
 
     @Test

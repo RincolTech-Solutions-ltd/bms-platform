@@ -24,6 +24,43 @@ public interface AiGateway {
      */
     AiResult complete(String purpose, UUID askedBy, LlmClient.Request request);
 
+    // JUSTIFICATION-A3: issue #1148 charges Ask BMS's chain to these caps; the two calls and their type belong here.
+
+    /**
+     * Holds one call that another chain makes (Ask BMS's providers, for a question about figures, issue #1148, ADR-176)
+     * against the bound tenant's daily caps, so it counts in {@code ai_calls} and on the caps as a call of {@link #complete}
+     * does. The switch and the allow-list are checked first and leave no row; then one reservation, the request's estimate
+     * and its max tokens at the gateway's prices, refused (and logged) over a cap. Call it outside a transaction, before the
+     * network call, and finish the row with {@link #settle}.
+     *
+     * @param model the other chain's model, for the row only
+     */
+    Charge charge(String purpose, UUID askedBy, String model, LlmClient.Request request);
+
+    /**
+     * Finishes a charged call. With the provider's counts the row holds them and their cost; with -1 for either the
+     * reservation stays counted, since the request may have been billed. {@code sent} false gives the reservation back:
+     * the other chain refused the call before it left.
+     */
+    void settle(Charge charge, boolean sent, boolean answered, int inputTokens, int outputTokens);
+
+    /**
+     * @param callId the {@code ai_calls} row; null when nothing was logged
+     * @param refused null when the call is held and may go ahead
+     * @param estimatedInputTokens what the reservation holds for the input, counted when an answer reports no usage
+     * @param maxTokens what the reservation holds for the output
+     */
+    record Charge(UUID callId, Reason refused, long estimatedInputTokens, int maxTokens) {
+
+        public static Charge refused(Reason reason, UUID callId) {
+            return new Charge(callId, reason, 0, 0);
+        }
+
+        public boolean held() {
+            return refused == null && callId != null;
+        }
+    }
+
     /** Why a call did not produce an answer. The names are the values stored in {@code ai_calls.reason}. */
     enum Reason {
         NOT_ENABLED("not_enabled"),

@@ -9,7 +9,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 
-// Ask about your figures (FR-AIA-11, issue #1148, ADR-175): the box shows only while the server says the assistant may be
+// Ask about your figures (FR-AIA-11, issue #1148, ADR-176): the box shows only while the server says the assistant may be
 // asked and only to someone with figures to ask about; a figure shows with a link to the report behind it; no figure is said
 // in one line with the closest report linked; the question goes to the shops' route for a shop and to the advisor's for a
 // lender. The server is a mock: no network, no model. Every shop and amount is fabricated.
@@ -54,8 +54,12 @@ async function askQuestion(text: string) {
 }
 
 describe('Ask about your figures', () => {
-  it('picks the shops for a reader of sales, the loan book for a lender, and nothing for anyone else', () => {
-    expect(figuresArea(['retail.sale.read'])).toBe('retail');
+  it('picks the shops for a reader of sales and profit, the loan book for a lender, and nothing for anyone else', () => {
+    expect(figuresArea(['retail.sale.read', 'retail.profit.read'])).toBe('retail');
+    // A seller or cashier reads sales but not profit: most answers would say no, so there is no box.
+    expect(figuresArea(['retail.sale.read'])).toBeNull();
+    // Someone with the lending assistant who does not read the shops' profit asks about the loan book.
+    expect(figuresArea(['retail.sale.read', 'lending.advisor.use'])).toBe('lending');
     expect(figuresArea(['lending.advisor.use'])).toBe('lending');
     expect(figuresArea(['core.users.read'])).toBeNull();
     expect(figuresArea(undefined)).toBeNull();
@@ -105,6 +109,32 @@ describe('Ask about your figures', () => {
     const none = await screen.findByTestId('figures-unanswered');
     expect(within(none).getByRole('note').textContent).toMatch(/I can only answer questions about/);
     expect(within(none).getByRole('link', { name: /Insights/ }).getAttribute('href')).toBe('/staff/insights');
+    expect(screen.queryByTestId('figures-answer')).toBeNull();
+  });
+
+  // JUSTIFICATION-A3: the two cases the #1148 review asked for (the profit gate, the question not sent).
+  it('is not drawn and asks nothing for a seller who reads sales but not profit', async () => {
+    figures.status.mockResolvedValue({ enabled: true, reason: null });
+    show({ ...shopOwner, permissions: ['retail.sale.read'] } as Me);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(figures.status).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Ask about your figures' })).toBeNull();
+  });
+
+  it('says why a question with a word that may be a name was not sent', async () => {
+    figures.status.mockResolvedValue({ enabled: true, reason: null });
+    figures.ask.mockResolvedValue(
+      reply({
+        source: 'unanswered',
+        reason: 'not_sent',
+        answer: 'I did not send that question: it has a word I do not know, which may be a name.',
+        link: { to: '/staff/retail', label: 'Retail home' },
+      }),
+    );
+    show(shopOwner);
+    await askQuestion('how much does brontu owe?');
+    const none = await screen.findByTestId('figures-unanswered');
+    expect(within(none).getByRole('note').textContent).toMatch(/did not send that question/);
     expect(screen.queryByTestId('figures-answer')).toBeNull();
   });
 

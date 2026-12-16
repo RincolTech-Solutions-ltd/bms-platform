@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.help.internal;
 
+import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.LlmException;
 import com.rincoltech.bms.core.help.FigureNotes;
@@ -10,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,12 +30,15 @@ class FigureNotesService implements FigureNotes {
     private final AskProviders providers;
     private final AskProperties ask;
     private final AskStore spend;
+    private final AiGateway gateway;
     private final BusinessClock clock;
 
-    FigureNotesService(AskProviders providers, AskProperties ask, AskStore spend, BusinessClock clock) {
+    FigureNotesService(
+            AskProviders providers, AskProperties ask, AskStore spend, AiGateway gateway, BusinessClock clock) {
         this.providers = providers;
         this.ask = ask;
         this.spend = spend;
+        this.gateway = gateway;
         this.clock = clock;
     }
 
@@ -54,16 +59,35 @@ class FigureNotesService implements FigureNotes {
                         false));
     }
 
-    /**
-     * One prompt through the chain, cheapest provider first, each call reserved before it is made; also the path of {@link
-     * FigureQuestionsService} (issue #1148), whose prompt asks for a JSON object.
-     */
+    /** One prompt through the chain, cheapest provider first, each call reserved before it is made. */
     Result send(String kind, LlmClient.Request prompt) {
+        return send(kind, prompt, null, null, text -> true);
+    }
+
+    // JUSTIFICATION-A3: the #1148 review asked for the caps charge and the in-loop check; both live in this one loop.
+
+    /**
+     * {@link #send(String, LlmClient.Request)} for {@link FigureQuestionsService} (issue #1148, ADR-176). With a {@code
+     * charged} purpose each call is also held against the AI assistant's daily caps in {@code ai_calls} before it is made, and
+     * a refusal there stops the chain ({@code daily_cap} or {@code ai_off}). An answer {@code usable} turns down counts as a
+     * failed provider and the next is tried, so prose or a tool not offered from one provider does not end the question while
+     * another is configured.
+     */
+    Result send(String kind, LlmClient.Request prompt, String charged, UUID askedBy, Predicate<String> usable) {
         if (providers.chain().isEmpty()) {
             return Result.none("no_provider");
         }
         long estimatedInput = Math.max(1, (prompt.characters() + 2L) / 3);
         for (AskProviders.Provider provider : providers.chain()) {
+            AiGateway.Charge charge = null;
+            if (charged != null) {
+                charge = gateway.charge(charged, askedBy, provider.client().model(), prompt);
+                if (!charge.held()) {
+                    String reason = refusal(charge.refused());
+                    log.info("figure notes not charged kind={} reason={}", kind, reason);
+                    return Result.none(reason);
+                }
+            }
             long reserved = provider.config().costMicro(estimatedInput, prompt.maxTokens());
             Optional<UUID> held;
             try {
@@ -80,9 +104,11 @@ class FigureNotesService implements FigureNotes {
                         "figure notes spend not reserved kind={} error={}",
                         kind,
                         e.getClass().getSimpleName());
+                settle(charge, false, false, -1, -1);
                 return Result.none("all_failed");
             }
             if (held.isEmpty()) {
+                settle(charge, false, false, -1, -1);
                 continue;
             }
             LlmClient.Result result;
@@ -90,6 +116,7 @@ class FigureNotesService implements FigureNotes {
                 result = provider.client().complete(prompt);
             } catch (LlmException e) {
                 spend.settleFailed(held.get(), clock.now(), provider.config(), e, reserved);
+                settle(charge, true, false, e.reportedInputTokens(), e.reportedOutputTokens());
                 log.info(
                         "figure notes provider failed kind={} provider={} reason={}",
                         kind,
@@ -98,6 +125,7 @@ class FigureNotesService implements FigureNotes {
                 continue;
             } catch (RuntimeException e) {
                 // A bug of ours in the adapter; the type only, since a message can quote data. It may have been billed.
+                settle(charge, true, false, -1, -1);
                 log.error(
                         "figure notes provider failed kind={} provider={} error={}",
                         kind,
@@ -115,13 +143,38 @@ class FigureNotesService implements FigureNotes {
                         result.outputTokens(),
                         provider.config().costMicro(result.inputTokens(), result.outputTokens()));
             }
-            if (result.text() == null || result.text().isBlank()) {
+            boolean answered = result.text() != null && !result.text().isBlank();
+            settle(charge, true, answered, result.inputTokens(), result.outputTokens());
+            if (!answered) {
+                continue;
+            }
+            if (!usable.test(result.text())) {
+                log.info("figure notes answer not usable kind={} provider={}", kind, provider.name());
                 continue;
             }
             log.info("figure notes written kind={} provider={}", kind, provider.name());
             return new Result(result.text(), provider.name(), null);
         }
         return Result.none("all_failed");
+    }
+
+    /** Why the AI assistant's caps refused a charge, in the words of {@code FigureQuestions.Result}. */
+    static String refusal(AiGateway.Reason reason) {
+        if (reason == null) {
+            return "all_failed";
+        }
+        return switch (reason) {
+            case NOT_ENABLED, NOT_ALLOWED -> "ai_off";
+            case TENANT_TOKEN_CAP, TENANT_COST_CAP, PLATFORM_TOKEN_CAP, PLATFORM_COST_CAP, INPUT_TOO_LARGE ->
+                "daily_cap";
+            default -> "all_failed";
+        };
+    }
+
+    private void settle(AiGateway.Charge charge, boolean sent, boolean answered, int input, int output) {
+        if (charge != null) {
+            gateway.settle(charge, sent, answered, input, output);
+        }
     }
 
     private Instant monthStart() {

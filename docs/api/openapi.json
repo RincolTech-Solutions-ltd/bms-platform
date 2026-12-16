@@ -1126,7 +1126,7 @@
       "AskFiguresStatus" : {
         "properties" : {
           "enabled" : {
-            "description" : "Questions about the business's own figures may be asked now (issue #1148, ADR-175); while false the box is not shown",
+            "description" : "Questions about the business's own figures may be asked now (issue #1148, ADR-176); while false the box is not shown",
             "type" : "boolean"
           },
           "reason" : {
@@ -3409,7 +3409,7 @@
             "$ref" : "#/components/schemas/FigureLink"
           },
           "reason" : {
-            "description" : "For unanswered only: unknown, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider or all_failed; null otherwise",
+            "description" : "For unanswered only: unknown, not_sent, period_too_long, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider or all_failed; null otherwise",
             "type" : "string"
           },
           "source" : {

@@ -10173,7 +10173,7 @@ export interface components {
             title?: string;
         };
         AskFiguresStatus: {
-            /** @description Questions about the business's own figures may be asked now (issue #1148, ADR-175); while false the box is not shown */
+            /** @description Questions about the business's own figures may be asked now (issue #1148, ADR-176); while false the box is not shown */
             enabled?: boolean;
             /** @description Why not, while enabled is false: ai_off, not_acknowledged, daily_cap or no_provider; null otherwise */
             reason?: string;
@@ -11204,7 +11204,7 @@ export interface components {
             /** @description One or two sentences, written by the application, never by the model */
             answer?: string;
             link?: components["schemas"]["FigureLink"];
-            /** @description For unanswered only: unknown, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider or all_failed; null otherwise */
+            /** @description For unanswered only: unknown, not_sent, period_too_long, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider or all_failed; null otherwise */
             reason?: string;
             /** @description figure: the answer holds a figure; not_allowed: the asker may not see it; unanswered: no figure, see reason */
             source?: string;

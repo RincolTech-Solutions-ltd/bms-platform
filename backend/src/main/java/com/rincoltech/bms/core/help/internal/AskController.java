@@ -39,7 +39,13 @@ class AskController {
             summary = "Whether questions about the business's own figures may be asked now, and why not (issue #1148)",
             operationId = "getAskFiguresStatus")
     AskApi.FiguresStatus figuresStatus() {
-        String reason = figures.refusal();
+        String reason;
+        try {
+            reason = figures.refusal();
+        } catch (RuntimeException e) {
+            // As choose does: a settings read that fails hides the box rather than failing the page.
+            reason = "ai_off";
+        }
         return new AskApi.FiguresStatus(reason == null, reason);
     }
 

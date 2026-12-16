@@ -10,7 +10,7 @@
  * scores recorded answers, adversarial ones included, without a network call. The daily job, the endpoints and
  * the screens come in later slices and reach a model only through {@code core.ai}'s gateway.
  *
- * <p>Ask about my portfolio (issues #230 and #1148, ADR-175): a plain question is mapped through {@code
+ * <p>Ask about my portfolio (issues #230 and #1148, ADR-176): a plain question is mapped through {@code
  * core.help.FigureQuestions} (Ask BMS's chain, never Claude) to one of four read-only insights queries, run under the
  * asker's own scope; the model only chooses and never sees a figure, and our code writes the answer and its link.
  */

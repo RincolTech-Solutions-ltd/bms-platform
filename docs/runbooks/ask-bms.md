@@ -153,9 +153,9 @@ in `help_ask_spend` like Ask BMS's.
 To switch a business on: add its id and restart. Check: open a day with a Why? on the Cash summary as the owner; the causes show
 at once and the sentence appears under the note, headed "In short". To stop it, remove the id and restart.
 
-## 9. Questions about your own figures (ADR-175, issue #1148)
+## 9. Questions about your own figures (ADR-176, issue #1148)
 
-"Ask about your figures" on How do I...? answers a plain question ("how much did the Kikuubo shop sell this week?", "how much
+"Ask about your figures" on How do I...? answers a plain question ("how much did the main shop sell this week?", "how much
 did we collect in November?") with the figure from a report and a link to it. The model only picks one report query, a shop or
 branch code and a period; the application runs the query for the person asking and writes the sentence. No figure is sent.
 
@@ -170,4 +170,4 @@ assistant off the box is not drawn and the status names the reason. To stop it, 
 changes. The log lines are `figure question ...` with the kind (`retail_ask`, `lending_ask`), provider and reason, never the
 question.
 
-A reply to the evening report on WhatsApp is not built yet (pending ADR-176).
+Only report words, place names and short numbers may be in a question: one other word (a person's or an item's name, in any case) and nothing is sent; the answer says `not_sent` and asks the person to rephrase. Every provider call is also charged to the AI assistant's daily caps in `ai_calls` (purpose `figure_question`), so lowering those caps stops these questions too. Asking on WhatsApp, a reply to the evening report, is not built yet (pending ADR-177).
