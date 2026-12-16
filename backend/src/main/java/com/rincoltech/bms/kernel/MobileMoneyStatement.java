@@ -47,11 +47,15 @@ import java.util.regex.Pattern;
  * writes ({@code Financial Transaction Id:}, {@code Transaction Id:}, {@code TID:}, a value holding a digit), never from a
  * bare "id" or "ref" nor from what the sender typed. Any number of sentences may say money came in ("received ...
  * credited with UGX 5,000"); when two of them give different amounts, senders or times, or the typed text holds an amount
- * with its currency, the message may hold two payments and is skipped as {@code unreadable}, never read as one. A full
- * stop after a currency word with its amount next ("Shs. 5,000") never ends a sentence. A slash or hyphen date is day
+ * with its currency (a typed "Reason: Shs. 2,000" too), the message may hold two payments and is skipped as
+ * {@code unreadable}, never read as one. A full stop after a currency word with its amount next ("Shs. 5,000") or after a
+ * title ("from Mr. TEST BUYER") never ends a sentence, a typed text or a sender's name. A slash or hyphen date is day
  * first, the way both networks write it in Uganda. A date after today is skipped as {@code future_date}; a second line
- * with an id already read, or a CSV row or an SMS without an id with the amount, time and sender of one already read, is
- * skipped as {@code duplicate}; a CSV row with a date only and no sender's name or number is a duplicate only by its id.
+ * with an id already read, or a CSV row or an SMS without an id with the amount, time of day and sender of one already
+ * read, is skipped as {@code duplicate}. A line with a date only and no id is never skipped as a duplicate: when it has
+ * the amount, day and sender of one already read it is kept and flagged {@code possibleDuplicate}. In a CSV with a debit
+ * column, a row with a blank amount (credit) cell and an amount in the debit cell is {@code not_money_in}; an amount may
+ * carry UGX, USH, SHS or USHS before or after it.
  * A message over {@link #MAX_MESSAGE_CHARS} characters is skipped as
  * {@code unreadable} before any pattern runs, and every pattern scans in time linear in what it reads, so no pasted text
  * can hold a request for long.
@@ -68,7 +72,13 @@ public final class MobileMoneyStatement {
     /** The longest CSV amount, date, status or name cell read; a longer one is not read. */
     private static final int MAX_CELL_CHARS = 200;
 
-    /** One payment into the line. {@code senderPhone} is E.164 when it could be read, else null. */
+    // JUSTIFICATION-A3: the eighth PR 1175 review: a date-only line like one read before is kept and flagged, not
+    // dropped.
+    /**
+     * One payment into the line. {@code senderPhone} is E.164 when it could be read, else null. {@code possibleDuplicate}:
+     * a line with a date and no time, and no transaction id, with the amount, day and sender of a line read before it. It
+     * is kept, since without a time or an id two genuine payments look the same, and flagged so the person checks it.
+     */
     public record Payment(
             int line,
             String provider,
@@ -76,7 +86,21 @@ public final class MobileMoneyStatement {
             long amountMinor,
             LocalDateTime paidAt,
             String senderName,
-            String senderPhone) {}
+            String senderPhone,
+            boolean possibleDuplicate) {
+
+        /** A payment not flagged as a possible duplicate. */
+        public Payment(
+                int line,
+                String provider,
+                String transactionId,
+                long amountMinor,
+                LocalDateTime paidAt,
+                String senderName,
+                String senderPhone) {
+            this(line, provider, transactionId, amountMinor, paidAt, senderName, senderPhone, false);
+        }
+    }
 
     /**
      * A line not read, with why: {@code not_money_in}, {@code not_completed}, {@code unreadable}, {@code no_date},
@@ -105,8 +129,20 @@ public final class MobileMoneyStatement {
     private static final Pattern MONEY_IN = Pattern.compile(
             "\\b(received?|receive|deposit|credit|credited|incoming|cash in|payment received)\\b",
             Pattern.CASE_INSENSITIVE);
+    /** A currency word; a full stop after it with an amount next only shortens it ("Shs. 5,000"). */
+    private static final String CURRENCY = "UGX|USH|SHS|USHS";
+    /** A title before a name; a full stop after it only shortens it ("Mr. TEST BUYER"). */
+    private static final String TITLE = "Mr|Mrs|Ms|Dr|Prof|Rev|Hon";
+    /**
+     * A full stop and a space ending a sentence: never after a title, nor after a currency word with its amount next. The
+     * spaces are possessive, so none is given back.
+     */
+    private static final String STOP =
+            "(?<!\\b(?:" + CURRENCY + "|" + TITLE + "))\\.\\s++|(?<=\\b(?:" + CURRENCY + "))\\.\\s++(?!\\d)";
+
     private static final Pattern FROM = Pattern.compile(
-            "\\bfrom\\s+(.+?)(?=\\s+on\\s+\\d|\\s+at\\s+\\d|\\s*[.,;]?\\s*\\b(?:reason|message|tid|trans|financial|ref|id|bal|new balance|your new|date)\\b|\\.\\s|\\.$|$)",
+            "\\bfrom\\s+(.+?)(?=\\s+on\\s+\\d|\\s+at\\s+\\d|\\s*[.,;]?\\s*\\b(?:reason|message|tid|trans|financial|ref|id|bal|new balance|your new|date)\\b|"
+                    + STOP + "|\\.$|$)",
             Pattern.CASE_INSENSITIVE);
     /**
      * "has sent you": the payer's side of a payment told to the payee, money in although it holds "sent". Removed from the
@@ -131,16 +167,15 @@ public final class MobileMoneyStatement {
      * its colon, so a typed "TID 12345" or "balance for rent" stays inside the typed text).
      */
     private static final Pattern SENDER_TEXT = Pattern.compile(
-            "\\b(?:reason|message|note)\\s*:.*?(?=\\.\\s|\\.$|\\b(?:your new balance|new balance|balance|bal|financial transaction id|transaction id|tid|date)\\s*:|$)",
+            "\\b(?:reason|message|note)\\s*:.*?(?=" + STOP
+                    + "|\\.$|\\b(?:your new balance|new balance|balance|bal|financial transaction id|transaction id|tid|date)\\s*:|$)",
             Pattern.CASE_INSENSITIVE);
 
     /**
-     * The end of a sentence: a full stop and a space, except after a currency word with its amount next ("Shs. 5,000",
-     * "UGX. 2,000"), where the full stop only shortens the word. The space is possessive, so no space is given back.
+     * The end of a sentence: a full stop and a space, except after a title ("Mr. TEST BUYER") or after a currency word with
+     * its amount next ("Shs. 5,000", "UGX. 2,000"), where the full stop only shortens the word.
      */
-    private static final Pattern SENTENCE_END = Pattern.compile(
-            "(?<!\\b(?:UGX|USH|SHS|USHS))\\.\\s++|(?<=\\b(?:UGX|USH|SHS|USHS))\\.\\s++(?!\\d)",
-            Pattern.CASE_INSENSITIVE);
+    private static final Pattern SENTENCE_END = Pattern.compile(STOP, Pattern.CASE_INSENSITIVE);
 
     /**
      * A word of a CSV status saying the money arrived, any case ("Successful", "Transaction Successful", "Completed
@@ -157,6 +192,9 @@ public final class MobileMoneyStatement {
     /** Words of an SMS saying the transaction did not go through or was taken back. */
     private static final Pattern NOT_COMPLETED = Pattern.compile(
             "\\b(?:failed|unsuccessful|reversed|reversal|cancell?ed|declined)\\b", Pattern.CASE_INSENSITIVE);
+
+    /** The currency word before or after a CSV amount ("USHS 5,000", "5,000 UGX"), the longest word first. */
+    private static final String CURRENCY_AROUND = "(?i)^(ushs|ugx|ush|shs)\\.?\\s*|\\s*(ushs|ugx|ush|shs)$";
 
     private static final Pattern FORMULA = Pattern.compile("^[=+\\-@]+");
     private static final Pattern BLANK_LINE = Pattern.compile("\n[ \t]*\n");
@@ -184,6 +222,10 @@ public final class MobileMoneyStatement {
         COLUMNS.put("transaction_time", "time");
         for (String s : List.of("amount", "amount_ugx", "credit", "credit_amount", "received", "amount_received")) {
             COLUMNS.put(s, "amount");
+        }
+        // A statement with a separate column for money out: a row with a blank credit cell and an amount here went out.
+        for (String s : List.of("debit", "debit_amount", "amount_sent", "paid_out", "money_out")) {
+            COLUMNS.put(s, "debit");
         }
         for (String s : List.of("type", "transaction_type", "description", "details", "narration")) {
             COLUMNS.put(s, "type");
@@ -297,11 +339,13 @@ public final class MobileMoneyStatement {
                 continue;
             }
             if (rawAmount == null || rawAmount.isBlank()) {
-                skipped.add(new Skipped(
-                        line, type != null && MONEY_OUT.matcher(type).find() ? "not_money_in" : "unreadable"));
+                // A blank credit cell beside a debit cell holding an amount is money that went out.
+                boolean out = (type != null && MONEY_OUT.matcher(type).find())
+                        || debited(cell(cells, col.get("debit")), exponent);
+                skipped.add(new Skipped(line, out ? "not_money_in" : "unreadable"));
                 continue;
             }
-            String amountText = rawAmount.strip().replaceAll("(?i)^(ugx|ush|shs)\\.?\\s*|\\s*(ugx|ush|shs)$", "");
+            String amountText = rawAmount.strip().replaceAll(CURRENCY_AROUND, "");
             boolean negative = amountText.startsWith("-") || amountText.startsWith("(");
             amountText = amountText.replaceAll("^[-(]|\\)$", "");
             if (negative
@@ -333,16 +377,14 @@ public final class MobileMoneyStatement {
             String number = cell(cells, col.get("from_number"));
             String phone = phoneIn(number).or(() -> phoneIn(from)).orElse(null);
             String name = nameIn(from);
-            // With a date only and no sender, two genuine payments of one amount on one day look the same: such a
-            // row is a duplicate only by its id.
-            boolean comparable = id != null || phone != null || name != null || timed(when);
-            if (comparable && !seen.add(key(id, amount, at.get(), phone, name))) {
+            Boolean again = again(seen, id, amount, at.get(), phone, name, timed(when));
+            if (again == null) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
             String column = cell(cells, col.get("provider"));
             String network = column == null ? fileNetwork : provider(column);
-            payments.add(new Payment(line, network, id, amount, at.get(), name, phone));
+            payments.add(new Payment(line, network, id, amount, at.get(), name, phone, again));
         }
         return new Read("csv", List.copyOf(payments), List.copyOf(skipped));
     }
@@ -357,6 +399,32 @@ public final class MobileMoneyStatement {
         }
         return "at:" + amount + "|" + at + "|"
                 + (phone != null ? phone : name == null ? "" : name.toLowerCase(Locale.ROOT));
+    }
+
+    // JUSTIFICATION-A3: the eighth PR 1175 review: one duplicate rule for CSV and SMS, and the debit column of a
+    // statement.
+    /**
+     * Whether a line is one already read: null when it is a duplicate to skip (the same transaction id, or with no id the
+     * same amount, time and sender of a line with a time of day), true when it may be one (a date and no time, no id, and
+     * the amount, day and sender of a line read before: without a time or an id two genuine payments of one price look the
+     * same, so it is kept and flagged), false when it is new.
+     */
+    private static Boolean again(
+            Set<String> seen, String id, long amount, LocalDateTime at, String phone, String name, boolean timed) {
+        if (seen.add(key(id, amount, at, phone, name))) {
+            return false;
+        }
+        return id == null && !timed ? Boolean.TRUE : null;
+    }
+
+    /** Whether a debit cell holds an amount above zero. */
+    private static boolean debited(String debit, int exponent) {
+        if (debit == null || debit.length() > MAX_CELL_CHARS) {
+            return false;
+        }
+        String text = debit.replaceAll(CURRENCY_AROUND, "").replaceAll("^[-(]|\\)$", "");
+        Long amount = CsvTable.amountMinor(text, exponent);
+        return amount != null && amount > 0;
     }
 
     /** One pasted message and the physical line it starts on, from 1. */
@@ -445,14 +513,15 @@ public final class MobileMoneyStatement {
             }
             String name = nameIn(from);
             String phone = phoneIn(from).orElse(null);
-            if (!seen.add(key(id, amount, at.get(), phone, name))) {
+            Boolean again = again(seen, id, amount, at.get(), phone, name, timed(words));
+            if (again == null) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
             // The network from the words it wrote only: never the reason the sender typed nor the sender's name
             // ("MOMO SHOP", "Airtel Spares"), neither after "from" nor before "has sent you".
             network = withoutPayerBeforeSentYou(network);
-            payments.add(new Payment(line, provider(network), id, amount, at.get(), name, phone));
+            payments.add(new Payment(line, provider(network), id, amount, at.get(), name, phone, again));
         }
         return new Read("sms", List.copyOf(payments), List.copyOf(skipped));
     }

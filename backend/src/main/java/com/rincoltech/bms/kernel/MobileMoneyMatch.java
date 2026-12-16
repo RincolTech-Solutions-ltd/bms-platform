@@ -25,7 +25,8 @@ import java.util.UUID;
  * payment's day (0 for a shop, whose sale is dated the day it is made); when both name a network, they must agree. Among the
  * possible pairs the strongest is taken first: the sender's number equal to the record's (+4), a word of the sender's name in
  * the record's name (+2), the same day (+1), within 30 minutes of the record's time (+1); then the nearer time, then the
- * statement line, then the record's reference. Each payment and each record is used once.
+ * statement line, then the record's reference. Each payment and each record is used once. The records are indexed by
+ * amount, so a payment is compared only with the records of its own amount.
  *
  * <ol>
  *   <li>Records saved as mobile money are matched first: the payment is {@code matched}.</li>
@@ -103,15 +104,22 @@ public final class MobileMoneyMatch {
             int dayWindow,
             Map<Payment, Line> done,
             Set<Candidate> used) {
+        // The records of this method by amount, so each payment is compared only with those of its own amount, never
+        // with
+        // every record of a busy two months.
+        Map<Long, List<Candidate>> byAmount = new HashMap<>();
+        for (Candidate c : candidates) {
+            if (method.equals(c.method()) && !used.contains(c)) {
+                byAmount.computeIfAbsent(c.amountMinor(), k -> new ArrayList<>())
+                        .add(c);
+            }
+        }
         List<Pair> pairs = new ArrayList<>();
         for (Payment p : payments) {
             if (done.containsKey(p)) {
                 continue;
             }
-            for (Candidate c : candidates) {
-                if (!method.equals(c.method()) || used.contains(c) || c.amountMinor() != p.amountMinor()) {
-                    continue;
-                }
+            for (Candidate c : byAmount.getOrDefault(p.amountMinor(), List.of())) {
                 long days = Math.abs(ChronoUnit.DAYS.between(p.paidAt().toLocalDate(), c.day()));
                 if (days > dayWindow) {
                     continue;

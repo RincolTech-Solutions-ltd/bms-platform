@@ -170,4 +170,34 @@ class MobileMoneyMatchTest {
                 .filteredOn(MobileMoneyMatch.WRONG_METHOD::equals)
                 .hasSize(3);
     }
+
+    // JUSTIFICATION-A3: the eighth PR 1175 review: records are indexed by amount, so a busy statement never costs P x
+    // C.
+    @Test
+    void frRet124_aFullStatementAgainstTwoBusyMonthsMatchesByAmountInWellUnderASecond() {
+        List<Payment> payments = new ArrayList<>();
+        List<Candidate> candidates = new ArrayList<>();
+        for (int i = 0; i < MobileMoneyStatement.MAX_LINES; i++) {
+            payments.add(pay(i + 1, 1_000L + i, at(8 + i % 12, i % 60), null, null, null));
+        }
+        for (int i = 0; i < 60_000; i++) {
+            String method = i % 3 == 0 ? "cash" : "mobile_money";
+            candidates.add(rec("S-" + i, method, 1_000L + i, DAY, at(8 + i % 12, i % 60), null, null));
+        }
+
+        Result r = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                java.time.Duration.ofSeconds(1), () -> MobileMoneyMatch.match(payments, candidates, 0));
+
+        // Each payment pairs with the one record of its own amount: a mobile money one matches, a cash one at the same
+        // time is a suspected wrong method.
+        assertThat(r.lines()).hasSize(MobileMoneyStatement.MAX_LINES);
+        assertThat(r.lines())
+                .allSatisfy(l -> assertThat(l.candidate().amountMinor())
+                        .isEqualTo(l.payment().amountMinor()));
+        assertThat(MobileMoneyMatch.counts(r))
+                .containsEntry("matched", 1_333)
+                .containsEntry("wrong_method", 667)
+                .containsEntry("unmatched", 0);
+        assertThat(r.notOnStatement()).hasSize(40_000 - 1_333);
+    }
 }

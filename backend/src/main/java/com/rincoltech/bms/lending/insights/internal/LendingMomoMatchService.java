@@ -185,7 +185,8 @@ class LendingMomoMatchService {
                 p.senderPhone() == null ? null : Masking.lastFour(p.senderPhone()),
                 l.status(),
                 l.candidate() == null ? null : record(l.candidate(), extras),
-                l.reasons());
+                l.reasons(),
+                p.possibleDuplicate());
     }
 
     private static LendingMomoMatchController.MatchedRecord record(Candidate c, Map<UUID, Extra> extras) {

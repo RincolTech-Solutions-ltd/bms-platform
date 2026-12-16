@@ -28,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link MobileMoneyStatement}, matched by {@link MobileMoneyMatch} on the same day only (a sale is dated the day it is
  * made) against the shop's mobile money and cash sales and its mobile money payments on credit sales and on account (the
  * sales port reads no cash payment, which could never be offered). Only a cash sale
- * can be a suspected wrong method, since Edit this sale (ADR-044 decision 7) corrects its way of paying. Nothing is stored:
+ * can be a suspected wrong method, since Edit this sale (ADR-044 decision 7) corrects its way of paying: the service keeps
+ * only mobile money records and cash sales of what the port reads, so a cash payment the port might read later is never
+ * offered. Nothing is stored:
  * the statement, the names and the numbers in it live only in this request, and the sender's number leaves masked.
  */
 @Service
@@ -36,6 +38,10 @@ class MomoMatchService {
 
     /** The longest stretch of days one statement may cover. */
     static final int MAX_DAYS = 62;
+
+    private static final String MOBILE_MONEY = "mobile_money";
+    private static final String CASH = "cash";
+    private static final String SALE = "sale";
 
     private final CashSales sales;
     private final CashbookSupport support;
@@ -79,9 +85,14 @@ class MomoMatchService {
                     "The statement covers more than " + MAX_DAYS + " days; paste up to two months at a time.");
         }
         ZoneId zone = tenant.profile().timezone();
-        List<CashSales.Received> received = sales.receivedBetween(branch, from, to);
+        // Only mobile money records, and cash sales: whatever else the port may read (a cash payment on a credit sale
+        // or on
+        // account) can never be edited to mobile money, so it is never offered as a wrong method.
+        List<CashSales.Received> received = sales.receivedBetween(branch, from, to).stream()
+                .filter(r -> MOBILE_MONEY.equals(r.method()) || (SALE.equals(r.kind()) && CASH.equals(r.method())))
+                .toList();
         Map<UUID, UUID> saleOf = new HashMap<>();
-        received.stream().filter(r -> r.saleId() != null).forEach(r -> saleOf.put(r.id(), r.saleId()));
+        received.forEach(r -> saleOf.put(r.id(), r.saleId()));
         List<Candidate> candidates = received.stream()
                 .map(r -> new Candidate(
                         r.kind(),
@@ -123,7 +134,8 @@ class MomoMatchService {
                 p.senderPhone() == null ? null : Masking.lastFour(p.senderPhone()),
                 l.status(),
                 l.candidate() == null ? null : record(l.candidate(), saleOf),
-                l.reasons());
+                l.reasons(),
+                p.possibleDuplicate());
     }
 
     private static CashbookApi.MomoRecord record(Candidate c, Map<UUID, UUID> saleOf) {

@@ -47,9 +47,13 @@ a statement holds the names and numbers of the business's customers.
    received UGX 5,000 ... Your account has been credited with UGX 5,000" is one payment). One where two such sentences give
    different amounts, senders or times, or whose typed text holds an amount with its currency, may hold two payments and is
    `unreadable`, never read as one. A full stop after a currency word with its amount next ("Shs. 5,000", "UGX. 5,000")
-   never ends a sentence. A slash or hyphen date is day first. A repeated transaction id, or for a CSV row or an SMS without
-   one the same amount, time and sender, is a `duplicate`. A CSV row with a date only and no sender's name or number is a
-   duplicate only by its id, since two genuine payments of one amount on one day would otherwise look the same. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
+   or after a title ("from Mr. TEST BUYER") never ends a sentence, a typed text or the sender's name, so "Reason: Shs. 2,000"
+   is a typed amount (`unreadable`) and the name keeps its title. A slash or hyphen date is day first. A repeated
+   transaction id, or for a CSV row or an SMS without one the same amount, time of day and sender, is a `duplicate`. A line
+   with a date only and no id is never a duplicate: without a time or an id, not even a regular customer's name tells two
+   payments of one price apart, so when in doubt both are kept and the later one is flagged `possible_duplicate` for the
+   person to check. In a CSV with separate debit and credit columns, a row with a blank credit cell and an amount in the
+   debit cell is `not_money_in`; a CSV amount may carry UGX, USH, SHS or USHS before or after it. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
    `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
    odd layout shows as unreadable lines. The routes are shared by every tenant, so no paste may hold a request for long: a
    message over 2,000 characters (a real SMS is under 500) is `unreadable` before any pattern runs, a CSV amount, status or
@@ -60,7 +64,8 @@ a statement holds the names and numbers of the business's customers.
    payment's (a shop) or within one day either side (a lender, whose repayment is often taken the next morning), and whose
    network agrees when both name one. The pairs are ranked by the sender's number equal to the record's (+4), a shared word of
    the name (+2), the same day (+1) and within 30 minutes (+1), then the nearer time, the statement line and the reference,
-   and taken greedily, each payment and record once. Mobile money records are matched first (`matched`); a payment left that
+   and taken greedily, each payment and record once. The records are indexed by amount, so a payment is compared only with
+   the records of its own amount, never with every record of two busy months. Mobile money records are matched first (`matched`); a payment left that
    pairs with a cash record whose number agrees, or whose time is within 15 minutes, as well as the amount and the day is
    `wrong_method`, shown as a maybe with what agreed (the amount and the day alone are not enough: a shop selling many items
    at one price would have every payment paired with an arbitrary cash sale, and the owner sent to change a genuine one; a
@@ -74,7 +79,8 @@ a statement holds the names and numbers of the business's customers.
    payment is read while posted. An edited sale (ADR-044 decision 7) is read on the sale date it keeps, the day the buyer
    paid, and its voided original is not read, so a sale edited from cash to mobile money is matched when the check is run
    again; its money day only keeps a counted cash day unchanged in the cash book. Only a cash
-   sale can be a wrong method, since Edit this sale corrects its way of paying, so no cash payment is read; the screen opens the sale for that one tap, or
+   sale can be a wrong method, since Edit this sale corrects its way of paying, so no cash payment is read, and the service
+   itself keeps only mobile money records and cash sales of what the port returns; the screen opens the sale for that one tap, or
    tells a till without the sale history to ask the owner.
 5. **Lending: `POST /lending/momo-match`** in the insights read model, which already reads the loan and savings tables:
    repayments from the branches of `lending.loans.read` (the route's permission) and deposits from those of

@@ -534,8 +534,9 @@ class MobileMoneyStatementTest {
         assertThat(read.skipped()).containsExactly(new Skipped(3, "not_money_in"));
     }
 
+    // JUSTIFICATION-A3: the eighth PR 1175 review: a date-only row with a sender is kept and flagged, never dropped.
     @Test
-    void frRet124_aCsvRowWithADateOnlyAndNoSenderIsADuplicateOnlyByItsId() {
+    void frRet124_aCsvRowWithADateOnlyIsADuplicateOnlyByItsIdAndOtherwiseKeptAndFlagged() {
         String noSender = """
                 Date,Type,Amount
                 15/12/2026,Payment Received,5000
@@ -557,13 +558,95 @@ class MobileMoneyStatementTest {
         Read ids = MobileMoneyStatement.read(withId, 0, TODAY);
         Read named = MobileMoneyStatement.read(withSender, 0, TODAY);
 
-        // Two genuine payments of one amount on one day are two payments, never "the same transaction twice".
+        // Two genuine payments of one amount on one day are two payments, never "the same transaction twice": without a
+        // time or an id, not even a regular customer's name tells them apart. The second is kept and flagged.
         assertThat(none.skipped()).isEmpty();
         assertThat(none.payments()).extracting(Payment::line).containsExactly(2, 3);
+        assertThat(none.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, true);
         assertThat(ids.payments()).extracting(Payment::line).containsExactly(2, 4);
+        assertThat(ids.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, false);
         assertThat(ids.skipped()).containsExactly(new Skipped(3, "duplicate"));
-        assertThat(named.payments()).extracting(Payment::line).containsExactly(2);
-        assertThat(named.skipped()).containsExactly(new Skipped(3, "duplicate"));
+        assertThat(named.skipped()).isEmpty();
+        assertThat(named.payments()).extracting(Payment::line).containsExactly(2, 3);
+        assertThat(named.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, true);
+    }
+
+    // JUSTIFICATION-A3: one test per item of the eighth PR 1175 review (SMS date-only, "Shs." typed, titles, USHS,
+    // debit).
+    @Test
+    void frRet124_anSmsWithADateOnlyIsADuplicateOnlyByItsIdAndOtherwiseKeptAndFlagged() {
+        String dateOnly = "You have received UGX 5,000 on 15/12/2026.";
+        String withId = "You have received UGX 4,000 on 15/12/2026. Transaction Id: 50000000321.";
+        String timed = "You have received UGX 3,000 on 15/12/2026 09:00.";
+
+        Read read = MobileMoneyStatement.read(
+                String.join("\n", dateOnly, dateOnly, withId, withId, timed, timed), 0, TODAY);
+
+        // Without a time or an id two payments of one price look the same: kept, the second flagged. The same id twice,
+        // or the same amount and time of day twice, is still the same transaction.
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 2, 3, 5);
+        assertThat(read.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, true, false, false);
+        assertThat(read.skipped()).containsExactly(new Skipped(4, "duplicate"), new Skipped(6, "duplicate"));
+    }
+
+    @Test
+    void frRet124_aTypedAmountAfterAnAbbreviatedCurrencyIsUnreadableNeverHiddenInTheTypedText() {
+        String shs = "You have received UGX 5,000 from TEST BUYER FOUR on 2026-12-15 09:30. Reason: Shs. 2,000 for TEST"
+                + " BUYER FIVE. Transaction Id: 50000000331.";
+        String ugx = "You have received UGX 6,000 from TEST BUYER SIX on 2026-12-15 09:40. Message: UGX. 1,000 is for"
+                + " TEST BUYER SEVEN. Transaction Id: 50000000332.";
+        String plain = "You have received UGX 7,000 from TEST BUYER EIGHT on 2026-12-15 09:50. Reason: Shs. for sugar."
+                + " Transaction Id: 50000000333.";
+
+        Read read = MobileMoneyStatement.read(String.join("\n", shs, ugx, plain), 0, TODAY);
+
+        // The typed text runs past the abbreviated currency to its amount, so it may be a second payment: not read.
+        assertThat(read.skipped()).containsExactly(new Skipped(1, "unreadable"), new Skipped(2, "unreadable"));
+        // "Shs." with no amount next is not an amount: the payment is read.
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(3);
+        assertThat(read.payments()).extracting(Payment::amountMinor).containsExactly(7_000L);
+    }
+
+    @Test
+    void frRet124_aTitleBeforeTheSendersNameStaysInTheName() {
+        String mr = "You have received UGX 5,000 from Mr. TEST BUYER ONE on 2026-12-15 15:00. Transaction Id:"
+                + " 50000000341.";
+        String dr = "Your account has been credited with UGX 6,000 from Dr. TEST BUYER TWO. Your new balance: UGX"
+                + " 9,000. Date: 15/12/2026 15:10. TID: MP261215.1510.A00007.";
+
+        Read read = MobileMoneyStatement.read(mr + "\n" + dr, 0, TODAY);
+
+        assertThat(read.skipped()).isEmpty();
+        assertThat(read.payments())
+                .extracting(Payment::senderName)
+                .containsExactly("Mr. TEST BUYER ONE", "Dr. TEST BUYER TWO");
+        assertThat(read.payments().getFirst().paidAt()).isEqualTo(LocalDateTime.of(2026, 12, 15, 15, 0));
+    }
+
+    @Test
+    void frRet124_aCsvAmountWithUshsIsReadAndABlankCreditBesideADebitIsMoneyOut() {
+        String ushs = """
+                Transaction ID,Date,From Name,Amount
+                50000000351,15/12/2026 09:15,TEST BUYER ONE,"USHS 5,000"
+                50000000352,15/12/2026 09:20,TEST BUYER TWO,Ushs. 4000
+                50000000353,15/12/2026 09:25,TEST BUYER THREE,3000 USHS
+                """;
+        String debitCredit = """
+                Transaction ID,Date,Description,Debit,Credit,Balance
+                50000000361,15/12/2026 10:00,TEST SUPPLIER 01,"20,000",,80000
+                50000000362,15/12/2026 10:10,TEST BUYER FOUR,,"5,000",85000
+                50000000363,15/12/2026 10:20,TEST BUYER FIVE,,,85000
+                """;
+
+        Read amounts = MobileMoneyStatement.read(ushs, 0, TODAY);
+        Read columns = MobileMoneyStatement.read(debitCredit, 0, TODAY);
+
+        assertThat(amounts.skipped()).isEmpty();
+        assertThat(amounts.payments()).extracting(Payment::amountMinor).containsExactly(5_000L, 4_000L, 3_000L);
+        // Money out in the debit column is money out, not a line that could not be read; a row with neither is.
+        assertThat(columns.payments()).extracting(Payment::line).containsExactly(3);
+        assertThat(columns.payments()).extracting(Payment::amountMinor).containsExactly(5_000L);
+        assertThat(columns.skipped()).containsExactly(new Skipped(2, "not_money_in"), new Skipped(4, "unreadable"));
     }
 
     @Test

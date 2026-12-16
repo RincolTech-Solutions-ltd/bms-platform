@@ -863,7 +863,12 @@ final class CashbookApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) MomoRecord record,
 
             @Schema(description = "What agreed: amount, day, phone, name, time")
-            List<String> reasons) {}
+            List<String> reasons,
+
+            @Schema(
+                    description = "A line with a date and no time or id, with the amount, day and sender of a line"
+                            + " above it: kept, but it may be the same payment")
+            boolean possibleDuplicate) {}
 
     @Schema(name = "RetailMomoSkipped", description = "A line of the text not read, and why")
     record MomoSkipped(

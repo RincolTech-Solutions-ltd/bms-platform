@@ -12744,6 +12744,8 @@ export interface components {
              * @description As the statement shows it, in the business's time
              */
             paid_at?: string;
+            /** @description A line with a date and no time or id, with the amount, day and sender of a line above it: kept, but it may be the same payment */
+            possible_duplicate?: boolean;
             /** @enum {string} */
             provider?: "mtn" | "airtel";
             /** @description What agreed: amount, day, phone, name, time */
@@ -18468,6 +18470,8 @@ export interface components {
              * @description As the statement shows it, in the business's time
              */
             paid_at?: string;
+            /** @description A line with a date and no time or id, with the amount, day and sender of a line above it: kept, but it may be the same payment */
+            possible_duplicate?: boolean;
             /** @enum {string} */
             provider?: "mtn" | "airtel";
             /** @description What agreed: amount, day, phone, name, time */

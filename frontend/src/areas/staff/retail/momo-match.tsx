@@ -78,6 +78,7 @@ function LineRow({ line }: { line: MomoLine }) {
         <strong>{money(line.amount_minor ?? 0)} {who && `from ${who}`}</strong>
         <span className="hint">{line.paid_at ? showDate(line.paid_at.slice(0, 10)) : ''} {line.paid_at ? line.paid_at.slice(11, 16) : ''}</span>
         <span>{STATUS_WORDS[line.status ?? 'unmatched']}{rec ? `: ${KIND_WORDS[rec.kind ?? 'sale'] ?? ''} ${rec.ref ?? ''}` : ''}</span>
+        {line.possible_duplicate && <span className="hint">Maybe the same payment as a line above: the statement gives no time or transaction id. Check it.</span>}
         {maybe && agreed && <span className="hint">Same {agreed}. Check with the seller before you change it.</span>}
         {maybe && !mayOpen && <span className="hint">Ask the owner to check this sale.</span>}
       </span>

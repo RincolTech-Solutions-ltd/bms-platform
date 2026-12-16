@@ -107,6 +107,23 @@ describe('Check mobile money (issue #1147)', () => {
     expect(screen.queryByText(/Lines not read:/)).toBeNull();
   });
 
+  // JUSTIFICATION-A3: the eighth PR 1175 review: a date-only line like one above is kept and flagged, never dropped.
+  it('keeps a date-only line like one above and says it may be the same payment', async () => {
+    const twice = { line: 4, amount_minor: 1500, paid_at: '2026-12-15T00:00:00', sender_name: 'TEST BUYER THREE', status: 'unmatched' };
+    vi.spyOn(retail, 'momoMatch').mockResolvedValue({
+      ...answer,
+      lines: [twice, { ...twice, line: 5, possible_duplicate: true }],
+      skipped: [],
+    });
+    draw();
+
+    fireEvent.change(screen.getByLabelText(/Paste the MoMo or Airtel Money statement/), { target: { value: 'amount,date\n1500,15/12/2026\n1500,15/12/2026' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+
+    expect(await screen.findAllByTestId('momo-line')).toHaveLength(2);
+    expect(screen.getAllByText(/Maybe the same payment as a line above/)).toHaveLength(1);
+  });
+
   it('tells a till without the sale history to ask the owner instead of offering the sale', async () => {
     vi.spyOn(retail, 'momoMatch').mockResolvedValue(answer);
     draw({ ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.sale.read') });
