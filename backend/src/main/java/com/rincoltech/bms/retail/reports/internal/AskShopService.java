@@ -40,7 +40,7 @@ class AskShopService {
     static final String ABOUT = "a shop owner's shops; a place is a shop";
     static final String DEFAULT_PERIOD = "today";
 
-    /** The most days the expenses of a question add up, one cash book day per shop and day: about three months. */
+    /** The most days the expenses of a question add up, as one cash book query per shop: about three months. */
     static final int EXPENSE_DAYS = 93;
 
     /** The tools, in a fixed order: the system message is the same on every call. */
@@ -130,7 +130,7 @@ class AskShopService {
                 case "sales" -> sales(branches, where, period);
                 case "profit" -> profit(branches, where, period);
                 case "expenses" -> expenses(principal, branches, where, period, places);
-                case "best_shop" -> bestShop(period);
+                case "best_shop" -> bestShop(period, places);
                 case "stock_value" -> stockValue(branches, where);
                 case "owed" -> owed(branches, where);
                 default -> Answer.unanswered("unknown", DASHBOARD);
@@ -146,14 +146,19 @@ class AskShopService {
         }
     }
 
-    private DashboardApi.Range range(List<UUID> branches, Period period) {
-        DashboardApi.Report report = dashboard.dashboard(branches, "custom", period.from(), period.to());
-        return report.range();
+    private DashboardApi.Report report(List<UUID> branches, Period period) {
+        return dashboard.dashboard(branches, "custom", period.from(), period.to());
+    }
+
+    /** The report's own currency, so the label always matches its minor units; the business's when a report has none. */
+    private String currency(String reported) {
+        return reported == null || reported.isBlank() ? tenant.profile().currency() : reported;
     }
 
     private Answer sales(List<UUID> branches, String where, Period period) {
-        DashboardApi.Range range = range(branches, period);
-        String currency = tenant.profile().currency();
+        DashboardApi.Report report = report(branches, period);
+        DashboardApi.Range range = report.range();
+        String currency = currency(report.currency());
         long count = range.current().saleCount();
         return Answer.figure(
                 where + " sold " + money(currency, range.current().salesMinor()) + " " + period.words() + " (" + count
@@ -162,24 +167,31 @@ class AskShopService {
     }
 
     private Answer profit(List<UUID> branches, String where, Period period) {
-        DashboardApi.Range range = range(branches, period);
-        Long profit = range.current().grossProfitMinor();
+        DashboardApi.Report report = report(branches, period);
+        Long profit = report.range().current().grossProfitMinor();
         if (profit == null) {
             return Answer.notAllowed("You do not have access to profit figures. Ask the owner.", PROFIT);
         }
         return Answer.figure(
-                where + " made " + money(tenant.profile().currency(), profit) + " gross profit " + period.words() + ".",
+                where + " made " + money(currency(report.currency()), profit) + " gross profit " + period.words() + ".",
                 PROFIT);
     }
 
-    private Answer bestShop(Period period) {
-        DashboardApi.Range range = range(null, period);
-        DashboardApi.Leader best = range.bestShop();
+    private Answer bestShop(Period period, Map<String, Place> places) {
+        DashboardApi.Report report = report(null, period);
+        DashboardApi.Leader best = report.range().bestShop();
         if (best == null || best.salesMinor() == 0) {
             return Answer.figure("No shop sold anything " + period.words() + ".", SALES);
         }
-        String amount = money(tenant.profile().currency(), best.salesMinor());
-        return Answer.figure(best.label() + " sold most " + period.words() + ": " + amount + ".", SALES);
+        String amount = money(currency(report.currency()), best.salesMinor());
+        String name = best.label() != null && !best.label().isBlank()
+                ? best.label()
+                : places.values().stream()
+                        .filter(p -> p.branchId().equals(best.id()))
+                        .map(Place::name)
+                        .findFirst()
+                        .orElse("One shop");
+        return Answer.figure(name + " sold most " + period.words() + ": " + amount + ".", SALES);
     }
 
     private Answer stockValue(List<UUID> branches, String where) {
@@ -190,15 +202,15 @@ class AskShopService {
         String subject = branches == null ? "The stock in all your shops" : "The stock at " + where;
         return Answer.figure(
                 subject + " is worth "
-                        + money(tenant.profile().currency(), report.stock().valueAtPriceMinor())
+                        + money(currency(report.currency()), report.stock().valueAtPriceMinor())
                         + " at selling prices.",
                 STOCK);
     }
 
     private Answer owed(List<UUID> branches, String where) {
-        CreditApi.Ageing totals =
-                credit.report(branches, null, null, null, null).totals();
-        String currency = tenant.profile().currency();
+        CreditApi.Report report = credit.report(branches, null, null, null, null);
+        CreditApi.Ageing totals = report.totals();
+        String currency = currency(report.currency());
         long pastDue = totals.owedMinor() - totals.notDueMinor();
         String subject = branches == null ? "Buyers owe you " : "Buyers owe " + where + " ";
         String rest = totals.owedMinor() == 0
@@ -209,7 +221,8 @@ class AskShopService {
 
     /**
      * The cash book's expenses of the shops and days asked, as the cash summary reads them; only shops where the asker holds
-     * {@code retail.cashbook.read}, and the whole answer refused unless that covers every shop asked.
+     * {@code retail.cashbook.read}, and the whole answer refused unless that covers every shop asked. One cash book query
+     * per shop for the whole period, never one per day.
      */
     private Answer expenses(
             Principal principal, List<UUID> branches, String where, Period period, Map<String, Place> places) {
@@ -226,9 +239,7 @@ class AskShopService {
         Long total = reading.execute(status -> {
             long sum = 0;
             for (UUID branch : asked) {
-                for (LocalDate d = period.from(); !d.isAfter(period.to()); d = d.plusDays(1)) {
-                    sum = Math.addExact(sum, cash.of(branch, d).expensesMinor());
-                }
+                sum = Math.addExact(sum, cash.expensesMinor(branch, period.from(), period.to()));
             }
             return sum;
         });

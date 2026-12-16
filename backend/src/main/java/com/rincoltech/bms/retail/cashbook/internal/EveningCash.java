@@ -44,4 +44,15 @@ class EveningCash implements ShopDayCash {
                 d.expectedToBank(),
                 d.bankedNet());
     }
+
+    /** The expenses report's own grouping over the whole period: one query, however many days are asked. */
+    @Override
+    @Transactional(readOnly = true)
+    public long expensesMinor(UUID branchId, LocalDate from, LocalDate to) {
+        long sum = 0;
+        for (var g : repo.expenseGroups("category", List.of(branchId), from, to, false)) {
+            sum = Math.addExact(sum, g.total());
+        }
+        return sum;
+    }
 }

@@ -62,7 +62,8 @@ class AskPortfolioServiceTest {
                 "test-lender",
                 "Test Lender",
                 currency,
-                ZoneId.of(zone));
+                ZoneId.of(zone),
+                false);
     }
 
     @BeforeEach

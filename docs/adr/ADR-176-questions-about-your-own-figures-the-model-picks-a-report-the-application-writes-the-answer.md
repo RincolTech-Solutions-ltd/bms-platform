@@ -26,16 +26,21 @@ question can still carry a borrower's or a buyer's name to a third-party provide
    no model text is ever shown. A figure the asker may not see is never read into an answer: the answer says so
    (`not_allowed`). With no tool or no provider the answer says why in one line and links the closest report. Amounts are
    written by the kernel's one display form (`Money.display`), which applies the currency's exponent to the minor units, so
-   125000 cents read `USD 1,250.00`.
+   125000 cents read `USD 1,250.00`, labelled with the currency the report itself returns. Expenses are read as one cash
+   book query per shop for the whole period (`ShopDayCash.expensesMinor`), never one per day.
 3. **Periods are worked out on the server** from the business date in the business's own time zone (the tenant profile's,
    for shops and for lenders alike), so no date is sent.
 4. **Nothing leaves but codes and report words.** Every known place name becomes its code (`S1` for a shop, `B1` for a
-   branch) first. Then every word left must be a place code of the request, a word of a fixed list of report words (sales,
+   branch) first: the whole name, the name without a trailing shop, branch, store or outlet, and then any word of three
+   letters or more that is in one place's name only and is not a report word, so "Talvina's shop" finds a shop named
+   "Talvina's Shop" or "Talvina Fancy Store", the way an owner names a shop after the person who runs it. A word in two
+   places' names names neither. A report word that is also a common name (a month such as May or June, a weekday, "will")
+   is taken as a report word only while no place name of the request holds it. Then every word left must be a place code of the request, a word of a fixed list of report words (sales,
    profit, owe, collected, this, week, November and the like), a number of one or two digits or a year; the question goes
    out rebuilt from those words alone. One other word, in any case, and nothing is sent: the answer is `not_sent` and says
    to ask with the shop or branch name and plain words. So no name the server does not code (a staff member, a buyer, a
-   member, an item, a supplier) reaches a provider, whether it is capitalised or not, and no figure or record text does
-   either. This keeps FR-AIA-07's refusal for lending questions instead of replacing it with a scrub.
+   member, an item, a supplier) reaches a provider, whether it is capitalised or not, unless that name is itself a month,
+   a weekday or "will" (see Worse), and no figure or record text does either. This keeps FR-AIA-07's refusal for lending questions instead of replacing it with a scrub.
 5. **Gate, caps and limits.** Nothing is sent unless ADR-037's `AiSettings.active()` is true, an administrator's
    acknowledgement is on record and neither daily cap is used up, and a provider is configured. Every question takes the
    asker's Ask BMS hourly ticket (`help_ask_tickets`, kind `ask`). Every provider call is also charged to the AI assistant's
@@ -53,7 +58,7 @@ question can still carry a borrower's or a buyer's name to a third-party provide
 7. **The app first.** The box is on How do I...? for someone who reads the shops' sales and profit (`retail.sale.read` and
    `retail.profit.read`, since the shops' answers include profit) or a user of the lending assistant
    (`lending.advisor.use`). Asking by WhatsApp, a reply to the evening report, is not built: the relay has no inbound route
-   and finding a business from a sender's number crosses tenants; it needs its own decision (pending ADR-177) and is the
+   and finding a business from a sender's number crosses tenants; it needs its own decision (pending ADR-178) and is the
    next slice of #1148.
 
 ## Consequences
@@ -61,8 +66,9 @@ question can still carry a borrower's or a buyer's name to a third-party provide
 **Better:**
 
 - An answer's number always comes from a report the asker could open, and the link shows where.
-- No figure, buyer, member, staff, item or supplier name reaches a provider, in any case, and the prompt is small and
-  cacheable.
+- No figure, buyer, member, staff, item or supplier name reaches a provider, in any case, apart from a name that is
+  itself a month, a weekday or "will", and the prompt is small and cacheable.
+- An owner can ask about a shop named after a person by that person's name ("Talvina's shop").
 - These questions count on the AI assistant's caps and in its call log like every other AI feature.
 
 **Worse:**
@@ -75,10 +81,14 @@ question can still carry a borrower's or a buyer's name to a third-party provide
 - A call is counted twice over: in `help_ask_spend` (Ask BMS's provider spend and the DeepSeek monthly cap) and in
   `ai_calls` (the assistant's daily caps, at the gateway's prices).
 - Expenses add up at most 93 days at a time; a longer period answers `period_too_long`.
+- Only place names are known to the server here. A buyer, staff member or member whose name is a month, a weekday or
+  "will" (Sunday, May) and who is not in a place name passes as a report word: "how much does sunday owe" leaves as those
+  words and is answered as the day, not the person. No figure or record text leaves with it.
 
 **Watch for:**
 
 - A new tool must be added to the vertical's list and to its renderer; the model cannot reach a query the list does not name.
-- A new report word goes into `FigureQuestionsService.VOCABULARY` only if it can never be a person's name.
+- A new report word goes into `FigureQuestionsService.VOCABULARY` only if it can never be a person's name; one that can
+  (a month, a weekday) also goes into `NAME_LIKE`.
 - Shop names shorter than three letters are not turned into codes (they would match inside words), so a question that
   names one is not sent.

@@ -272,6 +272,63 @@ class FigureQuestionsServiceTest {
         assertThat(FigureQuestionsService.coded("about Ab", places)).isEqualTo("about Ab");
     }
 
+    // JUSTIFICATION-A3: the second review of #1174 asks for the issue's own example and the name-like report words.
+
+    @Test
+    void frAia11_theIssuesOwnExampleIsAnsweredForAShopNamedAfterAPerson() {
+        // Issue #1148 asks "how much did <name>'s shop make this week?" of a shop named after the person who runs it.
+        Map<String, String> places = Map.of("S1", "Talvina's Shop", "S2", "Quillam Test Shop");
+        answers("{\"tool\":\"sales\",\"place\":\"S1\",\"period\":\"this_week\"}");
+
+        Result result = service.choose(
+                new Request(
+                        "retail_ask",
+                        "a shop owner's shops",
+                        TOOLS,
+                        places,
+                        "How much did Talvina’s shop make this week?"),
+                TODAY,
+                "today");
+
+        assertThat(result.reason()).isNull();
+        assertThat(result.choice().place()).isEqualTo("S1");
+        assertThat(result.choice().period().from()).isEqualTo(LocalDate.of(2026, 12, 14));
+        ArgumentCaptor<LlmClient.Request> sent = ArgumentCaptor.forClass(LlmClient.Request.class);
+        verify(chain).send(eq("retail_ask"), sent.capture(), any(), any(), any());
+        assertThat(sent.getValue().messages().get(1).content())
+                .isEqualTo("PLACES: S1, S2\nQUESTION: how much did S1 s shop make this week")
+                .doesNotContainIgnoringCase("talvina");
+    }
+
+    @Test
+    void frAia11_aWordInOnePlacesNameStandsForThatPlaceAndAWordInTwoForNeither() {
+        Map<String, String> places = Map.of("S1", "Talvina Fancy Store", "S2", "Quillam Fancy Store");
+        assertThat(FigureQuestionsService.coded("what did Talvina's shop sell?", places))
+                .isEqualTo("what did S1's shop sell?");
+        // "Fancy" is in both names, so it names neither and the question does not leave.
+        assertThat(FigureQuestionsService.coded("what did fancy sell?", places)).isEqualTo("what did fancy sell?");
+        assertThat(FigureQuestionsService.vetted("what did fancy sell?", places))
+                .isEmpty();
+    }
+
+    @Test
+    void frAia11_aReportWordThatIsAlsoANameIsNotTakenWhenAPlaceNameHoldsIt() {
+        Map<String, String> places = Map.of("S1", "May Test Shop", "S2", "Sunday Quillam");
+        // The place codes are found first, so the shop's own name still leaves as its code.
+        assertThat(FigureQuestionsService.vetted(
+                        FigureQuestionsService.coded("sales at May Test Shop", places), places))
+                .contains("sales at S1");
+        // A bare "may" or "sunday" could be the month, the day or the person the shop is named after: nothing leaves.
+        for (String question : List.of("how much did may sell?", "what does sunday owe?", "sales in May")) {
+            assertThat(FigureQuestionsService.vetted(FigureQuestionsService.coded(question, places), places))
+                    .as(question)
+                    .isEmpty();
+        }
+        // With no place named like that, the month and the day are report words.
+        assertThat(FigureQuestionsService.vetted("sales in may", PLACES)).contains("sales in may");
+        assertThat(FigureQuestionsService.vetted("sales on sunday", PLACES)).contains("sales on sunday");
+    }
+
     @Test
     void frAia11_aPlaceNameAndAMonthLeaveAsACodeAndAReportWord() {
         answers("{\"tool\":\"sales\",\"period\":\"month_11\"}");

@@ -12,6 +12,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -89,6 +91,17 @@ class FigureQuestionsService implements FigureQuestions {
             jan feb mar apr jun jul aug sep sept oct nov dec
             monday tuesday wednesday thursday friday saturday sunday
             s
+            """);
+
+    /**
+     * Report words that are also common names (issue #1148 review): a month, a weekday, "will". Such a word is taken as a
+     * report word only while no place name of the request holds it; when one does, the question may be about that person or
+     * place, so nothing is sent.
+     */
+    static final Set<String> NAME_LIKE = words("""
+            april may june july august
+            monday tuesday wednesday thursday friday saturday sunday
+            will
             """);
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
@@ -222,7 +235,10 @@ class FigureQuestionsService implements FigureQuestions {
     /**
      * The question with every place name turned into its code, the longest name first so "Zorvex Main" wins over "Zorvex";
      * a name ending in shop, branch, store or outlet is also found without that word ("Zorvex" for "Zorvex shop"). Case is
-     * ignored. A name of fewer than three letters is left alone: it would match inside ordinary words.
+     * ignored. A name of fewer than three letters is left alone: it would match inside ordinary words. Then a word of three
+     * letters or more that is in one place's name only, and is not a report word, stands for that place: "Talvina's shop"
+     * finds "Talvina's Shop" and "Talvina Fancy Store" alike, the way an owner names a shop after the person who runs it. A
+     * word in two places' names names neither, so it stays and the question is not sent.
      */
     static String coded(String question, Map<String, String> places) {
         record Name(String code, String text) {}
@@ -241,13 +257,37 @@ class FigureQuestionsService implements FigureQuestions {
         names.sort(Comparator.comparingInt((Name n) -> n.text().length()).reversed());
         String out = QuestionScrubber.normalise(question == null ? "" : question);
         for (Name name : names) {
-            if (name.text().length() < 3) {
-                continue;
+            if (name.text().length() >= 3) {
+                out = replaceWord(out, name.text(), name.code());
             }
-            Pattern p = Pattern.compile(
-                    "(?<![\\p{L}\\p{N}])" + Pattern.quote(name.text()) + "(?![\\p{L}\\p{N}])",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-            out = p.matcher(out).replaceAll(Matcher.quoteReplacement(name.code()));
+        }
+        Map<String, Set<String>> owners = new HashMap<>();
+        places.forEach((code, name) -> nameWords(name).stream()
+                .filter(w -> w.length() >= 3 && !VOCABULARY.contains(w))
+                .forEach(w -> owners.computeIfAbsent(w, k -> new HashSet<>()).add(code)));
+        for (Map.Entry<String, Set<String>> word : owners.entrySet()) {
+            if (word.getValue().size() == 1) {
+                out = replaceWord(out, word.getKey(), word.getValue().iterator().next());
+            }
+        }
+        return out;
+    }
+
+    private static String replaceWord(String text, String word, String code) {
+        Pattern p = Pattern.compile(
+                "(?<![\\p{L}\\p{N}])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}])",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return p.matcher(text).replaceAll(Matcher.quoteReplacement(code));
+    }
+
+    /** The words of a place name, lower case. */
+    private static Set<String> nameWords(String name) {
+        Set<String> out = new HashSet<>();
+        if (name != null) {
+            Matcher m = WORD.matcher(QuestionScrubber.normalise(name));
+            while (m.find()) {
+                out.add(m.group().toLowerCase(Locale.ROOT));
+            }
         }
         return out;
     }
@@ -256,9 +296,12 @@ class FigureQuestionsService implements FigureQuestions {
      * What leaves the server, or empty when nothing may: the coded question rebuilt from its words alone, each a place code
      * of the request, a word of {@link #VOCABULARY}, a number of one or two digits or a year. Punctuation is dropped. One
      * other word, in any case, and the question is not sent, so a name the vertical does not know (a buyer, a member, a
-     * staff member, an item, a supplier) never reaches a provider.
+     * staff member, an item, a supplier) never reaches a provider. A {@link #NAME_LIKE} word held by a place name is not a
+     * report word either.
      */
     static Optional<String> vetted(String coded, Map<String, String> places) {
+        Set<String> placeWords = new HashSet<>();
+        places.values().forEach(name -> placeWords.addAll(nameWords(name)));
         List<String> out = new ArrayList<>();
         Matcher m = WORD.matcher(coded);
         while (m.find()) {
@@ -267,6 +310,8 @@ class FigureQuestionsService implements FigureQuestions {
             String lower = word.toLowerCase(Locale.ROOT);
             if (CODE.matcher(upper).matches() && places.containsKey(upper)) {
                 out.add(upper);
+            } else if (NAME_LIKE.contains(lower) && placeWords.contains(lower)) {
+                return Optional.empty();
             } else if (VOCABULARY.contains(lower)
                     || SHORT_NUMBER.matcher(word).matches()
                     || YEAR.matcher(word).matches()) {

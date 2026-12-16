@@ -1502,7 +1502,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `docs/ui-rules.md`.
 - **Built (questions about your own figures, issue #1148 merged with #230, ADR-176, FR-AIA-11):** no migration, no new
   permission. `core.help.FigureQuestions` (public port, `FigureQuestionsService`): the AI assistant's gate (ADR-037), place
-  names turned into codes (`S1`, `B1`), every other word held to a fixed list of report words or nothing is sent
+  names turned into codes (`S1`, `B1`; a word in one place's name only also stands for it, so "Talvina's shop" is
+  answered; a month, weekday or "will" held by a place name is not a report word), every other word held to a fixed list of report words or nothing is sent
   (`not_sent`), the asker's Ask BMS hourly ticket, one JSON call per provider through the Ask BMS chain (never Claude, spend
   reserved, each call also charged to the assistant's caps by `AiGateway.charge`/`settle` in `ai_calls`, purpose
   `figure_question`; the tool list is the fixed, cacheable system message) and the choice checked inside the provider loop, so
@@ -1510,10 +1511,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   tenant's time zone. The box shows for sales plus profit readers or lending assistant users. The model only picks; the
   vertical runs the report query for the
   asker and writes the sentence and link: `POST /retail/reports/ask` (`AskShopService`: sales, profit, expenses, best shop,
-  stock value, who owes, from the dashboard, the cash book's days and credit control) and `POST /lending/advisor/questions`
+  stock value, who owes, from the dashboard, the cash book (one `ShopDayCash.expensesMinor` query per shop for the
+  period) and credit control, each amount labelled with its report's own currency) and `POST /lending/advisor/questions`
   (`AskPortfolioService`: outstanding, arrears, collected, disbursed, from `InsightsFigures`); `GET /help/ask/figures` says
   whether to show the box. PWA: "Ask about your figures" on How do I...? (`help/ask-figures.tsx`). Not built: asking on
-  WhatsApp, a reply to the evening report (no inbound relay; pending ADR-177; the next slice of #1148). Tests:
+  WhatsApp, a reply to the evening report (no inbound relay; pending ADR-178; the next slice of #1148). Tests:
   `FigureQuestionsServiceTest`, `FigureNotesServiceTest`, `AiGatewayIT`, `AskShopServiceTest`, `AskPortfolioServiceTest`,
   `ask-figures.dom.test.tsx`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
@@ -2188,11 +2190,12 @@ Accepted (this list is the ADR index):
   #230): a fixed tool list per vertical, place codes and server-side periods; the query runs for the asker and our code writes
   the sentence and the report link; no figure or name is sent, only codes and report words (any other word and nothing is
   sent, keeping FR-AIA-07); behind the ADR-037 assistant's gate and charged to its caps in `ai_calls`; WhatsApp asking left to
-  pending ADR-177
+  pending ADR-178
 
 Pending (cite only as "pending ADR-NNN"):
 
-- ADR-177 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148)
+- ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
+  numbers 175 and 177 are claimed by the open pull requests of #1147 and #1150)
 
 - ADR-012 Credit scoring model beyond the rules-based default
 - ADR-013 USSD aggregator (the SMS half is settled by ADR-036)

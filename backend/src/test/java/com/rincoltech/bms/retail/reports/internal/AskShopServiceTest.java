@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -170,11 +171,70 @@ class AskShopServiceTest {
         verifyNoInteractions(cash);
 
         signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
-        when(cash.of(eq(SHOP_A), any())).thenReturn(new ShopDayCash.Cash(20_000, List.of(), 0, 0, 0, 0));
+        when(cash.expensesMinor(SHOP_A, LocalDate.of(2026, 12, 14), TODAY)).thenReturn(80_000L);
         Answer answer = service.ask("what did Zorvex spend this week?");
-        // Monday 14 to Thursday 17 December: four days of UGX 20,000.
+        // Monday 14 to Thursday 17 December in one cash book query for the shop, never one per day.
         assertThat(answer.answer()).isEqualTo("Zorvex Test Shop spent UGX 80,000 on expenses this week.");
         assertThat(answer.link()).isEqualTo(AskShopService.EXPENSES);
+        verify(cash).expensesMinor(SHOP_A, LocalDate.of(2026, 12, 14), TODAY);
+        verify(cash, never()).of(any(), any());
+    }
+
+    // JUSTIFICATION-A3: the second review of #1174 asks for one query per shop, the report's currency and a null label.
+
+    @Test
+    void frAia11_everyShopsExpensesAreOneQueryEachForThePeriod() {
+        signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
+        Period november = Period.resolve("month_11", TODAY).orElseThrow();
+        chooses("expenses", null, november);
+        when(cash.expensesMinor(SHOP_A, november.from(), november.to())).thenReturn(300_000L);
+        when(cash.expensesMinor(SHOP_B, november.from(), november.to())).thenReturn(150_000L);
+
+        Answer answer = service.ask("what did we spend in November?");
+
+        assertThat(answer.answer()).isEqualTo("All your shops spent UGX 450,000 on expenses in November 2026.");
+        verify(cash).expensesMinor(SHOP_A, november.from(), november.to());
+        verify(cash).expensesMinor(SHOP_B, november.from(), november.to());
+        verify(cash, never()).of(any(), any());
+    }
+
+    @Test
+    void frAia11_theAmountIsLabelledWithTheReportsOwnCurrency() {
+        chooses("sales", "S1", THIS_WEEK);
+        DashboardApi.Report report = withRange(125_000, 3, 30_000L);
+        // The business's profile says UGX; the report's figures are in KES cents, so the label follows the report.
+        when(report.currency()).thenReturn("KES");
+        when(dashboard.dashboard(List.of(SHOP_A), "custom", LocalDate.of(2026, 12, 14), TODAY))
+                .thenReturn(report);
+
+        Answer answer = service.ask("how much did Zorvex sell this week?");
+
+        assertThat(answer.answer()).isEqualTo("Zorvex Test Shop sold KES 1,250.00 this week (3 sales).");
+
+        chooses("owed", null, null);
+        CreditApi.Report owed = mock(CreditApi.Report.class);
+        when(owed.currency()).thenReturn("USD");
+        when(owed.totals()).thenReturn(new CreditApi.Ageing(90_000, 90_000, 0, 0, 0, 0));
+        when(credit.report(null, null, null, null, null)).thenReturn(owed);
+
+        assertThat(service.ask("who owes me?").answer()).isEqualTo("Buyers owe you USD 900.00, none of it past due.");
+    }
+
+    @Test
+    void frAia11_aBestShopWithoutALabelIsNamedFromTheShopList() {
+        chooses("best_shop", null, THIS_WEEK);
+        DashboardApi.Range range = mock(DashboardApi.Range.class);
+        when(range.bestShop()).thenReturn(new DashboardApi.Leader(SHOP_B, null, null, 640_000, 12, null));
+        DashboardApi.Report report = mock(DashboardApi.Report.class);
+        when(report.range()).thenReturn(range);
+        when(dashboard.dashboard(null, "custom", LocalDate.of(2026, 12, 14), TODAY))
+                .thenReturn(report);
+
+        Answer answer = service.ask("which shop sold most this week?");
+
+        assertThat(answer.answer())
+                .isEqualTo("Quillam Test Shop sold most this week: UGX 640,000.")
+                .doesNotContain("null");
     }
 
     @Test
