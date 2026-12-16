@@ -2848,8 +2848,10 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **Advances (review of #1143).** The list alone: the period, then Show (All advances, Still owing, Who owes) as its one small
   control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
   opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
-  (`/staff/retail/advances/repay?advance=<id>`); a person who may take repayments but not pay out advances has "Repay an advance"
-  as one link row under the list. Each page is guarded exactly as its old tab was.
+  (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
+  may take repayments but has no cash book access, or pays out no advances, has "Repay an advance" as one link row under the
+  list, and Cash summary is a link row under the list too. Old `?tab=new`, `?tab=repay` and `?tab=outstanding` links go to New
+  advance, Repay and Who owes. Each page is guarded exactly as its old tab was.
 - **The form pages.** The form exactly as before, then the done screen whose main button is Done (back to the list), Record
   another ... the secondary one; the Saved on this phone screen of an entry kept offline has Done too. Fix of an entry kept
   before the move, still naming the old list address, opens the form's page. Feature search finds each page ("add expense",
@@ -2858,6 +2860,6 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **Group by with one shop chosen** does not list the shop; the report reopens where it was left (the remembered place follows
   the levels drawn).
 - **Tours.** `page-expenses` v5, `page-expenses-report` v4, `page-savings` v3, `page-banking` v2, `page-banking-report` v3,
-  `page-withdrawals` v2, `page-advances` v2, and new `page-expense-add`, `page-savings-add`, `page-banking-add`,
+  `page-withdrawals` v2, `page-advances` v3, and new `page-expense-add`, `page-savings-add`, `page-banking-add`,
   `page-withdrawal-add`, `page-advance-add`, `page-advance-repay` (v1).
 

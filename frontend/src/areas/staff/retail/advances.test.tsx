@@ -138,6 +138,8 @@ describe('advance list, detail and outstanding report', () => {
   it('offers Repay on an advance that still owes, to a person who may take repayments (issue #1142)', () => {
     expect(page('admin', <AdvanceDetailView advance={detail} />)).toContain('>Repay<');
     expect(page('admin', <AdvanceDetailView advance={{ ...detail, balance_minor: 0 }} />)).not.toContain('>Repay<');
+    expect(page('admin', <AdvanceDetailView advance={{ ...detail, voided: true }} />)).not.toContain('>Repay<');
+    expect(page('admin', <AdvanceDetailView advance={{ ...detail, repaid_minor: 500000, balance_minor: 0 }} />)).not.toContain('>Repay<');
     expect(page('cashier', <AdvanceDetailView advance={detail} />)).not.toContain('>Repay<');
   });
 

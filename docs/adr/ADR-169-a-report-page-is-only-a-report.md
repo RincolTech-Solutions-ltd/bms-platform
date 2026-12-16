@@ -43,8 +43,13 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
    `recordWithdrawal`, each needing the permissions of its list's screen (`recordSavings` also opens for sales staff who save, as
    Savings does), and `recordAdvance` (`retail.advance.create`) and `repayAdvance` (`retail.advance.repay`), exactly the checks of
    the old New advance and Repay tabs. They are not tiles or menu rows: each is reached by its list's + (Repay from an advance,
-   or one link row under the list for a person who may take repayments but not pay out advances), and feature search finds
-   each by name ("add expense", "new advance").
+   or one "Repay an advance" link row under the list for a person who may take repayments but cannot start from an advance: no
+   cash book access, as in ADR-154's offline repayment, or no + because they pay out no advances), and feature search finds
+   each by name ("add expense", "new advance"). Repay opened on one advance (`?advance=`) drops a repayment draft kept in the tab
+   for another advance, so the form starts on the advance asked for with no amount and a new key; a draft for the same advance
+   is kept. Old Advances links are redirected: `?tab=new` and `?show=new` to New advance, `?tab=repay` and `?show=repay` to
+   Repay, `?tab=outstanding` to the Who owes view. The Advances list has its Cash summary link under the list, as the other
+   money lists do.
 3. **The round + is one shared component** (`AddButton`, `retail/screen-link.tsx`, styled `.add-fab` in `retail.css`): a
    circle at least 48 by 48 (56 by default) in the primary colour, a plus icon, an `aria-label` such as "Add expense", fixed at
    the bottom right above the bottom tabs and the home indicator, drawn only for a person who may open the form. A page that

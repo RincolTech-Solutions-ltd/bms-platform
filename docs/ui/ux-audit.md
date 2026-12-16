@@ -201,7 +201,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets |
 | `/staff/retail/accounts` | Customer accounts | `page-accounts` v1 | meets: paged | meets: each buyer opens the account | meets |
 | `/staff/retail/accounts/$customerId` | Account | `page-account` v1 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
-| `/staff/retail/advances` | Advances | `page-advances` v2 | meets: only the list, the period first, Show as its one control (#1142) | meets: the round + opens New advance; Repay on an advance opens Repay an advance | meets |
+| `/staff/retail/advances` | Advances | `page-advances` v3 | meets: only the list, the period first, Show as its one control (#1142) | meets: the round + opens New advance; Repay on an advance opens Repay an advance | meets |
 | `/staff/retail/advances/new` | New advance | `page-advance-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/advances/repay` | Repay an advance | `page-advance-repay` v1 | meets: one form (#1142) | meets: the receiving branch opens the branch page | meets |
 | `/staff/retail/banking` | Banking | `page-banking` v2 | meets: grouped in the person's Group by order; fixed #1142: the form left the list page, Add banking is the round + | meets: Banking report row under the list | meets |

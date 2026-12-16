@@ -7,7 +7,7 @@ import { businessToday, retail, type Advance, type AdvanceReport, type Repayment
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { usePersistedDraft } from './idempotency';
+import { forgetDraft, restoredDraft, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, canUse, holds } from './permissions';
 import { ContactLinks } from './contact-links';
@@ -161,11 +161,24 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
 
 interface RepaymentDraft { date: string; dateReason?: string; advanceId: string; method: 'cash' | 'mobile_money' | 'bank'; amount: string }
 
+/**
+ * Repay opened on one advance (`?advance=`, review of #1143): a repayment draft kept in this tab for another advance is dropped, so
+ * the form starts fresh on the advance asked for, with no amount and a new key; a draft for the same advance is kept as it is.
+ */
+export function startRepaymentOn(name: string, advanceId: string | undefined): void {
+  if (!advanceId) return;
+  const kept = restoredDraft<RepaymentDraft>(name);
+  if (kept && kept.advanceId !== advanceId) forgetDraft(name);
+}
+
 /** `advanceId`: the advance chosen to start with (Repay on an advance's page); `onDone` as on the advance form. */
 export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branchId: string; onSaved?: (saved: Repayment, advance: Advance) => void; onDone?: () => void; advanceId?: string }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<RepaymentDraft>(`repayment:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), advanceId: advanceId ?? '', method: 'cash', amount: '' });
+  const draftName = `repayment:${me.user_id ?? ''}:${branchId}`;
+  // Before the draft is read: a draft for another advance gives way to the one asked for.
+  useState(() => startRepaymentOn(draftName, advanceId));
+  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<RepaymentDraft>(draftName, { date: businessToday(), advanceId: advanceId ?? '', method: 'cash', amount: '' });
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
   const canList = holds(me, CASHBOOK_READ);
@@ -267,9 +280,9 @@ export function owingOutside(owing: readonly Advance[], range: { from: string; t
   return owing.filter((a) => !a.voided && (a.balance_minor ?? 0) > 0 && ((a.business_date ?? '') < range.from || (a.business_date ?? '') > range.to));
 }
 
-export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
+export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) => void; start?: AdvanceShow }) {
   const scope = useReadScope();
-  const [showing, setShowing] = useState<AdvanceShow>('all');
+  const [showing, setShowing] = useState<AdvanceShow>(start);
   const openOnly = showing === 'owing';
   const setOpenOnly = (owing: boolean) => setShowing(owing ? 'owing' : 'all');
   // Issue #1139: the days at the top, above Show, as on the other cash book lists. Still owing is every advance with a balance,
@@ -461,7 +474,9 @@ export function AdvancesScreen() {
   // Issue #1055: Fix of a refused advance or repayment kept before issue #1142 asked for its form with `?show=new` or
   // `?show=repay`; it now goes to that form's own page, in place of this step (Back then leaves, as before).
   const { search: asked, go } = useAddress();
-  const askedFor = asked.show === 'new' ? ADD_ADVANCE : asked.show === 'repay' ? REPAY_ADVANCE : null;
+  // An old link to a tab (`?tab=new`, `?tab=repay`) goes to that form's page too; `?tab=outstanding` opens Who owes (below).
+  const oldTab = typeof asked.tab === 'string' ? asked.tab : '';
+  const askedFor = asked.show === 'new' || oldTab === 'new' ? ADD_ADVANCE : asked.show === 'repay' || oldTab === 'repay' ? REPAY_ADVANCE : null;
   useEffect(() => {
     if (askedFor) go(askedFor, {}, true);
   }, [askedFor, go]);
@@ -471,10 +486,13 @@ export function AdvancesScreen() {
     <Gate screen="advances" title="Advances">
       <div data-tour="advance-body">
         {canRead
-          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} />)
+          ? (open ? <AdvanceDetail id={open} onClose={closeAdvance} onVoided={(text) => show(text, 'success')} /> : <AdvanceList onOpen={openAdvance} start={oldTab === 'outstanding' ? 'outstanding' : 'all'} />)
           : <p className="empty-state">The list of advances needs access to the cash book. You can still record here.</p>}
       </div>
-      {!open && !holds(me, ADVANCE_CREATE) && <ScreenLink screen="repayAdvance" to={REPAY_ADVANCE} tour="advance-repay-row">Repay an advance</ScreenLink>}
+      {/* Repay is on an advance's page; whoever cannot get there that way (no list without the cash book, ADR-154's offline
+          repayment, or no + to start from) has it as one link row under the list. */}
+      {!open && canUse(me, 'repayAdvance') && (!canRead || !holds(me, ADVANCE_CREATE)) && <ScreenLink screen="repayAdvance" to={REPAY_ADVANCE} tour="advance-repay-row">Repay an advance</ScreenLink>}
+      {!open && <ScreenLink screen="cashSummary" to="/staff/retail/cash-summary">Cash summary</ScreenLink>}
       {toast}
       <AddButton screen="recordAdvance" to={ADD_ADVANCE} label="New advance" tour="advance-add-link" />
     </Gate>

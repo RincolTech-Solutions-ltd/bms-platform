@@ -31,6 +31,8 @@ const ADMIN: Me = { ...mockMe('admin'), module_capabilities: { retail: ['branch_
 // A shop user given the till (ADR-055): records banking, expenses and savings and reads the cash book, but holds none of the
 // administrator's permissions.
 const SELLER: Me = { ...mockMe('cashier'), full_name: 'Test Seller 02' };
+// Takes repayments and reads the cash book, pays out no advances: Repay an advance is a row under the list (re-review of #1143).
+const REPAYER: Me = { ...mockMe('admin'), full_name: 'Test Repayer 03', permissions: ['retail.advance.repay', 'retail.cashbook.read'] };
 
 function screen(path: string): ReactElement {
   switch (path) {
@@ -95,9 +97,9 @@ describeTours(
     'page-expense-lists': [ADMIN],
     'page-withdrawals': [ADMIN],
     'page-withdrawal-add': [ADMIN],
-    'page-advances': [ADMIN],
+    'page-advances': [ADMIN, REPAYER],
     'page-advance-add': [ADMIN],
-    'page-advance-repay': [ADMIN],
+    'page-advance-repay': [ADMIN, REPAYER],
     'page-cash-summary': [ADMIN, SELLER],
     'page-savings': [ADMIN, SELLER],
     'page-savings-add': [ADMIN, SELLER],
