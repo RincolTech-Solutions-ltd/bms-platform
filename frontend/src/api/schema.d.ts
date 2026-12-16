@@ -35629,7 +35629,7 @@ export interface operations {
     listRetailPricesToCheck: {
         parameters: {
             query?: {
-                /** @description A purchase or goods receipt: only the items whose cost it raised; every item when absent */
+                /** @description A purchase or goods receipt: only the items it made too low; every item when absent */
                 delivery_id?: string;
             };
             header?: never;

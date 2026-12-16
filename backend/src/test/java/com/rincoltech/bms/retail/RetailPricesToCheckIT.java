@@ -34,6 +34,12 @@ class RetailPricesToCheckIT extends IntegrationTest {
     /** A cost reader who may not change prices. */
     static final String PROFIT_ONLY = "retail.profit.read,retail.stock.read";
 
+    /** Switches the purchasing capability on. */
+    static final String SETTINGS = "core.settings.manage";
+
+    /** Receives goods against a supplier and voids the receipt. */
+    static final String RECEIVER = ADMIN + ",retail.purchase.approve";
+
     @Autowired
     TestRestTemplate http;
 
@@ -139,20 +145,98 @@ class RetailPricesToCheckIT extends IntegrationTest {
         assertThat(codes(raisedBy(UUID.randomUUID()))).isEmpty();
     }
 
+    // JUSTIFICATION-A3: the review of PR #1156 (M1 to M3) asks for these three cases; the capability helper elsewhere is
+    // package-private to retail.stock.
     @Test
-    void frRet122_aDeliveryThatPutsUpABranchAverageCountsEvenWhenTheLastPriceFalls() {
-        // Ten at 9,000 into the second branch: the last price paid rises to 9,000.
-        restock(api, t.secondBranch(), Map.of(item, 9_000L));
-        // Ten at 7,000 into the head office: the last price paid falls to 7,000, but the head office average goes up
-        // from
-        // 5,000 to about 5,182, so this delivery made the item dearer there.
-        UUID dearerThere = restock(item, 7_000);
-        assertThat(codes(raisedBy(dearerThere))).containsExactly("PC-ITEM");
-        // Ten at 4,000 into the head office: the last price paid and the average both fall. Still too low, but not
-        // because of this delivery.
-        UUID cheaper = restock(item, 4_000);
+    void frRet122_aDeliveryOntoAnItemAlreadyTooLowListsNothingEvenWhenItPutsTheBranchAverageUp() {
+        // The head office holds 100 at an average of 5,000. Ten at 6,000 make the price of 6,000 too low.
+        UUID first = restock(item, 6_000);
+        assertThat(codes(raisedBy(first))).containsExactly("PC-ITEM");
+
+        // Ten more at 6,000 into the same branch: its average goes up again (about 5,091 to about 5,167), but the cost
+        // checked stays 6,000 and the price was too low already.
+        UUID sameCost = restock(item, 6_000);
+        assertThat(codes(raisedBy(sameCost))).isEmpty();
+        // Ten at 6,500: the last price paid goes up, but from 6,000, a cost the price already did not clear.
+        UUID dearer = restock(item, 6_500);
+        assertThat(codes(raisedBy(dearer))).isEmpty();
+        // Ten at 9,000 into the second branch: the last price paid goes up again, still not from a cost it cleared.
+        UUID elsewhere = restock(api, t.secondBranch(), Map.of(item, 9_000L));
+        assertThat(codes(raisedBy(elsewhere))).isEmpty();
+
+        // The delivery that made it too low still counts, and the item is still listed.
+        assertThat(codes(raisedBy(first))).containsExactly("PC-ITEM");
         assertThat(codes(toCheck(ADMIN))).containsExactly("PC-ITEM");
-        assertThat(codes(raisedBy(cheaper))).isEmpty();
+    }
+
+    @Test
+    void frRet122_aVoidedPurchaseListsNothingAndItsRiseIsNotTheMarginKept() {
+        // Ten at 8,000 into the head office make the price of 6,000 too low.
+        UUID mistaken = restock(item, 8_000);
+        assertThat(codes(raisedBy(mistaken))).containsExactly("PC-ITEM");
+        // Ten at 9,000 into the second branch, when the price was already too low.
+        restock(api, t.secondBranch(), Map.of(item, 9_000L));
+
+        ResponseEntity<JsonNode> voided = api.postKeyed(
+                "/purchases/" + mistaken + "/void",
+                Map.of("reason", "Typed the wrong delivery"),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+
+        // Still too low for another reason: the second branch holds it at 9,000 and the later purchase keeps the last
+        // price paid. The voided purchase lists nothing.
+        JsonNode row = row(toCheck(ADMIN), "PC-ITEM");
+        assertThat(row.get("cost_minor").asLong()).isEqualTo(9_000);
+        assertThat(codes(raisedBy(mistaken))).isEmpty();
+        // The voided rise (5,000 to 8,000 at 6,000) would keep 9,000 x 6,000 / 5,000 = 10,800, up to 11,000. With it
+        // undone no rise from a price that cleared its floor is left: the floor, 9,001, up to the shop's 500 ending.
+        assertThat(row.get("suggested_sell_minor").asLong()).isEqualTo(9_500);
+    }
+
+    @Test
+    void frRet122_aGoodsReceiptListsWhatItMadeTooLowAndNothingOnceVoided() {
+        capability("purchasing");
+        UUID supplier = RetailTestSupport.id(api.post("/suppliers", Map.of("name", "Test Supplier 01"), RECEIVER));
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("product_id", item);
+        line.put("qty", "10");
+        line.put("cost_minor", 7_000L);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("supplier_id", supplier);
+        body.put("branch_id", t.headOffice());
+        body.put("lines", List.of(line));
+        ResponseEntity<JsonNode> received =
+                api.postKeyed("/goods-receipts", body, RECEIVER, "*", UUID.randomUUID().toString());
+        assertThat(received.getStatusCode()).as("%s", received.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID receipt = RetailTestSupport.id(received);
+
+        JsonNode row = row(raisedBy(receipt), "PC-ITEM");
+        assertThat(row.get("cost_minor").asLong()).isEqualTo(7_000);
+        // 7,000 x 6,000 / 5,000 = 8,400, up to the shop's 500 ending.
+        assertThat(row.get("suggested_sell_minor").asLong()).isEqualTo(8_500);
+
+        ResponseEntity<JsonNode> voided = api.postKeyed(
+                "/goods-receipts/" + receipt + "/void",
+                Map.of("reason", "Wrong supplier"),
+                RECEIVER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(codes(raisedBy(receipt))).isEmpty();
+    }
+
+    void capability(String key) {
+        String etag = api.get("/settings/capabilities", SETTINGS).getHeaders().getETag();
+        ResponseEntity<JsonNode> r = api.call(
+                HttpMethod.PUT,
+                "/settings/capabilities",
+                Map.of(key, true),
+                SETTINGS,
+                "*",
+                etag == null ? Map.of() : Map.of("If-Match", etag));
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
     }
 
     @Test

@@ -95,7 +95,7 @@ export const PAYABLE_MANAGE = 'retail.payable.manage';
 export const SETTINGS_MANAGE = 'core.settings.manage';
 /** Prices: manual edit (ADR-020 decision 5); also the minimum profit bands of Retail settings (issue #1022). */
 export const PRICE_EDIT = 'retail.price.edit';
-/** Issue #1145 (ADR-171): the page's name in the menu, on the Retail page and in its title. */
+/** Issue #1145 (ADR-171): the page's name in its title, on its link row at the foot of Margins and in feature search. */
 export const PRICES_TO_CHECK = 'Prices to check';
 /** Sales: price a line at or below the minimum profit floor (issue #64, #1022; ADR-020 decision 5). No default role holds it. */
 export const PRICE_BELOW_COST = 'retail.price.below_cost';

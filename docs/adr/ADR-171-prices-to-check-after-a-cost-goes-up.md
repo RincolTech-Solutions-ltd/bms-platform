@@ -31,12 +31,17 @@ tap away.
    cost" rule. An item with no known cost (0) is never listed. The reason is `below_cost` when the price does not clear the cost
    (the screen says "at its cost" when it equals it), else `below_minimum_profit`.
 
-   **Asked about one delivery** (a purchase or a goods receipt, `delivery_id`), only the items whose cost that delivery raised:
-   it has a price history row that put up the last price paid (`source_id` the delivery, `new_cost_minor > old_cost_minor`), or
-   it brought stock into a branch at a cost above that branch's average today. After a delivery the branch average lies between
-   the old average and the delivery's cost, so the delivery's cost is above today's average exactly when the delivery put the
-   average up (a later delivery can move it again; then that later one is the one that counts). A voided delivery raises
-   nothing. An item that was already too low, or that the delivery bought at no higher cost, is left out of that delivery's note.
+   **Asked about one delivery** (a purchase or a goods receipt, `delivery_id`), only the items that delivery made too low: it
+   has a price history row that put up the last price paid (`source = 'purchase'`, `source_id` the delivery,
+   `new_cost_minor > old_cost_minor`), and before that row the selling price then (`old_sell_minor`) still cleared the floor of
+   the last price paid then (`old_cost_minor`). Every purchase and goods receipt sets the last price paid to its own cost, so a
+   delivery that did not put it up was bought at no more than the cost already checked, and the branch average it moves stays at
+   or below its own cost: it cannot be what made the price too low, even when it puts a branch average up. An item that was
+   already too low before the delivery, or that the delivery bought at no higher cost, is left out of that delivery's note, so
+   a second delivery at the same cost onto an item the first one made too low lists nothing. A voided delivery (one whose
+   purchase stock movements are reversed, which is how both a purchase and a goods receipt are voided) lists nothing.
+   The check before the delivery reads the last price paid then, not the branch averages then, which the stock ledger does not
+   keep: an item that was already too low only through a branch average above the last price paid is still counted.
 2. **Not checked here, yet.** Price list prices (the price list screen already flags them, issue #1077) and a pack's own selling
    price (Edit item flags it, issue #624). Only the item's own selling price is suggested and changed. The page says so in one
    muted line under the list: "Pack prices are not checked yet."
@@ -47,7 +52,8 @@ tap away.
 4. **The suggested price.** The margin from before the rise that made the price too low, kept as a ratio. That rise is the latest
    price history row that put up the last price paid (`new_cost_minor > old_cost_minor`, `old_cost_minor > 0`) before which the
    selling price still cleared the floor of the cost then; asked about one delivery, that delivery's own row first. A later rise
-   while the price was already too low has no margin of its own to keep and is passed over. The kept price is
+   while the price was already too low has no margin of its own to keep and is passed over, and so is the rise of a delivery
+   voided since. The floor of the cost then is read with today's bands, not the bands in force then. The kept price is
    `cost x old_sell / old_cost`, rounded up to a whole minor unit, never below the floor; with no such row, the floor. Then
    rounded up (never down, so it never falls under the floor) to the shop's ending, decision 6, and never above the most a price
    may be (`RetailCatalogue.MAX_AMOUNT_MINOR`).
@@ -95,10 +101,12 @@ tap away.
   thousand items is fine, a very large catalogue would want the check narrowed.
 - Update prices is one request per item, so a hundred items is a hundred requests; a failure part way leaves the earlier ones
   changed, which the screen says.
-- A price editor who may not read cost cannot use the list at all; the owner gives the cost permission or does it himself.
+- A price editor who may not read cost cannot use the list at all; the owner gives the cost permission or does it themselves.
 
 **Watch for:**
 - An owner who wants the old profit per piece kept instead of the ratio: that is a different suggestion, a new decision.
 - A shop with few prices, or odd ones, gets the least step of its currency (50 for UGX, else none).
+- Profit bands changed since a rise: whether the price cleared the floor before it is judged with today's bands, so a rise can
+  be passed over, or counted, differently from how it looked on the day. Keeping each rise's floor would need a new column.
 - Pack prices and price list prices left below cost after a cost rise: shown on their own screens, not here, until a later slice
   checks them.

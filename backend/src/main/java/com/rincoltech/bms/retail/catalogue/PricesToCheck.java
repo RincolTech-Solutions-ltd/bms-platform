@@ -31,9 +31,9 @@ public interface PricesToCheck {
     List<Item> list();
 
     /**
-     * The items of {@link #list()} whose cost the purchase or goods receipt {@code deliveryId} raised: it put up the last
-     * price paid, or it brought stock into a branch above that branch's average and so put the average up. An item that
-     * was already too low and that this delivery did not make dearer is left out.
+     * The items of {@link #list()} that the purchase or goods receipt {@code deliveryId} made too low: it put up the last
+     * price paid from a cost the selling price then still cleared (ADR-171 decision 1). An item that was already too low
+     * before it, or that it bought at no higher cost, is left out, and a voided delivery lists nothing.
      */
     List<Item> raisedBy(UUID deliveryId);
 

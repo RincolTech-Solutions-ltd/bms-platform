@@ -57,7 +57,7 @@ class PriceCheckService implements PricesToCheck {
               CROSS JOIN LATERAL (SELECT bms_retail_profit_floor(c.cost_minor, p.id, NULL::uuid) AS floor_minor) f
               -- The margin kept (ADR-171 decision 4): from the rise that made the price too low, the latest rise of the last
               -- price paid before which the selling price still cleared the floor of the cost then. Asked about one delivery,
-              -- its own rise first.
+              -- its own rise first. A rise from a delivery that was voided since is undone, so never the one.
               LEFT JOIN LATERAL (
                   SELECT h.old_cost_minor, h.old_sell_minor
                     FROM retail_price_history h
@@ -65,6 +65,11 @@ class PriceCheckService implements PricesToCheck {
                      AND h.old_cost_minor > 0 AND h.old_sell_minor IS NOT NULL AND h.new_cost_minor > h.old_cost_minor
                      AND h.old_sell_minor >= coalesce(bms_retail_profit_floor(h.old_cost_minor, p.id, NULL::uuid),
                                                       h.old_cost_minor + 1)
+                     AND NOT EXISTS (SELECT 1 FROM retail_stock_movements m
+                                       JOIN retail_stock_movements v
+                                         ON v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id
+                                      WHERE m.tenant_id = p.tenant_id AND m.source_type IN (:deliveryTypes)
+                                        AND m.source_id = h.source_id AND m.product_id = p.id AND m.kind = 'purchase')
                    ORDER BY coalesce(h.source_id = CAST(:delivery AS uuid), false) DESC, h.created_at DESC, h.id DESC
                    LIMIT 1
               ) h ON true
@@ -75,23 +80,31 @@ class PriceCheckService implements PricesToCheck {
             """;
 
     /**
-     * ADR-171 decision 1: asked about one delivery, only the items whose cost it raised. It put up the last price paid (its
-     * price history row), or it brought stock into a branch above the average there: after a delivery the branch average
-     * lies between the old average and the delivery's cost, so the delivery's cost is above today's average exactly when it
-     * put the average up. A delivery that was voided raised nothing.
+     * The source types of a delivery's stock movements: a cash purchase and a goods receipt. Each is voided by reversing every
+     * one of its purchase movements, so a delivery with a reversed purchase movement is a voided one.
+     */
+    static final List<String> DELIVERY_TYPES = List.of("retail.purchase", "retail.goods_receipt");
+
+    /**
+     * ADR-171 decision 1: asked about one delivery, only the items it made too low. Every delivery sets the last price paid
+     * to its own cost, so it made an item too low only by putting the last price paid up (its price history row) from a
+     * cost the selling price then still cleared: a delivery at no higher cost leaves the cost checked where it was, since
+     * the branch average it moves stays at or below its own cost, and an item already too low before it is not its doing.
+     * A delivery that was voided raised nothing.
      */
     private static final String RAISED_BY = """
-               AND (EXISTS (SELECT 1 FROM retail_price_history d
-                             WHERE d.tenant_id = p.tenant_id AND d.product_id = p.id AND d.source_id = CAST(:delivery AS uuid)
-                               AND d.old_cost_minor IS NOT NULL AND d.new_cost_minor > d.old_cost_minor)
-                    OR EXISTS (SELECT 1 FROM retail_stock_movements m
-                                 JOIN retail_stock_balances b
-                                   ON b.tenant_id = m.tenant_id AND b.branch_id = m.branch_id AND b.product_id = m.product_id
-                                WHERE m.tenant_id = p.tenant_id AND m.product_id = p.id AND m.kind = 'purchase'
-                                  AND m.source_id = CAST(:delivery AS uuid) AND b.qty > 0
-                                  AND m.unit_cost_minor > b.avg_cost_minor
-                                  AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v
-                                                   WHERE v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id)))
+               AND EXISTS (SELECT 1 FROM retail_price_history d
+                            WHERE d.tenant_id = p.tenant_id AND d.product_id = p.id AND d.source = 'purchase'
+                              AND d.source_id = CAST(:delivery AS uuid)
+                              AND d.old_cost_minor IS NOT NULL AND d.new_cost_minor > d.old_cost_minor
+                              AND d.old_sell_minor IS NOT NULL
+                              AND d.old_sell_minor >= coalesce(bms_retail_profit_floor(d.old_cost_minor, p.id, NULL::uuid),
+                                                               d.old_cost_minor + 1))
+               AND NOT EXISTS (SELECT 1 FROM retail_stock_movements m
+                                 JOIN retail_stock_movements v
+                                   ON v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id
+                                WHERE m.tenant_id = p.tenant_id AND m.source_type IN (:deliveryTypes)
+                                  AND m.source_id = CAST(:delivery AS uuid) AND m.kind = 'purchase')
             """;
 
     private final JdbcClient jdbc;
@@ -137,6 +150,7 @@ class PriceCheckService implements PricesToCheck {
         List<Row> rows = jdbc.sql(
                         SELECT + (deliveryId == null ? "" : RAISED_BY) + " ORDER BY lower(p.description), p.id")
                 .param("delivery", deliveryId)
+                .param("deliveryTypes", DELIVERY_TYPES)
                 .query((rs, n) -> new Row(
                         rs.getObject("id", UUID.class),
                         rs.getString("code"),
@@ -153,8 +167,13 @@ class PriceCheckService implements PricesToCheck {
         if (rows.isEmpty()) {
             return List.of();
         }
+        // The tenant's own prices: row-level security already keeps to them, the predicate is defence in depth.
         long[] prices = jdbc
-                .sql("SELECT sell_minor FROM retail_products WHERE active AND sell_minor > 0 ORDER BY sell_minor")
+                .sql("""
+                        SELECT sell_minor FROM retail_products
+                         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND active AND sell_minor > 0
+                         ORDER BY sell_minor
+                        """)
                 .query(Long.class)
                 .list()
                 .stream()

@@ -1452,11 +1452,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   which the price still cleared its floor; a delivery's own rise first), never below the floor, rounded up to the ending the
   business's own prices use (the largest of 10,000 to 5 that 80% of its prices of that order of magnitude are a multiple of, no
   bigger than the price's magnitude, at least 50 for UGX), never above `MAX_AMOUNT_MINOR`. With `delivery_id`, only the items
-  whose cost that delivery raised (its history row put up the last price paid, or its stock came in above a branch average).
+  that delivery made too low (its history row put up the last price paid from a cost the selling price then still cleared; an
+  item already too low, one bought at no higher cost and any item of a voided delivery are left out).
   Price list prices and a pack's own price are not checked yet (the page says so). PWA: Buy stock's done screen and the goods
   received page show one tinted note with the count and Check prices (`PricesToCheckNote deliveryId`) to a holder of both
   permissions; Prices to check (`/staff/retail/prices-to-check`, `delivery` keeps it to that delivery; no menu row and no Retail
-  tile, a feature search action; tour `page-prices-to-check`) is the list alone, ticked, with the new price, then the pack line
+  tile; reached from the note, the link row at the foot of Margins and a feature search action; tour `page-prices-to-check`) is the list alone, ticked, with the new price, then the pack line
   and the link row "Show every item to check", and one Update N prices, each through `POST /retail/products/{id}/prices` under
   the item's version with the reason "Cost went up" and its own Idempotency-Key; a 409 is named as changed meanwhile and listed
   again, any other refusal is shown in the server's words. The evening report (#1144) adds `retail.catalogue` to

@@ -46579,7 +46579,7 @@
         "description" : "Needs retail.profit.read as well as retail.price.edit: every row shows the cost (ADR-171).",
         "operationId" : "listRetailPricesToCheck",
         "parameters" : [ {
-          "description" : "A purchase or goods receipt: only the items whose cost it raised; every item when absent",
+          "description" : "A purchase or goods receipt: only the items it made too low; every item when absent",
           "in" : "query",
           "name" : "delivery_id",
           "required" : false,

@@ -35,7 +35,7 @@ class PriceCheckController {
             operationId = "listRetailPricesToCheck")
     ToCheck toCheck(
             @Parameter(
-                            description = "A purchase or goods receipt: only the items whose cost it raised; every item"
+                            description = "A purchase or goods receipt: only the items it made too low; every item"
                                     + " when absent")
                     @RequestParam(name = "delivery_id", required = false)
                     UUID deliveryId) {

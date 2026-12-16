@@ -127,7 +127,7 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
   { to: '/staff/retail/advances/new', label: 'New advance', hint: 'Pay out an advance', may: (me) => showRetail(me) && canUse(me, 'recordAdvance'), synonyms: ['new advance', 'add advance', 'record advance', 'salary advance'] },
   { to: '/staff/retail/advances/repay', label: 'Repay an advance', hint: 'Take money back on an advance', may: (me) => showRetail(me) && canUse(me, 'repayAdvance'), synonyms: ['repay', 'repayment', 'pay back'] },
   // Issue #1145 (ADR-171): no menu row; a step of Margins (its link row), which its two permissions always open, and of a delivery's note.
-  { to: '/staff/retail/prices-to-check', label: 'Prices to check', hint: 'Items selling below cost or the minimum profit', may: (me) => showRetail(me) && canUse(me, 'pricesToCheck'), synonyms: ['price', 'below cost', 'loss', 'cost went up', 'new price', 'minimum profit'] },
+  { to: '/staff/retail/prices-to-check', label: 'Prices to check', hint: 'Items selling below cost or the minimum profit', may: (me) => showRetail(me) && canUse(me, 'pricesToCheck'), synonyms: ['below cost', 'loss', 'cost went up', 'new price', 'minimum profit'] },
   { to: '/staff/users/new', label: 'Invite someone', hint: 'Add a member of staff', may: canManageUsers, synonyms: ['invite', 'add staff', 'new user', 'add user', 'abakozi'] },
   { to: '/staff/lending/members/new', label: 'Add a member', hint: 'Register a new member', may: (me) => mayCreateMember(me), synonyms: ['new member', 'register', 'join'] },
   { to: '/staff/lending/applications/new', label: 'New loan application', hint: 'Start a loan for a member', may: (me) => mayApply(me), synonyms: ['apply', 'new loan', 'loan application', 'borrow'] },
