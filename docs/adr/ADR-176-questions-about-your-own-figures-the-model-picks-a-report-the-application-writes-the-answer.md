@@ -57,7 +57,10 @@ question can still carry a borrower's or a buyer's name to a third-party provide
    caps like the other AI features: `AiGateway.charge` reserves it in `ai_calls` (purpose `figure_question`) before it is
    made, at the gateway's prices, and refuses it over a tenant or platform cap; `AiGateway.settle` then records what the
    provider reported (or keeps the reservation when it reported nothing, or gives it back when the call never left). A cap
-   the administrator sets therefore stops these questions too. `GET /help/ask/figures` says whether the box is shown.
+   the administrator sets therefore stops these questions too. `core.help` reaches the gate and these two calls only
+   through `LlmClient.Caps`, a nested type of ADR-096's neutral port implemented inside `core.ai` (`AiCaps`), so the rule
+   that Ask BMS depends on nothing of `core.ai` but `LlmClient`, `LlmClientFactory` and `LlmException` (`NeverClaudeTest`)
+   holds unchanged. `GET /help/ask/figures` says whether the box is shown.
 6. **The chain is Ask BMS's** (Gemini, Groq, DeepSeek, never Claude), every call also reserved in `help_ask_spend` before
    it is made. The answer is checked inside the provider loop: prose, or a tool, place or period not offered, counts as a
    failed provider and the next one is tried; a plain `none` ends the chain as "unknown". The tool list is the system

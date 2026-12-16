@@ -1505,7 +1505,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   names turned into codes (`S1`, `B1`; a word in one place's name only also stands for it, so "Talvina's shop" is
   answered; a month or short month (Jan, Mar, Dec, Sept), weekday or "will" held by a place name is not a report word), every other word held to a fixed list of report words or nothing is sent
   (`not_sent`), the asker's Ask BMS hourly ticket, one JSON call per provider through the Ask BMS chain (never Claude, spend
-  reserved, each call also charged to the assistant's caps by `AiGateway.charge`/`settle` in `ai_calls`, purpose
+  reserved, each call also charged to the assistant's caps by `AiGateway.charge`/`settle` in `ai_calls`, reached from `core.help`
+  only through the neutral port `LlmClient.Caps` (`core.ai.internal.AiCaps`), purpose
   `figure_question`; the tool list is the fixed, cacheable system message) and the choice checked inside the provider loop, so
   an unusable answer tries the next provider. Amounts use `kernel.Money.display` (the currency's exponent; a currency the currencies table lacks
   throws); percentages keep their sign; periods use the tenant's time zone. The box shows for sales plus profit readers or lending assistant users. The model only picks; the

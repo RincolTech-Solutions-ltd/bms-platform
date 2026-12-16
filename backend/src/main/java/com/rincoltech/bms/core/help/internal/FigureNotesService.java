@@ -1,6 +1,5 @@
 package com.rincoltech.bms.core.help.internal;
 
-import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.LlmException;
 import com.rincoltech.bms.core.help.FigureNotes;
@@ -30,15 +29,15 @@ class FigureNotesService implements FigureNotes {
     private final AskProviders providers;
     private final AskProperties ask;
     private final AskStore spend;
-    private final AiGateway gateway;
+    private final LlmClient.Caps caps;
     private final BusinessClock clock;
 
     FigureNotesService(
-            AskProviders providers, AskProperties ask, AskStore spend, AiGateway gateway, BusinessClock clock) {
+            AskProviders providers, AskProperties ask, AskStore spend, LlmClient.Caps caps, BusinessClock clock) {
         this.providers = providers;
         this.ask = ask;
         this.spend = spend;
-        this.gateway = gateway;
+        this.caps = caps;
         this.clock = clock;
     }
 
@@ -79,9 +78,9 @@ class FigureNotesService implements FigureNotes {
         }
         long estimatedInput = Math.max(1, (prompt.characters() + 2L) / 3);
         for (AskProviders.Provider provider : providers.chain()) {
-            AiGateway.Charge charge = null;
+            LlmClient.Caps.Hold charge = null;
             if (charged != null) {
-                charge = gateway.charge(charged, askedBy, provider.client().model(), prompt);
+                charge = caps.hold(charged, askedBy, provider.client().model(), prompt);
                 if (!charge.held()) {
                     String reason = refusal(charge.refused());
                     log.info("figure notes not charged kind={} reason={}", kind, reason);
@@ -158,22 +157,25 @@ class FigureNotesService implements FigureNotes {
         return Result.none("all_failed");
     }
 
-    /** Why the AI assistant's caps refused a charge, in the words of {@code FigureQuestions.Result}. */
-    static String refusal(AiGateway.Reason reason) {
+    /**
+     * Why the AI assistant's caps refused a charge (the {@code ai_calls.reason} code a {@link LlmClient.Caps.Hold} carries),
+     * in the words of {@code FigureQuestions.Result}.
+     */
+    static String refusal(String reason) {
         if (reason == null) {
             return "all_failed";
         }
         return switch (reason) {
-            case NOT_ENABLED, NOT_ALLOWED -> "ai_off";
-            case TENANT_TOKEN_CAP, TENANT_COST_CAP, PLATFORM_TOKEN_CAP, PLATFORM_COST_CAP, INPUT_TOO_LARGE ->
-                "daily_cap";
+            case "not_enabled", "not_allowed" -> "ai_off";
+            case "tenant_token_cap", "tenant_cost_cap" -> "daily_cap";
+            case "platform_token_cap", "platform_cost_cap", "input_too_large" -> "daily_cap";
             default -> "all_failed";
         };
     }
 
-    private void settle(AiGateway.Charge charge, boolean sent, boolean answered, int input, int output) {
+    private void settle(LlmClient.Caps.Hold charge, boolean sent, boolean answered, int input, int output) {
         if (charge != null) {
-            gateway.settle(charge, sent, answered, input, output);
+            caps.settle(charge, sent, answered, input, output);
         }
     }
 

@@ -409,6 +409,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.web -> bms.api.advisor "Lender: Ask about my portfolio, a plain question answered from the insights figures with a link (POST /lending/advisor/questions, ADR-176)"
         bms.api.retailReports -> bms.api.help "Asks FigureQuestions to pick one report query for a question; sends the tool list, shop codes and the question rebuilt from report words only, never a figure or a name (ADR-176)"
         bms.api.advisor -> bms.api.help "Asks FigureQuestions to pick one insights query for a question; sends the tool list, branch codes and the question rebuilt from report words only, never a figure or a name (ADR-176)"
+        bms.api.help -> bms.api.ai "Checks the AI assistant's gate and holds each figure question's provider call against its daily caps in ai_calls, through the neutral port LlmClient.Caps only (purpose figure_question, ADR-176)"
         bms.web -> bms.api.retailCatalogue "Administrator: has a list, photo or file read into draft rows of the item import, changes them, then checks and adds them through the import (ADR-102)"
         bms.api.retailCatalogue -> bms.api.help "Hands the owner's list and the shop's kind, category, unit and item names to SetupDrafts and reads the answer into import rows (ADR-102)"
         bms.web -> bms.api.loans "Has a loan register read into draft loans of the existing loans import, then checks and records them through the import (ADR-102)"

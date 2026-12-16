@@ -1,6 +1,5 @@
 package com.rincoltech.bms.core.help.internal;
 
-import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.help.FigureNotes;
 import com.rincoltech.bms.core.help.FigureQuestions;
@@ -116,7 +115,7 @@ class FigureQuestionsService implements FigureQuestions {
     private final AskProviders providers;
     private final AskProperties ask;
     private final AskStore store;
-    private final AiSettings ai;
+    private final LlmClient.Caps caps;
     private final BusinessClock clock;
 
     FigureQuestionsService(
@@ -124,13 +123,13 @@ class FigureQuestionsService implements FigureQuestions {
             AskProviders providers,
             AskProperties ask,
             AskStore store,
-            AiSettings ai,
+            LlmClient.Caps caps,
             BusinessClock clock) {
         this.chain = chain;
         this.providers = providers;
         this.ask = ask;
         this.store = store;
-        this.ai = ai;
+        this.caps = caps;
         this.clock = clock;
     }
 
@@ -140,16 +139,9 @@ class FigureQuestionsService implements FigureQuestions {
 
     @Override
     public String refusal() {
-        if (!ai.active()) {
-            return "ai_off";
-        }
-        AiSettings.Status status = ai.status();
-        if (status.acknowledgedAt() == null) {
-            return "not_acknowledged";
-        }
-        if (status.tokensUsedToday() >= status.dailyTokenCap()
-                || status.costUsedTodayMicro() >= status.dailyCostCapMicro()) {
-            return "daily_cap";
+        String refused = caps.refusal();
+        if (refused != null) {
+            return refused;
         }
         if (providers.chain().isEmpty()) {
             return "no_provider";

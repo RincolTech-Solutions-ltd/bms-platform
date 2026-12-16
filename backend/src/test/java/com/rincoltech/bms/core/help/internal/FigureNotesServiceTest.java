@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.help.FigureNotes;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -42,12 +41,12 @@ class FigureNotesServiceTest {
     final AskProperties properties =
             new AskProperties("", null, null, null, null, null, null, null, null, null, null, null);
     final AskStore store = mock(AskStore.class);
-    final AiGateway gateway = mock(AiGateway.class);
+    final LlmClient.Caps caps = mock(LlmClient.Caps.class);
     final BusinessClock clock = new BusinessClock(Clock.fixed(Instant.parse("2026-12-17T09:00:00Z"), ZoneOffset.UTC));
-    final FigureNotesService service = new FigureNotesService(providers, properties, store, gateway, clock);
+    final FigureNotesService service = new FigureNotesService(providers, properties, store, caps, clock);
 
     final UUID asker = UUID.fromString("00000000-0000-4000-8000-0000000000c1");
-    final AiGateway.Charge held = new AiGateway.Charge(UUID.randomUUID(), null, 100, 200);
+    final LlmClient.Caps.Hold held = new LlmClient.Caps.Hold(UUID.randomUUID(), null, 100, 200);
 
     static LlmClient.Request prompt() {
         return new LlmClient.Request(
@@ -62,7 +61,7 @@ class FigureNotesServiceTest {
                 .thenReturn(Optional.of(UUID.randomUUID()));
         when(gemini.model()).thenReturn("test-gemini");
         when(groq.model()).thenReturn("test-groq");
-        when(gateway.charge(eq("figure_question"), eq(asker), any(), any())).thenReturn(held);
+        when(caps.hold(eq("figure_question"), eq(asker), any(), any())).thenReturn(held);
     }
 
     @Test
@@ -76,10 +75,10 @@ class FigureNotesServiceTest {
         assertThat(result.text()).isEqualTo(VALID);
         assertThat(result.provider()).isEqualTo("groq");
         // Both calls were made, so both are charged and settled with what each provider reported.
-        verify(gateway).charge("figure_question", asker, "test-gemini", prompt());
-        verify(gateway).charge("figure_question", asker, "test-groq", prompt());
-        verify(gateway).settle(held, true, true, 40, 6);
-        verify(gateway).settle(held, true, true, 40, 12);
+        verify(caps).hold("figure_question", asker, "test-gemini", prompt());
+        verify(caps).hold("figure_question", asker, "test-groq", prompt());
+        verify(caps).settle(held, true, true, 40, 6);
+        verify(caps).settle(held, true, true, 40, 12);
     }
 
     @Test
@@ -91,13 +90,13 @@ class FigureNotesServiceTest {
 
         assertThat(result.text()).isNull();
         assertThat(result.reason()).isEqualTo("all_failed");
-        verify(gateway, times(2)).charge(any(), any(), any(), any());
+        verify(caps, times(2)).hold(any(), any(), any(), any());
     }
 
     @Test
     void frAia11_theAiAssistantsCapsStopTheCallBeforeAnyProviderIsAsked() throws Exception {
-        when(gateway.charge(any(), any(), any(), any()))
-                .thenReturn(AiGateway.Charge.refused(AiGateway.Reason.TENANT_COST_CAP, UUID.randomUUID()));
+        when(caps.hold(any(), any(), any(), any()))
+                .thenReturn(new LlmClient.Caps.Hold(UUID.randomUUID(), "tenant_cost_cap", 0, 0));
 
         FigureNotes.Result result = service.send("retail_ask", prompt(), "figure_question", asker, text -> true);
 
@@ -109,11 +108,14 @@ class FigureNotesServiceTest {
 
     @Test
     void frAia11_aSwitchedOffAssistantSaysSo() {
-        assertThat(FigureNotesService.refusal(AiGateway.Reason.NOT_ENABLED)).isEqualTo("ai_off");
-        assertThat(FigureNotesService.refusal(AiGateway.Reason.NOT_ALLOWED)).isEqualTo("ai_off");
-        assertThat(FigureNotesService.refusal(AiGateway.Reason.PLATFORM_TOKEN_CAP))
-                .isEqualTo("daily_cap");
-        assertThat(FigureNotesService.refusal(AiGateway.Reason.INTERNAL_ERROR)).isEqualTo("all_failed");
+        // The ai_calls.reason codes a hold carries (AiCapsTest pins that a refused charge gives its code).
+        assertThat(FigureNotesService.refusal("not_enabled")).isEqualTo("ai_off");
+        assertThat(FigureNotesService.refusal("not_allowed")).isEqualTo("ai_off");
+        assertThat(FigureNotesService.refusal("platform_token_cap")).isEqualTo("daily_cap");
+        assertThat(FigureNotesService.refusal("tenant_cost_cap")).isEqualTo("daily_cap");
+        assertThat(FigureNotesService.refusal("input_too_large")).isEqualTo("daily_cap");
+        assertThat(FigureNotesService.refusal("internal_error")).isEqualTo("all_failed");
+        assertThat(FigureNotesService.refusal(null)).isEqualTo("all_failed");
     }
 
     @Test
@@ -125,7 +127,7 @@ class FigureNotesServiceTest {
         FigureNotes.Result result = service.send("retail_ask", prompt(), "figure_question", asker, text -> true);
 
         assertThat(result.provider()).isEqualTo("groq");
-        verify(gateway).settle(held, false, false, -1, -1);
+        verify(caps).settle(held, false, false, -1, -1);
         verify(gemini, never()).complete(any());
     }
 
@@ -136,6 +138,6 @@ class FigureNotesServiceTest {
         FigureNotes.Result result = service.send("evening_notes", prompt());
 
         assertThat(result.text()).isEqualTo("A good day.");
-        verifyNoInteractions(gateway);
+        verifyNoInteractions(caps);
     }
 }

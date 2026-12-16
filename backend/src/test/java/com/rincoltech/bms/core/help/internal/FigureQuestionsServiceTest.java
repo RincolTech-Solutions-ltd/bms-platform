@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.help.FigureNotes;
 import com.rincoltech.bms.core.help.FigureQuestions.Period;
@@ -54,7 +53,7 @@ class FigureQuestionsServiceTest {
         return new Request("retail_ask", "a shop owner's shops", TOOLS, PLACES, question);
     }
 
-    final AiSettings ai = mock(AiSettings.class);
+    final LlmClient.Caps caps = mock(LlmClient.Caps.class);
     final AskStore store = mock(AskStore.class);
     final FigureNotesService chain = mock(FigureNotesService.class);
     final AskProviders providers =
@@ -62,35 +61,18 @@ class FigureQuestionsServiceTest {
     final AskProperties properties =
             new AskProperties("", null, null, null, null, null, null, null, null, null, null, null);
     final BusinessClock clock = new BusinessClock(Clock.fixed(Instant.parse("2026-12-17T09:00:00Z"), ZoneOffset.UTC));
-    final FigureQuestionsService service = new FigureQuestionsService(chain, providers, properties, store, ai, clock);
+    final FigureQuestionsService service = new FigureQuestionsService(chain, providers, properties, store, caps, clock);
 
     @BeforeEach
     void signIn() {
         CurrentPrincipal.set(Principal.uniform(UUID.randomUUID(), "staff", Set.of("retail.sale.read"), true, Set.of()));
-        when(ai.active()).thenReturn(true);
-        when(ai.status()).thenReturn(status(true, 0));
+        when(caps.refusal()).thenReturn(null);
         when(store.ticket(eq("ask"), any(), any(), any(), anyLong())).thenReturn(true);
     }
 
     @AfterEach
     void signOut() {
         CurrentPrincipal.clear();
-    }
-
-    static AiSettings.Status status(boolean acknowledged, long tokensUsed) {
-        return new AiSettings.Status(
-                true,
-                true,
-                true,
-                1000,
-                1_000_000,
-                "USD",
-                tokensUsed,
-                0,
-                acknowledged ? UUID.randomUUID() : null,
-                acknowledged ? Instant.parse("2026-12-01T08:00:00Z") : null,
-                acknowledged ? "v1" : null,
-                1);
     }
 
     void answers(String json) {
@@ -186,18 +168,18 @@ class FigureQuestionsServiceTest {
 
     @Test
     void frAia11_nothingIsSentWhileTheAssistantIsOffOrNotAcknowledgedOrOverItsCap() {
-        when(ai.active()).thenReturn(false);
+        // The words come from the assistant's caps through the neutral port; AiCapsTest covers how.
+        when(caps.refusal()).thenReturn("ai_off");
         assertThat(service.choose(request("how much did we sell?"), TODAY, "today")
                         .reason())
                 .isEqualTo("ai_off");
 
-        when(ai.active()).thenReturn(true);
-        when(ai.status()).thenReturn(status(false, 0));
+        when(caps.refusal()).thenReturn("not_acknowledged");
         assertThat(service.choose(request("how much did we sell?"), TODAY, "today")
                         .reason())
                 .isEqualTo("not_acknowledged");
 
-        when(ai.status()).thenReturn(status(true, 1000));
+        when(caps.refusal()).thenReturn("daily_cap");
         assertThat(service.choose(request("how much did we sell?"), TODAY, "today")
                         .reason())
                 .isEqualTo("daily_cap");
@@ -209,7 +191,7 @@ class FigureQuestionsServiceTest {
     @Test
     void frAia11_withNoProviderNothingIsAsked() {
         FigureQuestionsService none =
-                new FigureQuestionsService(chain, new AskProviders(List.of()), properties, store, ai, clock);
+                new FigureQuestionsService(chain, new AskProviders(List.of()), properties, store, caps, clock);
         assertThat(none.refusal()).isEqualTo("no_provider");
         assertThat(none.choose(request("how much did we sell?"), TODAY, "today").reason())
                 .isEqualTo("no_provider");
