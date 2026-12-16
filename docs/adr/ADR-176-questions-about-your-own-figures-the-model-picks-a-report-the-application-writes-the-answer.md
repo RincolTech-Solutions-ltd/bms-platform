@@ -26,21 +26,31 @@ question can still carry a borrower's or a buyer's name to a third-party provide
    no model text is ever shown. A figure the asker may not see is never read into an answer: the answer says so
    (`not_allowed`). With no tool or no provider the answer says why in one line and links the closest report. Amounts are
    written by the kernel's one display form (`Money.display`), which applies the currency's exponent to the minor units, so
-   125000 cents read `USD 1,250.00`, labelled with the currency the report itself returns. Expenses are read as one cash
-   book query per shop for the whole period (`ShopDayCash.expensesMinor`), never one per day.
+   125000 cents read `USD 1,250.00`, labelled with the currency the report itself returns. A currency the currencies table
+   does not hold throws instead of being shown with no decimals. Expenses are read as one cash book query per shop for the
+   whole period (`ShopDayCash.expenses`), never one per day, and labelled with the expenses report's own currency.
+   Percentages keep their sign (`-0.2%`).
 3. **Periods are worked out on the server** from the business date in the business's own time zone (the tenant profile's,
    for shops and for lenders alike), so no date is sent.
 4. **Nothing leaves but codes and report words.** Every known place name becomes its code (`S1` for a shop, `B1` for a
    branch) first: the whole name, the name without a trailing shop, branch, store or outlet, and then any word of three
    letters or more that is in one place's name only and is not a report word, so "Talvina's shop" finds a shop named
    "Talvina's Shop" or "Talvina Fancy Store", the way an owner names a shop after the person who runs it. A word in two
-   places' names names neither. A report word that is also a common name (a month such as May or June, a weekday, "will")
-   is taken as a report word only while no place name of the request holds it. Then every word left must be a place code of the request, a word of a fixed list of report words (sales,
-   profit, owe, collected, this, week, November and the like), a number of one or two digits or a year; the question goes
-   out rebuilt from those words alone. One other word, in any case, and nothing is sent: the answer is `not_sent` and says
-   to ask with the shop or branch name and plain words. So no name the server does not code (a staff member, a buyer, a
-   member, an item, a supplier) reaches a provider, whether it is capitalised or not, unless that name is itself a month,
-   a weekday or "will" (see Worse), and no figure or record text does either. This keeps FR-AIA-07's refusal for lending questions instead of replacing it with a scrub.
+   places' names names neither. A report word that is also a common name (a month such as May or June, the short months
+   Jan, Mar, Dec and Sept, a weekday, "will") is taken as a report word only while no place name of the request holds it.
+   Then every word left must be a place code of the request, a word of a fixed list of report words (sales, profit, owe,
+   collected, this, week, November and the like), a number of one or two digits or a year; the question goes out rebuilt
+   from those words alone. One other word, in any case, and nothing is sent: the answer is `not_sent` and says to ask with
+   the shop or branch name and plain words. So no name the server does not code (a staff member, a buyer, a member, an
+   item, a supplier) reaches a provider, whether it is capitalised or not, unless that name is itself one of the name-like
+   report words (see Worse), and no figure or record text does either. This keeps FR-AIA-07's refusal for lending
+   questions instead of replacing it with a scrub.
+
+   **What leaves the server, plainly (the Lead's ruling on the third review of #1174).** The user message holds the place
+   codes offered and the owner's question rebuilt from words that are each a place code or a word of the fixed report-word
+   list (or a short number or a year). That is the owner's own wording, filtered, not a set of structured slots, and it is
+   accepted as designed: only codes and words from the fixed report-word list go; anything else and the question is
+   `not_sent`, with nothing sent and nothing charged. No figure, no name the server knows, and no record text goes.
 5. **Gate, caps and limits.** Nothing is sent unless ADR-037's `AiSettings.active()` is true, an administrator's
    acknowledgement is on record and neither daily cap is used up, and a provider is configured. Every question takes the
    asker's Ask BMS hourly ticket (`help_ask_tickets`, kind `ask`). Every provider call is also charged to the AI assistant's
@@ -81,9 +91,11 @@ question can still carry a borrower's or a buyer's name to a third-party provide
 - A call is counted twice over: in `help_ask_spend` (Ask BMS's provider spend and the DeepSeek monthly cap) and in
   `ai_calls` (the assistant's daily caps, at the gateway's prices).
 - Expenses add up at most 93 days at a time; a longer period answers `period_too_long`.
-- Only place names are known to the server here. A buyer, staff member or member whose name is a month, a weekday or
-  "will" (Sunday, May) and who is not in a place name passes as a report word: "how much does sunday owe" leaves as those
-  words and is answered as the day, not the person. No figure or record text leaves with it.
+- Only place names are known to the server here. A buyer, staff member or member whose name is a month (or a short month
+  such as Jan), a weekday or "will" (Sunday, May) and who is not in a place name passes as a report word: "how much does
+  sunday owe" leaves as those words and is answered as the day, not the person. No figure or record text leaves with it.
+- The question leaves as the owner's own words, filtered against the list, rather than as structured slots (decision 4);
+  the Lead accepted this as designed.
 
 **Watch for:**
 

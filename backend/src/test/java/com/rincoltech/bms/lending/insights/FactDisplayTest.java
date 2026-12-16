@@ -1,6 +1,7 @@
 package com.rincoltech.bms.lending.insights;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rincoltech.bms.lending.insights.PortfolioFacts.Kind;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class FactDisplayTest {
         assertThat(FactDisplay.money(-5, "USD")).isEqualTo("-USD 0.05");
         assertThat(FactDisplay.exponent("UGX")).isZero();
         assertThat(FactDisplay.exponent("KES")).isEqualTo(2);
-        assertThat(FactDisplay.exponent("XYZ")).isZero();
+        assertThatThrownBy(() -> FactDisplay.exponent("XYZ")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

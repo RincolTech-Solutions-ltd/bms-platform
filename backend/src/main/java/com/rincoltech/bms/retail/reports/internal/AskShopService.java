@@ -236,15 +236,20 @@ class AskShopService {
         if (days > EXPENSE_DAYS) {
             return Answer.unanswered("period_too_long", EXPENSES);
         }
-        Long total = reading.execute(status -> {
+        ShopDayCash.Spent total = reading.execute(status -> {
             long sum = 0;
+            String reported = null;
             for (UUID branch : asked) {
-                sum = Math.addExact(sum, cash.expensesMinor(branch, period.from(), period.to()));
+                ShopDayCash.Spent spent = cash.expenses(branch, period.from(), period.to());
+                sum = Math.addExact(sum, spent.expensesMinor());
+                reported = reported == null ? spent.currency() : reported;
             }
-            return sum;
+            return new ShopDayCash.Spent(sum, reported);
         });
+        // Labelled with the expenses report's own currency, as the other answers are with theirs.
+        String currency = currency(total == null ? null : total.currency());
         return Answer.figure(
-                where + " spent " + money(tenant.profile().currency(), total == null ? 0 : total) + " on expenses "
+                where + " spent " + money(currency, total == null ? 0 : total.expensesMinor()) + " on expenses "
                         + period.words() + ".",
                 EXPENSES);
     }

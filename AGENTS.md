@@ -1503,21 +1503,23 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (questions about your own figures, issue #1148 merged with #230, ADR-176, FR-AIA-11):** no migration, no new
   permission. `core.help.FigureQuestions` (public port, `FigureQuestionsService`): the AI assistant's gate (ADR-037), place
   names turned into codes (`S1`, `B1`; a word in one place's name only also stands for it, so "Talvina's shop" is
-  answered; a month, weekday or "will" held by a place name is not a report word), every other word held to a fixed list of report words or nothing is sent
+  answered; a month or short month (Jan, Mar, Dec, Sept), weekday or "will" held by a place name is not a report word), every other word held to a fixed list of report words or nothing is sent
   (`not_sent`), the asker's Ask BMS hourly ticket, one JSON call per provider through the Ask BMS chain (never Claude, spend
   reserved, each call also charged to the assistant's caps by `AiGateway.charge`/`settle` in `ai_calls`, purpose
   `figure_question`; the tool list is the fixed, cacheable system message) and the choice checked inside the provider loop, so
-  an unusable answer tries the next provider. Amounts use `kernel.Money.display` (the currency's exponent); periods use the
-  tenant's time zone. The box shows for sales plus profit readers or lending assistant users. The model only picks; the
+  an unusable answer tries the next provider. Amounts use `kernel.Money.display` (the currency's exponent; a currency the currencies table lacks
+  throws); percentages keep their sign; periods use the tenant's time zone. The box shows for sales plus profit readers or lending assistant users. The model only picks; the
   vertical runs the report query for the
   asker and writes the sentence and link: `POST /retail/reports/ask` (`AskShopService`: sales, profit, expenses, best shop,
-  stock value, who owes, from the dashboard, the cash book (one `ShopDayCash.expensesMinor` query per shop for the
-  period) and credit control, each amount labelled with its report's own currency) and `POST /lending/advisor/questions`
+  stock value, who owes, from the dashboard, the cash book (one `ShopDayCash.expenses` query per shop for the
+  period, with the expenses report's currency) and credit control, each amount labelled with its report's own currency;
+  never cached) and `POST /lending/advisor/questions`
   (`AskPortfolioService`: outstanding, arrears, collected, disbursed, from `InsightsFigures`); `GET /help/ask/figures` says
   whether to show the box. PWA: "Ask about your figures" on How do I...? (`help/ask-figures.tsx`). Not built: asking on
   WhatsApp, a reply to the evening report (no inbound relay; pending ADR-178; the next slice of #1148). Tests:
   `FigureQuestionsServiceTest`, `FigureNotesServiceTest`, `AiGatewayIT`, `AskShopServiceTest`, `AskPortfolioServiceTest`,
-  `ask-figures.dom.test.tsx`.
+  `MoneyDisplayTest`, `AskFiguresIT` (both routes over HTTP: permission, a second business, `not_sent`, one answer with a
+  stub provider charged in `ai_calls`), `ask-figures.dom.test.tsx`.
 - **Built (the Cash summary drills like the other reports, issue #1164, ADR-168 as amended, FR-RET-27, FR-RET-31):** no migration, no
   permission. `GET /retail/reports/cash/daily` adds `banking_flag` per day (the banking report's `CashFlag` with the tenant
   tolerance, profit readers only) and `banking_difference_minor` beside it (the banking report's own difference, so the page never

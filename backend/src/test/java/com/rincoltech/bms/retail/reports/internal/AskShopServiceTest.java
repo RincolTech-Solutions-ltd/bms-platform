@@ -171,12 +171,12 @@ class AskShopServiceTest {
         verifyNoInteractions(cash);
 
         signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
-        when(cash.expensesMinor(SHOP_A, LocalDate.of(2026, 12, 14), TODAY)).thenReturn(80_000L);
+        when(cash.expenses(SHOP_A, LocalDate.of(2026, 12, 14), TODAY)).thenReturn(new ShopDayCash.Spent(80_000, "UGX"));
         Answer answer = service.ask("what did Zorvex spend this week?");
         // Monday 14 to Thursday 17 December in one cash book query for the shop, never one per day.
         assertThat(answer.answer()).isEqualTo("Zorvex Test Shop spent UGX 80,000 on expenses this week.");
         assertThat(answer.link()).isEqualTo(AskShopService.EXPENSES);
-        verify(cash).expensesMinor(SHOP_A, LocalDate.of(2026, 12, 14), TODAY);
+        verify(cash).expenses(SHOP_A, LocalDate.of(2026, 12, 14), TODAY);
         verify(cash, never()).of(any(), any());
     }
 
@@ -187,15 +187,42 @@ class AskShopServiceTest {
         signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
         Period november = Period.resolve("month_11", TODAY).orElseThrow();
         chooses("expenses", null, november);
-        when(cash.expensesMinor(SHOP_A, november.from(), november.to())).thenReturn(300_000L);
-        when(cash.expensesMinor(SHOP_B, november.from(), november.to())).thenReturn(150_000L);
+        when(cash.expenses(SHOP_A, november.from(), november.to())).thenReturn(new ShopDayCash.Spent(300_000, "UGX"));
+        when(cash.expenses(SHOP_B, november.from(), november.to())).thenReturn(new ShopDayCash.Spent(150_000, "UGX"));
 
         Answer answer = service.ask("what did we spend in November?");
 
         assertThat(answer.answer()).isEqualTo("All your shops spent UGX 450,000 on expenses in November 2026.");
-        verify(cash).expensesMinor(SHOP_A, november.from(), november.to());
-        verify(cash).expensesMinor(SHOP_B, november.from(), november.to());
+        verify(cash).expenses(SHOP_A, november.from(), november.to());
+        verify(cash).expenses(SHOP_B, november.from(), november.to());
         verify(cash, never()).of(any(), any());
+    }
+
+    // JUSTIFICATION-A3: the third review of #1174 asks that expenses carry the expenses report's own currency.
+
+    @Test
+    void frAia11_expensesAreLabelledWithTheExpensesReportsOwnCurrency() {
+        signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
+        chooses("expenses", "S1", THIS_WEEK);
+        // The business's profile says UGX; the cash book's expenses report labels its cents KES, so the answer does
+        // too.
+        when(cash.expenses(SHOP_A, LocalDate.of(2026, 12, 14), TODAY)).thenReturn(new ShopDayCash.Spent(80_050, "KES"));
+
+        Answer answer = service.ask("what did Zorvex spend this week?");
+
+        assertThat(answer.answer()).isEqualTo("Zorvex Test Shop spent KES 800.50 on expenses this week.");
+    }
+
+    @Test
+    void frAia11_expensesWithNoReportedCurrencyFallBackToTheBusinesss() {
+        signIn(Set.of("retail.sale.read", "retail.cashbook.read"), true, Set.of());
+        chooses("expenses", "S1", THIS_WEEK);
+        // The stand-in used when the cash book module is absent reports no currency of its own.
+        when(cash.expenses(SHOP_A, LocalDate.of(2026, 12, 14), TODAY)).thenReturn(new ShopDayCash.Spent(80_000, null));
+
+        Answer answer = service.ask("what did Zorvex spend this week?");
+
+        assertThat(answer.answer()).isEqualTo("Zorvex Test Shop spent UGX 80,000 on expenses this week.");
     }
 
     @Test

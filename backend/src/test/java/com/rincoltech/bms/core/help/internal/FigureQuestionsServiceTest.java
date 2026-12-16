@@ -150,7 +150,7 @@ class FigureQuestionsServiceTest {
                 "how much does brontu owe at Quillam?",
                 "Did Brontu sell more at Quillam in November?",
                 "sales of flimzo soap this week",
-                "who owes? call 0772 123 456",
+                "who owes? call +256 700 000 012",
                 "email test.person@example.test")) {
             assertThat(service.choose(request(question), TODAY, "today").reason())
                     .as(question)
@@ -327,6 +327,21 @@ class FigureQuestionsServiceTest {
         // With no place named like that, the month and the day are report words.
         assertThat(FigureQuestionsService.vetted("sales in may", PLACES)).contains("sales in may");
         assertThat(FigureQuestionsService.vetted("sales on sunday", PLACES)).contains("sales on sunday");
+    }
+
+    @Test
+    void frAia11_theShortMonthsThatAreAlsoNamesAreNotTakenWhenAPlaceNameHoldsThem() {
+        Map<String, String> places = Map.of("S1", "Jan Test Shop", "S2", "Dec Quillam", "S3", "Mar Sept Store");
+        for (String question :
+                List.of("how much does jan owe?", "what did dec sell?", "sales in mar", "profit in sept")) {
+            assertThat(FigureQuestionsService.vetted(FigureQuestionsService.coded(question, places), places))
+                    .as(question)
+                    .isEmpty();
+        }
+        assertThat(FigureQuestionsService.NAME_LIKE).contains("jan", "mar", "dec", "sept");
+        // With no place named like that, the short months are report words.
+        assertThat(FigureQuestionsService.vetted("sales in jan", PLACES)).contains("sales in jan");
+        assertThat(FigureQuestionsService.vetted("profit in sept", PLACES)).contains("profit in sept");
     }
 
     @Test

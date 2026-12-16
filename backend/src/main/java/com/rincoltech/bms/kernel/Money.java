@@ -41,9 +41,17 @@ public record Money(long minor, String currency) {
 
     // JUSTIFICATION-A3: the shared display form the #1148 review asked for; FactDisplay now delegates here.
 
-    /** The digits after the decimal point of an amount in this currency, as the currencies table seeds them: 0 for UGX. */
+    /**
+     * The digits after the decimal point of an amount in this currency, as the currencies table seeds them: 0 for UGX. A
+     * currency the table does not hold throws rather than guessing 0, which would show a two-decimal amount 100 times too
+     * large.
+     */
     public static int exponent(String currency) {
-        return EXPONENTS.getOrDefault(currency, 0);
+        Integer exponent = currency == null ? null : EXPONENTS.get(currency);
+        if (exponent == null) {
+            throw new IllegalArgumentException("unknown currency: " + currency);
+        }
+        return exponent;
     }
 
     /**

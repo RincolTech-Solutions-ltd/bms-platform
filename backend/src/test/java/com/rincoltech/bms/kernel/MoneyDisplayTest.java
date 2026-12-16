@@ -1,6 +1,7 @@
 package com.rincoltech.bms.kernel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,15 @@ class MoneyDisplayTest {
         assertThat(Money.display(-99, "KES")).isEqualTo("-KES 0.99");
         assertThat(Money.exponent("USD")).isEqualTo(2);
         assertThat(Money.exponent("UGX")).isZero();
+    }
+
+    @Test
+    void anUnknownCurrencyThrowsInsteadOfGuessingNoDecimals() {
+        assertThatThrownBy(() -> Money.display(125_000, "EUR"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("EUR");
+        assertThatThrownBy(() -> Money.exponent("ZAR")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Money.exponent(null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -181,9 +181,12 @@ class AskPortfolioService {
         return Money.display(minor, currency);
     }
 
-    /** Basis points as a percentage with one decimal: 1250 is {@code 12.5%}. */
+    /**
+     * Basis points as a percentage with one decimal, rounded half away from zero and keeping its sign: 1250 is {@code 12.5%},
+     * -15 is {@code -0.2%}; a value that rounds to zero is {@code 0.0%}.
+     */
     static String percent(long bp) {
-        long tenths = Math.floorDiv(bp + 5, 10);
-        return (tenths / 10) + "." + Math.abs(tenths % 10) + "%";
+        long tenths = (Math.abs(bp) + 5) / 10;
+        return (bp < 0 && tenths != 0 ? "-" : "") + (tenths / 10) + "." + (tenths % 10) + "%";
     }
 }

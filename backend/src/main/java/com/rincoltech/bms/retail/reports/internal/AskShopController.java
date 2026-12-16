@@ -5,7 +5,9 @@ import com.rincoltech.bms.kernel.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,7 +35,8 @@ class AskShopController {
             summary = "Ask your shop: a plain question about the shops' own figures, answered with the figure from the"
                     + " report behind it and a link to that report; the model only picks the report (issue #1148)",
             operationId = "askRetailFigures")
-    FigureQuestions.Answer ask(@Valid @RequestBody FigureQuestions.Asked body) {
-        return service.ask(body.question());
+    ResponseEntity<FigureQuestions.Answer> ask(@Valid @RequestBody FigureQuestions.Asked body) {
+        // Never cached, as the lending question route: an answer holds the asker's own figures.
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.ask(body.question()));
     }
 }

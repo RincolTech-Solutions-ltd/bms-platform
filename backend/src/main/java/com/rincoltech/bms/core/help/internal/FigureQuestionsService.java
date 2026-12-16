@@ -94,12 +94,13 @@ class FigureQuestionsService implements FigureQuestions {
             """);
 
     /**
-     * Report words that are also common names (issue #1148 review): a month, a weekday, "will". Such a word is taken as a
-     * report word only while no place name of the request holds it; when one does, the question may be about that person or
-     * place, so nothing is sent.
+     * Report words that are also common names (issue #1148 review): a month or its short form, a weekday, "will". Such a word
+     * is taken as a report word only while no place name of the request holds it; when one does, the question may be about
+     * that person or place, so nothing is sent.
      */
     static final Set<String> NAME_LIKE = words("""
             april may june july august
+            jan mar dec sept
             monday tuesday wednesday thursday friday saturday sunday
             will
             """);

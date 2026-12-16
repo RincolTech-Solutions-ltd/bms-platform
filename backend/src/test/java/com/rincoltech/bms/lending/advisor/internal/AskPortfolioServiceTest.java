@@ -200,4 +200,13 @@ class AskPortfolioServiceTest {
         assertThat(AskPortfolioService.percent(4)).isEqualTo("0.0%");
         assertThat(AskPortfolioService.percent(5)).isEqualTo("0.1%");
     }
+
+    @Test
+    void negativePercentagesKeepTheirSign() {
+        // Integer division of -1 by 10 is 0, which used to drop the minus sign of a small fall.
+        assertThat(AskPortfolioService.percent(-15)).isEqualTo("-0.2%");
+        assertThat(AskPortfolioService.percent(-5)).isEqualTo("-0.1%");
+        assertThat(AskPortfolioService.percent(-1250)).isEqualTo("-12.5%");
+        assertThat(AskPortfolioService.percent(-4)).isEqualTo("0.0%");
+    }
 }
