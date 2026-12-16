@@ -1,6 +1,8 @@
 // How-to video: close the day (issue #1098, ADR-162). Next to its article, src/help/articles/close-the-day.md. Each scene's `say` is
 // the voice-over and the captions; `run` uses the real app while it is said; `after` runs between scenes, hidden by the crossfade.
 // The shop, its items and the day's cash sales are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts, and `setup`).
+// Issue #1142 (ADR-169): Savings and Banking are lists; each form opens from the round + at the bottom right, and its done screen's
+// Done goes back to the list, as the article says.
 
 export default {
   article: 'close-the-day',
@@ -35,24 +37,26 @@ export default {
         await d.pause(900);
       },
       async after(d) {
-        await d.go('/staff/retail/savings/new');
+        await d.go('/staff/retail/savings');
       },
     },
     {
-      say: 'On Savings, check the amount to set aside for the day. Then tap Save savings.',
+      say: 'On Savings, tap the round plus at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
       async run(d) {
+        await d.tap(d.page.getByRole('link', { name: 'Add savings' }));
         await d.scrollTo(d.page.getByText(/^Suggested savings/).first());
         await d.pause(600);
         await d.tap(d.page.getByRole('button', { name: 'Save savings' }));
         await d.hide();
       },
       async after(d) {
-        await d.go('/staff/retail/banking/new');
+        await d.go('/staff/retail/banking');
       },
     },
     {
-      say: 'On Banking, look at the cash expected.',
+      say: 'On Banking, tap the round plus, and look at the cash expected.',
       async run(d) {
+        await d.tap(d.page.getByRole('link', { name: 'Add banking' }));
         await d.scrollTo(d.page.getByText(/^Expected to bank/).first());
         await d.pause(600);
       },
@@ -66,11 +70,13 @@ export default {
       },
     },
     {
-      say: 'The banking is saved, and the record says it matches what was expected.',
+      say: 'The banking is saved, and it says it matches what was expected. Tap Done to go back to the list.',
       async run(d) {
-        await d.pause(600);
-        await d.scrollTo(d.page.getByText(/^Banked cash records/).first(), { block: 'start' });
-        await d.pause(1200);
+        await d.scrollTo(d.page.getByText('Banking recorded').first());
+        await d.pause(900);
+        await d.tap(d.page.getByRole('button', { name: 'Done', exact: true }));
+        await d.page.getByRole('region', { name: 'Banking records' }).waitFor({ state: 'visible' });
+        await d.pause(900);
       },
     },
   ],

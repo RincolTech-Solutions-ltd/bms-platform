@@ -510,9 +510,10 @@ const SHOTS = {
       await page.waitForTimeout(2500);
       await spa(page, '/staff/retail/cash-summary');
       await shoot(page, 'close-the-day-1.webp', tour(page, 'cash-days').getByText(/Test Shop Ntinda \(NTD\), \d+ \w+ \d{4}/).first().locator('xpath=..'));
-      await spa(page, '/staff/retail/savings');
+      // Issue #1142 (ADR-169): each form is on its own page, opened by the list's round +.
+      await spa(page, '/staff/retail/savings/new');
       await shoot(page, 'close-the-day-2.webp', tour(page, 'savings-form'));
-      await spa(page, '/staff/retail/banking');
+      await spa(page, '/staff/retail/banking/new');
       await page.getByLabel('Amount banked').fill('12000');
       await shoot(page, 'close-the-day-3.webp', tour(page, 'banking-form'));
     },
