@@ -254,7 +254,10 @@ export function UsualLevel({ id, use, on, rows, units, smallest, answer, onAnswe
   );
 }
 
-export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows, onRows, mayPrice, showErrors, refused = null, soldAt = 0, question = PACKAGES_QUESTION, costHint }: {
+export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows, onRows, mayPrice, showErrors, refused = null, soldAt = 0, question = PACKAGES_QUESTION, costHint, plain = false }: {
+  /** Issue #1161 (review of #1163): Quick add asks only the package, the pieces in one and its selling price: every package is
+   * for buying and selling (no Used for), with no price-times-size hint. */
+  plain?: boolean;
   /** Issue #1161: Quick add's own words for the question. */
   question?: string;
   /** Issue #1161: for whoever sees buying prices, what one package costs, worked out from the one buying price, under its price. */
@@ -286,7 +289,7 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
     const heldId = holdsKey === 0 ? smallest?.id : rows.find((r) => r.key === holdsKey)?.unitId;
     // Issue #709 (ADR-110): a dozen always holds 12, filled in and not changed.
     const factor = unit?.fixed_count ? String(unit.fixed_count) : factorForUnit(row.factor, row.filled.factor, usualFactor(unit, { unit_id: heldId }));
-    const purpose = purposeForUnit(row.purpose, row.filled.purpose, unit);
+    const purpose = plain ? 'both' : purposeForUnit(row.purpose, row.filled.purpose, unit);
     change(row.key, {
       unitId,
       factor,
@@ -366,8 +369,12 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
                 {row.holdsKey !== 0 && showErrors && rowProblem(row, rows) === 'Choose the package it holds first.' && (
                   <p className="rt-flag">Choose the package it holds first.</p>
                 )}
-                <p className="field-label">Used for</p>
-                <Segmented label={`Used for, ${pack}`} options={USED_FOR} value={row.purpose} onChange={(purpose) => change(row.key, { purpose })} />
+                {!plain && (
+                  <>
+                    <p className="field-label">Used for</p>
+                    <Segmented label={`Used for, ${pack}`} options={USED_FOR} value={row.purpose} onChange={(purpose) => change(row.key, { purpose })} />
+                  </>
+                )}
                 {row.purpose === 'buy' ? (
                   <Hint>A package only for buying is not offered when selling, so it has no selling price.</Hint>
                 ) : row.key === soldAt ? (
@@ -378,7 +385,7 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
                     label={`Selling price of one ${pack}`}
                     valueMinor={row.priceMinor}
                     onChange={(priceMinor) => change(row.key, { priceMinor })}
-                    hint={size === null && rowPieces(rows, row) !== null
+                    hint={plain ? 'Optional.' : size === null && rowPieces(rows, row) !== null
                       ? `Optional. Leave it empty to sell it at ${String(rowPieces(rows, row))} times the ${one} price.`
                       : `Optional. Leave it empty to sell it at the ${one} price times its size.`}
                   />

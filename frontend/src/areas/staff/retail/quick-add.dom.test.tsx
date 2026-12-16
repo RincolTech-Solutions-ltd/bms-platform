@@ -55,6 +55,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
+const { ADD_CHOICE } = await import('../../../app/ui/PickerWithAdd');
 const { QuickAddForm, addedLine, pieceUnit, readLastGroup, refusedForCertain, shareMinor, sharesOf, writeLastGroup } = await import('./quick-add');
 
 const owner = mockMe('admin');
@@ -417,6 +418,58 @@ describe('quick add', () => {
     expect(quickAdd).toHaveBeenCalledTimes(1);
   });
 
+  // JUSTIFICATION-A3: the review of #1163 asks for these three deleted tests back; the behaviour they prove still exists.
+  it('keeps the existing item for someone who may not add stock, and clears the name so Add never loops', async () => {
+    quickAdd.mockRejectedValueOnce(new RetailError('This product already exists: Test Pen (GNR-0002).', 422, 'duplicate_product_name', {
+      existing_id: 'p8', existing_code: 'GNR-0002', existing_name: 'Test Pen', may_add_anyway: false,
+    }));
+    open(catalogueOnly());
+    type(/^Name/, 'Test Pen');
+    type(/^Buying price/, '300');
+    type(/^Selling price/, '500');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const panel = await screen.findByTestId('name-exists');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Keep the existing one' }));
+    expect(screen.getByTestId('qa-kept').textContent).toBe('Test Pen is already in your items. Nothing new was added. To add stock to it, ask your manager.');
+    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('');
+    expect(quickAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the name panel and puts the person back in Name when they tap Change the name', async () => {
+    quickAdd.mockRejectedValueOnce(new RetailError('This product already exists: Test Cup (GNR-0003).', 422, 'duplicate_product_name', {
+      existing_id: 'p7', existing_code: 'GNR-0003', existing_name: 'Test Cup', may_add_anyway: false,
+    }));
+    open(owner);
+    type(/^Name/, 'Test Cup');
+    type(/^Buying price/, '500');
+    type(/^Selling price/, '700');
+    typeShop(branch, '2');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const panel = await screen.findByTestId('name-exists');
+    const name = screen.getByLabelText(/^Name/) as HTMLInputElement;
+    expect(document.activeElement).not.toBe(name);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Change the name' }));
+    expect(screen.queryByTestId('name-exists')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(name.value).toBe('Test Cup');
+  });
+
+  it('takes a new key once the server refuses for certain', async () => {
+    quickAdd.mockRejectedValueOnce(new RetailError('Choose a category.', 422, 'validation_failed'));
+    quickAdd.mockResolvedValueOnce({ product_id: 'p6', description: 'Test Fan', unit: 'pc', item_made: true, branch_id: branch?.id, qty: '1', total_qty: '1' });
+    open(owner);
+    type(/^Name/, 'Test Fan');
+    type(/^Buying price/, '7000');
+    type(/^Selling price/, '9000');
+    typeShop(branch, '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(quickAdd).toHaveBeenCalledTimes(1));
+    await screen.findByText('Choose a category.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByTestId('qa-done');
+    expect((quickAdd.mock.calls[1] as [unknown, string])[1]).not.toBe((quickAdd.mock.calls[0] as [unknown, string])[1]);
+  });
+
   it('says it needs the internet when offline, and keeps what was typed', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     open(owner, vi.fn(), 'Test Lamp');
@@ -538,6 +591,86 @@ describe('boxes or cartons, and the buying price per package (issue #1161)', () 
       cost_minor: 4167, qty: '48.000', paid_from: 'cash', paid_level_unit_id: 'u9', paid_level_cost_minor: 100_000,
       packs: [{ unit_id: 'u9', factor: '24', purpose: 'both', usual_buy: true }],
     });
+  });
+
+  it('asks only the package, the pieces in one and its selling price: no Used for, and every package for buying and selling', async () => {
+    units = [PIECE, { ...CARTON, usual_pack: { size: '24', of_unit_id: 'u1', of_unit: 'Piece', purpose: 'buy' } }];
+    open(packsOn);
+    await screen.findByRole('option', { name: 'Piece' });
+    carton('24');
+    const row = screen.getByTestId('package-row');
+    expect(within(row).queryByText('Used for')).toBeNull();
+    expect(within(row).queryByRole('radio', { name: 'Buying' })).toBeNull();
+    expect(within(row).queryByText(/times the piece price/)).toBeNull();
+    // A carton whose usual pack is for buying is still offered as a buying price basis, and sold too.
+    expect(screen.getByRole('radio', { name: 'carton' })).toBeTruthy();
+    expect(within(row).getByLabelText(/^Selling price of one carton/)).toBeTruthy();
+  });
+
+  it('clears a price typed per carton once the carton is gone, and never books it as a price per piece (review of #1163)', async () => {
+    units = [PIECE, CARTON];
+    open(packsOn);
+    await screen.findByRole('option', { name: 'Piece' });
+    type(/^Name/, 'Test Lamp');
+    type(/^Selling price/, '5000');
+    carton('24');
+    fireEvent.click(screen.getByRole('radio', { name: 'carton' }));
+    type(/^Buying price per carton/, '100,000');
+    typeShop(branch, '48');
+    expect(screen.getByTestId('qa-paid-total').textContent).toContain('UGX 200,000');
+    // No to packages: 48 x 100,000 would leave the till; the price is cleared instead and Add waits for a new one.
+    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
+    expect((await screen.findByTestId('qa-cost-cleared')).textContent).toBe('The buying price was for one carton, which is no longer on the form, so it was cleared. Type what you paid for one piece.');
+    const price = screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement;
+    expect(price.value).toBe('');
+    expect(screen.queryByText(/UGX 4,800,000/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Type what you paid for one piece, in UGX.')).toBeTruthy();
+    expect(quickAdd).not.toHaveBeenCalled();
+    type(/^Buying price per piece/, '4000');
+    expect(screen.queryByTestId('qa-cost-cleared')).toBeNull();
+  });
+
+  it('clears the carton price when the carton\'s size is cleared, and Add sends nothing', async () => {
+    units = [PIECE, CARTON];
+    open(packsOn);
+    await screen.findByRole('option', { name: 'Piece' });
+    type(/^Name/, 'Test Lamp');
+    type(/^Selling price/, '5000');
+    carton('24');
+    fireEvent.click(screen.getByRole('radio', { name: 'carton' }));
+    type(/^Buying price per carton/, '100,000');
+    typeShop(branch, '48');
+    fireEvent.change(within(screen.getByTestId('package-row')).getByLabelText(/^How many pieces in one carton/), { target: { value: '' } });
+    await screen.findByTestId('qa-cost-cleared');
+    expect((screen.getByLabelText(/^Buying price per piece/) as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(quickAdd).not.toHaveBeenCalled();
+  });
+
+  // JUSTIFICATION-A3: round 3 of the #691 review asks that a package word is never the item's own unit; restored after #1161.
+  it('never takes a box, carton, dozen or pack as the item\'s own unit, even one added in place', async () => {
+    // The server marks a package word `is_package` (issue #689, ADR-106); the screen reads only that flag.
+    units = [PIECE, CARTON, { id: 'u8', name: 'Box', active: true, product_count: 0, version: 1, is_package: true }];
+    const dozen = { id: 'u7', name: 'Dozen', active: true, product_count: 0, version: 1, is_package: true };
+    createUnit.mockImplementation(async () => { units = [...units, dozen]; return dozen; });
+    open(packsOn);
+    await screen.findByRole('option', { name: 'Piece' });
+    const unit = screen.getByLabelText(/^Single unit/) as HTMLSelectElement;
+    expect([...unit.options].map((o) => o.text)).toEqual(['Choose a unit', 'Piece', '+ Add your own']);
+    fireEvent.change(unit, { target: { value: ADD_CHOICE } });
+    const sheet = await screen.findByRole('dialog', { name: 'Add a unit' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new unit/), { target: { value: 'Dozen' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add unit' }));
+    expect(await screen.findByText('A dozen is a package. Choose a single unit, like piece, then add the dozen below.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    type(/^Name/, 'Test Egg');
+    type(/^Buying price/, '400');
+    type(/^Selling price/, '500');
+    typeShop(branch, '12');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Single unit/));
+    expect(quickAdd).not.toHaveBeenCalled();
   });
 
   it('offers to turn cartons on while packs are off, and asks no packages question', () => {

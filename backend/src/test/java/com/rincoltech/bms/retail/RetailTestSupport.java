@@ -252,6 +252,19 @@ public final class RetailTestSupport {
     }
 
     /**
+     * Issue #1161 (ADR-173): an item made before every add needed a buying price, so with none (cost 0). No route makes one
+     * now, so the item is added with a price and its cost is cleared as the owner, as an old row reads.
+     */
+    public UUID productWithoutCost(String code, long sellMinor) {
+        UUID id = product(code, 1, sellMinor);
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET cost_minor = 0 WHERE id = ?")
+                .params(id)
+                .update();
+        return id;
+    }
+
+    /**
      * POST /products for a fixture whose body names a {@code code}: the app makes the code (issue #562), so the item is
      * added without it and then given the fixture's code as an existing item's (see {@link #existingCode}). Answers as the
      * add does, 201 with the item as it now reads, or the refusal unchanged.

@@ -8,6 +8,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
 import com.rincoltech.bms.kernel.Principal;
@@ -88,6 +89,7 @@ class CatalogueService {
 
     private final Idempotency idempotency;
     private final NewRecordRefs refs;
+    private final BusinessClock clock;
 
     CatalogueService(
             CatalogueRepository repo,
@@ -98,8 +100,10 @@ class CatalogueService {
             Validator validator,
             ChangeReasons reasons,
             Idempotency idempotency,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            BusinessClock clock) {
         this.refs = refs;
+        this.clock = clock;
         this.reasons = reasons;
         this.idempotency = idempotency;
         this.repo = repo;
@@ -529,6 +533,27 @@ class CatalogueService {
         }
     }
 
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 4) asks for the buying price on Add an item and sizes; one shared check.
+    /** Issue #1161: how long after the rule an item kept on a phone before it may still arrive (ADR-067 decision 5). */
+    static final java.time.Duration KEPT_ITEM_GRACE = java.time.Duration.ofDays(7);
+
+    /**
+     * Issue #1161 (ADR-173), review of #1163: a new item comes with what was paid for one on every route that makes it (422
+     * {@code cost_required} on {@code field}). The one exception is an item a phone kept with no network ({@code client_ref})
+     * by an app from before the rule, taken without one only until {@link RetailCatalogue#COST_REQUIRED_FROM} plus the 7 days
+     * such an entry may wait, so it never sticks in the outbox and the exception ends by itself.
+     */
+    void requireCost(Long costMinor, boolean keptOnPhone, String field) {
+        if (costMinor != null && costMinor > 0) {
+            return;
+        }
+        if (keptOnPhone && clock.now().isBefore(RetailCatalogue.COST_REQUIRED_FROM.plus(KEPT_ITEM_GRACE))) {
+            return;
+        }
+        throw ApiException.validation(
+                List.of(new FieldProblem(field, "cost_required", "Type what you paid for one.")));
+    }
+
     /**
      * FR-RET-01, FR-RET-02: the product and its first history row, source {@code initial}. Issue #689 (ADR-106): it is never
      * counted in a package, and its packs are made in the same transaction, so a refused pack saves nothing.
@@ -571,6 +596,7 @@ class CatalogueService {
             }
         }
         requireBuyingPriceAccess();
+        requireCost(r.costMinor(), r.clientRef() != null, "cost_minor");
         // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
         // resolved here to the record it became before anything is checked.
         UUID categoryId = refs.resolved(NewRecordRefs.Kind.CATEGORY, r.categoryId());

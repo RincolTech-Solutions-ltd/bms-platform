@@ -463,6 +463,45 @@ describe('Add many bought, Paid with (issue #1161)', () => {
     expect(applies()[0]?.[3]).toMatchObject({ paidFrom: 'credit', supplierId: 's1' });
   });
 
+  // JUSTIFICATION-A3: the review of #1163 (must-fix 2 and the silent Add to its stock) asks one test of each.
+  it('sends a list whose rows are all at 0 as items only, never as bought, though Paid with is on Cash (review of #1163)', async () => {
+    open();
+    type('am-name-1', 'Test Price Cup');
+    type('am-qty-1', '0');
+    type('am-cost-1', '400');
+    type('am-sell-1', '700');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(1));
+    expect(applies()[0]?.[3]).not.toHaveProperty('paidFrom');
+    expect((importProducts.mock.calls.find((c) => c[1] === true)?.[3] as { paidFrom?: string }).paidFrom).toBeUndefined();
+  });
+
+  it('says why Add to its stock waits on credit with no supplier, never doing nothing in silence (review of #1163)', async () => {
+    importProducts.mockImplementation(async (csv: string, dry: boolean) => {
+      if (!dry) existing = { 'Test Soap': 'GNR-0042' };
+      return answer(csv, dry);
+    });
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'On credit' }));
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: 's1' } });
+    type('am-name-1', 'Test Soap');
+    type('am-qty-1', '24');
+    type('am-cost-1', '100');
+    type('am-sell-1', '2500');
+    type('am-name-2', 'Test Brush');
+    type('am-qty-2', '6');
+    type('am-cost-2', '100');
+    type('am-sell-2', '800');
+    fireEvent.click(saveButton());
+    await screen.findByRole('button', { name: 'Add to its stock instead' });
+    // The supplier is cleared before the one tap: it is said, and nothing is sent.
+    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to its stock instead' }));
+    expect((await screen.findByTestId('am-result')).textContent).toBe('Choose the supplier you owe, then tap Save the list.');
+    expect(applies()).toHaveLength(1);
+  });
+
   it('marks a row with no buying price as needing a look, and sends nothing for it', async () => {
     open();
     type('am-name-1', 'Test Lid');

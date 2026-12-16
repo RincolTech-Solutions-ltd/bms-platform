@@ -325,7 +325,6 @@ class PurchasingService implements QuickAddPurchase {
                                 "The item has no such package. Choose how you bought it again."))));
         List<BranchQty> loose = new ArrayList<>();
         List<BranchQty> whole = new ArrayList<>();
-        Map<UUID, Long> paid = new java.util.LinkedHashMap<>();
         for (Share share : shares) {
             BigDecimal packs = factor == null ? BigDecimal.ZERO : share.qty().divideToIntegralValue(factor);
             BigDecimal rest = share.qty().subtract(packs.multiply(factor == null ? BigDecimal.ZERO : factor));
@@ -335,12 +334,6 @@ class PurchasingService implements QuickAddPurchase {
             if (packs.signum() > 0) {
                 whole.add(new BranchQty(share.branchId(), packs));
             }
-            // What leaves this shop's account, as record() works out each branch's amount as entered.
-            long here = Quantities.value(rest, costMinor);
-            if (packs.signum() > 0) {
-                here = Math.addExact(here, Quantities.value(packs, level.costMinor()));
-            }
-            paid.put(share.branchId(), here);
         }
         List<PurchaseLineRequest> lines = new ArrayList<>();
         if (!loose.isEmpty()) {
@@ -367,8 +360,9 @@ class PurchasingService implements QuickAddPurchase {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        Purchase made = record(r);
-        return new Bought(made.id(), made.purchaseNo(), made.totalMinor(), Map.copyOf(paid));
+        // Review of #1163: each shop's share is what record() credits that shop's account, the journal's own figure.
+        Recorded done = recorded(r);
+        return new Bought(done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
     /**
@@ -396,8 +390,8 @@ class PurchasingService implements QuickAddPurchase {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        Purchase made = record(r);
-        return new Bought(made.id(), made.purchaseNo(), made.totalMinor(), Map.of(branchId, made.totalMinor()));
+        Recorded done = recorded(r);
+        return new Bought(done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
     private static String quickAddField(String path) {
@@ -427,6 +421,16 @@ class PurchasingService implements QuickAddPurchase {
      * own history row. Products are locked in id order first.
      */
     private Purchase record(PurchaseRequest sent) {
+        return recorded(sent).made();
+    }
+
+    /**
+     * Review of #1163: the purchase and what it credits each branch's cash, mobile money or supplier account, the very
+     * amounts the journal of each branch posts, so Quick add's split never works them out a second time.
+     */
+    private record Recorded(Purchase made, Map<UUID, Long> paidByBranch) {}
+
+    private Recorded recorded(PurchaseRequest sent) {
         LocalDate today = clock.today(tenant.profile().timezone());
         // ADR-120: the app dates the purchase today when no date is sent.
         PurchaseRequest r = sent.purchasedOn() != null
@@ -704,16 +708,19 @@ class PurchasingService implements QuickAddPurchase {
                 id,
                 into.size() == 1 ? into.iterator().next() : null);
         Purchase made = repo.find(id).orElseThrow();
+        Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
         if (sizesKept.isEmpty()) {
-            return made;
+            return new Recorded(made, paidByBranch);
         }
         // Issue #624: the line whose "use from now on" was left out says so, so nobody is told the opposite.
-        return made.withLinesAndTotal(
-                made.lines().stream()
-                        .map(l -> sizesKept.containsKey(l.id()) ? l.withSizeKept(sizesKept.get(l.id())) : l)
-                        .toList(),
-                made.totalMinor(),
-                Boolean.TRUE.equals(made.partial()));
+        return new Recorded(
+                made.withLinesAndTotal(
+                        made.lines().stream()
+                                .map(l -> sizesKept.containsKey(l.id()) ? l.withSizeKept(sizesKept.get(l.id())) : l)
+                                .toList(),
+                        made.totalMinor(),
+                        Boolean.TRUE.equals(made.partial())),
+                paidByBranch);
     }
 
     /** D23, issue #554: the line asks for its size to become the pack's usual size. */

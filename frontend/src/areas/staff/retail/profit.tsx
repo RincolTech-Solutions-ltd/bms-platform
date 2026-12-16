@@ -298,12 +298,18 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
  * Issue #1161 (ADR-173): items sold with no buying price count their whole price as profit, so the report names them, tinted,
  * with how many and for how much, instead of costing them at 0 in silence.
  */
+/** Review of #1163: the server names at most this many items, most sold first (ReportsRepository.SOLD_WITHOUT_COST_LIMIT). */
+export const SOLD_WITHOUT_COST_LIMIT = 50;
+
 export function SoldWithoutCost({ report }: { report: DailyProfit }) {
   const items = report.sold_without_cost ?? [];
   if (items.length === 0) return null;
+  // A full list may hide more: it is said as at least that many, never as the total.
+  const many = items.length >= SOLD_WITHOUT_COST_LIMIT ? `At least ${items.length} items were` : `${items.length} ${items.length === 1 ? 'item was' : 'items were'}`;
   return (
     <div role="note" className="alert alert-warning stack" data-testid="profit-no-cost">
-      <p>{`${items.length} ${items.length === 1 ? 'item was' : 'items were'} sold with no buying price, so their whole price counts as profit. Add the buying price on Items.`}</p>
+      <p>{`${many} sold with no buying price, so their whole price counts as profit. Add the buying price on Items.`}</p>
+      {items.length >= SOLD_WITHOUT_COST_LIMIT && <p className="hint" data-testid="profit-no-cost-more">{`The ${SOLD_WITHOUT_COST_LIMIT} sold for the most are listed.`}</p>}
       <ul>
         {items.map((i) => (
           <li key={i.product_id}>{i.description} ({i.code}): <span className="num">{showQty(i.qty ?? '0')}</span> sold for <span className="num">{money(i.sales_minor ?? 0)}</span></li>

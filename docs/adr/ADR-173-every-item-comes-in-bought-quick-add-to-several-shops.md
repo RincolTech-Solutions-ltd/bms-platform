@@ -23,7 +23,7 @@ could only ever be added without one.
 
 1. **Only someone who sees buying prices adds items.** Making a new item needs `retail.profit.read` as well as
    `retail.catalogue.manage`, on every path that makes one: `POST /retail/products` (Add an item, and Not in the list? Add it here
-   on Sell, Buy stock and Count stock), `POST /retail/quick-add`, `POST /retail/families` (sizes and colours) and
+   on Sell, Buy stock and Count stock), `POST /retail/quick-add`, `POST /retail/product-families` (sizes and colours) and
    `POST /retail/products/import` when a row would make an item. Anyone else gets 403 `add_item_needs_buying_prices`, with
    "Only someone who sees buying prices can add items. Ask the owner.". The screens say the same and offer no add: Quick add and
    Import items need `retail.profit.read` in the screen list (`permissions.ts`), Items hides Add an item and the sizes buttons,
@@ -32,26 +32,34 @@ could only ever be added without one.
    retail permission, `retail.profit.read` included), and `demo_shop` copies it (V168). No role loses or gains a permission; a
    custom role with the catalogue permission and without the profit permission can no longer add items.
 2. **A buying price on every add.** The forms ask it as needed (Add an item, Quick add, Add many, Add it here). On the server,
-   Quick add refuses a new item with no `cost_minor` above 0 with 422 `cost_required` when the caller holds `retail.profit.read`,
-   except a Quick add kept on a phone offline before this change (its `offline` block), which is taken as it was made. Import
-   items refuses such a row ("Type the buying price") only in a list with a `qty` column (Add many) and only for a caller holding
-   `retail.profit.read`; a plain file of items without quantities reads as before. `POST /retail/products` itself keeps its
-   contract (the screens ask), so older clients and the offline outbox keep working.
+   every route that makes an item refuses one with no `cost_minor` above 0 with 422 `cost_required`: Quick add,
+   `POST /retail/products` and every size of `POST /retail/product-families`; Import items refuses such a row ("Type the buying
+   price") in a list with a `qty` column (Add many); a plain file of items without quantities reads as before. The one exception
+   is work a phone kept before the rule, so the offline outbox never sticks (ADR-153): a Quick add or a list whose `offline` block
+   says it was made before `RetailCatalogue.COST_REQUIRED_FROM` (21 Dec 2026), and an item sent with `client_ref` until 7 days
+   after that instant (an item carries no date of its own; 7 days is the most an offline entry waits without the owner, ADR-067
+   decision 5). The exception ends by itself. A kept item refused for its price shows Fix with a Buying price box on the phone;
+   one refused 403 because its maker does not see buying prices says to ask the owner and offers only Discard.
 3. **Quick add, in the owner's order:** name, Category (needed), unit (Piece), buying price, selling price per piece, how many
    pieces at each shop the person may stock (one box per shop), Paid with, then optional boxes or cartons for selling, then a
    photo. The buying price is one price, typed in the unit actually bought: per piece, or per one of the packages added below
    (it lists only packages that are bought or both). Per package, the app works the piece cost out exactly (`perPieceMinor`) and
    the request sends the package as `paid_level_unit_id` with its price, so whole cartons are booked at the carton price and only
-   pieces left over at the piece cost (the rule of #716: never 100,008 for 100,000). Each package row shows what one costs ("Costs
-   you UGX 24,000 (24 x 1,000)") and warns when its selling price is below that. There is no buying price per package and no
-   "How do you usually buy it / sell it" question on Quick add; Add an item keeps them.
+   pieces left over at the piece cost (the rule of #716: never 100,008 for 100,000). A price typed per a package that then goes
+   away (removed, its size cleared, or No to packages) is cleared and the person is told; it is never read as a price per piece,
+   so one tap can never book 48 x 100,000 out of the till (review of #1163). Each package row asks only the package, the pieces in
+   one and its selling price (no Used for: every package is for buying and selling) and shows what one costs ("Costs you UGX 24,000
+   (24 x UGX 1,000).") and warns when its selling price is below that. There is no "How do you usually buy it / sell it" question
+   on Quick add; Add an item keeps them.
 4. **Several shops in one request.** `POST /retail/quick-add` takes an optional `shops`, a list of `{branch_id, qty}` (each shop
    once, 0 adds nothing there, at least one above 0), sent instead of `qty` and `branch_id`; the screen sends it only when two or
    more shops get pieces, so one shop is the request of before. Every shop is checked for `retail.stocktake.commit`, and with
    `paid_from` for `retail.purchase.create`, before anything is made. The item is made once; with Stock I had before using the app
    each shop gets its own opening movement (as before, against opening balance equity); bought, one purchase line names every
    shop's quantity (Buy stock's own `qty_by_branch`), so each shop's share leaves that shop's own cash or mobile money. Shops are
-   taken in id order, so two splits lock balance rows in the same order. One `Idempotency-Key` covers the whole request. The
+   taken in id order, so two splits lock balance rows in the same order. Each shop's `paid_minor` is the amount the purchase's
+   journal credits that shop, read from Buy stock's own recording (never worked out a second time), so the shares add up to the
+   total and to the journal (review of #1163). One `Idempotency-Key` covers the whole request. The
    answer carries `shops` (each shop's pieces, its total, its movement or its share paid); `branch_id` and `total_qty` are then
    absent. A split is refused offline (`offline_shops`).
 5. **Paid with replaces the tick, on Quick add and Add many.** One segmented control, Cash (the default) / Mobile money / On
@@ -63,12 +71,14 @@ could only ever be added without one.
 6. **Add many.** `POST /retail/products/import` takes `paid_from` and `supplier_id`: the list's quantities are one purchase at the
    chosen shop, a line per row with a quantity at its `cost_price` (rows adding to an item already in the list carry their price
    too), with `retail.purchase.create` checked there first through the `ImportedStock` port (`mayBuy`, `buy`). Every such row
-   needs its price; a list bought is refused offline. The answer names the purchase (`purchase_no`, `paid_minor`). Both fields are
+   needs its price; a list bought is refused offline. A list with no row above 0 bought nothing, so `paid_from` and `supplier_id`
+   are not read and no purchase is recorded; the screen sends them only when a row has how many. The answer names the purchase (`purchase_no`, `paid_minor`). Both fields are
    left out of the key's hash when absent, so a key stored before this still replays.
 7. **Category, never Group,** on every screen that adds items (Quick add, Add many rows, the paste hint).
-8. **The daily profit names what sold with no buying price.** `GET /retail/reports/daily-profit` carries `sold_without_cost`: the
-   items of completed sales in the period whose line was costed at 0 (most sold first, at most 50), with how many and for how
-   much. The screen lists them under the figures. Profit itself is unchanged.
+8. **The daily profit names what sold with no buying price.** `GET /retail/reports/profit/daily` carries `sold_without_cost`: the
+   items of completed sales in the period whose line was costed at 0, less what customers returned of those lines (most sold
+   first, at most 50), with how many and for how much. The screen lists them under the figures and, when 50 come back, says "At
+   least 50 items", never a total. Profit itself is unchanged.
 
 The piece cost after the first purchase follows later purchases as every purchase sets it today: the stock's cost in each shop is
 a moving average that each purchase updates, and the item's buying price is the latest restock's (FR-RET-06).

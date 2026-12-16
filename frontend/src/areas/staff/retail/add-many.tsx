@@ -51,6 +51,8 @@ const PAID_WITH_CHOICES: { value: PaidWith; label: string }[] = [
   { value: 'credit', label: 'On credit' },
   { value: 'had', label: HAD_BEFORE },
 ];
+/** Review of #1163: Add to its stock on credit before the supplier is chosen. */
+export const SUPPLIER_FIRST = 'Choose the supplier you owe, then tap Save the list.';
 export const PAID_OFFLINE = 'You are offline. Paying for stock needs the internet. Save the list when the phone is back online, or choose Stock I had before using the app to keep it on this phone.';
 
 interface ListDraft {
@@ -269,12 +271,16 @@ function AddManyFields() {
     setDraft((d) => ({ ...d, rows: d.rows.map((x) => (x.key === r.key ? next : x)) }));
     const [c] = checkRows([next], { ...context, groups: [groups[index] ?? ''] });
     if (!c?.send || save.isPending || checking || draft.pending) return;
-    if (bought && (entries.offlineMode || (paidWith === 'credit' && supplierId === ''))) return;
-    save.mutate({ csv: listCsv([c.send], profit, mayCount), branchId: mayCount ? where : undefined, keys: [r.key], key: draft.listKey ?? draftKey, ...paidOf() });
+    // Review of #1163: what holds the one tap is said, never a silent no-op; the row waits for Save the list.
+    if (buys([c.send]) && entries.offlineMode) return setResult(PAID_OFFLINE);
+    if (buys([c.send]) && paidWith === 'credit' && supplierId === '') return setResult(SUPPLIER_FIRST);
+    save.mutate({ csv: listCsv([c.send], profit, mayCount), branchId: mayCount ? where : undefined, keys: [r.key], key: draft.listKey ?? draftKey, ...paidOf([c.send]) });
   };
 
-  /** Issue #1161: how the list was paid, for the import; nothing for stock the shop had. */
-  const paidOf = (): { paidFrom?: string; supplierId?: string } => (bought && mayCount ? { paidFrom: paidWith, ...(paidWith === 'credit' ? { supplierId } : {}) } : {});
+  /** Review of #1163: a list is bought only when a row sent has how many; a list of prices alone bought nothing. */
+  const buys = (sends: { qty?: string }[]) => bought && mayCount && sends.some((s) => (s.qty ?? '').trim() !== '' && Number(s.qty) > 0);
+  /** Issue #1161: how the list was paid, for the import; nothing for stock the shop had, or for a list with no quantities. */
+  const paidOf = (sends: { qty?: string }[]): { paidFrom?: string; supplierId?: string } => (buys(sends) ? { paidFrom: paidWith, ...(paidWith === 'credit' ? { supplierId } : {}) } : {});
 
   /** The import's check of the rows sent: the rows it would add, and the others marked on the screen. */
   const checkOnServer = async (plan: Plan): Promise<number[]> => {
@@ -312,11 +318,12 @@ function AddManyFields() {
       return;
     }
     // Issue #1161: money leaves a till only online, and a credit purchase names its supplier; said before anything is sent.
-    if (bought && entries.offlineMode) return setResult(PAID_OFFLINE);
-    if (paidWith === 'credit' && supplierId === '') return setResult('Choose the supplier you owe.');
+    const buying = buys(good.map((g) => g.send));
+    if (buying && entries.offlineMode) return setResult(PAID_OFFLINE);
+    if (buying && paidWith === 'credit' && supplierId === '') return setResult('Choose the supplier you owe.');
     const key = draft.listKey ?? draftKey;
     const branchId = mayCount ? where : undefined;
-    const planOf = (rows: typeof good): Plan => ({ csv: listCsv(rows.map((g) => g.send), profit, mayCount), branchId, keys: rows.map((g) => g.key), key, ...paidOf() });
+    const planOf = (rows: typeof good): Plan => ({ csv: listCsv(rows.map((g) => g.send), profit, mayCount), branchId, keys: rows.map((g) => g.key), key, ...paidOf(rows.map((g) => g.send)) });
     // Offline nothing can be checked now: the apply goes to the phone's outbox, and the import checks it when it arrives.
     if (entries.offlineMode) return save.mutate(planOf(good));
     setChecking(true);

@@ -101,6 +101,10 @@ class FamilyService {
         List<Planned> plan =
                 VariantGrid.plan(base, r.sizes(), r.colours(), r.variants(), r.costMinor(), r.sellMinor(), Set.of(), 0);
         requireSome(plan);
+        // Issue #1161 (ADR-173), review of #1163: every size and colour is added with what was paid for one.
+        for (Planned p : plan) {
+            catalogue.requireCost(p.costMinor(), false, "cost_minor");
+        }
         // Issue #697 (ADR-111): Add an item's packages, checked before anything is written, then made on every size.
         List<PackRequest> packs = r.packs() == null ? List.of() : r.packs();
         List<String> purposes = catalogue.checkPacks(packs);

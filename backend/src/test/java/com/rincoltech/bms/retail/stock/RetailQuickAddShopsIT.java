@@ -169,7 +169,9 @@ class RetailQuickAddShopsIT extends IntegrationTest {
                         UUID.randomUUID().toString(),
                         "X-Dev-Scopes",
                         "retail.stocktake.commit=" + hq));
-        assertThat(r.getStatusCode().is4xxClientError()).as("%s", r.getBody()).isTrue();
+        // Review of #1163: refused for the shop itself (no counting there), never for a problem in the request.
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isIn(HttpStatus.FORBIDDEN, HttpStatus.NOT_FOUND);
+        assertThat(r.getBody().get("code").asString()).isIn("permission_denied", "unknown_branch");
         // Buying held only at the head office: a split bought for both shops is refused with permission_denied.
         body.put("paid_from", "cash");
         ResponseEntity<JsonNode> bought = api.call(
@@ -228,11 +230,129 @@ class RetailQuickAddShopsIT extends IntegrationTest {
                 .isZero();
     }
 
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 4 and 5) asks these ITs: carton, mobile money, credit, every add route.
+    /** What the journal of one purchase credits `systemKey` at `branch`, less its debits: what left that shop or is owed. */
+    long creditedBy(String purchaseNo, String systemKey, UUID branch) {
+        return scalar("""
+                        SELECT coalesce(sum(l.credit - l.debit), 0) FROM journal_lines l
+                          JOIN journal_entries j ON j.id = l.entry_id
+                          JOIN gl_accounts a ON a.id = l.account_id
+                          JOIN retail_purchases p ON p.id = j.source_id AND j.source_type = 'retail.purchase'
+                         WHERE l.tenant_id = ? AND a.system_key = ? AND p.purchase_no = ? AND j.branch_id = ?
+                        """, t.tenantId(), systemKey, purchaseNo, branch);
+    }
+
+    /**
+     * Review of #1163, must-fix 5: each shop's paid_minor is what the journal credits that shop, and the shares add up to
+     * the purchase's total and to the journal.
+     */
+    void eachShopsShareIsItsJournal(ResponseEntity<JsonNode> r, String systemKey) {
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        String purchaseNo = r.getBody().get("purchase_no").asString();
+        long total = r.getBody().get("paid_minor").asLong();
+        long shares = 0;
+        long journal = 0;
+        for (JsonNode s : r.getBody().get("shops")) {
+            UUID branch = UUID.fromString(s.get("branch_id").asString());
+            long share = s.get("paid_minor").asLong();
+            long credited = creditedBy(purchaseNo, systemKey, branch);
+            assertThat(credited).as("%s", branch).isEqualTo(share);
+            shares += share;
+            journal += credited;
+        }
+        assertThat(shares).isEqualTo(total);
+        assertThat(journal).isEqualTo(total);
+        assertThat(scalar(
+                        "SELECT total_minor FROM retail_purchases WHERE tenant_id = ? AND purchase_no = ?",
+                        t.tenantId(),
+                        purchaseNo))
+                .isEqualTo(total);
+    }
+
+    @Test
+    void aSplitBoughtByTheCartonPaysEachShopsWholeCartonsAtTheCartonPriceAndAddsUp() {
+        String etag = api.get("/settings/capabilities", "core.settings.manage").getHeaders().getETag();
+        assertThat(api.call(
+                                HttpMethod.PUT,
+                                "/settings/capabilities",
+                                Map.of("units", true),
+                                "core.settings.manage",
+                                "*",
+                                etag == null ? Map.of() : Map.of("If-Match", etag))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        UUID piece = api.unit("Piece");
+        UUID carton = api.unit("Carton");
+        Map<String, Object> body = split("Test Bulb Split", 4_167, "50.5", "24");
+        body.put("category_id", api.category("Test Split Lights"));
+        body.put("unit_id", piece);
+        body.put("packs", List.of(Map.of("unit_id", carton, "factor", "24", "purpose", "both")));
+        body.put("paid_from", "cash");
+        body.put("paid_level_unit_id", carton);
+        body.put("paid_level_cost_minor", 100_000);
+        ResponseEntity<JsonNode> r = quickAdd(body, UUID.randomUUID().toString());
+        eachShopsShareIsItsJournal(r, "cash_on_hand");
+        // Head office: 2 cartons at 100,000 and 2.5 pieces at 4,167 (10,417.5, half up); the second shop 1 carton.
+        Map<String, Long> paid = new LinkedHashMap<>();
+        r.getBody().get("shops").forEach(s -> paid.put(s.get("branch_id").asString(), s.get("paid_minor").asLong()));
+        assertThat(paid).containsEntry(hq.toString(), 210_418L).containsEntry(br2.toString(), 100_000L);
+    }
+
+    @Test
+    void aSplitPaidByMobileMoneyLeavesEachShopsOwnMobileMoneyAccount() {
+        Map<String, Object> body = split("Test Kettle Split", 2_500, "2.5", "4");
+        body.put("paid_from", "mobile_money");
+        ResponseEntity<JsonNode> r = quickAdd(body, UUID.randomUUID().toString());
+        eachShopsShareIsItsJournal(r, "mobile_money");
+        assertThat(creditedBy(r.getBody().get("purchase_no").asString(), "cash_on_hand", hq)).isZero();
+    }
+
+    @Test
+    void aSplitOnCreditIsOwedToTheSupplierAtEachShop() {
+        UUID supplier = RetailTestSupport.id(api.post("/suppliers", Map.of("name", "Test Supplier 02"), ADMIN));
+        Map<String, Object> body = split("Test Pan Split", 1_250, "3", "5");
+        body.put("paid_from", "credit");
+        body.put("supplier_id", supplier);
+        ResponseEntity<JsonNode> r = quickAdd(body, UUID.randomUUID().toString());
+        eachShopsShareIsItsJournal(r, "trade_creditors");
+        assertThat(r.getBody().get("paid_minor").asLong()).isEqualTo(10_000);
+    }
+
+    @Test
+    void addAnItemAndSizesNeedTheBuyingPriceToo() {
+        UUID category = api.category("Test No Cost Category");
+        UUID unit = api.unit("u-no-cost");
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("description", "Test No Cost Item");
+        item.put("category_id", category);
+        item.put("unit_id", unit);
+        item.put("cost_minor", 0);
+        item.put("sell_minor", 900);
+        ResponseEntity<JsonNode> refused = api.post("/products", item, ADMIN);
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("cost_required");
+
+        Map<String, Object> family = new LinkedHashMap<>();
+        family.put("name", "Test No Cost Shirt");
+        family.put("category_id", category);
+        family.put("unit_id", unit);
+        family.put("cost_minor", 0);
+        family.put("sell_minor", 9_000);
+        family.put("sizes", List.of("S", "M"));
+        ResponseEntity<JsonNode> sizes = api.post("/product-families", family, ADMIN);
+        assertThat(sizes.getStatusCode()).as("%s", sizes.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sizes.getBody().toString()).contains("cost_required");
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description LIKE 'Test No Cost%'",
+                        t.tenantId()))
+                .isZero();
+    }
+
     @Test
     void theDailyProfitNamesAnItemSoldWithNoBuyingPrice() {
         // An item made before ADR-173 with no buying price, sold: the report lists it instead of costing it at 0 in
         // silence.
-        UUID free = api.product("QA-NOCOST", 0, 900);
+        UUID free = api.productWithoutCost("QA-NOCOST", 900);
         api.stockUp(hq, free, "5");
         assertThat(api.sell(hq, "cash", free, "2").getStatusCode().is2xxSuccessful())
                 .isTrue();

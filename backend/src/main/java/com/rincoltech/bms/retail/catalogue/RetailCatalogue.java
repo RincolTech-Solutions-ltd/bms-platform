@@ -30,6 +30,19 @@ public interface RetailCatalogue {
      */
     long MAX_AMOUNT_MINOR = 10_000_000_000_000L;
 
+    /**
+     * Issue #1161 (ADR-173), review of #1163: an add the phone kept offline (Quick add, Add many) before this instant was made
+     * by an app that did not ask a buying price on every add, so it is taken without one; one made from then on needs it like
+     * any other add. An offline entry is at most 7 days old without the owner (ADR-067 decision 5), so the exception ends
+     * by itself.
+     */
+    java.time.Instant COST_REQUIRED_FROM = java.time.Instant.parse("2026-12-21T00:00:00Z");
+
+    /** Issue #1161: the phone kept this add before {@link #COST_REQUIRED_FROM}; false for an add sent online. */
+    static boolean keptBeforeCostRule(java.time.Instant occurredAt) {
+        return occurredAt != null && occurredAt.isBefore(COST_REQUIRED_FROM);
+    }
+
     /** Issue #624 (ADR-099): what a pack is for, as stored in retail_product_units.purpose and sent by the API. */
     String PACK_BUY = "buy";
 

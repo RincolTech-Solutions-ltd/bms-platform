@@ -7,6 +7,7 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -449,6 +450,8 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 category,
                 "sell_minor",
                 2_500,
+                "cost_minor",
+                1_500,
                 "qty",
                 "6",
                 "branch_id",
@@ -478,6 +481,52 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                         t.tenantId(),
                         item))
                 .isEqualTo(1);
+    }
+
+    // JUSTIFICATION-A3: the review of #1163 asks that only a Quick add kept before ADR-173 skips the buying price; one test.
+    /**
+     * Issue #1161 (ADR-173), review of #1163: a Quick add kept on a phone before every add needed a buying price is taken
+     * without one; made from then on, offline or not, it is refused with cost_required and nothing is made.
+     */
+    @Test
+    void NFR_OFF_15_onlyAQuickAddKeptBeforeTheRuleIsTakenWithoutItsBuyingPrice() {
+        Instant hourAgo = Instant.now().minus(Duration.ofHours(1));
+        Instant before = RetailCatalogue.COST_REQUIRED_FROM.minus(Duration.ofHours(1));
+        Instant made = hourAgo.isBefore(before) ? hourAgo : before;
+        Map<String, Object> kept = body(
+                "description",
+                "Test Offline Old Pail",
+                "sell_minor",
+                2_500,
+                "qty",
+                "2",
+                "branch_id",
+                hq,
+                "offline",
+                Map.of("occurred_at", made.toString(), "online_as_of", made.minus(Duration.ofHours(1)).toString()));
+        ResponseEntity<JsonNode> old = keyed("/quick-add", kept, UUID.randomUUID().toString());
+        assertThat(old.getStatusCode()).as("%s", old.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        Instant after = RetailCatalogue.COST_REQUIRED_FROM.plus(Duration.ofHours(1));
+        Map<String, Object> late = body(
+                "description",
+                "Test Offline New Pail",
+                "sell_minor",
+                2_500,
+                "qty",
+                "2",
+                "branch_id",
+                hq,
+                "offline",
+                Map.of("occurred_at", after.toString(), "online_as_of", after.minus(Duration.ofHours(1)).toString()));
+        ResponseEntity<JsonNode> refused = keyed("/quick-add", late, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("cost_required");
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ?",
+                        t.tenantId(),
+                        "Test Offline New Pail"))
+                .isZero();
     }
 
     /** Review of #1058, must-fix 1: money leaves a till only online, so a Quick add kept offline never pays from one. */

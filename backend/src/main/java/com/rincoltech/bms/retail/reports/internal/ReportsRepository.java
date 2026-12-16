@@ -195,9 +195,14 @@ class ReportsRepository {
                 .list();
     }
 
+    /** Issue #1161: the most items {@link #soldWithoutCost} names; the screen says "at least" when it names this many. */
+    static final int SOLD_WITHOUT_COST_LIMIT = 50;
+
     /**
      * Issue #1161 (ADR-173): the items of completed sales in the period whose line was costed at 0, because the item had no
-     * buying price when it was sold; their whole price counts as profit, so the report names them.
+     * buying price when it was sold; their whole price counts as profit, so the report names them. Review of #1163: every
+     * table is read for the bound tenant by name as well as by row-level security, and what customers returned of those
+     * lines is taken off, so an item returned in full is not named.
      */
     List<ReportsApi.SoldWithoutCost> soldWithoutCost(List<UUID> branchIds, LocalDate from, LocalDate to) {
         if (branchIds != null && branchIds.isEmpty()) {
@@ -206,22 +211,42 @@ class ReportsRepository {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("from", Date.valueOf(from));
         params.put("to", Date.valueOf(to));
+        params.put("limit", SOLD_WITHOUT_COST_LIMIT);
         String filter = "";
         if (branchIds != null) {
             filter = " AND s.branch_id IN (:branchIds)";
             params.put("branchIds", branchIds);
         }
         return jdbc.sql("""
-                        SELECT p.id, p.code, p.description, sum(l.qty) AS qty, sum(l.line_total_minor) AS sales
-                          FROM retail_sale_lines l
-                          JOIN retail_sales s ON s.id = l.sale_id
-                          JOIN retail_products p ON p.id = l.product_id
-                         WHERE s.status = 'completed' AND l.line_cost_minor = 0 AND l.line_total_minor > 0
-                           AND s.sale_date BETWEEN :from AND :to""" + filter + """
+                        WITH sold AS (
+                            SELECT l.id, l.product_id, l.qty, l.line_total_minor
+                              FROM retail_sale_lines l
+                              JOIN retail_sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
+                             WHERE l.tenant_id = current_setting('app.tenant_id')::uuid
+                               AND s.status = 'completed' AND l.line_cost_minor = 0 AND l.line_total_minor > 0
+                               AND s.sale_date BETWEEN :from AND :to""" + filter + """
 
-                         GROUP BY p.id, p.code, p.description
-                         ORDER BY sum(l.line_total_minor) DESC, p.code
-                         LIMIT 50
+                        ), returned AS (
+                            SELECT rl.sale_line_id, sum(rl.qty) AS qty, sum(rl.line_total_minor) AS total
+                              FROM retail_sale_return_lines rl
+                              JOIN retail_sale_returns r ON r.tenant_id = rl.tenant_id AND r.id = rl.return_id
+                             WHERE rl.tenant_id = current_setting('app.tenant_id')::uuid AND r.status = 'completed'
+                               AND rl.sale_line_id IN (SELECT id FROM sold)
+                             GROUP BY rl.sale_line_id
+                        ), net AS (
+                            SELECT d.product_id, sum(d.qty - coalesce(x.qty, 0)) AS qty,
+                                   sum(d.line_total_minor - coalesce(x.total, 0)) AS sales
+                              FROM sold d
+                              LEFT JOIN returned x ON x.sale_line_id = d.id
+                             GROUP BY d.product_id
+                        )
+                        SELECT p.id, p.code, p.description, n.qty, n.sales
+                          FROM net n
+                          JOIN retail_products p
+                            ON p.tenant_id = current_setting('app.tenant_id')::uuid AND p.id = n.product_id
+                         WHERE n.sales > 0
+                         ORDER BY n.sales DESC, p.code
+                         LIMIT :limit
                         """)
                 .params(params)
                 .query((rs, n) -> new ReportsApi.SoldWithoutCost(

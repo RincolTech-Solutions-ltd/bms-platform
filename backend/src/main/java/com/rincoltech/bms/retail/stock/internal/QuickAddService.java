@@ -142,12 +142,11 @@ class QuickAddService {
         if (paid && (r.costMinor() == null || r.costMinor() <= 0)) {
             problems.add(new FieldProblem("cost_minor", "required", "Type what you paid for one."));
         } else if (r.productId() == null
-                && r.offline() == null
+                && !(r.offline() != null && RetailCatalogue.keptBeforeCostRule(r.offline().occurredAt()))
                 && (r.costMinor() == null || r.costMinor() <= 0)
                 && CurrentPrincipal.require().hasPermission(PROFIT)) {
-            // Issue #1161 (ADR-173): every item comes in bought, so a new item has its buying price. A Quick add kept
-            // on a
-            // phone before this rule is still taken as it was made.
+            // Issue #1161 (ADR-173): every item comes in bought, so a new item has its buying price. Only a Quick add
+            // kept on a phone before the rule (RetailCatalogue.COST_REQUIRED_FROM) is still taken as it was made.
             problems.add(new FieldProblem("cost_minor", "cost_required", "Type what you paid for one."));
         }
         // Issue #1161: on credit the supplier owed is named, and only then.

@@ -236,6 +236,8 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
   useEffect(() => {
     if (unitId === '' && piece?.id) setUnitId(piece.id);
   }, [piece?.id, unitId]);
+  // Review of #1163: the package a buying price was typed for, once it is gone; said under the price until a new one is typed.
+  const [costCleared, setCostCleared] = useState<string | null>(null);
   // No focus on Name at opening (issue #642): a tour that starts over the page takes the focus, which is a blur of Name, and its
   // error would show before the person did anything. Add another, Start again and Change the name focus it: the person asked.
 
@@ -246,14 +248,25 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
   const packsOn = capabilityOn(me, 'retail', UNITS);
   const mayPrice = holds(me, PRICE);
   const packages = packsOn && inPackages === 'yes' ? packRows : [];
-  const typedCost = cost.trim() === '' ? null : parseMinor(cost, RETAIL_CURRENCY);
   // Per package: the package's row, how many thousandths of a piece one holds, and the piece cost worked out exactly (#716).
   const buyRows = packages.filter((r) => r.unitId !== '' && r.purpose !== 'sell' && rowPieces(packages, r) !== null);
   const perRow = buyRows.find((r) => r.key === buyPer);
+  // Review of #1163: the price was typed for a package that is gone (removed, its size cleared, No to packages). It is never read
+  // as a price per piece, not even for one render: it counts as not typed, is cleared below, and the person is told.
+  const perGone = buyPer !== 0 && perRow === undefined;
+  const typedCost = cost.trim() === '' || perGone ? null : parseMinor(cost, RETAIL_CURRENCY);
   const perMilli = perRow ? Number((rowPieces(packages, perRow) ?? 0n) * 1000n) : 0;
   const costMinor = typedCost === null ? null : perRow ? perPieceMinor(typedCost, BigInt(perMilli)) : typedCost;
   const boughtIn: BoughtIn | null = perRow && typedCost !== null ? { unitId: perRow.unitId, priceMinor: typedCost, milli: perMilli } : null;
   const perName = (r: PackageRow | undefined) => (r ? oneOf(switchedOn.find((u) => u.id === r.unitId), 'package') : unitName.toLowerCase());
+  const perWas = useRef('package');
+  if (perRow) perWas.current = perName(perRow);
+  useEffect(() => {
+    if (!perGone) return;
+    setBuyPer(0);
+    setCost('');
+    setCostCleared(perWas.current);
+  }, [perGone]);
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   // Issue #1161: the pieces of each shop; the shops given pieces; any box that is not a number holds Add.
   const shares = sharesOf(places, typed);
@@ -393,6 +406,8 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
     setName('');
     setSell('');
     setCost('');
+    setBuyPer(0);
+    setCostCleared(null);
     setTyped({});
     clearPackages();
     setPhoto(null);
@@ -509,8 +524,13 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
           error={typedCost === null || typedCost <= 0 ? `Type what you paid for one ${perName(perRow)}, in ${RETAIL_CURRENCY}.` : null}
           showError={showErrors}
           hint={perRow && costMinor !== null && typedCost !== null ? `That is ${money(costMinor)} for one ${unitName.toLowerCase()}.` : undefined}
-          control={(props) => <MoneyAmountInput {...props} value={cost} onChange={setCost} autoComplete="off" />}
+          control={(props) => <MoneyAmountInput {...props} value={cost} onChange={(next) => { setCost(next); setCostCleared(null); }} autoComplete="off" />}
         />
+        {costCleared && cost === '' && (
+          <p role="alert" className="alert alert-warning" data-testid="qa-cost-cleared">
+            {`The buying price was for one ${costCleared}, which is no longer on the form, so it was cleared. Type what you paid for one ${perName(perRow)}.`}
+          </p>
+        )}
         {buyRows.length > 0 && (
           // Issue #1161: the price as bought, per piece or per box or carton; the app works out the piece cost.
           <Segmented label="Buying price per" options={[{ value: '0', label: unitName }, ...buyRows.map((r) => ({ value: String(r.key), label: perName(r) }))]} value={String(perRow ? perRow.key : 0)} onChange={(v) => setBuyPer(Number(v))} />
@@ -612,6 +632,7 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
           showErrors={showErrors}
           refused={packError}
           question={BOXES_QUESTION}
+          plain
           costHint={(row, held) => {
             if (costMinor === null || held === null) return undefined;
             // The package bought in costs what was typed; another costs its pieces times the piece cost.

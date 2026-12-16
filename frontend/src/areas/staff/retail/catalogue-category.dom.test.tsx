@@ -70,11 +70,11 @@ const admin = mockMe('admin');
 const branch = admin.branches?.[0]?.id ?? '';
 const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
 
-function screenOf(node: ReactElement) {
+function screenOf(node: ReactElement, me = admin) {
   return render(
     <RouterContextProvider router={router}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <StaffContext.Provider value={{ me: admin, branch }}>{node}</StaffContext.Provider>
+        <StaffContext.Provider value={{ me, branch }}>{node}</StaffContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
   );
@@ -87,6 +87,13 @@ describe('the category page', () => {
     expect(await screen.findByText('Item codes here start with BLB. The app gives the next item added BLB-0002.')).toBeTruthy();
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
     expect(listCatalogue).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'c1' }));
+  });
+
+  it('offers Add an item only to someone who sees buying prices, and says who adds items otherwise (issue #1161)', async () => {
+    listCatalogue.mockResolvedValue({ items: [] });
+    screenOf(<CategoryPage categoryId="c1" />, { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
+    expect((await screen.findByTestId('category-needs-cost')).textContent).toBe('Only someone who sees buying prices can add items. Ask the owner.');
+    expect(screen.queryByRole('button', { name: 'Add an item' })).toBeNull();
   });
 
   it('adds an item with the category fixed: no category dropdown, and the Item code shown as made by the app', async () => {

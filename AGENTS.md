@@ -2078,8 +2078,8 @@ Accepted (this list is the ADR index):
   decisions 1 and 6, ADR-022 and ADR-167 (screens only); no migration, no API change
 
 - ADR-173 Every item comes in bought (Accepted, #1161, pilot owner): only someone who sees buying prices adds items (403
-  `add_item_needs_buying_prices` on every path that makes one), a buying price on every add (422 `cost_required` on Quick add and
-  Add many), Quick add in the owner's order with one box per shop (`shops`, one request, one key, each shop checked, a bought split
+  `add_item_needs_buying_prices` on every path that makes one), a buying price on every add (422 `cost_required` on Quick add, Add
+  many, Add an item and sizes; only work a phone kept before `RetailCatalogue.COST_REQUIRED_FROM` is taken without one), Quick add in the owner's order with one box per shop (`shops`, one request, one key, each shop checked, a bought split
   is one purchase paid from each shop's own till), Paid with (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
   using the app) on Quick add and Add many (`paid_from` on the import), Category wording, and `sold_without_cost` on the daily
   profit; amends ADR-101; no migration

@@ -176,20 +176,20 @@ class ProductImportService {
         java.time.Instant onlineAsOf =
                 request.offline() == null ? null : request.offline().onlineAsOf();
         // Issue #1161 (ADR-173): a list bought, one purchase at the shop, paid from its cash or mobile money or owed.
-        String paidFrom = request.paidFrom();
+        // Review of #1163: a list with no quantities bought nothing, so nothing is paid and nothing is owed; its items are
+        // added as a list of items always was, whatever Paid with says.
+        String paidFrom = anyQty ? request.paidFrom() : null;
+        UUID supplierId = anyQty ? request.supplierId() : null;
         boolean bought = paidFrom != null;
         if (bought && request.offline() != null) {
             throw problem(
                     "paid_from",
                     "Paying from the till needs the internet. Save the list as stock you had, or save it online.");
         }
-        if (bought && !anyQty) {
-            throw problem("paid_from", "Type how many on the rows bought.");
-        }
-        if ("credit".equals(paidFrom) && request.supplierId() == null) {
+        if ("credit".equals(paidFrom) && supplierId == null) {
             throw problem("supplier_id", "Choose the supplier you owe.");
         }
-        if (!"credit".equals(paidFrom) && request.supplierId() != null) {
+        if (!"credit".equals(paidFrom) && supplierId != null) {
             throw problem("supplier_id", "A supplier is named only on credit.");
         }
         ImportedStock.Opening at = anyQty ? stock.check(request.branchId(), occurredAt, onlineAsOf) : null;
@@ -197,9 +197,11 @@ class ProductImportService {
             stock.mayBuy(at);
         }
         // Issue #1161 (ADR-173): a list with quantities (Add many) adds every new item with its buying price, for
-        // whoever
-        // sees buying prices; a file without quantities reads as before.
-        boolean costNeeded = withQty && principal.hasPermission("retail.profit.read");
+        // whoever sees buying prices; a file without quantities reads as before. Review of #1163: a list a phone kept
+        // offline before the rule (RetailCatalogue.COST_REQUIRED_FROM) is taken as it was made, as Quick add's is.
+        boolean costNeeded = withQty
+                && principal.hasPermission("retail.profit.read")
+                && !RetailCatalogue.keptBeforeCostRule(occurredAt);
         ImportedStock.Paid paid = null;
         List<StockPending> stockPending = new ArrayList<>();
         int stockRows = 0;
@@ -524,7 +526,10 @@ class ProductImportService {
                     for (StockPending s : stockPending) {
                         lines.add(new ImportedStock.Line(s.productId(), s.qty(), s.cost()));
                     }
-                    paid = stock.buy(at, lines, paidFrom, request.supplierId());
+                    // Review of #1163: every row at 0 bought nothing, so no purchase is recorded and nothing is paid.
+                    if (!lines.isEmpty()) {
+                        paid = stock.buy(at, lines, paidFrom, supplierId);
+                    }
                 } else if (at != null) {
                     UUID importId = UUID.randomUUID();
                     for (Pending p : pending) {

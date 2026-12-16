@@ -316,6 +316,42 @@ class RetailImportWithStockIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 2 and 3) asks a test of each; one per refusal that no longer happens.
+    @Test
+    void aListWithNoQuantitiesBoughtNothingSoPaidWithIsNotAskedAndItsItemsAreAdded() {
+        // An owner pastes items with prices and no How many, and leaves Paid with on Cash: nothing was bought.
+        Map<String, Object> list = body(
+                HEADER + "\nTest Price Only Cup,Test Home,Piece,,400,700\nTest Price Only Bowl,Test Home,Piece,,600,900\n",
+                hq);
+        list.put("paid_from", "cash");
+        ResponseEntity<JsonNode> r = apply(list, ADMIN, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().get("added").asInt()).isEqualTo(2);
+        assertThat(r.getBody().has("purchase_no")).isFalse();
+        assertThat(products()).isEqualTo(2);
+        assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
+    }
+
+    @Test
+    void aListKeptOnThePhoneBeforeTheRuleIsTakenWithoutBuyingPrices() {
+        // ADR-153: a list kept offline before every add needed its buying price is never stuck in the outbox.
+        Instant hourAgo = Instant.now().minus(Duration.ofHours(1));
+        Instant before = RetailCatalogue.COST_REQUIRED_FROM.minus(Duration.ofHours(1));
+        Instant made = hourAgo.isBefore(before) ? hourAgo : before;
+        Map<String, Object> list = body(HEADER + "\nTest Kept Ladle,Test Home,Piece,3,,800\n", hq);
+        list.put(
+                "offline",
+                Map.of("occurred_at", made.toString(), "online_as_of", made.minus(Duration.ofHours(1)).toString()));
+        ResponseEntity<JsonNode> r = apply(list, ADMIN, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(stockAt(hq, productNamed("Test Kept Ladle"))).isEqualByComparingTo("3");
+        // The same list sent online now needs the buying price.
+        ResponseEntity<JsonNode> online = check(HEADER + "\nTest Kept Spoon,Test Home,Piece,3,,800\n", hq);
+        assertThat(online.getBody().get("rows").get(0).get("outcome").asString())
+                .isEqualTo("error");
+    }
+
     @Test
     void someoneWhoMayNotReadCostAddsNoItemsFromAList() {
         String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
