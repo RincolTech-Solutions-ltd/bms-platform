@@ -12,7 +12,7 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page short-cards.layout.test.ts lays out in a real browser (issue #798, rule 1): a move on its way on its summary, a day of
-// the cash summary on its closing and expected cash, a closed expense category, each with the button that opens the rest, and the
+// the cash summary (every line since issue #1164), a closed expense category, each with the button that opens the rest, and the
 // real Stock moves screen with a page still to load, so its Show more moves is the screen's own button. ?font= scales the root
 // font size as a phone's large text setting does. Every name and figure is invented.
 

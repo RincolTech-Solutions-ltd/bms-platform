@@ -9,6 +9,16 @@ level, place remembered, the path in the address of ADR-159) is unchanged. One A
 (`GET /retail/usage/summary`) accepts the levels `year` and `day`. No migration, no permission added.
 Decisions 1 and 6 are amended by ADR-169 (issue #1142): the expense lists open shop, year, month, category, day as the owner's
 old app did, and every money list has Group by with its chain read back from the browser.
+Amended by issue #1164 (the owner's ask of 16 Dec 2026): the Cash summary joins this drill-down, shop, year, month, day, then the
+day's lines (no Show every line), the shop left out with one shop chosen at the top or one shop in the period, opening on the newest
+month's days as decision 4, with its period picker on top as decision 3 and a fixed chain (no Group by). Each level row carries
+cash in, cash out, the cash expected and the closing cash on the shop's last day of the period (added across shops), summed in the
+browser from the day rows of `GET /retail/reports/cash/daily` (at most 366 days a shop, one request, so no summary endpoint), an
+exception to rule 42's one amount for this report only; a day says a shortfall or surplus in words from the banking report's own
+flag, now sent on the daily row as `banking_flag` with the banking report's own amount as `banking_difference_minor` (profit
+readers only, never worked out in the browser). A level row also carries the ledger's other changes (`other_movements_minor`)
+when not zero, and its closing is the books' cash (`closing_minor` plus `other_movements_minor` on each shop's last day), so
+opening + in - out + other changes = closing on every row and on the day's card (the review of pull request #1165).
 
 ## Context
 

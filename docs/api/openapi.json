@@ -13115,6 +13115,16 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "banking_difference_minor" : {
+            "description" : "Present only with retail.profit.read in the record's branch; the banking report's difference of the day, banked less expected to bank (issue #1164)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "banking_flag" : {
+            "description" : "Present only with retail.profit.read in the record's branch; the banking report's flag of the day (issue #1164)",
+            "enum" : [ "ok", "shortfall", "surplus", "not_banked" ],
+            "type" : "string"
+          },
           "banking_voids_minor" : {
             "format" : "int64",
             "type" : "integer"

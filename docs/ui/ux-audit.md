@@ -209,7 +209,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/banking-report` | Banking report | `page-banking-report` v3 | meets: bounded by dates, nothing above the period (#1142) | meets: the round + opens Add banking | meets |
 | `/staff/retail/branch-roles` | Branch roles | `page-branch-roles` v2 | meets: one row per branch | meets: each branch opens Stores and shops | meets |
 | `/staff/retail/branches/$branchId` | Branch (new) | `page-branch` v1 | meets: one record | meets: stock, past usage, every store and shop | meets: one primary, See its stock; an unknown branch is said |
-| `/staff/retail/cash-summary` | Cash summary | `page-cash-summary` v3 | meets: Show every line (#798); one small Why? only on a day that looks wrong (#1146) | meets: each figure opens the rows behind it | meets |
+| `/staff/retail/cash-summary` | Cash summary | `page-cash-summary` v4 | meets: shop, year, month, day drill-down with the totals on each row, a day opens its lines (#1164); one small Why? only on a day that looks wrong (#1146) | meets: each figure opens the rows behind it | meets |
 | `/staff/retail/cash-summary/why` | Why the cash looks wrong | `page-cash-why` v1 | meets: what looks wrong, then at most five likely causes (#1146) | meets: each cause is one tap to its record | meets |
 | `/staff/retail/catalogue` | Catalogue | `page-catalogue` v4 | meets: tiles | meets: each tile opens its list | meets |
 | `/staff/retail/catalogue/buyers` | Customers who owe | `page-buyers` v2 | meets: paged | meets: Open account | meets |

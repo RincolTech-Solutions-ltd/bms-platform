@@ -219,6 +219,10 @@ services:
       # Why the cash looks wrong (issue #1146, ADR-172): one grounded sentence from the same providers, off until named.
       BMS_CASH_GAP_AI_TENANTS: ${BMS_CASH_GAP_AI_TENANTS:-}
       BMS_CASH_GAP_AI_DAILY: ${BMS_CASH_GAP_AI_DAILY:-}
+      # The evening report (issue #1144, ADR-170, docs/runbooks/evening-report.md): the businesses it may run for, and the
+      # token our business line's sender polls the relay with (at least 32 characters; unset keeps the relay off). Issue #1169.
+      BMS_EVENING_REPORT_TENANTS: ${BMS_EVENING_REPORT_TENANTS:-}
+      BMS_WHATSAPP_RELAY_TOKEN: ${BMS_WHATSAPP_RELAY_TOKEN:-}
       BMS_SETUP_AI_TENANTS: ${BMS_SETUP_AI_TENANTS:-}
       BMS_SETUP_AI_DAILY_DRAFTS: ${BMS_SETUP_AI_DAILY_DRAFTS:-}
       BMS_SETUP_AI_USER_HOURLY_DRAFTS: ${BMS_SETUP_AI_USER_HOURLY_DRAFTS:-}

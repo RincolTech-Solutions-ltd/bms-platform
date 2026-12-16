@@ -1330,7 +1330,7 @@ range or a top count.
 | `/staff/retail/transfers` | The last 50 moves as one flat list, with no group by day and no Show more | [x] One header per month with the count of moves; Show more moves |
 | `/staff/retail/in-transit` | Every move opens with its whole receive form and its take-back form, so each card carries a brand button | [x] The summary first; Check what arrived and Take this back are plain buttons that open their form |
 | `/staff/retail/valuation` | By item lists every stock row of every branch, flat, under the category summary | [x] Grouped by category (`GroupedBodies`), each header with its count and stock at selling price, never a cost |
-| `/staff/retail/cash-summary` | Every day and shop card shows about twenty money lines open; closing and expected cash first, the rest behind a button | [x] Closing cash and Cash expected, then Show every line |
+| `/staff/retail/cash-summary` | Every day and shop card shows about twenty money lines open; closing and expected cash first, the rest behind a button | [x] Shop, year, month, day drill-down with cash in, cash out, expected and closing on each row; a day opens every line (#1164) |
 | `/staff/retail/expense-lists` | Every category card is fully open: rename, switch, every item and an add form | [x] Closed to the name and the item count until tapped |
 | `/staff/retail/accounts/$customerId` | Payments taken lists up to 50 receipts open and stops at 50 with nothing said | [x] Paged by 50 under one header per month; says older ones are not shown and offers Show older payments |
 

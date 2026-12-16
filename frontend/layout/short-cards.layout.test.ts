@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
 // The cards that open short (issue #798, rule 1) on a phone 412 wide, at the default and a large font size: a move on its way,
-// a cash summary day and a closed expense category stay inside the phone, every button that opens the rest is a target of at
+// a cash summary day (every line since issue #1164: the drill-down's day row opens it) and a closed expense category stay inside the phone, every button that opens the rest is a target of at
 // least 48px, none of them is a brand button, and the money is in tabular digits. The page is layout/short-cards.html.
 
 let browser: Browser;
@@ -21,10 +21,10 @@ const WIDTH = 412;
 describe.each([1, 2])('The short cards at 412px, font scale %i', (font) => {
   it('fit the phone, with 48px plain buttons that open the rest', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/short-cards.html?font=${font}`, page.getByText('Show every line'));
+    await openLayout(page, `layout/short-cards.html?font=${font}`, page.getByText('Check what arrived'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     const c = await page.evaluate(() => {
-      const names = ['Check what arrived', 'Take this back', 'Show every line', 'Show more moves'];
+      const names = ['Check what arrived', 'Take this back', 'Show more moves'];
       const moves = document.querySelector<HTMLElement>('[data-testid="stock-moves"]');
       const buttons = [...document.querySelectorAll<HTMLElement>('button')];
       const opening = buttons.filter((b) => names.includes(b.textContent?.trim() ?? '') || b.getAttribute('aria-expanded') !== null);
@@ -41,7 +41,7 @@ describe.each([1, 2])('The short cards at 412px, font scale %i', (font) => {
         tabular: money ? getComputedStyle(money).fontVariantNumeric : '',
       };
     });
-    expect(c.count, 'the buttons that open more').toBeGreaterThanOrEqual(5);
+    expect(c.count, 'the buttons that open more').toBeGreaterThanOrEqual(4);
     expect(c.showMore, 'Stock moves draws its own Show more moves').toBe(true);
     expect(c.soFar, 'the last month says so far while more pages exist').toBe(true);
     expect(c.movesBrand, 'Stock moves has one brand button, Move stock').toBe(1);
