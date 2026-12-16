@@ -36,6 +36,7 @@ import { keptWords } from '../../../offline/entries';
 import { useKeptRecords } from '../../../offline/offline-context';
 import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
+import { PricesToCheckNote } from './prices-to-check';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -708,6 +709,8 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
         From {context.supplierName || 'no supplier'}, bought on {showDate(purchase.purchased_on)}: {count} {count === 1 ? 'item' : 'items'}, total cost{' '}
         {money(purchase.total_minor ?? 0)}.
       </p>
+      {/* Issue #1145 (ADR-171): one tinted note with how many items now sell below cost or the minimum profit; the list is a tap away. */}
+      <PricesToCheckNote productIds={(purchase.lines ?? []).flatMap((l) => (l.product_id ? [l.product_id] : []))} />
       {(purchase.lines ?? []).filter((l) => l.size_kept && l.size_kept_note).map((l) => (
         <Note key={`kept-${l.id}`}>{`${l.description}: ${l.size_kept_note}`}</Note>
       ))}

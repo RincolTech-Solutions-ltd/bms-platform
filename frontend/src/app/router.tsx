@@ -198,6 +198,8 @@ const retailItemPageRoute = retailScreen('/items/$productId', 'Item', textParams
 const retailQuickAddRoute = retailScreen('/quick-add', 'Quick add', textParams('name')).lazy(() => screenFile(import('../areas/staff/retail/quick-add')).then((m) => m.Route));
 // Count it now (issue #700): `item` is the item just added, put on the sheet ready to type, and `from` the screen it came from.
 const retailStocktakeRoute = retailScreen('/stocktake', WORDS.countStock, textParams('item', 'from', 'finish')).lazy(() => screenFile(import('../areas/staff/retail/stocktake')).then((m) => m.Route));
+// Prices to check (issue #1145, ADR-171): `items` is the delivery's items, comma separated, when Buy stock's done screen opens it.
+const retailPricesToCheckRoute = retailScreen('/prices-to-check', 'Prices to check', textParams('items')).lazy(() => screenFile(import('../areas/staff/retail/prices-to-check')).then((m) => m.Route));
 const retailTransferRoute = retailScreen('/transfer', 'Move stock').lazy(() => screenFile(import('../areas/staff/retail/transfer')).then((m) => m.Route));
 const retailTransfersRoute = retailScreen('/transfers', 'Stock moves').lazy(() => screenFile(import('../areas/staff/retail/transfers')).then((m) => m.Route));
 const retailStockByLocationRoute = retailScreen('/stock-by-location', 'Stores and shops').lazy(() => screenFile(import('../areas/staff/retail/stock-by-location')).then((m) => m.Route));
@@ -513,6 +515,7 @@ export const router = createRouter({
         retailStockRoute,
         retailItemPageRoute,
         retailStocktakeRoute,
+        retailPricesToCheckRoute,
         retailQuickAddRoute,
         retailTransferRoute,
         retailTransfersRoute,

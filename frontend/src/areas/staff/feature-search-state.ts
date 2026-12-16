@@ -66,6 +66,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/valuation': ['value', 'worth', 'cost'],
   '/staff/retail/profit': ['profit', 'gain', 'earnings', 'amagoba', 'magoba'],
   '/staff/retail/sales-analysis': ['analysis', 'best sellers', 'report', 'seller'],
+  '/staff/retail/prices-to-check': ['price', 'below cost', 'loss', 'cost went up', 'new price', 'minimum profit'],
   '/staff/retail/margins': ['margin', 'markup', 'price change', 'profit'],
   '/staff/retail/stock-health': ['reorder', 'dead stock', 'slow', 'running out', 'low stock'],
   '/staff/retail/credit-control': ['credit', 'owe', 'late', 'overdue', 'debt', 'collect', 'bbanja'],

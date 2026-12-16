@@ -13,6 +13,7 @@ import { RECEIPT_STATUS_WORDS, canVoidReceipt, inLineUnit } from './purchasing-s
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useToast } from './ui';
+import { PricesToCheckNote } from './prices-to-check';
 import { BranchLink, ItemLink } from './screen-link';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
@@ -185,6 +186,8 @@ export function GoodsReceiptPage() {
       <h1>{r?.receipt_no ?? 'Goods received'}</h1>
       {receipt.isPending && <SkeletonList label="Loading the delivery" />}
       <Problem error={receipt.error} />
+      {/* Issue #1145 (ADR-171): the page a saved delivery opens on says how many of its items now sell too low. */}
+      {r && r.status === 'posted' && <PricesToCheckNote productIds={(r.lines ?? []).flatMap((l) => (l.product_id ? [l.product_id] : []))} />}
       {r && <GoodsReceiptView receipt={r} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}
       {r && r.status === 'posted' && canUse(me, 'landedCosts') && holdsAt(me, PAYABLE_MANAGE, r.branch_id) && (
         <p><Link className="btn-sm" to="/staff/retail/landed-costs/new" search={{ receipt: r.id } as never} data-tour="receipt-landed">Add landed cost</Link></p>

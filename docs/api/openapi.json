@@ -19356,6 +19356,71 @@
         },
         "required" : [ "lines" ]
       },
+      "RetailPriceToCheck" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "cost_minor" : {
+            "description" : "The cost checked against: the higher of the last price paid and the highest average cost of a branch holding the item. Present only for retail.profit.read",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "lowest_price_minor" : {
+            "description" : "The lowest price allowed: the cost plus the minimum profit of its band, or the cost plus one with no band. Present only for retail.profit.read",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "below_cost: the price does not clear the cost; below_minimum_profit: it clears the cost but not the minimum profit",
+            "enum" : [ "below_cost", "below_minimum_profit" ],
+            "type" : "string"
+          },
+          "sell_minor" : {
+            "description" : "The item's selling price now, per base unit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "suggested_sell_minor" : {
+            "description" : "The margin from before the cost went up, never below the lowest price allowed, rounded up to the business's usual price ending (ADR-171). Applied through POST /retail/products/{id}/prices",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "The product's version, for the If-Match of the price change",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailPricesToCheck" : {
+        "properties" : {
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "items" : {
+            "description" : "A to Z by name",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailPriceToCheck"
+            },
+            "type" : "array"
+          }
+        }
+      },
       "RetailProduct" : {
         "properties" : {
           "active" : {
@@ -46506,6 +46571,38 @@
         },
         "summary" : "The price and its source for each line of a sale, as the sale would take them; never the cost (issue #195)",
         "tags" : [ "retail-sales" ]
+      }
+    },
+    "/api/v1/retail/prices/to-check" : {
+      "get" : {
+        "operationId" : "listRetailPricesToCheck",
+        "parameters" : [ {
+          "description" : "Only these items (the items of one delivery); every item when absent",
+          "in" : "query",
+          "name" : "product_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailPricesToCheck"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Items whose own selling price is below cost or the minimum profit, with a suggested price",
+        "tags" : [ "retail-catalogue" ]
       }
     },
     "/api/v1/retail/product-families" : {

@@ -6657,6 +6657,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/prices/to-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Items whose own selling price is below cost or the minimum profit, with a suggested price */
+        get: operations["listRetailPricesToCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/product-families": {
         parameters: {
             query?: never;
@@ -18938,6 +18955,50 @@ export interface components {
              * @description Defaults to today; not in the future
              */
             sale_date?: string;
+        };
+        RetailPriceToCheck: {
+            code?: string;
+            /**
+             * Format: int64
+             * @description The cost checked against: the higher of the last price paid and the highest average cost of a branch holding the item. Present only for retail.profit.read
+             */
+            cost_minor?: number;
+            currency?: string;
+            description?: string;
+            /**
+             * Format: int64
+             * @description The lowest price allowed: the cost plus the minimum profit of its band, or the cost plus one with no band. Present only for retail.profit.read
+             */
+            lowest_price_minor?: number;
+            /** Format: uuid */
+            product_id?: string;
+            /**
+             * @description below_cost: the price does not clear the cost; below_minimum_profit: it clears the cost but not the minimum profit
+             * @enum {string}
+             */
+            reason?: "below_cost" | "below_minimum_profit";
+            /**
+             * Format: int64
+             * @description The item's selling price now, per base unit
+             */
+            sell_minor?: number;
+            /**
+             * Format: int64
+             * @description The margin from before the cost went up, never below the lowest price allowed, rounded up to the business's usual price ending (ADR-171). Applied through POST /retail/products/{id}/prices
+             */
+            suggested_sell_minor?: number;
+            unit?: string;
+            /**
+             * Format: int32
+             * @description The product's version, for the If-Match of the price change
+             */
+            version?: number;
+        };
+        RetailPricesToCheck: {
+            /** Format: int32 */
+            count?: number;
+            /** @description A to Z by name */
+            items?: components["schemas"]["RetailPriceToCheck"][];
         };
         RetailProduct: {
             active?: boolean;
@@ -35557,6 +35618,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailPriceResolution"];
+                };
+            };
+        };
+    };
+    listRetailPricesToCheck: {
+        parameters: {
+            query?: {
+                /** @description Only these items (the items of one delivery); every item when absent */
+                product_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailPricesToCheck"];
                 };
             };
         };

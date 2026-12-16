@@ -51,6 +51,8 @@ export type Unit = S['RetailUnit'];
 export type UsualPackRequest = S['RetailUsualPackRequest'];
 export type ProductPage = S['RetailProductPage'];
 export type PriceChange = S['RetailPriceChange'];
+/** Issue #1145 (ADR-171): an item whose own selling price is below cost or the minimum profit, with a suggested price. */
+export type PriceToCheck = S['RetailPriceToCheck'];
 export type NewProduct = S['CreateRetailProductRequest'];
 export type ProductChange = S['UpdateRetailProductRequest'];
 /** An item with sizes and colours (issue #384, ADR-051): its variants are products, each with its own code, prices and stock. */
@@ -488,6 +490,8 @@ export interface RetailApi {
    */
   editPrices(id: string, version: number, body: PriceEdit, idempotencyKey?: string): Promise<Product>;
   priceHistory(id: string): Promise<PriceChange[]>;
+  /** Issue #1145: the items to re-price; only `productIds` when given (the items of one delivery). */
+  pricesToCheck(productIds?: string[]): Promise<PriceToCheck[]>;
   /** An item with sizes and colours, its variants and its stock over the caller's branches (issue #384). */
   getFamily(id: string): Promise<Family>;
   /** Makes the item and every combination of the sizes and colours chosen once (or the variants named). */
@@ -961,6 +965,11 @@ const realRetail: RetailApi = {
         body,
       }),
     );
+  },
+
+  async pricesToCheck(productIds) {
+    const query = productIds && productIds.length > 0 ? { product_id: productIds } : {};
+    return unwrap(await api.GET('/api/v1/retail/prices/to-check', { params: { query } })).items ?? [];
   },
 
   async priceHistory(id) {

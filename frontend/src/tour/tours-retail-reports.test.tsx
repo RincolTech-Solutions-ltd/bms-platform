@@ -19,6 +19,7 @@ import { UsageHistoryPage } from '../areas/staff/retail/usage-history';
 import { ItemPageView } from '../areas/staff/retail/item-page';
 import { SalePageView } from '../areas/staff/retail/sale-page';
 import { BranchPageView } from '../areas/staff/retail/branch-page';
+import { PricesToCheckPage } from '../areas/staff/retail/prices-to-check';
 import { RETAIL_REPORT_TOURS } from './tours-retail-reports';
 import { describeTours } from './test-kit';
 
@@ -46,6 +47,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/stock-health': return <StockHealthPage />;
     case '/staff/retail/credit-control': return <CreditControlPage />;
     case '/staff/retail/evaluation': return <EvaluationPage />;
+    case '/staff/retail/prices-to-check': return <PricesToCheckPage />;
     default: throw new Error(`no screen for ${path}`);
   }
 }
@@ -61,6 +63,11 @@ function seed(client: QueryClient, me: Me): void {
     shrinkage: [],
   };
   client.setQueryData(['retail', 'stock-health', me.branches?.[0]?.id ?? null, from, to, 10, 14, 30], health);
+  // Issue #1145: one item to check, so the list and its Update button are on the page.
+  client.setQueryData(['retail', 'prices-to-check', []], [{
+    product_id: '00000000-0000-4000-8000-00000000c001', code: 'TST-0001', description: 'Test Item', unit: 'pc', sell_minor: 1_000,
+    reason: 'below_cost', suggested_sell_minor: 1_500, currency: 'UGX', version: 1,
+  }]);
 }
 
 describeTours('retail reports', RETAIL_REPORT_TOURS, {
@@ -80,4 +87,5 @@ describeTours('retail reports', RETAIL_REPORT_TOURS, {
   'page-stock-health': [ADMIN],
   'page-credit-control': [ADMIN],
   'page-evaluation': [ADMIN],
+  'page-prices-to-check': [ADMIN],
 }, screen, seed);

@@ -2863,3 +2863,19 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   `page-withdrawals` v2, `page-advances` v3, and new `page-expense-add`, `page-savings-add`, `page-banking-add`,
   `page-withdrawal-add`, `page-advance-add`, `page-advance-repay` (v1).
 
+## Prices to check after a cost goes up (issue #1145, ADR-171, FR-RET-122)
+
+- **Buy stock's done screen** (Purchase saved) and the **goods received page** a saved delivery opens on show, under the summary,
+  one tinted warning note when any of the delivery's items now sells below its cost or minimum profit: the warning icon, "N items
+  now sell below their cost or minimum profit." and one Check prices button (48px), nothing more. Only a person with
+  `retail.price.edit` gets it (a storekeeper who buys stock sees nothing), and only when the list is not empty.
+- **Stock, Prices to check** (`/staff/retail/prices-to-check`, in the menu's Stock group after Count stock, on the Retail page
+  under Stock, feature search "below cost", "loss", "new price"): one hint line, then one list. Opened from a done screen it is
+  kept to the delivery's items (`items=` in the address), with a link row "Show every item to check". Each row is a whole row to
+  tap that ticks or unticks the item, all ticked at first: the item's name, "Now UGX 6,000, below its cost." or "..., under the
+  minimum profit." (and "Cost UGX 6,000." for a cost reader), and the new price on the right in tabular figures. One sticky
+  primary button, "Update N prices", which says "Tick at least one item to change its price." when none is ticked. It sends
+  each chosen item through the item's own price change; the done toast says "N prices updated", and an item that changed
+  meanwhile is named in a red alert and listed again with its new suggestion. Empty: "No prices to check. Every item sells
+  above its cost and minimum profit." Tour `page-prices-to-check`.
+- No period picker, no figures above the list, no second action: the page is one job, re-pricing.

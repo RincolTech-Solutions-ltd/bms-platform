@@ -24,7 +24,7 @@ export const COUNT_STOCK = 'retail.stocktake.count';
 export const COMMIT_COUNT = 'retail.stocktake.commit';
 
 export type RetailScreen =
-  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
+  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
   | 'catalogue' | 'quickAdd' | 'products' | 'categories' | 'units' | 'suppliers' | 'buyers' | 'importer' | 'labels' | 'shopSetup'
   // The trade screens of ADR-033: offered only while their capability is on (SCREEN_CAPABILITY below).
   | 'stockByLocation' | 'inTransit' | 'priceLists' | 'customerGroups' | 'customerAccounts' | 'customerAgeing' | 'documents' | 'quotations' | 'returns'
@@ -95,6 +95,8 @@ export const PAYABLE_MANAGE = 'retail.payable.manage';
 export const SETTINGS_MANAGE = 'core.settings.manage';
 /** Prices: manual edit (ADR-020 decision 5); also the minimum profit bands of Retail settings (issue #1022). */
 export const PRICE_EDIT = 'retail.price.edit';
+/** Issue #1145 (ADR-171): the page's name in the menu, on the Retail page and in its title. */
+export const PRICES_TO_CHECK = 'Prices to check';
 /** Sales: price a line at or below the minimum profit floor (issue #64, #1022; ADR-020 decision 5). No default role holds it. */
 export const PRICE_BELOW_COST = 'retail.price.below_cost';
 export const SAVINGS_RECORD = 'retail.savings.record';
@@ -176,6 +178,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   salesAnalysis: ['retail.sale.read', ALL_SELLERS],
   margins: [PROFIT],
   stockHealth: ['retail.stock.read'],
+  // Issue #1145 (ADR-171): the items whose price is below cost or the minimum profit lead to a price change, so the price permission.
+  pricesToCheck: [PRICE_EDIT],
   creditControl: ['retail.sale.read'],
   evaluation: [PROFIT],
   // The Controls page (issue #357): voids, returns and changed prices by shop and named person; the administrator's, or a custom role's.
@@ -400,6 +404,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'usage', path: '/staff/retail/usage', label: 'Usage and damage', hint: 'Items used or damaged' },
   { screen: 'stock', path: '/staff/retail/stock', label: 'Stock', hint: 'What is on the shelf' },
   { screen: 'stocktake', path: '/staff/retail/stocktake', label: WORDS.countStock, hint: 'Count and correct stock' },
+  { screen: 'pricesToCheck', path: '/staff/retail/prices-to-check', label: PRICES_TO_CHECK, hint: 'Items selling below cost or the minimum profit, with new prices' },
   { screen: 'quickAdd', path: '/staff/retail/quick-add', label: 'Quick add', hint: 'An item, its prices and how many you have, in one tap' },
   { screen: 'transfer', path: '/staff/retail/transfer', label: 'Move stock', hint: 'Send stock to another branch' },
   { screen: 'stockByLocation', path: '/staff/retail/stock-by-location', label: 'Stores and shops', hint: 'Stock in each store and shop, and on the way' },
@@ -492,7 +497,7 @@ export const HOME_GROUPS: { id: RetailHomeGroupId; label: string }[] = [
 // without a tag picked for it here, so homeGroupOf never falls back silently.
 const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell',
-  stock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
+  stock: 'stock', stocktake: 'stock', pricesToCheck: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',

@@ -1442,6 +1442,22 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   book lists (`RecordsByShop` reads the chain back; expenses `EXPENSE_ORDER` shop, year, month, category, day and
   `EXPENSE_LEVELS` with the item). Tests: `money-group-by.dom.test.tsx`, `edit-expense.dom.test.tsx`, `design-guard.test.ts`,
   `money-pages.dom.test.tsx`, `offline/fix-moved-forms.dom.test.tsx`, `layout/money-pages.layout.test.ts`. Rule 49 of `docs/ui-rules.md`.
+- **Built (prices to check after a cost goes up, issue #1145, ADR-171, FR-RET-122):** no migration, no new permission.
+  `GET /retail/prices/to-check` (`retail.price.edit`; optional repeatable `product_id`, at most 100) and the public port
+  `retail.catalogue.PricesToCheck` (`PriceCheckService`, read only) list the active items whose own selling price is below the
+  floor of the higher of the last price paid and the highest average cost of a branch holding them (`bms_retail_profit_floor`
+  with no price list, else the cost plus one), each with `reason` (`below_cost` or `below_minimum_profit`), `version` and
+  `suggested_sell_minor`: the margin from before the cost last went up (old selling price over old cost from the price
+  history), never below the floor, rounded up to the business's usual price ending (the largest of 10,000 to 5 that 80% of its
+  prices near the target are a multiple of and no more than a tenth of it); `cost_minor` and `lowest_price_minor` only for
+  `retail.profit.read`. Price list prices and a pack's own price are not checked. PWA: Buy stock's done screen and the goods
+  received page show one tinted note with the count and Check prices (`PricesToCheckNote`) to a holder of `retail.price.edit`;
+  Stock, Prices to check (`/staff/retail/prices-to-check`, `items` keeps it to a delivery's items; menu, Retail page, feature
+  search, tour `page-prices-to-check`) lists the items ticked with the new price and one Update N prices, each through
+  `POST /retail/products/{id}/prices` under the item's version with the reason "Cost went up"; an item that changed meanwhile
+  is named and listed again. The evening report (#1144) adds `retail.catalogue` to `retail.reports`'s allowed dependencies to
+  read the port. Tests: `RetailPricesToCheckIT`, `PriceCheckServiceTest`, `prices-to-check.dom.test.tsx`,
+  `layout/prices-to-check.layout.test.ts`, `tours-retail-reports.test.tsx`, `permissions.test.ts`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API
@@ -2076,6 +2092,11 @@ Accepted (this list is the ADR index):
   behind one shared round + (`AddButton`); Group by on Expense records, the Expenses report, Savings, Banking and Withdrawals,
   read back per person and list; expenses usual order shop, year, month, category, day, the item on offer; amends ADR-168
   decisions 1 and 6, ADR-022 and ADR-167 (screens only); no migration, no API change
+- ADR-171 Prices to check after a cost goes up (Accepted, #1145, owner ask of 16 Dec 2026): the items whose own selling price is
+  below the higher of the last price paid and the highest branch average, or under the minimum profit floor a walk-in sale reads;
+  a suggested price keeping the old margin as a ratio, never below the floor, rounded up to the business's usual price ending read
+  from its own prices; `GET /retail/prices/to-check` and the port `PricesToCheck` (the evening report, #1144), read only; Update
+  prices is the existing audited price change, one per item; no migration
 
 Pending (cite only as "pending ADR-NNN"):
 
