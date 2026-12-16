@@ -1497,12 +1497,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   first sentence with an amount; the reason the sender typed and later sentences are left out, "has sent you" is money in), the
   transaction id comes only from the network's own field (`Financial Transaction Id:`, `Transaction Id:`, `TID:`), never from
   typed text, and a CSV id only from the network's id column (never a reference or external id column), the time honours AM
-  and PM, two payments in one message are `unreadable`, a CSV row whose status column holds no completed word (or a failed,
-  pending, reversed or "not" word, which wins) or a failed or reversed SMS is `not_completed`, "credited with" reads as
-  received, a message over 2,000 characters is `unreadable` before any pattern runs and every pattern scans in linear time
+  and PM, two payments in one message (two money-in sentences with different amounts, senders or times) are `unreadable`, a
+  CSV row whose status column is blank or holds no completed word (or a failed, pending, reversed or "not" word, which wins)
+  or a failed or reversed SMS is `not_completed`, "credited with" reads as received and may stand beside "received" in one
+  notice, a full stop after a currency word ("Shs. 5,000") never ends a sentence, a message over 2,000 characters is `unreadable` before any pattern runs and every pattern scans in linear time
   (no paste can hold a request), the network comes from the network's own words, a provider column or the CSV header (never the reason or
-  the sender's name), a CSV row or an SMS without an id is de-duplicated by amount, time and sender, and a CSV line is the
-  physical line; a credit payment is its own record with `sale_id` and needs no void filter (append-only, and a paid credit
+  the sender's name), a CSV row or an SMS without an id is de-duplicated by amount, time and sender (a CSV row with a date
+  only and no sender by its id only), and a CSV line is the physical line; only cash sales and mobile money payments are
+  read, never a cash payment on a credit sale or on account; a credit payment is its own record with `sale_id` and needs no void filter (append-only, and a paid credit
   sale cannot be voided); an edited sale is read on the sale date it keeps, so a re-check after Edit this sale shows it
   matched. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
   `CashSales.receivedBetween`) and `POST /lending/momo-match` (insights; repayments and deposits by read scope, a day either side).

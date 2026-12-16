@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Matches a pasted MTN MoMo or Airtel Money statement to a shop's money (issue #1147, ADR-175): read by
  * {@link MobileMoneyStatement}, matched by {@link MobileMoneyMatch} on the same day only (a sale is dated the day it is
- * made) against the shop's mobile money and cash sales, payments on credit sales and payments on account. Only a cash sale
+ * made) against the shop's mobile money and cash sales and its mobile money payments on credit sales and on account (the
+ * sales port reads no cash payment, which could never be offered). Only a cash sale
  * can be a suspected wrong method, since Edit this sale (ADR-044 decision 7) corrects its way of paying. Nothing is stored:
  * the statement, the names and the numbers in it live only in this request, and the sender's number leaves masked.
  */
@@ -78,9 +79,7 @@ class MomoMatchService {
                     "The statement covers more than " + MAX_DAYS + " days; paste up to two months at a time.");
         }
         ZoneId zone = tenant.profile().timezone();
-        List<CashSales.Received> received = sales.receivedBetween(branch, from, to).stream()
-                .filter(r -> "mobile_money".equals(r.method()) || "sale".equals(r.kind()))
-                .toList();
+        List<CashSales.Received> received = sales.receivedBetween(branch, from, to);
         Map<UUID, UUID> saleOf = new HashMap<>();
         received.stream().filter(r -> r.saleId() != null).forEach(r -> saleOf.put(r.id(), r.saleId()));
         List<Candidate> candidates = received.stream()

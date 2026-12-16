@@ -25,8 +25,8 @@ a statement holds the names and numbers of the business's customers.
    the id, type, status, network, sender name, sender number and a separate time are read when present; a row's line is the
    physical line it starts on, counting the line breaks inside quoted cells). A CSV id comes only from a column the network
    fills (`Transaction ID`, `TID`, `Financial Transaction Id`, `Receipt No`), never from a reference or external id column,
-   which holds what the payer typed, so two payments both marked "goods" are never one duplicate. A row whose status holds no
-   completed word ("Successful", "Transaction Successful", "Completed successfully", any case), or holds a failed, pending,
+   which holds what the payer typed, so two payments both marked "goods" are never one duplicate. In a file with a status
+   column, a row whose status is blank or holds no completed word ("Successful", "Transaction Successful", "Completed successfully", any case), or holds a failed, pending,
    reversed or "not" word, which wins, is `not_completed`. A CSV row's network comes from a provider or network column,
    else from the header row (MTN's `Financial Transaction Id`), never from a name, a type or a description. Otherwise the text is SMS: a message per line when there is no
    blank line; with blank lines a message per block, except that a line opening a payment (a received or sent word with an
@@ -39,14 +39,17 @@ a statement holds the names and numbers of the business's customers.
    charges apply") never hides a payment. One whose transaction words say failed, unsuccessful, cancelled, declined, reversed
    or reversal is `not_completed`. An SMS's network is read from the transaction words without the sender's name (after
    "from", or before "has sent you"), so "Reason: airtel airtime" or a sender called "MOMO SHOP" never names the wrong network
-   and drops a true repayment at the network check. One whose transaction words say received (or "sent you", or "credited with") exactly once gives the
-   first amount with its currency, the sender after "from", the date and time (AM and PM honoured) and the transaction id,
+   and drops a true repayment at the network check. One whose transaction phrase says received (or "sent you", or "credited
+   with") gives the first amount with its currency, the sender after "from", the date and time (AM and PM honoured) and the transaction id,
    all from the transaction words; the id is read only from the field the network writes (`Financial Transaction Id:`,
    `Transaction Id:`, `TID:`, a value holding a digit), never from a bare "id" or "ref" and never from what the sender typed,
-   so "Reason: id card" cannot make a real payment a duplicate. One that says received twice or more, or whose typed text
-   holds an amount with its currency, may hold two payments and is `unreadable`, never read as one. A slash or hyphen date is
-   day first. A repeated transaction id, or for a CSV row or an SMS without one the same amount, time and sender, is a
-   `duplicate`. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
+   so "Reason: id card" cannot make a real payment a duplicate. Any number of sentences may say money came in ("You have
+   received UGX 5,000 ... Your account has been credited with UGX 5,000" is one payment). One where two such sentences give
+   different amounts, senders or times, or whose typed text holds an amount with its currency, may hold two payments and is
+   `unreadable`, never read as one. A full stop after a currency word with its amount next ("Shs. 5,000", "UGX. 5,000")
+   never ends a sentence. A slash or hyphen date is day first. A repeated transaction id, or for a CSV row or an SMS without
+   one the same amount, time and sender, is a `duplicate`. A CSV row with a date only and no sender's name or number is a
+   duplicate only by its id, since two genuine payments of one amount on one day would otherwise look the same. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
    `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
    odd layout shows as unreadable lines. The routes are shared by every tenant, so no paste may hold a request for long: a
    message over 2,000 characters (a real SMS is under 500) is `unreadable` before any pattern runs, a CSV amount, status or
@@ -64,14 +67,14 @@ a statement holds the names and numbers of the business's customers.
    shared word of the name is not enough either, since common names and words like "shop" repeat, so it only ranks); the rest is `unmatched`; mobile money records left are "not on the statement". A payment on a credit sale is its own
    record (its own id, with the sale's id to open), so two payments on one sale are never one.
 4. **Retail: `POST /retail/momo-match`** in the cash book module, under `retail.cashbook.read` and the till (ADR-055). It reads
-   the shop's completed cash and mobile money sales, the cash and mobile money payments on credit sales not allocated from a
-   payment on account, and the posted payments on account, through the sales port `CashSales.receivedBetween`. A payment on
+   the shop's completed cash and mobile money sales, the mobile money payments on credit sales not allocated from a payment
+   on account, and the posted mobile money payments on account, through the sales port `CashSales.receivedBetween`. A payment on
    a credit sale needs no void or status filter: its table is append-only with no status, and a credit sale with payments
    cannot be voided (`sale_has_payments`); one made from a payment on account, which can be reversed, is left out and that
    payment is read while posted. An edited sale (ADR-044 decision 7) is read on the sale date it keeps, the day the buyer
    paid, and its voided original is not read, so a sale edited from cash to mobile money is matched when the check is run
    again; its money day only keeps a counted cash day unchanged in the cash book. Only a cash
-   sale can be a wrong method, since Edit this sale corrects its way of paying; the screen opens the sale for that one tap, or
+   sale can be a wrong method, since Edit this sale corrects its way of paying, so no cash payment is read; the screen opens the sale for that one tap, or
    tells a till without the sale history to ask the owner.
 5. **Lending: `POST /lending/momo-match`** in the insights read model, which already reads the loan and savings tables:
    repayments from the branches of `lending.loans.read` (the route's permission) and deposits from those of

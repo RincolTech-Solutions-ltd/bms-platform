@@ -27,8 +27,9 @@ import java.util.regex.Pattern;
  * and a date column are needed; the transaction id, the type, the status, the network, the sender's name and number, and a
  * separate time are read when present. The id comes only from a column the network fills ({@code Transaction ID},
  * {@code TID}, {@code Financial Transaction Id}, {@code Receipt No}), never from a reference or external id column, which
- * holds what the payer typed. A row whose status holds no completed word ("Successful", "Transaction Successful",
- * "Completed successfully", any case), or holds a failed, pending, reversed or "not" word, is skipped as
+ * holds what the payer typed. In a file with a status column, a row whose status is blank or holds no completed word
+ * ("Successful", "Transaction Successful", "Completed successfully", any case), or holds a failed, pending, reversed or
+ * "not" word, is skipped as
  * {@code not_completed}. The network comes from a provider or network column, else from the header row, never from a name or
  * a description. A row whose type says money went out (sent, transfer to, withdrawal, payment to, debit), or whose amount is
  * below zero, is skipped as {@code not_money_in}; a row's line is the physical line it starts on, a quoted cell's line breaks
@@ -41,13 +42,17 @@ import java.util.regex.Pattern;
  * {@code not_money_in}, even when a later sentence says "received"; a money-out word in a later sentence never hides a
  * payment. One whose transaction words say failed, unsuccessful, cancelled, declined, reversed or reversal is skipped as
  * {@code not_completed}. The network is read from the transaction words without the sender's name. A message whose
- * transaction words say received (or "sent you", or "credited with") exactly once is read for the first amount with its currency, the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field
- * the network writes ({@code Financial Transaction Id:}, {@code Transaction Id:}, {@code TID:}, a value holding a digit),
- * never from a bare "id" or "ref" nor from what the sender typed; one that says it twice or more, or whose typed text holds
- * an amount with its currency, may hold two payments and is skipped as {@code unreadable}, never read as one. A slash or
- * hyphen date is day first, the way both networks write it in Uganda. A date after today is skipped as {@code future_date};
- * a second line with an id already read, or a CSV row or an SMS without an id with the amount, time and sender of one
- * already read, is skipped as {@code duplicate}. A message over {@link #MAX_MESSAGE_CHARS} characters is skipped as
+ * transaction phrase says received (or "sent you", or "credited with") is read for the first amount with its currency,
+ * the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field the network
+ * writes ({@code Financial Transaction Id:}, {@code Transaction Id:}, {@code TID:}, a value holding a digit), never from a
+ * bare "id" or "ref" nor from what the sender typed. Any number of sentences may say money came in ("received ...
+ * credited with UGX 5,000"); when two of them give different amounts, senders or times, or the typed text holds an amount
+ * with its currency, the message may hold two payments and is skipped as {@code unreadable}, never read as one. A full
+ * stop after a currency word with its amount next ("Shs. 5,000") never ends a sentence. A slash or hyphen date is day
+ * first, the way both networks write it in Uganda. A date after today is skipped as {@code future_date}; a second line
+ * with an id already read, or a CSV row or an SMS without an id with the amount, time and sender of one already read, is
+ * skipped as {@code duplicate}; a CSV row with a date only and no sender's name or number is a duplicate only by its id.
+ * A message over {@link #MAX_MESSAGE_CHARS} characters is skipped as
  * {@code unreadable} before any pattern runs, and every pattern scans in time linear in what it reads, so no pasted text
  * can hold a request for long.
  */
@@ -129,7 +134,13 @@ public final class MobileMoneyStatement {
             "\\b(?:reason|message|note)\\s*:.*?(?=\\.\\s|\\.$|\\b(?:your new balance|new balance|balance|bal|financial transaction id|transaction id|tid|date)\\s*:|$)",
             Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern SENTENCE_END = Pattern.compile("\\.\\s+");
+    /**
+     * The end of a sentence: a full stop and a space, except after a currency word with its amount next ("Shs. 5,000",
+     * "UGX. 2,000"), where the full stop only shortens the word. The space is possessive, so no space is given back.
+     */
+    private static final Pattern SENTENCE_END = Pattern.compile(
+            "(?<!\\b(?:UGX|USH|SHS|USHS))\\.\\s++|(?<=\\b(?:UGX|USH|SHS|USHS))\\.\\s++(?!\\d)",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * A word of a CSV status saying the money arrived, any case ("Successful", "Transaction Successful", "Completed
@@ -268,10 +279,12 @@ public final class MobileMoneyStatement {
             if (cells.stream().allMatch(String::isBlank)) {
                 continue;
             }
-            // A failed, pending or reversed row never brought the money in, whatever its amount.
+            // A failed, pending or reversed row never brought the money in, whatever its amount; nor does a blank
+            // status in a file that has a status column, since it holds no completed word.
             String status = cell(cells, col.get("status"));
-            if (status != null
-                    && (status.length() > MAX_CELL_CHARS
+            if (col.containsKey("status")
+                    && (status == null
+                            || status.length() > MAX_CELL_CHARS
                             || NOT_DONE.matcher(status).find()
                             || !COMPLETED.matcher(status).find())) {
                 skipped.add(new Skipped(line, "not_completed"));
@@ -305,8 +318,8 @@ public final class MobileMoneyStatement {
             }
             String dateText = cell(cells, col.get("date"));
             String timeText = cell(cells, col.get("time"));
-            Optional<LocalDateTime> at =
-                    dateTime(dateText == null ? null : (timeText == null ? dateText : dateText + " " + timeText));
+            String when = dateText == null ? null : (timeText == null ? dateText : dateText + " " + timeText);
+            Optional<LocalDateTime> at = dateTime(when);
             if (at.isEmpty()) {
                 skipped.add(new Skipped(line, "no_date"));
                 continue;
@@ -320,7 +333,10 @@ public final class MobileMoneyStatement {
             String number = cell(cells, col.get("from_number"));
             String phone = phoneIn(number).or(() -> phoneIn(from)).orElse(null);
             String name = nameIn(from);
-            if (!seen.add(key(id, amount, at.get(), phone, name))) {
+            // With a date only and no sender, two genuine payments of one amount on one day look the same: such a
+            // row is a duplicate only by its id.
+            boolean comparable = id != null || phone != null || name != null || timed(when);
+            if (comparable && !seen.add(key(id, amount, at.get(), phone, name))) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
@@ -393,11 +409,9 @@ public final class MobileMoneyStatement {
                 skipped.add(new Skipped(line, "not_completed"));
                 continue;
             }
-            // No word says money came in, or more than one does: two payments run together are never read as one.
-            long saysIn = RECEIVED.matcher(SENT_YOU.matcher(words).replaceAll(" received "))
-                    .results()
-                    .count();
-            if (typedAmount || saysIn != 1 || !RECEIVED.matcher(inPhrase).find()) {
+            // The transaction phrase must say money came in, and every sentence that says so with an amount must tell
+            // of the same payment: two payments run together are never read as one.
+            if (typedAmount || !RECEIVED.matcher(inPhrase).find() || !onePayment(words)) {
                 skipped.add(new Skipped(line, "unreadable"));
                 continue;
             }
@@ -509,6 +523,42 @@ public final class MobileMoneyStatement {
             }
         }
         return "";
+    }
+
+    // JUSTIFICATION-A3: the seventh PR 1175 review: "received" and "credited with" in one notice is one payment.
+    /**
+     * Whether every sentence saying money came in with an amount and its currency tells of one payment: the same amount,
+     * and the same sender and time wherever two sentences each state one. "You have received UGX 5,000 ... Your account has
+     * been credited with UGX 5,000" is one payment; two payments run together on one line are not.
+     */
+    private static boolean onePayment(String words) {
+        String[] known = new String[3];
+        for (String sentence : SENTENCE_END.split(words)) {
+            String in = SENT_YOU.matcher(sentence).replaceAll(" received ");
+            Matcher amount = AMOUNT_WITH_CURRENCY.matcher(in);
+            if (!RECEIVED.matcher(in).find() || !amount.find()) {
+                continue;
+            }
+            Matcher from = FROM.matcher(in);
+            String[] said = {
+                (amount.group(1) != null ? amount.group(1) : amount.group(2)).replace(",", ""),
+                from.find() ? from.group(1).strip().toLowerCase(Locale.ROOT) : null,
+                dateTime(in).map(LocalDateTime::toString).orElse(null)
+            };
+            for (int i = 0; i < said.length; i++) {
+                if (said[i] != null && known[i] != null && !known[i].equals(said[i])) {
+                    return false;
+                }
+                known[i] = known[i] == null ? said[i] : known[i];
+            }
+        }
+        return true;
+    }
+
+    /** Whether the date text holds a time of day as well as the day. */
+    private static boolean timed(String text) {
+        Matcher m = DATE_TIME.matcher(text);
+        return m.find() && m.group(2) != null;
     }
 
     /** The id in the network's own field (the first one, MTN's financial id before its external one), else null. */

@@ -274,7 +274,7 @@ class JdbcCashSales implements CashSales {
                           JOIN retail_sales s ON s.id = p.sale_id
                           LEFT JOIN retail_customers c ON c.id = s.customer_id
                          WHERE s.branch_id = :branch AND p.paid_on BETWEEN :from AND :to AND s.payment_method = 'credit'
-                           AND s.status = 'completed' AND NOT p.historical AND p.method IN ('cash', 'mobile_money')
+                           AND s.status = 'completed' AND NOT p.historical AND p.method = 'mobile_money'
                            AND NOT EXISTS (SELECT 1 FROM retail_account_payment_allocations a WHERE a.sale_payment_id = p.id)
                         UNION ALL
                         SELECT 'account_payment', r.id, NULL::uuid, r.receipt_no, r.method, r.amount_minor, r.paid_on, r.created_at,
@@ -282,7 +282,7 @@ class JdbcCashSales implements CashSales {
                           FROM retail_account_payments r
                           JOIN retail_customers c ON c.id = r.customer_id
                          WHERE r.branch_id = :branch AND r.paid_on BETWEEN :from AND :to AND r.status = 'posted'
-                           AND r.method IN ('cash', 'mobile_money')
+                           AND r.method = 'mobile_money'
                          ORDER BY day, ref, kind
                         """)
                 .param("branch", branchId)

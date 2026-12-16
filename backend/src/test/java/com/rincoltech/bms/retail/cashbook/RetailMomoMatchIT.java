@@ -220,6 +220,21 @@ class RetailMomoMatchIT extends IntegrationTest {
         assertThat(record.get("sale_id").asString()).isEqualTo(sale.toString());
     }
 
+    // JUSTIFICATION-A3: the seventh PR 1175 review: the sales port reads no cash payment, so none is ever offered.
+    @Test
+    void frRet124_aCashPaymentOnACreditSaleIsNeverReadNorOffered() {
+        UUID sale = RetailTestSupport.id(cb.sale(hq, "credit", product, "2", TODAY));
+        assertThat(cb.pay(sale, 3_000, "cash", TODAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode body = match(sms(3_000, "TEST BUYER 01", "256700000108", "09:05:00", "50000000108"), ALL)
+                .getBody();
+
+        // Only a cash sale can be a suspected wrong method: a cash payment is neither matched nor missing.
+        assertThat(statuses(body.get("lines"))).containsExactly("unmatched");
+        assertThat(body.get("lines").get(0).has("record")).isFalse();
+        assertThat(body.get("not_on_statement")).isEmpty();
+    }
+
     // JUSTIFICATION-A3: the sixth PR 1175 review asked whether an edited sale shows matched on a second check.
     @Test
     void frRet124_aSaleEditedFromCashToMobileMoneyIsMatchedWhenTheCheckIsRunAgain() {
