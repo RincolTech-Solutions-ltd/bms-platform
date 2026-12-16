@@ -301,12 +301,13 @@ class PurchasingService implements QuickAddPurchase {
     }
 
     /**
-     * Issue #646: goods just bought, added through Quick add and paid from cash or mobile money, are one restock of one line,
-     * dated today, recorded by the same steps as Buy stock, in Quick add's transaction (its key covers a retry).
+     * Issue #646: goods just bought, added through Quick add and paid from cash or mobile money, are one restock dated today,
+     * recorded by the same steps as Buy stock, in Quick add's transaction (its key covers a retry). Issue #1161: split across
+     * shops, the line names each shop's quantity, so each shop's share leaves that shop's own account.
      */
     @Override
     @Transactional
-    public Bought buy(UUID branchId, UUID productId, BigDecimal qty, long costMinor, String method, Level level) {
+    public Bought buy(List<Share> shares, UUID productId, long costMinor, String method, UUID supplierId, Level level) {
         // Issue #695: bought by the carton, the whole cartons are one pack line at the carton price, as Buy stock
         // records it, and only the pieces left over are at the piece cost, so the cash that leaves is what the
         // cartons cost. A level that is no active pack of the item is refused, never booked at the piece cost; so is a
@@ -322,25 +323,27 @@ class PurchasingService implements QuickAddPurchase {
                                 "paid_level_unit_id",
                                 "unknown_pack_unit",
                                 "The item has no such package. Choose how you bought it again."))));
-        BigDecimal whole = factor == null ? BigDecimal.ZERO : qty.divideToIntegralValue(factor);
-        BigDecimal loose = qty.subtract(whole.multiply(factor == null ? BigDecimal.ZERO : factor));
-        List<PurchaseLineRequest> lines = new ArrayList<>();
-        if (loose.signum() > 0 || whole.signum() == 0) {
-            lines.add(new PurchaseLineRequest(
-                    productId, costMinor, null, List.of(new BranchQty(branchId, loose)), null, null, null));
+        List<BranchQty> loose = new ArrayList<>();
+        List<BranchQty> whole = new ArrayList<>();
+        for (Share share : shares) {
+            BigDecimal packs = factor == null ? BigDecimal.ZERO : share.qty().divideToIntegralValue(factor);
+            BigDecimal rest = share.qty().subtract(packs.multiply(factor == null ? BigDecimal.ZERO : factor));
+            if (rest.signum() > 0 || packs.signum() == 0) {
+                loose.add(new BranchQty(share.branchId(), rest));
+            }
+            if (packs.signum() > 0) {
+                whole.add(new BranchQty(share.branchId(), packs));
+            }
         }
-        if (whole.signum() > 0) {
-            lines.add(new PurchaseLineRequest(
-                    productId,
-                    level.costMinor(),
-                    null,
-                    List.of(new BranchQty(branchId, whole)),
-                    level.unitId(),
-                    null,
-                    null));
+        List<PurchaseLineRequest> lines = new ArrayList<>();
+        if (!loose.isEmpty()) {
+            lines.add(new PurchaseLineRequest(productId, costMinor, null, loose, null, null, null));
+        }
+        if (!whole.isEmpty()) {
+            lines.add(new PurchaseLineRequest(productId, level.costMinor(), null, whole, level.unitId(), null, null));
         }
         PurchaseRequest r = new PurchaseRequest(
-                null, clock.today(tenant.profile().timezone()), method, "Quick add", lines, null, null);
+                supplierId, clock.today(tenant.profile().timezone()), method, "Quick add", lines, null, null);
         // The bounds Buy stock's route checks before record(), so nothing Buy stock refuses is taken here; named by the
         // Quick add field the value came from.
         // Review of #716: a problem on the package line is named by the package fields it came from.
@@ -348,7 +351,7 @@ class PurchasingService implements QuickAddPurchase {
         List<FieldProblem> problems = validator.validate(r).stream()
                 .map(v -> {
                     String path = v.getPropertyPath().toString();
-                    String field = whole.signum() > 0 && path.startsWith(packLine + ".")
+                    String field = !whole.isEmpty() && path.startsWith(packLine + ".")
                             ? packLineField(path)
                             : quickAddField(path);
                     return new FieldProblem(field, "invalid", v.getMessage());
@@ -357,8 +360,40 @@ class PurchasingService implements QuickAddPurchase {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        Purchase made = record(r);
-        return new Bought(made.id(), made.purchaseNo(), made.totalMinor());
+        // Review of #1163: each shop's share is what record() credits that shop's account, the journal's own figure.
+        Booked done = recorded(r);
+        return new Bought(
+                done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
+    }
+
+    /**
+     * Issue #1161: Add many with "I just bought these", one purchase of the list at the shop, a line per item at the price
+     * typed, recorded by Buy stock's own steps in the import's transaction (its key covers a retry).
+     */
+    @Override
+    @Transactional
+    public Bought buyAll(UUID branchId, List<Item> items, String method, UUID supplierId) {
+        List<PurchaseLineRequest> lines = items.stream()
+                .map(i -> new PurchaseLineRequest(
+                        i.productId(),
+                        i.costMinor(),
+                        null,
+                        List.of(new BranchQty(branchId, i.qty())),
+                        null,
+                        null,
+                        null))
+                .toList();
+        PurchaseRequest r = new PurchaseRequest(
+                supplierId, clock.today(tenant.profile().timezone()), method, "Add many items", lines, null, null);
+        List<FieldProblem> problems = validator.validate(r).stream()
+                .map(v -> new FieldProblem("paid_from", "invalid", v.getPropertyPath() + ": " + v.getMessage()))
+                .toList();
+        if (!problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
+        Booked done = recorded(r);
+        return new Bought(
+                done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
     private static String quickAddField(String path) {
@@ -388,6 +423,16 @@ class PurchasingService implements QuickAddPurchase {
      * own history row. Products are locked in id order first.
      */
     private Purchase record(PurchaseRequest sent) {
+        return recorded(sent).made();
+    }
+
+    /**
+     * Review of #1163: the purchase and what it credits each branch's cash, mobile money or supplier account, the very
+     * amounts the journal of each branch posts, so Quick add's split never works them out a second time.
+     */
+    private record Booked(Purchase made, Map<UUID, Long> paidByBranch) {}
+
+    private Booked recorded(PurchaseRequest sent) {
         LocalDate today = clock.today(tenant.profile().timezone());
         // ADR-120: the app dates the purchase today when no date is sent.
         PurchaseRequest r = sent.purchasedOn() != null
@@ -665,16 +710,19 @@ class PurchasingService implements QuickAddPurchase {
                 id,
                 into.size() == 1 ? into.iterator().next() : null);
         Purchase made = repo.find(id).orElseThrow();
+        Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
         if (sizesKept.isEmpty()) {
-            return made;
+            return new Booked(made, paidByBranch);
         }
         // Issue #624: the line whose "use from now on" was left out says so, so nobody is told the opposite.
-        return made.withLinesAndTotal(
-                made.lines().stream()
-                        .map(l -> sizesKept.containsKey(l.id()) ? l.withSizeKept(sizesKept.get(l.id())) : l)
-                        .toList(),
-                made.totalMinor(),
-                Boolean.TRUE.equals(made.partial()));
+        return new Booked(
+                made.withLinesAndTotal(
+                        made.lines().stream()
+                                .map(l -> sizesKept.containsKey(l.id()) ? l.withSizeKept(sizesKept.get(l.id())) : l)
+                                .toList(),
+                        made.totalMinor(),
+                        Boolean.TRUE.equals(made.partial())),
+                paidByBranch);
     }
 
     /** D23, issue #554: the line asks for its size to become the pack's usual size. */

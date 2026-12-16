@@ -3,19 +3,20 @@ title: How do I add an item quickly?
 job: items
 order: 10
 module: retail
-needs: retail.catalogue.manage, retail.stock.read
+needs: retail.catalogue.manage, retail.stock.read, retail.profit.read
 screens: /staff/retail/quick-add
-words: quick add, quick, add item, add stock, how many I have, how many I have now, add an item and its stock, item and stock, starting stock, one tap, opening stock, just bought, paid from cash, take the money from cash, cartons, carton, comes in cartons, loose pieces, group, packages, boxes, how do you usually buy it, carton price
+words: quick add, quick, add item, add stock, how many I have, how many I have now, add an item and its stock, item and stock, starting stock, one tap, opening stock, just bought, paid with, paid from cash, cash, mobile money, on credit, supplier, several shops, each shop, split, cartons, carton, boxes, loose pieces, category, group, packages, buying price per carton, carton price, stock I had before using the app
 ---
-Quick add puts a new item, its prices and how many you have in one form. One tap saves them all.
+Quick add puts a new item, its prices, how many you have at each shop and how you paid in one form. One tap saves them all.
 
 1. Open **Quick add** under Stock in the menu. On a phone it is under **More**. A shop with no items yet also shows **Quick add an item** on Home and Sell.
-2. Type the **Name** and the **Selling price**. The **Buying price** is optional. Type **How many do you have here now?** and check **Where**: it starts with the branch you are in, and you can pick a store.
-3. Choose the group in **Category**, right under the name. It is needed, and the group you chose last time at this shop is chosen for you. No group fits? Choose + Add a group at the foot of the list, type its name and tap Add group: it is chosen and what you typed stays. The unit starts as a piece. Buy or sell it in cartons, boxes or other packages? Answer Yes to **Do you buy or sell it in boxes, cartons or other packages?** and add each package as on Add an item: the package, how many pieces (or smaller packages) one holds, and what it is used for. Then **How do you usually buy it, and for how much?**: choose Carton and type what one carton costs, and BMS works out the price of one piece. **How many do you have here now?** then takes the full cartons and the loose pieces. Add a **Photo** if you like.
-4. Tap **Add**. BMS saves the item, its packages and its stock together and says what it added, such as "Test bulb added: 600 pc at Test Store", or "Test bulb added: 3 cartons and 5 pieces at Test Shop One". Tap **Add another** for the next item, or **Sell it** to put it on a sale.
+2. Type the **Name** and choose its **Category**. It is needed, and the category you chose last time at this shop is chosen for you. None fits? Choose + Add a category, type its name and tap Add category: it is chosen and what you typed stays. The unit starts as a piece. Then type the buying price and the selling price of one piece. Both are needed: profit is worked out from the buying price.
+3. Type how many pieces you have at each shop: one box for each shop, and leave a box empty for a shop that gets none. Then choose **Paid with**: **Cash** or **Mobile money** takes the money from each shop's own till, **On credit** is owed to the supplier you choose (+ Add a supplier if they are new), and **Stock I had before using the app** is only for stock you had when you started. What comes out at each shop shows before you tap Add.
+4. Sell it in boxes or cartons too? Answer **Yes** to **Do you also sell it in boxes or cartons?**, choose the package, type how many pieces one holds and its selling price. BMS shows what one costs you. Bought it by the carton? Under the buying price choose carton and type what one carton cost: BMS works out the price of one piece.
+5. Add a **Photo** if you like, then tap **Add**. BMS saves the item and the stock at every shop together and says what it added. Tap **Add another** for the next item, or **Sell it** to put it on a sale.
 
-> Already have an item with that name? Tap **Use the existing one and just add stock**. The number you typed is added to the stock it already has there: 50 and 10 more make 60. Other items are never changed.
+> Already have an item with that name? Tap **Use the existing one and just add stock**. The pieces you typed are added to the stock it already has there: 50 and 10 more make 60. Other items are never changed.
 
-> Just bought the goods with money from the shop? Tick **I just bought these, take the money from cash**, type the buying price, and choose Cash or Mobile money: the total comes out of that branch's money, as Buy stock does. Leave it off for goods you already had. For a bigger delivery or one from a supplier, use Buy stock in the menu.
+> Only someone who sees buying prices can add items. If you cannot, ask the owner.
 
-> Quick add needs the internet. Without it, connect, then tap **Add** again.
+> Quick add needs the internet to pay for stock or to add to several shops. Without it, Stock I had before using the app at one shop is kept on the phone and sent later.

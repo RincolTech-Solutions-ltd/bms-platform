@@ -2161,6 +2161,13 @@ Accepted (this list is the ADR index):
   shops, items and buyers as codes, no name, phone, date or typed text; a line passes only with amounts and percentages sent and
   no other name, blame or advice
 
+- ADR-174 Every item comes in bought (Accepted, #1161, pilot owner): only someone who sees buying prices adds items (403
+  `add_item_needs_buying_prices` on every path that makes one), a buying price on every add (422 `cost_required` on Quick add, Add
+  many, Add an item and sizes; only a Quick add or a list a phone kept with an older build, whose `offline` block has no `"rules": 2`, is taken without one), Quick add in the owner's order with one box per shop (`shops`, one request, one key, each shop checked, a bought split
+  is one purchase paid from each shop's own till), Paid with (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
+  using the app) on Quick add and Add many (`paid_from` on the import), Category wording, and `sold_without_cost` on the daily
+  profit; amends ADR-101; no migration
+
 Pending (cite only as "pending ADR-NNN"):
 
 - ADR-012 Credit scoring model beyond the rules-based default

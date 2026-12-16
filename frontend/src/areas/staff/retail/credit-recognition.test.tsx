@@ -6,7 +6,7 @@ import type { Dashboard } from '../../../api/retail-analytics';
 import type { DailyProfit } from '../../../api/retail';
 import { CANNOT_SWITCH_OFF, CreditRecognitionSetting, RECOGNITION_CHOICES, recognitionOf, recognitionSentences, ruleStarted, startDay } from './credit-recognition';
 import { DashboardView } from './dashboard';
-import { ProfitTable } from './profit';
+import { ProfitTable, SOLD_WITHOUT_COST_LIMIT, SoldWithoutCost } from './profit';
 
 const renderToString = (node: ReactElement) => render(node).replaceAll('<!-- -->', '');
 
@@ -251,5 +251,29 @@ describe('the daily profit report', () => {
   it('shows no such tile when nothing was counted at the sale', () => {
     const html = renderToString(<ProfitTable report={straddle({ counted_at_sale_minor: 0 })} />);
     expect(summaryOf(html)).not.toContain('counted at the sale');
+  });
+});
+
+// JUSTIFICATION-A3: the review of #1163 asks that a full list is said as at least that many; the report's own test.
+describe('items sold with no buying price on the daily profit (issue #1161, review of #1163)', () => {
+  const sold = (n: number) => Array.from({ length: n }, (_, i) => ({ product_id: `p${i}`, code: `TST-${i}`, description: `Test Item ${i}`, qty: '2', sales_minor: 1800 }));
+  const report = (n: number): DailyProfit => ({
+    from: '2026-10-19', to: '2026-10-20', currency: 'UGX', rows: [], sales_minor: 1000, cost_of_sales_minor: 600, usage_cost_minor: 0, stocktake_difference_minor: 0, profit_minor: 400, sold_without_cost: sold(n),
+  });
+
+  it('counts the items when the list is not full', () => {
+    const html = renderToString(<SoldWithoutCost report={report(2)} />);
+    expect(html).toContain('2 items were sold with no buying price');
+    expect(html).not.toContain('At least');
+  });
+
+  it('says at least, never a total, when the server sent the most it names', () => {
+    const html = renderToString(<SoldWithoutCost report={report(SOLD_WITHOUT_COST_LIMIT)} />);
+    expect(html).toContain(`At least ${SOLD_WITHOUT_COST_LIMIT} items were sold with no buying price`);
+    expect(html).toContain(`The ${SOLD_WITHOUT_COST_LIMIT} sold for the most are listed.`);
+  });
+
+  it('shows nothing when every item sold had a buying price', () => {
+    expect(renderToString(<SoldWithoutCost report={report(0)} />)).toBe('');
   });
 });

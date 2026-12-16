@@ -182,7 +182,11 @@ final class CatalogueApi {
             @NotNull UUID categoryId,
             @NotNull UUID unitId,
 
-            @NotNull @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @PositiveOrZero
+            @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @Schema(
+                    description = "What was paid for one. Needed: left out or 0 is refused with 422 cost_required"
+                            + " (issue #1161, ADR-174)")
             Long costMinor,
 
             @NotNull @PositiveOrZero @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
@@ -1135,10 +1139,11 @@ final class CatalogueApi {
             @NotNull UUID categoryId,
             @NotNull UUID unitId,
 
-            @NotNull
             @PositiveOrZero
             @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
-            @Schema(description = "Each variant's cost unless it has its own; 0 without retail.profit.read")
+            @Schema(
+                    description = "Each variant's cost unless it has its own. A variant left with none or 0 is refused"
+                            + " with 422 cost_required (issue #1161, ADR-174)")
             Long costMinor,
 
             @NotNull
@@ -1438,11 +1443,30 @@ final class CatalogueApi {
             UUID branchId,
 
             // Issue #870: sent only by a list kept on the phone offline (ADR-067 decision 13).
-            @Valid ImportOffline offline) {
+            @Valid ImportOffline offline,
+
+            // Left out of the key's hash when absent, so a key stored before ADR-174 still replays.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Pattern(regexp = "cash|mobile_money|credit")
+            @Schema(
+                    description =
+                            "Issue #1161 (ADR-174): the rows' quantities were bought at branch_id and paid from its cash or"
+                                    + " mobile money, or owed to supplier_id on credit (retail.purchase.create there): one"
+                                    + " purchase, a line per row with a qty, at the row's cost_price, which every such row then"
+                                    + " needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app")
+            String paidFrom,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1161: with paid_from credit, the supplier owed; refused otherwise")
+            UUID supplierId) {
+
+        ImportRequest(String csv, UUID branchId, ImportOffline offline) {
+            this(csv, branchId, offline, null, null);
+        }
 
         /** What the Idempotency-Key covers: the list without its offline block (ADR-067 decision 13). */
         ImportRequest forKey() {
-            return new ImportRequest(csv, branchId, null);
+            return new ImportRequest(csv, branchId, null, paidFrom, supplierId);
         }
     }
 
@@ -1463,7 +1487,13 @@ final class CatalogueApi {
             @Schema(
                     description = "The server's time when the phone was last online",
                     requiredMode = Schema.RequiredMode.REQUIRED)
-            java.time.Instant onlineAsOf) {}
+            java.time.Instant onlineAsOf,
+
+            @Schema(
+                    description = "Issue #1161 (ADR-174): the client rules version of the build that kept the list."
+                            + " Builds that ask a buying price on every add send 2; a list without it, from an older"
+                            + " build, is taken without buying prices as it was made")
+            Integer rules) {}
 
     @Schema(name = "RetailProductImportRow")
     record ImportRow(
@@ -1515,7 +1545,44 @@ final class CatalogueApi {
             int stockAdded,
 
             @Schema(description = "Issue #870: where the quantities go; null when no row has one")
-            UUID branchId) {}
+            UUID branchId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Issue #1161: the purchase recorded for a list bought (paid_from); absent otherwise")
+            String purchaseNo,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1161: what left the shop's cash or mobile money, or is owed; absent otherwise")
+            Long paidMinor) {
+
+        ImportResult(
+                boolean dryRun,
+                int rowsRead,
+                int added,
+                int skipped,
+                int errors,
+                List<String> categoriesCreated,
+                List<String> unitsCreated,
+                List<ImportRow> rows,
+                int stockAdded,
+                UUID branchId) {
+            this(
+                    dryRun,
+                    rowsRead,
+                    added,
+                    skipped,
+                    errors,
+                    categoriesCreated,
+                    unitsCreated,
+                    rows,
+                    stockAdded,
+                    branchId,
+                    null,
+                    null);
+        }
+    }
 
     // ---- Pack sizes (ADR-033, issue #194) ------------------------------------------------------
 

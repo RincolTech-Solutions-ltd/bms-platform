@@ -30,6 +30,22 @@ public interface RetailCatalogue {
      */
     long MAX_AMOUNT_MINOR = 10_000_000_000_000L;
 
+    /**
+     * Issue #1161 (ADR-174), review of #1163: the client rules version a phone build writes in every offline block it keeps
+     * ({@code rules}). A build that asks a buying price on every add writes this or more; an older build writes none. It is
+     * the one marker of a pre-rule client: no calendar date, no temporary id.
+     */
+    int COST_RULES = 2;
+
+    /**
+     * Issue #1161: an add (Quick add, Add many) a phone kept offline with a build from before the rule, taken without a buying
+     * price as it was made. False for every add sent online, and for an offline one whose block says {@code rules} of
+     * {@link #COST_RULES} or more.
+     */
+    static boolean keptBeforeCostRule(boolean offline, Integer rules) {
+        return offline && (rules == null || rules < COST_RULES);
+    }
+
     /** Issue #624 (ADR-099): what a pack is for, as stored in retail_product_units.purpose and sent by the API. */
     String PACK_BUY = "buy";
 
@@ -271,7 +287,9 @@ public interface RetailCatalogue {
      * null unit counts it in the shop's piece unit (Piece, or pc when the business uses that); either is made when the
      * business has none of that name, and a switched-off one is refused as on Items. Issue #695: its packages are made with
      * it, as a new item's packs on Items (ADR-106, ADR-107), so a refused package saves nothing. Issue #1055: with
-     * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151).
+     * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151). Issue
+     * #1161 (ADR-174): with {@code keptBeforeCostRule} (see {@link #keptBeforeCostRule(boolean, Integer)}) it is made
+     * without a buying price; otherwise it needs one, as on Items (422 {@code cost_required}).
      */
     NewItem createItem(
             String description,
@@ -281,7 +299,8 @@ public interface RetailCatalogue {
             long sellMinor,
             String duplicateReason,
             List<NewPack> packs,
-            UUID clientRef);
+            UUID clientRef,
+            boolean keptBeforeCostRule);
 
     /** The code of a sale or a delivery kept offline that names a new item the server has not recorded (issue #1055). */
     String NEW_ITEM_NOT_RECORDED = "new_item_not_recorded";

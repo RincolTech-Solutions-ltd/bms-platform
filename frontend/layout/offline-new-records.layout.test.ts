@@ -8,7 +8,8 @@ import { openLayout } from './open';
 // (layout/offline-new-records.html), on the real Buy stock and Quick add forms:
 // 1. Buy stock: a supplier added in the shared add sheet is kept on the phone and chosen at once; the delivery naming it is
 //    saved on the phone.
-// 2. Quick add: said before anything is typed that the item and its stock are kept; the Quick add is saved on the phone.
+// 2. Quick add: said before anything is typed that the item and its stock are kept; with its buying price and Stock I had
+//    before using the app at one shop (issue #1161, ADR-174), the Quick add is saved on the phone.
 // 3. Back online, the supplier reaches the server first, then the delivery and the Quick add in the order they were made, each
 //    once, however often the outbox runs. The local server makes a supplier once under its temporary id and refuses (422, as
 //    the real server refuses a supplier it does not know) a delivery naming a temporary id it has not made, so a wrong order
@@ -104,15 +105,19 @@ async function buyFromANewSupplier(page: Page) {
   await page.getByTestId('kept-on-phone').first().waitFor();
 }
 
-/** Quick add: a new item and how many there are here, saved on the phone. */
+/** Quick add: a new item, its buying price, how many there are at one shop as stock had before the app, saved on the phone. */
 async function quickAdd(page: Page) {
+  const branch = await page.evaluate(() => (window as unknown as { branch: string }).branch);
   await page.getByTestId('qa-offline-before').waitFor();
   await page.locator('#qa-category').click();
   await page.getByRole('listbox', { name: 'Categories' }).getByRole('option').first().click();
   await page.locator('#qa-name').fill('Test Offline Nylon 1055');
+  // Issue #1161 (ADR-174): the buying price is typed on every add, and each shop has its own box.
+  await page.locator('#qa-cost').fill('1200');
   await page.locator('#qa-sell').fill('2000');
-  if (await page.locator('#qa-cost').count()) await page.locator('#qa-cost').fill('1200');
-  if (await page.locator('#qa-qty').count()) await page.locator('#qa-qty').fill('3');
+  await page.locator(`#qa-qty-${branch}`).fill('3');
+  // Paid with is Cash at first, which needs the internet; stock had before the app at one shop is what the phone keeps.
+  await page.getByRole('radio', { name: 'Stock I had before using the app' }).click();
   await page.locator('form[aria-label="Quick add"]').getByRole('button', { name: 'Add', exact: true }).click();
   await page.waitForFunction(() => (window as unknown as { outbox: () => string[] }).outbox().some((s) => s.startsWith('quick-add:')));
 }

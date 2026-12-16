@@ -512,12 +512,53 @@ class CatalogueService {
 
     // ---- Products ------------------------------------------------------------------------
 
+    static final String ADD_NEEDS_COST = "Only someone who sees buying prices can add items. Ask the owner.";
+
+    /**
+     * Issue #1161 (ADR-174, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,
+     * and only by someone who sees buying prices. Checked on every way a new item is made (Add an item, Quick add, Add it
+     * here, sizes and colours, Import items); a 403 of its own, since the catalogue permission alone no longer adds items.
+     */
+    static void requireBuyingPriceAccess() {
+        if (!CurrentPrincipal.require().hasPermission(PROFIT_READ)) {
+            throw new ApiException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "add_item_needs_buying_prices",
+                    "Permission denied",
+                    ADD_NEEDS_COST);
+        }
+    }
+
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 4) asks for the buying price on Add an item and sizes; one shared
+    // check.
+    /**
+     * Issue #1161 (ADR-174), review of #1163: a new item comes with what was paid for one on every route that makes it (422
+     * {@code cost_required} on {@code field}). There is no exception here: a temporary id ({@code client_ref}) is no marker,
+     * and only a Quick add or a list kept offline by a build from before the rule ({@link RetailCatalogue#keptBeforeCostRule})
+     * skips this check, at its own caller.
+     */
+    void requireCost(Long costMinor, String field) {
+        if (costMinor != null && costMinor > 0) {
+            return;
+        }
+        throw ApiException.validation(List.of(new FieldProblem(field, "cost_required", "Type what you paid for one.")));
+    }
+
     /**
      * FR-RET-01, FR-RET-02: the product and its first history row, source {@code initial}. Issue #689 (ADR-106): it is never
      * counted in a package, and its packs are made in the same transaction, so a refused pack saves nothing.
      */
     @Transactional
     Made create(CreateProductRequest r) {
+        return create(r, false);
+    }
+
+    /**
+     * As {@link #create(CreateProductRequest)}; with {@code keptBeforeCostRule} (a Quick add kept offline by a build from
+     * before the rule, {@link RetailCatalogue#keptBeforeCostRule}, issue #1161, ADR-174) the item is made without a buying
+     * price.
+     */
+    private Made create(CreateProductRequest r, boolean keptBeforeCostRule) {
         // Issue #1055 (ADR-151): an item added on a phone with no network is made once under its temporary id.
         if (r.clientRef() != null) {
             // Review of #1056: a temporary id is the phone's own random id, never an item's; one that is would send
@@ -553,6 +594,13 @@ class CatalogueService {
                 return new Made(withPacks(visible(first)), true);
             }
         }
+        requireBuyingPriceAccess();
+        if (!keptBeforeCostRule) {
+            requireCost(r.costMinor(), "cost_minor");
+        }
+        // CI on #1163: cost_minor may be left out, so requireCost answers cost_required; only a Quick add kept offline
+        // before the rule gets here without one, and its item is made at 0 as before.
+        long costMinor = r.costMinor() == null ? 0L : r.costMinor();
         // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
         // resolved here to the record it became before anything is checked.
         UUID categoryId = refs.resolved(NewRecordRefs.Kind.CATEGORY, r.categoryId());
@@ -578,7 +626,7 @@ class CatalogueService {
                 unitId,
                 null,
                 r.sellMinor(),
-                r.costMinor(),
+                costMinor,
                 currentTenant.profile().currency(),
                 true,
                 null,
@@ -599,7 +647,7 @@ class CatalogueService {
                         "initial",
                         null,
                         null,
-                        r.costMinor(),
+                        costMinor,
                         null,
                         r.sellMinor(),
                         p.currency(),
@@ -774,7 +822,9 @@ class CatalogueService {
             long sellMinor,
             String duplicateReason,
             List<RetailCatalogue.NewPack> packs,
-            UUID clientRef) {
+            UUID clientRef,
+            boolean keptBeforeCostRule) {
+        requireBuyingPriceAccess();
         UUID by = CurrentPrincipal.require().userId();
         boolean categoryMade = false;
         UUID category = categoryId;
@@ -830,8 +880,18 @@ class CatalogueService {
                                         k.holdsQty(),
                                         k.usualBuy()))
                         .toList();
-        Product p = create(new CreateProductRequest(
-                        null, description, category, unit, costMinor, sellMinor, duplicateReason, asked, clientRef))
+        Product p = create(
+                        new CreateProductRequest(
+                                null,
+                                description,
+                                category,
+                                unit,
+                                costMinor,
+                                sellMinor,
+                                duplicateReason,
+                                asked,
+                                clientRef),
+                        keptBeforeCostRule)
                 .product();
         // Read again: the answer of create leaves out the cost for someone who may not read it.
         return new RetailCatalogue.NewItem(

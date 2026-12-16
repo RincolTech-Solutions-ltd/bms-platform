@@ -90,6 +90,8 @@ async function fillItem(how?: 'Take a picture' | 'Choose a photo', file: File = 
   await screen.findByRole('option', { name: 'piece' });
   fireEvent.change(screen.getByLabelText(/^Single unit/), { target: { value: 'u1' } });
   fireEvent.change(screen.getByLabelText(/^Selling price/), { target: { value: '9000' } });
+  // Issue #1161 (ADR-174): a new item is added with its buying price.
+  if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
   if (how) fireEvent.change(screen.getByLabelText(how), { target: { files: [file] } });
 }
 
@@ -178,6 +180,8 @@ describe('a photo with Add it here', () => {
     fireEvent.change(within(form).getByLabelText(/^Single unit/), { target: { value: 'u1' } });
     fireEvent.change(within(form).getByLabelText(/^Buying price/), { target: { value: '6000' } });
     fireEvent.change(within(form).getByLabelText(/^Selling price/), { target: { value: '9000' } });
+    // Issue #1161 (ADR-174): a new item is added with its buying price.
+    if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
     const qty = within(form).queryByLabelText(/^Quantity bought/);
     if (qty) fireEvent.change(qty, { target: { value: '3' } });
     fireEvent.change(within(form).getByLabelText('Take a picture'), { target: { files: [picture()] } });
@@ -200,6 +204,8 @@ describe('a photo with Add it here', () => {
     fireEvent.change(within(form).getByLabelText(/^Single unit/), { target: { value: 'u1' } });
     fireEvent.change(within(form).getByLabelText(/^Buying price/), { target: { value: '6000' } });
     fireEvent.change(within(form).getByLabelText(/^Selling price/), { target: { value: '9000' } });
+    // Issue #1161 (ADR-174): a new item is added with its buying price.
+    if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
     const qty = within(form).queryByLabelText(/^Quantity bought/);
     if (qty) fireEvent.change(qty, { target: { value: '3' } });
     fireEvent.change(within(form).getByLabelText('Take a picture'), { target: { files: [picture()] } });

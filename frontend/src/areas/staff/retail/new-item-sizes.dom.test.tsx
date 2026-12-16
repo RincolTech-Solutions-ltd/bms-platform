@@ -78,6 +78,8 @@ async function fill() {
   await screen.findByRole('option', { name: 'Bulb' });
   fireEvent.change(screen.getByLabelText(/^Single unit/), { target: { value: 'u1' } });
   fireEvent.change(screen.getByLabelText(/^Selling price/), { target: { value: '4000' } });
+  // Issue #1161 (ADR-174): a new item is added with its buying price.
+  if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
 }
 
 const chip = (group: string, name: string) => within(screen.getByRole('group', { name: group })).getByRole('button', { name });

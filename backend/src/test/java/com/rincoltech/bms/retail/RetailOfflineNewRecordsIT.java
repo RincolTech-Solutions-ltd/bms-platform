@@ -7,6 +7,7 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -221,6 +222,8 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 unitRef,
                 "sell_minor",
                 2_000,
+                "cost_minor",
+                1_200,
                 "qty",
                 "3",
                 "branch_id",
@@ -447,6 +450,8 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 category,
                 "sell_minor",
                 2_500,
+                "cost_minor",
+                1_500,
                 "qty",
                 "6",
                 "branch_id",
@@ -476,6 +481,101 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                         t.tenantId(),
                         item))
                 .isEqualTo(1);
+    }
+
+    // JUSTIFICATION-A3: the review of #1163 asks that only a Quick add kept before ADR-174 skips the buying price; one
+    // test.
+    /**
+     * Issue #1161 (ADR-174), review of #1163 (findings 3 and 5): a Quick add kept on a phone by a build from before every add
+     * needed a buying price (an offline block without {@code rules}) is taken without one; one kept by a build that writes
+     * {@code rules} 2 is refused with cost_required and nothing is made. The marker is the block, never a calendar date, so
+     * the times here are an hour ago on the clock the server reads and the test never expires.
+     */
+    @Test
+    void NFR_OFF_15_onlyAQuickAddKeptBeforeTheRuleIsTakenWithoutItsBuyingPrice() {
+        Instant made = Instant.now().minus(Duration.ofHours(1));
+        Map<String, Object> kept = body(
+                "description",
+                "Test Offline Old Pail",
+                "sell_minor",
+                2_500,
+                "qty",
+                "2",
+                "branch_id",
+                hq,
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        made.toString(),
+                        "online_as_of",
+                        made.minus(Duration.ofHours(1)).toString()));
+        ResponseEntity<JsonNode> old =
+                keyed("/quick-add", kept, UUID.randomUUID().toString());
+        assertThat(old.getStatusCode()).as("%s", old.getBody()).isEqualTo(HttpStatus.CREATED);
+        // The catalogue that makes the item reads the same marker as Quick add, so the item is made as it was kept.
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ? AND cost_minor = 0",
+                        t.tenantId(),
+                        "Test Offline Old Pail"))
+                .isEqualTo(1);
+
+        Map<String, Object> late = body(
+                "description",
+                "Test Offline New Pail",
+                "sell_minor",
+                2_500,
+                "qty",
+                "2",
+                "branch_id",
+                hq,
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        made.toString(),
+                        "online_as_of",
+                        made.minus(Duration.ofHours(1)).toString(),
+                        "rules",
+                        RetailCatalogue.COST_RULES));
+        ResponseEntity<JsonNode> refused =
+                keyed("/quick-add", late, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("cost_required");
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ?",
+                        t.tenantId(),
+                        "Test Offline New Pail"))
+                .isZero();
+    }
+
+    // JUSTIFICATION-A3: the review of #1163 (finding 4) asks for a test that a temporary id no longer skips the price.
+    /**
+     * Issue #1161 (ADR-174), review of #1163 (finding 4): a temporary id is no marker of an old build. An item sent with a
+     * fresh client_ref and no buying price is refused with cost_required, whatever the date, and nothing is made.
+     */
+    @Test
+    void NFR_OFF_15_anItemWithATemporaryIdStillNeedsItsBuyingPrice() {
+        UUID category = RetailTestSupport.id(post("/categories", body("name", "Test Offline Buckets")));
+        UUID unit = RetailTestSupport.id(post("/units", body("name", "u-off-bucket")));
+        ResponseEntity<JsonNode> refused = post(
+                "/products",
+                body(
+                        "description",
+                        "Test Offline Free Bucket",
+                        "category_id",
+                        category,
+                        "unit_id",
+                        unit,
+                        "sell_minor",
+                        1_500,
+                        "client_ref",
+                        UUID.randomUUID()));
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("cost_required");
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ?",
+                        t.tenantId(),
+                        "Test Offline Free Bucket"))
+                .isZero();
     }
 
     /** Review of #1058, must-fix 1: money leaves a till only online, so a Quick add kept offline never pays from one. */

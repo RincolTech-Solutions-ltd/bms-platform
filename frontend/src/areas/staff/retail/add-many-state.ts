@@ -94,6 +94,8 @@ export const QTY_TO_ADD = 'Type how many you are adding, more than 0.';
 export const QTY_PLACES = 'Use at most 3 places after the point.';
 export const SELL_NEEDED = 'Type the selling price.';
 export const SELL_BELOW = 'The selling price is below the buying price. Check it, or save it like this.';
+/** Issue #1161 (ADR-174): every item is added with what was paid for one. */
+export const COST_NEEDED = 'Type the buying price: what you paid for one.';
 
 const whole = () => {
   const places = exponentOf(RETAIL_CURRENCY) ?? 0;
@@ -157,6 +159,8 @@ export interface CheckContext {
   profit: boolean;
   /** May add stock at the chosen shop; without it rows are sent with no quantity. */
   mayCount: boolean;
+  /** Issue #1161: the list was bought (Cash, Mobile money or On credit), so every row with a quantity needs its price. */
+  bought?: boolean;
 }
 
 /** The group a row goes under when none is chosen and none was used before: the import files it under General. */
@@ -164,6 +168,7 @@ export const GENERAL = 'General';
 
 /** The import file of the rows: a header, then a line each; the buying price only for whoever may see it. */
 export function listCsv(rows: CsvRow[], profit: boolean, withQty: boolean): string {
+  // Issue #1161: a row that adds to an item already in the list carries its price too, for a list bought.
   const header = ['description', 'category', 'unit', ...(withQty ? ['qty'] : []), ...(profit ? ['cost_price'] : []), 'sell_price', 'stock_only'];
   const body = rows.map((r) => [r.description, r.category, r.unit, ...(withQty ? [r.qty ?? ''] : []), ...(profit ? [r.cost ?? ''] : []), r.sell ?? '', r.stockOnly ? 'yes' : '']);
   return [header, ...body].map((cells) => cells.map(csvCell).join(',')).join('\n') + '\n';
@@ -185,23 +190,28 @@ export function checkRows(rows: ListRow[], ctx: CheckContext): RowCheck[] {
     const group = ctx.groups[i] ?? '';
     const categoryText = r.pastedCategory ?? ((group && ctx.categoryName?.(group)) || GENERAL);
     if (r.addTo) {
-      // Only stock is added to an item already in the list, so the quantity is needed.
+      // Only stock is added to an item already in the list, so the quantity is needed; bought, its price too (issue #1161).
       const adds = 'qty' in qty ? qty.qty : undefined;
       if (adds === undefined && !errors.qty) errors.qty = QTY_TO_ADD;
+      const paidFor = ctx.bought && ctx.profit ? readPrice(r.cost) : { minor: null };
+      if ('error' in paidFor) errors.cost = paidFor.error;
+      else if (ctx.bought && ctx.profit && !paidFor.minor) errors.cost = COST_NEEDED;
       if (r.refused) errors[fieldOf(r.refused.field)] = r.refused.message;
       if (Object.keys(errors).length > 0 || adds === undefined) return { errors };
-      return { errors, send: { description: r.name.trim(), category: categoryText, unit: unitText, qty: adds, stockOnly: true } };
+      return { errors, send: { description: r.name.trim(), category: categoryText, unit: unitText, qty: adds, stockOnly: true, ...(ctx.bought && ctx.profit ? { cost: plainNumber(r.cost) } : {}) } };
     }
     const key = `${nameKey(r.name)}|${unit || nameKey(unitText)}`;
     if (r.name.trim() === '') errors.name = NAME_NEEDED;
     else if (seen.has(key)) errors.name = `This name is on row ${(seen.get(key) ?? 0) + 1} too. Change one of them.`;
     else seen.set(key, i);
-    const made = [r.pastedCategory ? `the group ${r.pastedCategory}` : '', r.pastedUnit ? `the unit ${r.pastedUnit}` : ''].filter(Boolean);
+    const made = [r.pastedCategory ? `the category ${r.pastedCategory}` : '', r.pastedUnit ? `the unit ${r.pastedUnit}` : ''].filter(Boolean);
     const sell = readPrice(r.sell);
     if ('error' in sell) errors.sell = sell.error;
     else if (sell.minor === null) errors.sell = SELL_NEEDED;
     const cost = ctx.profit ? readPrice(r.cost) : { minor: null };
     if ('error' in cost) errors.cost = cost.error;
+    // Issue #1161 (ADR-174): every item comes in bought, so it is added with its buying price.
+    else if (ctx.profit && !cost.minor) errors.cost = COST_NEEDED;
     if (r.refused) errors[fieldOf(r.refused.field)] = r.refused.message;
     const sellMinor = 'minor' in sell ? sell.minor : null;
     const costMinor = 'minor' in cost ? cost.minor : null;

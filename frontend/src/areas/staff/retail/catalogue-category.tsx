@@ -8,6 +8,7 @@ import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { Editing, ProductCard, ProductForm, useItemView } from './catalogue-products';
 import { ItemAddedNext } from './next-steps';
+import { ADD_NEEDS_COST, mayAddItems } from './permissions';
 import { ScreenLink } from './screen-link';
 import { ScreenToast } from './toast';
 import { Gate, Problem, changeFailureText, requireVersion, useProfitAccess, useToast } from './ui';
@@ -88,6 +89,7 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
   useCrumbLabel(category?.name);
   const canManage = (me.permissions ?? []).includes(MANAGE);
   const canPrice = (me.permissions ?? []).includes('retail.price.edit');
+  const mayAdd = mayAddItems(me);
   const back = () => setView({ mode: 'list' });
   // Issue #700: the item Add an item just saved, whose next steps lead the list.
   const [added, setAdded] = useState<Product | undefined>(undefined);
@@ -125,6 +127,8 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
             <p className="cluster">
               {category?.active === false
                 ? <span className="hint">Switch this category on to add items to it.</span>
+                // Issue #1161 (ADR-174), review of #1163: only someone who sees buying prices adds items, here as on Items.
+                : !mayAdd ? <span className="hint" data-tour="category-add-item" data-testid="category-needs-cost">{ADD_NEEDS_COST}</span>
                 : <button type="button" className="rt-primary" data-tour="category-add-item" disabled={!category} onClick={() => setView({ mode: 'new' })}>Add an item</button>}
             </p>
           )}
@@ -135,12 +139,12 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
           <div data-tour="category-items">
             {items.isPending && <p className="loading">Loading</p>}
             <Problem error={items.error} />
-            {category && items.data && list.length === 0 && <p className="empty-state">No items in {category.name} yet. Tap Add an item to add the first one.</p>}
+            {category && items.data && list.length === 0 && <p className="empty-state">No items in {category.name} yet.{mayAdd ? ' Tap Add an item to add the first one.' : ''}</p>}
             <ul style={{ listStyle: 'none', padding: 0 }}>{list.map(card)}</ul>
           </div>
         </>
       )}
-      {category && view.mode === 'new' && <ProductForm category={category} onSaved={saved} onCancel={back} onOpen={open} />}
+      {category && view.mode === 'new' && mayAdd && <ProductForm category={category} onSaved={saved} onCancel={back} onOpen={open} />}
       <ScreenToast.Provider value={show}>
         {(view.mode === 'edit' || view.mode === 'price') && <Editing id={view.id} mode={view.mode} onSaved={saved} onCancel={back} onOpen={open} />}
       </ScreenToast.Provider>

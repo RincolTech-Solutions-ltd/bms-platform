@@ -87,6 +87,7 @@ class FamilyService {
     /** FR-RET-51: the item and every variant of the sizes and colours chosen once, each with its first price history row. */
     @Transactional
     Family create(CreateFamilyRequest r) {
+        CatalogueService.requireBuyingPriceAccess();
         catalogue.requireCategoryAndUnit(r.categoryId(), r.unitId(), null, null);
         // Issue #689 (ADR-106): a new item with sizes is never counted in a package either.
         catalogue.refusePackageUnit(r.unitId());
@@ -97,9 +98,15 @@ class FamilyService {
             throw CatalogueService.codeMadeByApp("base_code", CatalogueService.MADE_BY_APP);
         }
         String base = repo.nextItemCode(r.categoryId());
+        // CI on #1163: a cost left out plans at 0, so the check below answers cost_required rather than a 400.
+        long cost = r.costMinor() == null ? 0L : r.costMinor();
         List<Planned> plan =
-                VariantGrid.plan(base, r.sizes(), r.colours(), r.variants(), r.costMinor(), r.sellMinor(), Set.of(), 0);
+                VariantGrid.plan(base, r.sizes(), r.colours(), r.variants(), cost, r.sellMinor(), Set.of(), 0);
         requireSome(plan);
+        // Issue #1161 (ADR-174), review of #1163: every size and colour is added with what was paid for one.
+        for (Planned p : plan) {
+            catalogue.requireCost(p.costMinor(), "cost_minor");
+        }
         // Issue #697 (ADR-111): Add an item's packages, checked before anything is written, then made on every size.
         List<PackRequest> packs = r.packs() == null ? List.of() : r.packs();
         List<String> purposes = catalogue.checkPacks(packs);

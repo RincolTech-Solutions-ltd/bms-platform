@@ -126,6 +126,18 @@ describe('the setup helper on Import items', () => {
     expect(await screen.findByText('Add the selling price.')).toBeTruthy();
   });
 
+  it('asks the buying price of a drafted item, never marked optional (review of #1163, must-fix 1, ADR-174)', async () => {
+    draw(<ImportPage helperApi={helper({ draftItems: vi.fn().mockResolvedValue(twoItems) })} />);
+    fireEvent.change(await screen.findByLabelText('Your items, one on each line'), { target: { value: 'padlock' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read my list' }));
+    const costs = (await screen.findAllByLabelText('Buying price')) as HTMLInputElement[];
+    expect(costs[0]!.value).toBe('');
+    expect(screen.getByTestId('draft-item-0').textContent).not.toContain('(optional)');
+    expect(screen.queryByText('Add the buying price.')).toBeNull();
+    fireEvent.blur(costs[0]!);
+    expect(await screen.findByText('Add the buying price.')).toBeTruthy();
+  });
+
   it('offers a photo only when a provider reads pictures', async () => {
     draw(<ImportPage helperApi={helper({ status: () => Promise.resolve({ enabled: true, photos: false }) })} />);
     expect(await screen.findByRole('radio', { name: 'File' })).toBeTruthy();

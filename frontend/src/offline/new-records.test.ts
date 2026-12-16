@@ -92,7 +92,8 @@ describe('a record added on the phone (#1055, ADR-153)', () => {
       now: new Date(T0),
     });
     expect(quick.entry?.path).toBe('/api/v1/retail/quick-add');
-    expect(quick.entry?.body.offline).toEqual({ occurred_at: new Date(T0).toISOString() });
+    // Issue #1161 (ADR-174): this build says its rules version, so the server asks the buying price of its Quick add.
+    expect(quick.entry?.body.offline).toEqual({ occurred_at: new Date(T0).toISOString(), rules: 2 });
     expect(newItemRef(quick)).toBe('qa-key');
     expect(newItemsOf([quick]).map((p) => p.description)).toEqual(['Test Nylon Rope']);
   });

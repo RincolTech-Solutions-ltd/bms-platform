@@ -232,12 +232,12 @@ class RetailItemCodesIT extends IntegrationTest {
     void theImportFillsBlankCodesFromEachRowsCategoryAndKeepsTypedOnes() {
         UUID bulbs = api.category("Bulbs");
         codeOf(add(bulbs, null, "Test bulb 9W"));
-        String csv = "code,description,category,unit,sell_price\n"
-                + ",Test bulb 12W,Bulbs,test-piece,2000\n"
-                + "BLB-0002,Test bulb 15W,Bulbs,test-piece,2500\n"
-                + ",Test bulb 18W,bulbs,test-piece,3000\n"
-                + ",Test extension 4 way,Extensions,test-piece,9000\n"
-                + "OWN-7,Test extension 6 way,Extensions,test-piece,12000\n";
+        String csv = "code,description,category,unit,sell_price,cost_price\n"
+                + ",Test bulb 12W,Bulbs,test-piece,2000,1500\n"
+                + "BLB-0002,Test bulb 15W,Bulbs,test-piece,2500,1800\n"
+                + ",Test bulb 18W,bulbs,test-piece,3000,2200\n"
+                + ",Test extension 4 way,Extensions,test-piece,9000,7000\n"
+                + "OWN-7,Test extension 6 way,Extensions,test-piece,12000,9500\n";
         ResponseEntity<JsonNode> dry = api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMINISTRATOR);
         assertThat(dry.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(dry.getBody().get("added").asInt()).isEqualTo(5);
@@ -262,7 +262,9 @@ class RetailItemCodesIT extends IntegrationTest {
         // A file without a code column at all is read as every code blank.
         ResponseEntity<JsonNode> noColumn = api.post(
                 "/products/import?dry_run=false",
-                Map.of("csv", "description,category,unit,sell_price\nTest bulb 30W,Bulbs,test-piece,4000\n"),
+                Map.of(
+                        "csv",
+                        "description,category,unit,sell_price,cost_price\nTest bulb 30W,Bulbs,test-piece,4000,3000\n"),
                 ADMINISTRATOR);
         assertThat(noColumn.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(codesByName()).containsEntry("Test Bulb 30W", "BLB-0005");
@@ -275,10 +277,10 @@ class RetailItemCodesIT extends IntegrationTest {
         // read; without it (the default, the test above) a row's code is kept.
         UUID bulbs = api.category("Bulbs");
         codeOf(add(bulbs, null, "Test bulb 9W"));
-        String csv = "code,description,category,unit,sell_price\n"
-                + "BLB-0007,Test bulb 12W,Bulbs,test-piece,2000\n"
-                + ",Test bulb 15W,Bulbs,test-piece,2500\n"
-                + "BLB-0001,Test bulb 18W,Bulbs,test-piece,3000\n";
+        String csv = "code,description,category,unit,sell_price,cost_price\n"
+                + "BLB-0007,Test bulb 12W,Bulbs,test-piece,2000,1500\n"
+                + ",Test bulb 15W,Bulbs,test-piece,2500,1800\n"
+                + "BLB-0001,Test bulb 18W,Bulbs,test-piece,3000,2200\n";
         // Unticked, BLB-0001 is held by an item, so that row is reported in the dry run and skipped.
         JsonNode kept = api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMINISTRATOR)
                 .getBody();
@@ -350,10 +352,10 @@ class RetailItemCodesIT extends IntegrationTest {
     @Test
     void applyingABlankCodeFileAgainAddsNothingAndARepeatedRowIsAddedOnce() {
         api.category("Bulbs");
-        String csv = "code,description,category,unit,sell_price\n"
-                + ",Test bulb 12W,Bulbs,test-piece,2000\n"
-                + ",Test bulb 15W,Bulbs,test-piece,2500\n"
-                + ",Test bulb 15W,Bulbs,test-piece,2500\n";
+        String csv = "code,description,category,unit,sell_price,cost_price\n"
+                + ",Test bulb 12W,Bulbs,test-piece,2000,1500\n"
+                + ",Test bulb 15W,Bulbs,test-piece,2500,1800\n"
+                + ",Test bulb 15W,Bulbs,test-piece,2500,1800\n";
         ResponseEntity<JsonNode> first = api.post("/products/import?dry_run=false", Map.of("csv", csv), ADMINISTRATOR);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(first.getBody().get("added").asInt()).isEqualTo(2);

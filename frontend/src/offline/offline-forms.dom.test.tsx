@@ -352,6 +352,38 @@ describe('a daily form with no network', () => {
     expect(back.key).not.toBe('k-fix');
   });
 
+  // JUSTIFICATION-A3: the review of #1163 asks that an add refused for its buying price offers Fix or Discard; one test of each.
+  it('asks the buying price in Fix of a Quick add kept with none, and offers only Discard when its maker may not see buying prices (issue #1161)', async () => {
+    const { EntryState } = await import('./entry-state');
+    const { offlineEntry } = await import('./entries');
+    const offline = testOffline(admin, { online: false });
+    const kept = (key: string, code: string, message: string) => ({
+      ...offlineEntry({ kind: 'quick-add', key, scope: offline?.scope ?? '', branchId: branch, branchName: 'Test Shop A', body: { description: 'Test Kept Lamp', sell_minor: 3000, category_id: 'c1', qty: '2.000', branch_id: branch, client_ref: key }, detail: 'Test Kept Lamp', now: new Date() }),
+      state: 'failed' as const,
+      error: { code, message },
+    });
+    const refused = kept('k-cost', 'validation_failed', 'Type what you paid for one.');
+    await offline?.engine.queue(refused);
+    mount(<EntryState item={refused} />, offline);
+    fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    const fix = await screen.findByTestId('new-item-fix');
+    fireEvent.click(within(fix).getByRole('button', { name: 'Send it again' }));
+    expect(within(fix).getByText('Type what you paid for one, in UGX.')).toBeTruthy();
+    fireEvent.change(within(fix).getByLabelText(/^Buying price/), { target: { value: '2000' } });
+    fireEvent.click(within(fix).getByRole('button', { name: 'Send it again' }));
+    await waitFor(() => expect(offline?.engine.snapshot().items[0]?.state).not.toBe('failed'));
+    expect(offline?.engine.snapshot().items[0]?.entry?.body).toMatchObject({ cost_minor: 2000, client_ref: 'k-cost' });
+    cleanup();
+
+    const noAccess = kept('k-403', 'add_item_needs_buying_prices', 'Only someone who sees buying prices can add items. Ask the owner.');
+    await offline?.engine.queue(noAccess);
+    mount(<EntryState item={noAccess} />, offline);
+    expect(screen.getByTestId('needs-cost-discard').textContent).toBe('Ask the owner to add this item, then Discard it here.');
+    expect(screen.queryByRole('button', { name: 'Fix' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
   // JUSTIFICATION-A3: the third review of #839 asks for the closed till's words and for no Fix on an entry the server may hold.
   it('shows a closed till refusal in the server words, and offers no Fix when the server may have recorded it', async () => {
     const { EntryState } = await import('./entry-state');

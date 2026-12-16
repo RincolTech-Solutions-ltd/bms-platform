@@ -248,6 +248,7 @@ class SetupHelperIT extends IntegrationTest {
                 .isEqualTo(1);
 
         // The rows, written as the screen writes them (setup-helper-state.ts itemsCsv), pass the real import's check.
+        // Review of #1163, must-fix 1: a buying price the draft left blank is typed on the screen first (fabricated).
         StringBuilder csv = new StringBuilder("description,category,unit,cost_price,sell_price\n");
         for (JsonNode r : rows) {
             csv.append(String.join(
@@ -256,7 +257,7 @@ class SetupHelperIT extends IntegrationTest {
                             r.get("category").asString(),
                             r.get("unit").asString(),
                             r.get("cost_price_minor").isNull()
-                                    ? ""
+                                    ? "18000"
                                     : r.get("cost_price_minor").asString(),
                             r.get("sell_price_minor").asString()))
                     .append('\n');

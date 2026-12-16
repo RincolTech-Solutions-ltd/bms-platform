@@ -626,8 +626,8 @@ class RetailSellingPacksIT extends IntegrationTest {
     void theImportAddsAPackByTheSameRulesAsAddingOne() {
         UUID piece = api.unit("piece");
         usual(carton, piece, "buy");
-        String csv = "code,description,category,unit,sell price,pack unit,pack factor\n"
-                + "IMP-SP1,Test imported pens,Test Category,piece,100,carton,12\n";
+        String csv = "code,description,category,unit,sell price,cost price,pack unit,pack factor\n"
+                + "IMP-SP1,Test imported pens,Test Category,piece,100,60,carton,12\n";
         ResponseEntity<JsonNode> applied =
                 api.post("/products/import?dry_run=false", Map.of("csv", csv), ADMIN + "," + SETTINGS);
         assertThat(applied.getStatusCode()).as("%s", applied.getBody()).isEqualTo(HttpStatus.OK);

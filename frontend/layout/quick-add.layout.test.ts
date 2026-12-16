@@ -17,20 +17,23 @@ afterAll(async () => {
   await browser?.close();
 });
 
-// Issue #695: with cartons on, Yes, a carton of 24 and How many in cartons and pieces fit a 412px phone and a laptop, and on
-// the laptop every field keeps to the form's column.
+// Issue #695: with cartons on, Yes and a carton of 24 fit a 412px phone and a laptop, and on the laptop every field keeps to the
+// form's column. Issue #1161: the prices, each shop's box and what a carton costs fit too.
 // JUSTIFICATION-A3: the issue moves Quick add onto the package rows; the check of the old carton field follows them.
 describe.each([412, 1280])('Quick add in cartons at %ipx wide', (width) => {
-  it('fits, with the package rows, full cartons and loose pieces', async () => {
+  it('fits, with the package rows, the prices and each shop', async () => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, ...(width < 720 ? { hasTouch: true, isMobile: true } : {}) });
     await openLayout(page, 'layout/quick-add.html?packs=1', page.getByRole('radio', { name: 'Yes' }));
     await page.getByRole('radio', { name: 'Yes' }).click();
     await page.locator('#item-pack-unit-1').selectOption('u9');
     await page.fill('#item-pack-size-1', '24');
-    await page.locator('#qa-qty-packs').waitFor();
+    // Issue #1161: the buying price per piece or per carton, side by side with the selling price, and one box per shop.
+    await page.fill('#qa-cost', '1000');
+    await page.getByTestId('package-cost').waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     const form = await page.evaluate(() => document.querySelector('form')?.getBoundingClientRect().right ?? Infinity);
-    for (const id of ['item-pack-unit-1', 'item-pack-size-1', 'qa-qty-packs', 'qa-qty']) {
+    const shop = await page.evaluate(() => document.querySelector('[id^="qa-qty-"]')?.id ?? 'qa-qty-');
+    for (const id of ['item-pack-unit-1', 'item-pack-size-1', 'qa-cost', 'qa-sell', shop]) {
       const box = await page.evaluate((x) => document.getElementById(x)?.getBoundingClientRect().toJSON(), id);
       expect(box?.right, id).toBeLessThanOrEqual(form + 0.5);
       expect(box?.height, `${id} is a 48px target`).toBeGreaterThanOrEqual(47.5);

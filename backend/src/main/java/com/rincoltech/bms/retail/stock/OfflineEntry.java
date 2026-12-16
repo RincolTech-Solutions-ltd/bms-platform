@@ -56,7 +56,15 @@ public record OfflineEntry(
         @Schema(
                 description = "The server's time when the phone was last online",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        Instant onlineAsOf) {
+        Instant onlineAsOf,
+
+        // Issue #1161 (ADR-174), review of #1163: the one marker of a build from before every add needed its buying
+        // price.
+        @Schema(
+                description = "Issue #1161 (ADR-174): the client rules version of the build that kept the entry. Builds"
+                        + " that ask a buying price on every add send 2; read only by Quick add, where a block without"
+                        + " it (an older build) is taken without a buying price as it was made")
+        Integer rules) {
 
     /** How far before {@code online_as_of} an entry may say it was made (as an offline sale's prices_as_of, decision 6). */
     public static final Duration CLOCK_BEHIND_SKEW = Duration.ofMinutes(2);

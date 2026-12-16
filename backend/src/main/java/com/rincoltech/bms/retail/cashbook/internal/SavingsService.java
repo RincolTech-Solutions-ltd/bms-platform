@@ -207,7 +207,7 @@ class SavingsService {
             Instant at = day.isBefore(dated)
                     ? dated.atStartOfDay(support.zone()).toInstant().minusSeconds(1)
                     : day.atStartOfDay(support.zone()).toInstant();
-            support.offlineDay(new OfflineEntry(at, at), null, "business_date", branch);
+            support.offlineDay(new OfflineEntry(at, at, null), null, "business_date", branch);
             return;
         }
         support.businessDate(day, "business_date");

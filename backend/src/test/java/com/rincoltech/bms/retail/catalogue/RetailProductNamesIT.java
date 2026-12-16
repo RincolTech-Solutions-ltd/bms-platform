@@ -265,13 +265,13 @@ class RetailProductNamesIT extends IntegrationTest {
 
     @Test
     void theCsvImportSkipsAndReportsARepeatedName() {
-        String header = "code,description,category,unit,sell price";
+        String header = "code,description,category,unit,sell price,cost price";
         create("NM-1", "Test Pipe 20mm", metres, null, ADMIN);
         String csv = header + "\n"
-                + "IMP-1,test  pipe 20mm,Test Wiring,test-metre,900\n"
-                + "IMP-2,Test Elbow,Test Wiring,test-metre,500\n"
-                + "IMP-3,TEST ELBOW.,Test Wiring,test-metre,500\n"
-                + "IMP-4,Test Elbow,Test Wiring,test-roll,500\n";
+                + "IMP-1,test  pipe 20mm,Test Wiring,test-metre,900,700\n"
+                + "IMP-2,Test Elbow,Test Wiring,test-metre,500,300\n"
+                + "IMP-3,TEST ELBOW.,Test Wiring,test-metre,500,300\n"
+                + "IMP-4,Test Elbow,Test Wiring,test-roll,500,300\n";
         ResponseEntity<JsonNode> done = api.post("/products/import?dry_run=false", Map.of("csv", csv), ADMINISTRATOR);
         assertThat(done.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode rows = done.getBody().get("rows");

@@ -13,6 +13,9 @@ import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldW
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
 
+/** Issue #1161 (ADR-174): the server's 403 for a new item from someone who does not see buying prices. */
+export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
+
 /**
  * Waiting, sending, sent (or sent and waiting for an administrator, ADR-091), not recorded, or held for its maker (issue
  * #852, `name` theirs when known), in plain words.
@@ -87,7 +90,10 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
   const fix = maybeRecorded || (stalePrice && !online) ? undefined : item.entry?.fix;
-  const fixHere = !maybeRecorded && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
+  // Issue #1161 (ADR-174): a new item refused because its maker does not see buying prices cannot be fixed on this phone: it
+  // says who adds it, and only Discard is offered.
+  const noCostAccess = item.error?.code === ADD_NEEDS_COST_CODE;
+  const fixHere = !maybeRecorded && !noCostAccess && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix) return;
@@ -117,6 +123,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
       ) : (
         <p className="sync-reason">{entryStateWords(item)}</p>
       )}
+      {noCostAccess && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !online && <p className="muted" data-testid="stale-price-online">Fix it when the phone is back online: the price is then read again.</p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap Fix again.</p>}
       {asking ? (
@@ -134,12 +141,12 @@ export function EntryState({ item }: { item: OutboxItem }) {
         </div>
       ) : (
         <div className="cluster">
-          {(fix || fixHere) && (
+          {(fix || fixHere) && !noCostAccess && (
             <button type="button" className="btn-sm" onClick={() => void fixIt()}>
               Fix
             </button>
           )}
-          {!stalePrice && (
+          {!stalePrice && !noCostAccess && (
             <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
               Send again
             </button>
@@ -170,19 +177,26 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const staff = useOptionalStaff();
   const mayAddAnyway = item.error?.code === 'duplicate_product_name' && (staff?.me.permissions ?? []).includes('core.settings.manage');
   const [reason, setReason] = useState('');
+  // Issue #1161 (ADR-174): an item kept with no buying price, refused for it once the rule applies to it, gets one here, from
+  // someone who sees buying prices.
+  const askCost = !(typeof body.cost_minor === 'number' && body.cost_minor > 0) && (staff?.me.permissions ?? []).includes('retail.profit.read');
+  const [cost, setCost] = useState('');
+  const costMinor = askCost ? parseMinor(cost, RETAIL_CURRENCY) : null;
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const nameProblem = name.trim() === '' ? 'Type what the item is.' : null;
   const sellProblem = sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null;
+  const costProblem = askCost && (costMinor === null || costMinor <= 0) ? `Type what you paid for one, in ${RETAIL_CURRENCY}.` : null;
   const reasonProblem = reason.trim() !== '' && reason.trim().length < 5 ? 'Say why in at least 5 characters, or change the name.' : null;
   const save = () => {
     setTried(true);
-    if (!item.entry || nameProblem || sellProblem || reasonProblem || sellMinor === null) return;
+    if (!item.entry || nameProblem || sellProblem || costProblem || reasonProblem || sellMinor === null) return;
     const description = name.trim();
     const rest = Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'duplicate_reason'));
+    const paid = askCost && costMinor !== null ? { cost_minor: costMinor } : {};
     void offline?.engine.amendNewItem(item.id, {
-      body: { ...rest, description, sell_minor: sellMinor, ...(mayAddAnyway && reason.trim() ? { duplicate_reason: reason.trim() } : {}) },
+      body: { ...rest, description, sell_minor: sellMinor, ...paid, ...(mayAddAnyway && reason.trim() ? { duplicate_reason: reason.trim() } : {}) },
       words: `${item.entry.kind === 'quick-add' ? 'Quick add' : 'New item'}, ${description}`,
-      newItem: shown ? { ...shown, description, sell_minor: sellMinor } : undefined,
+      newItem: shown ? { ...shown, description, sell_minor: sellMinor, ...paid } : undefined,
     });
     onDone();
   };
@@ -198,6 +212,16 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
         showError={tried}
         control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
       />
+      {askCost && (
+        <Field
+          id={`fix-${item.id}-cost`}
+          label={`${WORDS.buyingPrice} (${RETAIL_CURRENCY})`}
+          required
+          error={costProblem}
+          showError={tried}
+          control={(props) => <MoneyAmountInput {...props} value={cost} onChange={setCost} autoComplete="off" />}
+        />
+      )}
       {mayAddAnyway && (
         <Field id={`fix-${item.id}-reason`} label="Or add it anyway: why it is a different item" optional value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} error={reasonProblem} showError={tried} autoComplete="off" />
       )}

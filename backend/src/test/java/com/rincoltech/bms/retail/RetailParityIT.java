@@ -175,7 +175,7 @@ class RetailParityIT extends IntegrationTest {
 
     @Test
     void noPercentWhenTheValueAtCostIsZero() {
-        UUID free = api.product("PAR-FREE", 0, 500);
+        UUID free = api.productWithoutCost("PAR-FREE", 500);
         api.stockUp(t.headOffice(), free, "2");
         JsonNode v = ok(api.get("/reports/valuation?branch_id=" + t.headOffice(), ADMIN));
         for (JsonNode r : v.get("rows")) {

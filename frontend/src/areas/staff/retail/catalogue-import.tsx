@@ -142,8 +142,8 @@ function FileImport({ helperApi, shop }: { helperApi: SetupHelperApi; shop?: str
     <>
       <div data-tour="import-note">
         <Note>
-          The first row names the columns: code, description, category, unit{profit ? ', buying price (if you wish)' : ''}, selling price. Then one item on each row. A code in the file is kept, unless you tick Let the app make the codes below. Leave a code empty, or leave out the code column, and the app gives the item the next code of its category, such as BLB-0001.
-          {profit ? '' : ' Leave the buying price out.'} Check the file first: nothing is saved until you add the items.
+          The first row names the columns: code, description, category, unit{profit ? ', buying price' : ''}, selling price. Then one item on each row. A code in the file is kept, unless you tick Let the app make the codes below. Leave a code empty, or leave out the code column, and the app gives the item the next code of its category, such as BLB-0001.
+          {profit ? ' Every new item needs its buying price.' : ' Leave the buying price out.'} Check the file first: nothing is saved until you add the items.
         </Note>
       </div>
       {/* Review of #871: the helper's reading stays an administrator's (ADR-102), so an owner without it never sees the box. */}

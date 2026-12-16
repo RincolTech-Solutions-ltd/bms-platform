@@ -200,7 +200,7 @@ class RetailSizesInAddItemIT extends IntegrationTest {
         shirt.put("name", "Test Work Shirt");
         shirt.put("category_id", category);
         shirt.put("unit_id", bulb);
-        shirt.put("cost_minor", 0);
+        shirt.put("cost_minor", 4_000);
         shirt.put("sell_minor", 9_000);
         shirt.put("sizes", List.of("Size 7", "M"));
         shirt.put("colours", List.of("Sky Blue"));

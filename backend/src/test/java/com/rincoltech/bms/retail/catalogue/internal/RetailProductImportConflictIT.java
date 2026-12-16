@@ -63,9 +63,9 @@ class RetailProductImportConflictIT extends IntegrationTest {
                 "/products/import?dry_run=false",
                 Map.of(
                         "csv",
-                        "code,description,category,unit,sell price\n"
-                                + "IMP-NEW,Test new,Test New Category,roll,100\n"
-                                + "IMP-CLASH,Test clash,Test New Category,roll,100\n"),
+                        "code,description,category,unit,sell price,cost price\n"
+                                + "IMP-NEW,Test new,Test New Category,roll,100,60\n"
+                                + "IMP-CLASH,Test clash,Test New Category,roll,100,60\n"),
                 ADMINISTRATOR);
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -104,8 +104,8 @@ class RetailProductImportConflictIT extends IntegrationTest {
                 "/products/import?dry_run=false",
                 Map.of(
                         "csv",
-                        "code,description,category,unit,sell price,pack unit,pack factor\n"
-                                + "IMP-PACK,Test packed item,Test New Category,piece,100,test carton,12\n"),
+                        "code,description,category,unit,sell price,cost price,pack unit,pack factor\n"
+                                + "IMP-PACK,Test packed item,Test New Category,piece,100,60,test carton,12\n"),
                 ADMINISTRATOR);
 
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CONFLICT);

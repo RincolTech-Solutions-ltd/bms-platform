@@ -2522,7 +2522,7 @@
             "type" : "array"
           },
           "cost_minor" : {
-            "description" : "Each variant's cost unless it has its own; 0 without retail.profit.read",
+            "description" : "Each variant's cost unless it has its own. A variant left with none or 0 is refused with 422 cost_required (issue #1161, ADR-174)",
             "format" : "int64",
             "maximum" : 10000000000000,
             "minimum" : 0,
@@ -2588,7 +2588,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "category_id", "cost_minor", "name", "sell_minor", "unit_id" ]
+        "required" : [ "category_id", "name", "sell_minor", "unit_id" ]
       },
       "CreateRetailProductRequest" : {
         "properties" : {
@@ -2607,6 +2607,7 @@
             "type" : "string"
           },
           "cost_minor" : {
+            "description" : "What was paid for one. Needed: left out or 0 is refused with 422 cost_required (issue #1161, ADR-174)",
             "format" : "int64",
             "maximum" : 10000000000000,
             "minimum" : 0,
@@ -2643,7 +2644,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "category_id", "cost_minor", "description", "sell_minor", "unit_id" ]
+        "required" : [ "category_id", "description", "sell_minor", "unit_id" ]
       },
       "CreateSavingsProductRequest" : {
         "properties" : {
@@ -14619,6 +14620,13 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "sold_without_cost" : {
+            "description" : "Issue #1161 (ADR-174): the items sold in the period with no buying price (a line costed at 0), so their whole price counts as profit; most sold first. Empty when every item sold had one",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSoldWithoutCost"
+            },
+            "type" : "array"
+          },
           "stocktake_difference_minor" : {
             "description" : "Committed stock-take differences at cost: negative for a loss, positive for a gain; included in profit_minor",
             "format" : "int64",
@@ -18004,6 +18012,11 @@
             "description" : "The server's time when the phone was last online",
             "format" : "date-time",
             "type" : "string"
+          },
+          "rules" : {
+            "description" : "Issue #1161 (ADR-174): the client rules version of the build that kept the entry. Builds that ask a buying price on every add send 2; read only by Quick add, where a block without it (an older build) is taken without a buying price as it was made",
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "required" : [ "occurred_at", "online_as_of" ]
@@ -20048,6 +20061,11 @@
             "description" : "The server's time when the phone was last online",
             "format" : "date-time",
             "type" : "string"
+          },
+          "rules" : {
+            "description" : "Issue #1161 (ADR-174): the client rules version of the build that kept the list. Builds that ask a buying price on every add send 2; a list without it, from an older build, is taken without buying prices as it was made",
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "required" : [ "occurred_at", "online_as_of" ]
@@ -20067,6 +20085,16 @@
           },
           "offline" : {
             "$ref" : "#/components/schemas/RetailProductImportOffline"
+          },
+          "paid_from" : {
+            "description" : "Issue #1161 (ADR-174): the rows' quantities were bought at branch_id and paid from its cash or mobile money, or owed to supplier_id on credit (retail.purchase.create there): one purchase, a line per row with a qty, at the row's cost_price, which every such row then needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app",
+            "pattern" : "cash|mobile_money|credit",
+            "type" : "string"
+          },
+          "supplier_id" : {
+            "description" : "Issue #1161: with paid_from credit, the supplier owed; refused otherwise",
+            "format" : "uuid",
+            "type" : "string"
           }
         },
         "required" : [ "csv" ]
@@ -20096,6 +20124,15 @@
           "errors" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "paid_minor" : {
+            "description" : "Issue #1161: what left the shop's cash or mobile money, or is owed; absent otherwise",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchase_no" : {
+            "description" : "Issue #1161: the purchase recorded for a list bought (paid_from); absent otherwise",
+            "type" : "string"
           },
           "rows" : {
             "items" : {
@@ -21109,7 +21146,7 @@
             "type" : "string"
           },
           "paid_minor" : {
-            "description" : "What left the cash or mobile money account; absent when not paid for",
+            "description" : "What left the cash or mobile money account, or is owed; absent when not paid for",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21124,6 +21161,13 @@
           "qty" : {
             "description" : "The quantity added; absent when no stock was recorded",
             "type" : "string"
+          },
+          "shops" : {
+            "description" : "Issue #1161: present only for a split across shops, each shop that received stock; branch_id and total_qty are then absent and qty is the total of the shops",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailQuickAddShopAdded"
+            },
+            "type" : "array"
           },
           "total_qty" : {
             "description" : "What the branch holds now; absent when no stock was recorded",
@@ -21225,8 +21269,8 @@
             "type" : "array"
           },
           "paid_from" : {
-            "description" : "Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there). qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, as before",
-            "pattern" : "cash|mobile_money",
+            "description" : "Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there); issue #1161 (ADR-174): or credit, owed to supplier_id. qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, the stock a shop had before it used the app",
+            "pattern" : "cash|mobile_money|credit",
             "type" : "string"
           },
           "paid_level_cost_minor" : {
@@ -21258,9 +21302,64 @@
             "minimum" : 0,
             "type" : "integer"
           },
+          "shops" : {
+            "description" : "Issue #1161 (ADR-174): the item split across shops, each shop once with how many go there (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from); 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With paid_from, one purchase names each shop's quantity, so each shop's share leaves that shop's own cash or mobile money",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailQuickAddShop"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "supplier_id" : {
+            "description" : "Issue #1161 (ADR-174): with paid_from credit, the supplier owed; refused otherwise",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "unit_id" : {
             "description" : "Left out: the shop's piece unit (Piece or pc), made when the business has none",
             "format" : "uuid",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailQuickAddShop" : {
+        "description" : "Issue #1161: one shop of a Quick add split across shops",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "qty" : {
+            "description" : "How many go to this shop, in the item's own unit",
+            "example" : "12",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branch_id", "qty" ]
+      },
+      "RetailQuickAddShopAdded" : {
+        "description" : "Issue #1161: what one shop of a split received",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "movement_id" : {
+            "description" : "The opening movement; absent when it was bought (the purchase's movement)",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paid_minor" : {
+            "description" : "What this shop's share cost, from its own account; absent when not bought",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "qty" : {
+            "type" : "string"
+          },
+          "total_qty" : {
+            "description" : "What the shop holds now",
             "type" : "string"
           }
         }
@@ -23744,6 +23843,28 @@
           },
           "value_at_cost_minor" : {
             "description" : "Money tied up in all slow stock reported, at cost; present only for a caller with retail.profit.read in every branch of the business (an administrator)",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailSoldWithoutCost" : {
+        "description" : "Issue #1161: an item sold with no buying price, how many and for how much, in the period",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "qty" : {
+            "type" : "string"
+          },
+          "sales_minor" : {
             "format" : "int64",
             "type" : "integer"
           }

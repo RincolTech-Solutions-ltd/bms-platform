@@ -30,8 +30,8 @@ import tools.jackson.databind.JsonNode;
  */
 class RetailQuickAddIT extends IntegrationTest {
 
-    /** Catalogue manage without counting stock. */
-    static final String CATALOGUE_ONLY = "retail.catalogue.manage,retail.stock.read";
+    /** Catalogue manage without counting stock; with buying prices, which adding an item needs (issue #1161). */
+    static final String CATALOGUE_ONLY = "retail.catalogue.manage,retail.stock.read,retail.profit.read";
 
     @Autowired
     TestRestTemplate http;
@@ -61,6 +61,8 @@ class RetailQuickAddIT extends IntegrationTest {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", name);
         body.put("sell_minor", sell);
+        // Issue #1161 (ADR-174): a new item comes with its buying price; a test that needs another sets its own.
+        body.put("cost_minor", Math.max(1, sell / 2));
         if (qty != null) {
             body.put("qty", qty);
         }
@@ -222,13 +224,14 @@ class RetailQuickAddIT extends IntegrationTest {
     }
 
     @Test
-    void aBuyingPriceFromSomeoneWhoMayNotReadCostIsKeptAsAddingOnItemsKeepsIt() {
+    void someoneWhoMayNotReadCostAddsNoItemOnQuickAddOrItems() {
+        // Issue #1161 (ADR-174): every item comes in bought, so only someone who sees buying prices adds one.
         String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
         Map<String, Object> body = item("Test Kettle", 9_000, "1", hq);
-        body.put("cost_minor", 6_000);
         ResponseEntity<JsonNode> quick =
                 quickAdd(body, noProfit, "*", UUID.randomUUID().toString());
-        assertThat(quick.getStatusCode()).as("%s", quick.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(quick.getStatusCode()).as("%s", quick.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(quick.getBody().get("code").asString()).isEqualTo("add_item_needs_buying_prices");
 
         Map<String, Object> plain = new LinkedHashMap<>();
         plain.put("description", "Test Kettle Large");
@@ -237,15 +240,27 @@ class RetailQuickAddIT extends IntegrationTest {
         plain.put("cost_minor", 6_000);
         plain.put("sell_minor", 9_000);
         ResponseEntity<JsonNode> items = api.post("/products", plain, noProfit);
-        assertThat(items.getStatusCode()).as("%s", items.getBody()).isEqualTo(HttpStatus.CREATED);
-        // The same rule as Items: the price typed is kept, and neither answer shows a cost to someone without
-        // retail.profit.read.
-        assertThat(costOf(productOf(quick)))
-                .isEqualTo(costOf(RetailTestSupport.id(items)))
-                .isEqualTo(6_000);
-        assertThat(items.getBody().has("cost_minor")
-                        && !items.getBody().get("cost_minor").isNull())
-                .isFalse();
+        assertThat(items.getStatusCode()).as("%s", items.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(items.getBody().get("code").asString()).isEqualTo("add_item_needs_buying_prices");
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description LIKE 'Test Kettle%'",
+                        t.tenantId()))
+                .isZero();
+    }
+
+    @Test
+    void aNewItemWithoutItsBuyingPriceIsRefusedAndNothingIsMade() {
+        Map<String, Object> body = item("Test Ladle", 4_000, "3", hq);
+        body.remove("cost_minor");
+        ResponseEntity<JsonNode> r = quickAdd(body);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(r.getBody().toString()).contains("cost_required");
+        body.put("cost_minor", 0);
+        assertThat(quickAdd(body).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(scalar(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = 'Test Ladle'",
+                        t.tenantId()))
+                .isZero();
     }
 
     @Test
@@ -586,7 +601,8 @@ class RetailQuickAddIT extends IntegrationTest {
         body.put("paid_from", "cash");
         // The same body without paid_from is accepted for this caller, so the refusal is the permission and nothing
         // else.
-        String counter = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
+        String counter =
+                "retail.catalogue.manage,retail.stock.read,retail.profit.read,retail.stocktake.commit,retail.stocktake.count";
         ResponseEntity<JsonNode> refused =
                 quickAdd(body, counter, "*", UUID.randomUUID().toString());
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -734,6 +750,7 @@ class RetailQuickAddIT extends IntegrationTest {
     @Test
     void payingFromCashNeedsTheBuyingPriceAndAQuantity() {
         Map<String, Object> body = item("Test Oil 1L", 8_000, null, hq);
+        body.remove("cost_minor");
         body.put("paid_from", "cash");
         ResponseEntity<JsonNode> r = quickAdd(body);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);

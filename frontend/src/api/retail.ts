@@ -535,7 +535,8 @@ export interface RetailApi {
   /** The CSV item import: a dry run reports, an apply adds the rows that are fine (administrators only). */
   /** Owner decision D45 (issue #562): makeCodes is Let the app make the codes, off by default. */
   /** Issue #870: `stock` is where a qty column goes (`branch_id`) and, for an apply, the list's one Idempotency-Key. */
-  importProducts(csv: string, dryRun: boolean, makeCodes?: boolean, stock?: { branchId?: string; key?: string }): Promise<ImportResult>;
+  /** Issue #1161: `paidFrom` (cash, mobile_money or credit with `supplierId`) books the list's quantities as one purchase. */
+  importProducts(csv: string, dryRun: boolean, makeCodes?: boolean, stock?: { branchId?: string; key?: string; paidFrom?: string; supplierId?: string }): Promise<ImportResult>;
   /** Issue #345: the active item a scanned code belongs to, with the branch's balance when given; null for an unknown code. */
   findByBarcode(code: string, branchId?: string, signal?: AbortSignal): Promise<BarcodeMatch | null>;
   addBarcode(productId: string, body: { code: string; format?: string; unit_id?: string }): Promise<Barcode>;
@@ -1080,7 +1081,7 @@ const realRetail: RetailApi = {
   async importProducts(csv, dryRun, makeCodes = false, stock = {}) {
     return unwrap(await api.POST('/api/v1/retail/products/import', {
       params: { query: { dry_run: dryRun, make_codes: makeCodes }, ...(stock.key ? { header: { 'Idempotency-Key': stock.key } } : {}) },
-      body: { csv, ...(stock.branchId ? { branch_id: stock.branchId } : {}) },
+      body: { csv, ...(stock.branchId ? { branch_id: stock.branchId } : {}), ...(stock.paidFrom ? { paid_from: stock.paidFrom } : {}), ...(stock.supplierId ? { supplier_id: stock.supplierId } : {}) },
     }));
   },
 

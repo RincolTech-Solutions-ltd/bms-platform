@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Category, Unit } from '../../../api/retail';
 import {
-  COMMA_DECIMAL, NAME_NEEDED, NOT_A_NUMBER, QTY_NEEDED, SELL_BELOW, SELL_NEEDED, checkRows, emptyRow, fieldOf, fillRows, groupsOf,
+  COMMA_DECIMAL, NAME_NEEDED, NOT_A_NUMBER, QTY_NEEDED, SELL_BELOW, SELL_NEEDED, COST_NEEDED, checkRows, emptyRow, fieldOf, fillRows, groupsOf,
   listCsv, readNumber, readPrice, readQty, resultLine, rowsFromPaste, splitPaste, startRows, type ListRow,
 } from './add-many-state';
 
@@ -100,7 +100,7 @@ describe('the checks of each row', () => {
 
   it('says a missing name, a missing selling price and a number that is not one, on their fields', () => {
     const [c] = checkRows([row({ qty: 'lots', sell: '' })], ctx);
-    expect(c?.errors).toEqual({ name: NAME_NEEDED, qty: NOT_A_NUMBER, sell: SELL_NEEDED });
+    expect(c?.errors).toEqual({ name: NAME_NEEDED, qty: NOT_A_NUMBER, sell: SELL_NEEDED, cost: COST_NEEDED });
     expect(c?.send).toBeUndefined();
   });
 
@@ -116,7 +116,7 @@ describe('the checks of each row', () => {
   });
 
   it('finds the same name twice in the list, in the same unit', () => {
-    const rows = [row({ name: 'Test Salt', qty: '1', sell: '500' }, 1), row({ name: 'test  SALT', qty: '1', sell: '500' }, 2), row({ name: 'Test Salt', qty: '1', sell: '500', unitId: 'u2' }, 3)];
+    const rows = [row({ name: 'Test Salt', qty: '1', cost: '300', sell: '500' }, 1), row({ name: 'test  SALT', qty: '1', cost: '300', sell: '500' }, 2), row({ name: 'Test Salt', qty: '1', cost: '300', sell: '500', unitId: 'u2' }, 3)];
     const checks = checkRows(rows, ctx);
     expect(checks[0]?.errors).toEqual({});
     expect(checks[1]?.errors.name).toBe('This name is on row 1 too. Change one of them.');
@@ -128,15 +128,24 @@ describe('the checks of each row', () => {
     expect(c?.send).toEqual({ description: 'Test Rice', category: 'General', unit: 'Piece', qty: '8', stockOnly: true });
   });
 
+  // Issue #1161 (ADR-174): every item is added with its buying price; a list bought needs it on a row adding stock too.
+  it('needs the buying price on a new row, and on a row adding stock to an item when the list was bought', () => {
+    const [c] = checkRows([row({ name: 'Test Lid', qty: '2', sell: '300' })], ctx);
+    expect(c?.errors).toEqual({ cost: COST_NEEDED });
+    const addTo = row({ name: 'Test Rice', qty: '8', addTo: { id: 'p1', code: 'GNR-0001', name: 'Test Rice' } });
+    expect(checkRows([addTo], { ...ctx, bought: true })[0]?.errors).toEqual({ cost: COST_NEEDED });
+    expect(checkRows([{ ...addTo, cost: '4000' }], { ...ctx, bought: true })[0]?.send).toEqual({ description: 'Test Rice', category: 'General', unit: 'Piece', qty: '8', stockOnly: true, cost: '4000' });
+  });
+
   it('leaves the buying price out without the profit permission, and the quantity without the count permission', () => {
     const [c] = checkRows([row({ name: 'Test Mug', qty: '3', cost: '900', sell: '1500' })], { ...ctx, profit: false, mayCount: false });
     expect(c?.send).toEqual({ description: 'Test Mug', category: 'General', unit: 'Piece', sell: '1500' });
   });
 
-  it('says a group or unit pasted that the shop does not have is made, and sends it by its name', () => {
-    const [c] = checkRows([row({ name: 'Test Bag', qty: '1', sell: '100', pastedCategory: 'Test Bags', pastedUnit: 'Sack' })], ctx);
+  it('says a category or unit pasted that the shop does not have is made, and sends it by its name', () => {
+    const [c] = checkRows([row({ name: 'Test Bag', qty: '1', cost: '60', sell: '100', pastedCategory: 'Test Bags', pastedUnit: 'Sack' })], ctx);
     expect(c?.errors).toEqual({});
-    expect(c?.warning).toBe('This adds the group Test Bags and the unit Sack, which your shop does not have yet.');
+    expect(c?.warning).toBe('This adds the category Test Bags and the unit Sack, which your shop does not have yet.');
     expect(c?.send).toMatchObject({ category: 'Test Bags', unit: 'Sack' });
   });
 
