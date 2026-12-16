@@ -22,10 +22,21 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend:
-    name: Backend (mvn verify)
+  # JUSTIFICATION-A3: issue #1167 splits the one backend job into four shards and an aggregator; the steps are the old job's.
+  # Issue #1167 (ADR-006 amendment of 16 Dec 2026): one backend run took 40 to 60 minutes, so it runs as four shards
+  # in parallel. Shard 1 runs the formatting check, the unit and architecture tests and its share of the integration
+  # tests, always including OpenApiSnapshotIT (it writes openapi.generated.json into the reports); shards 2 to 4 run
+  # only their share of the integration tests. .github/scripts/it_shards.py names each shard's ITs (sorted, round
+  # robin), so a new IT lands in a shard by itself. The aggregator below keeps the required check name.
+  backend-shard:
+    name: Backend shard ${{ matrix.shard }} of 4
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
     timeout-minutes: 90
+    strategy:
+      # Every shard runs to the end, so one red shard still shows what the others found.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -44,25 +55,53 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      # Unit and architecture tests (Surefire), formatting (Spotless), then the integration
-      # tests against PostgreSQL 16 in Testcontainers (Failsafe): RLS isolation, ledger
-      # invariants, members API, actuator exposure, route permissions, OpenAPI snapshot.
+      # Shard 1: unit and architecture tests (Surefire), formatting (Spotless), then its integration tests against
+      # PostgreSQL 16 in Testcontainers (Failsafe), OpenAPI snapshot included. Shards 2 to 4: compile, then only their
+      # integration tests (RLS isolation, ledger invariants, the APIs, actuator exposure, route permissions and the rest).
       # The lending insights demo seed test runs one heavy report query that takes about 55 s on a
       # hosted runner, close to the 60 s statement timeout; CI alone allows 180 s (production keeps 60 s).
       - name: Build and test
         if: steps.scope.outputs.run == 'true'
         env:
           BMS_DB_STATEMENT_TIMEOUT: 180s
-        run: mvn -B verify
+          SHARD: ${{ matrix.shard }}
+        run: |
+          its="$(python3 ../.github/scripts/it_shards.py --shard "$SHARD" --shards 4)"
+          echo "Shard $SHARD integration tests: $its"
+          if [ "$SHARD" = "1" ]; then
+            mvn -B verify -Dit.test="$its"
+          else
+            mvn -B verify -Dit.test="$its" -Dspotless.check.skip=true \
+              -Dtest=NoUnitTestsHere -Dsurefire.failIfNoSpecifiedTests=false
+          fi
       - name: Keep test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: backend-test-reports
+          name: backend-test-reports-${{ matrix.shard }}
           path: |
             backend/target/surefire-reports
             backend/target/failsafe-reports
           retention-days: 3
+
+  # The required check (branch protection lists this exact name, do not change it): green only when every shard
+  # succeeded, which includes a prose-only pull request, where each shard skips its steps and succeeds (issue #549).
+  backend:
+    name: Backend (mvn verify)
+    needs: backend-shard
+    if: always()
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Every backend shard passed
+        env:
+          SHARDS: ${{ needs.backend-shard.result }}
+        run: |
+          echo "Backend shards: $SHARDS"
+          case "$SHARDS" in
+            success|skipped) ;;
+            *) echo "::error::a backend shard did not pass ($SHARDS); open the red shard's log and its backend-test-reports artifact"; exit 1 ;;
+          esac
 
   # JUSTIFICATION-A3: the memory proof leaves `mvn verify` (a stall on the shared runner failed the whole backend job); this job keeps it runnable on request.
   # The report memory proof (ReportMemoryIT, ADR-038 decision 7): a child JVM on the 224 MB staging heap. Run it from
@@ -190,6 +229,9 @@ jobs:
       - name: The prose-only switch behaves as documented
         # Never guarded: a broken switch that calls every change prose must still turn this check red.
         run: python3 .github/scripts/test_prose_only.py
+      - name: The backend shards split the integration tests as documented (issue #1167)
+        # Never guarded, like the prose-only test: a split that drops an IT must turn this check red.
+        run: python3 .github/scripts/test_it_shards.py
       - name: Assert the Docker daemon is rootless
         if: steps.scope.outputs.run == 'true'
         # ADR-018 finding L9: --user 0:0 below is safe only because container uid 0 maps to the
