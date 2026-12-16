@@ -448,14 +448,6 @@ export const icons = {
       <circle cx="17" cy="17" r="2.5" />
     </Svg>
   ),
-  // A price tag with a small up arrow: prices to check after a cost went up (issue #1145).
-  pricesToCheck: (
-    <Svg>
-      <path d="M3 12V4h8l9 9-8 8z" />
-      <path d="M7.5 7.5v.01" />
-      <path d="M17 3v5M14.5 5.5 17 3l2.5 2.5" />
-    </Svg>
-  ),
   stockHealth: (
     <Svg>
       <path d="M3 12h4l3-8 4 16 3-8h4" />

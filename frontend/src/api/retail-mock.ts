@@ -960,11 +960,11 @@ export function createMockRetail(): RetailApi {
     // Issue #1145 (ADR-171): the mock has no bands or branch averages, so an item is to check when its price does not clear the
     // last price paid; the suggestion keeps the margin from before the cost last went up, at least the cost plus one, rounded
     // up to the 100 its invented prices end in. The server reads the shop's own endings.
-    pricesToCheck: (productIds) =>
+    // The demo keeps no deliveries apart, so a delivery's list is every item to check.
+    pricesToCheck: () =>
       run(() => {
-        const only = new Set(productIds ?? []);
         return [...products.values()]
-          .filter((p) => p.active !== false && p.costMinor > 0 && p.sellMinor <= p.costMinor && (only.size === 0 || only.has(p.id)))
+          .filter((p) => p.active !== false && p.costMinor > 0 && p.sellMinor > 0 && p.sellMinor <= p.costMinor)
           .sort((a, b) => a.description.localeCompare(b.description))
           .map((p) => {
             const rise = [...(history.get(p.id) ?? [])].reverse().find((h) => (h.old_cost_minor ?? 0) > 0 && (h.new_cost_minor ?? 0) > (h.old_cost_minor ?? 0) && h.old_sell_minor !== undefined);
@@ -973,7 +973,7 @@ export function createMockRetail(): RetailApi {
             return {
               product_id: p.id, code: p.code, description: p.description, unit: p.unit, sell_minor: p.sellMinor, reason: 'below_cost' as const,
               suggested_sell_minor: Math.ceil(target / 100) * 100, currency: 'UGX', version: p.version ?? 1,
-              ...(profitAccess ? { cost_minor: p.costMinor, lowest_price_minor: p.costMinor + 1 } : {}),
+              cost_minor: p.costMinor, lowest_price_minor: p.costMinor + 1,
             };
           });
       }),

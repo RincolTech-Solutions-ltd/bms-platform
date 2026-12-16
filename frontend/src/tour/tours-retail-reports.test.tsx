@@ -64,9 +64,9 @@ function seed(client: QueryClient, me: Me): void {
   };
   client.setQueryData(['retail', 'stock-health', me.branches?.[0]?.id ?? null, from, to, 10, 14, 30], health);
   // Issue #1145: one item to check, so the list and its Update button are on the page.
-  client.setQueryData(['retail', 'prices-to-check', []], [{
+  client.setQueryData(['retail', 'prices-to-check', null], [{
     product_id: '00000000-0000-4000-8000-00000000c001', code: 'TST-0001', description: 'Test Item', unit: 'pc', sell_minor: 1_000,
-    reason: 'below_cost', suggested_sell_minor: 1_500, currency: 'UGX', version: 1,
+    cost_minor: 1_200, lowest_price_minor: 1_201, reason: 'below_cost', suggested_sell_minor: 1_500, currency: 'UGX', version: 1,
   }]);
 }
 

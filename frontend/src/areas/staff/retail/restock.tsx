@@ -710,7 +710,7 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
         {money(purchase.total_minor ?? 0)}.
       </p>
       {/* Issue #1145 (ADR-171): one tinted note with how many items now sell below cost or the minimum profit; the list is a tap away. */}
-      <PricesToCheckNote productIds={(purchase.lines ?? []).flatMap((l) => (l.product_id ? [l.product_id] : []))} />
+      {purchase.id && <PricesToCheckNote deliveryId={purchase.id} />}
       {(purchase.lines ?? []).filter((l) => l.size_kept && l.size_kept_note).map((l) => (
         <Note key={`kept-${l.id}`}>{`${l.description}: ${l.size_kept_note}`}</Note>
       ))}

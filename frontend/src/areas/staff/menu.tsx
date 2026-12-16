@@ -14,7 +14,7 @@ import { showLending } from './lending/permissions';
 import { showSavings } from './lending/savings-permissions';
 import { showReceivePayments, showReconciliation, showUnallocated } from './payments/state';
 import { holdsReports, showReports } from './reports/permissions';
-import { CATALOGUE_LINKS, PRICES_AND_PACKS, PRICES_TO_CHECK, SCREENS, canUse, mayAddPacks, showRetail, type RetailScreen } from './retail/permissions';
+import { CATALOGUE_LINKS, PRICES_AND_PACKS, SCREENS, canUse, mayAddPacks, showRetail, type RetailScreen } from './retail/permissions';
 import { showSms } from './sms/state';
 import { showUsers } from './users/state';
 
@@ -93,7 +93,6 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         shopRow(me, 'My stock', 'stock', ['stock'], { count: count(counts.low, ' low') }),
         shopRow(me, WORDS.buyStock, 'restock', ['restock']),
         shopRow(me, WORDS.countStock, 'stocktake', ['stocktake']),
-        shopRow(me, PRICES_TO_CHECK, 'pricesToCheck', ['pricesToCheck']),
         shopRow(me, 'Quick add', 'quickAdd', ['quickAdd']),
         shopRow(me, WORDS.moveStock, 'transfer', ['transfer']),
         shopRow(me, 'Items and categories', 'catalogue', ['catalogue']),

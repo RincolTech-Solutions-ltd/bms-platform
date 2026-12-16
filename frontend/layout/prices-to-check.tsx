@@ -31,7 +31,7 @@ const rows: PriceToCheck[] = [
   },
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(['retail', 'prices-to-check', []], rows);
+client.setQueryData(['retail', 'prices-to-check', null], rows);
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/retail/prices-to-check')}>
@@ -40,7 +40,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">
           <main className="rt">
             <section aria-label="Purchase saved">
-              <PriceCheckAlert count={12} productIds={rows.map((r) => r.product_id ?? '')} />
+              <PriceCheckAlert count={12} deliveryId="00000000-0000-4000-8000-0000000d0001" />
             </section>
           </main>
           <PricesToCheckPage />

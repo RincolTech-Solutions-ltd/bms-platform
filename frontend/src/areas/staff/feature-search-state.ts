@@ -66,7 +66,6 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/valuation': ['value', 'worth', 'cost'],
   '/staff/retail/profit': ['profit', 'gain', 'earnings', 'amagoba', 'magoba'],
   '/staff/retail/sales-analysis': ['analysis', 'best sellers', 'report', 'seller'],
-  '/staff/retail/prices-to-check': ['price', 'below cost', 'loss', 'cost went up', 'new price', 'minimum profit'],
   '/staff/retail/margins': ['margin', 'markup', 'price change', 'profit'],
   '/staff/retail/stock-health': ['reorder', 'dead stock', 'slow', 'running out', 'low stock'],
   '/staff/retail/credit-control': ['credit', 'owe', 'late', 'overdue', 'debt', 'collect', 'bbanja'],
@@ -127,6 +126,8 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
   { to: '/staff/retail/withdrawals/new', label: 'Add withdrawal', hint: 'Record cash taken out of the bank', may: (me) => showRetail(me) && canUse(me, 'recordWithdrawal'), synonyms: ['add withdrawal', 'record withdrawal', 'cash out'] },
   { to: '/staff/retail/advances/new', label: 'New advance', hint: 'Pay out an advance', may: (me) => showRetail(me) && canUse(me, 'recordAdvance'), synonyms: ['new advance', 'add advance', 'record advance', 'salary advance'] },
   { to: '/staff/retail/advances/repay', label: 'Repay an advance', hint: 'Take money back on an advance', may: (me) => showRetail(me) && canUse(me, 'repayAdvance'), synonyms: ['repay', 'repayment', 'pay back'] },
+  // Issue #1145 (ADR-171): no menu row, so search is the way to every item to check besides a delivery's note.
+  { to: '/staff/retail/prices-to-check', label: 'Prices to check', hint: 'Items selling below cost or the minimum profit', may: (me) => showRetail(me) && canUse(me, 'pricesToCheck'), synonyms: ['price', 'below cost', 'loss', 'cost went up', 'new price', 'minimum profit'] },
   { to: '/staff/users/new', label: 'Invite someone', hint: 'Add a member of staff', may: canManageUsers, synonyms: ['invite', 'add staff', 'new user', 'add user', 'abakozi'] },
   { to: '/staff/lending/members/new', label: 'Add a member', hint: 'Register a new member', may: (me) => mayCreateMember(me), synonyms: ['new member', 'register', 'join'] },
   { to: '/staff/lending/applications/new', label: 'New loan application', hint: 'Start a loan for a member', may: (me) => mayApply(me), synonyms: ['apply', 'new loan', 'loan application', 'borrow'] },

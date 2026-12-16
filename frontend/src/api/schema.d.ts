@@ -6664,7 +6664,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Items whose own selling price is below cost or the minimum profit, with a suggested price */
+        /**
+         * Items whose own selling price is below cost or the minimum profit, with a suggested price
+         * @description Needs retail.profit.read as well as retail.price.edit: every row shows the cost (ADR-171).
+         */
         get: operations["listRetailPricesToCheck"];
         put?: never;
         post?: never;
@@ -18961,14 +18964,14 @@ export interface components {
             code?: string;
             /**
              * Format: int64
-             * @description The cost checked against: the higher of the last price paid and the highest average cost of a branch holding the item. Present only for retail.profit.read
+             * @description The cost checked against: the higher of the last price paid and the highest average cost of a branch holding the item
              */
             cost_minor?: number;
             currency?: string;
             description?: string;
             /**
              * Format: int64
-             * @description The lowest price allowed: the cost plus the minimum profit of its band, or the cost plus one with no band. Present only for retail.profit.read
+             * @description The lowest price allowed: the cost plus the minimum profit of its band, or the cost plus one with no band
              */
             lowest_price_minor?: number;
             /** Format: uuid */
@@ -18985,7 +18988,7 @@ export interface components {
             sell_minor?: number;
             /**
              * Format: int64
-             * @description The margin from before the cost went up, never below the lowest price allowed, rounded up to the business's usual price ending (ADR-171). Applied through POST /retail/products/{id}/prices
+             * @description The margin from before the rise that made the price too low, never below the lowest price allowed, rounded up to the business's usual price ending, at least 50 for UGX (ADR-171). Applied through POST /retail/products/{id}/prices
              */
             suggested_sell_minor?: number;
             unit?: string;
@@ -35626,8 +35629,8 @@ export interface operations {
     listRetailPricesToCheck: {
         parameters: {
             query?: {
-                /** @description Only these items (the items of one delivery); every item when absent */
-                product_id?: string[];
+                /** @description A purchase or goods receipt: only the items whose cost it raised; every item when absent */
+                delivery_id?: string;
             };
             header?: never;
             path?: never;

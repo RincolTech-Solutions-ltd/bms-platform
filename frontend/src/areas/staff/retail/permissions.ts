@@ -178,8 +178,9 @@ const NEEDS: Record<RetailScreen, string[]> = {
   salesAnalysis: ['retail.sale.read', ALL_SELLERS],
   margins: [PROFIT],
   stockHealth: ['retail.stock.read'],
-  // Issue #1145 (ADR-171): the items whose price is below cost or the minimum profit lead to a price change, so the price permission.
-  pricesToCheck: [PRICE_EDIT],
+  // Issue #1145 (ADR-171 decision 3): the items whose price is below cost or the minimum profit lead to a price change, so the
+  // price permission; every row shows the cost, so the cost permission too.
+  pricesToCheck: [PRICE_EDIT, PROFIT],
   creditControl: ['retail.sale.read'],
   evaluation: [PROFIT],
   // The Controls page (issue #357): voids, returns and changed prices by shop and named person; the administrator's, or a custom role's.
@@ -404,7 +405,6 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'usage', path: '/staff/retail/usage', label: 'Usage and damage', hint: 'Items used or damaged' },
   { screen: 'stock', path: '/staff/retail/stock', label: 'Stock', hint: 'What is on the shelf' },
   { screen: 'stocktake', path: '/staff/retail/stocktake', label: WORDS.countStock, hint: 'Count and correct stock' },
-  { screen: 'pricesToCheck', path: '/staff/retail/prices-to-check', label: PRICES_TO_CHECK, hint: 'Items selling below cost or the minimum profit, with new prices' },
   { screen: 'quickAdd', path: '/staff/retail/quick-add', label: 'Quick add', hint: 'An item, its prices and how many you have, in one tap' },
   { screen: 'transfer', path: '/staff/retail/transfer', label: 'Move stock', hint: 'Send stock to another branch' },
   { screen: 'stockByLocation', path: '/staff/retail/stock-by-location', label: 'Stores and shops', hint: 'Stock in each store and shop, and on the way' },
@@ -497,12 +497,14 @@ export const HOME_GROUPS: { id: RetailHomeGroupId; label: string }[] = [
 // without a tag picked for it here, so homeGroupOf never falls back silently.
 const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell',
-  stock: 'stock', stocktake: 'stock', pricesToCheck: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
+  stock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
+  // Issue #1145: never a tile or a menu row (reached from a delivery's note and from search); 'stock' only so the Record stays full.
+  pricesToCheck: 'stock',
   // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.
   recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money', recordAdvance: 'money', repayAdvance: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',

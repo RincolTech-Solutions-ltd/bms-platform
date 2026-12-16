@@ -1,13 +1,15 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.retail.catalogue.PricesToCheck;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.internal.PriceCheckApi.ToCheck;
 import com.rincoltech.bms.retail.catalogue.internal.PriceCheckApi.ToCheckItem;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,9 @@ class PriceCheckService implements PricesToCheck {
     /** Fewer nearby prices than this and every price of the business is read instead. */
     static final int FEWEST_NEAR = 5;
 
+    /** ADR-171 decision 6: a shilling price is never suggested finer than 50, whatever the shop's other prices end in. */
+    static final long UGX_LEAST_STEP = 50;
+
     private static final String SELECT = """
             SELECT p.id, p.code, p.description, u.name AS unit, p.sell_minor, p.currency, p.version,
                    c.cost_minor, coalesce(f.floor_minor, c.cost_minor + 1) AS floor_minor,
@@ -50,18 +55,43 @@ class PriceCheckService implements PricesToCheck {
               -- The floor a walk-in sale reads (ADR-020 decision 5 as amended): the category's set, else the general bands;
               -- null with no band, and then the price must be above the cost.
               CROSS JOIN LATERAL (SELECT bms_retail_profit_floor(c.cost_minor, p.id, NULL::uuid) AS floor_minor) f
-              -- The margin before the cost last went up: the latest history row that raised the cost.
+              -- The margin kept (ADR-171 decision 4): from the rise that made the price too low, the latest rise of the last
+              -- price paid before which the selling price still cleared the floor of the cost then. Asked about one delivery,
+              -- its own rise first.
               LEFT JOIN LATERAL (
                   SELECT h.old_cost_minor, h.old_sell_minor
                     FROM retail_price_history h
                    WHERE h.tenant_id = p.tenant_id AND h.product_id = p.id
                      AND h.old_cost_minor > 0 AND h.old_sell_minor IS NOT NULL AND h.new_cost_minor > h.old_cost_minor
-                   ORDER BY h.created_at DESC, h.id DESC
+                     AND h.old_sell_minor >= coalesce(bms_retail_profit_floor(h.old_cost_minor, p.id, NULL::uuid),
+                                                      h.old_cost_minor + 1)
+                   ORDER BY coalesce(h.source_id = CAST(:delivery AS uuid), false) DESC, h.created_at DESC, h.id DESC
                    LIMIT 1
               ) h ON true
              WHERE p.active
+               AND p.sell_minor > 0
                AND c.cost_minor > 0
                AND p.sell_minor < coalesce(f.floor_minor, c.cost_minor + 1)
+            """;
+
+    /**
+     * ADR-171 decision 1: asked about one delivery, only the items whose cost it raised. It put up the last price paid (its
+     * price history row), or it brought stock into a branch above the average there: after a delivery the branch average
+     * lies between the old average and the delivery's cost, so the delivery's cost is above today's average exactly when it
+     * put the average up. A delivery that was voided raised nothing.
+     */
+    private static final String RAISED_BY = """
+               AND (EXISTS (SELECT 1 FROM retail_price_history d
+                             WHERE d.tenant_id = p.tenant_id AND d.product_id = p.id AND d.source_id = CAST(:delivery AS uuid)
+                               AND d.old_cost_minor IS NOT NULL AND d.new_cost_minor > d.old_cost_minor)
+                    OR EXISTS (SELECT 1 FROM retail_stock_movements m
+                                 JOIN retail_stock_balances b
+                                   ON b.tenant_id = m.tenant_id AND b.branch_id = m.branch_id AND b.product_id = m.product_id
+                                WHERE m.tenant_id = p.tenant_id AND m.product_id = p.id AND m.kind = 'purchase'
+                                  AND m.source_id = CAST(:delivery AS uuid) AND b.qty > 0
+                                  AND m.unit_cost_minor > b.avg_cost_minor
+                                  AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v
+                                                   WHERE v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id)))
             """;
 
     private final JdbcClient jdbc;
@@ -70,37 +100,44 @@ class PriceCheckService implements PricesToCheck {
         this.jdbc = jdbc;
     }
 
-    /** The HTTP answer: the cost and the floor only to a caller who may read cost. */
+    /** The HTTP answer; the route needs retail.profit.read as well, so the cost and the floor are always there. */
     @Transactional(readOnly = true)
-    ToCheck read(Collection<UUID> productIds) {
-        boolean cost = CatalogueService.mayReadCost();
-        List<ToCheckItem> items = list(productIds).stream()
-                .map(i -> new ToCheckItem(
-                        i.productId(),
-                        i.code(),
-                        i.description(),
-                        i.unit(),
-                        i.sellMinor(),
-                        cost ? i.costMinor() : null,
-                        cost ? i.floorMinor() : null,
-                        i.reason(),
-                        i.suggestedSellMinor(),
-                        i.currency(),
-                        i.version()))
-                .toList();
+    ToCheck read(UUID deliveryId) {
+        List<ToCheckItem> items = (deliveryId == null ? list() : raisedBy(deliveryId))
+                .stream()
+                        .map(i -> new ToCheckItem(
+                                i.productId(),
+                                i.code(),
+                                i.description(),
+                                i.unit(),
+                                i.sellMinor(),
+                                i.costMinor(),
+                                i.floorMinor(),
+                                i.reason(),
+                                i.suggestedSellMinor(),
+                                i.currency(),
+                                i.version()))
+                        .toList();
         return new ToCheck(items, items.size());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Item> list(Collection<UUID> productIds) {
-        boolean some = productIds != null && !productIds.isEmpty();
-        JdbcClient.StatementSpec sql =
-                jdbc.sql(SELECT + (some ? " AND p.id = ANY(:ids)" : "") + " ORDER BY lower(p.description), p.id");
-        if (some) {
-            sql = sql.param("ids", productIds.toArray(UUID[]::new));
-        }
-        List<Row> rows = sql.query((rs, n) -> new Row(
+    public List<Item> list() {
+        return items(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Item> raisedBy(UUID deliveryId) {
+        return items(deliveryId);
+    }
+
+    private List<Item> items(UUID deliveryId) {
+        List<Row> rows = jdbc.sql(
+                        SELECT + (deliveryId == null ? "" : RAISED_BY) + " ORDER BY lower(p.description), p.id")
+                .param("delivery", deliveryId)
+                .query((rs, n) -> new Row(
                         rs.getObject("id", UUID.class),
                         rs.getString("code"),
                         rs.getString("description"),
@@ -117,15 +154,19 @@ class PriceCheckService implements PricesToCheck {
             return List.of();
         }
         long[] prices = jdbc
-                .sql("SELECT sell_minor FROM retail_products WHERE active AND sell_minor > 0")
+                .sql("SELECT sell_minor FROM retail_products WHERE active AND sell_minor > 0 ORDER BY sell_minor")
                 .query(Long.class)
                 .list()
                 .stream()
                 .mapToLong(Long::longValue)
                 .toArray();
+        // One step per order of magnitude of the target, worked out once whatever the number of rows.
+        Map<Integer, Long> steps = new HashMap<>();
         List<Item> out = new ArrayList<>(rows.size());
         for (Row r : rows) {
             long target = target(r.costMinor(), r.floorMinor(), r.oldCostMinor(), r.oldSellMinor());
+            long step = steps.computeIfAbsent(decade(target), k -> step(target, prices));
+            long suggested = suggest(target, step, r.currency());
             out.add(new Item(
                     r.id(),
                     r.code(),
@@ -135,7 +176,7 @@ class PriceCheckService implements PricesToCheck {
                     r.costMinor(),
                     r.floorMinor(),
                     r.sellMinor() <= r.costMinor() ? BELOW_COST : BELOW_MINIMUM_PROFIT,
-                    roundUp(target, step(target, prices)),
+                    suggested,
                     r.currency(),
                     r.version()));
         }
@@ -158,22 +199,36 @@ class PriceCheckService implements PricesToCheck {
         return Math.max(kept, floorMinor);
     }
 
+    /** The order of magnitude of {@code value}: 0 for 1 to 9, 3 for 1,000 to 9,999. */
+    static int decade(long value) {
+        int k = 0;
+        for (long v = value; v >= 10; v /= 10) {
+            k++;
+        }
+        return k;
+    }
+
     /**
-     * ADR-171: the business's usual price ending near {@code target}. The prices read are those from a quarter to four times
-     * the target (every price of the business when fewer than {@link #FEWEST_NEAR} are that close); the ending is the largest
-     * of {@link #STEPS} that at least {@link #SHARE_PERCENT}% of them are a multiple of and that is no more than a tenth of
-     * the target, so rounding never adds more than about a tenth. 1 (no rounding) when none fits.
+     * ADR-171 decision 6: the business's usual price ending for a target of {@code target}'s order of magnitude (10^k). The
+     * prices read are those from a quarter of 10^k to four times 10^(k+1) (every price of the business when fewer than
+     * {@link #FEWEST_NEAR} are that close); the ending is the largest of {@link #STEPS} that is no more than 10^k (an ending
+     * is never bigger than the price itself) and that at least {@link #SHARE_PERCENT}% of them are a multiple of. 1 (no
+     * rounding) when none fits; the caller raises it to the currency's least step.
      */
     static long step(long target, long[] prices) {
-        long low = target / 4;
-        long high = target > Long.MAX_VALUE / 4 ? Long.MAX_VALUE : target * 4;
+        long unit = 1;
+        for (int i = decade(target); i > 0; i--) {
+            unit *= 10;
+        }
+        long low = unit / 4;
+        long high = unit > Long.MAX_VALUE / 40 ? Long.MAX_VALUE : unit * 40;
         long[] near = Arrays.stream(prices).filter(p -> p >= low && p <= high).toArray();
         long[] read = near.length >= FEWEST_NEAR ? near : prices;
         if (read.length == 0) {
             return 1;
         }
         for (long s : STEPS) {
-            if (s * 10 > target) {
+            if (s > unit) {
                 continue;
             }
             long multiples = Arrays.stream(read).filter(p -> p % s == 0).count();
@@ -182,6 +237,15 @@ class PriceCheckService implements PricesToCheck {
             }
         }
         return 1;
+    }
+
+    /**
+     * The suggested price: {@code target} rounded up to {@code step}, never finer than the currency's least step (50 for
+     * UGX), and never above the most a price may be ({@link RetailCatalogue#MAX_AMOUNT_MINOR}).
+     */
+    static long suggest(long target, long step, String currency) {
+        long least = "UGX".equals(currency) ? UGX_LEAST_STEP : 1;
+        return Math.min(roundUp(target, Math.max(step, least)), RetailCatalogue.MAX_AMOUNT_MINOR);
     }
 
     /** Up to the next multiple of {@code step}: a suggestion never goes below the floor it was worked out from. */

@@ -15,20 +15,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Prices to check (issue #1145, ADR-171, FR-RET-122): after a delivery at a higher cost, the items whose own selling price
- * no longer clears the cost or the minimum profit, each with a suggested price that keeps the old margin, never below the
- * floor, rounded up to the business's usual price ending; the price itself changes only through the audited price change.
- * Every name and amount is fabricated.
+ * no longer clears the cost or the minimum profit, each with a suggested price that keeps the margin from before the rise,
+ * never below the floor, rounded up to the business's usual price ending; the price itself changes only through the
+ * audited price change. Every name and amount is fabricated.
  */
 class RetailPricesToCheckIT extends IntegrationTest {
 
-    /** A price editor who may not read cost. */
+    /** A price editor who may not read cost: the list is cost figures, so not for them (ADR-171 decision 3). */
     static final String PRICES_ONLY = "retail.price.edit,retail.catalogue.manage";
+
+    /** A cost reader who may not change prices. */
+    static final String PROFIT_ONLY = "retail.profit.read,retail.stock.read";
 
     @Autowired
     TestRestTemplate http;
@@ -41,57 +45,72 @@ class RetailPricesToCheckIT extends IntegrationTest {
     void setUp() {
         t = TestDatabase.tenant("retail-prices-to-check", false, true);
         api = new RetailTestSupport(http, t);
-        // The business's prices end in thousands and five hundreds.
-        for (long sell : new long[] {3_000, 8_000, 10_000, 12_000}) {
+        // The business's prices all end in 500, half of them in 000.
+        for (long sell : new long[] {3_000, 7_500, 10_000, 12_500}) {
             api.product("PC-F" + sell, 100, sell);
         }
         item = api.product("PC-ITEM", 5_000, 6_000);
         api.stockUp(t.headOffice(), item, "100");
     }
 
-    ResponseEntity<JsonNode> restock(UUID product, long cost) {
-        Map<String, Object> line = new LinkedHashMap<>();
-        line.put("product_id", product);
-        line.put("cost_minor", cost);
-        line.put("qty_by_branch", List.of(Map.of("branch_id", t.headOffice(), "qty", "10")));
+    /** A cash purchase of ten of each product at its cost, into one branch; answers the purchase's id. */
+    static UUID restock(RetailTestSupport api, UUID branch, Map<UUID, Long> costs) {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        costs.forEach((product, cost) -> {
+            Map<String, Object> line = new LinkedHashMap<>();
+            line.put("product_id", product);
+            line.put("cost_minor", cost);
+            line.put("qty_by_branch", List.of(Map.of("branch_id", branch, "qty", "10")));
+            lines.add(line);
+        });
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("purchased_on", "2026-01-15");
         body.put("payment_method", "cash");
-        body.put("lines", List.of(line));
+        body.put("lines", lines);
         ResponseEntity<JsonNode> r =
                 api.postKeyed("/purchases", body, ADMIN, "*", UUID.randomUUID().toString());
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
-        return r;
+        return RetailTestSupport.id(r);
     }
 
-    ResponseEntity<JsonNode> toCheck(String permissions, UUID... only) {
-        StringBuilder q = new StringBuilder("/prices/to-check");
-        for (int i = 0; i < only.length; i++) {
-            q.append(i == 0 ? '?' : '&').append("product_id=").append(only[i]);
-        }
-        return api.get(q.toString(), permissions);
+    UUID restock(UUID product, long cost) {
+        return restock(api, t.headOffice(), Map.of(product, cost));
+    }
+
+    ResponseEntity<JsonNode> toCheck(String permissions) {
+        return api.get("/prices/to-check", permissions);
+    }
+
+    ResponseEntity<JsonNode> raisedBy(UUID delivery) {
+        return api.get("/prices/to-check?delivery_id=" + delivery, ADMIN);
     }
 
     static List<String> codes(ResponseEntity<JsonNode> r) {
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
         List<String> out = new ArrayList<>();
         r.getBody().get("items").forEach(i -> out.add(i.get("code").asString()));
+        assertThat(r.getBody().get("count").asInt()).isEqualTo(out.size());
         return out;
     }
 
-    static JsonNode only(ResponseEntity<JsonNode> r) {
+    static JsonNode row(ResponseEntity<JsonNode> r, String code) {
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(r.getBody().get("count").asInt()).as("%s", r.getBody()).isEqualTo(1);
-        return r.getBody().get("items").get(0);
+        for (JsonNode i : r.getBody().get("items")) {
+            if (i.get("code").asString().equals(code)) {
+                return i;
+            }
+        }
+        throw new AssertionError(code + " is not listed: " + r.getBody());
     }
 
     @Test
     void frRet122_aDeliveryAtAHigherCostListsTheItemWithTheOldMarginRoundedToTheShopsEnding() {
         assertThat(codes(toCheck(ADMIN))).isEmpty();
 
-        restock(item, 6_000);
+        UUID delivery = restock(item, 6_000);
 
-        JsonNode row = only(toCheck(ADMIN));
-        assertThat(row.get("code").asString()).isEqualTo("PC-ITEM");
+        assertThat(codes(toCheck(ADMIN))).containsExactly("PC-ITEM");
+        JsonNode row = row(raisedBy(delivery), "PC-ITEM");
         assertThat(row.get("reason").asString()).isEqualTo(PricesToCheck.BELOW_COST);
         assertThat(row.get("sell_minor").asLong()).isEqualTo(6_000);
         // The last price paid (6,000) is above the branch's average (about 5,091), so it is the cost checked.
@@ -103,16 +122,76 @@ class RetailPricesToCheckIT extends IntegrationTest {
     }
 
     @Test
+    void frRet122_aDeliveryListsOnlyTheItemsWhoseCostItRaised() {
+        // Already too low before, and not in the delivery.
+        api.product("PC-OTHER", 2_000, 1_500);
+        // Too low too, and in the delivery, but bought at the same cost: the delivery made it no dearer.
+        UUID same = api.product("PC-SAME", 3_000, 2_500);
+        Map<UUID, Long> lines = new LinkedHashMap<>();
+        lines.put(item, 6_000L);
+        lines.put(same, 3_000L);
+        UUID delivery = restock(api, t.headOffice(), lines);
+
+        assertThat(codes(toCheck(ADMIN))).containsExactlyInAnyOrder("PC-ITEM", "PC-OTHER", "PC-SAME");
+        assertThat(codes(raisedBy(delivery))).containsExactly("PC-ITEM");
+        // A delivery that raised nothing lists nothing.
+        assertThat(codes(raisedBy(restock(same, 3_000)))).isEmpty();
+        assertThat(codes(raisedBy(UUID.randomUUID()))).isEmpty();
+    }
+
+    @Test
+    void frRet122_aDeliveryThatPutsUpABranchAverageCountsEvenWhenTheLastPriceFalls() {
+        // Ten at 9,000 into the second branch: the last price paid rises to 9,000.
+        restock(api, t.secondBranch(), Map.of(item, 9_000L));
+        // Ten at 7,000 into the head office: the last price paid falls to 7,000, but the head office average goes up
+        // from
+        // 5,000 to about 5,182, so this delivery made the item dearer there.
+        UUID dearerThere = restock(item, 7_000);
+        assertThat(codes(raisedBy(dearerThere))).containsExactly("PC-ITEM");
+        // Ten at 4,000 into the head office: the last price paid and the average both fall. Still too low, but not
+        // because of this delivery.
+        UUID cheaper = restock(item, 4_000);
+        assertThat(codes(toCheck(ADMIN))).containsExactly("PC-ITEM");
+        assertThat(codes(raisedBy(cheaper))).isEmpty();
+    }
+
+    @Test
+    void frRet122_theBranchAverageCountsWhenItIsAboveTheLastPricePaid() {
+        // Ten at 9,000 into the second branch, then ten at 5,500 into the head office: the last price paid is 5,500,
+        // but
+        // the second branch holds the item at an average of 9,000, so a sale there would be below cost.
+        restock(api, t.secondBranch(), Map.of(item, 9_000L));
+        restock(item, 5_500);
+
+        JsonNode row = row(toCheck(ADMIN), "PC-ITEM");
+        assertThat(row.get("cost_minor").asLong()).isEqualTo(9_000);
+        assertThat(row.get("reason").asString()).isEqualTo(PricesToCheck.BELOW_COST);
+        // The rise that made it too low was 5,000 to 9,000 at a price of 6,000: 9,000 x 6,000 / 5,000 = 10,800, up to
+        // 11,000.
+        assertThat(row.get("suggested_sell_minor").asLong()).isEqualTo(11_000);
+    }
+
+    @Test
+    void frRet122_theMarginKeptIsTheOneFromTheRiseThatMadeThePriceTooLow() {
+        // 5,000 to 6,000 made 6,000 too low; 6,000 to 6,500 came after, when it was already too low.
+        restock(item, 6_000);
+        restock(item, 6_500);
+
+        // 6,500 x 6,000 / 5,000 = 7,800, up to 8,000; the later rise's margin (none) would have given 7,000.
+        assertThat(row(toCheck(ADMIN), "PC-ITEM").get("suggested_sell_minor").asLong())
+                .isEqualTo(8_000);
+    }
+
+    @Test
     void frRet122_anItemAboveCostButUnderItsMinimumProfitIsListedAtTheFloor() {
         TestDatabase.owner()
                 .sql(
                         "INSERT INTO retail_profit_bands (tenant_id, from_cost_minor, min_profit_minor) VALUES (?, 0, 2000)")
                 .params(t.tenantId())
                 .update();
-        UUID thin = api.product("PC-THIN", 5_000, 6_500);
+        api.product("PC-THIN", 5_000, 6_500);
 
-        JsonNode row = only(toCheck(ADMIN, thin));
-        assertThat(row.get("product_id").asString()).isEqualTo(thin.toString());
+        JsonNode row = row(toCheck(ADMIN), "PC-THIN");
         assertThat(row.get("reason").asString()).isEqualTo(PricesToCheck.BELOW_MINIMUM_PROFIT);
         assertThat(row.get("lowest_price_minor").asLong()).isEqualTo(7_000);
         // No earlier cost to keep a margin from: the floor, already on the shop's ending.
@@ -120,31 +199,31 @@ class RetailPricesToCheckIT extends IntegrationTest {
     }
 
     @Test
-    void frRet122_theDeliveryItemsAloneWhenAsked() {
-        UUID other = api.product("PC-OTHER", 2_000, 1_500);
-        restock(item, 6_000);
+    void frRet122_anItemWithNoSellingPriceYetIsNeverListed() {
+        UUID unpriced = api.product("PC-NEW", 2_000, 2_500);
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET sell_minor = 0 WHERE tenant_id = ? AND id = ?")
+                .params(t.tenantId(), unpriced)
+                .update();
 
-        assertThat(codes(toCheck(ADMIN))).containsExactly("PC-ITEM", "PC-OTHER");
-        assertThat(codes(toCheck(ADMIN, item))).containsExactly("PC-ITEM");
-        assertThat(codes(toCheck(ADMIN, other))).containsExactly("PC-OTHER");
+        assertThat(codes(toCheck(ADMIN))).isEmpty();
     }
 
     @Test
-    void frRet122_noCostFiguresWithoutProfitReadAndNoListWithoutPriceEdit() {
+    void frRet122_theListNeedsBothThePricePermissionAndTheCostPermission() {
         restock(item, 6_000);
 
-        JsonNode row = only(toCheck(PRICES_ONLY));
-        assertThat(row.has("cost_minor")).isFalse();
-        assertThat(row.has("lowest_price_minor")).isFalse();
-        assertThat(row.get("suggested_sell_minor").asLong()).isEqualTo(7_500);
-
+        assertThat(toCheck(PRICES_ONLY).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(toCheck(PROFIT_ONLY).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(toCheck(RetailTestSupport.SALES).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(codes(toCheck(PRICES_ONLY + ",retail.profit.read"))).containsExactly("PC-ITEM");
     }
 
     @Test
     void frRet122_theSuggestionIsAppliedThroughTheAuditedPriceChangeAndTheItemLeavesTheList() {
         restock(item, 6_000);
-        long suggested = only(toCheck(ADMIN)).get("suggested_sell_minor").asLong();
+        long suggested =
+                row(toCheck(ADMIN), "PC-ITEM").get("suggested_sell_minor").asLong();
 
         ResponseEntity<JsonNode> changed =
                 api.editPrices(item, Map.of("sell_minor", suggested, "reason", "Cost went up"), PRICES_ONLY);
@@ -159,12 +238,54 @@ class RetailPricesToCheckIT extends IntegrationTest {
     }
 
     @Test
-    void frRet122_tooManyItemsAtOnceIsRefused() {
-        StringBuilder q = new StringBuilder("/prices/to-check?product_id=" + item);
-        for (int i = 0; i < 100; i++) {
-            q.append("&product_id=").append(UUID.randomUUID());
-        }
-        ResponseEntity<JsonNode> r = api.get(q.toString(), ADMIN);
-        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    void frRet122_anItemChangedMeanwhileIsRefusedWithAConflictAndTheOthersAreChanged() {
+        UUID second = api.product("PC-SECOND", 4_000, 4_500);
+        Map<UUID, Long> lines = new LinkedHashMap<>();
+        lines.put(item, 6_000L);
+        lines.put(second, 5_000L);
+        restock(api, t.headOffice(), lines);
+        ResponseEntity<JsonNode> list = toCheck(ADMIN);
+        JsonNode first = row(list, "PC-ITEM");
+        JsonNode other = row(list, "PC-SECOND");
+        // Someone else changes the first item's price while the list is open.
+        assertThat(api.editPrices(item, Map.of("sell_minor", 6_500), ADMIN).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> stale = pressUpdate(first);
+        ResponseEntity<JsonNode> fresh = pressUpdate(other);
+
+        assertThat(stale.getStatusCode()).as("%s", stale.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(fresh.getStatusCode()).as("%s", fresh.getBody()).isEqualTo(HttpStatus.OK);
+        // The first item's own new price (6,500) already clears its cost; the second took its suggestion.
+        assertThat(codes(toCheck(ADMIN))).isEmpty();
+    }
+
+    /** What Update prices sends for one row: the row's version, its suggestion and one key of its own. */
+    ResponseEntity<JsonNode> pressUpdate(JsonNode row) {
+        return api.call(
+                HttpMethod.POST,
+                "/products/" + row.get("product_id").asString() + "/prices",
+                Map.of("sell_minor", row.get("suggested_sell_minor").asLong(), "reason", "Cost went up"),
+                ADMIN,
+                "*",
+                Map.of(
+                        "If-Match",
+                        "\"" + row.get("version").asInt() + "\"",
+                        "Idempotency-Key",
+                        UUID.randomUUID().toString()));
+    }
+
+    @Test
+    void frRet122_anotherBusinessesItemsAndDeliveriesAreNeverSeen() {
+        TestDatabase.Fixture elsewhere = TestDatabase.tenant("retail-prices-to-check-other", false, true);
+        RetailTestSupport theirs = new RetailTestSupport(http, elsewhere);
+        UUID their = theirs.product("PC-THEIRS", 5_000, 6_000);
+        UUID theirDelivery = restock(theirs, elsewhere.headOffice(), Map.of(their, 7_000L));
+        assertThat(codes(theirs.get("/prices/to-check", ADMIN))).containsExactly("PC-THEIRS");
+
+        restock(item, 6_000);
+
+        assertThat(codes(toCheck(ADMIN))).containsExactly("PC-ITEM");
+        assertThat(codes(raisedBy(theirDelivery))).isEmpty();
     }
 }

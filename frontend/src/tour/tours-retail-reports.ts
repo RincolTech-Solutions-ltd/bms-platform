@@ -268,17 +268,17 @@ export const evaluationPage: Tour = {
   ],
 };
 
-// Issue #1145 (ADR-171): the items whose price fell below cost or the minimum profit, and the one tap that changes them.
+// Issue #1145 (ADR-171): the items whose price fell below cost or the minimum profit, and the one tap that changes them. The page
+// is the list alone (ADR-169), so the tour starts on the list.
 export const pricesToCheckPage: Tour = {
   id: 'page-prices-to-check',
   version: 1,
   title: 'This page: prices to check',
-  audience: (me) => held(me, PRICE_EDIT),
+  audience: (me) => held(me, PRICE_EDIT) && held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/prices-to-check',
   steps: [
-    retail({ id: 'intro', target: 'prices-check-intro', title: 'Prices that are too low', body: 'These items now sell below their cost or the minimum profit, often because you bought them at a higher price. Each new price keeps the profit you made before.' }),
-    retail({ id: 'choose', target: 'prices-check-list', title: 'Choose the items', body: 'Every item is ticked. Untick any item whose price you want to leave as it is.' }),
+    retail({ id: 'choose', target: 'prices-check-list', title: 'Prices that are too low', body: 'These items sell below their cost or the minimum profit. Each new price keeps the profit you made before. Untick any to leave.' }),
     retail({ id: 'update', target: 'prices-check-update', title: 'Update the prices', body: 'Tap Update prices. Each item gets its new price. Its price history keeps the change and your name, as for any price change.' }),
   ],
 };
