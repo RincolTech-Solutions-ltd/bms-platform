@@ -292,6 +292,104 @@ class MobileMoneyStatementTest {
                 .containsExactly(LocalDateTime.of(2026, 12, 15, 10, 31), LocalDateTime.of(2026, 12, 15, 22, 31));
     }
 
+    // JUSTIFICATION-A3: one test per must-fix rule of the fourth PR 1175 review (the CSV id, the status, the network).
+    @Test
+    void frRet124_aCsvIdComesOnlyFromTheNetworksIdColumnNeverFromATypedReference() {
+        String withBoth = """
+                Reference,Transaction ID,Date,Type,From Name,From Number,Amount
+                goods,50000000191,15/12/2026 09:15,Payment Received,TEST BUYER ONE,256700000101,4000
+                goods,50000000192,15/12/2026 09:40,Payment Received,TEST BUYER TWO,256700000102,4000
+                """;
+        String referenceOnly = """
+                Date,Reference,External ID,From Name,Amount
+                15/12/2026 10:00,goods,goods,TEST BUYER THREE,3000
+                15/12/2026 10:30,goods,goods,TEST BUYER FOUR,3000
+                """;
+
+        Read both = MobileMoneyStatement.read(withBoth, 0, TODAY);
+        Read typed = MobileMoneyStatement.read(referenceOnly, 0, TODAY);
+
+        // Two customers who typed "goods" are two payments: the id is the network's own column.
+        assertThat(both.skipped()).isEmpty();
+        assertThat(both.payments()).extracting(Payment::transactionId).containsExactly("50000000191", "50000000192");
+        // With no id column the rows are told apart by amount, time and sender, never by the typed reference.
+        assertThat(typed.skipped()).isEmpty();
+        assertThat(typed.payments()).extracting(Payment::line).containsExactly(2, 3);
+        assertThat(typed.payments()).extracting(Payment::transactionId).containsExactly(null, null);
+    }
+
+    @Test
+    void frRet124_aFailedPendingOrReversedPaymentIsNotCompletedNeverMoneyIn() {
+        String csv = """
+                Transaction ID,Date,Type,Status,From Name,Amount
+                50000000201,15/12/2026 09:15,Payment Received,Successful,TEST BUYER ONE,50000
+                50000000202,15/12/2026 09:20,Payment Received,FAILED,TEST BUYER TWO,50000
+                50000000203,15/12/2026 09:25,Payment Received,Pending,TEST BUYER THREE,20000
+                50000000204,15/12/2026 09:30,Payment Received,Reversed,TEST BUYER FOUR,10000
+                50000000205,15/12/2026 09:35,Payment Received,,TEST BUYER FIVE,5000
+                """;
+        String reversed = "You have received UGX 5,000 from TEST BUYER ONE on 2026-12-15 11:00. The transaction"
+                + " has been reversed. Transaction Id: 50000000211.";
+        String failed = "Payment of UGX 6,000 received from TEST BUYER TWO on 2026-12-15 11:10 failed. Transaction"
+                + " Id: 50000000212.";
+        String typedFailed = "You have received UGX 7,000 from TEST BUYER THREE on 2026-12-15 11:20. Reason: failed"
+                + " exam fees. Transaction Id: 50000000213.";
+
+        Read rows = MobileMoneyStatement.read(csv, 0, TODAY);
+        Read sms = MobileMoneyStatement.read(String.join("\n", reversed, failed, typedFailed), 0, TODAY);
+
+        assertThat(rows.payments()).extracting(Payment::line).containsExactly(2, 6);
+        assertThat(rows.skipped())
+                .containsExactly(
+                        new Skipped(3, "not_completed"),
+                        new Skipped(4, "not_completed"),
+                        new Skipped(5, "not_completed"));
+        // The network's own words decide; what the sender typed ("failed exam fees") never hides a payment.
+        assertThat(sms.payments()).extracting(Payment::line).containsExactly(3);
+        assertThat(sms.skipped()).containsExactly(new Skipped(1, "not_completed"), new Skipped(2, "not_completed"));
+    }
+
+    @Test
+    void frRet124_theNetworkIsNeverReadFromTheReasonOrTheSendersName() {
+        String reason = "Y'ello. You have received UGX 25,000 from TEST BUYER ONE (256700000101) on 2026-12-15"
+                + " 10:31:22. Reason: airtel airtime. Your new balance: UGX 125,000. Financial Transaction Id: 50000000221.";
+        String name = "Y'ello. You have received UGX 9,000 from AIRTEL SPARES SHOP on 2026-12-15 10:40. Financial"
+                + " Transaction Id: 50000000222.";
+        String sentYou = "MOMO SHOP has sent you UGX 3,000 on 2026-12-15 11:00. TID: MP261215.1100.A00004.";
+        String nameOnly = """
+                Transaction ID,Date,Type,From Name,Amount
+                50000000231,15/12/2026 09:15,Payment Received,MOMO SHOP,4000
+                """;
+        String column = """
+                Transaction ID,Date,Network,Type,From Name,Amount
+                50000000232,15/12/2026 09:15,Airtel Money,Payment Received,MTN TEST SHOP,4000
+                """;
+        String header = """
+                Financial Transaction Id,Date,Type,From Name,Amount
+                50000000233,15/12/2026 09:15,Payment Received,AIRTEL SPARES SHOP,4000
+                """;
+
+        Read sms = MobileMoneyStatement.read(String.join("\n", reason, name, sentYou), 0, TODAY);
+
+        assertThat(sms.skipped()).isEmpty();
+        assertThat(sms.payments()).extracting(Payment::provider).containsExactly("mtn", "mtn", null);
+        assertThat(MobileMoneyStatement.read(nameOnly, 0, TODAY)
+                        .payments()
+                        .getFirst()
+                        .provider())
+                .isNull();
+        assertThat(MobileMoneyStatement.read(column, 0, TODAY)
+                        .payments()
+                        .getFirst()
+                        .provider())
+                .isEqualTo("airtel");
+        assertThat(MobileMoneyStatement.read(header, 0, TODAY)
+                        .payments()
+                        .getFirst()
+                        .provider())
+                .isEqualTo("mtn");
+    }
+
     @Test
     void frRet124_aSlashDateIsDayFirstAndAnImpossibleOneIsNotRead() {
         assertThat(MobileMoneyStatement.dateTime("on 03/12/2026 at 07:45"))

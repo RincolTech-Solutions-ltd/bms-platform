@@ -95,7 +95,7 @@ class RetailMomoMatchIT extends IntegrationTest {
 
     @Test
     void frRet124_aStatementIsMatchedToTheShopsSalesAndACashSaleOfAPaymentIsAWrongMethod() {
-        JsonNode momo = cb.sale(hq, "mobile_money", product, "2", TODAY).getBody();
+        ResponseEntity<JsonNode> momo = cb.sale(hq, "mobile_money", product, "2", TODAY);
         // A cash sale is a suspected wrong method only when more than the amount and the day agree: here the customer's
         // number. A shared name alone is never enough, so a cash sale to a buyer named like the sender is not offered.
         UUID buyer = RetailTestSupport.id(
@@ -106,14 +106,14 @@ class RetailMomoMatchIT extends IntegrationTest {
         toCustomer.put("sale_date", TODAY.toString());
         toCustomer.put("customer_id", buyer);
         toCustomer.put("lines", List.of(Map.of("product_id", product, "qty", "1")));
-        JsonNode cash = cb.post("/sales", toCustomer, ALL).getBody();
+        ResponseEntity<JsonNode> cash = cb.post("/sales", toCustomer, ALL);
         Map<String, Object> named = new LinkedHashMap<>(toCustomer);
         named.remove("customer_id");
         named.put("buyer_name", "Test Buyer Two");
         cb.post("/sales", named, ALL);
         // Another cash sale of the same amount with no name or phone: the one with the number is the one offered.
         cb.sale(hq, "cash", product, "1", TODAY);
-        JsonNode notPaid = cb.sale(hq, "mobile_money", product, "3", TODAY).getBody();
+        ResponseEntity<JsonNode> notPaid = cb.sale(hq, "mobile_money", product, "3", TODAY);
         long before = TestDatabase.owner()
                 .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ?")
                 .param(t.tenantId())
@@ -172,7 +172,7 @@ class RetailMomoMatchIT extends IntegrationTest {
 
     @Test
     void frRet124_aCreditSalesMobileMoneyPaymentIsMatchedToo() {
-        JsonNode credit = cb.sale(hq, "credit", product, "4", TODAY).getBody();
+        ResponseEntity<JsonNode> credit = cb.sale(hq, "credit", product, "4", TODAY);
         UUID sale = RetailTestSupport.id(credit);
         ResponseEntity<JsonNode> first = cb.pay(sale, 2_500, "mobile_money", TODAY);
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -196,6 +196,28 @@ class RetailMomoMatchIT extends IntegrationTest {
                 .isIn(firstId, secondId)
                 .isNotEqualTo(record.get("id").asString());
         assertThat(left.get(0).get("sale_id").asString()).isEqualTo(sale.toString());
+    }
+
+    // JUSTIFICATION-A3: the fourth PR 1175 review asked whether a voided credit payment could read "In the books".
+    @Test
+    void frRet124_aCreditSalesPaymentCannotBeVoidedSoItStaysAReceivedRecord() {
+        UUID sale = RetailTestSupport.id(cb.sale(hq, "credit", product, "2", TODAY));
+        assertThat(cb.pay(sale, 3_000, "mobile_money", TODAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // A payment on a credit sale has no status: its table is append-only and a credit sale with payments cannot be
+        // voided, so no void or status filter applies to it (a payment from a payment on account is left out, and the
+        // payment on account is read while posted).
+        ResponseEntity<JsonNode> voided =
+                cb.post("/sales/" + sale + "/void", Map.of("reason", "Test void of a paid credit sale"), ALL);
+        assertThat(voided.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(voided.getBody().get("code").asString()).isEqualTo("sale_has_payments");
+
+        JsonNode body = match(sms(3_000, "TEST BUYER 01", "256700000106", "08:55:00", "50000000106"), ALL)
+                .getBody();
+
+        assertThat(statuses(body.get("lines"))).containsExactly("matched");
+        JsonNode record = body.get("lines").get(0).get("record");
+        assertThat(record.get("kind").asString()).isEqualTo("credit_payment");
+        assertThat(record.get("sale_id").asString()).isEqualTo(sale.toString());
     }
 
     // JUSTIFICATION-A3: the cross-tenant check the PR 1175 review asked for on this route.

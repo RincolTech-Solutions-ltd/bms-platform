@@ -100,7 +100,15 @@ class LendingMomoMatchController {
     record Skipped(
             int line,
 
-            @Schema(allowableValues = {"not_money_in", "unreadable", "no_date", "future_date", "duplicate"})
+            @Schema(
+                    allowableValues = {
+                        "not_money_in",
+                        "not_completed",
+                        "unreadable",
+                        "no_date",
+                        "future_date",
+                        "duplicate"
+                    })
             String reason) {}
 
     @Schema(

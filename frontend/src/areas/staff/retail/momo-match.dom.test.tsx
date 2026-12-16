@@ -52,7 +52,7 @@ const answer: MomoMatch = {
     { line: 3, amount_minor: 1500, paid_at: '2026-12-15T08:20:00', sender_name: 'TEST BUYER TWO', status: 'wrong_method', record: { kind: 'sale', id: sale, sale_id: sale, ref: 'HQ-000002', method: 'cash', amount_minor: 1500, business_date: '2026-12-15' }, reasons: ['amount', 'day', 'time'] },
   ],
   not_on_statement: [],
-  skipped: [{ line: 5, reason: 'not_money_in' }],
+  skipped: [{ line: 5, reason: 'not_money_in' }, { line: 6, reason: 'not_completed' }],
 };
 
 describe('Check mobile money (issue #1147)', () => {
@@ -77,6 +77,8 @@ describe('Check mobile money (issue #1147)', () => {
     const open = screen.getByRole('link', { name: 'Open the sale' });
     expect(open.getAttribute('href')).toBe(`/staff/retail/sales/${sale}`);
     expect(screen.getByText(/line 5 money sent out, not received/)).toBeTruthy();
+    // A failed, pending or reversed payment is said as such, never as money sent out.
+    expect(screen.getByText(/line 6 failed, pending or reversed, not received/)).toBeTruthy();
   });
 
   it('tells a till without the sale history to ask the owner instead of offering the sale', async () => {

@@ -7104,7 +7104,7 @@
             "type" : "integer"
           },
           "reason" : {
-            "enum" : [ "not_money_in", "unreadable", "no_date", "future_date", "duplicate" ],
+            "enum" : [ "not_money_in", "not_completed", "unreadable", "no_date", "future_date", "duplicate" ],
             "type" : "string"
           }
         }
@@ -18301,7 +18301,7 @@
             "type" : "integer"
           },
           "reason" : {
-            "enum" : [ "not_money_in", "unreadable", "no_date", "future_date", "duplicate" ],
+            "enum" : [ "not_money_in", "not_completed", "unreadable", "no_date", "future_date", "duplicate" ],
             "type" : "string"
           }
         }

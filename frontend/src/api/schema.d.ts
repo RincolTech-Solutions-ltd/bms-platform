@@ -12816,7 +12816,7 @@ export interface components {
             /** Format: int32 */
             line?: number;
             /** @enum {string} */
-            reason?: "not_money_in" | "unreadable" | "no_date" | "future_date" | "duplicate";
+            reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
         };
         LiftMemberSmsOptOutRequest: {
             /** @description Why it is lifted, 3 to 200 characters, kept in the audit row. Not for names or numbers */
@@ -18540,7 +18540,7 @@ export interface components {
             /** Format: int32 */
             line?: number;
             /** @enum {string} */
-            reason?: "not_money_in" | "unreadable" | "no_date" | "future_date" | "duplicate";
+            reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
         };
         /** @description At most 5 items, those holding the typed name first, then those a few letters apart */
         RetailNameHint: {

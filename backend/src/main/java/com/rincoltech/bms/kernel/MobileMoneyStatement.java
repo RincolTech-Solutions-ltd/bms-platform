@@ -24,9 +24,13 @@ import java.util.regex.Pattern;
  * skipped with its reason, never guessed and never dropped silently; there is no AI reading here.
  *
  * <p>CSV: a header row names the columns (the usual names, any case, spaces or hyphens for underscores): an amount column
- * and a date column are needed; the transaction id, the type, the sender's name and number, and a separate time are read when
- * present. A row whose type says money went out (sent, transfer to, withdrawal, payment to, debit), or whose amount is below
- * zero, is skipped as {@code not_money_in}; a row's line is the physical line it starts on, a quoted cell's line breaks
+ * and a date column are needed; the transaction id, the type, the status, the network, the sender's name and number, and a
+ * separate time are read when present. The id comes only from a column the network fills ({@code Transaction ID},
+ * {@code TID}, {@code Financial Transaction Id}, {@code Receipt No}), never from a reference or external id column, which
+ * holds what the payer typed. A row whose status is not a completed one (failed, pending, reversed) is skipped as
+ * {@code not_completed}. The network comes from a provider or network column, else from the header row, never from a name or
+ * a description. A row whose type says money went out (sent, transfer to, withdrawal, payment to, debit), or whose amount is
+ * below zero, is skipped as {@code not_money_in}; a row's line is the physical line it starts on, a quoted cell's line breaks
  * counted. SMS: with no blank line in the text each line is a message; with blank lines each block is a message, and a line
  * that opens a payment (a received or sent word with an amount and its currency) starts a new one inside a block that
  * already holds one. The words of the transaction are the message without the reason or message the sender typed
@@ -34,8 +38,9 @@ import java.util.regex.Pattern;
  * hides a payment. The transaction phrase is the first sentence of those words holding an amount with its currency: when it
  * holds a money-out word (sent, withdrawn, paid to and the rest, but not "has sent you") the message is skipped as
  * {@code not_money_in}, even when a later sentence says "received"; a money-out word in a later sentence never hides a
- * payment. A message whose transaction words say received (or "sent you") exactly once is read for the first amount with
- * its currency, the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field
+ * payment. One whose transaction words say failed, unsuccessful, cancelled, declined, reversed or reversal is skipped as
+ * {@code not_completed}. The network is read from the transaction words without the sender's name. A message whose
+ * transaction words say received (or "sent you") exactly once is read for the first amount with its currency, the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field
  * the network writes ({@code Financial Transaction Id:}, {@code Transaction Id:}, {@code TID:}, a value holding a digit),
  * never from a bare "id" or "ref" nor from what the sender typed; one that says it twice or more, or whose typed text holds
  * an amount with its currency, may hold two payments and is skipped as {@code unreadable}, never read as one. A slash or
@@ -58,7 +63,10 @@ public final class MobileMoneyStatement {
             String senderName,
             String senderPhone) {}
 
-    /** A line not read, with why: {@code not_money_in}, {@code unreadable}, {@code no_date}, {@code future_date}, {@code duplicate}. */
+    /**
+     * A line not read, with why: {@code not_money_in}, {@code not_completed}, {@code unreadable}, {@code no_date},
+     * {@code future_date}, {@code duplicate}.
+     */
     public record Skipped(int line, String reason) {}
 
     /** @param format {@code csv} or {@code sms} */
@@ -105,24 +113,33 @@ public final class MobileMoneyStatement {
 
     private static final Pattern SENTENCE_END = Pattern.compile("\\.\\s+");
 
+    /** A CSV status that says the money arrived; any other status (failed, pending, reversed) is not read. */
+    private static final Pattern COMPLETED = Pattern.compile(
+            "(?:success|successful|succeeded|complete|completed|ok|done|approved|posted|confirmed|paid)",
+            Pattern.CASE_INSENSITIVE);
+    /** Words of an SMS saying the transaction did not go through or was taken back. */
+    private static final Pattern NOT_COMPLETED = Pattern.compile(
+            "\\b(?:failed|unsuccessful|reversed|reversal|cancell?ed|declined)\\b", Pattern.CASE_INSENSITIVE);
+    /** The payer's name in front of "has sent you", up to the start of its sentence. */
+    private static final Pattern NAME_BEFORE_SENT_YOU =
+            Pattern.compile("[^.]*?(?=\\b(?:has\\s+|have\\s+)?sent\\s+you\\b)", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern FORMULA = Pattern.compile("^[=+\\-@]+");
     private static final Pattern BLANK_LINE = Pattern.compile("\n[ \t]*\n");
 
     private static final Map<String, String> COLUMNS = new HashMap<>();
 
     static {
-        for (String s : List.of(
-                "transaction_id",
-                "txn_id",
-                "id",
-                "tid",
-                "external_id",
-                "financial_transaction_id",
-                "reference",
-                "ref",
-                "transaction_reference",
-                "receipt_no")) {
+        // The id only from a column the network fills with its own transaction id. A reference or external id column
+        // holds what the payer typed ("goods"), so two real payments would be one duplicate: it is never read.
+        for (String s : List.of("transaction_id", "txn_id", "id", "tid", "financial_transaction_id", "receipt_no")) {
             COLUMNS.put(s, "id");
+        }
+        for (String s : List.of("status", "transaction_status", "txn_status")) {
+            COLUMNS.put(s, "status");
+        }
+        for (String s : List.of("provider", "network", "operator", "wallet")) {
+            COLUMNS.put(s, "provider");
         }
         for (String s :
                 List.of("date", "transaction_date", "date_time", "datetime", "timestamp", "created", "date_and_time")) {
@@ -215,6 +232,9 @@ public final class MobileMoneyStatement {
         List<Payment> payments = new ArrayList<>();
         List<Skipped> skipped = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        // The network from the file's own header (MTN's "Financial Transaction Id", a column named after the network),
+        // or a row's provider column; never from a name, a type or a description, which a payer can fill.
+        String fileNetwork = provider(String.join(" ", rows.getFirst()));
         int next = 1 + span(rows.getFirst());
         for (int n = 1; n < rows.size(); n++) {
             List<String> cells = rows.get(n);
@@ -222,6 +242,12 @@ public final class MobileMoneyStatement {
             int line = next;
             next += span(cells);
             if (cells.stream().allMatch(String::isBlank)) {
+                continue;
+            }
+            // A failed, pending or reversed row never brought the money in, whatever its amount.
+            String status = cell(cells, col.get("status"));
+            if (status != null && !COMPLETED.matcher(status).matches()) {
+                skipped.add(new Skipped(line, "not_completed"));
                 continue;
             }
             String type = cell(cells, col.get("type"));
@@ -267,7 +293,9 @@ public final class MobileMoneyStatement {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
-            payments.add(new Payment(line, provider(String.join(" ", cells)), id, amount, at.get(), name, phone));
+            String column = cell(cells, col.get("provider"));
+            String network = column == null ? fileNetwork : provider(column);
+            payments.add(new Payment(line, network, id, amount, at.get(), name, phone));
         }
         return new Read("csv", List.copyOf(payments), List.copyOf(skipped));
     }
@@ -322,6 +350,11 @@ public final class MobileMoneyStatement {
                 skipped.add(new Skipped(line, "not_money_in"));
                 continue;
             }
+            // A payment the network says failed, was cancelled or was reversed never brought the money in.
+            if (NOT_COMPLETED.matcher(words).find()) {
+                skipped.add(new Skipped(line, "not_completed"));
+                continue;
+            }
             // No word says money came in, or more than one does: two payments run together are never read as one.
             long saysIn = RECEIVED.matcher(SENT_YOU.matcher(words).replaceAll(" received "))
                     .results()
@@ -352,14 +385,22 @@ public final class MobileMoneyStatement {
             }
             String id = transactionId(words);
             Matcher fromMatch = FROM.matcher(words);
-            String from = fromMatch.find() ? fromMatch.group(1) : null;
+            String from = null;
+            String network = words;
+            if (fromMatch.find()) {
+                from = fromMatch.group(1);
+                network = words.substring(0, fromMatch.start(1)) + " " + words.substring(fromMatch.end(1));
+            }
             String name = nameIn(from);
             String phone = phoneIn(from).orElse(null);
             if (!seen.add(key(id, amount, at.get(), phone, name))) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
-            payments.add(new Payment(line, provider(body), id, amount, at.get(), name, phone));
+            // The network from the words it wrote only: never the reason the sender typed nor the sender's name
+            // ("MOMO SHOP", "Airtel Spares"), neither after "from" nor before "has sent you".
+            network = NAME_BEFORE_SENT_YOU.matcher(network).replaceAll(" ");
+            payments.add(new Payment(line, provider(network), id, amount, at.get(), name, phone));
         }
         return new Read("sms", List.copyOf(payments), List.copyOf(skipped));
     }

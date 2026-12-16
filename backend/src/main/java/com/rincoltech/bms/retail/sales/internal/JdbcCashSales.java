@@ -261,6 +261,9 @@ class JdbcCashSales implements CashSales {
                          WHERE s.branch_id = :branch AND s.sale_date BETWEEN :from AND :to AND s.status = 'completed'
                            AND NOT s.historical AND s.payment_method IN ('cash', 'mobile_money') AND s.money_day IS NULL
                         UNION ALL
+                        -- A payment on a credit sale has no status to filter: the table is append-only and a credit
+                        -- sale with payments cannot be voided (sale_has_payments); one made from a payment on account,
+                        -- which can be reversed, is left out here and read below while posted.
                         SELECT 'credit_payment', p.id, s.id, s.sale_no, p.method, p.amount_minor, p.paid_on, p.created_at,
                                c.contact, coalesce(c.name, s.buyer_name)
                           FROM retail_sale_payments p

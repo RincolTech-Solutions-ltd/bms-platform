@@ -27,6 +27,7 @@ const REASON_WORDS: Record<string, string> = { amount: 'amount', day: 'day', pho
 
 const SKIP_WORDS: Record<string, string> = {
   not_money_in: 'money sent out, not received',
+  not_completed: 'failed, pending or reversed, not received',
   unreadable: 'could not be read',
   no_date: 'has no date',
   future_date: 'is dated after today',
@@ -66,7 +67,7 @@ function Result({ data }: { data: MomoMatch }) {
   const notOn = data.not_on_statement ?? [];
   const skipped = data.skipped ?? [];
   return (
-    <div className="stack" data-tour="momo-result">
+    <div className="stack">
       <p role="status">
         {lines.length === 0
           ? 'No money received was found in what you pasted.'
@@ -104,7 +105,8 @@ export function MomoMatchScreen() {
         </p>
       </div>
       <Problem error={check.error} />
-      {check.data && <Result data={check.data} />}
+      {/* The anchor of the tour's result step is drawn before any check, where the answer appears. */}
+      <div data-tour="momo-result">{check.data && <Result data={check.data} />}</div>
     </Gate>
   );
 }

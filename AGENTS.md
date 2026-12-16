@@ -1496,13 +1496,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   one a line stay apart even above a blank line, a money-out word wins over "received" but only in the transaction phrase (the
   first sentence with an amount; the reason the sender typed and later sentences are left out, "has sent you" is money in), the
   transaction id comes only from the network's own field (`Financial Transaction Id:`, `Transaction Id:`, `TID:`), never from
-  typed text, the time honours AM and PM, two payments in one message are `unreadable`, a CSV row or an SMS without an id is
-  de-duplicated by amount, time and sender, and a CSV line is the physical line; a credit
-  payment is its own record with `sale_id`. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
+  typed text, and a CSV id only from the network's id column (never a reference or external id column), the time honours AM
+  and PM, two payments in one message are `unreadable`, a failed, pending or reversed CSV row (its status column) or SMS is
+  `not_completed`, the network comes from the network's own words, a provider column or the CSV header (never the reason or
+  the sender's name), a CSV row or an SMS without an id is de-duplicated by amount, time and sender, and a CSV line is the
+  physical line; a credit payment is its own record with `sale_id` and needs no void filter (append-only, and a paid credit
+  sale cannot be voided). `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
   `CashSales.receivedBetween`) and `POST /lending/momo-match` (insights; repayments and deposits by read scope, a day either side).
   Screen: Check mobile money (`/staff/retail/cash-summary/momo`, tour `page-momo-match`), a cash sale shown as "Maybe saved as cash"
   with what agreed and one tap to the sale for Edit this sale (a till without the sale history is told to ask the owner). Deferred: PDF upload, the grounded AI fallback, a stored match feeding the cash book's Why? and the evening report, float
-  moves (#987), the lending screen. Tests: `MobileMoneyStatementTest`, `MobileMoneyMatchTest`, `RetailMomoMatchIT`,
+  moves (#987), banking (bank deposits and sweeps to the bank), the lending screen. Tests: `MobileMoneyStatementTest`, `MobileMoneyMatchTest`, `RetailMomoMatchIT`,
   `LendingMomoMatchIT`, `momo-match.dom.test.tsx`, `permissions.test.ts`.
 - **Built (why the cash looks wrong, issue #1146, ADR-172, FR-RET-123):** no migration, no new permission. `CashGapRules`
   (pure: the signals and the causes with their words), `CashGapService` (implements the port `retail.reports.CashGapCauses`;

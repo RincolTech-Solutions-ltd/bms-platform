@@ -22,8 +22,12 @@ a statement holds the names and numbers of the business's customers.
    network, clock or database, used by retail and lending alike. The kernel is the only module both verticals may use, and the
    reading has nothing of either vertical in it.
 2. **Reading is by fixed rules only.** A CSV is recognised by its header (an amount and a date column under their usual names;
-   the id, type, sender name, sender number and a separate time are read when present; a row's line is the physical line it
-   starts on, counting the line breaks inside quoted cells). Otherwise the text is SMS: a message per line when there is no
+   the id, type, status, network, sender name, sender number and a separate time are read when present; a row's line is the
+   physical line it starts on, counting the line breaks inside quoted cells). A CSV id comes only from a column the network
+   fills (`Transaction ID`, `TID`, `Financial Transaction Id`, `Receipt No`), never from a reference or external id column,
+   which holds what the payer typed, so two payments both marked "goods" are never one duplicate. A row whose status is not a
+   completed one (failed, pending, reversed) is `not_completed`. A CSV row's network comes from a provider or network column,
+   else from the header row (MTN's `Financial Transaction Id`), never from a name, a type or a description. Otherwise the text is SMS: a message per line when there is no
    blank line; with blank lines a message per block, except that a line opening a payment (a received or sent word with an
    amount and its currency) starts a new message inside a block that already holds one, so messages pasted one a line above a
    blank line stay apart. The words of the transaction are the message without the reason or message the sender typed
@@ -31,14 +35,17 @@ a statement holds the names and numbers of the business's customers.
    never hides a payment. The transaction phrase, the first sentence of those words holding an amount with its currency,
    decides the direction: a money-out word there (sent, withdrawn, paid to and the rest, but not "has sent you") makes the
    message `not_money_in` even when a later sentence says "received", and a money-out word in a later sentence ("Withdraw
-   charges apply") never hides a payment. One whose transaction words say received (or "sent you") exactly once gives the
+   charges apply") never hides a payment. One whose transaction words say failed, unsuccessful, cancelled, declined, reversed
+   or reversal is `not_completed`. An SMS's network is read from the transaction words without the sender's name (after
+   "from", or before "has sent you"), so "Reason: airtel airtime" or a sender called "MOMO SHOP" never names the wrong network
+   and drops a true repayment at the network check. One whose transaction words say received (or "sent you") exactly once gives the
    first amount with its currency, the sender after "from", the date and time (AM and PM honoured) and the transaction id,
    all from the transaction words; the id is read only from the field the network writes (`Financial Transaction Id:`,
    `Transaction Id:`, `TID:`, a value holding a digit), never from a bare "id" or "ref" and never from what the sender typed,
    so "Reason: id card" cannot make a real payment a duplicate. One that says received twice or more, or whose typed text
    holds an amount with its currency, may hold two payments and is `unreadable`, never read as one. A slash or hyphen date is
    day first. A repeated transaction id, or for a CSV row or an SMS without one the same amount, time and sender, is a
-   `duplicate`. Each line not read is listed with its reason (`not_money_in`, `unreadable`,
+   `duplicate`. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
    `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
    odd layout shows as unreadable lines.
 3. **Matching is exact and deterministic.** A payment may pair with a record of exactly the same amount, whose day is the
@@ -53,7 +60,10 @@ a statement holds the names and numbers of the business's customers.
    record (its own id, with the sale's id to open), so two payments on one sale are never one.
 4. **Retail: `POST /retail/momo-match`** in the cash book module, under `retail.cashbook.read` and the till (ADR-055). It reads
    the shop's completed cash and mobile money sales, the cash and mobile money payments on credit sales not allocated from a
-   payment on account, and the posted payments on account, through the sales port `CashSales.receivedBetween`. Only a cash
+   payment on account, and the posted payments on account, through the sales port `CashSales.receivedBetween`. A payment on
+   a credit sale needs no void or status filter: its table is append-only with no status, and a credit sale with payments
+   cannot be voided (`sale_has_payments`); one made from a payment on account, which can be reversed, is left out and that
+   payment is read while posted. Only a cash
    sale can be a wrong method, since Edit this sale corrects its way of paying; the screen opens the sale for that one tap, or
    tells a till without the sale history to ask the owner.
 5. **Lending: `POST /lending/momo-match`** in the insights read model, which already reads the loan and savings tables:
@@ -77,6 +87,10 @@ a statement holds the names and numbers of the business's customers.
 - The result is not kept, so it does not yet feed the cash book's Why? (ADR-172) or the evening close report (ADR-170); both
   would need a stored match, which is a later slice with its own retention decision.
 - Float moves and the company and shop accounts of #987 are not matched: they are not recorded in BMS yet.
+- Banking is not matched: a bank deposit or a mobile money line's sweep to the bank, which the issue's title names, is a
+  later slice of #1147; only sales, credit payments, payments on account, repayments and deposits are matched here.
+- A reversal that comes as its own SMS after the payment's SMS is skipped as `not_completed`, but the payment it takes back
+  is still read from its own message; a person sees both lines and checks.
 
 **Watch for:**
 - The SMS layouts in the tests are fabricated: an incoming wording whose transaction phrase holds a money-out word the
