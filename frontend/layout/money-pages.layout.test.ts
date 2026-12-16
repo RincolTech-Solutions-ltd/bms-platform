@@ -19,7 +19,7 @@ afterAll(async () => {
 const WIDTH = 412;
 const HEIGHT = 915;
 
-describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'withdrawals'])('the %s page at 412px (#1142)', (name) => {
+describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'withdrawals', 'advances'])('the %s page at 412px (#1142)', (name) => {
   it('starts with the period, floats the + above the tabs and never hides the last row under it', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/money-pages.html?page=${name}`, page.locator('.add-fab'));
@@ -45,7 +45,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     expect(between, 'nothing above the period picker').toEqual([]);
 
     const fab = page.locator('.add-fab');
-    expect(await fab.getAttribute('aria-label'), 'the + is named for a screen reader').toMatch(/^Add /);
+    expect(await fab.getAttribute('aria-label'), 'the + is named for a screen reader').toMatch(/^(Add|New) /);
     const box = await fab.boundingBox();
     if (!box) throw new Error('no + on the page');
     expect(box.width, '48px wide at least').toBeGreaterThanOrEqual(48);
@@ -63,7 +63,9 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
     expect(tabBar, 'the bottom tabs are on, as on a phone').toBeGreaterThan(0);
     expect(box.y + box.height, 'above the bottom tabs').toBeLessThanOrEqual(HEIGHT - tabBar);
 
-    // The list runs past the screen; scrolled to the end, the last thing in the page ends above the +.
+    // The list runs past the screen (review of #1143: on every page, so the check below really scrolls); scrolled to the end, the
+    // last thing in the page ends above the +.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), 'the page runs past the screen').toBeGreaterThan(HEIGHT);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(200);
     const lastBottom = await page.evaluate(() => {
@@ -71,6 +73,7 @@ describe.each(['expenses', 'report', 'savings', 'banking', 'bankingReport', 'wit
       const rows = [...main.querySelectorAll<HTMLElement>('.list-row, .link-row, .rt-card, .empty-state')].filter((e) => e.getBoundingClientRect().height > 0);
       return Math.max(...rows.map((e) => e.getBoundingClientRect().bottom));
     });
+    expect(await page.evaluate(() => window.scrollY), 'it scrolled').toBeGreaterThan(0);
     const fabTop = (await fab.boundingBox())?.y ?? 0;
     expect(lastBottom, 'the last row ends above the +').toBeLessThanOrEqual(fabTop);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);

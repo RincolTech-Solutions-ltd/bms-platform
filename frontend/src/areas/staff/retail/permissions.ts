@@ -36,7 +36,7 @@ export type RetailScreen =
   // The cash book (ADR-022, FR-RET-31).
   | 'savings' | 'banking' | 'expenses' | 'withdrawals' | 'advances' | 'cashSummary' | 'bankingReport' | 'expensesReport' | 'expenseSetup'
   // Issue #1142 (ADR-169): each cash book entry form on its own page, reached by the small Add button of its list.
-  | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal'
+  | 'recordSavings' | 'recordBanking' | 'recordExpense' | 'recordWithdrawal' | 'recordAdvance' | 'repayAdvance'
   // The administrator's retail settings (profile and capabilities) and the screens of a capability (ADR-033).
   | 'settings' | 'branchRoles';
 
@@ -208,6 +208,9 @@ const NEEDS: Record<RetailScreen, string[]> = {
   recordBanking: ['retail.banking.record', TILL],
   recordExpense: ['retail.expense.record'],
   recordWithdrawal: ['retail.withdrawal.record'],
+  // Review of #1143: New advance and Repay each on a page of their own, guarded as their tabs on Advances were.
+  recordAdvance: ['retail.advance.create'],
+  repayAdvance: ['retail.advance.repay'],
   withdrawals: ['retail.withdrawal.record'],
   // Advances open to whoever may record an advance or a repayment (see ANY_OF).
   advances: [],
@@ -496,7 +499,7 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   savings: 'money', banking: 'money', expenses: 'money', withdrawals: 'money', advances: 'money', cashSummary: 'money', supplierPayables: 'money', creditSales: 'money', creditControl: 'money',
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports',
   // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.
-  recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money',
+  recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money', recordAdvance: 'money', repayAdvance: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
   purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',

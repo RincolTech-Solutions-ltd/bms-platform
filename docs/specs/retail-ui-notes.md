@@ -2696,8 +2696,9 @@ wrapped hint keep every line the height it landed with).
 - **Advances, offline:** New advance and Repay show the note at the top and no Date (the phone's day is used, as on the other
   daily forms, and no earlier day left in a draft is sent unseen); the toast says the entry was saved on this phone, never
   "saved" as if the server had it; Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last
-  loaded. An advance saved on this phone is repaid once it is sent." Fix of a refused advance or repayment opens its tab
-  (`?show=new`, `?show=repay`) with the draft.
+  loaded. An advance saved on this phone is repaid once it is sent." Fix of a refused advance or repayment opens its form
+  with the draft: since issue #1142 its own page (`/staff/retail/advances/new`, `/staff/retail/advances/repay`); an entry kept
+  before that, still naming `?show=new` or `?show=repay`, is sent there too.
 - **Count stock, offline:** at the top, before anything is counted, "You are offline. Your counts are kept on this phone as you
   type them. Review the difference and save the count when the phone is back online."
 - **Next slice (issue #1055):** a whole count kept in the outbox and committed once online; Move stock and usage of a new item;
@@ -2837,14 +2838,26 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   app's order, amending ADR-168), with the item on offer; the others open shop, year, month, day. Every level shows the count and
   the total, All first, the shop left out with one shop chosen. Group by can make the report shop, year, category, month.
 - **Only the list.** Each of those pages and the Banking report starts with the period picker; under it come Group by and the
-  drill-down (the Expenses report's Totals is one small "Show totals" button under the period). Related pages (Expenses report,
+  drill-down (the Expenses report's Totals is one small button under the period; its label stays "Totals" and it shows
+  pressed while the totals are open). Related pages (Expenses report,
   Expense lists, Banking report) are link rows under the list. The headings "Expense records", "Savings records" and the like are
   gone from above the picker (each list keeps them as its region's name for a screen reader).
 - **The round +.** A circle at the bottom right, above the bottom tabs, opens the form's own page: Add expense
   (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
-  The page keeps room under its last row so the + never covers it. Advances keeps its tabs.
-- **The form pages.** The form exactly as before, then the done screen with Record another ... and Done (back to the list). Edit
+  The page keeps room under its last row so the + never covers it.
+- **Advances (review of #1143).** The list alone: the period, then Show (All advances, Still owing, Who owes) as its one small
+  control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
+  opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
+  (`/staff/retail/advances/repay?advance=<id>`); a person who may take repayments but not pay out advances has "Repay an advance"
+  as one link row under the list. Each page is guarded exactly as its old tab was.
+- **The form pages.** The form exactly as before, then the done screen whose main button is Done (back to the list), Record
+  another ... the secondary one; the Saved on this phone screen of an entry kept offline has Done too. Fix of an entry kept
+  before the move, still naming the old list address, opens the form's page. Feature search finds each page ("add expense",
+  "record expense", "add banking", "add savings", "add withdrawal", "new advance"). Edit
   on an expense opens Add expense filled in (`?edit=<id>&branch=&day=`, titled Change an expense), Cancel or Save goes back.
-- **Tours.** `page-expenses` v5, `page-expenses-report` v3, `page-savings` v3, `page-banking` v2, `page-banking-report` v2,
-  `page-withdrawals` v2, and new `page-expense-add`, `page-savings-add`, `page-banking-add`, `page-withdrawal-add` (v1).
+- **Group by with one shop chosen** does not list the shop; the report reopens where it was left (the remembered place follows
+  the levels drawn).
+- **Tours.** `page-expenses` v5, `page-expenses-report` v4, `page-savings` v3, `page-banking` v2, `page-banking-report` v3,
+  `page-withdrawals` v2, `page-advances` v2, and new `page-expense-add`, `page-savings-add`, `page-banking-add`,
+  `page-withdrawal-add`, `page-advance-add`, `page-advance-repay` (v1).
 

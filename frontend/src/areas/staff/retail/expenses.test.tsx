@@ -179,7 +179,7 @@ describe('expense records, report and lists', () => {
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
     const out = page('admin', <ExpensesReportScreen />, client);
     const picker = out.indexOf('period-picker');
-    const views = out.indexOf('Show totals');
+    const views = out.indexOf('>Totals<');
     const year = out.indexOf(`list-row-title">${today.slice(0, 4)}<`);
     // Nothing above the period (issue #1142: the h1 alone); then the one small Totals button, then the drill-down opened at the
     // top (the years: one shop is chosen at the top of the page, so the shop level is left out), not the newest records.

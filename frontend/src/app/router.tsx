@@ -244,6 +244,9 @@ const retailRecordExpenseRoute = retailScreen('/expenses/new', 'Add expense', te
 const retailExpensesReportRoute = retailScreen('/expenses-report', 'Expenses report').lazy(() => screenFile(import('../areas/staff/retail/expenses')).then((m) => m.ReportRoute));
 const retailExpenseListsRoute = retailScreen('/expense-lists', 'Expense lists').lazy(() => screenFile(import('../areas/staff/retail/expense-lists')).then((m) => m.Route));
 const retailWithdrawalsRoute = retailScreen('/withdrawals', 'Cash withdrawals').lazy(() => screenFile(import('../areas/staff/retail/withdrawals')).then((m) => m.Route));
+// Review of #1143: New advance and Repay an advance on their own pages under Advances; `advance` starts Repay on one advance.
+const retailAddAdvanceRoute = retailScreen('/advances/new', 'New advance').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.AddRoute));
+const retailRepayAdvanceRoute = retailScreen('/advances/repay', 'Repay an advance', textParams('advance')).lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.RepayRoute));
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.Route));
 // `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
 const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash summary', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
@@ -546,6 +549,8 @@ export const router = createRouter({
         retailAddBankingRoute,
         retailAddSavingsRoute,
         retailAddWithdrawalRoute,
+        retailAddAdvanceRoute,
+        retailRepayAdvanceRoute,
         retailExpensesReportRoute,
         retailExpenseListsRoute,
         retailSettingsRoute,

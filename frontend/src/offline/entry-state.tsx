@@ -25,6 +25,28 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
 }
 
+/**
+ * Issue #1142 (ADR-169): the list pages lost their forms, so an entry kept on the phone before that, whose Fix still names the
+ * old list address, opens the form's own page instead (else Fix would take the entry back onto a page with no form). An advance
+ * or a repayment named its form by `?show=new` or `?show=repay` on Advances; each is now a page of its own.
+ */
+const MOVED_FORMS: Record<string, string> = {
+  '/staff/retail/expenses': '/staff/retail/expenses/new',
+  '/staff/retail/savings': '/staff/retail/savings/new',
+  '/staff/retail/banking': '/staff/retail/banking/new',
+  '/staff/retail/withdrawals': '/staff/retail/withdrawals/new',
+};
+
+/** Where Fix opens an entry's form: its own address, or for one kept before issue #1142, where that form lives now. */
+export function fixTarget(fix: { to: string; search?: Record<string, string> }): { to: string; search?: Record<string, string> } {
+  if (fix.to === '/staff/retail/advances' && (fix.search?.show === 'new' || fix.search?.show === 'repay')) {
+    const { show, ...rest } = fix.search;
+    return { to: show === 'new' ? '/staff/retail/advances/new' : '/staff/retail/advances/repay', ...(Object.keys(rest).length > 0 ? { search: rest } : {}) };
+  }
+  const moved = MOVED_FORMS[fix.to];
+  return moved ? { ...fix, to: moved } : fix;
+}
+
 /** The name of the person who made an item, when this phone knows it: the signed-in person's own items only. */
 export function makerName(offline: Offline | null, item: OutboxItem): string | undefined {
   return offline && item.scope === offline.scope ? offline.name : undefined;
@@ -82,7 +104,8 @@ export function EntryState({ item }: { item: OutboxItem }) {
     }
     // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     restoreDraft(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: item.error?.message } : fix.draft);
-    void router?.navigate({ to: fix.to, ...(fix.search ? { search: fix.search } : {}) });
+    const target = fixTarget(fix);
+    void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
   };
   return (
     <>

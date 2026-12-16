@@ -8,7 +8,7 @@ import { businessToday, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
-import { AdvancesScreen } from './advances';
+import { AddAdvanceScreen } from './advances';
 import { AddBankingScreen } from './banking';
 import { RecordExpenseScreen } from './expenses';
 import { AddWithdrawalScreen } from './withdrawals';
@@ -73,8 +73,7 @@ describe('the saved summary of a cash record opens its branch (#336)', () => {
 
   it('Advances', async () => {
     vi.spyOn(retail, 'createAdvance').mockResolvedValue({ id: 'a1', advance_no: 'ADV-0001', branch_id: BRANCH, business_date: today, principal_minor: 15000, party_name: 'Test Staff 07' });
-    show(<AdvancesScreen />, (c) => c.setQueryData(['retail', 'cash-parties'], [{ id: 'cp1', name: 'Test Staff 07', kind: 'staff', active: true }]));
-    fireEvent.click(await screen.findByRole('radio', { name: 'New advance' }));
+    show(<AddAdvanceScreen />, (c) => c.setQueryData(['retail', 'cash-parties'], [{ id: 'cp1', name: 'Test Staff 07', kind: 'staff', active: true }]));
     await pickData('Who is the advance for?', 'Test Staff 07');
     fireEvent.change(screen.getByLabelText('Amount advanced'), { target: { value: '15000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save advance' }));

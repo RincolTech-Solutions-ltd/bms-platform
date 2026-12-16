@@ -3,11 +3,13 @@ import { RouterContextProvider } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
-import { businessToday, daysBefore, type Banking, type Expense, type Savings, type Withdrawal } from '../src/api/retail';
+import { businessToday, daysBefore, type Advance, type Banking, type BankingDay, type Expense, type Savings, type Withdrawal } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
+import { AdvancesScreen } from '../src/areas/staff/retail/advances';
 import { BankingReportScreen, BankingScreen } from '../src/areas/staff/retail/banking';
 import { ExpensesReportScreen, ExpensesScreen } from '../src/areas/staff/retail/expenses';
+import { writeChainOf } from '../src/areas/staff/retail/list-chain-state';
 import { SavingsScreen } from '../src/areas/staff/retail/savings';
 import { WithdrawalsScreen } from '../src/areas/staff/retail/withdrawals';
 import '../src/app/theme.css';
@@ -34,12 +36,23 @@ const savings: Savings[] = days.map((d, i) => ({ id: `s${i}`, branch_id: branch,
 const bankings: Banking[] = days.map((d, i) => ({ id: `b${i}`, branch_id: branch, business_date: d, amount_minor: 7000 }));
 const withdrawals: Withdrawal[] = days.map((d, i) => ({ id: `w${i}`, branch_id: branch, business_date: d, amount_minor: 3000, purpose: 'Test purpose' }));
 
+// Review of #1143: enough rows on the reports too that the last-row check really scrolls. The Banking report has a card a day;
+// the Expenses report, which opens at the top, is grouped shop then category here, so its first screen is the fourteen categories.
+const bankingDays: BankingDay[] = days.map((d) => ({ branch_id: branch, business_date: d, cash_expected_minor: 9000, banked_minor: 7000, entries: [] }));
+writeChainOf(me.user_id ?? '', 'expensesReport', ['branch', 'category', 'day']);
+const advances: Advance[] = days.map((d, i) => ({
+  id: `a${i}`, advance_no: `ADV-${String(i + 1).padStart(6, '0')}`, branch_id: branch, business_date: d, party_id: 'p1', party_name: 'Test Owner 01',
+  principal_minor: 4000, repaid_minor: 0, balance_minor: 4000, voided: false,
+}));
+
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 client.setQueryData(['retail', 'expenses', scope, from, today], expenses);
 client.setQueryData(['retail', 'savings', scope, from, today], savings);
 client.setQueryData(['retail', 'bankings', scope, from, today], bankings);
 client.setQueryData(['retail', 'withdrawals', scope, from, today], withdrawals);
-client.setQueryData(['retail', 'banking-report', scope, from, today], { items: [] });
+client.setQueryData(['retail', 'banking-report', scope, from, today], { items: bankingDays });
+client.setQueryData(['retail', 'advances', scope, false, from, today], advances);
+client.setQueryData(['retail', 'advances', scope, true, undefined, undefined], advances);
 
 const PAGES: Record<string, [string, ReactElement]> = {
   expenses: ['/staff/retail/expenses', <ExpensesScreen />],
@@ -48,6 +61,7 @@ const PAGES: Record<string, [string, ReactElement]> = {
   banking: ['/staff/retail/banking', <BankingScreen />],
   bankingReport: ['/staff/retail/banking-report', <BankingReportScreen />],
   withdrawals: ['/staff/retail/withdrawals', <WithdrawalsScreen />],
+  advances: ['/staff/retail/advances', <AdvancesScreen />],
 };
 const [path, screen] = PAGES[new URLSearchParams(window.location.search).get('page') ?? 'expenses'] ?? PAGES.expenses!;
 

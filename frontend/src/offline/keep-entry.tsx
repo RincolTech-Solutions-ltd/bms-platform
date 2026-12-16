@@ -170,7 +170,7 @@ export function EditNeedsInternet() {
 }
 
 /** In place of a form whose entry was kept on the phone: what was kept, its state as it changes, and a new entry. */
-export function KeptOnPhone({ item, onNew, newLabel = 'Record another' }: { item: OutboxItem; onNew: () => void; newLabel?: string }) {
+export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone }: { item: OutboxItem; onNew: () => void; newLabel?: string; onDone?: () => void }) {
   const outbox = useOutbox();
   const now = outbox.items.find((i) => i.id === item.id) ?? item;
   return (
@@ -181,9 +181,17 @@ export function KeptOnPhone({ item, onNew, newLabel = 'Record another' }: { item
         {now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}
       </p>
       <EntryState item={now} />
-      <button type="button" className="rt-primary" onClick={onNew}>
-        {newLabel}
-      </button>
+      {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}
+      {onDone ? (
+        <div className="stack">
+          <button type="button" className="rt-primary" onClick={onDone}>Done</button>
+          <button type="button" onClick={onNew}>{newLabel}</button>
+        </div>
+      ) : (
+        <button type="button" className="rt-primary" onClick={onNew}>
+          {newLabel}
+        </button>
+      )}
     </section>
   );
 }

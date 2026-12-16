@@ -62,7 +62,8 @@ export function showInRecords(client: QueryClient, saved: Savings) {
   }
 }
 
-export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Savings) => void }) {
+/** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
+export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Savings) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), ...EMPTY });
@@ -132,7 +133,7 @@ export function SavingsForm({ branchId, onSaved }: { branchId: string; onSaved?:
   // Validation shows on blur (docs/ui-rules.md rule 10) or when Save is pressed; the cap never waits for the server.
   const showProblem = touched && plan?.problem != null && draft.amount.trim() !== '' && !(plan.overwrite && !canOverwrite);
 
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
@@ -382,7 +383,7 @@ export function AddSavingsScreen() {
       {branchId === null ? (
         <BranchRequired permissions={[salesStaff ? SALE_CREATE : SAVINGS_RECORD]} />
       ) : saved ? (
-        <Saved title="Savings recorded" again="Record another day" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} notes={<p><button type="button" className="btn-ghost" onClick={leave}>Done</button></p>}>
+        <Saved title="Savings recorded" again="Record another day" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
           <p>
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}. Sold that day: {money(saved.total_sold_minor ?? 0)}.
           </p>
@@ -391,7 +392,7 @@ export function AddSavingsScreen() {
         </Saved>
       ) : (
         <>
-          <SavingsForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
+          <SavingsForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
         </>
       )}
       </div>

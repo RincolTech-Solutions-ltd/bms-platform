@@ -50,7 +50,8 @@ export function ExpectedFigures({ expected, date }: { expected: BankingExpected;
   );
 }
 
-export function BankingForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Banking) => void }) {
+/** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
+export function BankingForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
@@ -83,7 +84,7 @@ export function BankingForm({ branchId, onSaved }: { branchId: string; onSaved?:
   });
   // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
   const blocked = minor === null || ((expected.isPending || entry.reasonMissing) && !entries.offlineMode) || save.isPending;
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="banking" />}
@@ -191,14 +192,14 @@ export function AddBankingScreen() {
         <BranchRequired permissions={needsOf('recordBanking')} />
       ) : saved ? (
         <Saved
-          title="Banking recorded" again="Record another deposit" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}
-          notes={<><Warnings words={bankingWarnings(saved)} /><p><button type="button" className="btn-ghost" onClick={leave}>Done</button></p></>}
+          title="Banking recorded" again="Record another deposit" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}
+          notes={<Warnings words={bankingWarnings(saved)} />}
         >
           <p><BranchLink branchId={branchId}>{branchName}</BranchLink></p>
           <BankingResult saved={saved} />
         </Saved>
       ) : (
-        <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
+        <BankingForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
       )}
       </div>
     </Gate>
@@ -285,7 +286,7 @@ export function BankingReportScreen() {
       <div data-tour="banking-report-days">
         {report.data && <BankingReportView days={report.data.items ?? []} />}
       </div>
-      <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="banking-back-link" />
+      <AddButton screen="recordBanking" to={ADD_BANKING} label="Add banking" tour="banking-report-add" />
     </Gate>
   );
 }

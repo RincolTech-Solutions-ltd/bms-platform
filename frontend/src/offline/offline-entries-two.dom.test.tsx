@@ -111,14 +111,14 @@ const FORMS = [
     kind: 'advance', path: '/api/v1/retail/advances', key: 'k-advance', save: 'Save advance', dated: true,
     seed: () => seed(`advance:${uid}:${branch}`, 'k-advance', { date: today, partyId: 'o1', takenById: '', principal: '50000', purpose: 'Test float' }),
     form: () => <AdvanceForm branchId={branch} />,
-    fix: { to: '/staff/retail/advances', search: { show: 'new' } },
+    fix: { to: '/staff/retail/advances/new' },
   },
   {
     kind: 'repayment', path: '/api/v1/retail/advances/a1/repayments', key: 'k-repayment', save: 'Save repayment', dated: true,
     seed: () => seed(`repayment:${uid}:${branch}`, 'k-repayment', { date: today, advanceId: 'a1', method: 'cash', amount: '20000' }),
     form: () => <RepaymentForm branchId={branch} />,
     prime: (client: QueryClient) => client.setQueryData(['retail', 'advances', 'open'], [advance]),
-    fix: { to: '/staff/retail/advances', search: { show: 'repay' } },
+    fix: { to: '/staff/retail/advances/repay' },
   },
   {
     kind: 'sale-payment', path: '/api/v1/retail/sales/s1/payments', key: 'k-sale-payment', save: 'Save payment', dated: true,

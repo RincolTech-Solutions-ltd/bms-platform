@@ -291,8 +291,8 @@ export const bankingAddPage: Tour = {
 
 export const bankingReportPage: Tour = {
   id: 'page-banking-report',
-  // Version 2: Add banking is the round + at the bottom (issue #1142).
-  version: 2,
+  // Version 2: Add banking is the round + at the bottom (issue #1142). Version 3: the + has its own anchor (review of #1143).
+  version: 3,
   title: 'This page: banking report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
@@ -300,7 +300,7 @@ export const bankingReportPage: Tour = {
   steps: [
     step({ id: 'window', target: 'banking-report-window', title: 'Choose the dates', body: 'Pick the first and the last day you want to see.' }),
     step({ id: 'days', target: 'banking-report-days', title: 'One card for each day', body: 'Each card shows the cash expected and the cash banked. A day with a gap is marked, so you can look into it.' }),
-    step({ id: 'record', target: 'banking-back-link', needs: [BANKING], optional: true, title: 'Add banking', body: 'Tap the round + when you have banked more cash.' }),
+    step({ id: 'record', target: 'banking-report-add', needs: [BANKING], optional: true, title: 'Add banking', body: 'Tap the round + when you have banked more cash.' }),
   ],
 };
 
@@ -341,16 +341,17 @@ export const expensesReportPage: Tour = {
   // Version 2: opens by year, month and day down to each day's expenses, the totals a second view (issue #1139).
   // Version 3: only the report; the owner's Group by order (shop, year, month, category, day by default), Totals behind one small
   // button and Add expense the round + at the bottom (issue #1142).
-  version: 3,
+  // Version 4: Totals keeps its label and says it is on by being pressed; the + has its own anchor (review of #1143).
+  version: 4,
   title: 'This page: expenses report',
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/expenses-report',
   steps: [
     step({ id: 'window', target: 'expenses-report-window', title: 'Choose the dates', body: 'Tap Today, This week, This month or Custom. Only the years, months and days in these dates show below.' }),
-    step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap Show totals for the totals by category, item, shop or month. Tap Show the records to come back.' }),
+    step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap Totals for the totals by category, item, shop or month. Tap it again to come back to the records.' }),
     step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top to go back up. Tap Group by to choose the order: move a level up or down, take one out, or add one back.' }),
-    step({ id: 'record', target: 'expenses-back-link', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap the round + at the bottom to record a new expense.' }),
+    step({ id: 'record', target: 'expenses-report-add', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap the round + at the bottom to record a new expense.' }),
   ],
 };
 
@@ -397,14 +398,42 @@ export const withdrawalAddPage: Tour = {
 
 export const advancesPage: Tour = {
   id: 'page-advances',
-  version: 1,
+  // Version 2: the list alone; New advance is the round + and Repay is on an advance's own page (issue #1142, review of #1143).
+  version: 2,
   title: 'This page: advances',
   audience: (me) => held(me, ADVANCE_CREATE) || held(me, ADVANCE_REPAY),
   autoStart: false,
   page: '/staff/retail/advances',
   steps: [
-    step({ id: 'modes', target: 'advance-modes', title: 'Pick what to do', body: 'Tap Advances for the list, New advance to pay one out, Repay to take money back, or Who owes for the balances.' }),
-    step({ id: 'body', target: 'advance-body', title: 'The page below', body: 'What you tapped above shows here. In the list, tap Open on an advance to see its repayments.' }),
+    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Choose the dates, then All advances, Still owing for every advance with a balance, or Who owes for the balances by person.' }),
+    step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'Tap Open on an advance to see its repayments. Tap Repay there when money comes back.' }),
+    step({ id: 'add', target: 'advance-add-link', needs: [ADVANCE_CREATE], optional: true, title: 'New advance', body: 'Tap the round + at the bottom to pay out a new advance.' }),
+  ],
+};
+
+export const advanceAddPage: Tour = {
+  id: 'page-advance-add',
+  version: 1,
+  title: 'This page: new advance',
+  audience: (me) => held(me, ADVANCE_CREATE),
+  autoStart: false,
+  page: '/staff/retail/advances/new',
+  steps: [
+    step({ id: 'form', target: 'advance-form', title: 'Pay out an advance', body: 'Choose who it is for, type the amount and what it is for. The money is taken out of the till.' }),
+    step({ id: 'save', target: 'advance-form', title: 'Save, then go back', body: 'Tap save. Then tap Done to go back to the list, where it shows, or record another advance.' }),
+  ],
+};
+
+export const advanceRepayPage: Tour = {
+  id: 'page-advance-repay',
+  version: 1,
+  title: 'This page: repay an advance',
+  audience: (me) => held(me, ADVANCE_REPAY),
+  autoStart: false,
+  page: '/staff/retail/advances/repay',
+  steps: [
+    step({ id: 'form', target: 'repay-form', title: 'Take money back', body: 'Choose the advance, how it was repaid and the amount. You see what is still owed on it.' }),
+    step({ id: 'save', target: 'repay-form', title: 'Save, then go back', body: 'Tap save. Then tap Done to go back to the list, or record another repayment.' }),
   ],
 };
 
@@ -497,7 +526,7 @@ export const customerAgeingPage: Tour = {
 
 export const RETAIL_CASH_TOURS: readonly Tour[] = [
   productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
-  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, cashSummaryPage,
+  bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage,
   savingsPage, savingsAddPage,
   branchRolesPage, customerGroupsPage, customerAgeingPage,
 ];

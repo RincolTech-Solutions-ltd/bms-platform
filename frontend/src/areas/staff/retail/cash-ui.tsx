@@ -117,8 +117,11 @@ export function ImportedBadge() {
   return <span className="badge badge-info">Imported from the old app</span>;
 }
 
-/** The on-screen success message that replaces a form once it is saved (a toast is raised on top of it). */
-export function Saved({ title, children, notes, again, onAgain }: { title: string; children?: ReactNode; notes?: ReactNode; again: string; onAgain: () => void }) {
+/**
+ * The on-screen success message that replaces a form once it is saved (a toast is raised on top of it): the done screen of a form. With `onDone` (a form on its own page, issue #1142) Done, back to the list, is the main button and
+ * "Record another" the secondary one under it; without it, "Record another" is the main button as before.
+ */
+export function Saved({ title, children, notes, again, onAgain, onDone }: { title: string; children?: ReactNode; notes?: ReactNode; again: string; onAgain: () => void; onDone?: () => void }) {
   return (
     <section aria-label={title}>
       <div role="status" className="alert alert-success">
@@ -128,9 +131,16 @@ export function Saved({ title, children, notes, again, onAgain }: { title: strin
         </div>
       </div>
       {notes}
-      <button type="button" className="rt-primary" onClick={onAgain}>
-        {again}
-      </button>
+      {onDone ? (
+        <div className="stack">
+          <button type="button" className="rt-primary" onClick={onDone}>Done</button>
+          <button type="button" onClick={onAgain}>{again}</button>
+        </div>
+      ) : (
+        <button type="button" className="rt-primary" onClick={onAgain}>
+          {again}
+        </button>
+      )}
     </section>
   );
 }
@@ -322,6 +332,8 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
   const { me } = useStaff();
   const shopName = useBranchName();
   const mayVoidIn = useMayVoid();
+  // One shop chosen at the top: the shop level is neither drawn nor listed in Group by (it stays in the stored order).
+  const oneShop = useBranchView().branchId !== null;
   // Issue #1075: a path in the address (a reload, Back from a record) opens again only while it still names groups of these rows.
   const namesRows = (open: OpenGroups) => {
     let sel: ListSelection = within;
@@ -336,9 +348,11 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     }
     return true;
   };
-  // `chain` is the person's whole order (the shop kept), stored by RecordsByShop; `levels` is what is drawn. This tree is keyed by
-  // the order, so a new order is a fresh tree that opens at its own start.
-  const view = useListView<CashLevel>(listUser(me), list, chain, chain, fromTop ? undefined : () => startOpen(rows, [...levels], figures, shopName, within), namesRows);
+  // `chain` is the person's whole order (the shop kept), stored by RecordsByShop and shown by Group by; `levels` is what is drawn,
+  // so a remembered or addressed place is checked against `levels` (review of #1143: with one shop chosen the shop level is not
+  // drawn, and a place checked against the whole chain was always thrown away). This tree is keyed by the order, so a new order
+  // is a fresh tree that opens at its own start.
+  const view = useListView<CashLevel>(listUser(me), list, chain, chain, fromTop ? undefined : () => startOpen(rows, [...levels], figures, shopName, within), namesRows, levels);
   const mayVoid = (row: T) => mayVoidIn(row.branch_id);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: `cash-${list}`,
@@ -357,7 +371,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     <>
     {/* Group by under the period (issue #1142): a new order is stored and closes everything (useListView), and the parent's new
         key draws a fresh tree that opens at the start of that order. */}
-    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} onChange={(next) => { view.setChain(next); onChain(next); }} />
+    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} onChange={(next) => { view.setChain(next); onChain(next); }} />
     <ListChain<CashLevel, CashGroup>
       kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={within}
       renderRows={(sel) => (

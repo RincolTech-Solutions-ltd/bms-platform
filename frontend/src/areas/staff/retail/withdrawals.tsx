@@ -21,7 +21,8 @@ import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../off
 
 interface WithdrawalDraft { date: string; dateReason?: string; amount: string; purpose: string }
 
-export function WithdrawalForm({ branchId, onSaved }: { branchId: string; onSaved?: (saved: Withdrawal) => void }) {
+/** `onDone`: the form is on its own page (issue #1142), so its kept-on-the-phone screen has Done, back to the list. */
+export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Withdrawal) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: '', purpose: '' });
@@ -52,7 +53,7 @@ export function WithdrawalForm({ branchId, onSaved }: { branchId: string; onSave
   });
   // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
   const blocked = minor === null || (entry.reasonMissing && !entries.offlineMode) || save.isPending;
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
@@ -140,14 +141,14 @@ export function AddWithdrawalScreen() {
         <BranchRequired permissions={needsOf('recordWithdrawal')} />
       ) : saved ? (
         <Saved
-          title="Withdrawal recorded" again="Record another withdrawal" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}
-          notes={<><Warnings words={(saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null)} /><p><button type="button" className="btn-ghost" onClick={leave}>Done</button></p></>}
+          title="Withdrawal recorded" again="Record another withdrawal" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}
+          notes={<><Warnings words={(saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null)} /></>}
         >
           <p><BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: <strong>{money(saved.amount_minor ?? 0)}</strong> taken out of the bank.</p>
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
-        <WithdrawalForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} />
+        <WithdrawalForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
       )}
       </div>
     </Gate>

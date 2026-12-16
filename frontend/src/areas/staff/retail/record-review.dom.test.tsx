@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, RouterContextProvider, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -16,7 +16,7 @@ import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { CrumbProvider, StaffBreadcrumbs } from '../../../components/breadcrumbs';
 import { StaffContext } from '../context';
-import { AdvancesScreen } from './advances';
+import { RepayAdvanceScreen } from './advances';
 import { CreditNoteView } from './credit-note';
 import { DocumentCard } from './documents-ui';
 import { ReceiptRow } from './goods-received';
@@ -144,8 +144,7 @@ describe('Stores and shops for a seller (#336, point 4)', () => {
 
 describe('the rest of the branch links of point 1 (#336)', () => {
   it('Advances: the receiving branch while a repayment is taken', async () => {
-    show(<AdvancesScreen />, ADMIN, (c) => c.setQueryData(['retail', 'cash-parties'], []));
-    fireEvent.click(await screen.findByRole('radio', { name: 'Repay' }));
+    show(<RepayAdvanceScreen />, ADMIN, (c) => c.setQueryData(['retail', 'cash-parties'], []));
     const line = (await screen.findByText(/Receiving branch:/)).closest('p') as HTMLElement;
     expect(within(line).getByRole('link').getAttribute('href')).toBe(`/staff/retail/branches/${BRANCH_A}`);
   });

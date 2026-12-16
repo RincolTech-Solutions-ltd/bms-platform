@@ -1572,6 +1572,7 @@ const LIST_PAGES: Record<string, string[]> = {
   'areas/staff/retail/savings.tsx': ['SavingsScreen'],
   'areas/staff/retail/banking.tsx': ['BankingScreen', 'BankingReportScreen'],
   'areas/staff/retail/withdrawals.tsx': ['WithdrawalsScreen'],
+  'areas/staff/retail/advances.tsx': ['AdvancesScreen'],
 };
 
 /** The source of `export function name(` up to the next top level export. */
@@ -1582,6 +1583,8 @@ function bodyOf(source: string, name: string): string {
   return source.slice(start, next < 0 ? undefined : next);
 }
 
+// The source scan below reads only what a screen's own body names; money-pages.dom.test.tsx (review of #1143) renders every list
+// and report page with records and checks the drawn page, so a form reached through a child component is caught too.
 describe('design guard, a report page is only a report (issue #1142)', () => {
   it('finds a form drawn on a list page, and passes one that only links to the form page', () => {
     const offends = (body: string) => /<form\b|<\w+Form\b/.test(body);

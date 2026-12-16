@@ -7,13 +7,14 @@ one of his old app's Expense records and one of BMS, and the lead's widened scop
 don't make it cluttered, no page should be cluttered, make the app simple yet intuitive"). Amends ADR-168 decisions 1 and 6 (the
 usual chain of the expense lists, and which lists read a stored chain back), ADR-022 (the cash book screens: each entry form now
 has its own page) and ADR-167 (Paid from is on the expense form's own page, unchanged). Builds on ADR-140 (one level at a time),
-ADR-155 (bare lists), ADR-159 (Back one step at a time) and ADR-049 (every route has a tour). No migration, no API change, no
-permission added: each new page needs exactly what its list's page needed for the form.
+ADR-155 (bare lists), ADR-159 (Back one step at a time) and ADR-049 (every route has a tour). Amended on the review of PR #1143
+(Advances split too, Fix of an entry kept before the move, the remembered place with one shop chosen). No migration, no API
+change, no permission added: each new page needs exactly what its list's page, or its tab, needed for the form.
 
 ## Context
 
 The money pages put the entry form above the records: Expenses, Savings, Banking and Cash withdrawals each opened on the form and
-the owner scrolled past it to reach what was recorded. His recording of BMS shows exactly that. His recording of the old app shows
+the owner scrolled past it to reach what was recorded; Advances put New advance and Repay as tabs beside its list. His recording of BMS shows exactly that. His recording of the old app shows
 its Expense records going shop, year, month, then the category with its total, then the records, and a round + at the bottom
 right for a new record; ADR-168 had taken the category out of the expense chain so a day came straight after the month. The money
 lists had no Group by, so a person could not reorder them, and ADR-168 noted that only Past purchases read a stored chain back.
@@ -23,17 +24,27 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
 1. **A report or list page is only the report or the list.** It starts with the page title, then the period picker, then Group by
    and the drill-down (or the report's cards). No entry form, no explanatory paragraph, hint, card or duplicate link above the
    period; a related page (Expenses report, Expense lists, Banking report) is one link row under the list. A rarely used second
-   view is behind one small button under the period (the Expenses report's "Show totals", in the address as `?view=`).
+   view is behind one small control under the period: the Expenses report's "Totals" button, whose label never changes and whose
+   `aria-pressed` says when the totals are showing (in the address as `?view=`), and the Advances list's Show (All advances,
+   Still owing, Who owes).
 2. **Every entry form has its own page**, under its list in the trail: `/staff/retail/expenses/new` (Add expense),
    `/staff/retail/savings/new` (Add savings), `/staff/retail/banking/new` (Add banking), `/staff/retail/withdrawals/new` (Add
-   withdrawal). Each is the form exactly as it was (the draft kept on the device, Paid from, the day and back-dating rules,
-   offline keeping and the Fix of a refused kept entry, which now opens this page), then the same done screen with "Record
-   another ..." and Done, which goes back to the list (one step back, or the list when the page was opened on its own). Edit on
+   withdrawal), `/staff/retail/advances/new` (New advance) and `/staff/retail/advances/repay` (Repay an advance, `?advance=<id>`
+   starting on one advance; Repay on an advance's own page opens it). Each is the form exactly as it was (the draft kept on the
+   device, Paid from, the day and back-dating rules, offline keeping), then a done screen whose main button is Done, back to the
+   list (one step back, or the list when the page was opened on its own), with "Record another ..." as the secondary button; the
+   "Saved on this phone" screen of an entry kept offline has the same Done. Fix of a refused kept entry opens the form's page:
+   an entry saved on the phone before this change still names its old address (the list, or Advances with `?show=new` or
+   `?show=repay`), and Fix sends those addresses to the form's page (`fixTarget`, `offline/entry-state.tsx`), so no such entry is
+   left on a page with no form. Edit on
    an expense record opens `/staff/retail/expenses/new?edit=<id>&branch=<shop>&day=<date>`: the record handed over opens the form
-   at once, and after a reload the page finds it again among that shop's expenses of that day; saving or Cancel goes back. The
-   screens are `recordExpense`, `recordSavings`, `recordBanking`, `recordWithdrawal`, each needing the permissions of its list's
-   screen (`recordSavings` also opens for sales staff who save, as Savings does). They are not tiles or menu rows: each is
-   reached by its list's +. Advances keeps its tabs (the list, New advance, Repay, Who owes are already one view at a time).
+   at once, and after a reload the page finds it again among that shop's expenses of that day; saving or Cancel goes back; its
+   trail and title say "Change an expense". The screens are `recordExpense`, `recordSavings`, `recordBanking`,
+   `recordWithdrawal`, each needing the permissions of its list's screen (`recordSavings` also opens for sales staff who save, as
+   Savings does), and `recordAdvance` (`retail.advance.create`) and `repayAdvance` (`retail.advance.repay`), exactly the checks of
+   the old New advance and Repay tabs. They are not tiles or menu rows: each is reached by its list's + (Repay from an advance,
+   or one link row under the list for a person who may take repayments but not pay out advances), and feature search finds
+   each by name ("add expense", "new advance").
 3. **The round + is one shared component** (`AddButton`, `retail/screen-link.tsx`, styled `.add-fab` in `retail.css`): a
    circle at least 48 by 48 (56 by default) in the primary colour, a plus icon, an `aria-label` such as "Add expense", fixed at
    the bottom right above the bottom tabs and the home indicator, drawn only for a person who may open the form. A page that
@@ -45,8 +56,10 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
    ADR-168 decision 1); the item is offered but not in the usual order, and "Use the usual order" goes back to it. The other
    lists offer shop, year, month and day, usual order shop, year, month, day. The category and the item are summed in the
    browser from the records the list already holds, as the day is; every level shows the count and the total. The period picker
-   stays on top, All is the first row, the shop level is left out when one shop is chosen at the top of the page, and because a
-   record is in exactly one category and one item, the last level keeps its All row under a category or item choice.
+   stays on top, All is the first row, the shop level is left out when one shop is chosen at the top of the page (and Group by
+   then does not list it, though the stored order keeps it), and because a record is in exactly one category and one item, the
+   last level keeps its All row under a category or item choice. A report's remembered place, and a place in the address, are
+   checked against the levels drawn, not the whole stored order, so the report reopens where it was left with one shop chosen.
 5. **Arrival.** A list (not the report) still opens on its newest month; a category or item level, wherever the owner puts it,
    opens on its own only when it holds a single group, so the list never picks one category out of several.
 
@@ -57,11 +70,12 @@ lists had no Group by, so a person could not reorder them, and ADR-168 noted tha
   one tap on the + away and never in the way.
 - The money lists read the way the owner's old app did, and he can reorder them himself.
 - One rule for every list page, enforced: `design-guard.test.ts` fails a list page that draws a form or lacks the +, and
-  `layout/money-pages.layout.test.ts` checks at 412px that nothing sits above the period and the last row ends above the +.
+  `layout/money-pages.layout.test.ts` checks at 412px that nothing sits above the period and the last row ends above the + on
+  pages long enough to scroll; `money-pages.dom.test.tsx` draws each list and report page with records and finds no form.
 
 **Worse:**
 - Recording is one more tap from the list (the +), and a person who used to see the form first now sees the records first.
-- Four more routes and page tours to keep.
+- Six more routes and page tours to keep.
 - The published "close the day" help video still shows the old Savings and Banking pages until it is recorded again; its script
   already goes to the new pages.
 

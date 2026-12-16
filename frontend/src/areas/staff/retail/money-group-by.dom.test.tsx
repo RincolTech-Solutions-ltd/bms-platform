@@ -31,12 +31,12 @@ const FIGURES = {
   item: (r: Expense) => ({ id: r.item_id, name: r.item_name }),
 };
 
-function expenses(list: 'expenses' | 'expensesReport' = 'expenses', fromTop = false) {
+function expenses(list: 'expenses' | 'expensesReport' = 'expenses', fromTop = false, range?: { from: string; to: string }) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       {/* One shop chosen at the top of the page: the shop level is left out. */}
       <StaffContext.Provider value={{ me: admin, branch: a }}>
-        <RecordsByShop list={list} fromTop={fromTop} levels={EXPENSE_ORDER} known={EXPENSE_LEVELS} figures={FIGURES} totalWord="Spent" rows={rows} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+        <RecordsByShop list={list} fromTop={fromTop} range={range} levels={EXPENSE_ORDER} known={EXPENSE_LEVELS} figures={FIGURES} totalWord="Spent" rows={rows} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
       </StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -48,6 +48,7 @@ const head = (title: RegExp) => {
   return found;
 };
 const rowTitles = () => [...document.body.querySelectorAll('.rt-drill-list .list-row')].map((el) => el.querySelector('.list-row-title')?.textContent ?? el.textContent);
+const allRow = () => document.body.querySelector('.rt-drill-list .list-row') as HTMLElement;
 const groupBy = () => document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement;
 
 afterEach(() => {
@@ -86,7 +87,10 @@ describe('Expenses open shop, year, month, category, day (issue #1142)', () => {
 describe('Group by on the money lists (issue #1142)', () => {
   it('lets the owner make it shop, year, category, month, remembered for him and that list only', () => {
     expenses('expensesReport', true);
-    expect(within(groupBy()).getByText('Shop, Year, Month, Category, Day')).toBeTruthy();
+    // One shop is chosen at the top, so Group by does not list the shop (it stays first in the stored order).
+    expect(within(groupBy()).getByText('Year, Month, Category, Day')).toBeTruthy();
+    expect(within(groupBy()).queryByText('Shop')).toBeNull();
+    expect(within(groupBy()).queryByRole('button', { name: 'Add Shop' })).toBeNull();
     fireEvent.click(within(groupBy()).getByRole('button', { name: 'Move Category up' }));
     expect(readChainOf(user, 'expensesReport', EXPENSE_ORDER, EXPENSE_LEVELS)).toEqual(['branch', 'year', 'category', 'month', 'day']);
     // Another list keeps its own order.
@@ -103,12 +107,38 @@ describe('Group by on the money lists (issue #1142)', () => {
   it('reads a stored order back, adds the item, and offers the usual order again', () => {
     writeChainOf(user, 'expensesReport', ['branch', 'year', 'item']);
     expenses('expensesReport', true);
-    expect(within(groupBy()).getByText('Shop, Year, Item')).toBeTruthy();
+    expect(within(groupBy()).getByText('Year, Item')).toBeTruthy();
     fireEvent.click(head(/^2026/));
     expect(head(/^Test item 01/).textContent).toContain('UGX 4,000');
     expect(head(/^Test item 01/).textContent).toContain('2 expenses');
     fireEvent.click(within(groupBy()).getByRole('button', { name: 'Use the usual order' }));
     expect(readChainOf(user, 'expensesReport', EXPENSE_ORDER, EXPENSE_LEVELS)).toEqual([...EXPENSE_ORDER]);
+  });
+
+  it('reopens the report where it was left with one shop chosen (review of #1143)', () => {
+    const first = expenses('expensesReport', true);
+    fireEvent.click(head(/^2026/));
+    fireEvent.click(head(/^October 2026/));
+    expect(head(/^Test Fuel/)).toBeTruthy();
+    first.unmount();
+    // Opened again fresh (no path in the address): the remembered place follows the levels drawn, which have no shop.
+    window.history.replaceState(null, '', '/');
+    expenses('expensesReport', true);
+    expect(head(/^Test Fuel/).textContent).toContain('UGX 5,000');
+    expect(head(/^Test Rent/)).toBeTruthy();
+  });
+
+  it('sums a Custom range at the category level, the All row included', () => {
+    writeChainOf(user, 'expensesReport', ['branch', 'category', 'day']);
+    // From 15 September to 6 October: both Test Fuel days and the September one, not the Test Rent of 7 October.
+    expenses('expensesReport', true, { from: '2026-09-15', to: '2026-10-06' });
+    expect(rowTitles()).toEqual(['All', expect.stringMatching(/^Test Fuel/)]);
+    expect(allRow().textContent).toContain('UGX 6,000');
+    expect(allRow().textContent).toContain('3 expenses');
+    expect(head(/^Test Fuel/).textContent).toContain('UGX 6,000');
+    fireEvent.click(head(/^Test Fuel/));
+    expect(allRow().textContent).toContain('UGX 6,000');
+    expect(head(/^Sunday 20 September 2026/).textContent).toContain('UGX 1,000');
   });
 
   it('offers the cash lists shop, year, month and day only, and draws a stored order', () => {

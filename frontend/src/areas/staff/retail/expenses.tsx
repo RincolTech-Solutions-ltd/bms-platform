@@ -17,6 +17,7 @@ import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
+import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useAddressText } from '../../../app/back';
 import { sayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch } from './ui';
@@ -34,13 +35,15 @@ import { RECEIPT_KEPT, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bou
 
 interface ExpenseDraft { date: string; dateReason?: string; categoryId: string; itemId: string; partyId: string; amount: string; explanation: string; paidFrom?: PaidFrom }
 
-export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }: {
+export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, onDone }: {
   branchId: string;
   onSaved?: (saved: Expense) => void;
   onWaiting?: (amountMinor: number) => void;
   /** Edit (issue #830): the form opens filled in with this expense; saving voids it and saves the form as a new one naming it. */
   replaces?: Expense;
   onCancel?: () => void;
+  /** The form is on its own page (issue #1142): its kept-on-the-phone screen has Done, back to the list. */
+  onDone?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
@@ -142,7 +145,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel }
   } : null;
   const editOffline = replaces !== undefined && entries.offlineMode;
   const blocked = plan.problem !== null || save.isPending || editOffline || needsNetwork;
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
@@ -389,6 +392,8 @@ export const Route = createLazyRoute('/staff/retail/expenses')({ component: Expe
 export function RecordExpenseScreen() {
   const address = useRouter({ warn: false })?.state.location.search as { edit?: string; day?: string; branch?: string } | undefined;
   const edit = address?.edit;
+  // The trail names the page for what it does (review of #1143): changing an expense, not adding one.
+  useCrumbLabel(edit ? 'Change an expense' : undefined);
   return (
     <Gate screen="recordExpense" title={edit ? 'Change an expense' : 'Add expense'}>
       {edit ? <EditFromAddress id={edit} day={address?.day} branch={address?.branch} /> : <NewExpense />}
@@ -435,13 +440,13 @@ function NewExpense() {
       ) : waiting !== null ? (
         <section aria-label="Expense sent for approval" className="stack">
           <WaitingForApproval what={`The expense of ${money(waiting)} is not in the cash book yet.`} />
-          <button type="button" className="rt-primary" onClick={() => { setWaiting(null); setRound((n) => n + 1); }}>Record another expense</button>
-          <button type="button" className="btn-ghost" onClick={leave}>Done</button>
+          <button type="button" className="rt-primary" onClick={leave}>Done</button>
+          <button type="button" onClick={() => { setWaiting(null); setRound((n) => n + 1); }}>Record another expense</button>
         </section>
       ) : saved ? (
         <Saved
-          title="Expense recorded" again="Record another expense" onAgain={() => { setSaved(null); setRound((n) => n + 1); }}
-          notes={<p className="cluster"><button type="button" className="btn-ghost" onClick={leave}>Done</button><ScreenLink screen="expensesReport" to="/staff/retail/expenses-report">Expenses report</ScreenLink></p>}
+          title="Expense recorded" again="Record another expense" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}
+          notes={<p><ScreenLink screen="expensesReport" to="/staff/retail/expenses-report">Expenses report</ScreenLink></p>}
         >
           <p>
             <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong>{money(saved.amount_minor ?? 0)}</strong>{paidFromWords(saved.paid_from) && ` ${paidFromWords(saved.paid_from)}`}
@@ -450,7 +455,7 @@ function NewExpense() {
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
-        <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onWaiting={(amount) => { setWaiting(amount); show('Sent for approval.', 'info'); }} />
+        <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} onWaiting={(amount) => { setWaiting(amount); show('Sent for approval.', 'info'); }} />
       )}
       {toast}
     </div>
@@ -514,7 +519,7 @@ export function ExpensesReportScreen() {
       <div data-tour="expenses-report-window"><WindowFields id="expenses-report" window={window} /></div>
       <p>
         <button type="button" className="btn-sm" data-tour="expenses-report-view" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
-          {view === 'days' ? 'Show totals' : 'Show the records'}
+          Totals
         </button>
       </p>
       <div data-tour="expenses-report-rows">
@@ -530,7 +535,7 @@ export function ExpensesReportScreen() {
         )}
       </div>
       {toast}
-      <AddButton screen="recordExpense" to={RECORD_EXPENSE} label="Add expense" tour="expenses-back-link" />
+      <AddButton screen="recordExpense" to={RECORD_EXPENSE} label="Add expense" tour="expenses-report-add" />
     </Gate>
   );
 }

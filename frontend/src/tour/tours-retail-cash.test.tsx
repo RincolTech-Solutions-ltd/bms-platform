@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
-import { AdvancesScreen } from '../areas/staff/retail/advances';
+import { AddAdvanceScreen, AdvancesScreen, RepayAdvanceScreen } from '../areas/staff/retail/advances';
 import { AddBankingScreen, BankingReportScreen, BankingScreen } from '../areas/staff/retail/banking';
 import { BranchRoles } from '../areas/staff/retail/branch-roles';
 import { CashSummary } from '../areas/staff/retail/cash-summary';
@@ -57,6 +57,8 @@ function screen(path: string): ReactElement {
     case '/staff/retail/withdrawals': return <WithdrawalsScreen />;
     case '/staff/retail/withdrawals/new': return <AddWithdrawalScreen />;
     case '/staff/retail/advances': return <AdvancesScreen />;
+    case '/staff/retail/advances/new': return <AddAdvanceScreen />;
+    case '/staff/retail/advances/repay': return <RepayAdvanceScreen />;
     case '/staff/retail/cash-summary': return <CashSummary />;
     case '/staff/retail/savings': return <SavingsScreen />;
     case '/staff/retail/savings/new': return <AddSavingsScreen />;
@@ -94,6 +96,8 @@ describeTours(
     'page-withdrawals': [ADMIN],
     'page-withdrawal-add': [ADMIN],
     'page-advances': [ADMIN],
+    'page-advance-add': [ADMIN],
+    'page-advance-repay': [ADMIN],
     'page-cash-summary': [ADMIN, SELLER],
     'page-savings': [ADMIN, SELLER],
     'page-savings-add': [ADMIN, SELLER],
