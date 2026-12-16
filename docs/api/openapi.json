@@ -14512,7 +14512,7 @@
             "type" : "integer"
           },
           "sold_without_cost" : {
-            "description" : "Issue #1161 (ADR-173): the items sold in the period with no buying price (a line costed at 0), so their whole price counts as profit; most sold first. Empty when every item sold had one",
+            "description" : "Issue #1161 (ADR-174): the items sold in the period with no buying price (a line costed at 0), so their whole price counts as profit; most sold first. Empty when every item sold had one",
             "items" : {
               "$ref" : "#/components/schemas/RetailSoldWithoutCost"
             },
@@ -17512,6 +17512,11 @@
             "description" : "The server's time when the phone was last online",
             "format" : "date-time",
             "type" : "string"
+          },
+          "rules" : {
+            "description" : "Issue #1161 (ADR-174): the client rules version of the build that kept the entry. Builds that ask a buying price on every add send 2; read only by Quick add, where a block without it (an older build) is taken without a buying price as it was made",
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "required" : [ "occurred_at", "online_as_of" ]
@@ -19490,6 +19495,11 @@
             "description" : "The server's time when the phone was last online",
             "format" : "date-time",
             "type" : "string"
+          },
+          "rules" : {
+            "description" : "Issue #1161 (ADR-174): the client rules version of the build that kept the list. Builds that ask a buying price on every add send 2; a list without it, from an older build, is taken without buying prices as it was made",
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "required" : [ "occurred_at", "online_as_of" ]
@@ -19511,7 +19521,7 @@
             "$ref" : "#/components/schemas/RetailProductImportOffline"
           },
           "paid_from" : {
-            "description" : "Issue #1161 (ADR-173): the rows' quantities were bought at branch_id and paid from its cash or mobile money, or owed to supplier_id on credit (retail.purchase.create there): one purchase, a line per row with a qty, at the row's cost_price, which every such row then needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app",
+            "description" : "Issue #1161 (ADR-174): the rows' quantities were bought at branch_id and paid from its cash or mobile money, or owed to supplier_id on credit (retail.purchase.create there): one purchase, a line per row with a qty, at the row's cost_price, which every such row then needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app",
             "pattern" : "cash|mobile_money|credit",
             "type" : "string"
           },
@@ -20693,7 +20703,7 @@
             "type" : "array"
           },
           "paid_from" : {
-            "description" : "Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there); issue #1161 (ADR-173): or credit, owed to supplier_id. qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, the stock a shop had before it used the app",
+            "description" : "Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there); issue #1161 (ADR-174): or credit, owed to supplier_id. qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, the stock a shop had before it used the app",
             "pattern" : "cash|mobile_money|credit",
             "type" : "string"
           },
@@ -20727,7 +20737,7 @@
             "type" : "integer"
           },
           "shops" : {
-            "description" : "Issue #1161 (ADR-173): the item split across shops, each shop once with how many go there (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from); 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With paid_from, one purchase names each shop's quantity, so each shop's share leaves that shop's own cash or mobile money",
+            "description" : "Issue #1161 (ADR-174): the item split across shops, each shop once with how many go there (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from); 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With paid_from, one purchase names each shop's quantity, so each shop's share leaves that shop's own cash or mobile money",
             "items" : {
               "$ref" : "#/components/schemas/RetailQuickAddShop"
             },
@@ -20736,7 +20746,7 @@
             "type" : "array"
           },
           "supplier_id" : {
-            "description" : "Issue #1161 (ADR-173): with paid_from credit, the supplier owed; refused otherwise",
+            "description" : "Issue #1161 (ADR-174): with paid_from credit, the supplier owed; refused otherwise",
             "format" : "uuid",
             "type" : "string"
           },

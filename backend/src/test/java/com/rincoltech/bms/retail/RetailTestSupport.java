@@ -252,7 +252,7 @@ public final class RetailTestSupport {
     }
 
     /**
-     * Issue #1161 (ADR-173): an item made before every add needed a buying price, so with none (cost 0). No route makes one
+     * Issue #1161 (ADR-174): an item made before every add needed a buying price, so with none (cost 0). No route makes one
      * now, so the item is added with a price and its cost is cleared as the owner, as an old row reads.
      */
     public UUID productWithoutCost(String code, long sellMinor) {

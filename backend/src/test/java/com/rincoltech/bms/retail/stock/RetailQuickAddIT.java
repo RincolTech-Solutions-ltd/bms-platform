@@ -61,7 +61,7 @@ class RetailQuickAddIT extends IntegrationTest {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", name);
         body.put("sell_minor", sell);
-        // Issue #1161 (ADR-173): a new item comes with its buying price; a test that needs another sets its own.
+        // Issue #1161 (ADR-174): a new item comes with its buying price; a test that needs another sets its own.
         body.put("cost_minor", Math.max(1, sell / 2));
         if (qty != null) {
             body.put("qty", qty);
@@ -225,7 +225,7 @@ class RetailQuickAddIT extends IntegrationTest {
 
     @Test
     void someoneWhoMayNotReadCostAddsNoItemOnQuickAddOrItems() {
-        // Issue #1161 (ADR-173): every item comes in bought, so only someone who sees buying prices adds one.
+        // Issue #1161 (ADR-174): every item comes in bought, so only someone who sees buying prices adds one.
         String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
         Map<String, Object> body = item("Test Kettle", 9_000, "1", hq);
         ResponseEntity<JsonNode> quick =

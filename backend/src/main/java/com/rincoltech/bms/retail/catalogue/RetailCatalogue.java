@@ -31,16 +31,19 @@ public interface RetailCatalogue {
     long MAX_AMOUNT_MINOR = 10_000_000_000_000L;
 
     /**
-     * Issue #1161 (ADR-173), review of #1163: an add the phone kept offline (Quick add, Add many) before this instant was made
-     * by an app that did not ask a buying price on every add, so it is taken without one; one made from then on needs it like
-     * any other add. An offline entry is at most 7 days old without the owner (ADR-067 decision 5), so the exception ends
-     * by itself.
+     * Issue #1161 (ADR-174), review of #1163: the client rules version a phone build writes in every offline block it keeps
+     * ({@code rules}). A build that asks a buying price on every add writes this or more; an older build writes none. It is
+     * the one marker of a pre-rule client: no calendar date, no temporary id.
      */
-    java.time.Instant COST_REQUIRED_FROM = java.time.Instant.parse("2026-12-21T00:00:00Z");
+    int COST_RULES = 2;
 
-    /** Issue #1161: the phone kept this add before {@link #COST_REQUIRED_FROM}; false for an add sent online. */
-    static boolean keptBeforeCostRule(java.time.Instant occurredAt) {
-        return occurredAt != null && occurredAt.isBefore(COST_REQUIRED_FROM);
+    /**
+     * Issue #1161: an add (Quick add, Add many) a phone kept offline with a build from before the rule, taken without a buying
+     * price as it was made. False for every add sent online, and for an offline one whose block says {@code rules} of
+     * {@link #COST_RULES} or more.
+     */
+    static boolean keptBeforeCostRule(boolean offline, Integer rules) {
+        return offline && (rules == null || rules < COST_RULES);
     }
 
     /** Issue #624 (ADR-099): what a pack is for, as stored in retail_product_units.purpose and sent by the API. */
@@ -285,7 +288,7 @@ public interface RetailCatalogue {
      * business has none of that name, and a switched-off one is refused as on Items. Issue #695: its packages are made with
      * it, as a new item's packs on Items (ADR-106, ADR-107), so a refused package saves nothing. Issue #1055: with
      * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151). Issue
-     * #1161 (ADR-173): with {@code keptBeforeCostRule} (see {@link #keptBeforeCostRule(java.time.Instant)}) it is made
+     * #1161 (ADR-174): with {@code keptBeforeCostRule} (see {@link #keptBeforeCostRule(java.time.Instant)}) it is made
      * without a buying price; otherwise it needs one, as on Items (422 {@code cost_required}).
      */
     NewItem createItem(

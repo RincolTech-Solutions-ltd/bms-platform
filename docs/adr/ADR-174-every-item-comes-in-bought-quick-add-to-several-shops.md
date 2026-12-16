@@ -1,4 +1,4 @@
-# ADR-173: Every item comes in bought: Quick add to several shops, Paid with, and a buying price on every add
+# ADR-174: Every item comes in bought: Quick add to several shops, Paid with, and a buying price on every add
 
 ## Status
 
@@ -35,11 +35,14 @@ could only ever be added without one.
    every route that makes an item refuses one with no `cost_minor` above 0 with 422 `cost_required`: Quick add,
    `POST /retail/products` and every size of `POST /retail/product-families`; Import items refuses such a row ("Type the buying
    price") in a list with a `qty` column (Add many); a plain file of items without quantities reads as before. The one exception
-   is work a phone kept before the rule, so the offline outbox never sticks (ADR-153): a Quick add or a list whose `offline` block
-   says it was made before `RetailCatalogue.COST_REQUIRED_FROM` (21 Dec 2026; one marker, `RetailCatalogue.keptBeforeCostRule`,
-   read by Quick add and passed to the catalogue that makes its item, with or without `client_ref`), and an item sent with `client_ref` until 7 days
-   after that instant (an item carries no date of its own; 7 days is the most an offline entry waits without the owner, ADR-067
-   decision 5). The exception ends by itself. A kept item refused for its price shows Fix with a Buying price box on the phone;
+   is work a phone kept with a build from before the rule, so the offline outbox never sticks (ADR-153). The one marker is the
+   client rules version: every build from this one on writes `"rules": 2` (`RetailCatalogue.COST_RULES`) in every offline block
+   it keeps, and a Quick add or a list whose `offline` block has no `rules` of 2 or more (`RetailCatalogue.keptBeforeCostRule`,
+   read by Quick add and Import items and passed to the catalogue that makes the item) was kept by an older build and is taken
+   as it was made. Every request sent online, and every offline one with `rules` 2, needs the price. There is no calendar date
+   and no exception for `client_ref`: a temporary id says nothing about the build, so `POST /retail/products` always needs the
+   price (review of #1163). An older build's entries drain within the 7 days an offline entry waits without the owner (ADR-067
+   decision 5). A kept item refused for its price shows Fix with a Buying price box on the phone;
    one refused 403 because its maker does not see buying prices says to ask the owner and offers only Discard.
 3. **Quick add, in the owner's order:** name, Category (needed), unit (Piece), buying price, selling price per piece, how many
    pieces at each shop the person may stock (one box per shop), Paid with, then optional boxes or cartons for selling, then a
@@ -48,7 +51,9 @@ could only ever be added without one.
    the request sends the package as `paid_level_unit_id` with its price, so whole cartons are booked at the carton price and only
    pieces left over at the piece cost (the rule of #716: never 100,008 for 100,000). A price typed per a package that then goes
    away (removed, its size cleared, or No to packages) is cleared and the person is told; it is never read as a price per piece,
-   so one tap can never book 48 x 100,000 out of the till (review of #1163). Each package row asks only the package, the pieces in
+   so one tap can never book 48 x 100,000 out of the till (review of #1163). So is a price whose basis the person changes: Buying
+   price per switched (carton to piece, or piece to carton, which would under-cost) or that package row turned into another
+   package (carton to box). Each package row asks only the package, the pieces in
    one and its selling price (no Used for: every package is for buying and selling) and shows what one costs ("Costs you UGX 24,000
    (24 x UGX 1,000).") and warns when its selling price is below that. There is no "How do you usually buy it / sell it" question
    on Quick add; Add an item keeps them.

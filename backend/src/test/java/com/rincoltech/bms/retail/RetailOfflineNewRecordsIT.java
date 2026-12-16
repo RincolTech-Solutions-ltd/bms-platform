@@ -483,17 +483,17 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
-    // JUSTIFICATION-A3: the review of #1163 asks that only a Quick add kept before ADR-173 skips the buying price; one
+    // JUSTIFICATION-A3: the review of #1163 asks that only a Quick add kept before ADR-174 skips the buying price; one
     // test.
     /**
-     * Issue #1161 (ADR-173), review of #1163: a Quick add kept on a phone before every add needed a buying price is taken
-     * without one; made from then on, offline or not, it is refused with cost_required and nothing is made.
+     * Issue #1161 (ADR-174), review of #1163 (findings 3 and 5): a Quick add kept on a phone by a build from before every add
+     * needed a buying price (an offline block without {@code rules}) is taken without one; one kept by a build that writes
+     * {@code rules} 2 is refused with cost_required and nothing is made. The marker is the block, never a calendar date, so
+     * the times here are an hour ago on the clock the server reads and the test never expires.
      */
     @Test
     void NFR_OFF_15_onlyAQuickAddKeptBeforeTheRuleIsTakenWithoutItsBuyingPrice() {
-        Instant hourAgo = Instant.now().minus(Duration.ofHours(1));
-        Instant before = RetailCatalogue.COST_REQUIRED_FROM.minus(Duration.ofHours(1));
-        Instant made = hourAgo.isBefore(before) ? hourAgo : before;
+        Instant made = Instant.now().minus(Duration.ofHours(1));
         Map<String, Object> kept = body(
                 "description",
                 "Test Offline Old Pail",
@@ -519,7 +519,6 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                         "Test Offline Old Pail"))
                 .isEqualTo(1);
 
-        Instant after = RetailCatalogue.COST_REQUIRED_FROM.plus(Duration.ofHours(1));
         Map<String, Object> late = body(
                 "description",
                 "Test Offline New Pail",
@@ -532,9 +531,11 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 "offline",
                 Map.of(
                         "occurred_at",
-                        after.toString(),
+                        made.toString(),
                         "online_as_of",
-                        after.minus(Duration.ofHours(1)).toString()));
+                        made.minus(Duration.ofHours(1)).toString(),
+                        "rules",
+                        RetailCatalogue.COST_RULES));
         ResponseEntity<JsonNode> refused =
                 keyed("/quick-add", late, UUID.randomUUID().toString());
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -543,6 +544,37 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                         "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ?",
                         t.tenantId(),
                         "Test Offline New Pail"))
+                .isZero();
+    }
+
+    // JUSTIFICATION-A3: the review of #1163 (finding 4) asks for a test that a temporary id no longer skips the price.
+    /**
+     * Issue #1161 (ADR-174), review of #1163 (finding 4): a temporary id is no marker of an old build. An item sent with a
+     * fresh client_ref and no buying price is refused with cost_required, whatever the date, and nothing is made.
+     */
+    @Test
+    void NFR_OFF_15_anItemWithATemporaryIdStillNeedsItsBuyingPrice() {
+        UUID category = RetailTestSupport.id(post("/categories", body("name", "Test Offline Buckets")));
+        UUID unit = RetailTestSupport.id(post("/units", body("name", "u-off-bucket")));
+        ResponseEntity<JsonNode> refused = post(
+                "/products",
+                body(
+                        "description",
+                        "Test Offline Free Bucket",
+                        "category_id",
+                        category,
+                        "unit_id",
+                        unit,
+                        "sell_minor",
+                        1_500,
+                        "client_ref",
+                        UUID.randomUUID()));
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().toString()).contains("cost_required");
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ?",
+                        t.tenantId(),
+                        "Test Offline Free Bucket"))
                 .isZero();
     }
 

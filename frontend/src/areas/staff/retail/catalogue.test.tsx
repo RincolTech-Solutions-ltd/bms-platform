@@ -61,7 +61,7 @@ describe('catalogue permission gating', () => {
     expect(labels).toEqual(['Quick add', 'Items', 'Categories', 'Units', 'Barcode labels']);
   });
 
-  // Issue #1161 (ADR-173): only someone who sees buying prices adds items, so Quick add is not offered without them.
+  // Issue #1161 (ADR-174): only someone who sees buying prices adds items, so Quick add is not offered without them.
   it('offers no Quick add to a catalogue manager who may not see buying prices', () => {
     const labels = catalogueLinksFor({ permissions: ['retail.catalogue.manage', 'retail.stock.read'] }).map((l) => l.label);
     expect(labels).toEqual(['Items', 'Categories', 'Units', 'Barcode labels']);
@@ -266,7 +266,7 @@ describe('importing items from a file', () => {
   it('is for whoever may manage the catalogue, as Quick add (issue #870; administrators only before)', () => {
     const catalogueManager = { permissions: ['retail.catalogue.manage', 'retail.stock.read', 'retail.profit.read'] };
     expect(canUse(catalogueManager, 'importer')).toBe(true);
-    // Issue #1161 (ADR-173): adding items needs the buying prices too.
+    // Issue #1161 (ADR-174): adding items needs the buying prices too.
     expect(canUse({ permissions: ['retail.catalogue.manage', 'retail.stock.read'] }, 'importer')).toBe(false);
     expect(canUse(mockMe('sales'), 'importer')).toBe(false);
     const html = page('admin', <Gate screen="importer" title="Import items"><p>FORM</p></Gate>, ['retail.stock.read']);

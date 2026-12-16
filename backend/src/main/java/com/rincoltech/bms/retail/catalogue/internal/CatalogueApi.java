@@ -1440,12 +1440,12 @@ final class CatalogueApi {
             // Issue #870: sent only by a list kept on the phone offline (ADR-067 decision 13).
             @Valid ImportOffline offline,
 
-            // Left out of the key's hash when absent, so a key stored before ADR-173 still replays.
+            // Left out of the key's hash when absent, so a key stored before ADR-174 still replays.
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Pattern(regexp = "cash|mobile_money|credit")
             @Schema(
                     description =
-                            "Issue #1161 (ADR-173): the rows' quantities were bought at branch_id and paid from its cash or"
+                            "Issue #1161 (ADR-174): the rows' quantities were bought at branch_id and paid from its cash or"
                                     + " mobile money, or owed to supplier_id on credit (retail.purchase.create there): one"
                                     + " purchase, a line per row with a qty, at the row's cost_price, which every such row then"
                                     + " needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app")
@@ -1482,7 +1482,13 @@ final class CatalogueApi {
             @Schema(
                     description = "The server's time when the phone was last online",
                     requiredMode = Schema.RequiredMode.REQUIRED)
-            java.time.Instant onlineAsOf) {}
+            java.time.Instant onlineAsOf,
+
+            @Schema(
+                    description = "Issue #1161 (ADR-174): the client rules version of the build that kept the list."
+                            + " Builds that ask a buying price on every add send 2; a list without it, from an older"
+                            + " build, is taken without buying prices as it was made")
+            Integer rules) {}
 
     @Schema(name = "RetailProductImportRow")
     record ImportRow(

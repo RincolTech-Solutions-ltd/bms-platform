@@ -476,7 +476,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
             <UsualLevel id="item-buy" use="buy" on={packages.length > 0} rows={packages} units={units.data ?? []} smallest={smallest} answer={buyAt} onAnswer={setBuyAt} showErrors={showErrors}>
               <label htmlFor="item-cost">{`Buying price of one ${oneOf(smallest, 'item')} (${RETAIL_CURRENCY})`}{!product && <Star />}</label>
               <MoneyAmountInput id="item-cost" value={cost} onChange={setCost} aria-invalid={costMinor === null || (!product && showErrors && !costMinor)} aria-required={!product || undefined} autoComplete="off" />
-              {/* Issue #1161 (ADR-173): a new item is added with what was paid for one. */}
+              {/* Issue #1161 (ADR-174): a new item is added with what was paid for one. */}
               {!product && showErrors && !costMinor && <p role="alert" className="field-error" data-testid="item-cost-needed">Type what you paid for one.</p>}
               <Hint>What you pay the supplier for one.</Hint>
             </UsualLevel>
@@ -760,7 +760,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         {mayAddItems(me) && <button type="button" onClick={onAdd} data-tour="product-add">Add an item</button>}
         {!phone && mayAddItems(me) && sizes}
       </p>
-      {/* Issue #1161 (ADR-173): only someone who sees buying prices adds items; anyone else is told so, once. */}
+      {/* Issue #1161 (ADR-174): only someone who sees buying prices adds items; anyone else is told so, once. */}
       {!mayAddItems(me) && <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>}
       <NextSteps at="items" steps={[
         { label: 'Count stock', screen: 'stocktake', to: '/staff/retail/stocktake' },

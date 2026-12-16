@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #632, owner decision D67 of 28 Oct 2026). Amended by ADR-173 (issue #1161): several shops in one request, Paid
+Accepted (issue #632, owner decision D67 of 28 Oct 2026). Amended by ADR-174 (issue #1161): several shops in one request, Paid
 with, a buying price on every add, and only someone who sees buying prices adds items.
 
 ## Context

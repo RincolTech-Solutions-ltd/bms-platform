@@ -185,7 +185,7 @@ const NEEDS: Record<RetailScreen, string[]> = {
   // The lists these screens read are stock, purchase and sale reads; changing them needs the manage permissions.
   // Quick add (issue #632): making the item is a catalogue change; adding its stock also needs retail.stocktake.commit at the
   // branch, without which the form adds the item with no stock and says who to ask.
-  // Issue #1161 (ADR-173): adding an item needs the buying prices too.
+  // Issue #1161 (ADR-174): adding an item needs the buying prices too.
   quickAdd: ['retail.catalogue.manage', 'retail.stock.read', 'retail.profit.read'],
   products: ['retail.catalogue.manage', 'retail.stock.read'],
   categories: ['retail.catalogue.manage', 'retail.stock.read'],
@@ -519,7 +519,7 @@ export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined
   return group === 'wholesale' ? undefined : group;
 }
 
-/** Issue #1161 (ADR-173): every item is added with its buying price, so only someone who sees buying prices adds items. */
+/** Issue #1161 (ADR-174): every item is added with its buying price, so only someone who sees buying prices adds items. */
 export const ADD_NEEDS_COST = 'Only someone who sees buying prices can add items. Ask the owner.';
 
 /** Issue #1161: may make new items: the catalogue permission and the buying prices, as the server checks it. */

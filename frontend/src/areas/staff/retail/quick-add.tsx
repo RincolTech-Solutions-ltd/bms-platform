@@ -34,7 +34,7 @@ import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useProfitAccess, useStockingBranch } from './ui';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
-// issue #1161 (ADR-173, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (needed), the unit (Piece), the
+// issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (needed), the unit (Piece), the
 // cost per piece and the selling price per piece (both needed: every item comes in bought, so only someone who sees buying prices
 // adds items), how many pieces at each shop this person may stock (one box per shop), Paid with (Cash, Mobile money, On credit with
 // its supplier, or Stock I had before using the app), then optional boxes or cartons and a photo. One request
@@ -157,7 +157,7 @@ export function QuickAddForm({ initialName = '', onSell }: {
   onSell?: (productId: string, branchId: string) => void;
 }) {
   const profit = useProfitAccess();
-  // Issue #1161 (ADR-173): no buying price, no new item; the server refuses it too (add_item_needs_buying_prices).
+  // Issue #1161 (ADR-174): no buying price, no new item; the server refuses it too (add_item_needs_buying_prices).
   if (!profit) return <p role="status" className="alert alert-info" data-testid="qa-needs-cost">{ADD_NEEDS_COST}</p>;
   return <QuickAddFields initialName={initialName} onSell={onSell} />;
 }
@@ -236,8 +236,9 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
   useEffect(() => {
     if (unitId === '' && piece?.id) setUnitId(piece.id);
   }, [piece?.id, unitId]);
-  // Review of #1163: the package a buying price was typed for, once it is gone; said under the price until a new one is typed.
-  const [costCleared, setCostCleared] = useState<string | null>(null);
+  // Review of #1163: what a cleared buying price was typed for, and whether that package is gone or the person changed what the
+  // price is per; said under the price until a new one is typed.
+  const [costCleared, setCostCleared] = useState<{ was: string; gone: boolean } | null>(null);
   // No focus on Name at opening (issue #642): a tour that starts over the page takes the focus, which is a blur of Name, and its
   // error would show before the person did anything. Add another, Start again and Change the name focus it: the person asked.
   // Review of #1163: in the commit that closes the panel or clears the form, never on a later timer another change can beat.
@@ -265,14 +266,21 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
   const costMinor = typedCost === null ? null : perRow ? perPieceMinor(typedCost, BigInt(perMilli)) : typedCost;
   const boughtIn: BoughtIn | null = perRow && typedCost !== null ? { unitId: perRow.unitId, priceMinor: typedCost, milli: perMilli } : null;
   const perName = (r: PackageRow | undefined) => (r ? oneOf(switchedOn.find((u) => u.id === r.unitId), 'package') : unitName.toLowerCase());
-  const perWas = useRef('package');
-  if (perRow) perWas.current = perName(perRow);
+  // Review of #1163 (finding 1): what the typed price is for. Any change of it (Buying price per, the unit of that package's
+  // row, or the package gone) clears the price and says so, so 100,000 a carton is never read as 100,000 a piece, nor the
+  // reverse. The last basis is kept in the effect, never written during render (finding 10).
+  const basis = perGone ? 'gone' : perRow ? `${perRow.key}:${perRow.unitId}` : 'piece';
+  const basisName = perName(perRow);
+  const basisWas = useRef({ basis, name: basisName });
   useEffect(() => {
-    if (!perGone) return;
-    setBuyPer(0);
+    const was = basisWas.current;
+    basisWas.current = { basis, name: basisName };
+    if (was.basis === basis) return;
+    if (perGone) setBuyPer(0);
+    if (cost.trim() === '') return;
     setCost('');
-    setCostCleared(perWas.current);
-  }, [perGone]);
+    setCostCleared({ was: was.name, gone: perGone });
+  }, [basis, basisName, cost, perGone]);
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   // Issue #1161: the pieces of each shop; the shops given pieces; any box that is not a number holds Add.
   const shares = sharesOf(places, typed);
@@ -534,7 +542,9 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
         />
         {costCleared && cost === '' && (
           <p role="alert" className="alert alert-warning" data-testid="qa-cost-cleared">
-            {`The buying price was for one ${costCleared}, which is no longer on the form, so it was cleared. Type what you paid for one ${perName(perRow)}.`}
+            {costCleared.gone
+              ? `The buying price was for one ${costCleared.was}, which is no longer on the form, so it was cleared. Type what you paid for one ${perName(perRow)}.`
+              : `The buying price was for one ${costCleared.was}, so it was cleared when that changed. Type what you paid for one ${perName(perRow)}.`}
           </p>
         )}
         {buyRows.length > 0 && (

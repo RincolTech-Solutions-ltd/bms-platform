@@ -47,7 +47,7 @@ function setup(answer: (item: OutboxItem) => Answer) {
 describe('an entry kept on the phone', () => {
   it('goes without its dates, with when it was made and the server time last seen', () => {
     const body = offlineBody({ branch_id: 'b1', business_date: '2026-11-01', transfer_date: '2026-11-01', occurred_on: '2026-11-01', amount_minor: 5 }, '2026-11-03T08:00:00.000Z', '2026-11-03T07:00:00.000Z');
-    expect(body).toEqual({ branch_id: 'b1', amount_minor: 5, offline: { occurred_at: '2026-11-03T08:00:00.000Z', online_as_of: '2026-11-03T07:00:00.000Z' } });
+    expect(body).toEqual({ branch_id: 'b1', amount_minor: 5, offline: { occurred_at: '2026-11-03T08:00:00.000Z', online_as_of: '2026-11-03T07:00:00.000Z', rules: 2 } });
     const item = entry('expense', 'k1', 0);
     expect(item.id).toBe('k1');
     expect(item.entry?.path).toBe(ENTRY_PATHS.expense);
@@ -60,7 +60,7 @@ describe('an entry kept on the phone', () => {
     const chosen = { branch_id: 'b1', business_date: '2026-11-30', amount_minor: 5 };
     const at = '2026-12-06T17:45:00.000Z';
     for (const kind of ['expense', 'savings'] as const) {
-      expect(offlineBody(chosen, at, undefined, kind)).toEqual({ ...chosen, offline: { occurred_at: at } });
+      expect(offlineBody(chosen, at, undefined, kind)).toEqual({ ...chosen, offline: { occurred_at: at, rules: 2 } });
       // The owner's typed reason goes with the day, so the server judges it as it was chosen online (ADR-120).
       expect(offlineBody({ ...chosen, date_reason: 'Receipt found late' }, at, undefined, kind).date_reason).toBe('Receipt found late');
       const item = offlineEntry({ kind, key: `k-${kind}`, scope: SCOPE, branchId: 'b1', branchName: 'Test Branch A', body: chosen, now: new Date(AT) });
@@ -76,11 +76,11 @@ describe('an entry kept on the phone', () => {
   it('sends a lost online request again with when it was made, always (third review of #839)', () => {
     expect(lostBody({ amount_minor: 5 }, '2026-11-03T20:58:00.000Z', '2026-11-03T20:57:00.000Z')).toEqual({
       amount_minor: 5,
-      offline: { occurred_at: '2026-11-03T20:58:00.000Z', online_as_of: '2026-11-03T20:57:00.000Z' },
+      offline: { occurred_at: '2026-11-03T20:58:00.000Z', online_as_of: '2026-11-03T20:57:00.000Z', rules: 2 },
     });
     // The owner's chosen earlier day (ADR-120) stays in the body; the server keeps it over the block.
     const owners = { amount_minor: 5, business_date: '2026-11-01', date_reason: 'Entered late' };
-    expect(lostBody(owners, '2026-11-03T20:58:00.000Z')).toEqual({ ...owners, offline: { occurred_at: '2026-11-03T20:58:00.000Z' } });
+    expect(lostBody(owners, '2026-11-03T20:58:00.000Z')).toEqual({ ...owners, offline: { occurred_at: '2026-11-03T20:58:00.000Z', rules: 2 } });
     const lost = offlineEntry({ kind: 'expense', key: 'k-lost', scope: SCOPE, branchId: 'b1', branchName: 'Test Branch A', body: { amount_minor: 5 }, now: new Date(AT), lost: true });
     expect((lost.entry?.body.offline as { occurred_at: string }).occurred_at).toBe(lost.occurredAt);
   });
@@ -189,7 +189,7 @@ describe('the entries of the second slice of issue #1055', () => {
   it('dates a payment, an advance and a repayment by when they were made and keeps a chosen paid_on', () => {
     const pay = made('sale-payment', '/api/v1/retail/sales/s1/payments', { amount_minor: 1000, method: 'cash', paid_on: '2026-11-02' });
     expect(pay.entry?.path).toBe('/api/v1/retail/sales/s1/payments');
-    expect(pay.entry?.body).toEqual({ amount_minor: 1000, method: 'cash', paid_on: '2026-11-02', offline: { occurred_at: new Date(AT).toISOString() } });
+    expect(pay.entry?.body).toEqual({ amount_minor: 1000, method: 'cash', paid_on: '2026-11-02', offline: { occurred_at: new Date(AT).toISOString(), rules: 2 } });
     const advance = made('advance', ENTRY_PATHS.advance, { branch_id: 'b1', business_date: '2026-11-03', party_id: 'o1', principal_minor: 5000 });
     expect(advance.entry?.body.business_date).toBeUndefined();
     expect(advance.entry?.words).toBe('Advance');

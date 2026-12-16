@@ -244,7 +244,7 @@ final class ReportsApi {
 
             @Schema(
                     description =
-                            "Issue #1161 (ADR-173): the items sold in the period with no buying price (a line costed at 0),"
+                            "Issue #1161 (ADR-174): the items sold in the period with no buying price (a line costed at 0),"
                                     + " so their whole price counts as profit; most sold first. Empty when every item sold had one")
             List<SoldWithoutCost> soldWithoutCost) {}
 

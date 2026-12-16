@@ -111,7 +111,7 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
   if (!(me.permissions ?? []).includes('retail.catalogue.manage')) {
     return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ask}</p>;
   }
-  // Issue #1161 (ADR-173): every item is added with its buying price, so only someone who sees buying prices adds one.
+  // Issue #1161 (ADR-174): every item is added with its buying price, so only someone who sees buying prices adds one.
   if (!(me.permissions ?? []).includes('retail.profit.read')) {
     return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ADD_NEEDS_COST}</p>;
   }

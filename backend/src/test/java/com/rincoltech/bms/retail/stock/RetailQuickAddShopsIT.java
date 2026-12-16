@@ -21,7 +21,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Quick add to several shops (issue #1161, ADR-173, FR-RET-79): one request makes the item once and adds each shop's pieces
+ * Quick add to several shops (issue #1161, ADR-174, FR-RET-79): one request makes the item once and adds each shop's pieces
  * there, under one Idempotency-Key, each shop checked for its own permissions before anything is made; bought, one purchase
  * whose share at each shop leaves that shop's own cash, or is owed to the supplier on credit. Fabricated data.
  */
@@ -193,6 +193,24 @@ class RetailQuickAddShopsIT extends IntegrationTest {
                 .isZero();
         assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
+        // JUSTIFICATION-A3: the review of #1163 (finding 8) asks this case; it reuses the permissions set up above.
+        // Review of #1163 (finding 8): a box left at 0 adds nothing at that shop, so its permissions are not asked.
+        Map<String, Object> hqOnly = split("Test Stool", 3_000, "2", "0");
+        hqOnly.put("paid_from", "cash");
+        ResponseEntity<JsonNode> one = api.call(
+                HttpMethod.POST,
+                "/quick-add",
+                hqOnly,
+                counter + ",retail.stocktake.commit,retail.purchase.create",
+                "*",
+                Map.of(
+                        "Idempotency-Key",
+                        UUID.randomUUID().toString(),
+                        "X-Dev-Scopes",
+                        "retail.stocktake.commit=" + hq + ";retail.purchase.create=" + hq));
+        assertThat(one.getStatusCode()).as("%s", one.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(stockAt(hq, productOf(one))).isEqualByComparingTo("2");
+        assertThat(stockAt(br2, productOf(one))).isEqualByComparingTo("0");
     }
 
     @Test
@@ -357,7 +375,7 @@ class RetailQuickAddShopsIT extends IntegrationTest {
 
     @Test
     void theDailyProfitNamesAnItemSoldWithNoBuyingPrice() {
-        // An item made before ADR-173 with no buying price, sold: the report lists it instead of costing it at 0 in
+        // An item made before ADR-174 with no buying price, sold: the report lists it instead of costing it at 0 in
         // silence.
         UUID free = api.productWithoutCost("QA-NOCOST", 900);
         api.stockUp(hq, free, "5");

@@ -175,12 +175,19 @@ class ProductImportService {
                 request.offline() == null ? null : request.offline().occurredAt();
         java.time.Instant onlineAsOf =
                 request.offline() == null ? null : request.offline().onlineAsOf();
-        // Issue #1161 (ADR-173): a list bought, one purchase at the shop, paid from its cash or mobile money or owed.
+        // Issue #1161 (ADR-174): a list bought, one purchase at the shop, paid from its cash or mobile money or owed.
         // Review of #1163: a list with no quantities bought nothing, so nothing is paid and nothing is owed; its items
         // are
-        // added as a list of items always was, whatever Paid with says.
-        String paidFrom = anyQty ? request.paidFrom() : null;
-        UUID supplierId = anyQty ? request.supplierId() : null;
+        // added as a list of items always was, whatever Paid with says. Every quantity at 0 buys nothing too, so the
+        // buy permission is not asked for it (review of #1163, finding 9).
+        boolean buysSome = anyQty
+                && dataRows.stream().anyMatch(c -> {
+                    String text = cell(c, columns, "qty").strip();
+                    java.math.BigDecimal q = text.isEmpty() ? null : quantity(text);
+                    return q != null && q.signum() > 0;
+                });
+        String paidFrom = buysSome ? request.paidFrom() : null;
+        UUID supplierId = buysSome ? request.supplierId() : null;
         boolean bought = paidFrom != null;
         if (bought && request.offline() != null) {
             throw problem(
@@ -197,12 +204,16 @@ class ProductImportService {
         if (bought) {
             stock.mayBuy(at);
         }
-        // Issue #1161 (ADR-173): a list with quantities (Add many) adds every new item with its buying price, for
+        // Issue #1161 (ADR-174): a list with quantities (Add many) adds every new item with its buying price, for
         // whoever sees buying prices; a file without quantities reads as before. Review of #1163: a list a phone kept
-        // offline before the rule (RetailCatalogue.COST_REQUIRED_FROM) is taken as it was made, as Quick add's is.
+        // offline with a build from before the rule (its block has no rules of RetailCatalogue.COST_RULES) is taken as
+        // it
+        // was made, as Quick add's is.
         boolean costNeeded = withQty
                 && principal.hasPermission("retail.profit.read")
-                && !RetailCatalogue.keptBeforeCostRule(occurredAt);
+                && !RetailCatalogue.keptBeforeCostRule(
+                        request.offline() != null,
+                        request.offline() == null ? null : request.offline().rules());
         ImportedStock.Paid paid = null;
         List<StockPending> stockPending = new ArrayList<>();
         int stockRows = 0;
@@ -478,7 +489,7 @@ class ProductImportService {
                     rowFormat,
                     qty));
         }
-        // Issue #1161 (ADR-173): only someone who sees buying prices adds items, on every way an item is made.
+        // Issue #1161 (ADR-174): only someone who sees buying prices adds items, on every way an item is made.
         if (added > 0) {
             CatalogueService.requireBuyingPriceAccess();
         }

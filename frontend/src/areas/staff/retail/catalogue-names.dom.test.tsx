@@ -64,7 +64,7 @@ async function fillIn(description: string) {
   await chooseCategory(screen.getByLabelText(/^Category/), 'Fittings');
   fireEvent.change(screen.getByLabelText(/^Single unit/), { target: { value: 'u1' } });
   fireEvent.change(screen.getByLabelText(/Selling price/), { target: { value: '12000' } });
-  // Issue #1161 (ADR-173): a new item is added with its buying price.
+  // Issue #1161 (ADR-174): a new item is added with its buying price.
   if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
 }
 

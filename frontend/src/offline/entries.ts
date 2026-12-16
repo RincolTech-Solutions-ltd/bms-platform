@@ -84,12 +84,23 @@ const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
 // opening stock is dated the day it was made, from its offline block, and offline it never takes money from the till.
 const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'category', 'unit', 'party', 'supplier', 'customer'];
 
+/**
+ * Issue #1161 (ADR-174), review of #1163: the client rules version this build writes in every offline block. A build that
+ * asks a buying price on every add writes 2, so the server takes a Quick add or a list without one only from an older build,
+ * whose block has none.
+ */
+export const OFFLINE_RULES = 2;
+
+function block(occurredAt: string, onlineAsOf?: string): Record<string, unknown> {
+  return { occurred_at: occurredAt, ...(onlineAsOf ? { online_as_of: onlineAsOf } : {}), rules: OFFLINE_RULES };
+}
+
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
   const keep = kind && CHOSEN_DAY_KINDS.includes(kind) ? CHOSEN_DAY_FIELDS : [];
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body)) if (!DATE_FIELDS.includes(k) || keep.includes(k)) out[k] = v;
-  out.offline = { occurred_at: occurredAt, ...(onlineAsOf ? { online_as_of: onlineAsOf } : {}) };
+  out.offline = block(occurredAt, onlineAsOf);
   return out;
 }
 
@@ -129,7 +140,7 @@ export interface EntrySpec {
 export function lostBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string): Record<string, unknown> {
   // Always with when it was made (the lead's decision on the third review of #839): the server keeps an earlier day the
   // owner chose with its reason (ADR-120) and dates anything else by when the save began.
-  return { ...body, offline: { occurred_at: occurredAt, ...(onlineAsOf ? { online_as_of: onlineAsOf } : {}) } };
+  return { ...body, offline: block(occurredAt, onlineAsOf) };
 }
 
 /**

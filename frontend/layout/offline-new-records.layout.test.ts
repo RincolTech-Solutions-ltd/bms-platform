@@ -9,7 +9,7 @@ import { openLayout } from './open';
 // 1. Buy stock: a supplier added in the shared add sheet is kept on the phone and chosen at once; the delivery naming it is
 //    saved on the phone.
 // 2. Quick add: said before anything is typed that the item and its stock are kept; with its buying price and Stock I had
-//    before using the app at one shop (issue #1161, ADR-173), the Quick add is saved on the phone.
+//    before using the app at one shop (issue #1161, ADR-174), the Quick add is saved on the phone.
 // 3. Back online, the supplier reaches the server first, then the delivery and the Quick add in the order they were made, each
 //    once, however often the outbox runs. The local server makes a supplier once under its temporary id and refuses (422, as
 //    the real server refuses a supplier it does not know) a delivery naming a temporary id it has not made, so a wrong order
@@ -112,7 +112,7 @@ async function quickAdd(page: Page) {
   await page.locator('#qa-category').click();
   await page.getByRole('listbox', { name: 'Categories' }).getByRole('option').first().click();
   await page.locator('#qa-name').fill('Test Offline Nylon 1055');
-  // Issue #1161 (ADR-173): the buying price is typed on every add, and each shop has its own box.
+  // Issue #1161 (ADR-174): the buying price is typed on every add, and each shop has its own box.
   await page.locator('#qa-cost').fill('1200');
   await page.locator('#qa-sell').fill('2000');
   await page.locator(`#qa-qty-${branch}`).fill('3');

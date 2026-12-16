@@ -303,7 +303,7 @@ final class StockApi {
             @Schema(
                     description =
                             "Issue #646: the goods were just bought and paid from the branch's cash or mobile money"
-                                    + " (retail.purchase.create there); issue #1161 (ADR-173): or credit, owed to supplier_id."
+                                    + " (retail.purchase.create there); issue #1161 (ADR-174): or credit, owed to supplier_id."
                                     + " qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a"
                                     + " purchase, as Buy stock does, never against opening balance equity. Left out: opening"
                                     + " stock, the stock a shop had before it used the app")
@@ -331,9 +331,9 @@ final class StockApi {
             @Schema(description = "Issue #695: what one package of paid_level_unit_id cost")
             Long paidLevelCostMinor,
 
-            // Left out of the key's hash when absent, so a key stored before ADR-173 still replays.
+            // Left out of the key's hash when absent, so a key stored before ADR-174 still replays.
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = "Issue #1161 (ADR-173): with paid_from credit, the supplier owed; refused otherwise")
+            @Schema(description = "Issue #1161 (ADR-174): with paid_from credit, the supplier owed; refused otherwise")
             UUID supplierId,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -341,7 +341,7 @@ final class StockApi {
             @Valid
             @Schema(
                     description =
-                            "Issue #1161 (ADR-173): the item split across shops, each shop once with how many go there"
+                            "Issue #1161 (ADR-174): the item split across shops, each shop once with how many go there"
                                     + " (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from);"
                                     + " 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With"
                                     + " paid_from, one purchase names each shop's quantity, so each shop's share leaves that"

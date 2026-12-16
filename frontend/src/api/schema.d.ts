@@ -16284,7 +16284,7 @@ export interface components {
              * @description Present only with on_payment: everything sold in the period, credit sales included (Sold)
              */
             sold_minor?: number;
-            /** @description Issue #1161 (ADR-173): the items sold in the period with no buying price (a line costed at 0), so their whole price counts as profit; most sold first. Empty when every item sold had one */
+            /** @description Issue #1161 (ADR-174): the items sold in the period with no buying price (a line costed at 0), so their whole price counts as profit; most sold first. Empty when every item sold had one */
             sold_without_cost?: components["schemas"]["RetailSoldWithoutCost"][];
             /**
              * Format: int64
@@ -17990,6 +17990,11 @@ export interface components {
              * @description The server's time when the phone was last online
              */
             online_as_of: string;
+            /**
+             * Format: int32
+             * @description Issue #1161 (ADR-174): the client rules version of the build that kept the entry. Builds that ask a buying price on every add send 2; read only by Quick add, where a block without it (an older build) is taken without a buying price as it was made
+             */
+            rules?: number;
         };
         RetailOfflineFailure: {
             /** Format: uuid */
@@ -19015,6 +19020,11 @@ export interface components {
              * @description The server's time when the phone was last online
              */
             online_as_of: string;
+            /**
+             * Format: int32
+             * @description Issue #1161 (ADR-174): the client rules version of the build that kept the list. Builds that ask a buying price on every add send 2; a list without it, from an older build, is taken without buying prices as it was made
+             */
+            rules?: number;
         };
         RetailProductImportRequest: {
             /**
@@ -19025,7 +19035,7 @@ export interface components {
             /** @description The CSV text: a header row, then one item per row. Columns code, description, category, unit, sell_price and optionally cost_price (only with retail.profit.read). Comma, semicolon or tab separated. Issue #870: optionally qty, how many there are now at branch_id, and stock_only (yes) to add qty to the item of that name and unit instead of a new item */
             csv: string;
             offline?: components["schemas"]["RetailProductImportOffline"];
-            /** @description Issue #1161 (ADR-173): the rows' quantities were bought at branch_id and paid from its cash or mobile money, or owed to supplier_id on credit (retail.purchase.create there): one purchase, a line per row with a qty, at the row's cost_price, which every such row then needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app */
+            /** @description Issue #1161 (ADR-174): the rows' quantities were bought at branch_id and paid from its cash or mobile money, or owed to supplier_id on credit (retail.purchase.create there): one purchase, a line per row with a qty, at the row's cost_price, which every such row then needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app */
             paid_from?: string;
             /**
              * Format: uuid
@@ -19631,7 +19641,7 @@ export interface components {
             offline?: components["schemas"]["RetailOfflineEntry"];
             /** @description Issue #695: the new item's packages, as packs of POST /retail/products (issue #689, ADR-106, ADR-107), made in the same transaction; a refused package names its pack_index and saves nothing. Ignored with product_id. qty stays in the item's smallest unit */
             packs?: components["schemas"]["RetailQuickAddPack"][];
-            /** @description Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there); issue #1161 (ADR-173): or credit, owed to supplier_id. qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, the stock a shop had before it used the app */
+            /** @description Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there); issue #1161 (ADR-174): or credit, owed to supplier_id. qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, the stock a shop had before it used the app */
             paid_from?: string;
             /**
              * Format: int64
@@ -19658,11 +19668,11 @@ export interface components {
              * @description Required without product_id
              */
             sell_minor?: number;
-            /** @description Issue #1161 (ADR-173): the item split across shops, each shop once with how many go there (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from); 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With paid_from, one purchase names each shop's quantity, so each shop's share leaves that shop's own cash or mobile money */
+            /** @description Issue #1161 (ADR-174): the item split across shops, each shop once with how many go there (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from); 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With paid_from, one purchase names each shop's quantity, so each shop's share leaves that shop's own cash or mobile money */
             shops?: components["schemas"]["RetailQuickAddShop"][];
             /**
              * Format: uuid
-             * @description Issue #1161 (ADR-173): with paid_from credit, the supplier owed; refused otherwise
+             * @description Issue #1161 (ADR-174): with paid_from credit, the supplier owed; refused otherwise
              */
             supplier_id?: string;
             /**

@@ -8,7 +8,6 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
-import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
 import com.rincoltech.bms.kernel.Principal;
@@ -89,7 +88,6 @@ class CatalogueService {
 
     private final Idempotency idempotency;
     private final NewRecordRefs refs;
-    private final BusinessClock clock;
 
     CatalogueService(
             CatalogueRepository repo,
@@ -100,10 +98,8 @@ class CatalogueService {
             Validator validator,
             ChangeReasons reasons,
             Idempotency idempotency,
-            NewRecordRefs refs,
-            BusinessClock clock) {
+            NewRecordRefs refs) {
         this.refs = refs;
-        this.clock = clock;
         this.reasons = reasons;
         this.idempotency = idempotency;
         this.repo = repo;
@@ -519,7 +515,7 @@ class CatalogueService {
     static final String ADD_NEEDS_COST = "Only someone who sees buying prices can add items. Ask the owner.";
 
     /**
-     * Issue #1161 (ADR-173, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,
+     * Issue #1161 (ADR-174, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,
      * and only by someone who sees buying prices. Checked on every way a new item is made (Add an item, Quick add, Add it
      * here, sizes and colours, Import items); a 403 of its own, since the catalogue permission alone no longer adds items.
      */
@@ -535,20 +531,14 @@ class CatalogueService {
 
     // JUSTIFICATION-A3: the review of #1163 (must-fix 4) asks for the buying price on Add an item and sizes; one shared
     // check.
-    /** Issue #1161: how long after the rule an item kept on a phone before it may still arrive (ADR-067 decision 5). */
-    static final java.time.Duration KEPT_ITEM_GRACE = java.time.Duration.ofDays(7);
-
     /**
-     * Issue #1161 (ADR-173), review of #1163: a new item comes with what was paid for one on every route that makes it (422
-     * {@code cost_required} on {@code field}). The one exception is an item a phone kept with no network ({@code client_ref})
-     * by an app from before the rule, taken without one only until {@link RetailCatalogue#COST_REQUIRED_FROM} plus the 7 days
-     * such an entry may wait, so it never sticks in the outbox and the exception ends by itself.
+     * Issue #1161 (ADR-174), review of #1163: a new item comes with what was paid for one on every route that makes it (422
+     * {@code cost_required} on {@code field}). There is no exception here: a temporary id ({@code client_ref}) is no marker,
+     * and only a Quick add or a list kept offline by a build from before the rule ({@link RetailCatalogue#keptBeforeCostRule})
+     * skips this check, at its own caller.
      */
-    void requireCost(Long costMinor, boolean keptOnPhone, String field) {
+    void requireCost(Long costMinor, String field) {
         if (costMinor != null && costMinor > 0) {
-            return;
-        }
-        if (keptOnPhone && clock.now().isBefore(RetailCatalogue.COST_REQUIRED_FROM.plus(KEPT_ITEM_GRACE))) {
             return;
         }
         throw ApiException.validation(List.of(new FieldProblem(field, "cost_required", "Type what you paid for one.")));
@@ -564,8 +554,9 @@ class CatalogueService {
     }
 
     /**
-     * As {@link #create(CreateProductRequest)}; with {@code keptBeforeCostRule} (a Quick add whose offline block says it was
-     * made before {@link RetailCatalogue#COST_REQUIRED_FROM}, issue #1161, ADR-173) the item is made without a buying price.
+     * As {@link #create(CreateProductRequest)}; with {@code keptBeforeCostRule} (a Quick add kept offline by a build from
+     * before the rule, {@link RetailCatalogue#keptBeforeCostRule}, issue #1161, ADR-174) the item is made without a buying
+     * price.
      */
     private Made create(CreateProductRequest r, boolean keptBeforeCostRule) {
         // Issue #1055 (ADR-151): an item added on a phone with no network is made once under its temporary id.
@@ -605,7 +596,7 @@ class CatalogueService {
         }
         requireBuyingPriceAccess();
         if (!keptBeforeCostRule) {
-            requireCost(r.costMinor(), r.clientRef() != null, "cost_minor");
+            requireCost(r.costMinor(), "cost_minor");
         }
         // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
         // resolved here to the record it became before anything is checked.

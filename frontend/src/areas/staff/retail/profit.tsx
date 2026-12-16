@@ -295,7 +295,7 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
 }
 
 /**
- * Issue #1161 (ADR-173): items sold with no buying price count their whole price as profit, so the report names them, tinted,
+ * Issue #1161 (ADR-174): items sold with no buying price count their whole price as profit, so the report names them, tinted,
  * with how many and for how much, instead of costing them at 0 in silence.
  */
 /** Review of #1163: the server names at most this many items, most sold first (ReportsRepository.SOLD_WITHOUT_COST_LIMIT). */

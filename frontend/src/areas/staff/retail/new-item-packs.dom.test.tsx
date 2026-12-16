@@ -75,7 +75,7 @@ async function fill(unitId: string) {
   await screen.findByRole('option', { name: 'Bulb' });
   fireEvent.change(screen.getByLabelText(/^Single unit/), { target: { value: unitId } });
   fireEvent.change(screen.getByLabelText(/^Selling price/), { target: { value: '5000' } });
-  // Issue #1161 (ADR-173): a new item is added with its buying price.
+  // Issue #1161 (ADR-174): a new item is added with its buying price.
   if (document.getElementById('item-cost')) fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '1000' } });
 }
 

@@ -102,7 +102,7 @@ class QuickAddService {
 
     private QuickAdd addNow(QuickAddRequest r) {
         List<FieldProblem> problems = new ArrayList<>();
-        // Issue #1161 (ADR-173): the item split across shops, sent as shops instead of qty and branch_id.
+        // Issue #1161 (ADR-174): the item split across shops, sent as shops instead of qty and branch_id.
         boolean split = r.shops() != null;
         List<ShopShare> shares =
                 split ? r.shops().stream().filter(s -> s.qty().signum() > 0).toList() : List.of();
@@ -133,10 +133,10 @@ class QuickAddService {
             problems.add(new FieldProblem("qty", "required", "Type how many you are adding, more than 0."));
         }
         boolean paid = r.paidFrom() != null;
-        // Issue #1161 (ADR-173): the one marker of an add kept on a phone before every add needed its buying price,
+        // Issue #1161 (ADR-174): the one marker of an add kept on a phone before every add needed its buying price,
         // used here and by the catalogue that makes the item.
-        boolean keptBeforeCostRule = r.offline() != null
-                && RetailCatalogue.keptBeforeCostRule(r.offline().occurredAt());
+        boolean keptBeforeCostRule = RetailCatalogue.keptBeforeCostRule(
+                r.offline() != null, r.offline() == null ? null : r.offline().rules());
         if (paid
                 && !split
                 && r.productId() == null
@@ -149,8 +149,9 @@ class QuickAddService {
                 && !keptBeforeCostRule
                 && (r.costMinor() == null || r.costMinor() <= 0)
                 && CurrentPrincipal.require().hasPermission(PROFIT)) {
-            // Issue #1161 (ADR-173): every item comes in bought, so a new item has its buying price. Only a Quick add
-            // kept on a phone before the rule (RetailCatalogue.COST_REQUIRED_FROM) is still taken as it was made.
+            // Issue #1161 (ADR-174): every item comes in bought, so a new item has its buying price. Only a Quick add
+            // kept on a phone by a build from before the rule (no rules of RetailCatalogue.COST_RULES in its offline
+            // block) is still taken as it was made.
             problems.add(new FieldProblem("cost_minor", "cost_required", "Type what you paid for one."));
         }
         // Issue #1161: on credit the supplier owed is named, and only then.
@@ -179,10 +180,10 @@ class QuickAddService {
             throw ApiException.validation(problems);
         }
         // The branch first: someone who may not count stock there is refused before anything is made. Split, every
-        // shop.
+        // shop that gets some (review of #1163, finding 8: a box left at 0 adds nothing there, so asks nothing there).
         UUID branch = split || r.qty() == null ? null : branches.resolveStocking(COUNT, r.branchId());
         List<UUID> shops = new ArrayList<>();
-        for (ShopShare share : split ? r.shops() : List.<ShopShare>of()) {
+        for (ShopShare share : shares) {
             shops.add(branches.resolveStocking(COUNT, share.branchId()));
         }
         // Paid from cash: the money leaves under Buy stock's permission at that branch, checked before
@@ -288,7 +289,7 @@ class QuickAddService {
     }
 
     /**
-     * Issue #1161 (ADR-173): the item made once, each shop's quantity added there. Bought, one purchase names every shop's
+     * Issue #1161 (ADR-174): the item made once, each shop's quantity added there. Bought, one purchase names every shop's
      * quantity, so each share leaves that shop's own account (or is owed to the supplier); otherwise each shop gets its own
      * opening movement. Shops are taken in id order, so two splits at once lock their balance rows in the same order.
      */

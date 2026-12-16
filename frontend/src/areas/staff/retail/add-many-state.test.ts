@@ -128,7 +128,7 @@ describe('the checks of each row', () => {
     expect(c?.send).toEqual({ description: 'Test Rice', category: 'General', unit: 'Piece', qty: '8', stockOnly: true });
   });
 
-  // Issue #1161 (ADR-173): every item is added with its buying price; a list bought needs it on a row adding stock too.
+  // Issue #1161 (ADR-174): every item is added with its buying price; a list bought needs it on a row adding stock too.
   it('needs the buying price on a new row, and on a row adding stock to an item when the list was bought', () => {
     const [c] = checkRows([row({ name: 'Test Lid', qty: '2', sell: '300' })], ctx);
     expect(c?.errors).toEqual({ cost: COST_NEEDED });

@@ -502,6 +502,34 @@ describe('Add many bought, Paid with (issue #1161)', () => {
     expect(applies()).toHaveLength(1);
   });
 
+  // JUSTIFICATION-A3: the review of #1163 (finding 6) asks that a shop where the person may not buy never turns Cash into
+  // opening stock unseen; one test.
+  it('keeps Cash on the screen at a shop where this person may not buy, says so and holds Save (review of #1163)', async () => {
+    const other = owner.branches?.[1];
+    const scopes = { ...(owner.permission_scopes ?? {}), 'retail.purchase.create': { all_branches: false, branch_ids: [branch] } };
+    open({ ...owner, permission_scopes: scopes });
+    type('am-name-1', 'Test Kettle');
+    type('am-qty-1', '4');
+    type('am-cost-1', '9000');
+    type('am-sell-1', '12000');
+    expect(screen.queryByTestId('am-paid-here')).toBeNull();
+    fireEvent.change(input('am-where'), { target: { value: other?.id ?? '' } });
+    // The choice stays visible and on Cash, and the line says what the person can do.
+    expect(screen.getByRole('radio', { name: 'Cash' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('am-paid-here').textContent).toBe(`You cannot buy stock for ${other?.name}, so these can go in only as stock you already had. Choose Stock I had before using the app, or a shop where you buy.`);
+    expect(screen.queryByTestId('am-paid-total')).toBeNull();
+    fireEvent.click(saveButton());
+    expect((await screen.findByTestId('am-result')).textContent).toBe(screen.getByTestId('am-paid-here').textContent);
+    expect(importProducts).not.toHaveBeenCalled();
+    // Chosen by the person, the list goes in as stock they had.
+    hadBefore();
+    expect(screen.queryByTestId('am-paid-here')).toBeNull();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(1));
+    expect(applies()[0]?.[3]).toMatchObject({ branchId: other?.id });
+    expect(applies()[0]?.[3]).not.toHaveProperty('paidFrom');
+  });
+
   it('marks a row with no buying price as needing a look, and sends nothing for it', async () => {
     open();
     type('am-name-1', 'Test Lid');

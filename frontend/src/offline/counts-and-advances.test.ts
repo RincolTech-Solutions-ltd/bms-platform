@@ -57,7 +57,7 @@ describe('the whole stock count on the phone (#1055, ADR-154)', () => {
     expect(item.entry?.path).toBe('/api/v1/retail/stocktakes');
     expect(item.entry?.words).toBe('Stock count, 1 item');
     expect(item.entry?.body).toMatchObject({ branch_id: 'b1', commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '6' }] });
-    expect(item.entry?.body.offline).toEqual({ occurred_at: new Date(T0 + 5 * 60_000).toISOString(), online_as_of: new Date(T0 - 3_600_000).toISOString() });
+    expect(item.entry?.body.offline).toEqual({ occurred_at: new Date(T0 + 5 * 60_000).toISOString(), online_as_of: new Date(T0 - 3_600_000).toISOString(), rules: 2 });
     expect(item.key).toBe('k-c');
   });
 
@@ -167,7 +167,7 @@ describe('lines carried over by Fix keep the times they were counted in (review 
 describe('a kept count is judged from when the phone was last online at its review (review of #1059, round 3)', () => {
   it('keeps the review time online_as_of, never a later ping before Save', () => {
     const item = offlineEntry({ kind: 'stocktake', key: 'k-c', scope: SCOPE, branchId: 'b1', branchName: 'Test Shop A', body: keptCountBody('b1', [], []), now: new Date(T0), onlineAsOf: '2026-12-08T07:00:00.000Z' });
-    expect(item.entry?.body.offline).toEqual({ occurred_at: new Date(T0).toISOString(), online_as_of: '2026-12-08T07:00:00.000Z' });
+    expect(item.entry?.body.offline).toEqual({ occurred_at: new Date(T0).toISOString(), online_as_of: '2026-12-08T07:00:00.000Z', rules: 2 });
   });
 });
 

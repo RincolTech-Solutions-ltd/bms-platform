@@ -253,7 +253,7 @@ class RetailImportWithStockIT extends IntegrationTest {
         assertThat(r.getBody().get("rows").get(0).get("message").asString())
                 .contains("The selling price is below the buying price.");
         assertThat(products()).isEqualTo(2);
-        // Issue #1161 (ADR-173): a list with quantities adds every new item with its buying price.
+        // Issue #1161 (ADR-174): a list with quantities adds every new item with its buying price.
         ResponseEntity<JsonNode> missing = check(HEADER + "\nTest Shade,Test Lights,Piece,2,,3000\n", hq);
         assertThat(missing.getBody().get("rows").get(0).get("outcome").asString())
                 .isEqualTo("error");
@@ -333,14 +333,43 @@ class RetailImportWithStockIT extends IntegrationTest {
         assertThat(products()).isEqualTo(2);
         assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
+        // Review of #1163 (finding 9): every How many at 0 bought nothing too, so someone who may not buy stock is not
+        // refused for it.
+        String mayNotBuy = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count,"
+                + "retail.profit.read";
+        Map<String, Object> zeros = body(HEADER + "\nTest Zero Jug,Test Home,Piece,0,500,800\n", hq);
+        zeros.put("paid_from", "cash");
+        ResponseEntity<JsonNode> none =
+                apply(zeros, mayNotBuy, UUID.randomUUID().toString());
+        assertThat(none.getStatusCode()).as("%s", none.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(products()).isEqualTo(3);
+        assertThat(scalar("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
     }
 
     @Test
     void aListKeptOnThePhoneBeforeTheRuleIsTakenWithoutBuyingPrices() {
-        // ADR-153: a list kept offline before every add needed its buying price is never stuck in the outbox.
-        Instant hourAgo = Instant.now().minus(Duration.ofHours(1));
-        Instant before = RetailCatalogue.COST_REQUIRED_FROM.minus(Duration.ofHours(1));
-        Instant made = hourAgo.isBefore(before) ? hourAgo : before;
+        // ADR-153: a list kept offline by a build from before every add needed its buying price (its block has no
+        // rules)
+        // is never stuck in the outbox. Review of #1163 (findings 3 and 5): the marker is the block, never a date, so
+        // the
+        // times are an hour ago on the clock the server reads and the test never expires.
+        Instant made = Instant.now().minus(Duration.ofHours(1));
+        // A list kept by this build (rules 2) needs the buying price like one sent online.
+        Map<String, Object> newBuild = body(HEADER + "\nTest Kept Fork,Test Home,Piece,3,,800\n", hq);
+        newBuild.put(
+                "offline",
+                Map.of(
+                        "occurred_at",
+                        made.toString(),
+                        "online_as_of",
+                        made.minus(Duration.ofHours(1)).toString(),
+                        "rules",
+                        RetailCatalogue.COST_RULES));
+        ResponseEntity<JsonNode> kept = api.post("/products/import?dry_run=true", newBuild, ADMIN);
+        assertThat(kept.getBody().get("rows").get(0).get("outcome").asString())
+                .as("%s", kept.getBody())
+                .isEqualTo("error");
         Map<String, Object> list = body(HEADER + "\nTest Kept Ladle,Test Home,Piece,3,,800\n", hq);
         list.put(
                 "offline",

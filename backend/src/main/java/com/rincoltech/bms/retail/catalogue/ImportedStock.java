@@ -31,7 +31,7 @@ public interface ImportedStock {
     void recordedOffline(Opening at, Instant occurredAt, Instant onlineAsOf, UUID importId);
 
     /**
-     * Issue #1161 (ADR-173): refuses, with a 403, a caller who may not buy stock ({@code retail.purchase.create}) at the
+     * Issue #1161 (ADR-174): refuses, with a 403, a caller who may not buy stock ({@code retail.purchase.create}) at the
      * branch, before anything is made, when the list was bought.
      */
     void mayBuy(Opening at);

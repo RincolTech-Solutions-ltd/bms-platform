@@ -86,7 +86,7 @@ type Found = Record<number, { forName: string; item: ExistingItem }>;
 const rowOf = (line: number | undefined) => (line ?? 0) - 2;
 
 export function AddManyForm() {
-  // Issue #1161 (ADR-173): no buying price, no new item; the server refuses it too (add_item_needs_buying_prices).
+  // Issue #1161 (ADR-174): no buying price, no new item; the server refuses it too (add_item_needs_buying_prices).
   if (!useProfitAccess()) return <p role="status" className="alert alert-info" data-testid="am-needs-cost">{ADD_NEEDS_COST}</p>;
   return <AddManyFields />;
 }
@@ -126,7 +126,13 @@ function AddManyFields() {
   const held = draft.pending !== null;
   // Issue #1161: the list's stock is bought (Cash, Mobile money or On credit) unless the shop had it before using the app.
   const mayBuy = mayCount && holdsAt(me, BUY, where);
-  const paidWith: PaidWith = !mayBuy ? 'had' : draft.paidWith ?? 'cash';
+  // Review of #1163 (finding 6): moving Stock goes to a shop where the person may not buy keeps their choice on the screen and
+  // says it, and Save waits for Stock I had before using the app or another shop: a list chosen as Cash never goes in as
+  // opening stock unseen. Someone who may buy at no shop sees no Paid with, and their list is stock they had, as before.
+  const mayBuyAny = places.some((b) => holdsAt(me, BUY, b.id));
+  const paidWith: PaidWith = !mayBuyAny ? 'had' : draft.paidWith ?? 'cash';
+  const cannotBuyHere = paidWith !== 'had' && !mayBuy;
+  const cannotBuyLine = `You cannot buy stock for ${whereName}, so these can go in only as stock you already had. Choose ${HAD_BEFORE}, or a shop where you buy.`;
   const supplierId = draft.supplierId ?? '';
   const suppliers = useSuppliers(supplierId);
   const bought = paidWith !== 'had';
@@ -274,6 +280,7 @@ function AddManyFields() {
     const [c] = checkRows([next], { ...context, groups: [groups[index] ?? ''] });
     if (!c?.send || save.isPending || checking || draft.pending) return;
     // Review of #1163: what holds the one tap is said, never a silent no-op; the row waits for Save the list.
+    if (buys([c.send]) && cannotBuyHere) return setResult(cannotBuyLine);
     if (buys([c.send]) && entries.offlineMode) return setResult(PAID_OFFLINE);
     if (buys([c.send]) && paidWith === 'credit' && supplierId === '') return setResult(SUPPLIER_FIRST);
     save.mutate({ csv: listCsv([c.send], profit, mayCount), branchId: mayCount ? where : undefined, keys: [r.key], key: draft.listKey ?? draftKey, ...paidOf([c.send]) });
@@ -321,6 +328,7 @@ function AddManyFields() {
     }
     // Issue #1161: money leaves a till only online, and a credit purchase names its supplier; said before anything is sent.
     const buying = buys(good.map((g) => g.send));
+    if (buying && cannotBuyHere) return setResult(cannotBuyLine);
     if (buying && entries.offlineMode) return setResult(PAID_OFFLINE);
     if (buying && paidWith === 'credit' && supplierId === '') return setResult('Choose the supplier you owe.');
     const key = draft.listKey ?? draftKey;
@@ -352,12 +360,13 @@ function AddManyFields() {
       ) : (
         <EmptyChoice id="am-where" label="Where" text={NO_PLACE} ask={NO_COUNT_HERE.replace('The item is', 'The items are').replace('its stock', 'their stock')} />
       )}
-      {mayBuy && (
+      {mayBuyAny && (
         <div className="stack" data-testid="am-paid-with">
           <Segmented label={PAID_WITH_LABEL} options={PAID_WITH_CHOICES} value={paidWith} onChange={(next) => !held && setDraft((d) => ({ ...d, paidWith: next }))} />
           {paidWith === 'credit' && (
             <SupplierField id="am-supplier" value={supplierId} suppliers={suppliers} required disabled={held} onChange={(next) => setDraft((d) => ({ ...d, supplierId: next }))} />
           )}
+          {cannotBuyHere && <p role="alert" className="alert alert-warning" data-testid="am-paid-here">{cannotBuyLine}</p>}
           {bought && entries.offlineMode && <p role="status" className="alert alert-warning" data-testid="am-paid-offline">{PAID_OFFLINE}</p>}
           {!bought && <Hint full>{`Only for stock you had before you started using the app. Goods you buy go in as Cash, Mobile money or On credit.`}</Hint>}
         </div>
@@ -408,7 +417,7 @@ function AddManyFields() {
       <ActionBar testId="am-save-bar">
         <p className="hint am-count" data-tour="add-many-save" data-testid="am-count">
           <span className="num">{ready}</span> ready{filled > ready ? <>, <span className="num">{filled - ready}</span> {filled - ready === 1 ? 'needs' : 'need'} a look</> : ''}
-          {bought && totalMinor > 0 && (
+          {bought && !cannotBuyHere && totalMinor > 0 && (
             <span data-testid="am-paid-total">{'. '}<span className="num">{money(totalMinor)}</span>{paidWith === 'credit' ? ` owed for ${whereName}` : ` out of ${paidWith === 'cash' ? 'Cash' : 'Mobile money'} at ${whereName}`}</span>
           )}
         </p>

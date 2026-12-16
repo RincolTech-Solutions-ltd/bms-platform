@@ -127,7 +127,7 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
             <p className="cluster">
               {category?.active === false
                 ? <span className="hint">Switch this category on to add items to it.</span>
-                // Issue #1161 (ADR-173), review of #1163: only someone who sees buying prices adds items, here as on Items.
+                // Issue #1161 (ADR-174), review of #1163: only someone who sees buying prices adds items, here as on Items.
                 : !mayAdd ? <span className="hint" data-tour="category-add-item" data-testid="category-needs-cost">{ADD_NEEDS_COST}</span>
                 : <button type="button" className="rt-primary" data-tour="category-add-item" disabled={!category} onClick={() => setView({ mode: 'new' })}>Add an item</button>}
             </p>

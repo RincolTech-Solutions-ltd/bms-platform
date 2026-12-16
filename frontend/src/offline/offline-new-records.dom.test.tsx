@@ -191,7 +191,7 @@ describe('records added with no network (#1055, ADR-153)', () => {
     await waitFor(() => expect([...(document.getElementById('item-unit') as HTMLSelectElement).options].some((o) => o.value === 'u1')).toBe(true));
     fireEvent.change(document.getElementById('item-unit') as HTMLSelectElement, { target: { value: 'u1' } });
     fireEvent.change(document.getElementById('item-sell') as HTMLInputElement, { target: { value: '1500' } });
-    // Issue #1161 (ADR-173): a new item is added with its buying price.
+    // Issue #1161 (ADR-174): a new item is added with its buying price.
     fireEvent.change(document.getElementById('item-cost') as HTMLInputElement, { target: { value: '900' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());

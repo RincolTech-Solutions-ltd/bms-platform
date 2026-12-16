@@ -94,7 +94,7 @@ export const QTY_TO_ADD = 'Type how many you are adding, more than 0.';
 export const QTY_PLACES = 'Use at most 3 places after the point.';
 export const SELL_NEEDED = 'Type the selling price.';
 export const SELL_BELOW = 'The selling price is below the buying price. Check it, or save it like this.';
-/** Issue #1161 (ADR-173): every item is added with what was paid for one. */
+/** Issue #1161 (ADR-174): every item is added with what was paid for one. */
 export const COST_NEEDED = 'Type the buying price: what you paid for one.';
 
 const whole = () => {
@@ -210,7 +210,7 @@ export function checkRows(rows: ListRow[], ctx: CheckContext): RowCheck[] {
     else if (sell.minor === null) errors.sell = SELL_NEEDED;
     const cost = ctx.profit ? readPrice(r.cost) : { minor: null };
     if ('error' in cost) errors.cost = cost.error;
-    // Issue #1161 (ADR-173): every item comes in bought, so it is added with its buying price.
+    // Issue #1161 (ADR-174): every item comes in bought, so it is added with its buying price.
     else if (ctx.profit && !cost.minor) errors.cost = COST_NEEDED;
     if (r.refused) errors[fieldOf(r.refused.field)] = r.refused.message;
     const sellMinor = 'minor' in sell ? sell.minor : null;

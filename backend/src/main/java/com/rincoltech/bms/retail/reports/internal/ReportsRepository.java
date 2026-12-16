@@ -199,7 +199,7 @@ class ReportsRepository {
     static final int SOLD_WITHOUT_COST_LIMIT = 50;
 
     /**
-     * Issue #1161 (ADR-173): the items of completed sales in the period whose line was costed at 0, because the item had no
+     * Issue #1161 (ADR-174): the items of completed sales in the period whose line was costed at 0, because the item had no
      * buying price when it was sold; their whole price counts as profit, so the report names them. Review of #1163: every
      * table is read for the bound tenant by name as well as by row-level security, and what customers returned of those
      * lines is taken off, so an item returned in full is not named.

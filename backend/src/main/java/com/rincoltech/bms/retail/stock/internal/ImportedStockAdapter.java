@@ -52,7 +52,7 @@ class ImportedStockAdapter implements ImportedStock {
     @Override
     public Opening check(UUID branchId, Instant occurredAt, Instant onlineAsOf) {
         UUID branch = branches.resolveStocking(QuickAddService.COUNT, branchId);
-        OfflineEntry offline = occurredAt == null ? null : new OfflineEntry(occurredAt, onlineAsOf);
+        OfflineEntry offline = occurredAt == null ? null : new OfflineEntry(occurredAt, onlineAsOf, null);
         LocalDate day = OfflineEntry.day(
                 offline, entryDates.today(), clock.now(), tenant.profile().timezone(), List.of(branch));
         return new Opening(branch, day);
@@ -90,7 +90,7 @@ class ImportedStockAdapter implements ImportedStock {
     public void recordedOffline(Opening at, Instant occurredAt, Instant onlineAsOf, UUID importId) {
         if (occurredAt != null) {
             entryDates.auditOffline(
-                    new OfflineEntry(occurredAt, onlineAsOf), at.day(), ENTITY, importId, at.branchId());
+                    new OfflineEntry(occurredAt, onlineAsOf, null), at.day(), ENTITY, importId, at.branchId());
         }
     }
 }
