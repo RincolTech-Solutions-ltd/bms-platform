@@ -8,7 +8,9 @@ import { reorder, type Reorder } from '../../../api/reorder';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
-import { LeadDaysPage, ReorderView } from './reorder';
+import { RetailError, type PurchaseOrder } from '../../../api/retail';
+import { SHARE_FAILED, ShareOrder } from './purchase-order';
+import { LeadDaysPage, ReorderPage, ReorderView } from './reorder';
 
 // Running out is a report, not a form (issue #1150, ADR-177, FR-RET-124, review of #1173): no Save or Enter on it can make
 // orders, its one action makes the drafts once, and a supplier's delivery days are set on their own page, where bad input
@@ -60,6 +62,23 @@ describe('Running out', () => {
     expect(onMake).toHaveBeenCalledWith([{ supplier_id: SUPPLIER, branch_id: 'b1', product_id: 'p1', unit_id: undefined, qty: '1', cost_minor: 2_000 }]);
   });
 
+  it('hides Make draft orders once orders are made from the plan on screen', () => {
+    show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={false} made error={null} />);
+    expect(screen.queryByRole('button', { name: /Make .*draft order/ })).toBeNull();
+  });
+
+  it('makes the drafts once: while the new list is still loading on a slow line there is no button to tap again', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The first list loads; the reload after the orders never answers, as on a slow line.
+    vi.spyOn(reorder, 'plan').mockResolvedValueOnce(PLAN).mockReturnValue(new Promise<Reorder>(() => undefined));
+    const build = vi.spyOn(reorder, 'build').mockResolvedValue({ orders: [{ id: 'o1', order_no: 'PO-0001', supplier_name: 'Test Supplier 01', total_minor: 2_000 }] });
+    show(<ReorderPage />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make 1 draft order' }));
+    expect(await screen.findByText('Orders made')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Make 1 draft order' })).toBeNull();
+    expect(build).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the delivery days of a supplier on their own page', () => {
     show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={false} error={null} />);
     expect(screen.getByRole('link', { name: 'Change delivery days' }).getAttribute('href')).toBe(`/staff/retail/reorder/suppliers/${SUPPLIER}`);
@@ -94,5 +113,42 @@ describe('Delivery days', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save delivery days' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(SUPPLIER, 10));
     expect(build).not.toHaveBeenCalled();
+  });
+});
+
+// JUSTIFICATION-A3: the review of #1173 asked that a failed share shows a message; these are its tests.
+describe('Share on WhatsApp', () => {
+  const ORDER = { id: 'o1', order_no: 'PO-0001', status: 'sent', supplier_name: 'Test Supplier 01' } as PurchaseOrder;
+  const tap = () => fireEvent.click(screen.getByRole('button', { name: 'Share on WhatsApp' }));
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'share');
+    Reflect.deleteProperty(navigator, 'canShare');
+  });
+
+  it('says why when the server refuses the order', async () => {
+    vi.spyOn(reorder, 'orderPdf').mockRejectedValue(new RetailError('Only an order that was approved and sent is shared with the supplier. Send this one first.', 409, 'order_not_shareable'));
+    show(<ShareOrder order={ORDER} />);
+    tap();
+    expect((await screen.findByRole('alert')).textContent).toBe('Only an order that was approved and sent is shared with the supplier. Send this one first.');
+  });
+
+  it('asks to try again when the PDF does not load', async () => {
+    vi.spyOn(reorder, 'orderPdf').mockRejectedValue(new TypeError('Failed to fetch'));
+    show(<ShareOrder order={ORDER} />);
+    tap();
+    expect((await screen.findByRole('alert')).textContent).toBe(SHARE_FAILED);
+  });
+
+  it('shows nothing wrong when the share options are closed', async () => {
+    vi.spyOn(reorder, 'orderPdf').mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    const share = vi.fn(() => Promise.reject(new DOMException('cancelled', 'AbortError')));
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true, writable: true });
+    Object.defineProperty(navigator, 'canShare', { value: vi.fn(() => true), configurable: true, writable: true });
+    show(<ShareOrder order={ORDER} />);
+    tap();
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share on WhatsApp' }).getAttribute('aria-busy')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

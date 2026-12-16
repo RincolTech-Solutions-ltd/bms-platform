@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Reorder } from '../../../api/reorder';
-import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, orderCaption, orderCount, runsOutWords, suggestionWords } from './reorder-state';
+import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, orderCaption, orderCount, pressKey, runsOutWords, suggestionWords } from './reorder-state';
 
 // The Running out page's words and order lines (issue #1150, ADR-177, FR-RET-124). Fabricated names and figures.
 
@@ -62,6 +62,17 @@ describe('the delivery days page (issue #1150, FR-RET-124)', () => {
   it('says what is wrong with bad input, so it never clears the days by mistake', () => {
     for (const bad of ['abc', '2.5', '-3', '7 days']) expect(leadDaysProblem(bad), bad).toMatch(/whole number/);
     expect(leadDaysProblem('91')).toMatch(/90 days or fewer/);
+  });
+});
+
+describe('the key of a Make orders press (review of #1173)', () => {
+  it('keeps one key while the plan on screen is the one ordered from, and takes a new one only for a newer plan', () => {
+    const keys = ['k1', 'k2'];
+    const fresh = () => keys.shift() ?? 'none';
+    const first = pressKey(null, 100, fresh);
+    expect(first).toEqual({ key: 'k1', planAt: 100 });
+    expect(pressKey(first, 100, fresh)).toBe(first);
+    expect(pressKey(first, 200, fresh)).toEqual({ key: 'k2', planAt: 200 });
   });
 });
 

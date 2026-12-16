@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
-import { retail, type PurchaseOrder } from '../../../api/retail';
+import { RetailError, retail, type PurchaseOrder } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
@@ -145,8 +145,8 @@ export function PurchaseOrderPage() {
             {canSendOrder(o) && <BusyButton type="button" className="rt-primary" busy={send.isPending} onClick={() => send.mutate()}>Send to the supplier</BusyButton>
 }
             {canReceiveOrder(o) && <Link className="btn rt-primary" to="/staff/retail/purchase-orders/$orderId/receive" params={{ orderId }}>Receive goods</Link>}
-            {canShareOrder(o) && <ShareOrder order={o} />}
           </p>
+          {canShareOrder(o) && <ShareOrder order={o} />}
           {canSendOrder(o) && <Hint full>Sending locks the order. A large order needs a second person to approve it first.</Hint>}
           <Problem error={send.error} />
           {canCancelOrder(o) && (
@@ -161,26 +161,40 @@ export function PurchaseOrderPage() {
 
 /**
  * Issue #1150 (ADR-177): the order's PDF handed to the phone's share options, where the owner picks the supplier's WhatsApp
- * chat; a browser that cannot share files downloads it. Nothing is stored.
- * JUSTIFICATION-A3: the one new button of the issue on this page, with its own busy state and note.
+ * chat; a browser that cannot share files downloads it. Nothing is stored. A failed share says why under the button (review
+ * of #1173): the server's reason (an order no longer sent), or a plain retry line when the PDF or the share did not go.
+ * Closing the phone's share options is no failure.
+ * JUSTIFICATION-A3: the one new button of the issue on this page, with its own busy state, note and failure.
  */
-function ShareOrder({ order }: { order: PurchaseOrder }) {
+export function ShareOrder({ order }: { order: PurchaseOrder }) {
   const [note, setNote] = useState<string | null>(null);
-  // toast-exempt: saves nothing: it shares or downloads a file and says which in the note under it
+  // toast-exempt: saves nothing: it shares or downloads a file and says which, or why it failed, under the button
   const share = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<'shared' | 'downloaded' | 'closed'> => {
       const blob = await reorder.orderPdf(order.id ?? '');
       const file = new File([blob], `${order.order_no ?? 'purchase-order'}.pdf`, { type: 'application/pdf' });
-      return shareOrDownload(file, order.order_no ?? 'Purchase order', orderCaption({ ...order, expected_on: order.expected_on ? showDate(order.expected_on) : undefined }));
+      try {
+        return await shareOrDownload(file, order.order_no ?? 'Purchase order', orderCaption({ ...order, expected_on: order.expected_on ? showDate(order.expected_on) : undefined }));
+      } catch (e) {
+        if ((e as { name?: string }).name === 'AbortError') return 'closed';
+        throw e;
+      }
     },
-    onSuccess: (how) => setNote(how === 'shared' ? null : 'This browser cannot share files, so the order PDF was downloaded. Send it from your downloads.'),
+    onMutate: () => setNote(null),
+    onSuccess: (how) => setNote(how === 'downloaded' ? 'This browser cannot share files, so the order PDF was downloaded. Send it from your downloads.' : null),
   });
+  const failed = share.error && !(share.error instanceof RetailError) ? new Error(SHARE_FAILED) : share.error;
   return (
-    <>
-      <BusyButton type="button" className="btn-sm" busy={share.isPending} onClick={() => share.mutate()}>Share on WhatsApp</BusyButton>
-      {note && <span className="hint">{note}</span>}
-    </>
+    <div className="stack">
+      <p className="cluster">
+        <BusyButton type="button" className="btn-sm" busy={share.isPending} onClick={() => share.mutate()}>Share on WhatsApp</BusyButton>
+      </p>
+      {note && <Hint full>{note}</Hint>}
+      <Problem error={failed} />
+    </div>
   );
 }
+
+export const SHARE_FAILED = 'The order was not shared. Check the connection and tap Share on WhatsApp again.';
 
 export const Route = createLazyRoute('/staff/retail/purchase-orders/$orderId')({ component: PurchaseOrderPage });

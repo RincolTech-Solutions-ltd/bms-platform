@@ -4,7 +4,10 @@ import static com.rincoltech.bms.retail.RetailTestSupport.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.retail.reports.SalesPace;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -12,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -27,6 +31,9 @@ import tools.jackson.databind.JsonNode;
  * pinned (2026-10-08 in Kampala). Every name and amount is fabricated.
  */
 class RetailReorderIT extends LandedCostTestBase {
+
+    @Autowired
+    SalesPace salesPace;
 
     JsonNode reorder() {
         ResponseEntity<JsonNode> r = api.get("/reorder", BUYER);
@@ -244,6 +251,29 @@ class RetailReorderIT extends LandedCostTestBase {
         assertThat(built.getBody().get("errors").get(0).get("code").asString()).isEqualTo("too_many_orders");
         assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
+    }
+
+    // JUSTIFICATION-A3: the review asked for a test that the pace with no days limit does not fail.
+    @Test
+    void thePaceWithNoDaysLimitListsEveryItemThatSoldAndTheLimitStillFilters() {
+        receive(hq, product, "30", 100);
+        assertThat(api.sell(hq, "cash", product, "28").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        LocalDate today = LocalDate.parse(TODAY);
+
+        // No limit, as the reorder brain asks: the filter is left out and nothing fails. 2 left at 28 in 56 days.
+        List<SalesPace.ItemPace> all =
+                TenantContext.callAs(t.tenantId(), () -> salesPace.pace(null, today, 56, null, 10));
+        assertThat(all).extracting(SalesPace.ItemPace::productId).containsExactly(product);
+        SalesPace.ItemPace p = all.get(0);
+        assertThat(p.qty()).isEqualByComparingTo("2");
+        assertThat(p.sold()).isEqualByComparingTo("28");
+        assertThat(SalesPace.daysLeft(p.qty(), p.sold(), 56)).isEqualTo(4);
+
+        // With a limit, as the evening report asks: 4 days left is under 5 and not under 4.
+        assertThat(TenantContext.callAs(t.tenantId(), () -> salesPace.pace(null, today, 56, 5, 10)))
+                .hasSize(1);
+        assertThat(TenantContext.callAs(t.tenantId(), () -> salesPace.pace(null, today, 56, 4, 10)))
+                .isEmpty();
     }
 
     @Test

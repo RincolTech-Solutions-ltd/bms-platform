@@ -75,6 +75,18 @@ export function orderCount(lines: ReorderBuildLine[]): number {
   return new Set(lines.map((l) => `${l.supplier_id}/${l.branch_id}`)).size;
 }
 
+/** The Idempotency-Key a Make orders press spends, with the plan (by its load time) it ordered from. */
+export type MakePress = { key: string; planAt: number };
+
+/**
+ * The key of a Make orders press (review of #1173): the last press's key while the plan on screen is the one it ordered
+ * from, so a second tap, or a retry after a lost answer, replays the first orders instead of making them again; a new key
+ * only once a newer plan has loaded.
+ */
+export function pressKey(last: MakePress | null, planAt: number, fresh: () => string): MakePress {
+  return last && planAt <= last.planAt ? last : { key: fresh(), planAt };
+}
+
 /** The words that go with the order's PDF on WhatsApp. */
 export function orderCaption(order: { order_no?: string; supplier_name?: string; expected_on?: string }, business?: string): string {
   const to = order.supplier_name ? `Hello ${order.supplier_name}, ` : 'Hello, ';

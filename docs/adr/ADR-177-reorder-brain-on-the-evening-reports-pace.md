@@ -34,19 +34,20 @@ quantity in whole cartons or rolls. The app kept no lead time.
    action, Make draft orders, calls `POST /retail/reorder/orders` (Idempotency-Key), which makes one draft purchase order per
    supplier and shop at the suggestions through the ordinary order path, all or none, expected after the supplier's lead days;
    at most 20 orders a tap (422 `too_many_orders`), and a supplier that is not the business's is refused (422
-   `unknown_supplier` on `lines`). A number is changed, or an item taken out, on the draft order before it is sent. It needs
+   `unknown_supplier` on `lines`). The page keeps one key until a newer list has loaded and hides the action once orders
+   are made until then, so a second tap, or a retry after a lost answer, replays the first orders. A number is changed, or an item taken out, on the draft order before it is sent. It needs
    the purchasing capability and `retail.purchase.create`; sending keeps the approval rule of ADR-033.
 7. **WhatsApp, approved orders only.** The order page's Share on WhatsApp shows only for a sent or partly received order and
    hands `GET /retail/purchase-orders/{id}/pdf` (the document renderer, template `purchase_order`, the shared render place of
    ADR-061) to the phone's share options. A PDF, not a picture. Any other status answers 409 `order_not_shareable`, so a draft
-   that still waits for a second person's approval never reaches a supplier.
+   that still waits for a second person's approval never reaches a supplier. A failed share says why under the button.
 8. **Tenant guard.** Every statement of the reorder brain filters on `current_setting('app.tenant_id')` as well as running
    under row-level security (chapter 6, a second guard).
 
 ## Consequences
 
 **Better:** the owner sees the items about to run out from the same pace query and rounding as on WhatsApp, and orders in
-two taps; drafts count as on order, so a second tap does not order twice.
+two taps; one key per list and drafts counted as on order mean a second tap does not order twice.
 
 **Worse:** businesses without the purchasing capability do not get the page; the pace ignores items new in a shop (the
 window is not shortened as stock health's slow movers do) and seasonal peaks a year apart; the days left use the blended

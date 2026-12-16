@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { reorder, type Reorder, type ReorderBuilt, type ReorderSupplier } from '../../../api/reorder';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { ActionBar } from '../../../app/ui/ActionBar';
@@ -13,7 +13,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { canUse } from './permissions';
-import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, lineKey, orderCount, runsOutWords, suggestionWords } from './reorder-state';
+import { buildLines, leadDaysProblem, leadDaysValue, lineFacts, lineKey, orderCount, pressKey, runsOutWords, suggestionWords, type MakePress } from './reorder-state';
 import { ItemLink } from './screen-link';
 import { Gate, Money, Problem } from './ui';
 
@@ -74,8 +74,11 @@ function Made({ built }: { built: ReorderBuilt }) {
   );
 }
 
-/** The report: read only, with one action that makes the drafts. Never a form, so no Enter or nested Save can make orders. */
-export function ReorderView({ plan, onMake, busy, error }: { plan: Reorder; onMake: (lines: ReturnType<typeof buildLines>) => void; busy: boolean; error: unknown }) {
+/**
+ * The report: read only, with one action that makes the drafts. Never a form, so no Enter or nested Save can make orders.
+ * Once orders are `made` from this plan the action is gone until the plan without them loads, so it cannot order twice.
+ */
+export function ReorderView({ plan, onMake, busy, made = false, error }: { plan: Reorder; onMake: (lines: ReturnType<typeof buildLines>) => void; busy: boolean; made?: boolean; error: unknown }) {
   const lines = buildLines(plan);
   const count = orderCount(lines);
   const groups = plan.suppliers ?? [];
@@ -87,7 +90,7 @@ export function ReorderView({ plan, onMake, busy, error }: { plan: Reorder; onMa
       </div>
       {plan.truncated && <p className="muted">The list may be missing a few slow items. Look at Stock health for the rest.</p>}
       <Problem error={error} />
-      {count > 0 && (
+      {count > 0 && !made && (
         <ActionBar>
           <BusyButton busy={busy} type="button" className="rt-primary" data-tour="reorder-make" onClick={() => onMake(lines)}>
             {count === 1 ? 'Make 1 draft order' : `Make ${count} draft orders`}
@@ -102,27 +105,34 @@ export function ReorderPage() {
   const { me } = useStaff();
   const plan = useReorder(canUse(me, 'reorder'));
   const queryClient = useQueryClient();
-  const [built, setBuilt] = useState<ReorderBuilt | null>(null);
-  // One key per tap: a retry of the same tap replays it, the next tap after a success is a new one.
-  const [key, setKey] = useState(newIdempotencyKey);
+  const [made, setMade] = useState<{ built: ReorderBuilt; planAt: number } | null>(null);
+  // The key stays the same until a newer plan loads (pressKey), so a second tap on the old plan replays the first orders.
+  const lastPress = useRef<MakePress | null>(null);
+  const planAt = plan.dataUpdatedAt;
+  // Orders made from the plan still on screen: its action is hidden until the plan without them loads.
+  const madeFromThisPlan = made !== null && planAt <= made.planAt;
   const make = useMutation({
-    mutationFn: (lines: ReturnType<typeof buildLines>) => reorder.build(lines, key),
-    onSuccess: (result) => {
-      setKey(newIdempotencyKey());
-      setBuilt(result);
+    mutationFn: ({ lines, press }: { lines: ReturnType<typeof buildLines>; press: MakePress }) => reorder.build(lines, press.key),
+    onSuccess: (result, { press }) => {
+      setMade({ built: result, planAt: press.planAt });
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     meta: { success: (result: ReorderBuilt) => ((result.orders?.length ?? 0) === 1 ? '1 draft order made' : `${result.orders?.length ?? 0} draft orders made`) },
   });
+  const onMake = (lines: ReturnType<typeof buildLines>) => {
+    const press = pressKey(lastPress.current, planAt, newIdempotencyKey);
+    lastPress.current = press;
+    make.mutate({ lines, press });
+  };
   return (
     <Gate screen="reorder" title={REORDER_TITLE}>
       <Hint tour="reorder-help">
         Items that will run out before a new delivery can arrive, from what each shop sold in the last 8 weeks, the last 4 counting more. The number to order covers the days to deliver and 2 weeks more, in whole cartons where the item has them.
       </Hint>
-      {built && <Made built={built} />}
+      {made && <Made built={made.built} />}
       {plan.isPending && <SkeletonList label="Loading the items running out" />}
       <Problem error={plan.error} />
-      {plan.data && <ReorderView plan={plan.data} onMake={(lines) => make.mutate(lines)} busy={make.isPending} error={make.error} />}
+      {plan.data && <ReorderView plan={plan.data} onMake={onMake} busy={make.isPending} made={madeFromThisPlan} error={make.error} />}
     </Gate>
   );
 }
