@@ -316,12 +316,14 @@ class RetailImportWithStockIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
-    // JUSTIFICATION-A3: the review of #1163 (must-fix 2 and 3) asks a test of each; one per refusal that no longer happens.
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 2 and 3) asks a test of each; one per refusal that no longer
+    // happens.
     @Test
     void aListWithNoQuantitiesBoughtNothingSoPaidWithIsNotAskedAndItsItemsAreAdded() {
         // An owner pastes items with prices and no How many, and leaves Paid with on Cash: nothing was bought.
         Map<String, Object> list = body(
-                HEADER + "\nTest Price Only Cup,Test Home,Piece,,400,700\nTest Price Only Bowl,Test Home,Piece,,600,900\n",
+                HEADER
+                        + "\nTest Price Only Cup,Test Home,Piece,,400,700\nTest Price Only Bowl,Test Home,Piece,,600,900\n",
                 hq);
         list.put("paid_from", "cash");
         ResponseEntity<JsonNode> r = apply(list, ADMIN, UUID.randomUUID().toString());
@@ -342,7 +344,11 @@ class RetailImportWithStockIT extends IntegrationTest {
         Map<String, Object> list = body(HEADER + "\nTest Kept Ladle,Test Home,Piece,3,,800\n", hq);
         list.put(
                 "offline",
-                Map.of("occurred_at", made.toString(), "online_as_of", made.minus(Duration.ofHours(1)).toString()));
+                Map.of(
+                        "occurred_at",
+                        made.toString(),
+                        "online_as_of",
+                        made.minus(Duration.ofHours(1)).toString()));
         ResponseEntity<JsonNode> r = apply(list, ADMIN, UUID.randomUUID().toString());
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(stockAt(hq, productNamed("Test Kept Ladle"))).isEqualByComparingTo("3");

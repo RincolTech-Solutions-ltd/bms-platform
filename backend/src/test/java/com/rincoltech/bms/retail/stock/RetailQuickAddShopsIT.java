@@ -230,7 +230,8 @@ class RetailQuickAddShopsIT extends IntegrationTest {
                 .isZero();
     }
 
-    // JUSTIFICATION-A3: the review of #1163 (must-fix 4 and 5) asks these ITs: carton, mobile money, credit, every add route.
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 4 and 5) asks these ITs: carton, mobile money, credit, every add
+    // route.
     /** What the journal of one purchase credits `systemKey` at `branch`, less its debits: what left that shop or is owed. */
     long creditedBy(String purchaseNo, String systemKey, UUID branch) {
         return scalar("""
@@ -271,7 +272,9 @@ class RetailQuickAddShopsIT extends IntegrationTest {
 
     @Test
     void aSplitBoughtByTheCartonPaysEachShopsWholeCartonsAtTheCartonPriceAndAddsUp() {
-        String etag = api.get("/settings/capabilities", "core.settings.manage").getHeaders().getETag();
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
         assertThat(api.call(
                                 HttpMethod.PUT,
                                 "/settings/capabilities",
@@ -294,7 +297,10 @@ class RetailQuickAddShopsIT extends IntegrationTest {
         eachShopsShareIsItsJournal(r, "cash_on_hand");
         // Head office: 2 cartons at 100,000 and 2.5 pieces at 4,167 (10,417.5, half up); the second shop 1 carton.
         Map<String, Long> paid = new LinkedHashMap<>();
-        r.getBody().get("shops").forEach(s -> paid.put(s.get("branch_id").asString(), s.get("paid_minor").asLong()));
+        r.getBody()
+                .get("shops")
+                .forEach(s -> paid.put(
+                        s.get("branch_id").asString(), s.get("paid_minor").asLong()));
         assertThat(paid).containsEntry(hq.toString(), 210_418L).containsEntry(br2.toString(), 100_000L);
     }
 
@@ -304,7 +310,8 @@ class RetailQuickAddShopsIT extends IntegrationTest {
         body.put("paid_from", "mobile_money");
         ResponseEntity<JsonNode> r = quickAdd(body, UUID.randomUUID().toString());
         eachShopsShareIsItsJournal(r, "mobile_money");
-        assertThat(creditedBy(r.getBody().get("purchase_no").asString(), "cash_on_hand", hq)).isZero();
+        assertThat(creditedBy(r.getBody().get("purchase_no").asString(), "cash_on_hand", hq))
+                .isZero();
     }
 
     @Test

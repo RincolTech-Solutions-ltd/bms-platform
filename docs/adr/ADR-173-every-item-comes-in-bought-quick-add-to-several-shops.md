@@ -36,7 +36,8 @@ could only ever be added without one.
    `POST /retail/products` and every size of `POST /retail/product-families`; Import items refuses such a row ("Type the buying
    price") in a list with a `qty` column (Add many); a plain file of items without quantities reads as before. The one exception
    is work a phone kept before the rule, so the offline outbox never sticks (ADR-153): a Quick add or a list whose `offline` block
-   says it was made before `RetailCatalogue.COST_REQUIRED_FROM` (21 Dec 2026), and an item sent with `client_ref` until 7 days
+   says it was made before `RetailCatalogue.COST_REQUIRED_FROM` (21 Dec 2026; one marker, `RetailCatalogue.keptBeforeCostRule`,
+   read by Quick add and passed to the catalogue that makes its item, with or without `client_ref`), and an item sent with `client_ref` until 7 days
    after that instant (an item carries no date of its own; 7 days is the most an offline entry waits without the owner, ADR-067
    decision 5). The exception ends by itself. A kept item refused for its price shows Fix with a Buying price box on the phone;
    one refused 403 because its maker does not see buying prices says to ask the owner and offers only Discard.

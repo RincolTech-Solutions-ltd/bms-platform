@@ -105,9 +105,18 @@ class CatalogueLookup implements RetailCatalogue {
             long sellMinor,
             String duplicateReason,
             List<NewPack> packs,
-            UUID clientRef) {
+            UUID clientRef,
+            boolean keptBeforeCostRule) {
         return service.createItem(
-                description, categoryId, unitId, costMinor, sellMinor, duplicateReason, packs, clientRef);
+                description,
+                categoryId,
+                unitId,
+                costMinor,
+                sellMinor,
+                duplicateReason,
+                packs,
+                clientRef,
+                keptBeforeCostRule);
     }
 
     @Override

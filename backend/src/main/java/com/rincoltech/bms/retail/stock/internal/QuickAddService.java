@@ -133,6 +133,10 @@ class QuickAddService {
             problems.add(new FieldProblem("qty", "required", "Type how many you are adding, more than 0."));
         }
         boolean paid = r.paidFrom() != null;
+        // Issue #1161 (ADR-173): the one marker of an add kept on a phone before every add needed its buying price,
+        // used here and by the catalogue that makes the item.
+        boolean keptBeforeCostRule = r.offline() != null
+                && RetailCatalogue.keptBeforeCostRule(r.offline().occurredAt());
         if (paid
                 && !split
                 && r.productId() == null
@@ -142,7 +146,7 @@ class QuickAddService {
         if (paid && (r.costMinor() == null || r.costMinor() <= 0)) {
             problems.add(new FieldProblem("cost_minor", "required", "Type what you paid for one."));
         } else if (r.productId() == null
-                && !(r.offline() != null && RetailCatalogue.keptBeforeCostRule(r.offline().occurredAt()))
+                && !keptBeforeCostRule
                 && (r.costMinor() == null || r.costMinor() <= 0)
                 && CurrentPrincipal.require().hasPermission(PROFIT)) {
             // Issue #1161 (ADR-173): every item comes in bought, so a new item has its buying price. Only a Quick add
@@ -217,7 +221,8 @@ class QuickAddService {
                     r.duplicateReason(),
                     r.packs(),
                     // Issue #1055 (ADR-153): Quick add kept on the phone offline names its new item by a temporary id.
-                    r.clientRef());
+                    r.clientRef(),
+                    keptBeforeCostRule);
             product = made.product();
             categoryMade = made.categoryMade();
             unitMade = made.unitMade();

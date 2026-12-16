@@ -284,7 +284,9 @@ public interface RetailCatalogue {
      * null unit counts it in the shop's piece unit (Piece, or pc when the business uses that); either is made when the
      * business has none of that name, and a switched-off one is refused as on Items. Issue #695: its packages are made with
      * it, as a new item's packs on Items (ADR-106, ADR-107), so a refused package saves nothing. Issue #1055: with
-     * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151).
+     * {@code clientRef}, the temporary id a phone gave the item offline, the item is made once under it (ADR-151). Issue
+     * #1161 (ADR-173): with {@code keptBeforeCostRule} (see {@link #keptBeforeCostRule(java.time.Instant)}) it is made
+     * without a buying price; otherwise it needs one, as on Items (422 {@code cost_required}).
      */
     NewItem createItem(
             String description,
@@ -294,7 +296,8 @@ public interface RetailCatalogue {
             long sellMinor,
             String duplicateReason,
             List<NewPack> packs,
-            UUID clientRef);
+            UUID clientRef,
+            boolean keptBeforeCostRule);
 
     /** The code of a sale or a delivery kept offline that names a new item the server has not recorded (issue #1055). */
     String NEW_ITEM_NOT_RECORDED = "new_item_not_recorded";

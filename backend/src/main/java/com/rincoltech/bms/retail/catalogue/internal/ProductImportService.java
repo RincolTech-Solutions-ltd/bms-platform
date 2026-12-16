@@ -176,7 +176,8 @@ class ProductImportService {
         java.time.Instant onlineAsOf =
                 request.offline() == null ? null : request.offline().onlineAsOf();
         // Issue #1161 (ADR-173): a list bought, one purchase at the shop, paid from its cash or mobile money or owed.
-        // Review of #1163: a list with no quantities bought nothing, so nothing is paid and nothing is owed; its items are
+        // Review of #1163: a list with no quantities bought nothing, so nothing is paid and nothing is owed; its items
+        // are
         // added as a list of items always was, whatever Paid with says.
         String paidFrom = anyQty ? request.paidFrom() : null;
         UUID supplierId = anyQty ? request.supplierId() : null;

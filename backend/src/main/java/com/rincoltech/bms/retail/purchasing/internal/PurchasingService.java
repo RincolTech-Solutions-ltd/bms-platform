@@ -362,7 +362,8 @@ class PurchasingService implements QuickAddPurchase {
         }
         // Review of #1163: each shop's share is what record() credits that shop's account, the journal's own figure.
         Booked done = recorded(r);
-        return new Bought(done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
+        return new Bought(
+                done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
     /**
@@ -391,7 +392,8 @@ class PurchasingService implements QuickAddPurchase {
             throw ApiException.validation(problems);
         }
         Booked done = recorded(r);
-        return new Bought(done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
+        return new Bought(
+                done.made().id(), done.made().purchaseNo(), done.made().totalMinor(), done.paidByBranch());
     }
 
     private static String quickAddField(String path) {

@@ -483,7 +483,8 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 .isEqualTo(1);
     }
 
-    // JUSTIFICATION-A3: the review of #1163 asks that only a Quick add kept before ADR-173 skips the buying price; one test.
+    // JUSTIFICATION-A3: the review of #1163 asks that only a Quick add kept before ADR-173 skips the buying price; one
+    // test.
     /**
      * Issue #1161 (ADR-173), review of #1163: a Quick add kept on a phone before every add needed a buying price is taken
      * without one; made from then on, offline or not, it is refused with cost_required and nothing is made.
@@ -503,9 +504,20 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 "branch_id",
                 hq,
                 "offline",
-                Map.of("occurred_at", made.toString(), "online_as_of", made.minus(Duration.ofHours(1)).toString()));
-        ResponseEntity<JsonNode> old = keyed("/quick-add", kept, UUID.randomUUID().toString());
+                Map.of(
+                        "occurred_at",
+                        made.toString(),
+                        "online_as_of",
+                        made.minus(Duration.ofHours(1)).toString()));
+        ResponseEntity<JsonNode> old =
+                keyed("/quick-add", kept, UUID.randomUUID().toString());
         assertThat(old.getStatusCode()).as("%s", old.getBody()).isEqualTo(HttpStatus.CREATED);
+        // The catalogue that makes the item reads the same marker as Quick add, so the item is made as it was kept.
+        assertThat(count(
+                        "SELECT count(*) FROM retail_products WHERE tenant_id = ? AND description = ? AND cost_minor = 0",
+                        t.tenantId(),
+                        "Test Offline Old Pail"))
+                .isEqualTo(1);
 
         Instant after = RetailCatalogue.COST_REQUIRED_FROM.plus(Duration.ofHours(1));
         Map<String, Object> late = body(
@@ -518,8 +530,13 @@ class RetailOfflineNewRecordsIT extends IntegrationTest {
                 "branch_id",
                 hq,
                 "offline",
-                Map.of("occurred_at", after.toString(), "online_as_of", after.minus(Duration.ofHours(1)).toString()));
-        ResponseEntity<JsonNode> refused = keyed("/quick-add", late, UUID.randomUUID().toString());
+                Map.of(
+                        "occurred_at",
+                        after.toString(),
+                        "online_as_of",
+                        after.minus(Duration.ofHours(1)).toString()));
+        ResponseEntity<JsonNode> refused =
+                keyed("/quick-add", late, UUID.randomUUID().toString());
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(refused.getBody().toString()).contains("cost_required");
         assertThat(count(

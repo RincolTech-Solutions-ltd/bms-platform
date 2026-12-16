@@ -533,7 +533,8 @@ class CatalogueService {
         }
     }
 
-    // JUSTIFICATION-A3: the review of #1163 (must-fix 4) asks for the buying price on Add an item and sizes; one shared check.
+    // JUSTIFICATION-A3: the review of #1163 (must-fix 4) asks for the buying price on Add an item and sizes; one shared
+    // check.
     /** Issue #1161: how long after the rule an item kept on a phone before it may still arrive (ADR-067 decision 5). */
     static final java.time.Duration KEPT_ITEM_GRACE = java.time.Duration.ofDays(7);
 
@@ -550,8 +551,7 @@ class CatalogueService {
         if (keptOnPhone && clock.now().isBefore(RetailCatalogue.COST_REQUIRED_FROM.plus(KEPT_ITEM_GRACE))) {
             return;
         }
-        throw ApiException.validation(
-                List.of(new FieldProblem(field, "cost_required", "Type what you paid for one.")));
+        throw ApiException.validation(List.of(new FieldProblem(field, "cost_required", "Type what you paid for one.")));
     }
 
     /**
@@ -560,6 +560,14 @@ class CatalogueService {
      */
     @Transactional
     Made create(CreateProductRequest r) {
+        return create(r, false);
+    }
+
+    /**
+     * As {@link #create(CreateProductRequest)}; with {@code keptBeforeCostRule} (a Quick add whose offline block says it was
+     * made before {@link RetailCatalogue#COST_REQUIRED_FROM}, issue #1161, ADR-173) the item is made without a buying price.
+     */
+    private Made create(CreateProductRequest r, boolean keptBeforeCostRule) {
         // Issue #1055 (ADR-151): an item added on a phone with no network is made once under its temporary id.
         if (r.clientRef() != null) {
             // Review of #1056: a temporary id is the phone's own random id, never an item's; one that is would send
@@ -596,7 +604,9 @@ class CatalogueService {
             }
         }
         requireBuyingPriceAccess();
-        requireCost(r.costMinor(), r.clientRef() != null, "cost_minor");
+        if (!keptBeforeCostRule) {
+            requireCost(r.costMinor(), r.clientRef() != null, "cost_minor");
+        }
         // Issue #1055 (ADR-153): a category or a unit added on the phone with no network is named by its temporary id,
         // resolved here to the record it became before anything is checked.
         UUID categoryId = refs.resolved(NewRecordRefs.Kind.CATEGORY, r.categoryId());
@@ -818,7 +828,8 @@ class CatalogueService {
             long sellMinor,
             String duplicateReason,
             List<RetailCatalogue.NewPack> packs,
-            UUID clientRef) {
+            UUID clientRef,
+            boolean keptBeforeCostRule) {
         requireBuyingPriceAccess();
         UUID by = CurrentPrincipal.require().userId();
         boolean categoryMade = false;
@@ -875,8 +886,18 @@ class CatalogueService {
                                         k.holdsQty(),
                                         k.usualBuy()))
                         .toList();
-        Product p = create(new CreateProductRequest(
-                        null, description, category, unit, costMinor, sellMinor, duplicateReason, asked, clientRef))
+        Product p = create(
+                        new CreateProductRequest(
+                                null,
+                                description,
+                                category,
+                                unit,
+                                costMinor,
+                                sellMinor,
+                                duplicateReason,
+                                asked,
+                                clientRef),
+                        keptBeforeCostRule)
                 .product();
         // Read again: the answer of create leaves out the cost for someone who may not read it.
         return new RetailCatalogue.NewItem(
