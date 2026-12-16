@@ -2184,11 +2184,15 @@ Accepted (this list is the ADR index):
 
 - ADR-177 The reorder brain reads the evening report's pace (Accepted, #1150): `retail.reports.SalesPace` is the one run-out
   query; recent 4 weeks count twice over 8; `retail_suppliers.lead_days` (V171, default 7) set on its own Delivery days page,
-  read from the supplier itself, only a change sent, never making an order; an inactive supplier's items stay under it
-  marked not in use and a build naming it is 422 `supplier_inactive`; listed when left and on order last fewer than lead plus 7 days, and an item out the whole window
-  stays listed as out now; suggestion covers lead plus 14 days in whole buying packs; Running out is a report with one Make
-  draft orders action (one draft per supplier and shop, numbers changed on the draft); Share on WhatsApp and the order PDF
-  only for a sent order (409 `order_not_shareable`); every query also filters on the bound tenant
+  read from the supplier itself, only a change sent, never making an order, and listed for every supplier in use on Delivery
+  days of your suppliers (reached from the top of Running out); an item goes under the supplier that shop last bought it
+  from, else the business's last; an inactive supplier's items stay under it marked not in use with no suggestion or cost,
+  and a build naming it is 422 `supplier_inactive`; listed when left and on order last fewer than lead plus 7 days, and an
+  item out the whole window stays listed as out now; suggestion covers lead plus 14 days in whole buying packs; Running out
+  is a report: Make all draft orders only when the list fits one request (20 orders, 4,000 lines) and Make this order on
+  each supplier's card (one draft per supplier and shop, split past 200 lines, numbers changed on the draft; every Make
+  action waits while a press is in flight); Share on WhatsApp and the order PDF only for a sent order (409
+  `order_not_shareable`); every query also filters on the bound tenant
 
 Pending (cite only as "pending ADR-NNN"):
 

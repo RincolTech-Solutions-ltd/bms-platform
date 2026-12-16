@@ -15,6 +15,7 @@ import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.BuildLine;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.BuildRequest;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Built;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDays;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDaysList;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDaysRequest;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Line;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Reorder;
@@ -58,8 +59,8 @@ class ReorderService {
     static final int PACE_LIMIT = 2_000;
     /** How far back an item out of stock must have sold to stay listed as out now: a year, so a dead line drops off. */
     static final int OUT_SINCE_DAYS = 365;
-    /** Orders one tap may make. */
-    static final int MAX_ORDERS = 20;
+    /** Suppliers the Delivery days list shows; a business has tens. */
+    static final int SUPPLIER_LIMIT = 500;
 
     static final String NOTE = "Made from Running out";
 
@@ -124,8 +125,10 @@ class ReorderService {
         Set<UUID> productIds = new LinkedHashSet<>();
         items.forEach(p -> productIds.add(p.productId()));
 
-        Map<UUID, UUID> last = repo.lastSupplier(productIds);
-        Map<UUID, SupplierRow> suppliers = repo.suppliers(new LinkedHashSet<>(last.values()));
+        ReorderRepository.LastSuppliers last = repo.lastSuppliers(productIds);
+        Set<UUID> named = new LinkedHashSet<>(last.byShop().values());
+        named.addAll(last.byItem().values());
+        Map<UUID, SupplierRow> suppliers = repo.suppliers(named);
         Map<String, BigDecimal> onOrder = repo.onOrder(productIds);
         Map<UUID, Pack> packs =
                 capabilities.enabled(RetailCapabilities.UNITS) ? repo.buyingPacks(productIds) : Map.of();
@@ -138,7 +141,8 @@ class ReorderService {
             String key = ReorderRepository.key(p.branchId(), p.productId());
             // A supplier no longer in use keeps its own group, marked inactive, so its items are not taken as never
             // bought.
-            SupplierRow s = suppliers.get(last.get(p.productId()));
+            UUID lastId = last.of(p.branchId(), p.productId());
+            SupplierRow s = lastId == null ? null : suppliers.get(lastId);
             int lead = ReorderMath.leadDays(s == null ? null : s.leadDays());
             BigDecimal blended = ReorderMath.blendedSold(recentSold.get(key), p.sold());
             BigDecimal due = onOrder.getOrDefault(key, BigDecimal.ZERO);
@@ -151,6 +155,8 @@ class ReorderService {
             Product product = products.get(p.productId());
             long cost = product == null ? 0 : Quantities.packPrice(product.costMinor(), factor);
             int days = ReorderMath.daysLeft(p.qty(), blended);
+            // A supplier no longer in use has nothing to order (ADR-177 decision 4): no suggestion and no cost.
+            boolean orderable = s == null || s.active();
             BigDecimal perWeek = blended.multiply(BigDecimal.valueOf(7))
                     .divide(BigDecimal.valueOf(ReorderMath.BLEND_DAYS), Quantities.SCALE, RoundingMode.HALF_UP);
             Line line = new Line(
@@ -168,10 +174,12 @@ class ReorderService {
                     pack == null ? null : pack.unitId(),
                     pack == null ? p.unit() : pack.unit(),
                     Quantities.format(factor.setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
-                    Quantities.format(qty.setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
-                    Quantities.format(qty.multiply(factor).setScale(Quantities.SCALE, RoundingMode.HALF_UP)),
-                    cost,
-                    Quantities.value(qty, cost));
+                    orderable ? Quantities.format(qty.setScale(Quantities.SCALE, RoundingMode.HALF_UP)) : null,
+                    orderable
+                            ? Quantities.format(qty.multiply(factor).setScale(Quantities.SCALE, RoundingMode.HALF_UP))
+                            : null,
+                    orderable ? cost : null,
+                    orderable ? Quantities.value(qty, cost) : null);
             UUID group = s == null ? none : s.id();
             bySupplier.computeIfAbsent(group, k -> new ArrayList<>()).add(line);
             groupOf.put(group, s);
@@ -183,9 +191,11 @@ class ReorderService {
         bySupplier.forEach((id, lines) -> {
             lines.sort(urgent);
             SupplierRow s = groupOf.get(id);
-            long total = 0;
+            Long total = s != null && !s.active() ? null : 0L;
             for (Line l : lines) {
-                total = Math.addExact(total, l.lineTotalMinor());
+                if (total != null) {
+                    total = Math.addExact(total, l.lineTotalMinor());
+                }
             }
             groups.add(new SupplierGroup(
                     s == null ? null : s.id(),
@@ -230,16 +240,13 @@ class ReorderService {
     }
 
     private Built buildNow(BuildRequest r) {
-        Map<String, List<BuildLine>> groups = new LinkedHashMap<>();
-        for (BuildLine l : r.lines()) {
-            groups.computeIfAbsent(l.supplierId() + "/" + l.branchId(), k -> new ArrayList<>())
-                    .add(l);
-        }
-        if (groups.size() > MAX_ORDERS) {
+        List<List<BuildLine>> groups = orders(r.lines());
+        if (groups.size() > ReorderApi.MAX_ORDERS) {
             throw ApiException.validation(List.of(new FieldProblem(
                     "lines",
                     "too_many_orders",
-                    "At most " + MAX_ORDERS + " orders at once. Make the orders of some suppliers first.")));
+                    "At most " + ReorderApi.MAX_ORDERS
+                            + " orders at once. Make each supplier's order with Make this order on its card.")));
         }
         Set<UUID> supplierIds = new LinkedHashSet<>();
         r.lines().forEach(l -> supplierIds.add(l.supplierId()));
@@ -261,7 +268,7 @@ class ReorderService {
         }
         LocalDate today = clock.today(tenant.profile().timezone());
         List<Order> made = new ArrayList<>();
-        for (List<BuildLine> lines : groups.values()) {
+        for (List<BuildLine> lines : groups) {
             BuildLine first = lines.getFirst();
             SupplierRow s = suppliers.get(first.supplierId());
             int lead = ReorderMath.leadDays(s.leadDays());
@@ -279,6 +286,27 @@ class ReorderService {
     }
 
     /**
+     * The lines of each order, in the order each supplier and shop first appears: one order per supplier and shop, split into
+     * orders of at most {@link OrdersApi#MAX_LINES} lines so each draft can still be edited (review of #1173: a supplier with
+     * more items running out than one order holds can still be ordered from).
+     * JUSTIFICATION-A3: the grouping moved out of buildNow beside its split, the must-fix itself (RetailReorderIT proves it).
+     */
+    static List<List<BuildLine>> orders(List<BuildLine> lines) {
+        Map<String, List<BuildLine>> groups = new LinkedHashMap<>();
+        for (BuildLine l : lines) {
+            groups.computeIfAbsent(l.supplierId() + "/" + l.branchId(), k -> new ArrayList<>())
+                    .add(l);
+        }
+        List<List<BuildLine>> out = new ArrayList<>();
+        for (List<BuildLine> group : groups.values()) {
+            for (int from = 0; from < group.size(); from += OrdersApi.MAX_LINES) {
+                out.add(group.subList(from, Math.min(group.size(), from + OrdersApi.MAX_LINES)));
+            }
+        }
+        return out;
+    }
+
+    /**
      * A supplier's lead days as the Delivery days page shows them, read from the supplier itself and not from the list, so a
      * supplier with nothing running out still opens with the days already set (review of #1173).
      */
@@ -290,6 +318,23 @@ class ReorderService {
             throw ApiException.notFound();
         }
         return leadDays(s, s.leadDays());
+    }
+
+    /**
+     * The suppliers in use with their lead days, by name: the Delivery days list, reached from the top of Running out, so the
+     * days of a supplier with nothing running out are set ahead (review of #1173).
+     */
+    @Transactional(readOnly = true)
+    LeadDaysList leadDaysList() {
+        capabilities.require(RetailCapabilities.PURCHASING);
+        List<SupplierRow> rows = repo.activeSuppliers(SUPPLIER_LIMIT + 1);
+        boolean truncated = rows.size() > SUPPLIER_LIMIT;
+        return new LeadDaysList(
+                rows.stream()
+                        .limit(SUPPLIER_LIMIT)
+                        .map(s -> leadDays(s, s.leadDays()))
+                        .toList(),
+                truncated);
     }
 
     private static LeadDays leadDays(SupplierRow s, Integer days) {

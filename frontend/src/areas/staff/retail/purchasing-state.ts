@@ -164,7 +164,7 @@ export const canSendOrder = (o: PurchaseOrder): boolean => o.status === 'draft';
 export const canReceiveOrder = (o: PurchaseOrder): boolean => o.status === 'sent' || o.status === 'partly_received';
 // Issue #1150 (ADR-177): only an approved order goes to the supplier, so a draft that still needs a second person is never shared.
 export const canShareOrder = (o: PurchaseOrder): boolean => o.status === 'sent' || o.status === 'partly_received';
-export const canCancelOrder =(o: PurchaseOrder): boolean => o.status === 'draft' || o.status === 'sent' || o.status === 'partly_received';
+export const canCancelOrder = (o: PurchaseOrder): boolean => o.status === 'draft' || o.status === 'sent' || o.status === 'partly_received';
 
 /** What sending an order came to, in words: sent, or waiting for a second person (202) who can approve purchase orders in Approvals. */
 export function sendOutcomeWords(outcome: PurchaseOrderOutcome): string {

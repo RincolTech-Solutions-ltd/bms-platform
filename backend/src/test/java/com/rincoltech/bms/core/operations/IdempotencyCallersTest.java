@@ -65,7 +65,8 @@ class IdempotencyCallersTest {
             caller("retail/purchasing/internal/BillsService", 2, "retail/purchasing/RetailRestockKeyPerPersonIT"),
             caller("retail/purchasing/internal/CreditsService", 2, "retail/purchasing/RetailRestockKeyPerPersonIT"),
             caller("retail/purchasing/internal/LandedCostService", 2, "retail/purchasing/RetailRestockKeyPerPersonIT"),
-            caller("retail/purchasing/internal/PaymentsService", 2, "retail/purchasing/RetailRestockKeyPerPersonIT")));
+            caller("retail/purchasing/internal/PaymentsService", 2, "retail/purchasing/RetailRestockKeyPerPersonIT"),
+            caller("retail/purchasing/internal/ReorderService", 1, "retail/purchasing/RetailReorderIT")));
 
     record Caller(int sites, String test) {}
 

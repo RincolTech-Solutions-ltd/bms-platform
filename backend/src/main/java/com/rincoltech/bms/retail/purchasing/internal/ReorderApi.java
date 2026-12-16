@@ -73,7 +73,11 @@ final class ReorderApi {
             @Schema(description = "The lead days the list used")
             int leadDaysUsed,
 
-            long totalMinor,
+            @Schema(
+                    description =
+                            "What the suggestions cost; absent for a supplier no longer in use, which has nothing to order")
+            Long totalMinor,
+
             List<Line> lines) {}
 
     @Schema(name = "RetailReorderLine")
@@ -111,21 +115,30 @@ final class ReorderApi {
             @Schema(description = "Base units in one buying unit")
             String packFactor,
 
-            @Schema(description = "Suggested quantity in the buying unit, whole packs")
+            @Schema(
+                    description =
+                            "Suggested quantity in the buying unit, whole packs; absent under a supplier no longer in use")
             String qty,
 
-            @Schema(description = "The suggestion in base units")
+            @Schema(description = "The suggestion in base units; absent under a supplier no longer in use")
             String baseQty,
 
-            @Schema(description = "Cost of one buying unit, from the item's cost now")
-            long costMinor,
+            @Schema(
+                    description =
+                            "Cost of one buying unit, from the item's cost now; absent under a supplier no longer in use")
+            Long costMinor,
 
-            long lineTotalMinor) {}
+            @Schema(description = "The suggestion's cost; absent under a supplier no longer in use")
+            Long lineTotalMinor) {}
+
+    /** Orders one request may make, once a supplier and shop past {@link OrdersApi#MAX_LINES} lines is split. */
+    static final int MAX_ORDERS = 20;
+    /** Lines one request may carry: as many as {@link #MAX_ORDERS} full orders. */
+    static final int MAX_BUILD_LINES = MAX_ORDERS * OrdersApi.MAX_LINES;
 
     @Schema(name = "RetailReorderBuildRequest")
     record BuildRequest(
-            @NotEmpty @Size(max = OrdersApi.MAX_LINES) @Valid
-            List<BuildLine> lines) {}
+            @NotEmpty @Size(max = MAX_BUILD_LINES) @Valid List<BuildLine> lines) {}
 
     @Schema(name = "RetailReorderBuildLine")
     record BuildLine(
@@ -151,6 +164,15 @@ final class ReorderApi {
     record LeadDaysRequest(
             @Min(0) @Max(90) @Schema(description = "Whole days from order to delivery; absent or null clears it")
             Integer leadDays) {}
+
+    @Schema(
+            name = "RetailSupplierLeadDaysList",
+            description = "The suppliers in use with their delivery days, by name, for the Delivery days list")
+    record LeadDaysList(
+            List<LeadDays> suppliers,
+
+            @Schema(description = "True when there were more suppliers than the list shows")
+            boolean truncated) {}
 
     @Schema(name = "RetailSupplierLeadDays")
     @JsonInclude(JsonInclude.Include.NON_NULL)

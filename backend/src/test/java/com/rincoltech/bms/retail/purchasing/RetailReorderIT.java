@@ -7,6 +7,7 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.retail.reports.SalesPace;
+import com.rincoltech.bms.testsupport.KeyOwnership;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -313,6 +314,153 @@ class RetailReorderIT extends LandedCostTestBase {
         assertThat(error.get("code").asString()).isEqualTo("supplier_inactive");
         assertThat(error.get("message").asString()).startsWith("Test Supplier 01 is no longer in use");
         assertThat(scalar(orders, t.tenantId())).isEqualTo(ordersBefore);
+
+        // Nothing to order from it, so the list carries no suggestion and no cost for it (ADR-177 decision 4).
+        JsonNode line = lineOf(plan, product);
+        assertThat(line.has("qty")).isFalse();
+        assertThat(line.has("base_qty")).isFalse();
+        assertThat(line.has("cost_minor")).isFalse();
+        assertThat(line.has("line_total_minor")).isFalse();
+        assertThat(group.has("total_minor")).isFalse();
+        // What is left and how fast it sells still show.
+        assertThat(line.get("left").asString()).isEqualTo("2.000");
+        assertThat(line.get("days_left").asInt()).isEqualTo(3);
+    }
+
+    /** Goods received from a supplier into a branch, as {@code receive} does for the base's own supplier. */
+    void receiveFrom(UUID from, UUID branch, UUID prod, String qty, long cost) {
+        Map<String, Object> l = new LinkedHashMap<>();
+        l.put("product_id", prod);
+        l.put("qty", qty);
+        l.put("cost_minor", cost);
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("supplier_id", from);
+        b.put("branch_id", branch);
+        b.put("lines", List.of(l));
+        ResponseEntity<JsonNode> r = keyed("/goods-receipts", b, BUYER);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    static JsonNode groupOf(JsonNode reorder, UUID supplierId) {
+        for (JsonNode g : reorder.get("suppliers")) {
+            if (g.has("supplier_id") && g.get("supplier_id").asString().equals(supplierId.toString())) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    static Map<String, Object> buildLine(UUID supplierId, UUID branchId, UUID productId) {
+        Map<String, Object> l = new LinkedHashMap<>();
+        l.put("supplier_id", supplierId);
+        l.put("branch_id", branchId);
+        l.put("product_id", productId);
+        l.put("qty", "1");
+        l.put("cost_minor", 100);
+        return l;
+    }
+
+    // JUSTIFICATION-A3: the review of #1173 round 4 asked for these (attribution per shop, the caps, the key per
+    // person).
+    @Test
+    void eachShopsItemGoesUnderTheSupplierThatShopLastBoughtItFrom() {
+        // Head office buys from Test Supplier 01; the second shop buys the same item from Test Forwarder 01, later.
+        receive(hq, product, "30", 100);
+        receiveFrom(forwarder, br2, product, "30", 100);
+        assertThat(api.sell(hq, "cash", product, "28").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(api.sell(br2, "cash", product, "28").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode plan = reorder();
+        JsonNode ours = groupOf(plan, supplier);
+        JsonNode theirs = groupOf(plan, forwarder);
+        assertThat(ours).as("head office's line under its own supplier").isNotNull();
+        assertThat(theirs).as("the second shop's line under its own supplier").isNotNull();
+        assertThat(ours.get("lines")).hasSize(1);
+        assertThat(ours.get("lines").get(0).get("branch_id").asString()).isEqualTo(hq.toString());
+        assertThat(theirs.get("lines")).hasSize(1);
+        assertThat(theirs.get("lines").get(0).get("branch_id").asString()).isEqualTo(br2.toString());
+    }
+
+    @Test
+    void aShopThatNeverBoughtTheItemTakesTheSupplierTheBusinessLastBoughtItFrom() {
+        receive(hq, product, "5", 100);
+        // Stock reaches the second shop without a purchase there: counted in, so the business's supplier is used.
+        api.stockUp(br2, product, "30");
+        assertThat(api.sell(br2, "cash", product, "28").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode line = groupOf(reorder(), supplier).get("lines").get(0);
+        assertThat(line.get("branch_id").asString()).isEqualTo(br2.toString());
+    }
+
+    @Test
+    void aSupplierAndShopPastTwoHundredLinesIsSplitIntoOrdersThatEachCanStillBeEdited() {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (int i = 0; i < 201; i++) {
+            lines.add(buildLine(supplier, hq, i % 2 == 0 ? product : product2));
+        }
+        // One more supplier and shop than one order holds was refused before (422 on the 200 lines of one order).
+        ResponseEntity<JsonNode> built = api.postKeyed("/reorder/orders", Map.of("lines", lines), BUYER, "*", key());
+        assertThat(built.getStatusCode()).as("%s", built.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode orders = built.getBody().get("orders");
+        assertThat(orders).hasSize(2);
+        assertThat(orders.get(0).get("lines")).hasSize(200);
+        assertThat(orders.get(1).get("lines")).hasSize(1);
+        for (JsonNode o : orders) {
+            assertThat(o.get("status").asString()).isEqualTo("draft");
+            assertThat(o.get("supplier_id").asString()).isEqualTo(supplier.toString());
+        }
+    }
+
+    @Test
+    void anotherPersonsKeyOnMakeOrdersIsRefusedAndGetsNoneOfTheOrders() {
+        Map<String, Object> body = Map.of("lines", List.of(buildLine(supplier, hq, product)));
+        String key = key();
+        ResponseEntity<JsonNode> made = api.postKeyed("/reorder/orders", body, BUYER, "*", key);
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        RetailTestSupport someoneElse = new RetailTestSupport(http, t);
+        ResponseEntity<JsonNode> asThem = someoneElse.postKeyed("/reorder/orders", body, BUYER, "*", key);
+        KeyOwnership.refused(asThem, made, body);
+        assertThat(asThem.getBody().has("orders")).isFalse();
+        assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(1);
+
+        KeyOwnership.replayed(api.postKeyed("/reorder/orders", body, BUYER, "*", key), made);
+        assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void theDeliveryDaysListShowsEverySupplierInUseByNameWithTheirDays() {
+        assertThat(leadDays(10).getStatusCode()).isEqualTo(HttpStatus.OK);
+        UUID gone = RetailTestSupport.id(api.post("/suppliers", Map.of("name", "Test Supplier 03"), BUYER));
+        long version = scalar("SELECT version FROM retail_suppliers WHERE id = ?", gone);
+        assertThat(api.call(
+                                HttpMethod.PATCH,
+                                "/suppliers/" + gone,
+                                Map.of("active", false),
+                                ADMIN,
+                                "*",
+                                Map.of("If-Match", String.valueOf(version)))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-reorder-list-other", false, true);
+        new RetailTestSupport(http, other).post("/suppliers", Map.of("name", "Test Supplier 04"), BUYER);
+
+        ResponseEntity<JsonNode> r = api.get("/reorder/suppliers", BUYER);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode list = r.getBody().get("suppliers");
+        // By name; neither the one no longer in use nor another business's.
+        assertThat(list).hasSize(2);
+        assertThat(list.get(0).get("supplier_name").asString()).isEqualTo("Test Forwarder 01");
+        assertThat(list.get(0).has("lead_days")).isFalse();
+        assertThat(list.get(0).get("lead_days_used").asInt()).isEqualTo(7);
+        assertThat(list.get(1).get("supplier_id").asString()).isEqualTo(supplier.toString());
+        assertThat(list.get(1).get("lead_days").asInt()).isEqualTo(10);
+        assertThat(r.getBody().get("truncated").asBoolean()).isFalse();
+
+        assertThat(api.get("/reorder/suppliers", "retail.stock.read").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -330,6 +478,9 @@ class RetailReorderIT extends LandedCostTestBase {
         ResponseEntity<JsonNode> built = api.postKeyed("/reorder/orders", Map.of("lines", lines), BUYER, "*", key());
         assertThat(built.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(built.getBody().get("errors").get(0).get("code").asString()).isEqualTo("too_many_orders");
+        // The way out is one the page offers: each supplier's own Make this order.
+        assertThat(built.getBody().get("errors").get(0).get("message").asString())
+                .contains("Make this order on its card");
         assertThat(scalar("SELECT count(*) FROM retail_purchase_orders WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
     }

@@ -7525,6 +7525,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/reorder/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The suppliers in use with how many days each takes to deliver, for the Delivery days list (issue #1150) */
+        get: operations["listRetailSupplierLeadDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reorder/suppliers/{supplier_id}": {
         parameters: {
             query?: never;
@@ -20456,7 +20473,7 @@ export interface components {
             orders?: components["schemas"]["RetailPurchaseOrder"][];
         };
         RetailReorderLine: {
-            /** @description The suggestion in base units */
+            /** @description The suggestion in base units; absent under a supplier no longer in use */
             base_qty?: string;
             /** Format: uuid */
             branch_id?: string;
@@ -20466,7 +20483,7 @@ export interface components {
             code?: string;
             /**
              * Format: int64
-             * @description Cost of one buying unit, from the item's cost now
+             * @description Cost of one buying unit, from the item's cost now; absent under a supplier no longer in use
              */
             cost_minor?: number;
             /**
@@ -20477,7 +20494,10 @@ export interface components {
             description?: string;
             /** @description Stock at the shop now, in that unit; none when below zero */
             left?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The suggestion's cost; absent under a supplier no longer in use
+             */
             line_total_minor?: number;
             /** @description Still to come on draft, sent and partly received orders */
             on_order?: string;
@@ -20485,7 +20505,7 @@ export interface components {
             pack_factor?: string;
             /** Format: uuid */
             product_id?: string;
-            /** @description Suggested quantity in the buying unit, whole packs */
+            /** @description Suggested quantity in the buying unit, whole packs; absent under a supplier no longer in use */
             qty?: string;
             /** Format: date */
             runs_out_on?: string;
@@ -20519,7 +20539,10 @@ export interface components {
             /** Format: uuid */
             supplier_id?: string;
             supplier_name?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description What the suggestions cost; absent for a supplier no longer in use, which has nothing to order
+             */
             total_minor?: number;
         };
         RetailRepayment: {
@@ -22490,6 +22513,12 @@ export interface components {
             /** Format: uuid */
             supplier_id?: string;
             supplier_name?: string;
+        };
+        /** @description The suppliers in use with their delivery days, by name, for the Delivery days list */
+        RetailSupplierLeadDaysList: {
+            suppliers?: components["schemas"]["RetailSupplierLeadDays"][];
+            /** @description True when there were more suppliers than the list shows */
+            truncated?: boolean;
         };
         RetailSupplierLeadDaysRequest: {
             /**
@@ -37921,6 +37950,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailReorderBuilt"];
+                };
+            };
+        };
+    };
+    listRetailSupplierLeadDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSupplierLeadDaysList"];
                 };
             };
         };

@@ -21918,7 +21918,7 @@
             "items" : {
               "$ref" : "#/components/schemas/RetailReorderBuildLine"
             },
-            "maxItems" : 200,
+            "maxItems" : 4000,
             "minItems" : 1,
             "type" : "array"
           }
@@ -21939,7 +21939,7 @@
       "RetailReorderLine" : {
         "properties" : {
           "base_qty" : {
-            "description" : "The suggestion in base units",
+            "description" : "The suggestion in base units; absent under a supplier no longer in use",
             "type" : "string"
           },
           "branch_id" : {
@@ -21957,7 +21957,7 @@
             "type" : "string"
           },
           "cost_minor" : {
-            "description" : "Cost of one buying unit, from the item's cost now",
+            "description" : "Cost of one buying unit, from the item's cost now; absent under a supplier no longer in use",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21974,6 +21974,7 @@
             "type" : "string"
           },
           "line_total_minor" : {
+            "description" : "The suggestion's cost; absent under a supplier no longer in use",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21990,7 +21991,7 @@
             "type" : "string"
           },
           "qty" : {
-            "description" : "Suggested quantity in the buying unit, whole packs",
+            "description" : "Suggested quantity in the buying unit, whole packs; absent under a supplier no longer in use",
             "type" : "string"
           },
           "runs_out_on" : {
@@ -22047,6 +22048,7 @@
             "type" : "string"
           },
           "total_minor" : {
+            "description" : "What the suggestions cost; absent for a supplier no longer in use, which has nothing to order",
             "format" : "int64",
             "type" : "integer"
           }
@@ -25761,6 +25763,21 @@
           },
           "supplier_name" : {
             "type" : "string"
+          }
+        }
+      },
+      "RetailSupplierLeadDaysList" : {
+        "description" : "The suppliers in use with their delivery days, by name, for the Delivery days list",
+        "properties" : {
+          "suppliers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSupplierLeadDays"
+            },
+            "type" : "array"
+          },
+          "truncated" : {
+            "description" : "True when there were more suppliers than the list shows",
+            "type" : "boolean"
           }
         }
       },
@@ -50009,6 +50026,25 @@
           }
         },
         "summary" : "Make one draft purchase order per supplier and shop from the lines sent (issue #1150); M",
+        "tags" : [ "retail-purchasing" ]
+      }
+    },
+    "/api/v1/retail/reorder/suppliers" : {
+      "get" : {
+        "operationId" : "listRetailSupplierLeadDays",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSupplierLeadDaysList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The suppliers in use with how many days each takes to deliver, for the Delivery days list (issue #1150)",
         "tags" : [ "retail-purchasing" ]
       }
     },

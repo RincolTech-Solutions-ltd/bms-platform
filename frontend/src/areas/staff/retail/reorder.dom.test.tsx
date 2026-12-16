@@ -4,13 +4,13 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { reorder, type Reorder, type ReorderSupplier } from '../../../api/reorder';
+import { reorder, type Reorder, type ReorderBuilt, type ReorderSupplier } from '../../../api/reorder';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { RetailError, type PurchaseOrder } from '../../../api/retail';
 import { SHARE_FAILED, ShareOrder } from './purchase-order';
-import { LeadDaysPage, ReorderPage, ReorderView } from './reorder';
+import { LeadDaysListPage, LeadDaysPage, ReorderPage, ReorderView, leadDaysWords } from './reorder';
 
 // Running out is a report, not a form (issue #1150, ADR-177, FR-RET-124, review of #1173): no Save or Enter on it can make
 // orders, its one action makes the drafts once, and a supplier's delivery days are set on their own page, where bad input
@@ -48,18 +48,93 @@ afterEach(() => {
 describe('Running out', () => {
   it('draws no form: one Make draft orders action, sent once, and an out now item with its one piece', () => {
     const onMake = vi.fn();
-    show(<ReorderView plan={PLAN} onMake={onMake} busy={false} error={null} />);
+    show(<ReorderView plan={PLAN} onMake={onMake} busy={null} error={null} />);
     expect(document.querySelector('form')).toBeNull();
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(screen.getByText(/Out now\. Test Shop 01: 0 piece left, none sold in 8 weeks while out\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Make 1 draft order' }));
     expect(onMake).toHaveBeenCalledTimes(1);
-    expect(onMake).toHaveBeenCalledWith([{ supplier_id: SUPPLIER, branch_id: 'b1', product_id: 'p1', unit_id: undefined, qty: '1', cost_minor: 2_000 }]);
+    expect(onMake).toHaveBeenCalledWith([{ supplier_id: SUPPLIER, branch_id: 'b1', product_id: 'p1', unit_id: undefined, qty: '1', cost_minor: 2_000 }], 'all');
   });
 
   it('hides Make draft orders once orders are made from the plan on screen', () => {
-    show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={false} made error={null} />);
+    show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={null} made={() => true} error={null} />);
     expect(screen.queryByRole('button', { name: /Make .*draft order/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Make this order' })).toBeNull();
+  });
+
+  it('makes one supplier alone from its card', () => {
+    const onMake = vi.fn();
+    show(<ReorderView plan={PLAN} onMake={onMake} busy={null} error={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Make this order' }));
+    expect(onMake).toHaveBeenCalledWith([{ supplier_id: SUPPLIER, branch_id: 'b1', product_id: 'p1', unit_id: undefined, qty: '1', cost_minor: 2_000 }], SUPPLIER);
+  });
+
+  it('opens every supplier\'s delivery days from the top of the list (review of #1173)', () => {
+    show(<ReorderView plan={{ ...PLAN, suppliers: [] }} onMake={vi.fn()} busy={null} error={null} />);
+    expect(screen.getByRole('link', { name: 'Delivery days of your suppliers' }).getAttribute('href')).toBe('/staff/retail/reorder/suppliers');
+  });
+});
+
+// JUSTIFICATION-A3: the review of #1173 round 4 must-fix 1 and 5: a list too long for one tap, and the double tap race.
+describe('Running out with more orders than one tap makes (review of #1173)', () => {
+  // 3 shops and 8 suppliers: 24 orders, past the 20 one request makes.
+  const suppliers: ReorderSupplier[] = Array.from({ length: 8 }, (_, s) => ({
+    ...GROUP,
+    supplier_id: `s0000000-0000-4000-8000-00000000000${s}`,
+    supplier_name: `Test Supplier 0${s + 1}`,
+    lines: ['b1', 'b2', 'b3'].map((b) => ({ ...(GROUP.lines ?? [])[0], branch_id: b, branch_name: `Test Shop ${b}` })),
+  }));
+  const BIG: Reorder = { ...PLAN, suppliers };
+
+  it('offers no Make all that would be refused, says why, and keeps Make these orders on every card', () => {
+    const onMake = vi.fn();
+    show(<ReorderView plan={BIG} onMake={onMake} busy={null} error={null} />);
+    expect(screen.queryByRole('button', { name: /Make all/ })).toBeNull();
+    expect(screen.getByText(/Too many orders for one tap/)).toBeTruthy();
+    const cards = screen.getAllByRole('button', { name: 'Make these 3 orders' });
+    expect(cards).toHaveLength(8);
+    fireEvent.click(cards[0] as HTMLElement);
+    expect(onMake).toHaveBeenCalledTimes(1);
+    expect(onMake.mock.calls[0]?.[0]).toHaveLength(3);
+    expect(onMake.mock.calls[0]?.[1]).toBe('s0000000-0000-4000-8000-000000000000');
+  });
+
+  it('shows a way out when a tap is refused', () => {
+    show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={null} error={new RetailError('At most 20 orders at once.', 422, 'validation_failed')} />);
+    expect(screen.getByText(/No order was made by that tap\. Try again, or make each supplier's orders with Make this order on its card\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Make this order' })).toBeTruthy();
+  });
+
+  it('holds every Make action while a press is in flight', () => {
+    show(<ReorderView plan={BIG} onMake={vi.fn()} busy="s0000000-0000-4000-8000-000000000000" error={null} />);
+    const cards = screen.getAllByRole('button', { name: 'Make these 3 orders' });
+    expect(cards[0]?.getAttribute('aria-busy')).toBe('true');
+    expect(cards.slice(1).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  });
+});
+
+describe('Running out and a list that reloads during a press (review of #1173)', () => {
+  it('makes the orders once: a reload landing mid-press brings no button back and spends no second key', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The first list, then a reload that lands while the orders are being made, then the reload after them, which hangs.
+    vi.spyOn(reorder, 'plan').mockResolvedValueOnce(PLAN).mockResolvedValueOnce(PLAN).mockReturnValue(new Promise<Reorder>(() => undefined));
+    let answer: (b: ReorderBuilt) => void = () => undefined;
+    const build = vi.spyOn(reorder, 'build').mockReturnValue(new Promise<ReorderBuilt>((resolve) => { answer = resolve; }));
+    show(<ReorderPage />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make 1 draft order' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make 1 draft order' }).getAttribute('aria-busy')).toBe('true'));
+    expect((screen.getByRole('button', { name: 'Make this order' }) as HTMLButtonElement).disabled).toBe(true);
+    // A window-focus reload lands while the press is in flight: nothing can be pressed again.
+    await client.refetchQueries({ queryKey: ['retail', 'reorder'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Make 1 draft order' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make this order' }));
+    expect(build).toHaveBeenCalledTimes(1);
+    answer({ orders: [{ id: 'o1', order_no: 'PO-0001', supplier_name: 'Test Supplier 01', total_minor: 2_000 } as PurchaseOrder] });
+    expect(await screen.findByText('Orders made')).toBeTruthy();
+    // The list on screen is the one that reloaded mid-press, older than the answer: no button comes back.
+    expect(screen.queryByRole('button', { name: /Make .*order/ })).toBeNull();
+    expect(build).toHaveBeenCalledTimes(1);
   });
 
   it('makes the drafts once: while the new list is still loading on a slow line there is no button to tap again', async () => {
@@ -75,7 +150,7 @@ describe('Running out', () => {
   });
 
   it('opens the delivery days of a supplier on their own page', () => {
-    show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={false} error={null} />);
+    show(<ReorderView plan={PLAN} onMake={vi.fn()} busy={null} error={null} />);
     expect(screen.getByRole('link', { name: 'Change delivery days' }).getAttribute('href')).toBe(`/staff/retail/reorder/suppliers/${SUPPLIER}`);
   });
 });
@@ -84,12 +159,13 @@ describe('Running out with a supplier no longer in use', () => {
   const INACTIVE: Reorder = { ...PLAN, suppliers: [{ ...GROUP, active: false }] };
 
   it('lists its items under it as not in use, not as never bought, with no order and no Make action', () => {
-    show(<ReorderView plan={INACTIVE} onMake={vi.fn()} busy={false} error={null} />);
+    show(<ReorderView plan={INACTIVE} onMake={vi.fn()} busy={null} error={null} />);
     expect(screen.getByText('Test Supplier 01 (not in use)')).toBeTruthy();
     expect(screen.getByText(/last bought from a supplier that is no longer in use/)).toBeTruthy();
     expect(screen.queryByText(/never bought from a supplier/)).toBeNull();
     expect(screen.queryByText(/^Order /)).toBeNull();
     expect(screen.queryByRole('button', { name: /Make .*draft order/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Make this order' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Change delivery days' })).toBeNull();
   });
 });
@@ -143,6 +219,31 @@ describe('Delivery days', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save delivery days' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(SUPPLIER, 10));
     expect(build).not.toHaveBeenCalled();
+  });
+});
+
+describe('Delivery days of your suppliers (review of #1173)', () => {
+  it('lists every supplier in use with their days, each opening its own page, and sends nothing', async () => {
+    const save = vi.spyOn(reorder, 'setLeadDays');
+    vi.spyOn(reorder, 'leadDaysList').mockResolvedValue({
+      truncated: false,
+      suppliers: [
+        { supplier_id: SUPPLIER, supplier_name: 'Test Supplier 01', active: true, lead_days: 10, lead_days_used: 10 },
+        { supplier_id: 's0000000-0000-4000-8000-000000001151', supplier_name: 'Test Supplier 02', active: true, lead_days_used: 7 },
+      ],
+    });
+    show(<LeadDaysListPage />);
+    const first = await screen.findByRole('link', { name: 'Test Supplier 01' });
+    expect(first.getAttribute('href')).toBe(`/staff/retail/reorder/suppliers/${SUPPLIER}`);
+    expect(screen.getByText('Delivers in 10 days')).toBeTruthy();
+    expect(screen.getByText('Not set, 7 days used')).toBeTruthy();
+    expect(document.querySelector('form')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('says the days in words', () => {
+    expect(leadDaysWords({ lead_days: 0, lead_days_used: 0 })).toBe('Delivers in 0 days');
+    expect(leadDaysWords({ lead_days_used: 7 })).toBe('Not set, 7 days used');
   });
 });
 

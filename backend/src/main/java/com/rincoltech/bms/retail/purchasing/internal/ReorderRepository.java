@@ -3,8 +3,10 @@ package com.rincoltech.bms.retail.purchasing.internal;
 import com.rincoltech.bms.retail.reports.SalesPace;
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,41 +34,77 @@ class ReorderRepository {
     record Product(UUID id, long costMinor, UUID unitId) {}
 
     /**
-     * The supplier each item was last bought from, by the date of the purchase: a Buy stock that was not voided, goods received
-     * that were posted, or a purchase order that was not cancelled. An item never bought from a named supplier has none.
+     * The supplier each item was last bought from at each shop, and for the business as a whole (review of #1173): shop A may
+     * buy an item from one supplier and shop B from another, so each shop's line goes under its own. {@link #of} falls back to
+     * the business-wide supplier for a shop that never bought the item itself (stock moved in, or counted in).
      */
-    Map<UUID, UUID> lastSupplier(Collection<UUID> productIds) {
-        Map<UUID, UUID> out = new HashMap<>();
-        if (productIds.isEmpty()) {
-            return out;
+    record LastSuppliers(Map<String, UUID> byShop, Map<UUID, UUID> byItem) {
+
+        UUID of(UUID branchId, UUID productId) {
+            UUID own = byShop.get(key(branchId, productId));
+            return own != null ? own : byItem.get(productId);
         }
+    }
+
+    /**
+     * The supplier each item was last bought from at each shop, by the date of the purchase: a Buy stock that was not voided
+     * (its shops are those its stock went into), goods received that were posted, or a purchase order that was not cancelled.
+     * An item never bought from a named supplier has none.
+     */
+    LastSuppliers lastSuppliers(Collection<UUID> productIds) {
+        Map<String, UUID> byShop = new HashMap<>();
+        Map<UUID, UUID> byItem = new HashMap<>();
+        if (productIds.isEmpty()) {
+            return new LastSuppliers(byShop, byItem);
+        }
+        Map<UUID, Bought> latest = new HashMap<>();
         jdbc.sql("""
-                        SELECT DISTINCT ON (x.product_id) x.product_id, x.supplier_id FROM (
-                            SELECT l.product_id, p.supplier_id, p.purchased_on AS on_date, p.created_at
+                        SELECT DISTINCT ON (x.branch_id, x.product_id) x.branch_id, x.product_id, x.supplier_id,
+                               x.on_date, x.created_at FROM (
+                            SELECT m.branch_id, l.product_id, p.supplier_id, p.purchased_on AS on_date, p.created_at
                               FROM retail_purchase_lines l
                               JOIN retail_purchases p ON p.tenant_id = l.tenant_id AND p.id = l.purchase_id
+                              JOIN retail_stock_movements m ON m.tenant_id = p.tenant_id AND m.source_id = p.id
+                                   AND m.source_type = 'retail.purchase' AND m.kind = 'purchase'
+                                   AND m.product_id = l.product_id
                              WHERE l.tenant_id = current_setting('app.tenant_id')::uuid
                                AND p.supplier_id IS NOT NULL AND l.product_id IN (:ids)
                                AND NOT EXISTS (SELECT 1 FROM retail_purchase_voids v
                                                 WHERE v.tenant_id = p.tenant_id AND v.purchase_id = p.id)
                             UNION ALL
-                            SELECT rl.product_id, r.supplier_id, r.received_on, r.created_at
+                            SELECT r.branch_id, rl.product_id, r.supplier_id, r.received_on, r.created_at
                               FROM retail_goods_receipt_lines rl
                               JOIN retail_goods_receipts r ON r.tenant_id = rl.tenant_id AND r.id = rl.receipt_id
                              WHERE rl.tenant_id = current_setting('app.tenant_id')::uuid
                                AND r.status = 'posted' AND rl.product_id IN (:ids)
                             UNION ALL
-                            SELECT ol.product_id, o.supplier_id, o.ordered_on, o.created_at
+                            SELECT o.branch_id, ol.product_id, o.supplier_id, o.ordered_on, o.created_at
                               FROM retail_purchase_order_lines ol
                               JOIN retail_purchase_orders o ON o.tenant_id = ol.tenant_id AND o.id = ol.order_id
                              WHERE ol.tenant_id = current_setting('app.tenant_id')::uuid
                                AND o.status <> 'cancelled' AND ol.product_id IN (:ids)
                         ) x
-                        ORDER BY x.product_id, x.on_date DESC, x.created_at DESC
+                        ORDER BY x.branch_id, x.product_id, x.on_date DESC, x.created_at DESC
                         """).param("ids", List.copyOf(productIds)).query(rs -> {
-            out.put(rs.getObject("product_id", UUID.class), rs.getObject("supplier_id", UUID.class));
+            UUID product = rs.getObject("product_id", UUID.class);
+            UUID supplier = rs.getObject("supplier_id", UUID.class);
+            byShop.put(key(rs.getObject("branch_id", UUID.class), product), supplier);
+            // The latest of the shops' latest is the business's latest.
+            Bought at = new Bought(
+                    rs.getDate("on_date").toLocalDate(),
+                    rs.getTimestamp("created_at").toInstant());
+            Bought was = latest.get(product);
+            if (was == null || Bought.ORDER.compare(at, was) > 0) {
+                latest.put(product, at);
+                byItem.put(product, supplier);
+            }
         });
-        return out;
+        return new LastSuppliers(byShop, byItem);
+    }
+
+    private record Bought(LocalDate day, Instant at) {
+        static final Comparator<Bought> ORDER =
+                Comparator.comparing(Bought::day).thenComparing(Bought::at);
     }
 
     Map<UUID, SupplierRow> suppliers(Collection<UUID> ids) {
@@ -196,6 +234,21 @@ class ReorderRepository {
                         rs.getString("unit"),
                         rs.getBigDecimal("qty"),
                         BigDecimal.ZERO))
+                .list();
+    }
+
+    /** The suppliers in use, by name, at most {@code limit}: the Delivery days list (review of #1173). */
+    List<SupplierRow> activeSuppliers(int limit) {
+        return jdbc.sql("SELECT id, name, contact, active, lead_days FROM retail_suppliers"
+                        + " WHERE tenant_id = current_setting('app.tenant_id')::uuid AND active"
+                        + " ORDER BY lower(name), id LIMIT ?")
+                .param(limit)
+                .query((rs, n) -> new SupplierRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name"),
+                        rs.getString("contact"),
+                        rs.getBoolean("active"),
+                        rs.getObject("lead_days", Integer.class)))
                 .list();
     }
 

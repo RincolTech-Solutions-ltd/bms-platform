@@ -14,6 +14,7 @@ export type ReorderLine = S['RetailReorderLine'];
 export type ReorderBuildLine = S['RetailReorderBuildLine'];
 export type ReorderBuilt = S['RetailReorderBuilt'];
 export type ReorderLeadDays = S['RetailSupplierLeadDays'];
+export type ReorderLeadDaysList = S['RetailSupplierLeadDaysList'];
 
 export const reorder = {
   async plan(branchId?: string): Promise<Reorder> {
@@ -23,6 +24,11 @@ export const reorder = {
   /** One draft order per supplier and shop; all or none. */
   async build(lines: ReorderBuildLine[], key: string): Promise<ReorderBuilt> {
     return unwrap(await api.POST('/api/v1/retail/reorder/orders', { params: { header: { 'Idempotency-Key': key } }, body: { lines } }));
+  },
+
+  /** Every supplier in use with their lead days, for the Delivery days list. */
+  async leadDaysList(): Promise<ReorderLeadDaysList> {
+    return unwrap(await api.GET('/api/v1/retail/reorder/suppliers'));
   },
 
   /** A supplier's lead days, read from the supplier itself, for the Delivery days page. */

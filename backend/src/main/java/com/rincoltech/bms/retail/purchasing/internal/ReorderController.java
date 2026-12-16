@@ -5,6 +5,7 @@ import com.rincoltech.bms.kernel.RequiresPermission;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.BuildRequest;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Built;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDays;
+import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDaysList;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.LeadDaysRequest;
 import com.rincoltech.bms.retail.purchasing.internal.ReorderApi.Reorder;
 import io.swagger.v3.oas.annotations.Operation;
@@ -64,6 +65,16 @@ class ReorderController {
             response.header("Idempotent-Replayed", "true");
         }
         return response.body(outcome.body());
+    }
+
+    @GetMapping(path = "/suppliers")
+    @RequiresPermission("retail.purchase.create")
+    @Operation(
+            summary = "The suppliers in use with how many days each takes to deliver, for the Delivery days list (issue"
+                    + " #1150)",
+            operationId = "listRetailSupplierLeadDays")
+    LeadDaysList leadDaysList() {
+        return service.leadDaysList();
     }
 
     @GetMapping(path = "/suppliers/{supplier_id}")

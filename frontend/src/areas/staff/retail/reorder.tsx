@@ -1,36 +1,41 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useRef, useState, type FormEvent } from 'react';
-import { reorder, type Reorder, type ReorderBuilt, type ReorderLeadDays, type ReorderSupplier } from '../../../api/reorder';
+import { reorder, type Reorder, type ReorderBuildLine, type ReorderBuilt, type ReorderLeadDays, type ReorderSupplier } from '../../../api/reorder';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Field } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
-import { Card } from '../../../app/ui/ListRow';
+import { Card, RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { canUse } from './permissions';
-import { DEFAULT_LEAD_DAYS, buildLines, leadDaysChanged, leadDaysProblem, leadDaysValue, lineFacts, lineKey, orderCount, pressKey, runsOutWords, suggestionWords, type MakePress } from './reorder-state';
+import { ALL, DEFAULT_LEAD_DAYS, buildLines, fitsOneTap, leadDaysChanged, leadDaysProblem, leadDaysValue, lineFacts, lineKey, madeHides, orderCount, pressKey, runsOutWords, suggestionWords, type MadeOrders, type MakePress, type MakeScope } from './reorder-state';
 import { ItemLink } from './screen-link';
 import { Gate, Money, Problem } from './ui';
 
 // Running out (issue #1150, ADR-177, FR-RET-124): the items that will run out before the next delivery, judged by the selling
-// pace the evening report uses (#1144), grouped by the supplier each was last bought from, each with a suggested quantity in
-// whole cartons or rolls. A report, not a form (owner rule: forms on their own page): one Make orders action makes one draft
-// purchase order per supplier and shop, whose numbers are changed on the order itself before it is sent. A supplier's delivery
-// days are set on their own small page, reached from the supplier's card, and saving them never makes an order.
+// pace the evening report uses (#1144), grouped by the supplier each was last bought from at that shop, each with a suggested
+// quantity in whole cartons or rolls. A report, not a form (owner rule: forms on their own page): Make all draft orders (when
+// the list fits one request) and each supplier's Make this order make one draft purchase order per supplier and shop, whose
+// numbers are changed on the order itself before it is sent. A supplier's delivery days are set on their own small page,
+// reached from the supplier's card or from the Delivery days list at the top, and saving them never makes an order.
 
 export const REORDER_TITLE = 'Running out';
 export const LEAD_DAYS_TITLE = 'Delivery days';
+export const LEAD_DAYS_LIST_TITLE = 'Delivery days of your suppliers';
 
 export function useReorder(enabled: boolean) {
   return useQuery({ queryKey: ['retail', 'reorder'], queryFn: () => reorder.plan(), enabled });
 }
 
-function SupplierCard({ group }: { group: ReorderSupplier }) {
+/** A card's own action: its supplier's orders alone, so a list too long for one tap is still ordered (review of #1173). */
+type CardMake = { onMake: () => void; busy: boolean; disabled: boolean; count: number };
+
+function SupplierCard({ group, make }: { group: ReorderSupplier; make?: CardMake }) {
   const named = Boolean(group.supplier_id);
   const inactive = named && group.active === false;
   // Only a supplier still in use can be ordered from here, so only its card shows the order and its total.
@@ -56,16 +61,23 @@ function SupplierCard({ group }: { group: ReorderSupplier }) {
           </li>
         ))}
       </ul>
+      {orderable && make && make.count > 0 && (
+        <p className="cluster">
+          <BusyButton busy={make.busy} disabled={make.disabled} type="button" className="btn-sm" onClick={make.onMake}>
+            {make.count === 1 ? 'Make this order' : `Make these ${make.count} orders`}
+          </BusyButton>
+        </p>
+      )}
     </Card>
   );
 }
 
-function Made({ built }: { built: ReorderBuilt }) {
+function Made({ made }: { made: readonly MadeOrders<ReorderBuilt>[] }) {
   return (
     <Card title="Orders made">
       <Hint full>Each is a draft. Open it to change a number or take an item out, send it, then share it with the supplier on WhatsApp.</Hint>
       <ul className="row-list">
-        {(built.orders ?? []).map((o) => (
+        {made.flatMap((m) => m.built.orders ?? []).map((o) => (
           <li key={o.id} className="list-row">
             <Link className="list-row-title" to="/staff/retail/purchase-orders/$orderId" params={{ orderId: o.id ?? '' }}>{o.order_no}</Link>{' '}
             <span className="list-row-meta">{o.supplier_name}</span>
@@ -78,25 +90,40 @@ function Made({ built }: { built: ReorderBuilt }) {
 }
 
 /**
- * The report: read only, with one action that makes the drafts. Never a form, so no Enter or nested Save can make orders.
- * Once orders are `made` from this plan the action is gone until the plan without them loads, so it cannot order twice.
+ * The report: read only, with Make all draft orders when the whole list fits one request and Make this order on each
+ * supplier's card, which always fits (review of #1173). Never a form, so no Enter or nested Save can make orders. `busy` is
+ * the press in flight: every Make action waits until it is answered. A scope `made` from this plan has no action until the
+ * plan without its orders loads, so it cannot order twice.
  */
-export function ReorderView({ plan, onMake, busy, made = false, error }: { plan: Reorder; onMake: (lines: ReturnType<typeof buildLines>) => void; busy: boolean; made?: boolean; error: unknown }) {
+export function ReorderView({ plan, onMake, busy, made = () => false, error }: { plan: Reorder; onMake: (lines: ReorderBuildLine[], scope: MakeScope) => void; busy: MakeScope | null; made?: (scope: MakeScope) => boolean; error: unknown }) {
   const lines = buildLines(plan);
   const count = orderCount(lines);
+  const oneTap = fitsOneTap(lines);
   const groups = plan.suppliers ?? [];
+  const cardMake = (g: ReorderSupplier): CardMake | undefined => {
+    if (!g.supplier_id || made(g.supplier_id)) return undefined;
+    const scope = g.supplier_id;
+    const own = buildLines(plan, scope);
+    return { onMake: () => onMake(own, scope), busy: busy === scope, disabled: busy !== null && busy !== scope, count: orderCount(own) };
+  };
   return (
     <section aria-label={REORDER_TITLE}>
+      {/* Every supplier's delivery days, set ahead for one with nothing running out (review of #1173). */}
+      <Link className="link-row" to="/staff/retail/reorder/suppliers" data-tour="reorder-lead-days">
+        Delivery days of your suppliers<RowChevron />
+      </Link>
       <div className="stack" data-tour="reorder-list">
         {groups.length === 0 && <EmptyState text="Nothing runs out before the next delivery." />}
-        {groups.map((g) => <SupplierCard key={g.supplier_id ?? 'none'} group={g} />)}
+        {groups.map((g) => <SupplierCard key={g.supplier_id ?? 'none'} group={g} make={cardMake(g)} />)}
       </div>
       {plan.truncated && <p className="muted">The list may be missing a few slow items. Look at Stock health for the rest.</p>}
+      {count > 0 && !oneTap && <Hint full>Too many orders for one tap. Make each supplier&apos;s orders with Make this order on its card.</Hint>}
       <Problem error={error} />
-      {count > 0 && !made && (
+      {Boolean(error) && <Hint full>No order was made by that tap. Try again, or make each supplier&apos;s orders with Make this order on its card.</Hint>}
+      {oneTap && !made(ALL) && (
         <ActionBar>
-          <BusyButton busy={busy} type="button" className="rt-primary" data-tour="reorder-make" onClick={() => onMake(lines)}>
-            {count === 1 ? 'Make 1 draft order' : `Make ${count} draft orders`}
+          <BusyButton busy={busy === ALL} disabled={busy !== null && busy !== ALL} type="button" className="rt-primary" data-tour="reorder-make" onClick={() => onMake(lines, ALL)}>
+            {count === 1 ? 'Make 1 draft order' : `Make all ${count} draft orders`}
           </BusyButton>
         </ActionBar>
       )}
@@ -108,34 +135,37 @@ export function ReorderPage() {
   const { me } = useStaff();
   const plan = useReorder(canUse(me, 'reorder'));
   const queryClient = useQueryClient();
-  const [made, setMade] = useState<{ built: ReorderBuilt; planAt: number } | null>(null);
-  // The key stays the same until a newer plan loads (pressKey), so a second tap on the old plan replays the first orders.
+  const [made, setMade] = useState<MadeOrders<ReorderBuilt>[]>([]);
+  // One key per press until it is answered or a newer plan loads (pressKey), so a second tap replays the first orders.
   const lastPress = useRef<MakePress | null>(null);
   const planAt = plan.dataUpdatedAt;
-  // Orders made from the plan still on screen: its action is hidden until the plan without them loads.
-  const madeFromThisPlan = made !== null && planAt <= made.planAt;
   const make = useMutation({
-    mutationFn: ({ lines, press }: { lines: ReturnType<typeof buildLines>; press: MakePress }) => reorder.build(lines, press.key),
+    mutationFn: ({ lines, press }: { lines: ReorderBuildLine[]; press: MakePress }) => reorder.build(lines, press.key),
     onSuccess: (result, { press }) => {
-      setMade({ built: result, planAt: press.planAt });
+      // Hidden by when the answer came, not by the plan's load time (review of #1173): a list that reloaded during the press
+      // may not hold these orders yet, and the reload below, which cancels any reload still under way, is the first that does.
+      setMade((was) => [...was, { scope: press.scope, madeAt: Date.now(), built: result }]);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     meta: { success: (result: ReorderBuilt) => ((result.orders?.length ?? 0) === 1 ? '1 draft order made' : `${result.orders?.length ?? 0} draft orders made`) },
   });
-  const onMake = (lines: ReturnType<typeof buildLines>) => {
-    const press = pressKey(lastPress.current, planAt, newIdempotencyKey);
+  const onMake = (lines: ReorderBuildLine[], scope: MakeScope) => {
+    // Every Make action waits while a press is in flight, so a tap in between never spends a second key.
+    if (make.isPending) return;
+    const press = pressKey(lastPress.current, scope, planAt, newIdempotencyKey);
     lastPress.current = press;
     make.mutate({ lines, press });
   };
+  const busy = make.isPending ? (make.variables?.press.scope ?? ALL) : null;
   return (
     <Gate screen="reorder" title={REORDER_TITLE}>
       <Hint tour="reorder-help">
         Items that will run out before a new delivery can arrive, from what each shop sold in the last 8 weeks, the last 4 counting more. The number to order covers the days to deliver and 2 weeks more, in whole cartons where the item has them.
       </Hint>
-      {made && <Made built={made.built} />}
+      {made.length > 0 && <Made made={made} />}
       {plan.isPending && <SkeletonList label="Loading the items running out" />}
       <Problem error={plan.error} />
-      {plan.data && <ReorderView plan={plan.data} onMake={onMake} busy={make.isPending} made={madeFromThisPlan} error={make.error} />}
+      {plan.data && <ReorderView plan={plan.data} onMake={onMake} busy={busy} made={(scope) => madeHides(made, scope, planAt)} error={make.error} />}
     </Gate>
   );
 }
@@ -209,6 +239,39 @@ export function LeadDaysPage({ supplierId }: { supplierId: string }) {
   );
 }
 
+/** A supplier's days in words: "Delivers in 10 days", or the 7 used while none are set. */
+export function leadDaysWords(s: Pick<ReorderLeadDays, 'lead_days' | 'lead_days_used'>): string {
+  return s.lead_days === undefined ? `Not set, ${s.lead_days_used ?? DEFAULT_LEAD_DAYS} days used` : `Delivers in ${s.lead_days} days`;
+}
+
+/**
+ * Every supplier in use with their delivery days, reached from the top of Running out (review of #1173), so the days of a
+ * supplier with nothing running out yet are set ahead. A list, not a form: each row opens that supplier's Delivery days page.
+ * JUSTIFICATION-A3: the new screen the Lead asked for (Delivery days reachable from the report header); no list existed.
+ */
+export function LeadDaysListPage() {
+  const { me } = useStaff();
+  const list = useQuery({ queryKey: ['retail', 'reorder', 'suppliers'], queryFn: () => reorder.leadDaysList(), enabled: canUse(me, 'reorder') });
+  const suppliers = list.data?.suppliers ?? [];
+  return (
+    <Gate screen="reorder" title={LEAD_DAYS_LIST_TITLE}>
+      <Hint tour="lead-days-list-help" full>How many days each supplier takes from your order to the goods arriving. Running out uses them to judge what to order. Open a supplier to change them.</Hint>
+      {list.isPending && <SkeletonList label="Loading the suppliers" />}
+      <Problem error={list.error} />
+      {list.data && suppliers.length === 0 && <EmptyState text="No suppliers yet. Add one under Suppliers, then set their days here." />}
+      <ul className="row-list" aria-label="Suppliers" data-tour="lead-days-list">
+        {suppliers.map((s) => (
+          <li key={s.supplier_id} className="list-row">
+            <Link className="list-row-title" to="/staff/retail/reorder/suppliers/$supplierId" params={{ supplierId: s.supplier_id ?? '' }}>{s.supplier_name}</Link>{' '}
+            <span className="list-row-meta">{leadDaysWords(s)}</span>
+          </li>
+        ))}
+      </ul>
+      {list.data?.truncated && <p className="muted">Only the first 500 suppliers are listed.</p>}
+    </Gate>
+  );
+}
+
 function LeadDaysRouteView() {
   const { supplierId } = leadRoute.useParams();
   return <LeadDaysPage supplierId={supplierId} />;
@@ -216,3 +279,4 @@ function LeadDaysRouteView() {
 
 export const Route = createLazyRoute('/staff/retail/reorder')({ component: ReorderPage });
 export const LeadDaysRoute = createLazyRoute('/staff/retail/reorder/suppliers/$supplierId')({ component: LeadDaysRouteView });
+export const LeadDaysListRoute = createLazyRoute('/staff/retail/reorder/suppliers')({ component: LeadDaysListPage });

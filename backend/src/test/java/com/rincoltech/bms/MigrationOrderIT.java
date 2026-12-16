@@ -76,7 +76,11 @@ class MigrationOrderIT {
             // supplierDetailsMigrationKeepsEverySupplier.
             + " AND NOT (table_name = 'retail_suppliers'"
             + " AND column_name IN ('email', 'address', 'country', 'website', 'payment_terms', 'bank_account',"
-            + " 'supplier_type', 'notes'))";
+            + " 'supplier_type', 'notes'))"
+            // V171 (the reorder brain, #1150, ADR-177) adds one nullable column, lead_days, to retail_suppliers; an
+            // expand-only change the earlier migrations do not answer for. RetailReorderIT proves it reads null until
+            // set.
+            + " AND NOT (table_name = 'retail_suppliers' AND column_name = 'lead_days')";
 
     /** Every migration file on the classpath in numeric order: a new migration only adds its file. */
     static final List<String> VERSIONS = discoveredVersions();
