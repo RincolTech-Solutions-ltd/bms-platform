@@ -65,12 +65,15 @@ From the review of #1070. The decisions stand; four gaps are closed:
   frames on, the top row is still drawn and has moved less than a counted row (`ROW_PX`, 56px). That bound fails a jump of a
   counted row or more, such as a spacer left over or a put back missing over several rows. It does not reliably fail a put back
   that lands a frame late, like WebKit's late observer report: that moves the row only by what the new rows above it measure
-  over 56px, often less than 56px. Such a jump, a reading three frames on more than 1px from the settled one, is written as a
-  warning annotation on the pull request, not a failure. The spacer fix is asserted directly (the list's transition property
-  is `none` or its duration is 0s). The climb runs once, as before; repeating it would only give a rare race more chances to
-  fail the required check. The slowed mount of the offline copy is timed once, under 1000ms on a developer's machine and
-  1500ms on a hosted CI runner, whose own load comes on top of the 4 times slowdown (one 1065.6ms mount failed #1162). The
-  race behind the WebKit flake was not found; issue #1166 stays open until repeated CI runs show it gone.
+  over 56px, often less than 56px. Such a step, a reading three frames on more than 1px from the settled one, is counted as
+  late, and more than 2 late steps of the 12 fail the check: the race seen on the hosted runner hit one step, while a late put
+  back in the code is late on nearly every step. Each run prints the late steps and the worst wait for a stable layout (frames
+  and ms; at most 12 steps of 2s, about 24s per width). The spacer fix is asserted directly (the list's transition property is
+  `none` or its duration is 0s, read on `.cb-list`, which is shown to carry the spacer padding). The climb runs once, as before;
+  repeating it would only give a rare race more chances to fail the required check. The slowed mount of the offline copy is
+  timed on 3 fresh pages, as #1166's last comment asks (one 1065.6ms mount failed #1162): the median must stay under 1000ms
+  and the worst under 2500ms, the same shape as the key gate, so a slowdown of one mount in three passes and one of two in
+  three fails. The race behind the WebKit flake was not found; issue #1166 stays open until repeated CI runs show it gone.
   Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
   shows; that stays the check on a phone before the HATS rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is
