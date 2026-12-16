@@ -240,7 +240,7 @@ class RetailQuickAddShopsIT extends IntegrationTest {
         api.stockUp(hq, costed, "5");
         assertThat(api.sell(hq, "cash", costed, "1").getStatusCode().is2xxSuccessful())
                 .isTrue();
-        JsonNode profit = api.get("/profit/daily", ADMIN).getBody();
+        JsonNode profit = api.get("/reports/profit/daily", ADMIN).getBody();
         JsonNode listed = profit.get("sold_without_cost");
         assertThat(listed.size()).as("%s", profit).isEqualTo(1);
         assertThat(listed.get(0).get("product_id").asString()).isEqualTo(free.toString());

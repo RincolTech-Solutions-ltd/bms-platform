@@ -9522,30 +9522,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        RetailQuickAddShop: {
-            /** Format: uuid */
-            branch_id: string;
-            qty: string;
-        };
-        RetailQuickAddShopAdded: {
-            /** Format: uuid */
-            branch_id?: string;
-            /** Format: uuid */
-            movement_id?: string;
-            /** Format: int64 */
-            paid_minor?: number;
-            qty?: string;
-            total_qty?: string;
-        };
-        RetailSoldWithoutCost: {
-            code?: string;
-            description?: string;
-            /** Format: uuid */
-            product_id?: string;
-            qty?: string;
-            /** Format: int64 */
-            sales_minor?: number;
-        };
         AcceptInvitationRequest: {
             password: string;
             token: string;
@@ -16263,7 +16239,6 @@ export interface components {
             name?: string;
         };
         RetailDailyProfit: {
-            sold_without_cost?: components["schemas"]["RetailSoldWithoutCost"][];
             /**
              * Format: int64
              * @description The loss of credit sales written off on the day (ADR-043); included in profit_minor as a minus. With on_payment the unpaid share of the cost of goods, with on_sale the whole unpaid amount
@@ -16309,6 +16284,8 @@ export interface components {
              * @description Present only with on_payment: everything sold in the period, credit sales included (Sold)
              */
             sold_minor?: number;
+            /** @description Issue #1161 (ADR-173): the items sold in the period with no buying price (a line costed at 0), so their whole price counts as profit; most sold first. Empty when every item sold had one */
+            sold_without_cost?: components["schemas"]["RetailSoldWithoutCost"][];
             /**
              * Format: int64
              * @description Committed stock-take differences at cost: negative for a loss, positive for a gain; included in profit_minor
@@ -19040,9 +19017,6 @@ export interface components {
             online_as_of: string;
         };
         RetailProductImportRequest: {
-            paid_from?: string;
-            /** Format: uuid */
-            supplier_id?: string;
             /**
              * Format: uuid
              * @description Issue #870: where the qty of every row goes; defaults to the caller's one branch
@@ -19051,11 +19025,15 @@ export interface components {
             /** @description The CSV text: a header row, then one item per row. Columns code, description, category, unit, sell_price and optionally cost_price (only with retail.profit.read). Comma, semicolon or tab separated. Issue #870: optionally qty, how many there are now at branch_id, and stock_only (yes) to add qty to the item of that name and unit instead of a new item */
             csv: string;
             offline?: components["schemas"]["RetailProductImportOffline"];
+            /** @description Issue #1161 (ADR-173): the rows' quantities were bought at branch_id and paid from its cash or mobile money, or owed to supplier_id on credit (retail.purchase.create there): one purchase, a line per row with a qty, at the row's cost_price, which every such row then needs. Refused offline. Left out: opening stock, the stock a shop had before it used the app */
+            paid_from?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1161: with paid_from credit, the supplier owed; refused otherwise
+             */
+            supplier_id?: string;
         };
         RetailProductImportResult: {
-            /** Format: int64 */
-            paid_minor?: number;
-            purchase_no?: string;
             /** Format: int32 */
             added?: number;
             /**
@@ -19068,6 +19046,13 @@ export interface components {
             dry_run?: boolean;
             /** Format: int32 */
             errors?: number;
+            /**
+             * Format: int64
+             * @description Issue #1161: what left the shop's cash or mobile money, or is owed; absent otherwise
+             */
+            paid_minor?: number;
+            /** @description Issue #1161: the purchase recorded for a list bought (paid_from); absent otherwise */
+            purchase_no?: string;
             rows?: components["schemas"]["RetailProductImportRow"][];
             /** Format: int32 */
             rows_read?: number;
@@ -19568,7 +19553,6 @@ export interface components {
             require_costing_before_sale?: boolean;
         };
         RetailQuickAdd: {
-            shops?: components["schemas"]["RetailQuickAddShopAdded"][];
             /** Format: uuid */
             branch_id?: string;
             /** @description True when this add made the General category */
@@ -19586,7 +19570,7 @@ export interface components {
             paid_from?: string;
             /**
              * Format: int64
-             * @description What left the cash or mobile money account; absent when not paid for
+             * @description What left the cash or mobile money account, or is owed; absent when not paid for
              */
             paid_minor?: number;
             /** Format: uuid */
@@ -19595,6 +19579,8 @@ export interface components {
             purchase_no?: string;
             /** @description The quantity added; absent when no stock was recorded */
             qty?: string;
+            /** @description Issue #1161: present only for a split across shops, each shop that received stock; branch_id and total_qty are then absent and qty is the total of the shops */
+            shops?: components["schemas"]["RetailQuickAddShopAdded"][];
             /** @description What the branch holds now; absent when no stock was recorded */
             total_qty?: string;
             unit?: string;
@@ -19618,9 +19604,6 @@ export interface components {
         };
         /** @description Issue #632: an item, its prices and how many there are at a branch, in one tap. With product_id, an item already in the list, only the quantity is added and the other item fields are ignored */
         RetailQuickAddRequest: {
-            shops?: components["schemas"]["RetailQuickAddShop"][];
-            /** Format: uuid */
-            supplier_id?: string;
             /**
              * Format: uuid
              * @description Where the stock is; defaults to the caller's one branch
@@ -19648,7 +19631,7 @@ export interface components {
             offline?: components["schemas"]["RetailOfflineEntry"];
             /** @description Issue #695: the new item's packages, as packs of POST /retail/products (issue #689, ADR-106, ADR-107), made in the same transaction; a refused package names its pack_index and saves nothing. Ignored with product_id. qty stays in the item's smallest unit */
             packs?: components["schemas"]["RetailQuickAddPack"][];
-            /** @description Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there). qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, as before */
+            /** @description Issue #646: the goods were just bought and paid from the branch's cash or mobile money (retail.purchase.create there); issue #1161 (ADR-173): or credit, owed to supplier_id. qty above 0 and cost_minor above 0 are then needed, and the stock is recorded as a purchase, as Buy stock does, never against opening balance equity. Left out: opening stock, the stock a shop had before it used the app */
             paid_from?: string;
             /**
              * Format: int64
@@ -19675,11 +19658,46 @@ export interface components {
              * @description Required without product_id
              */
             sell_minor?: number;
+            /** @description Issue #1161 (ADR-173): the item split across shops, each shop once with how many go there (retail.stocktake.commit at each, and retail.purchase.create at each with paid_from); 0 adds nothing there, at least one above 0. Sent instead of qty and branch_id. With paid_from, one purchase names each shop's quantity, so each shop's share leaves that shop's own cash or mobile money */
+            shops?: components["schemas"]["RetailQuickAddShop"][];
+            /**
+             * Format: uuid
+             * @description Issue #1161 (ADR-173): with paid_from credit, the supplier owed; refused otherwise
+             */
+            supplier_id?: string;
             /**
              * Format: uuid
              * @description Left out: the shop's piece unit (Piece or pc), made when the business has none
              */
             unit_id?: string;
+        };
+        /** @description Issue #1161: one shop of a Quick add split across shops */
+        RetailQuickAddShop: {
+            /** Format: uuid */
+            branch_id: string;
+            /**
+             * @description How many go to this shop, in the item's own unit
+             * @example 12
+             */
+            qty: string;
+        };
+        /** @description Issue #1161: what one shop of a split received */
+        RetailQuickAddShopAdded: {
+            /** Format: uuid */
+            branch_id?: string;
+            /**
+             * Format: uuid
+             * @description The opening movement; absent when it was bought (the purchase's movement)
+             */
+            movement_id?: string;
+            /**
+             * Format: int64
+             * @description What this shop's share cost, from its own account; absent when not bought
+             */
+            paid_minor?: number;
+            qty?: string;
+            /** @description What the shop holds now */
+            total_qty?: string;
         };
         RetailQuotation: {
             /** Format: uuid */
@@ -21010,6 +21028,16 @@ export interface components {
              * @description Money tied up in all slow stock reported, at cost; present only for a caller with retail.profit.read in every branch of the business (an administrator)
              */
             value_at_cost_minor?: number;
+        };
+        /** @description Issue #1161: an item sold with no buying price, how many and for how much, in the period */
+        RetailSoldWithoutCost: {
+            code?: string;
+            description?: string;
+            /** Format: uuid */
+            product_id?: string;
+            qty?: string;
+            /** Format: int64 */
+            sales_minor?: number;
         };
         /** @description An item's standard pack: its unit and the base units one holds */
         RetailStandardPack: {
