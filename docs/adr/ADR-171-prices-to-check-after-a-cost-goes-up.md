@@ -38,8 +38,11 @@ tap away.
    delivery that did not put it up was bought at no more than the cost already checked, and the branch average it moves stays at
    or below its own cost: it cannot be what made the price too low, even when it puts a branch average up. An item that was
    already too low before the delivery, or that the delivery bought at no higher cost, is left out of that delivery's note, so
-   a second delivery at the same cost onto an item the first one made too low lists nothing. A voided delivery (one whose
-   purchase stock movements are reversed, which is how both a purchase and a goods receipt are voided) lists nothing.
+   a second delivery at the same cost onto an item the first one made too low lists nothing. That row must also still be the
+   rise of decision 4: the item's latest such rise, with no change of the selling price after it. So a delivery counts only
+   until the owner reprices the item or a later delivery makes it too low again; a goods received page reopened months later
+   names nothing the later delivery did. A voided delivery (one whose purchase stock movements are reversed, which is how both a
+   purchase and a goods receipt are voided) lists nothing.
    The check before the delivery reads the last price paid then, not the branch averages then, which the stock ledger does not
    keep: an item that was already too low only through a branch average above the last price paid is still counted.
 2. **Not checked here, yet.** Price list prices (the price list screen already flags them, issue #1077) and a pack's own selling
@@ -48,12 +51,15 @@ tap away.
 3. **Cost figures, so the cost permission (decided at review).** Every row shows the cost and the lowest price allowed, so the
    route and the page need `retail.profit.read` as well as `retail.price.edit`; a price editor without the cost permission gets
    403 from the route, has no page, and sees no note on the done screens. The port answers the figures too; a caller that shows
-   them to a person shows them only to a holder of `retail.profit.read`.
+   them to a person shows them only to a holder of `retail.profit.read`. The port names the bound tenant in its query besides
+   row-level security, and answers nothing when no tenant is bound (fails closed), so a job run outside `TenantJobs` never
+   reads every business's items.
 4. **The suggested price.** The margin from before the rise that made the price too low, kept as a ratio. That rise is the latest
    price history row that put up the last price paid (`new_cost_minor > old_cost_minor`, `old_cost_minor > 0`) before which the
-   selling price still cleared the floor of the cost then; asked about one delivery, that delivery's own row first. A later rise
-   while the price was already too low has no margin of its own to keep and is passed over, and so is the rise of a delivery
-   voided since. The floor of the cost then is read with today's bands, not the bands in force then. The kept price is
+   selling price still cleared the floor of the cost then, and after which the selling price was not changed (a repriced item
+   keeps no margin from before its new price). A later rise while the price was already too low has no margin of its own to keep
+   and is passed over, and so is the rise of a delivery voided since. Asked about one delivery, the row is the same one, so the
+   delivery's note and the full list always suggest the same price. The floor of the cost then is read with today's bands, not the bands in force then. The kept price is
    `cost x old_sell / old_cost`, rounded up to a whole minor unit, never below the floor; with no such row, the floor. Then
    rounded up (never down, so it never falls under the floor) to the shop's ending, decision 6, and never above the most a price
    may be (`RetailCatalogue.MAX_AMOUNT_MINOR`).

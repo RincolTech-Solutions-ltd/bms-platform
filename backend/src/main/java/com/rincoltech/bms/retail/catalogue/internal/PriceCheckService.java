@@ -42,7 +42,7 @@ class PriceCheckService implements PricesToCheck {
     private static final String SELECT = """
             SELECT p.id, p.code, p.description, u.name AS unit, p.sell_minor, p.currency, p.version,
                    c.cost_minor, coalesce(f.floor_minor, c.cost_minor + 1) AS floor_minor,
-                   h.old_cost_minor, h.old_sell_minor
+                   h.old_cost_minor, h.old_sell_minor, h.source, h.source_id
               FROM retail_products p
               JOIN retail_units u ON u.id = p.unit_id
               -- ADR-171: the higher of the last price paid and the highest average of a branch that holds the item, so an
@@ -56,10 +56,11 @@ class PriceCheckService implements PricesToCheck {
               -- null with no band, and then the price must be above the cost.
               CROSS JOIN LATERAL (SELECT bms_retail_profit_floor(c.cost_minor, p.id, NULL::uuid) AS floor_minor) f
               -- The margin kept (ADR-171 decision 4): from the rise that made the price too low, the latest rise of the last
-              -- price paid before which the selling price still cleared the floor of the cost then. Asked about one delivery,
-              -- its own rise first. A rise from a delivery that was voided since is undone, so never the one.
+              -- price paid before which the selling price still cleared the floor of the cost then, and only while the
+              -- selling price has not been changed since it. A rise from a delivery that was voided since is undone, so never
+              -- the one. RAISED_BY reads the same row: a delivery made the item too low only when its rise is this one.
               LEFT JOIN LATERAL (
-                  SELECT h.old_cost_minor, h.old_sell_minor
+                  SELECT h.old_cost_minor, h.old_sell_minor, h.source, h.source_id
                     FROM retail_price_history h
                    WHERE h.tenant_id = p.tenant_id AND h.product_id = p.id
                      AND h.old_cost_minor > 0 AND h.old_sell_minor IS NOT NULL AND h.new_cost_minor > h.old_cost_minor
@@ -70,10 +71,15 @@ class PriceCheckService implements PricesToCheck {
                                          ON v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id
                                       WHERE m.tenant_id = p.tenant_id AND m.source_type IN (:deliveryTypes)
                                         AND m.source_id = h.source_id AND m.product_id = p.id AND m.kind = 'purchase')
-                   ORDER BY coalesce(h.source_id = CAST(:delivery AS uuid), false) DESC, h.created_at DESC, h.id DESC
+                     AND NOT EXISTS (SELECT 1 FROM retail_price_history r
+                                      WHERE r.tenant_id = p.tenant_id AND r.product_id = p.id
+                                        AND (r.created_at, r.id) > (h.created_at, h.id)
+                                        AND r.new_sell_minor IS DISTINCT FROM r.old_sell_minor)
+                   ORDER BY h.created_at DESC, h.id DESC
                    LIMIT 1
               ) h ON true
-             WHERE p.active
+             WHERE p.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+               AND p.active
                AND p.sell_minor > 0
                AND c.cost_minor > 0
                AND p.sell_minor < coalesce(f.floor_minor, c.cost_minor + 1)
@@ -90,22 +96,17 @@ class PriceCheckService implements PricesToCheck {
      * to its own cost, so it made an item too low only by putting the last price paid up (its price history row) from a
      * cost the selling price then still cleared: a delivery at no higher cost leaves the cost checked where it was, since
      * the branch average it moves stays at or below its own cost, and an item already too low before it is not its doing.
-     * A delivery that was voided raised nothing.
+     * Its rise is the one that made the price too low only while it is the item's latest such rise and the selling price
+     * has not been changed since (the margin LATERAL's row): once the owner repriced, or a later delivery made the price too
+     * low again, an older delivery's page lists nothing. A delivery that was voided raised nothing (the LATERAL passes over
+     * its rise).
      */
     private static final String RAISED_BY = """
-               AND EXISTS (SELECT 1 FROM retail_price_history d
-                            WHERE d.tenant_id = p.tenant_id AND d.product_id = p.id AND d.source = 'purchase'
-                              AND d.source_id = CAST(:delivery AS uuid)
-                              AND d.old_cost_minor IS NOT NULL AND d.new_cost_minor > d.old_cost_minor
-                              AND d.old_sell_minor IS NOT NULL
-                              AND d.old_sell_minor >= coalesce(bms_retail_profit_floor(d.old_cost_minor, p.id, NULL::uuid),
-                                                               d.old_cost_minor + 1))
-               AND NOT EXISTS (SELECT 1 FROM retail_stock_movements m
-                                 JOIN retail_stock_movements v
-                                   ON v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id
-                                WHERE m.tenant_id = p.tenant_id AND m.source_type IN (:deliveryTypes)
-                                  AND m.source_id = CAST(:delivery AS uuid) AND m.kind = 'purchase')
+               AND h.source = 'purchase' AND h.source_id = CAST(:delivery AS uuid)
             """;
+
+    /** Whether a tenant is bound to this transaction: the port answers nothing without one (fails closed). */
+    private static final String TENANT_BOUND = "SELECT coalesce(current_setting('app.tenant_id', true), '') <> ''";
 
     private final JdbcClient jdbc;
 
@@ -147,6 +148,11 @@ class PriceCheckService implements PricesToCheck {
     }
 
     private List<Item> items(UUID deliveryId) {
+        // A caller with no tenant bound (a job run outside TenantJobs, a role past row-level security) gets nothing
+        // rather than every business's items; the main query names the tenant too.
+        if (!jdbc.sql(TENANT_BOUND).query(Boolean.class).single()) {
+            return List.of();
+        }
         List<Row> rows = jdbc.sql(
                         SELECT + (deliveryId == null ? "" : RAISED_BY) + " ORDER BY lower(p.description), p.id")
                 .param("delivery", deliveryId)
@@ -170,7 +176,8 @@ class PriceCheckService implements PricesToCheck {
         // The tenant's own prices: row-level security already keeps to them, the predicate is defence in depth.
         long[] prices = jdbc.sql("""
                         SELECT sell_minor FROM retail_products
-                         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND active AND sell_minor > 0
+                         WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+                           AND active AND sell_minor > 0
                          ORDER BY sell_minor
                         """).query(Long.class).list().stream()
                 .mapToLong(Long::longValue)

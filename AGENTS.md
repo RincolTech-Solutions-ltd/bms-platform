@@ -1449,11 +1449,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   higher of the last price paid and the highest average cost of a branch holding them (`bms_retail_profit_floor` with no price
   list, else the cost plus one), each with `reason` (`below_cost` or `below_minimum_profit`), the cost, the lowest price,
   `version` and `suggested_sell_minor`: the margin from before the rise that made the price too low (the latest cost rise before
-  which the price still cleared its floor; a delivery's own rise first), never below the floor, rounded up to the ending the
+  which the price still cleared its floor, with no change of the selling price after it), never below the floor, rounded up to the ending the
   business's own prices use (the largest of 10,000 to 5 that 80% of its prices of that order of magnitude are a multiple of, no
   bigger than the price's magnitude, at least 50 for UGX), never above `MAX_AMOUNT_MINOR`. With `delivery_id`, only the items
   that delivery made too low (its history row put up the last price paid from a cost the selling price then still cleared; an
-  item already too low, one bought at no higher cost and any item of a voided delivery are left out).
+  item already too low, one bought at no higher cost, one repriced or made too low again by a later delivery since, and any item
+  of a voided delivery are left out). The port answers nothing when no tenant is bound.
   Price list prices and a pack's own price are not checked yet (the page says so). PWA: Buy stock's done screen and the goods
   received page show one tinted note with the count and Check prices (`PricesToCheckNote deliveryId`) to a holder of both
   permissions; Prices to check (`/staff/retail/prices-to-check`, `delivery` keeps it to that delivery; no menu row and no Retail

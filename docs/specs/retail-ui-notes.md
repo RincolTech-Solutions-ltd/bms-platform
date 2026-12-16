@@ -2869,7 +2869,8 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
   one tinted warning note when that delivery made any item too cheap (it put up the item's last price paid from a cost the
   selling price then still cleared, and the item now sells below its cost or minimum profit): the warning icon, "N items now sell below their cost or
   minimum profit." and one Check prices button (48px), nothing more. An item that was already too low, or that the delivery
-  bought at no higher cost, is not counted, and a voided delivery counts none. Only a person with both `retail.price.edit` and `retail.profit.read` gets it (the
+  bought at no higher cost, is not counted, nor one repriced or made too low again by a later delivery since (a page reopened
+  months later names only what is still that delivery's doing), and a voided delivery counts none. Only a person with both `retail.price.edit` and `retail.profit.read` gets it (the
   list shows costs), and only when the count is not zero.
 - **Prices to check** (`/staff/retail/prices-to-check`) has no menu row and no Retail tile: it opens from that note
   (`?delivery=<id>`, kept to what the delivery made dearer), from a link row at the foot of Margins (shown only to a holder of

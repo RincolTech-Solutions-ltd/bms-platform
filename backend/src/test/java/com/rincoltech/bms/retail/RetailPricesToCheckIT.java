@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.catalogue.PricesToCheck;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,6 +43,9 @@ class RetailPricesToCheckIT extends IntegrationTest {
 
     @Autowired
     TestRestTemplate http;
+
+    @Autowired
+    PricesToCheck port;
 
     TestDatabase.Fixture t;
     RetailTestSupport api;
@@ -145,9 +149,8 @@ class RetailPricesToCheckIT extends IntegrationTest {
         assertThat(codes(raisedBy(UUID.randomUUID()))).isEmpty();
     }
 
-    // JUSTIFICATION-A3: the review of PR #1156 (M1 to M3) asks for these three cases; the capability helper elsewhere
-    // is
-    // package-private to retail.stock.
+    // JUSTIFICATION-A3: the review of PR #1156 (M1 to M3) asks for these three cases; the capability helper
+    // elsewhere is package-private to retail.stock.
     @Test
     void frRet122_aDeliveryOntoAnItemAlreadyTooLowListsNothingEvenWhenItPutsTheBranchAverageUp() {
         // The head office holds 100 at an average of 5,000. Ten at 6,000 make the price of 6,000 too low.
@@ -217,6 +220,10 @@ class RetailPricesToCheckIT extends IntegrationTest {
         assertThat(row.get("cost_minor").asLong()).isEqualTo(7_000);
         // 7,000 x 6,000 / 5,000 = 8,400, up to the shop's 500 ending.
         assertThat(row.get("suggested_sell_minor").asLong()).isEqualTo(8_500);
+        // Ten at 9,000 into the second branch, when the price was already too low: the item stays listed after the
+        // void, so the void itself, not the item leaving the list, is what empties the receipt's note.
+        restock(api, t.secondBranch(), Map.of(item, 9_000L));
+        assertThat(codes(raisedBy(receipt))).containsExactly("PC-ITEM");
 
         ResponseEntity<JsonNode> voided = api.postKeyed(
                 "/goods-receipts/" + receipt + "/void",
@@ -225,7 +232,91 @@ class RetailPricesToCheckIT extends IntegrationTest {
                 "*",
                 UUID.randomUUID().toString());
         assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode after = row(toCheck(ADMIN), "PC-ITEM");
+        assertThat(after.get("cost_minor").asLong()).isEqualTo(9_000);
         assertThat(codes(raisedBy(receipt))).isEmpty();
+        // The voided rise (5,000 to 7,000 at 6,000) would keep 9,000 x 6,000 / 5,000 = 10,800, up to 11,000. It is
+        // passed over: the floor, 9,001, up to the shop's 500 ending.
+        assertThat(after.get("suggested_sell_minor").asLong()).isEqualTo(9_500);
+    }
+
+    // JUSTIFICATION-A3: the last review verdict on PR #1156 asks for each of these four cases as its own IT.
+    @Test
+    void frRet122_anOlderDeliveryCountsNoLongerOnceRepricedAndALaterDeliveryMadeItTooLowAgain() {
+        // A: 5,000 to 6,000 makes the price of 6,000 too low.
+        UUID first = restock(item, 6_000);
+        assertThat(codes(raisedBy(first))).containsExactly("PC-ITEM");
+        // The owner reprices to 7,000, which clears the cost of 6,000.
+        assertThat(api.editPrices(item, Map.of("sell_minor", 7_000), ADMIN).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(codes(toCheck(ADMIN))).isEmpty();
+        // Months later C: 6,000 to 8,000 makes 7,000 too low.
+        UUID later = restock(item, 8_000);
+
+        // Reopening A's page names nothing: C made it too low, not A.
+        assertThat(codes(raisedBy(first))).isEmpty();
+        assertThat(codes(raisedBy(later))).containsExactly("PC-ITEM");
+        // C's margin: 8,000 x 7,000 / 6,000 = 9,334, up to the shop's 500 ending; A's (8,000 x 6,000 / 5,000 = 9,600)
+        // would give 10,000.
+        assertThat(row(toCheck(ADMIN), "PC-ITEM").get("suggested_sell_minor").asLong())
+                .isEqualTo(9_500);
+        assertThat(row(raisedBy(later), "PC-ITEM").get("suggested_sell_minor").asLong())
+                .isEqualTo(9_500);
+    }
+
+    @Test
+    void frRet122_aBranchSoldOutKeepsItsAverageButDoesNotSetTheCost() {
+        // Ten at 9,000 into the second branch, then ten at 5,500 into the head office: the last price paid is 5,500.
+        restock(api, t.secondBranch(), Map.of(item, 9_000L));
+        restock(item, 5_500);
+        assertThat(row(toCheck(ADMIN), "PC-ITEM").get("cost_minor").asLong()).isEqualTo(9_000);
+
+        // The second branch is counted to none: a movement out leaves its average at 9,000, but it holds none.
+        api.stockUp(t.secondBranch(), item, "0");
+        Long average = TestDatabase.owner()
+                .sql("""
+                        SELECT avg_cost_minor FROM retail_stock_balances
+                         WHERE tenant_id = ? AND branch_id = ? AND product_id = ? AND qty = 0
+                        """)
+                .params(t.tenantId(), t.secondBranch(), item)
+                .query(Long.class)
+                .single();
+        assertThat(average).isEqualTo(9_000L);
+
+        // The cost checked is the last price paid, 5,500, which 6,000 clears.
+        assertThat(codes(toCheck(ADMIN))).isEmpty();
+    }
+
+    @Test
+    void frRet122_aDeliveryOntoAnItemTooLowOnlyThroughABranchAverageIsStillCounted() {
+        // ADR-171 decision 1, the known gap: the check before a delivery reads the last price paid then, not the branch
+        // averages then. The second branch holds ten at 9,000, so 6,000 is too low there; then the head office buys at
+        // 5,500, putting the last price paid down.
+        UUID dear = restock(api, t.secondBranch(), Map.of(item, 9_000L));
+        restock(item, 5_500);
+        assertThat(codes(toCheck(ADMIN))).containsExactly("PC-ITEM");
+
+        // 5,500 to 5,800 at 6,000: 6,000 cleared the last price paid then, so this delivery is counted although the
+        // item was already too low through the second branch's average.
+        UUID small = restock(item, 5_800);
+        JsonNode row = row(raisedBy(small), "PC-ITEM");
+        assertThat(row.get("cost_minor").asLong()).isEqualTo(9_000);
+        // Its margin is kept: 9,000 x 6,000 / 5,500 = 9,819, up to 10,000 (the 9,000 delivery's would give 11,000).
+        assertThat(row.get("suggested_sell_minor").asLong()).isEqualTo(10_000);
+        // The delivery that really made it too low is no longer the latest rise.
+        assertThat(codes(raisedBy(dear))).isEmpty();
+    }
+
+    @Test
+    void frRet122_thePortAnswersNothingWithNoTenantBound() {
+        restock(item, 6_000);
+
+        assertThat(TenantContext.callAs(t.tenantId(), () -> port.list()))
+                .extracting(PricesToCheck.Item::code)
+                .containsExactly("PC-ITEM");
+        // Outside a tenant (a job not run through TenantJobs) the port fails closed instead of reading every business.
+        assertThat(port.list()).isEmpty();
+        assertThat(port.raisedBy(UUID.randomUUID())).isEmpty();
     }
 
     void capability(String key) {
@@ -243,8 +334,7 @@ class RetailPricesToCheckIT extends IntegrationTest {
     @Test
     void frRet122_theBranchAverageCountsWhenItIsAboveTheLastPricePaid() {
         // Ten at 9,000 into the second branch, then ten at 5,500 into the head office: the last price paid is 5,500,
-        // but
-        // the second branch holds the item at an average of 9,000, so a sale there would be below cost.
+        // but the second branch holds the item at an average of 9,000, so a sale there would be below cost.
         restock(api, t.secondBranch(), Map.of(item, 9_000L));
         restock(item, 5_500);
 

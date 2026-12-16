@@ -32,8 +32,12 @@ public interface PricesToCheck {
 
     /**
      * The items of {@link #list()} that the purchase or goods receipt {@code deliveryId} made too low: it put up the last
-     * price paid from a cost the selling price then still cleared (ADR-171 decision 1). An item that was already too low
-     * before it, or that it bought at no higher cost, is left out, and a voided delivery lists nothing.
+     * price paid from a cost the selling price then still cleared, and that rise is still the item's latest such rise with
+     * no change of the selling price after it (ADR-171 decision 1). An item that was already too low before it, that it
+     * bought at no higher cost, that was repriced since or that a later delivery made too low again is left out, and a
+     * voided delivery lists nothing.
+     *
+     * <p>Both methods answer nothing when no tenant is bound to the transaction (fails closed).
      */
     List<Item> raisedBy(UUID deliveryId);
 
