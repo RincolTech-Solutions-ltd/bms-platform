@@ -1493,8 +1493,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   are listed with why, never guessed) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and day, ranked by the
   sender's number, name and time: matched, `wrong_method` (a cash record of it whose number agrees too or whose time is within 15
   minutes, never the amount and day alone and never a shared word of the name alone) or unmatched, and mobile money records left are not on the statement. SMS messages pasted
-  one a line stay apart even above a blank line, a money-out word wins over "received" but only in the transaction's words (the
-  reason the sender typed is left out), two payments in one message are `unreadable`, a CSV row or an SMS without an id is
+  one a line stay apart even above a blank line, a money-out word wins over "received" but only in the transaction phrase (the
+  first sentence with an amount; the reason the sender typed and later sentences are left out, "has sent you" is money in), the
+  transaction id comes only from the network's own field (`Financial Transaction Id:`, `Transaction Id:`, `TID:`), never from
+  typed text, the time honours AM and PM, two payments in one message are `unreadable`, a CSV row or an SMS without an id is
   de-duplicated by amount, time and sender, and a CSV line is the physical line; a credit
   payment is its own record with `sale_id`. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
   `CashSales.receivedBetween`) and `POST /lending/momo-match` (insights; repayments and deposits by read scope, a day either side).

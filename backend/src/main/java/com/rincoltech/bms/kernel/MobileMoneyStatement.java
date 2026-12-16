@@ -31,10 +31,13 @@ import java.util.regex.Pattern;
  * that opens a payment (a received or sent word with an amount and its currency) starts a new one inside a block that
  * already holds one. The words of the transaction are the message without the reason or message the sender typed
  * ({@code Reason:}, {@code Message:}, {@code Note:} up to the next sentence or field), so "Reason: sent for sugar" never
- * hides a payment. A message whose transaction words hold a money-out word (sent, withdrawn, paid to and the rest) is
- * skipped as {@code not_money_in}, even when it also says "received"; a message whose transaction words say received
- * exactly once is read for the first amount with its currency, the sender after "from", the date and time, and the
- * transaction id ({@code Transaction Id}, {@code TID}, {@code ID}); one that says it twice or more, or whose typed text holds
+ * hides a payment. The transaction phrase is the first sentence of those words holding an amount with its currency: when it
+ * holds a money-out word (sent, withdrawn, paid to and the rest, but not "has sent you") the message is skipped as
+ * {@code not_money_in}, even when a later sentence says "received"; a money-out word in a later sentence never hides a
+ * payment. A message whose transaction words say received (or "sent you") exactly once is read for the first amount with
+ * its currency, the sender after "from", the date and time (AM and PM honoured), and the transaction id only from the field
+ * the network writes ({@code Financial Transaction Id:}, {@code Transaction Id:}, {@code TID:}, a value holding a digit),
+ * never from a bare "id" or "ref" nor from what the sender typed; one that says it twice or more, or whose typed text holds
  * an amount with its currency, may hold two payments and is skipped as {@code unreadable}, never read as one. A slash or
  * hyphen date is day first, the way both networks write it in Uganda. A date after today is skipped as {@code future_date};
  * a second line with an id already read, or a CSV row or an SMS without an id with the amount, time and sender of one
@@ -74,16 +77,33 @@ public final class MobileMoneyStatement {
     private static final Pattern FROM = Pattern.compile(
             "\\bfrom\\s+(.+?)(?=\\s+on\\s+\\d|\\s+at\\s+\\d|\\s*[.,;]?\\s*\\b(?:reason|message|tid|trans|financial|ref|id|bal|new balance|your new|date)\\b|\\.\\s|\\.$|$)",
             Pattern.CASE_INSENSITIVE);
+    /**
+     * "has sent you": the payer's side of a payment told to the payee, money in although it holds "sent". Removed from the
+     * transaction phrase before the money-out words are looked for.
+     */
+    private static final Pattern SENT_YOU =
+            Pattern.compile("\\b(?:has\\s+|have\\s+)?sent\\s+you\\b", Pattern.CASE_INSENSITIVE);
+    /**
+     * The transaction id only in the field the network writes, a label with its colon and a value holding a digit: MTN's
+     * {@code Financial Transaction Id:}, Airtel's {@code TID:} and the plain {@code Transaction Id:} or {@code Txn Id:}. A bare
+     * "id" or "ref" is never read, since a sender types those ("Reason: id card").
+     */
     private static final Pattern TXN_ID = Pattern.compile(
-            "\\b(?:financial\\s+transaction\\s+id|transaction\\s+id|trans(?:action)?\\.?\\s*id|txn\\s*id|tid|ref(?:erence)?|id)\\b\\s*[:.]?\\s*([A-Za-z0-9][A-Za-z0-9.\\-]{3,39})",
+            "\\b(?:financial\\s+transaction\\s+id|transaction\\s+id|trans\\.?\\s+id|txn\\s*id|tid)\\s*:\\s*((?=[A-Za-z0-9.\\-]*\\d)[A-Za-z0-9][A-Za-z0-9.\\-]{3,39})",
             Pattern.CASE_INSENSITIVE);
+
     private static final Pattern PHONE = Pattern.compile("\\+?\\d[\\d ]{7,14}\\d");
     private static final Pattern DATE_TIME = Pattern.compile(
-            "(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4}|\\d{1,2}[ -][A-Za-z]{3}[ -]\\d{4})(?:(?:\\s+at\\s+|[ T,]+)(\\d{1,2}:\\d{2}(?::\\d{2})?))?");
-    /** The reason or message a sender typed, up to the next sentence or the next field the network writes. */
+            "(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4}|\\d{1,2}[ -][A-Za-z]{3}[ -]\\d{4})(?:(?:\\s+at\\s+|[ T,]+)(\\d{1,2}:\\d{2}(?::\\d{2})?)(?:\\s*([AaPp])\\.?\\s?[Mm]\\.?(?![A-Za-z]))?)?");
+    /**
+     * The reason or message a sender typed, up to the next sentence or the next field the network writes (a field name with
+     * its colon, so a typed "TID 12345" or "balance for rent" stays inside the typed text).
+     */
     private static final Pattern SENDER_TEXT = Pattern.compile(
-            "\\b(?:reason|message|note)\\s*:.*?(?=\\.\\s|\\.$|\\b(?:your new balance|new balance|balance|bal|financial transaction id|transaction id|tid|date)\\b|$)",
+            "\\b(?:reason|message|note)\\s*:.*?(?=\\.\\s|\\.$|\\b(?:your new balance|new balance|balance|bal|financial transaction id|transaction id|tid|date)\\s*:|$)",
             Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern SENTENCE_END = Pattern.compile("\\.\\s+");
 
     private static final Pattern FORMULA = Pattern.compile("^[=+\\-@]+");
     private static final Pattern BLANK_LINE = Pattern.compile("\n[ \t]*\n");
@@ -292,17 +312,25 @@ public final class MobileMoneyStatement {
             }
             typed.appendTail(transaction);
             String words = transaction.toString();
-            // Money-out words win over "receive": "the recipient has received" in a sent notice is not money in.
-            if (MONEY_OUT.matcher(words).find()) {
+            // The transaction phrase decides the direction: the first sentence holding an amount with its currency. A
+            // money-out word there wins over "received" ("You have sent ... The recipient has received it" is not money
+            // in),
+            // and one in a later sentence ("Withdraw charges apply") never hides a payment; "has sent you" is money in.
+            String phrase = phrase(words);
+            String inPhrase = SENT_YOU.matcher(phrase).replaceAll(" received ");
+            if (MONEY_OUT.matcher(inPhrase).find()) {
                 skipped.add(new Skipped(line, "not_money_in"));
                 continue;
             }
             // No word says money came in, or more than one does: two payments run together are never read as one.
-            if (typedAmount || RECEIVED.matcher(words).results().count() != 1) {
+            long saysIn = RECEIVED.matcher(SENT_YOU.matcher(words).replaceAll(" received "))
+                    .results()
+                    .count();
+            if (typedAmount || saysIn != 1 || !RECEIVED.matcher(inPhrase).find()) {
                 skipped.add(new Skipped(line, "unreadable"));
                 continue;
             }
-            Matcher amountMatch = AMOUNT_WITH_CURRENCY.matcher(body);
+            Matcher amountMatch = AMOUNT_WITH_CURRENCY.matcher(words);
             Long amount = null;
             if (amountMatch.find()) {
                 String a = amountMatch.group(1) != null ? amountMatch.group(1) : amountMatch.group(2);
@@ -312,7 +340,8 @@ public final class MobileMoneyStatement {
                 skipped.add(new Skipped(line, "unreadable"));
                 continue;
             }
-            Optional<LocalDateTime> at = dateTime(body);
+            // The date, the id and the sender come from the network's words only, never from what the sender typed.
+            Optional<LocalDateTime> at = dateTime(words);
             if (at.isEmpty()) {
                 skipped.add(new Skipped(line, "no_date"));
                 continue;
@@ -321,9 +350,8 @@ public final class MobileMoneyStatement {
                 skipped.add(new Skipped(line, "future_date"));
                 continue;
             }
-            Matcher idMatch = TXN_ID.matcher(body);
-            String id = idMatch.find() ? safe(idMatch.group(1).replaceAll("[.\\-]+$", ""), 40) : null;
-            Matcher fromMatch = FROM.matcher(body);
+            String id = transactionId(words);
+            Matcher fromMatch = FROM.matcher(words);
             String from = fromMatch.find() ? fromMatch.group(1) : null;
             String name = nameIn(from);
             String phone = phoneIn(from).orElse(null);
@@ -373,6 +401,22 @@ public final class MobileMoneyStatement {
         return out;
     }
 
+    /** The transaction phrase: the first sentence holding an amount with its currency, empty when none does. */
+    private static String phrase(String words) {
+        for (String sentence : SENTENCE_END.split(words)) {
+            if (AMOUNT_WITH_CURRENCY.matcher(sentence).find()) {
+                return sentence;
+            }
+        }
+        return "";
+    }
+
+    /** The id in the network's own field (the first one, MTN's financial id before its external one), else null. */
+    private static String transactionId(String words) {
+        Matcher m = TXN_ID.matcher(words);
+        return m.find() ? safe(m.group(1).replaceAll("[.\\-]+$", ""), 40) : null;
+    }
+
     private static boolean opensAPayment(String line) {
         return (RECEIVED.matcher(line).find() || MONEY_OUT.matcher(line).find())
                 && AMOUNT_WITH_CURRENCY.matcher(line).find();
@@ -419,6 +463,13 @@ public final class MobileMoneyStatement {
             int s = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
             if (h > 23 || min > 59 || s > 59) {
                 return Optional.empty();
+            }
+            // "10:31 PM" is 22:31 and "12:05 AM" is 00:05; an hour of 0 or above 12 with AM or PM is not a time.
+            if (m.group(3) != null) {
+                if (h < 1 || h > 12) {
+                    return Optional.empty();
+                }
+                h = h % 12 + (m.group(3).equalsIgnoreCase("p") ? 12 : 0);
             }
             time = LocalTime.of(h, min, s);
         }

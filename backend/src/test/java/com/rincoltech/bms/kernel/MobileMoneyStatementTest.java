@@ -228,6 +228,70 @@ class MobileMoneyStatementTest {
         assertThat(read.skipped()).containsExactly(new Skipped(3, "duplicate"));
     }
 
+    // JUSTIFICATION-A3: one test per must-fix rule of the third PR 1175 review (the id, the money-out phrase, AM and
+    // PM).
+    @Test
+    void frRet124_anIdTheSenderTypedNeverMakesARealPaymentADuplicate() {
+        String idCard = "You have received UGX 20,000 from TEST BUYER ONE on 2026-12-15 09:00. Reason: id card fees."
+                + " Your new balance: UGX 70,000.";
+        String idCardAgain = "You have received UGX 5,000 from TEST BUYER TWO on 2026-12-15 09:30. Reason: id card.";
+        String typedTid =
+                "You have received UGX 6,000 from TEST BUYER THREE on 2026-12-15 09:40. Reason: TID 50000000171"
+                        + " ref 2026 fees. Financial Transaction Id: 50000000172.";
+        String typedOtherId = "You have received UGX 6,500 from TEST BUYER FOUR on 2026-12-15 09:50. Reason: TID"
+                + " 50000000172. Financial Transaction Id: 50000000173.";
+
+        Read read = MobileMoneyStatement.read(String.join("\n", idCard, idCardAgain, typedTid, typedOtherId), 0, TODAY);
+
+        assertThat(read.skipped()).isEmpty();
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 2, 3, 4);
+        assertThat(read.payments())
+                .extracting(Payment::transactionId)
+                .containsExactly(null, null, "50000000172", "50000000173");
+        assertThat(read.payments()).extracting(Payment::amountMinor).containsExactly(20_000L, 5_000L, 6_000L, 6_500L);
+    }
+
+    @Test
+    void frRet124_onlyAMoneyOutTransactionPhraseSkipsAMessage() {
+        String sentYou = "TEST BUYER FIVE has sent you UGX 5,000 on 2026-12-15 10:00. Transaction Id: 50000000181.";
+        String laterWord =
+                "You have received UGX 9,000 from TEST BUYER SIX on 2026-12-15 10:10. Withdraw charges apply."
+                        + " Transaction Id: 50000000182.";
+        String sent = "You have sent UGX 4,000 to TEST SUPPLIER 01 on 2026-12-15 10:20. Transaction Id: 50000000183.";
+
+        Read read = MobileMoneyStatement.read(String.join("\n", sentYou, laterWord, sent), 0, TODAY);
+
+        assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 2);
+        assertThat(read.payments()).extracting(Payment::amountMinor).containsExactly(5_000L, 9_000L);
+        assertThat(read.payments()).extracting(Payment::transactionId).containsExactly("50000000181", "50000000182");
+        assertThat(read.skipped()).containsExactly(new Skipped(3, "not_money_in"));
+    }
+
+    @Test
+    void frRet124_amAndPmAreHonouredInTheTimeAndInTheDuplicateCheck() {
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 10:31 PM"))
+                .contains(LocalDateTime.of(2026, 12, 15, 22, 31));
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 10:31 p.m."))
+                .contains(LocalDateTime.of(2026, 12, 15, 22, 31));
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 12:05 AM"))
+                .contains(LocalDateTime.of(2026, 12, 15, 0, 5));
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 12:30pm"))
+                .contains(LocalDateTime.of(2026, 12, 15, 12, 30));
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 13:10 PM")).isEmpty();
+        // A word after the time that starts with "am" is not a time of day.
+        assertThat(MobileMoneyStatement.dateTime("on 15/12/2026 09:15 Amount"))
+                .contains(LocalDateTime.of(2026, 12, 15, 9, 15));
+        String morning = "You have received UGX 7,000 from TEST BUYER ONE (256700000101) on 15/12/2026 10:31 AM.";
+        String evening = "You have received UGX 7,000 from TEST BUYER ONE (256700000101) on 15/12/2026 10:31 PM.";
+
+        Read read = MobileMoneyStatement.read(morning + "\n" + evening, 0, TODAY);
+
+        assertThat(read.skipped()).isEmpty();
+        assertThat(read.payments())
+                .extracting(Payment::paidAt)
+                .containsExactly(LocalDateTime.of(2026, 12, 15, 10, 31), LocalDateTime.of(2026, 12, 15, 22, 31));
+    }
+
     @Test
     void frRet124_aSlashDateIsDayFirstAndAnImpossibleOneIsNotRead() {
         assertThat(MobileMoneyStatement.dateTime("on 03/12/2026 at 07:45"))

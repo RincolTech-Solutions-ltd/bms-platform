@@ -177,6 +177,86 @@ class LendingMomoMatchIT extends LoanFixtures {
         assertThat(r.getBody().toString()).doesNotContain("Test Saver 61");
     }
 
+    // JUSTIFICATION-A3: the third PR 1175 review asked for an IT over the loan repayment query and its branch filter.
+    /** Applied, appraised, approved and disbursed in cash ten days ago in the head office: 1,000,000 for one month. */
+    String activeLoan(String memberName, String phone) {
+        String member = member(memberName, phone, t.headOffice(), true);
+        ResponseEntity<JsonNode> created = apply(member, product("MOMO", false, false), 1_000_000, 1);
+        assertThat(created.getStatusCode()).as("%s", created.getBody()).isEqualTo(HttpStatus.CREATED);
+        String loan = created.getBody().get("id").asString();
+        UUID manager = UUID.randomUUID();
+        assertThat(asOfficer(HttpMethod.POST, LOANS + "/" + loan + "/submit", "\"1\"", null)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(send(
+                                HttpMethod.POST,
+                                LOANS + "/" + loan + "/appraisals",
+                                as(UUID.randomUUID(), officerPerms, "*", "\"2\""),
+                                Map.of("declared_monthly_income_minor", 2_400_000))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> decided = send(
+                HttpMethod.POST,
+                LOANS + "/" + loan + "/decision",
+                as(manager, managerPerms, "*", "\"3\""),
+                Map.of("decision", "approve"));
+        assertThat(decided.getBody().get("status").asString()).isEqualTo("approved");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("disbursement_date", TODAY.minusDays(10).toString());
+        body.put("payment_method_key", "cash");
+        ResponseEntity<JsonNode> r = send(
+                HttpMethod.POST, LOANS + "/" + loan + "/disbursements", cashier("test-" + UUID.randomUUID()), body);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        ResponseEntity<JsonNode> approved = send(
+                HttpMethod.POST,
+                "/api/v1/approvals/" + r.getBody().get("approval_request_id").asString() + "/approve",
+                as(manager, managerPerms, "*", null),
+                Map.of("note", "Checked"));
+        assertThat(approved.getStatusCode()).as("%s", approved.getBody()).isEqualTo(HttpStatus.OK);
+        return loan;
+    }
+
+    String cashRepayment(String loan, long amount) {
+        ResponseEntity<JsonNode> r = send(
+                HttpMethod.POST,
+                LOANS + "/" + loan + "/repayments",
+                cashier("test-" + UUID.randomUUID()),
+                Map.of("amount_minor", amount, "value_date", TODAY.toString(), "payment_method_key", "cash"));
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return r.getBody().get("transaction").get("id").asString();
+    }
+
+    @Test
+    void frSav08_aCashRepaymentIsOfferedOnlyWhereLoansReadCoversItsBranch() {
+        String loan = activeLoan("Test Borrower 62", "+256700000621");
+        String repayment = cashRepayment(loan, 30_000);
+        String text = sms(TODAY, 30_000, "TEST BORROWER 62 (256700000621)", "50000001001");
+        HttpHeaders headOffice = as(cashier, "lending.loans.read", "*", null);
+        headOffice.add("X-Dev-Scopes", "lending.loans.read=" + t.headOffice());
+        HttpHeaders secondBranch = as(cashier, "lending.loans.read", "*", null);
+        secondBranch.add("X-Dev-Scopes", "lending.loans.read=" + t.secondBranch());
+
+        ResponseEntity<JsonNode> r =
+                send(HttpMethod.POST, "/api/v1/lending/momo-match", headOffice, Map.of("text", text));
+
+        // The repayment's own branch: a cash repayment from the member's number is a suspected wrong method.
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(statuses(r.getBody().get("lines"))).containsExactly("wrong_method");
+        JsonNode record = r.getBody().get("lines").get(0).get("record");
+        assertThat(record.get("kind").asString()).isEqualTo("loan_repayment");
+        assertThat(record.get("id").asString()).isEqualTo(repayment);
+        assertThat(record.get("parent_id").asString()).isEqualTo(loan);
+        assertThat(record.get("payment_method_key").asString()).isEqualTo("cash");
+        assertThat(record.get("member_name").asString()).isEqualTo("Test Borrower 62");
+        // Loans read in another branch only: the repayment is never offered.
+        ResponseEntity<JsonNode> other =
+                send(HttpMethod.POST, "/api/v1/lending/momo-match", secondBranch, Map.of("text", text));
+        assertThat(other.getStatusCode()).as("%s", other.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(statuses(other.getBody().get("lines"))).containsExactly("unmatched");
+        assertThat(other.getBody().get("not_on_statement")).isEmpty();
+        assertThat(other.getBody().toString()).doesNotContain("Test Borrower 62");
+    }
+
     @Test
     void frSav08_anotherBusinessNeverSeesTheseDepositsOrRepayments() {
         String account = account();

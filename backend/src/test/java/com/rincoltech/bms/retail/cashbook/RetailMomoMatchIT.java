@@ -217,7 +217,18 @@ class RetailMomoMatchIT extends IntegrationTest {
         Map<String, Object> ours = new LinkedHashMap<>();
         ours.put("branch_id", hq);
         ours.put("text", text);
-        assertThat(them.post("/momo-match", ours, ALL).getStatusCode()).isNotEqualTo(HttpStatus.OK);
+        // As on every cash book route (issue #257): to a caller over every branch this shop is an unknown id, the 422
+        // field
+        // problem unknown_branch; to a caller scoped to its own shop, 404. Neither says anything of the sales.
+        ResponseEntity<JsonNode> foreign = them.post("/momo-match", ours, ALL);
+        assertThat(foreign.getStatusCode()).as("%s", foreign.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(foreign.getBody().get("errors").get(0).get("code").asString())
+                .isEqualTo("unknown_branch");
+        assertThat(foreign.getBody().has("lines")).isFalse();
+        ResponseEntity<JsonNode> scoped =
+                them.post("/momo-match", ours, ALL, other.headOffice().toString());
+        assertThat(scoped.getStatusCode()).as("%s", scoped.getBody()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(scoped.getBody().get("code").asString()).isEqualTo("unknown_branch");
     }
 
     @Test

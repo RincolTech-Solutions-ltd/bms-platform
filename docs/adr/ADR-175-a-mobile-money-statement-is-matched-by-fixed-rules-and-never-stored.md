@@ -27,10 +27,15 @@ a statement holds the names and numbers of the business's customers.
    blank line; with blank lines a message per block, except that a line opening a payment (a received or sent word with an
    amount and its currency) starts a new message inside a block that already holds one, so messages pasted one a line above a
    blank line stay apart. The words of the transaction are the message without the reason or message the sender typed
-   (`Reason:`, `Message:`, `Note:` up to the next sentence or field), so "Reason: sent for sugar" never hides a payment. A
-   message whose transaction words hold a money-out word (sent, withdrawn, paid to and the rest) is `not_money_in` even when
-   it also says "received"; one whose transaction words say received exactly once gives the first amount with its currency,
-   the sender after "from", the date and time and the transaction id; one that says it twice or more, or whose typed text
+   (`Reason:`, `Message:`, `Note:` up to the next sentence or the next field name with its colon), so "Reason: sent for sugar"
+   never hides a payment. The transaction phrase, the first sentence of those words holding an amount with its currency,
+   decides the direction: a money-out word there (sent, withdrawn, paid to and the rest, but not "has sent you") makes the
+   message `not_money_in` even when a later sentence says "received", and a money-out word in a later sentence ("Withdraw
+   charges apply") never hides a payment. One whose transaction words say received (or "sent you") exactly once gives the
+   first amount with its currency, the sender after "from", the date and time (AM and PM honoured) and the transaction id,
+   all from the transaction words; the id is read only from the field the network writes (`Financial Transaction Id:`,
+   `Transaction Id:`, `TID:`, a value holding a digit), never from a bare "id" or "ref" and never from what the sender typed,
+   so "Reason: id card" cannot make a real payment a duplicate. One that says received twice or more, or whose typed text
    holds an amount with its currency, may hold two payments and is `unreadable`, never read as one. A slash or hyphen date is
    day first. A repeated transaction id, or for a CSV row or an SMS without one the same amount, time and sender, is a
    `duplicate`. Each line not read is listed with its reason (`not_money_in`, `unreadable`,
@@ -74,6 +79,8 @@ a statement holds the names and numbers of the business's customers.
 - Float moves and the company and shop accounts of #987 are not matched: they are not recorded in BMS yet.
 
 **Watch for:**
+- The SMS layouts in the tests are fabricated: an incoming wording whose transaction phrase holds a money-out word the
+  rules do not know as money in would be listed as money sent out. Add the phrase with a fabricated test line.
 - Real statements whose columns or wording the rules miss: add the column name or the phrase to the reader with a fabricated
   test line, never a real one.
 - Two equal payments on one day with no number or name to tell them apart are paired by time and line order; the screen says

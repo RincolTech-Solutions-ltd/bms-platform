@@ -15,8 +15,8 @@ import { Gate, Problem, money, useBranchName } from './ui';
 
 export const MOMO_MATCH = '/staff/retail/cash-summary/momo';
 
-// A cash sale is only ever a maybe: the server offers one only when the phone, the name or the time agrees as well as the
-// amount and the day, and the screen says what agreed so the owner decides.
+// A cash sale is only ever a maybe: the server offers one only when the phone agrees, or the time is within 15 minutes, as
+// well as the amount and the day (a shared name alone never does), and the screen says what agreed so the owner decides.
 const STATUS_WORDS: Record<string, string> = {
   matched: 'In the books',
   wrong_method: 'Maybe saved as cash',
