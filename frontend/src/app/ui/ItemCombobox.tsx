@@ -470,11 +470,25 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   const laidOut = useRef(offsets);
   laidOut.current = offsets;
   const rowWidth = useRef<number | null>(null);
-  const pin = useRef<{ row: number; into: number } | null>(null);
+  // Issue #1166: `at` is where the top row was drawn, below the view's top, before the heights this pin is for; `li` is that row.
+  // The put back moves the row back to `at` as drawn, so a height counted wrong elsewhere in the list cannot move it.
+  const pin = useRef<{ row: number; into: number; li?: HTMLElement; at?: number } | null>(null);
+  // Issue #1166: what the last put back could not write, when the browser keeps whole pixels of scroll, and the scroll it left.
+  const owed = useRef<{ at: number; by: number } | null>(null);
+  /** Where row `row` is drawn now and where it was before rows above it grew by `grown` px, or nothing when it is not drawn. */
+  const drawnAt = (row: number, grown: number): { li?: HTMLElement; at?: number } => {
+    const el = pop.current;
+    const li = list.current?.querySelector<HTMLElement>(`[aria-posinset="${row + 1}"]`);
+    if (!el || !li) return {};
+    const owe = owed.current && owed.current.at === el.scrollTop ? owed.current.by : 0;
+    return { li, at: li.getBoundingClientRect().top - el.getBoundingClientRect().top - grown - owe };
+  };
   useLayoutEffect(() => {
     if (!whole || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver((entries) => {
       let changed = false;
+      let cleared = false;
+      const grew: [number, number][] = [];
       for (const e of entries) {
         const target = e.target as HTMLElement;
         // Issue #1072: a new row width (a phone turned round) wraps every name afresh, so the heights kept at the old width go.
@@ -482,6 +496,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
         if (w > 0 && rowWidth.current !== null && Math.abs(rowWidth.current - w) >= 0.5) {
           heights.current.clear();
           changed = true;
+          cleared = true;
         }
         if (w > 0) rowWidth.current = w;
         const key = target.dataset.row;
@@ -492,6 +507,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
           if (!heights.current.has(key)) heights.current.set(key, ROW_PX);
           continue;
         }
+        grew.push([Number(target.getAttribute('aria-posinset')) - 1, h - (heights.current.get(key) ?? ROW_PX)]);
         heights.current.set(key, h);
         changed = true;
       }
@@ -499,11 +515,13 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
       // Issue #1072: rows above the view that measure taller (or shorter) than counted would move what is in view. iOS Safari has
       // no scroll anchoring, and Chrome's is off for this list (overflow-anchor: none in search.css), so the list keeps the row at
       // the top of the view itself: the row and how far into it the view starts, put back once the new heights are laid out.
+      // Issue #1166: and where the row was drawn before the rows above it changed, read from the page, not summed from the heights.
       const el = pop.current;
       const before = laidOut.current;
       if (el && before && el.scrollTop > 0) {
         const row = rowAt(before, el.scrollTop);
-        pin.current = { row, into: el.scrollTop - (before[row] ?? 0) };
+        const grown = grew.reduce((sum, [i, by]) => (i < row ? sum + by : sum), 0);
+        pin.current = { row, into: el.scrollTop - (before[row] ?? 0), ...(cleared ? {} : drawnAt(row, grown)) };
       }
       // Laid out before the browser paints, so neither the jump nor the put back is ever seen.
       flushSync(() => setMeasured((n) => n + 1));
@@ -524,8 +542,21 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     pin.current = null;
     if (!el || !offsets) return;
     if (p && p.row < shown.length) {
-      const want = (offsets[p.row] ?? 0) + Math.min(p.into, (offsets[p.row + 1] ?? 0) - (offsets[p.row] ?? 0));
+      // Issue #1166: when the row is drawn, it goes back to where it was drawn, moved by what the page shows now; the sum of the
+      // heights is only the way back for a row no longer drawn. What a whole-pixel scroll could not write is owed to the next one.
+      // Rows newly drawn above it in this commit are left out: the read below puts the row back for them.
+      let unread = 0;
+      for (const li of list.current?.children ?? []) {
+        const key = (li as HTMLElement).dataset.row;
+        if (!p.li || key === undefined || heights.current.has(key) || Number(li.getAttribute('aria-posinset')) - 1 >= p.row) continue;
+        const h = li.getBoundingClientRect().height;
+        if (h > 0 && Math.abs(h - ROW_PX) >= 0.5) unread += h - ROW_PX;
+      }
+      const want = p.li?.isConnected && p.at !== undefined
+        ? el.scrollTop + (p.li.getBoundingClientRect().top - el.getBoundingClientRect().top - unread - p.at)
+        : (offsets[p.row] ?? 0) + Math.min(p.into, (offsets[p.row + 1] ?? 0) - (offsets[p.row] ?? 0));
       if (Math.abs(el.scrollTop - want) >= 0.5) el.scrollTop = want;
+      owed.current = { at: el.scrollTop, by: want - el.scrollTop };
     }
     if (keyed.current && active >= 0 && active < shown.length) {
       const top = offsets[active] ?? 0;
@@ -537,27 +568,33 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   }, [measured]);
   // Review of #1087 (WebKit): rows newly drawn above the view while scrolling up are measured in the same commit, not left to the
   // observer, whose report WebKit can deliver a frame or more later, after the rows have been painted taller than counted (a jump of
-  // a row or two on an iPhone). Only when the list is scrolled down and only rows above the top row are read, so a key, which
-  // starts the list again at its top, never forces a layout here; the read is one layout the browser was about to do anyway.
+  // a row or two on an iPhone). Only when the list is scrolled down, so a key, which starts the list again at its top, never forces
+  // a layout here; the read is one layout the browser was about to do anyway.
   // Issue #1091: kept on every engine although only the WebKit run (item-scroll.webkit.layout.test.ts) fails without it; Chromium's
   // observer reports before paint, so there the observer alone holds the top row. A row read here at ROW_PX is kept as ROW_PX, so
   // a row as tall as counted is read once and never again.
+  // Issue #1166: every new row is read here, the ones in and below the view too, not only those above the top row. A row left to a
+  // late report was drawn and seen at its own height while it still counted as ROW_PX; scrolled above the top row before the
+  // report came, its height was then put back as if it had just grown, so the top row settled too high by what it grew (the 3px
+  // to 20px of WebKit on the hosted runner). Read here, no drawn row is ever counted at a height it is not drawn at.
   useLayoutEffect(() => {
     const el = pop.current;
     if (!whole || !el || !offsets || el.scrollTop <= 0) return;
     const row = rowAt(offsets, el.scrollTop);
-    const fresh: [string, number][] = [];
+    const fresh: [string, number, number][] = [];
     for (const li of list.current?.children ?? []) {
       const i = Number(li.getAttribute('aria-posinset')) - 1;
       const key = (li as HTMLElement).dataset.row;
-      if (i >= row || key === undefined || heights.current.has(key)) continue;
-      fresh.push([key, li.getBoundingClientRect().height]);
+      if (key === undefined || heights.current.has(key)) continue;
+      fresh.push([key, i, li.getBoundingClientRect().height]);
     }
-    const grown = fresh.filter(([, h]) => h > 0 && Math.abs(h - ROW_PX) >= 0.5);
-    for (const [key, h] of fresh) if (h > 0 && Math.abs(h - ROW_PX) < 0.5) heights.current.set(key, ROW_PX);
+    const grown = fresh.filter(([, , h]) => h > 0 && Math.abs(h - ROW_PX) >= 0.5);
+    for (const [key, , h] of fresh) if (h > 0 && Math.abs(h - ROW_PX) < 0.5) heights.current.set(key, ROW_PX);
     if (grown.length === 0) return;
-    pin.current = { row, into: el.scrollTop - (offsets[row] ?? 0) };
-    for (const [key, h] of grown) heights.current.set(key, h);
+    // Only rows above the top row move it; where it is drawn now, less what they grew, is where it was drawn before them.
+    const above = grown.reduce((sum, [, i, h]) => (i < row ? sum + h - ROW_PX : sum), 0);
+    if (grown.some(([, i]) => i < row)) pin.current = { row, into: el.scrollTop - (offsets[row] ?? 0), ...drawnAt(row, above) };
+    for (const [key, , h] of grown) heights.current.set(key, h);
     // An update from a layout effect is laid out before the browser paints, and the effect above puts the top row back.
     setMeasured((n) => n + 1);
   });

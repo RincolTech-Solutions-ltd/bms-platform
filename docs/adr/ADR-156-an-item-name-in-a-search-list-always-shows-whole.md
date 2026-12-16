@@ -73,7 +73,9 @@ From the review of #1070. The decisions stand; four gaps are closed:
   repeating it would only give a rare race more chances to fail the required check. The slowed mount of the offline copy is
   timed on 3 fresh pages, as #1166's last comment asks (one 1065.6ms mount failed #1162): the median must stay under 1000ms
   and the worst under 2500ms, the same shape as the key gate, so a slowdown of one mount in three passes and one of two in
-  three fails. The race behind the WebKit flake was not found; issue #1166 stays open until repeated CI runs show it gone.
+  three fails. With the stable-layout wait the WebKit check showed the jump was real, not timing (360px, step 11: the top row
+  settled 3px off, from -17.625 to -20.625); the cause and its fix are in the follow-up for #1166 below. Issue #1166 stays
+  open until repeated CI runs show the check green.
   Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
   shows; that stays the check on a phone before the HATS rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is
@@ -102,4 +104,25 @@ From the review of #1087. The decisions stand:
   the view does not read it again on every pass.
 - **The same-commit measurement stays on every engine.** Only the WebKit run fails without it (the observer's report arrives
   after paint there); it is kept everywhere so both engines run one path, and the code says why.
+
+## Follow-up (2026-12-17, issue #1166)
+
+The decisions stand; the put back is fixed, the 1px tolerance is not loosened:
+
+- **The cause.** The same-commit read took only the rows above the top row; rows newly drawn in or below the view were left to
+  the observer, whose report WebKit can deliver a frame or more late. Such a row was drawn and seen at its own height while it
+  still counted as `ROW_PX`. Scrolled above the top row before the report came, it was then read as a row that had just grown,
+  and the put back moved the view by that growth although nothing on the screen had moved: the top row settled too high by
+  what the row measured over `ROW_PX` (the 3px to 20px of the hosted runner, the sign always the same).
+- **Every new row is read in the commit that draws it**, in and below the view too, while the list is scrolled down, so no drawn
+  row ever counts at a height it is not drawn at. A row is still read once (#1091); a key still never forces a layout.
+- **The row goes back where it was drawn.** The pin keeps the top row's element and where it was drawn below the view's top before
+  the rows above it grew (where it is drawn now, less what they grew). The put back moves the view by the difference between
+  that and where the row is drawn after the new heights are laid out, so a height counted wrong elsewhere in the list cannot
+  move it; the sum of the heights is only the way back for a row no longer drawn, or after a new width drops every height. A
+  browser that keeps whole pixels of scroll (WebKit) cannot write a fractional put back, so what it could not write is carried
+  to the next put back while the person has not scrolled, and those parts do not add up over a climb.
+- **Tested** in jsdom (`item-names-whole.dom.test.tsx`), with the rows laid out like a browser: the top row stays where it was
+  drawn, and scrolling down past rows drawn and read already does not move the view (the old code moved it by a row).
+  The WebKit check of `item-scroll-checks.ts` is unchanged.
 
