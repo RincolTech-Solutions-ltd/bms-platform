@@ -77,6 +77,8 @@ describe('advance list, detail and outstanding report', () => {
     expect(out.indexOf('period-picker')).toBeGreaterThan(-1);
     expect(out.indexOf('period-picker')).toBeLessThan(out.indexOf('>All advances<'));
     expect(out).not.toContain('advances-owing-outside');
+    // The check of older advances says so while it runs, never nothing.
+    expect(out).toContain('Checking older advances');
     expect(out).toContain('owes UGX 400,000');
     expect(out).toContain('fully repaid');
     expect(out).toMatch(/aria-checked="true"[^>]*>All advances</);
@@ -94,6 +96,17 @@ describe('advance list, detail and outstanding report', () => {
     expect(out).toContain('2 advances from other days still owe');
     expect(out).toContain('UGX 100,000');
     expect(out).toContain('>Show Still owing<');
+  });
+
+  it('says plainly when older advances could not be checked, with a way to Still owing', () => {
+    // A failed check stays failed on this render (no retry when the screen mounts), as after a real failure.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing]);
+    client.getQueryCache().build(client, { queryKey: ['retail', 'advances', undefined, true, undefined, undefined] }).setState({ status: 'error', error: new Error('offline'), fetchStatus: 'idle' });
+    const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
+    expect(out).toContain('Could not check older advances.<');
+    expect(out).toContain('>Show Still owing<');
+    expect(out).not.toContain('Checking older advances');
   });
 
   const detail: Advance = { ...owing, by_name: 'Test Admin 01', repayments: [

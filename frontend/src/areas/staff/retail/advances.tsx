@@ -275,6 +275,14 @@ export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
     <section aria-label="Advances">
       {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields id="advance-list" window={window} />}
       <Segmented label="Show" options={SHOW} value={openOnly ? 'owing' : 'all'} onChange={(v) => setOpenOnly(v === 'owing')} />
+      {/* The line about older advances never just goes missing: it says it is checking, or that it could not. */}
+      {!openOnly && owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
+      {!openOnly && owing.isError && (
+        <div className="cluster" data-testid="advances-owing-failed">
+          <p className="hint">Could not check older advances.</p>
+          <button type="button" className="btn-sm" onClick={() => setOpenOnly(true)}>Show Still owing</button>
+        </div>
+      )}
       {outside.length > 0 && (
         <div className="cluster" data-testid="advances-owing-outside">
           <p className="hint">

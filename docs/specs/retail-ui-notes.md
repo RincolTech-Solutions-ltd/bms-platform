@@ -2811,7 +2811,8 @@ report show the same way as the sales: year, month, day, then the records of tha
   year, month, day, the day opening straight onto its records; the shop is left out when one shop is chosen at the top. Each list
   opens on its newest month's days (a month with one day opens that day too). Past purchases: shop, year, month, day, supplier, category, item (size and
   colour last where offered). Past usage and damage: shop, year, month, day, category, item. Past purchases and Past usage open
-  grouped (a flat choice stored before is read once as grouped; a later choice stands). Each level is the bare list of issue #1060
+  grouped at the first level with nothing opened (the shops, or that shop's years with one shop chosen at the top); a flat choice
+  stored before is read once as grouped, a later choice stands. Each level is the bare list of issue #1060
   (the name, the count in small grey text, one amount), All first, Today and Yesterday at the day level, and the day ends on the
   same record cards as before. A purchases chain remembered as the old usual order moves to the new one; one the person changed in
   Group by is kept.
@@ -2819,7 +2820,8 @@ report show the same way as the sales: year, month, day, then the records of tha
   the drill-down on every one of these lists and on the Expenses report. Only the years, months and days in the period show, and
   every count and amount is for the period. Advances has the picker too, above Show; under All advances a line says what advances from other
   days still owe ("2 advances from other days still owe UGX 100,000.") with Show Still owing; under Still owing the picker gives
-  way to "Every advance with a balance, whatever its day."
+  way to "Every advance with a balance, whatever its day." While the older advances are being checked the line reads "Checking
+  older advances…"; if the check fails, "Could not check older advances." with the same button.
 - **The Expenses report.** Under the period, Show: "By year, month and day" (first) or "Totals". The first opens at the top (the
   shops, or the years with one shop chosen) and remembers where the person left it; Totals is the old By category, By item, By shop,
   By month summary. The choice is in the address (`?view=totals`), so Back from a record keeps it. The tour `page-expenses-report` is version 2.

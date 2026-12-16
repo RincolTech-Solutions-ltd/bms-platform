@@ -117,23 +117,22 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     let heads: Awaited<ReturnType<typeof readHeads>> = [];
     let totals: string[] = [];
     let words: string[] = [];
-    // One screen at a time (issue #1019): the shop, then its year, month and day, its category and its item, each level's own
+    // One screen at a time (issue #1019): the year, month and day, the category and the item, each level's own
     // headers checked where they are actually drawn, not all stacked on one screen as the old grouped view once kept.
-    // The shop with both products (not the one with only the paint) and, under it, the cables category (not paint) are
-    // picked by name, so the walk always reaches the extension cable the later assertions are about; its one month and
-    // its one item need no such choice.
+    // The cables category (not paint) is picked by name, so the walk always reaches the extension cable the later
+    // assertions are about; its one year, month, day and item need no such choice.
     // nth(1) is the first real row after the screen's own All (issue #1062: every row a ListRow in the level's list).
-    // Issue #1139: shop, year, month, day, then category and item; the one year, month and day need no choice.
+    // Issue #1139: year, month, day, then category and item; one shop is chosen at the top of the page, so the shop level is
+    // left out, and the one year, month and day need no choice.
     const rowAt = (level: number) =>
-      level === 0 ? page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' })
-        : level === 4 ? page.locator('.rt-drill-list .list-row', { hasText: /cable/i })
+      level === 3 ? page.locator('.rt-drill-list .list-row', { hasText: /cable/i })
         : page.locator('.rt-drill-list > li > .list-row').nth(1);
-    for (let level = 0; level < 6; level++) {
+    for (let level = 0; level < 5; level++) {
       expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
       heads = heads.concat(await readHeads());
       totals = totals.concat(await readTotals());
       words = words.concat(await page.locator('.rt-drill-list .list-row').allTextContents());
-      if (level === 5) break;
+      if (level === 4) break;
       // Waiting for the row's own words to go stays unreliable here (a sibling row, or the level just chosen's own
       // header, can read close enough to still match): the breadcrumb names exactly the group just chosen, by this
       // same title alone, so waiting for that crumb to appear is the one direct sign the choice actually landed.

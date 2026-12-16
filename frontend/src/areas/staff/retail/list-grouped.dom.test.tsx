@@ -186,6 +186,15 @@ describe('the past restocks, grouped', () => {
     expect(purchasesSummary).not.toHaveBeenCalled();
   });
 
+  it('leaves the shop out with one shop chosen at the top, starting at the years of that shop (issue #1139)', async () => {
+    show(<RestocksPage />, hq);
+    await head(/^2026/);
+    expect(purchasesSummary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'supplier', 'category', 'item'], branchId: hq });
+    expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
+    // Group by still offers the shop: leaving it out here never drops it from the person's own order.
+    expect(document.querySelector('.rt-groupby-now')?.textContent).toContain('Shop');
+  });
+
   it('reads a flat list remembered before issue #1139 once as grouped', async () => {
     localStorage.setItem(`bms.listView.restocks.${user}`, 'flat');
     show(<RestocksPage />);

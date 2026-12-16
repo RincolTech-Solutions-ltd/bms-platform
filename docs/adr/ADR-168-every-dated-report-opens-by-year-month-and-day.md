@@ -25,8 +25,12 @@ that every report open the same way as the sales: year, month, day, then that da
    category, item (a fixed chain). With one shop chosen at the top of the page the shop level is left out of every cash book
    list and the Expenses report, as All sales already does. The stock list is not dated and is unchanged.
 2. **Past purchases and Past usage open grouped.** Both used to open as the flat list until the person chose Grouped; they now
-   open grouped (year, month, day). A flat choice stored before this change is read once as grouped; a choice made after it
-   stands. The cash book lists were already always grouped.
+   open grouped, on the first level of the chain with nothing opened for the person: the shops when every shop is shown, or,
+   with one shop chosen at the top of the page, that shop's years (the shop level is left out and the groups are that shop's
+   own, as the grouped stock list already did). Purchases' Group by still lists the shop, so leaving it out on screen never
+   drops it from the person's own order. A remembered place of the same business day (ADR-140 decision 4) or a path in the
+   address (ADR-159) still reopens where the person was. A flat choice stored before this change is read once as grouped; a
+   choice made after it stands. The cash book lists were already always grouped.
 3. **The period at the top limits the drill-down.** Every one of these lists and the Expenses report keeps its period picker
    (Today, This week, This month, Custom) at the top, above the drill-down. Only the years, months and days inside the period
    appear, and every count and total is for the period alone. The cash book lists, which sum the rows they hold in the browser,

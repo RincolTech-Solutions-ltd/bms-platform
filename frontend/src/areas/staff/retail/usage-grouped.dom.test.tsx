@@ -69,10 +69,10 @@ function arrange(withCost: boolean) {
   }));
 }
 
-function show(me: typeof admin): ReactElement {
+function show(me: typeof admin, branch: string = ALL_BRANCHES): ReactElement {
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch: ALL_BRANCHES }}><UsageHistoryPage /></StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}><UsageHistoryPage /></StaffContext.Provider>
     </QueryClientProvider>
   );
 }
@@ -135,6 +135,16 @@ describe('Past usage and damage grouped (issue #816)', () => {
     fireEvent.click(bulb);
     await waitFor(() => expect(screen.getAllByTestId('usage-row')).toHaveLength(1));
     expect(history).toHaveBeenLastCalledWith(expect.objectContaining({ branchId: a, productId: 'p1', from: '2026-10-10', to: '2026-10-10' }));
+  });
+
+  // Issue #1139: with one shop chosen at the top of the page the shop level would be a single row: it starts at that shop's years.
+  it('leaves the shop out with one shop chosen at the top, starting at the years of that shop', async () => {
+    arrange(true);
+    render(show(admin, a));
+    const year = await head(/^2026/);
+    expect(year.textContent).toContain('UGX 5,250');
+    expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
+    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'category', 'item'], branchId: a });
   });
 
   // Issue #1139: a custom period at the top limits the years, months and days, and their totals are for it alone.

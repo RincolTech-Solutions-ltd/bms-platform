@@ -3,7 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, daysBefore, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ViewSwitch, useListView, type TreeKind } from './list-chain';
-import { USAGE_ORDER, USAGE_PLURALS, listUser, type ListSelection } from './list-chain-state';
+import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { periodTitle } from './sales-grouped-state';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -188,8 +188,9 @@ export function UsageHistoryPage() {
   const branch = all ? undefined : (branchId ?? undefined);
   const ready = (all || branchId !== null) && from <= to;
   // Issue #816: Flat list as it always was, or Grouped with the server's totals; issue #1139: shop, year, month, day, then
-  // category and item, as All sales opens.
+  // category and item, as All sales opens, the shop left out when one is chosen at the top of the page.
   const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER);
+  const shown = withoutShop([...USAGE_ORDER], branch !== undefined);
   const grouped = view.view === 'grouped' && kind === undefined;
   const page = useInfiniteQuery({
     queryKey: ['retail', 'usage-history', from, to, branch ?? 'all', productId, kind ?? 'both'],
@@ -238,7 +239,7 @@ export function UsageHistoryPage() {
       {grouped && ready && (
         <div data-tour="usage-history-list">
           <ListChain<UsageLevel, UsageSummaryGroup>
-            kind={usageKind({ productId })} filterKey={{ productId }} chain={[...USAGE_ORDER]} enabled={ready} view={view} rootLabel="Past usage and damage"
+            kind={usageKind({ productId })} filterKey={{ productId }} chain={shown} enabled={ready} view={view} rootLabel="Past usage and damage"
             range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
             renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
           />

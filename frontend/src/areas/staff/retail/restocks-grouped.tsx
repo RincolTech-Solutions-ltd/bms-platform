@@ -82,7 +82,7 @@ function RestockRows({ sel, status, render }: { sel: ListSelection; status: 'all
 
 export function GroupedRestocks({ view, range, status, render }: {
   view: ListViewState<PurchaseLevel>;
-  range: { from: string; to: string };
+  range: { from: string; to: string; branchId?: string };
   status: 'all' | 'posted' | 'voided';
   render: (p: Purchase) => React.ReactNode;
 }) {
