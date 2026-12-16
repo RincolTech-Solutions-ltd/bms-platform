@@ -1344,7 +1344,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   sale's `.cb-text strong` rows (Count stock's shape). #1087 review: `layout/item-scroll-checks.ts` climbs back up through rows
   not yet measured and holds the top row within 1px, in Chromium (`item-list.layout.test.ts`) and WebKit
   (`item-scroll.webkit.layout.test.ts`, in CI's WebKit step), and in 180px steps read three frames on, which found the spacers
-  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition; typing clears the arrow key flag; the live floor check answers an
+  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition (issue #1166: that check now
+  asserts the spacers' `transition-property: none` directly and reads the top row once it has stood still for two frames, still
+  within 1px, printing a reading three frames on that differs; the slowed offline copy mount is the median of three, worst under
+  2.5 times the limit); typing clears the arrow key flag; the live floor check answers an
   unknown `customer_id` 422 `unknown_customer` as resolve does. Issue #1091: a touch fling in Chromium with touch emulation
   (`item-list.layout.test.ts`, real touch events through CDP) climbs through rows not yet measured with no step back, no blank
   space and no stop after the finger lifts; it found the row divider's border making the first drawn row 1px shorter, so the

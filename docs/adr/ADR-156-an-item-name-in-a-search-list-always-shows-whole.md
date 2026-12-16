@@ -57,7 +57,13 @@ From the review of #1070. The decisions stand; four gaps are closed:
   also found the observer's report arriving after the new rows were painted (a jump of one or two rows), so rows newly drawn
   above the view while scrolling up are measured in the same commit and the top row is put back before paint; the observer
   still measures every other row. Only rows above the top row are read, and only while the list is scrolled down, so a key never
-  forces a layout.
+  forces a layout. Issue #1166: the fixed three frame reading failed now and then in WebKit on the hosted runner (20px, 3px and
+  5px on pull requests that did not touch the picker), because on a busy machine the scroll event, the new rows, their
+  measurement and the put back do not always land inside three frames. The second check now reads the top row once it has stood
+  still for two frames running (from three frames on, at most 60), still within 1px; the reading three frames on is printed
+  when it differs by more than 1px, so a jump seen for a frame shows in the CI log without failing the check. The spacer fix is
+  asserted directly instead (`transition-property` of the list is `none`). The cost: a jump the list puts back within the
+  settling frames is no longer a failure, only a line in the log.
   Whether a written `scrollTop` stops a finger's fling on a real iPhone is not something a desktop WebKit
   shows; that stays the check on a phone before the HATS rollout.
 - **A highlight stays in view.** A highlight moved by the arrow keys whose row grows past the bottom of the view when it is

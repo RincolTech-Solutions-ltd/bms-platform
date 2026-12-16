@@ -20,7 +20,7 @@ import { openLayout } from './open';
 //    makes every key dearer, or two of three passes dearer, still fails.
 //  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
 //    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
-//  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, under MOUNT_MS slowed 4 times.
+//  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too: the median of MOUNTS mounts slowed 4 times under MOUNT_MS, the worst under 2.5 times it.
 //  The frame time to the second animation frame, paint included, is printed with the numbers but not asserted.
 
 let browser: Browser;
@@ -39,6 +39,9 @@ const UNSLOWED_MS = 100;
 const SLOWED_MS = 100;
 /** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. */
 const MOUNT_MS = 1000;
+/** Issue #1166: the slowed mount is timed MOUNTS times on fresh pages and the median is gated (one 1065.6ms mount failed #1162 on a
+ *  busy hosted runner), with the worst under 2.5 times MOUNT_MS as the freeze guard, as gateKeys does for the keys. */
+const MOUNTS = 3;
 const SLOWDOWN = 4;
 const PASSES = 3;
 type Box = { x: number; y: number; width: number; height: number };
@@ -186,11 +189,16 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
   });
 
   it('on the sale screen\'s offline copy of 5,000 items: mounts in time, lists them, and filters on each key under the same two gates', async () => {
-    const slowPage = await opened(width, false, true, SLOWDOWN);
-    const mountSlow = await slowPage.evaluate(() => (window as unknown as { mountMs: number }).mountMs);
-    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x: ${mountSlow.toFixed(0)}ms`);
-    expect(mountSlow).toBeLessThan(MOUNT_MS);
-    await slowPage.close();
+    const mounts: number[] = [];
+    for (let i = 0; i < MOUNTS; i++) {
+      const slowPage = await opened(width, false, true, SLOWDOWN);
+      mounts.push(await slowPage.evaluate(() => (window as unknown as { mountMs: number }).mountMs));
+      await slowPage.close();
+    }
+    const all = mounts.map((t) => t.toFixed(0)).join(' ');
+    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x, ${MOUNTS} mounts: ${all}ms`);
+    expect([...mounts].sort((a, b) => a - b)[Math.floor(MOUNTS / 2)] as number, `median mount: ${all}ms`).toBeLessThan(MOUNT_MS);
+    expect(Math.max(...mounts), `worst mount: ${all}ms`).toBeLessThan(MOUNT_MS * 2.5);
     const page = await opened(width, false, true);
     console.log(`offline copy ${width}px: mount of the page, full speed: ${(await page.evaluate(() => (window as unknown as { mountMs: number }).mountMs)).toFixed(0)}ms`);
     expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
@@ -274,7 +282,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
     await page.close();
   });
 
-  it('keeps it still too three frames after each big step up, with no spacer left over from a transition', async () => {
+  it('keeps it still too after each big step up, once the rows have stood still for two frames, with spacers that take no transition', async () => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await checkBigStepsHold(page, width);
     await page.close();
