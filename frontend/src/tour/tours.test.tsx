@@ -234,6 +234,10 @@ function render(me: Me, path: string | undefined): string {
   });
   client.setQueryData(['staff-branches'], []);
   client.setQueryData(['retail', 'reorder'], { as_of: '2026-12-17', currency: 'UGX', truncated: false, suppliers: [] });
+  // What a supplier's Delivery days page reads (issue #1150), so its field and save button are in the static markup.
+  client.setQueryData(['retail', 'reorder', 'supplier', 's0000000-0000-4000-8000-000000000001'], {
+    supplier_id: 's0000000-0000-4000-8000-000000000001', supplier_name: 'Test Supplier 01', active: true, lead_days: 5, lead_days_used: 5,
+  });
   // What Plan and billing reads (issue #480): a paid business with one payment, fabricated.
   client.setQueryData(['billing'], {
     plan_code: 'test', plan_name: 'Test Plan', currency: 'UGX', monthly_minor: 10000, annual_months: 11, annual_minor: 110000,
