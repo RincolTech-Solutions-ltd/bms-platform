@@ -788,7 +788,7 @@ const salesGroupsStep: TourStep = {
   target: 'sales-groups',
   module: 'retail',
   title: 'Open a line',
-  body: 'Tap a line to go one level down: shop, year, month, salesperson, day, category and item. All, at the top of every level, goes on down with all of them. Each line shows its amount, and how many sales in small grey text. The way you came shows in one line above the list, starting with All; tap a place in it to go back, or All to go back to the top. A sale number on another page, such as a credit note, opens that sale here.',
+  body: 'Tap a line to go one level down: shop, year, month, salesperson, day, category and item. All, at the top of every level, goes on down with all of them. Each line shows its amount, and how many sales in small grey text. The way you came shows in one line above the list. Tap a place in it to go back, or All for the top. A sale number on another page, such as a credit note, opens that sale here.',
 };
 
 const groupByStep: TourStep = {
