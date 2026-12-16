@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { writeView } from './list-chain-state';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,6 +62,8 @@ let getCurrentPosition: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   localStorage.clear();
+  // Issue #1139: Past purchases and Past usage open grouped; these tests are about the flat list, so each person chose it.
+  for (const who of [owner, seller]) writeView(who.user_id ?? 'staff', 'usage', 'flat');
   getCurrentPosition = vi.fn((ok: (p: unknown) => void) => ok(position(0.31396, 32.5811, 12)));
   Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
 });

@@ -17,6 +17,7 @@ import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { ScreenLink } from './screen-link';
+import { useAddressText } from '../../../app/back';
 import { sayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
@@ -274,12 +275,12 @@ export function ExpenseRowActions({ row, onDeleted }: { row: Expense; onDeleted?
   );
 }
 
-/** Issue #816: each group of the expense records totals what was spent, by category as the old app did. */
+/** Issue #816: each group of the expense records totals what was spent. */
 const EXPENSE_FIGURES: CashFigures<Expense> = { amount: (r) => r.amount_minor, category: (r) => ({ id: r.category_id, name: r.category_name }) };
 
 /**
  * The expense records of a period in the drill-down (issue #1139: shop, year, month, day, then that day's records, each with
- * its full card, Edit and Delete as before). The Expense records list opens on the newest records; the Expenses report
+ * its full card, Edit and Delete as before; the shop left out when one is chosen at the top). The Expense records list opens on the newest records; the Expenses report
  * (`fromTop`) opens at the years and keeps its own place.
  */
 function ExpenseTree({ window, scope, list, fromTop, onVoided }: { window: ReturnType<typeof useWindow>; scope: string[] | undefined; list: 'expenses' | 'expensesReport'; fromTop?: boolean; onVoided?: (message: string) => void }) {
@@ -421,7 +422,8 @@ const VIEWS: { value: ReportView; label: string }[] = [
 export function ExpensesReportScreen() {
   const scope = useReadScope();
   const window = useWindow();
-  const [view, setView] = useState<ReportView>('days');
+  // The view is in the address (issue #1075, ADR-159), so Back from a record, or a reload, keeps it.
+  const [view, setView] = useAddressText<ReportView>('view', 'days', (raw) => VIEWS.some((v) => v.value === raw));
   const [by, setBy] = useState<ReportGroup>('category');
   const { show, toast } = useToast();
   const report = useQuery({

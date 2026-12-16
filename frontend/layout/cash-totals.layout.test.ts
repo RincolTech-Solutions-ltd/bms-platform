@@ -2,7 +2,7 @@ import { chromium, type Browser, type Locator } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
-// The expense records grouped with a total at every level (issue #816) on a phone 412 wide: shop, year, month, day and category
+// The expense records grouped with a total at every level (issue #816) on a phone 412 wide: shop, year, month and day
 // headers are 48px targets inside the phone, a long category name and a large total wrap instead of widening the page, every
 // total is in tabular figures, and a group has one border width all round and no gradient. The page is layout/cash-totals.html.
 
@@ -21,8 +21,8 @@ const WIDTH = 412;
 describe('cash book totals at 412px (#816)', () => {
   it('keeps every group header, its total and its words inside the phone', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    // The cash book opens on its newest records, down to their own day (issue #816), so the breadcrumb is what draws
-    // first; no level's rows are on screen there (issue #1060: the chosen group is named in the breadcrumb only).
+    // The cash book opens on its newest month (issues #816, #1139), so the breadcrumb is what draws first, over that
+    // month's days.
     await openLayout(page, 'layout/cash-totals.html', page.locator('.rt-group-trail').first());
 
     // Issue #1062: every row of a level is the catalogue's ListRow inside the level's own list.
@@ -72,8 +72,7 @@ describe('cash book totals at 412px (#816)', () => {
       await page.waitForTimeout(300);
     };
 
-    // The newest record opens on arrival, down to its own day (issue #1019's startOpen): whichever category sorts
-    // first alphabetically there (Rent, not the long one) and its day, already one header to check.
+    // The newest month opens on arrival (issue #1139's startOpen): its days are the headers to check.
     await visit();
 
     // Back to the top: both shops, with the voided record left out of the total and counted apart.
@@ -86,9 +85,9 @@ describe('cash book totals at 412px (#816)', () => {
     expect(shopB).toContain('UGX 4,000');
     expect(shopB).toContain('Spent in 1 expense');
 
-    // Shop A, down through its year, month and newest day (issue #1139; the first real row reaches each) to that day's
-    // categories: the long name and the large total this test is for are rows there, not drilled into any further. nth(1)
-    // is the first real row after the screen's own All (issue #1062: every row a ListRow in the level's list).
+    // Shop A, down through its year and month to its days (issue #1139; the first real row reaches each), then the newest
+    // day, which opens straight onto its records: the large total is on the rows on the way, the long category name on the
+    // record cards at the end. nth(1) is the first real row after the screen's own All (issue #1062).
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
@@ -97,7 +96,9 @@ describe('cash book totals at 412px (#816)', () => {
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
     await visit();
-    expect(await page.locator('.rt-drill-list .list-row', { hasText: 'Test transport, fuel and delivery costs' }).count(), 'the long category under the day').toBe(1);
+    const card = page.locator('.rt-card', { hasText: 'Test transport, fuel and delivery costs' });
+    expect(await card.count(), 'the long category on the day\'s record card').toBe(1);
+    expect((await card.boundingBox())?.width ?? WIDTH + 1, 'the card inside the phone').toBeLessThanOrEqual(WIDTH);
 
     expect(heads.length).toBeGreaterThanOrEqual(4);
     expect(totals.length).toBeGreaterThanOrEqual(3);

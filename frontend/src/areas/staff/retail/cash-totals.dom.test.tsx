@@ -12,8 +12,8 @@ import { cashGroups } from './cash-state';
 import { CASH_ORDER, EXPENSE_ORDER } from './list-chain-state';
 import { ALL_BRANCHES } from '../../../auth/branch';
 
-// Issue #816, as the owner's old app did: the cash book record lists show a total at every group level (shop, year, month, day,
-// and for expenses the category after the day, issue #1139), summed from the very rows the list shows, voided records counted apart. A fabricated
+// Issue #816, as the owner's old app did: the cash book record lists show a total at every group level (shop, year, month and,
+// since issue #1139, the day, which opens straight onto that day's records), summed from the very rows the list shows, voided records counted apart. A fabricated
 // set across two shops and two months; names and amounts are fabricated.
 
 const admin = mockMe('admin');
@@ -57,36 +57,26 @@ afterEach(() => {
 });
 
 describe('cash book totals at every level (issue #816), one screen at a time (issue #1019)', () => {
-  it('totals each shop, year, month, day and category of a fabricated set across two shops and two months', () => {
+  it('totals each shop, year, month and day of a fabricated set across two shops and two months', () => {
     show();
-    // The newest records are open on arrival (issue #816): the full path is already the breadcrumb, six deep (shop, year,
-    // month, day, category; issue #1139 put the day straight after the month), and the rows shown are that day's own
-    // expenses directly: the newest day, 7 October, holds only the rent.
-    expect(trailNames()).toHaveLength(6);
-    expect(trailNames()[4]).toBe('Wednesday 7 October 2026');
-    expect(document.body.textContent).toContain('Test item 03');
-    expect(document.body.textContent).not.toContain('Test item 01');
-
-    // The month crumb jumps back to the days of October, every one of them whatever its category; a day with only a
-    // voided record counts nothing and shows no total.
-    const trail1 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
-    fireEvent.click(trail1.getByRole('button', { name: 'October 2026' }));
+    // The newest month is open on arrival (issue #1139): the breadcrumb is the shop, the year and the month, and the screen
+    // lists that month's days, never one day picked for the person. No record is on screen until a day is chosen.
+    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'October 2026']);
+    expect(document.body.textContent).not.toContain('Test item 0');
     expect(head(/^Wednesday 7 October 2026/).textContent).toContain('UGX 10,000');
+    // A day with only a voided record counts nothing and shows no total.
     const sixth = head(/^Tuesday 6 October 2026/);
     expect(sixth.textContent).toContain('Nothing counted, 1 voided (not counted)');
     expect(sixth.querySelector('.list-row-amount')).toBeNull();
     const fifth = head(/^Monday 5 October 2026/);
     expect(fifth.textContent).toContain('UGX 5,000');
+    expect(fifth.textContent).toContain('2 expenses');
 
-    // A day opens onto its categories, and a category onto that day's records of it.
+    // A day opens straight onto that day's records, whatever their category.
     fireEvent.click(fifth);
-    const fuelGroup = head(/^Test Fuel/);
-    expect(fuelGroup.textContent).toContain('UGX 5,000');
-    expect(fuelGroup.textContent).toContain('2 expenses');
-    expect(document.body.textContent).not.toContain('Test Rent');
-    fireEvent.click(fuelGroup);
     expect(document.body.textContent).toContain('Test item 01');
     expect(document.body.textContent).toContain('Test item 02');
+    expect(document.body.textContent).not.toContain('Test item 03');
 
     // The year crumb jumps back to the months, September beside October.
     const trail3 = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement);
@@ -138,17 +128,19 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
-    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'September 2026', 'Sunday 20 September 2026', 'Test Fuel']);
+    // The newest month of the new period has one day only: it opens too, as there is nothing else to choose there.
+    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'September 2026', 'Sunday 20 September 2026']);
     expect(document.body.textContent).toContain('Test item 05');
   });
 
   it('shows the newest group open on arrival as the breadcrumb, not a long page of every shop, year and month', () => {
     show();
     // The point of issue #1019: a fresh visit never shows more than one level at a time, even on arrival; the cash
-    // book's own "open the newest" (issue #816) already answers "where the app restores place", so the whole path is a
-    // breadcrumb from the first paint, never every shop or month listed alongside it.
+    // book's own "open the newest" (issue #816, down to the month since issue #1139) already answers "where the app
+    // restores place", so the path is a breadcrumb from the first paint and only that month's days are listed.
     expect(trailNames()[0]).toBe('All records');
-    expect(document.querySelectorAll('ul.rt-drill-list > li').length).toBeLessThanOrEqual(2);
+    expect(within(document.body).queryAllByRole('button', { name: /^Test Branch B/ })).toHaveLength(0);
+    expect(within(document.body).queryAllByRole('button', { name: /^September 2026/ })).toHaveLength(0);
   });
 
   it('draws every amount in tabular figures, in a header a thumb can reach', () => {
@@ -176,7 +168,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
       </QueryClientProvider>,
     );
     expect(document.querySelector('.list-row-amount')).toBeNull();
-    // Savings keeps the default levels (shop, year, month, day; issue #1139), so arrival opens the newest day: back to the shops
+    // Savings keeps the default levels (shop, year, month, day; issue #1139), so arrival opens the newest month: back to the shops
     // (the root crumb) to read the one shop's own row, as the old nested view would have shown it from the first paint.
     const root = within(document.body.querySelector('nav[aria-label="Where you are"]') as HTMLElement).getByRole('button', { name: 'All records' });
     fireEvent.click(root);
@@ -212,7 +204,8 @@ describe.each([
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/test');
     draw();
     const start = depth();
-    expect(start).toBe((levels ?? CASH_ORDER).length);
+    // Arrival opens down to the newest month (issue #1139): shop, year and month; that month has several days.
+    expect(start).toBe((levels ?? CASH_ORDER).indexOf('month') + 1);
     for (let d = start - 1; d >= 0; d--) {
       act(() => window.history.back());
       await waitFor(() => expect(crumbs()).toBe(d));
@@ -276,22 +269,21 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
     fireEvent.click(head(/^November 2026/));
     expect(within(document.body).queryAllByRole('button', { name: /^Tuesday 10 November 2026/ })).toHaveLength(0);
     fireEvent.click(head(/^Friday 20 November 2026/));
-    fireEvent.click(head(/^Test Rent/));
     expect(document.body.textContent).toContain('Test item 13');
     expect(document.body.textContent).not.toContain('Test item 12');
   });
 
-  it('goes year, month, day and that day\'s records, the All row of a day being every record of the day', () => {
+  it('goes year, month, day and straight onto that day\'s records', () => {
     draw({ from: '2026-12-01', to: '2026-12-31' });
     fireEvent.click(head(/^Test Branch A/));
     fireEvent.click(head(/^2026/));
     fireEvent.click(head(/^December 2026/));
-    fireEvent.click(head(/^Tuesday 15 December 2026/));
-    expect(head(/^All/).textContent).toContain('UGX 3,500');
-    fireEvent.click(head(/^All/));
+    const day = head(/^Tuesday 15 December 2026/);
+    expect(day.textContent).toContain('UGX 3,500');
+    fireEvent.click(day);
     expect(document.body.textContent).toContain('Test item 14');
     expect(document.body.textContent).toContain('Test item 15');
-    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'December 2026', 'Tuesday 15 December 2026', 'All categories']);
+    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'December 2026', 'Tuesday 15 December 2026']);
   });
 
   it('says the period is empty when no record falls in it', () => {
@@ -299,8 +291,22 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
     expect(document.body.textContent).toContain('No expenses.');
   });
 
-  it('opens the newest day of the range on a list, never a day after it', () => {
+  it('opens the newest month of the range on a list, never a month after it', () => {
     draw({ from: '2026-10-01', to: '2026-11-30' }, false);
-    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'November 2026', 'Friday 20 November 2026', 'Test Rent']);
+    expect(trailNames()).toEqual(['All records', 'Test Branch A (BR1)', '2026', 'November 2026']);
+    expect(head(/^Friday 20 November 2026/)).toBeTruthy();
+    expect(head(/^Tuesday 10 November 2026/)).toBeTruthy();
+  });
+
+  it('leaves the shop out when one shop is chosen at the top of the page', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StaffContext.Provider value={{ me: admin, branch: a ?? null }}>
+          <RecordsByShop list="expensesReport" levels={EXPENSE_ORDER} range={{ from: '2026-11-16', to: '2026-12-16' }} fromTop figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(within(document.body).queryAllByRole('button', { name: /^Test Branch A/ })).toHaveLength(0);
+    expect(head(/^2026/).textContent).toContain('UGX 5,500');
   });
 });

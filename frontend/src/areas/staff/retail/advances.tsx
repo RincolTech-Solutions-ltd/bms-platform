@@ -13,7 +13,7 @@ import { CASHBOOK_READ, holds } from './permissions';
 import { ContactLinks } from './contact-links';
 import { BranchLink, ScreenLink, useAddress } from './screen-link';
 import { useToast } from './toast';
-import { BranchRequired, Gate, Problem, money, useBranchName, useSingleBranch } from './ui';
+import { BranchRequired, Gate, Money, Problem, money, useBranchName, useSingleBranch } from './ui';
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -254,18 +254,36 @@ export function RepaymentForm({ branchId, onSaved }: { branchId: string; onSaved
 
 const SHOW = [{ value: 'all', label: 'All advances' }, { value: 'owing', label: 'Still owing' }] as const;
 
+/** The advances that still owe but are dated outside the period (issue #1139), voided ones left out. */
+export function owingOutside(owing: readonly Advance[], range: { from: string; to: string }): Advance[] {
+  return owing.filter((a) => !a.voided && (a.balance_minor ?? 0) > 0 && ((a.business_date ?? '') < range.from || (a.business_date ?? '') > range.to));
+}
+
 export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
   const scope = useReadScope();
   const [openOnly, setOpenOnly] = useState(false);
-  // Issue #1139: the days at the top, as on the other cash book lists. Still owing is every advance with a balance, whatever
-  // its day, so a debt is never hidden by the period; the period then gives way to a line that says so.
+  // Issue #1139: the days at the top, above Show, as on the other cash book lists. Still owing is every advance with a balance,
+  // whatever its day, so a debt is never hidden by the period; the period then gives way to a line that says so.
   const window = useWindow();
   const range: { from?: string; to?: string } = openOnly ? {} : window.query;
   const rows = useQuery({ queryKey: ['retail', 'advances', scope, openOnly, range.from, range.to], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly, ...range }) });
+  // Under All advances, the advances outside the period that still owe are said in one line, so the money owed is never
+  // quietly left out of what the list shows (the same request as Still owing, so switching to it is instant).
+  const owing = useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled: !openOnly });
+  const outside = openOnly ? [] : owingOutside(owing.data ?? [], window.query);
   return (
     <section aria-label="Advances">
-      <Segmented label="Show" options={SHOW} value={openOnly ? 'owing' : 'all'} onChange={(v) => setOpenOnly(v === 'owing')} />
       {openOnly ? <p className="hint" data-testid="advances-any-day">Every advance with a balance, whatever its day.</p> : <WindowFields id="advance-list" window={window} />}
+      <Segmented label="Show" options={SHOW} value={openOnly ? 'owing' : 'all'} onChange={(v) => setOpenOnly(v === 'owing')} />
+      {outside.length > 0 && (
+        <div className="cluster" data-testid="advances-owing-outside">
+          <p className="hint">
+            {outside.length === 1 ? '1 advance from other days still owes' : `${outside.length} advances from other days still owe`}{' '}
+            <Money minor={outside.reduce((n, a) => n + (a.balance_minor ?? 0), 0)} />.
+          </p>
+          <button type="button" className="btn-sm" onClick={() => setOpenOnly(true)}>Show Still owing</button>
+        </div>
+      )}
       {rows.isError && <Problem error={rows.error} />}
       {rows.isPending && <p className="loading">Loading</p>}
       {rows.data && (

@@ -172,10 +172,25 @@ describe('the past restocks, grouped', () => {
     listPurchases.mockResolvedValue({ items: [restock] });
   });
 
-  it('is the flat list of restocks until Grouped is chosen', async () => {
+  // Issue #1139: Past purchases opens grouped, year, month and day as All sales does; the flat list once chosen stays.
+  it('opens grouped by year, month and day until the flat list is chosen, then stays flat', async () => {
+    show(<RestocksPage />);
+    await head(/^Test Branch/);
+    expect(purchasesSummary.mock.calls[0]?.[0]).toMatchObject({ chain: ['branch', 'year', 'month', 'day', 'supplier', 'category', 'item'] });
+    fireEvent.click(screen.getByRole('radio', { name: 'Flat list' }));
+    expect(await screen.findByText('RP00000001')).toBeTruthy();
+    cleanup();
+    purchasesSummary.mockClear();
     show(<RestocksPage />);
     expect(await screen.findByText('RP00000001')).toBeTruthy();
     expect(purchasesSummary).not.toHaveBeenCalled();
+  });
+
+  it('reads a flat list remembered before issue #1139 once as grouped', async () => {
+    localStorage.setItem(`bms.listView.restocks.${user}`, 'flat');
+    show(<RestocksPage />);
+    await head(/^Test Branch/);
+    expect(localStorage.getItem(`bms.listView.restocks.${user}`)).toBe('grouped');
   });
 
   it('groups by the chain with the counts, the voided apart and the cost the server sent', async () => {
@@ -199,7 +214,7 @@ describe('the past restocks, grouped', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Grouped' }));
     fireEvent.click(await head(/Test Supplier 01/));
     await screen.findByText('RP00000001');
-    expect(purchasesSummary.mock.calls.map((c) => c[0]).find((q) => q.level === 'supplier')).toMatchObject({ status: 'voided' });
+    expect(purchasesSummary.mock.calls.map((c) => c[0]).filter((q) => q.level === 'supplier').at(-1)).toMatchObject({ status: 'voided' });
     expect(listPurchases).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 's1', status: 'voided' }));
   });
 

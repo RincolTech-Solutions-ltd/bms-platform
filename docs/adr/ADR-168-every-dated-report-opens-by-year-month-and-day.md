@@ -18,36 +18,44 @@ that every report open the same way as the sales: year, month, day, then that da
 
 ## Decision
 
-1. **Day straight after month.** The usual chains are: cash book lists (Savings, Banking, Withdrawals, Advances) shop, year,
-   month, day; Expenses shop, year, month, day, category; Purchases shop, year, month, day, supplier, category, item (and size
-   and colour last where offered); Past usage and damage shop, year, month, day, category, item. Category, item and supplier stay
-   available in Group by and follow the day, as on All sales. The day level ends on that day's records with the same cards as
-   before. The stock list is not dated and is unchanged.
-2. **The period at the top limits the drill-down.** Every one of these lists and the Expenses report keeps its period picker
+1. **Day straight after month.** The usual chains are: cash book lists (Savings, Banking, Withdrawals, Advances) and Expenses
+   shop, year, month, day, the day opening straight onto that day's records with the same cards as before (Expenses has no
+   category level any more); Purchases shop, year, month, day, supplier, category, item (and size and colour last where
+   offered), its supplier, category and item still movable in its Group by; Past usage and damage shop, year, month, day,
+   category, item (a fixed chain). With one shop chosen at the top of the page the shop level is left out of every cash book
+   list and the Expenses report, as All sales already does. The stock list is not dated and is unchanged.
+2. **Past purchases and Past usage open grouped.** Both used to open as the flat list until the person chose Grouped; they now
+   open grouped (year, month, day). A flat choice stored before this change is read once as grouped; a choice made after it
+   stands. The cash book lists were already always grouped.
+3. **The period at the top limits the drill-down.** Every one of these lists and the Expenses report keeps its period picker
    (Today, This week, This month, Custom) at the top, above the drill-down. Only the years, months and days inside the period
    appear, and every count and total is for the period alone. The cash book lists, which sum the rows they hold in the browser,
    also filter those rows to the period, so a row handed to the list from outside it never shows. Advances gains the picker its
-   sibling lists have; under "Still owing" it gives way to a line saying every advance with a balance shows, whatever its day,
-   so a debt is never hidden by the period.
-3. **The Expenses report opens by year, month and day.** Its first view is the drill-down of the period's expense records,
-   opened at the top (the years, or the shops), with its own remembered place (`expensesReport`); the totals by category, item,
-   shop or month are its second view ("Totals"), not removed. The Expense records list on the Expenses screen still opens on its
-   newest records.
-4. **An old usual order remembered in the browser moves to the new one.** A chain stored before this change that is exactly
-   the old usual order of that list (it is what a new user started with, or what "Use the usual order" wrote) is replaced by
-   the new usual order when read, and written back; a chain the person changed is kept as it is (`migrateChain`,
-   `list-chain-state.ts`).
-5. **The usage summary groups by year and by day.** `group_by` and `level` accept `year` (key `2026`, `from` 1 January, `to`
+   sibling lists have, above its Show control. Under "All advances", the advances dated outside the period that still owe are
+   said in one line (how many and how much) with a button to Still owing, so the money owed is never quietly under-reported;
+   under "Still owing" the picker gives way to a line saying every advance with a balance shows, whatever its day.
+4. **Arrival opens the newest month, not a day.** A cash book list (not the report) opens on its newest month's days, the
+   breadcrumb naming the shop, the year and the month; below the month a level opens on its own only when it holds a single
+   group (the month had one day), so nothing is hidden and no one-row screen is left to tap.
+5. **The Expenses report opens by year, month and day.** Its first view is the drill-down of the period's expense records,
+   opened at the top (the years, or the shops when every shop is shown), with its own remembered place (`expensesReport`); the
+   totals by category, item, shop or month are its second view ("Totals"), not removed. Which view is open is in the address
+   (`?view=`, ADR-159), so Back from a record and a reload keep it.
+6. **An old usual order of Past purchases remembered in the browser moves to the new one.** Purchases is the only dated list
+   whose chain is read back from the browser (it has Group by; the cash book lists and Past usage always draw their own fixed
+   chain, so nothing stored can hold them back). A purchases chain stored before this change that is exactly the old usual order
+   (what a new user started with, or what "Use the usual order" wrote) is replaced by the new usual order when read, and written
+   back; a chain the person changed is kept as it is (`migrateChain`, `list-chain-state.ts`).
+7. **The usage summary groups by year and by day.** `group_by` and `level` accept `year` (key `2026`, `from` 1 January, `to`
    31 December, twelve a page) and `day` (key `2026-10-12`, `from` and `to` that day, thirty-one a page), newest first and
    paged by `next_to` as the month already was.
 
 ## Consequences
 
 - Every dated list reads the same way: a person who knows All sales knows Expenses, Savings, Purchases and the rest.
-- A person who deliberately ordered a list differently keeps that order; one who never touched Group by sees the new one.
-- One more tap to reach a category inside a month on Expenses (it now sits under the day); Group by can put it back above the
-  day for anyone who wants that.
+- A person who deliberately ordered Past purchases differently keeps that order; one who never touched Group by sees the new one.
+- Expenses by category inside a day is no longer a level: the day lists its records, each naming its category, and the totals
+  by category stay on the Expenses report's Totals view.
 - Advances "All advances" now shows the last 30 days by default instead of every advance ever, like its sibling lists.
 - To watch: a report period of many months loads every expense record of it into the browser for the Expenses report's drill-down,
-  as the Expense records list already did; if periods of years become common the cash book lists would need a server summary like
-  Purchases and Usage.
+  as the Expense records list already did; a server summary for long Custom ranges is follow-up issue #1141.

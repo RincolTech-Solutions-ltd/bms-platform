@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { writeView } from './list-chain-state';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,7 +53,11 @@ const { PROFIT } = await import('./permissions');
 
 // The remembered drill-down place (issue #1019) is real localStorage, so one test must never leave the next one a
 // stale place to open on.
-beforeEach(() => localStorage.clear());
+// Issue #1139: Past purchases and Past usage open grouped; these tests are about the flat list, so each person chose it.
+beforeEach(() => {
+  localStorage.clear();
+  writeView(owner.user_id ?? 'staff', 'restocks', 'flat');
+});
 afterEach(() => {
   cleanup();
   sessionStorage.clear();

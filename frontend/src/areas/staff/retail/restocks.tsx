@@ -175,11 +175,14 @@ export function RestocksPage() {
       </div>
       <ViewSwitch view={list.view} onChange={list.setView} />
       {grouped && <ListGroupBy chain={chained.chain} order={order} names={PURCHASE_NAMES} onChange={list.setChain} />}
+      {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && (
-        <GroupedRestocks
-          view={chained} range={{ from, to }} status={status}
-          render={(p) => <RestockCard key={p.id} purchase={p} supplier={names.get(p.supplier_id)} onDone={setMessage} />}
-        />
+        <div data-tour="restocks-list">
+          <GroupedRestocks
+            view={chained} range={{ from, to }} status={status}
+            render={(p) => <RestockCard key={p.id} purchase={p} supplier={names.get(p.supplier_id)} onDone={setMessage} />}
+          />
+        </div>
       )}
       {!grouped && page.isPending && <p className="loading">Loading</p>}
       {!grouped && <Problem error={page.error} />}

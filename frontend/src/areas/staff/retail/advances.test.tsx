@@ -73,12 +73,27 @@ describe('advance list, detail and outstanding report', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing, settled]);
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
-    // Issue #1139: the days at the top, as on the other cash book lists.
-    expect(out).toContain('period-picker');
+    // Issue #1139: the days at the top, above Show, as on the other cash book lists.
+    expect(out.indexOf('period-picker')).toBeGreaterThan(-1);
+    expect(out.indexOf('period-picker')).toBeLessThan(out.indexOf('>All advances<'));
+    expect(out).not.toContain('advances-owing-outside');
     expect(out).toContain('owes UGX 400,000');
     expect(out).toContain('fully repaid');
     expect(out).toMatch(/aria-checked="true"[^>]*>All advances</);
     expect(out).toContain('>Still owing<');
+  });
+
+  it('says under All advances what older advances outside the days still owe, with a way to Still owing (issue #1139)', () => {
+    const client = new QueryClient();
+    const old1: Advance = { ...owing, id: 'a3', advance_no: 'ADV-000003', business_date: daysBefore(today, 90), balance_minor: 70000 };
+    const old2: Advance = { ...owing, id: 'a4', advance_no: 'ADV-000004', business_date: daysBefore(today, 60), balance_minor: 30000 };
+    const voidedOld: Advance = { ...old2, id: 'a5', voided: true };
+    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing]);
+    client.setQueryData(['retail', 'advances', undefined, true, undefined, undefined], [owing, old1, old2, voidedOld]);
+    const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
+    expect(out).toContain('2 advances from other days still owe');
+    expect(out).toContain('UGX 100,000');
+    expect(out).toContain('>Show Still owing<');
   });
 
   const detail: Advance = { ...owing, by_name: 'Test Admin 01', repayments: [

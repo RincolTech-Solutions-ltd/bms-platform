@@ -145,11 +145,12 @@ describe('expense records, report and lists', () => {
     { id: 'x2', branch_id: branch, business_date: today, amount_minor: 1000, category_name: 'Utilities', item_name: 'Others', explanation: 'Generator oil', voided: true, void_reason: 'Wrong day' },
   ];
 
-  it('lists expenses grouped by shop and month with Edit and Delete only for a holder of the void permission (issue #830)', () => {
+  it('lists expenses grouped by year, month and day with Edit and Delete only for a holder of the void permission (issue #830)', () => {
     const client = new QueryClient();
     client.setQueryData(['retail', 'expenses', [branch], daysBefore(today, 30), today], rows);
     const admin = page('admin', <ExpenseRecords />, client);
-    expect(admin).toContain('Test Branch A');
+    // One shop is chosen at the top of the page, so the shop level is left out (issue #1139).
+    expect(admin).not.toContain('list-row-title">Test Branch A');
     expect(admin).toContain('Transport / Fuel, for Test Vendor 01');
     expect(admin).toContain('Generator oil');
     expect(admin).toContain('>Delete<');
@@ -179,11 +180,12 @@ describe('expense records, report and lists', () => {
     const out = page('admin', <ExpensesReportScreen />, client);
     const picker = out.indexOf('period-picker');
     const views = out.indexOf('By year, month and day');
-    const shop = out.indexOf('Test Branch A');
-    // The period first, then the choice of view, then the drill-down opened at the top (the shop, not the newest records).
+    const year = out.indexOf(`list-row-title">${today.slice(0, 4)}<`);
+    // The period first, then the choice of view, then the drill-down opened at the top (the years: one shop is chosen at
+    // the top of the page, so the shop level is left out), not the newest records.
     expect(picker).toBeGreaterThan(-1);
     expect(views).toBeGreaterThan(picker);
-    expect(shop).toBeGreaterThan(views);
+    expect(year).toBeGreaterThan(views);
     expect(out).toContain('>Totals<');
     expect(out).not.toContain('Transport / Fuel');
     // The By category, By item, By shop, By month choice is under Totals, not on the first view.

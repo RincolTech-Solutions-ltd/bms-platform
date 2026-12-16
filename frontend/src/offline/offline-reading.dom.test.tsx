@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeView } from '../areas/staff/retail/list-chain-state';
 import { api } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { StaffContext } from '../areas/staff/context';
@@ -147,6 +148,8 @@ describe('reading offline from the kept figures', () => {
 
   it('shows past usage and damage with no network', async () => {
     const { UsageHistoryPage } = await import('../areas/staff/retail/usage-history');
+    // Issue #1139: the page opens grouped; this reads the kept flat list, as a person who chose it sees it.
+    writeView(me.user_id ?? 'staff', 'usage', 'flat');
     routes['/api/v1/retail/stock/movements'] = {
       items: [{ id: 'm-1', at: `${TODAY}T08:00:00Z`, branch_id: branch, product_id: 'p-1', code: 'TP-01', description: 'Test paint offline', unit: 'litre', kind: 'damage', qty: '-1.000', note: 'Tin fell' }],
     };

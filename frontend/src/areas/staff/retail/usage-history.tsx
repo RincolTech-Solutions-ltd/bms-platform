@@ -234,12 +234,15 @@ export function UsageHistoryPage() {
         </div>
       )}
       {kind === undefined && <ViewSwitch view={view.view} onChange={view.setView} />}
+      {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && ready && (
-        <ListChain<UsageLevel, UsageSummaryGroup>
-          kind={usageKind({ productId })} filterKey={{ productId }} chain={[...USAGE_ORDER]} enabled={ready} view={view} rootLabel="Past usage and damage"
-          range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
-          renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
-        />
+        <div data-tour="usage-history-list">
+          <ListChain<UsageLevel, UsageSummaryGroup>
+            kind={usageKind({ productId })} filterKey={{ productId }} chain={[...USAGE_ORDER]} enabled={ready} view={view} rootLabel="Past usage and damage"
+            range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
+            renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
+          />
+        </div>
       )}
       {!grouped && <>
       {ready && page.isPending && <p className="loading">Loading</p>}

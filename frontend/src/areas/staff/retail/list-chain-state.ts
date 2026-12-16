@@ -73,12 +73,12 @@ export const USAGE_ORDER: readonly UsageLevel[] = ['branch', 'year', 'month', 'd
 export const USAGE_PLURALS: Record<UsageLevel, string> = { branch: 'shops', year: 'years', month: 'months', day: 'days', category: 'categories', item: 'items' };
 
 /**
- * The cash book levels (issue #816). Issue #1139: every list opens as All sales does, shop, year, month, then the day and that
- * day's records; for expenses the category may follow the day.
+ * The cash book levels (issue #816). Issue #1139: every list opens as All sales does, shop, year, month, then the day, which
+ * opens straight onto that day's records; expenses too (no category level after the day).
  */
 export type CashLevel = 'branch' | 'year' | 'month' | 'category' | 'day';
 export const CASH_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'day'];
-export const EXPENSE_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'day', 'category'];
+export const EXPENSE_ORDER: readonly CashLevel[] = CASH_ORDER;
 export const CASH_PLURALS: Record<CashLevel, string> = { branch: 'shops', year: 'years', month: 'months', category: 'categories', day: 'days' };
 
 /** Who the remembered choice belongs to: the user's id, never an email or a phone number. */
@@ -88,18 +88,17 @@ const chainKey = (user: string, list: ListName) => `bms.listChain.${list}.${user
 const viewKey = (user: string, list: ListName) => `bms.listView.${list}.${user}`;
 
 /**
- * Issue #1139: the usual orders before the day came straight after the month, each with the order that replaces it. A chain
- * remembered in the browser that is exactly an old usual order was never chosen by the person (it is what "Use the usual
- * order" wrote), so it moves to the new one; a chain the person changed is kept as it is.
+ * Issue #1139: the usual orders of Past purchases before the day came straight after the month, each with the order that replaces
+ * it. Purchases is the one dated list whose chain is read back from the browser (it has Group by); the cash book lists and Past
+ * usage always draw their own fixed chain. A remembered chain that is exactly an old usual order was never chosen by the person
+ * (it is what a new user started with, or what "Use the usual order" wrote), so it moves to the new one; a chain the person
+ * changed is kept as it is.
  */
 const OLD_USUAL: Partial<Record<ListName, readonly (readonly [readonly string[], readonly string[]])[]>> = {
   restocks: [
     [['branch', 'year', 'month', 'supplier', 'day', 'category', 'item'], PURCHASE_ORDER],
     [['branch', 'year', 'month', 'supplier', 'day', 'category', 'item', 'variant'], PURCHASE_ALL],
   ],
-  usage: [[['branch', 'month', 'category', 'item'], USAGE_ORDER]],
-  expenses: [[['branch', 'year', 'month', 'category', 'day'], EXPENSE_ORDER]],
-  ...Object.fromEntries((['bankings', 'savings', 'withdrawals', 'advances'] as const).map((l) => [l, [[['branch', 'year', 'month'], CASH_ORDER]]])),
 };
 
 /** A remembered chain, moved to the new usual order when it is exactly an old usual order of that list (issue #1139). */
@@ -129,20 +128,37 @@ export function writeChainOf(user: string, list: ListName, chain: readonly strin
   }
 }
 
-/** Whether the list is drawn flat (the way it always was) or grouped by the chain; flat until the person chooses. */
+/** Whether the list is drawn flat (the way it always was) or grouped by the chain; flat until the person chooses, except Past purchases and Past usage (grouped, issue #1139). */
 export type ListView = 'flat' | 'grouped';
 
+/**
+ * Issue #1139: Past purchases and Past usage open grouped (year, month, day, as All sales) unless the person chose the flat list
+ * since; a flat choice stored before this change is read once as grouped, then any later choice stands.
+ */
+const OPENS_GROUPED: readonly ListName[] = ['restocks', 'usage'];
+const viewMovedKey = (user: string, list: ListName) => `bms.listView1139.${list}.${user}`;
+
 export function readView(user: string, list: ListName): ListView {
+  const opensGrouped = OPENS_GROUPED.includes(list);
   try {
-    return localStorage.getItem(viewKey(user, list)) === 'grouped' ? 'grouped' : 'flat';
+    const stored = localStorage.getItem(viewKey(user, list));
+    if (!opensGrouped) return stored === 'grouped' ? 'grouped' : 'flat';
+    if (localStorage.getItem(viewMovedKey(user, list)) === null) {
+      localStorage.setItem(viewMovedKey(user, list), '1');
+      if (stored === 'flat') localStorage.setItem(viewKey(user, list), 'grouped');
+      return 'grouped';
+    }
+    return stored === 'flat' ? 'flat' : 'grouped';
   } catch {
-    return 'flat';
+    return opensGrouped ? 'grouped' : 'flat';
   }
 }
 
 export function writeView(user: string, list: ListName, view: ListView): void {
   try {
     localStorage.setItem(viewKey(user, list), view);
+    // A choice made now stands: it is never moved to grouped again (issue #1139).
+    if (OPENS_GROUPED.includes(list)) localStorage.setItem(viewMovedKey(user, list), '1');
   } catch {
     // A private window or blocked storage: the choice lasts until the page is left.
   }

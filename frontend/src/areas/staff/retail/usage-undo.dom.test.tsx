@@ -2,7 +2,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeView } from './list-chain-state';
 import type { Me } from '../../../api/client';
 import type { StockMovement } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
@@ -40,6 +41,11 @@ const { undoOffered, undoneWords } = await import('./usage-undo');
 const { DoneToast, doneToasts } = await import('./toast');
 const { RetailError } = await import('../../../api/retail');
 const { movementWords } = await import('./item-page');
+
+// Issue #1139: Past usage opens grouped; these tests are about the flat list, so each person chose it.
+beforeEach(() => {
+  for (const who of [admin, seller]) writeView(who.user_id ?? 'staff', 'usage', 'flat');
+});
 
 afterEach(() => {
   cleanup();

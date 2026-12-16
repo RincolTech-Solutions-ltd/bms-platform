@@ -43,8 +43,22 @@ describe('what is remembered', () => {
     writeChainOf('u1', 'stock', ['category', 'branch']);
     expect(readView('u1', 'stock')).toBe('grouped');
     expect(readView('u2', 'stock')).toBe('flat');
-    expect(readView('u1', 'restocks')).toBe('flat');
+    expect(readView('u1', 'stock')).toBe('grouped');
     expect(readChainOf('u1', 'stock', STOCK_ORDER)).toEqual(['category', 'branch']);
+  });
+
+  // Issue #1139: Past purchases and Past usage open grouped (year, month, day, as All sales).
+  it('opens Past purchases and Past usage grouped, reads an old flat once as grouped, then keeps a later choice', () => {
+    expect(readView('u1', 'restocks')).toBe('grouped');
+    expect(readView('u1', 'usage')).toBe('grouped');
+    localStorage.setItem('bms.listView.usage.u2', 'flat');
+    expect(readView('u2', 'usage')).toBe('grouped');
+    expect(localStorage.getItem('bms.listView.usage.u2')).toBe('grouped');
+    writeView('u2', 'usage', 'flat');
+    expect(readView('u2', 'usage')).toBe('flat');
+    expect(readView('u2', 'usage')).toBe('flat');
+    // A list that is not dated is untouched.
+    expect(readView('u3', 'stock')).toBe('flat');
   });
 
   it('survives blocked storage', () => {
@@ -98,7 +112,8 @@ describe('the usual orders put the day straight after the month (issue #1139)', 
   it('has the day right after the month in every dated list', () => {
     expect(PURCHASE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'supplier', 'category', 'item']);
     expect(PURCHASE_ALL).toEqual([...PURCHASE_ORDER, 'variant']);
-    expect(EXPENSE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'category']);
+    // The day opens straight onto that day's records: no category level after it.
+    expect(EXPENSE_ORDER).toEqual(['branch', 'year', 'month', 'day']);
     expect(CASH_ORDER).toEqual(['branch', 'year', 'month', 'day']);
     expect(USAGE_ORDER).toEqual(['branch', 'year', 'month', 'day', 'category', 'item']);
   });
@@ -122,14 +137,9 @@ describe('the usual orders put the day straight after the month (issue #1139)', 
     expect(readChainOf('u2', 'restocks', PURCHASE_ORDER, PURCHASE_ALL)).toEqual(shorter);
   });
 
-  it('moves the old usual order of each other dated list, and only of that list', () => {
-    expect(migrateChain('expenses', ['branch', 'year', 'month', 'category', 'day'])).toEqual([...EXPENSE_ORDER]);
-    expect(migrateChain('savings', ['branch', 'year', 'month'])).toEqual([...CASH_ORDER]);
-    expect(migrateChain('bankings', ['branch', 'year', 'month'])).toEqual([...CASH_ORDER]);
-    expect(migrateChain('usage', ['branch', 'month', 'category', 'item'])).toEqual([...USAGE_ORDER]);
-    // The stock list is not dated: nothing moves.
+  it('moves only the purchases chain: the other dated lists draw a fixed chain and read none back', () => {
+    expect(migrateChain('usage', ['branch', 'month', 'category', 'item'])).toEqual(['branch', 'month', 'category', 'item']);
+    expect(migrateChain('expenses', ['branch', 'year', 'month', 'category', 'day'])).toEqual(['branch', 'year', 'month', 'category', 'day']);
     expect(migrateChain('stock', ['branch', 'category'])).toEqual(['branch', 'category']);
-    // An old usual order of another list is a choice here.
-    expect(migrateChain('expenses', ['branch', 'year', 'month'])).toEqual(['branch', 'year', 'month']);
   });
 });
