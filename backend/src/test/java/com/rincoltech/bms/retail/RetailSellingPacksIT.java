@@ -533,7 +533,7 @@ class RetailSellingPacksIT extends IntegrationTest {
 
     /**
      * Review of #1225: a price typed on a new quotation that differs from the list is a changed price, as on a sale: saved
-     * at the typed price with its reason kept on the line (V175) by someone who may change prices, refused for anyone else.
+     * at the typed price with its reason kept on the line (V176) by someone who may change prices, refused for anyone else.
      */
     @Test
     void aTypedQuotationPriceKeepsItsReasonAndNeedsTheOverride() {

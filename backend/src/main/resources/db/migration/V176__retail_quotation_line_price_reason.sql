@@ -1,4 +1,4 @@
--- V175: the reason kept with a quotation line priced away from the price list (issue #1216, review of #1225).
+-- V176: the reason kept with a quotation line priced away from the price list (issue #1216, review of #1225).
 --
 -- New quotation now prices its lines from the customer's price list while it is drafted, as Record a sale does, and a price the
 -- person types that differs from the list is a changed price with its reason, as on a sale. The sale keeps that reason on its
@@ -11,7 +11,7 @@
 -- cannot fail. retail_quotation_lines stays append-only (V46) and keeps its grants and forced row-level security; lock_timeout is
 -- five seconds as in V171, so the migration fails and is retried rather than queueing readers behind it.
 --
--- V174 is the naming suggestions (#1210, merged); this takes the next number.
+-- V175 is the data export weekly email error (#1227); this takes the next number.
 
 SET LOCAL lock_timeout = '5s';
 

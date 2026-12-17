@@ -685,7 +685,7 @@ reserves nothing), with one idempotency key per draft kept in the tab like a sal
 by the same server rules, so the price shown is the price saved (issue #1216). Choosing another customer reprices every line, a typed price included; a typed price that differs
 is a changed price with its reason, as on a sale. Without a customer no list applies and the item's own price for the unit is shown. The check answers whoever may sell or issue documents at the branch;
 with neither, the form shows no figure and says "Priced from the customer's list when saved". A changed price needs `retail.price.override`, as the server refuses
-it otherwise, and its reason is kept on the quotation line (V175). A failed check offers "Check the prices again". An open quotation can be cancelled with a reason, or made into a sale (how it is paid, a
+it otherwise, and its reason is kept on the quotation line (V176). A failed check offers "Check the prices again". An open quotation can be cancelled with a reason, or made into a sale (how it is paid, a
 date for credit unless the buyer has terms, keep the quoted prices, also make the invoice) by a user who holds `retail.sale.create` at its branch; an expired one says it cannot be
 converted. **A sale** shows a Documents panel under the saved receipt and under an opened sale (All sales, Credit sales): the documents it has, and Make invoice and Make
 delivery note for those it lacks (a checkbox shows the prices on the delivery note, off by default); a voided sale offers none. **A stock move** shows Make delivery note on its

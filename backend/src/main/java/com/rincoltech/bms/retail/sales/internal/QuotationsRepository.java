@@ -145,7 +145,7 @@ class QuotationsRepository {
                         l.saleQty(),
                         l.saleUnitPriceMinor(),
                         l.unitFactor(),
-                        // Issue #1216: a price changed from the list keeps its reason, as a sale line does (V175).
+                        // Issue #1216: a price changed from the list keeps its reason, as a sale line does (V176).
                         l.pricing() != null && "override".equals(l.pricing().source())
                                 ? l.pricing().overrideReason()
                                 : null)
