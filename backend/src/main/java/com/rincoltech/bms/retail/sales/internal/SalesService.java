@@ -103,6 +103,7 @@ class SalesService {
 
     static final String SALE = "retail.sale";
     static final String SALE_VOID = "retail.sale_void";
+    static final String SALE_CREATE = "retail.sale.create";
     /** Who may read cost, and so be told the lowest price a minimum profit band allows (issue #1064). */
     static final String COST_READ = "retail.profit.read";
 
@@ -1227,8 +1228,17 @@ class SalesService {
      */
     @Transactional(readOnly = true)
     Resolution resolve(ResolveRequest r) {
+        // Issue #1216: asked by Record a sale (retail.sale.create) and by New quotation (retail.document.issue),
+        // so a person who may quote at the branch but not sell sees the price the quotation will be saved at.
+        // The scope is the one held at the requested branch, the sale's first.
+        Principal principal = CurrentPrincipal.require();
+        String asker = r.branchId() != null
+                        && !principal.may(SALE_CREATE, r.branchId())
+                        && principal.may(DocumentsService.ISSUE, r.branchId())
+                ? DocumentsService.ISSUE
+                : principal.hasPermission(SALE_CREATE) ? SALE_CREATE : DocumentsService.ISSUE;
         capabilities.require(RetailCapabilities.PRICE_LISTS);
-        UUID branch = branches.resolveStocking("retail.sale.create", r.branchId());
+        UUID branch = branches.resolveStocking(asker, r.branchId());
         // The same refusal as the sale: a store never sells, so it is not priced either (ADR-048, ADR-104).
         branches.requireSells(branch, "branch_id");
         LocalDate today = clock.today(tenant.profile().timezone());

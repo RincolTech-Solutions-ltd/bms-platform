@@ -130,8 +130,8 @@ class QuotationsRepository {
     void insertLine(UUID quotationId, NewLine l) {
         jdbc.sql("""
                         INSERT INTO retail_quotation_lines (id, tenant_id, quotation_id, line_no, product_id, qty, unit_price_minor,
-                            line_total_minor, sale_unit_id, sale_qty, sale_unit_price_minor, unit_factor)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            line_total_minor, sale_unit_id, sale_qty, sale_unit_price_minor, unit_factor, price_override_reason)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """)
                 .params(
                         l.id(),
@@ -144,7 +144,11 @@ class QuotationsRepository {
                         l.saleUnitId(),
                         l.saleQty(),
                         l.saleUnitPriceMinor(),
-                        l.unitFactor())
+                        l.unitFactor(),
+                        // Issue #1216: a price changed from the list keeps its reason, as a sale line does (V175).
+                        l.pricing() != null && "override".equals(l.pricing().source())
+                                ? l.pricing().overrideReason()
+                                : null)
                 .update();
     }
 

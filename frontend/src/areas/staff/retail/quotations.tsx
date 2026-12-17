@@ -10,9 +10,9 @@ import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
-import { PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
+import { DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { pricedLines } from './price-state';
-import { draftTotal, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
+import { defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
 import { SaleLineCard, useSettled } from './sale';
 import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
@@ -171,8 +171,12 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const reasonsAsked = useChangeReasons();
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers() });
-  // The price check is the sale's (retail.sale.create); without it the server still prices the lines when saved.
-  const pricesOn = capabilityOn(me, 'retail', PRICE_LISTS) && draft.customerId !== '' && holdsAt(me, SALE_CREATE, branchId);
+  // The price check answers whoever may sell or quote at the branch (review of #1225). With neither, no figure is shown that
+  // the server would not save: the lines are priced from the customer's list when the quotation is saved.
+  const listCustomer = capabilityOn(me, 'retail', PRICE_LISTS) && draft.customerId !== '';
+  const canCheck = holdsAt(me, SALE_CREATE, branchId) || holdsAt(me, DOCUMENT_ISSUE, branchId);
+  const pricesOn = listCustomer && canCheck;
+  const unpriced = listCustomer && !canCheck;
   const asked = pricesOn ? JSON.stringify(resolveRequestOf(draft)) : 'null';
   const settled = useSettled(asked);
   const resolution = useQuery({
@@ -185,6 +189,10 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
   const shown: QuotationDraft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  // The server's own line totals while it has priced the lines, so the total shown is the one it saves to the shilling.
+  const total = resolved
+    ? shown.lines.reduce((sum, l, i) => sum + (l.typed ? (lineFigures(l)?.totalMinor ?? 0) : (resolved[i]?.line_total_minor ?? 0)), 0)
+    : draftTotal(shown.lines);
   const save = useMutation({
     mutationFn: () => retail.createQuotation(buildQuotationRequest(shown, pricing), key),
     onSuccess: (q) => {
@@ -209,7 +217,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
         <CustomerPicker id="quote-customer" label="Customer from the list" placeholder="Not on the list: type their name" customers={customers}
           value={draft.customerId}
           // Issue #1216: another customer reprices every line from their list, a price typed for the last one included.
-          onChange={(customerId) => setDraft((d) => ({ ...d, customerId, buyerName: '', buyerContact: '', lines: d.lines.map((l) => ({ ...l, typed: false, reason: undefined })) }))}
+          onChange={(customerId) => setDraft((d) => ({ ...d, customerId, buyerName: '', buyerContact: '', lines: d.lines.map((l) => ({ ...l, price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: undefined })) }))}
           quietWhenEmpty />
         {draft.customerId === '' && (
           <>
@@ -235,14 +243,20 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
         </p>
       )}
-      {pricesOn && <Problem error={resolution.error} />}
+      {pricesOn && resolution.error && !checking && (
+        <>
+          <Problem error={resolution.error} />
+          <button type="button" className="btn-sm" onClick={() => void resolution.refetch()}>Check the prices again</button>
+        </>
+      )}
       {shown.lines.map((l, i) => (
         <SaleLineCard
           key={`${l.product.id}-${i}`}
           line={l}
           index={i}
           unitsOn={unitsOn}
-          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : undefined}
+          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : unpriced ? { canOverride: false } : undefined}
+          unpriced={unpriced}
           onQty={(v) => setLine(i, { qty: v })}
           onPrice={(v) => setLine(i, { price: v, typed: true })}
           onReason={pricesOn ? (v) => setLine(i, { reason: v }) : undefined}
@@ -253,7 +267,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       ))}
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
-      <p className="rt-total" aria-live="polite" data-testid="quote-total">{pricing?.checking ? 'Checking the prices' : `Total ${money(draftTotal(shown.lines))}`}</p>
+      <p className="rt-total" aria-live="polite" data-testid="quote-total">{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : `Total ${money(total)}`}</p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />

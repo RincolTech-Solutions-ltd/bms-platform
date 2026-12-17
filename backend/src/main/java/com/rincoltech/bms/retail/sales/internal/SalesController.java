@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.sales.internal;
 
 import com.rincoltech.bms.core.approvals.ApprovalWaiting;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.kernel.AuthenticatedEndpoint;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerBalance;
@@ -297,7 +298,9 @@ class SalesController {
     }
 
     @PostMapping("/prices/resolve")
-    @RequiresPermission("retail.sale.create")
+    // Issue #1216: retail.sale.create or retail.document.issue at the branch, checked by the service (a sale and a new
+    // quotation ask the same question; the answer is price and source only, never the cost).
+    @AuthenticatedEndpoint(kind = "staff")
     @Operation(
             summary = "The price and its source for each line of a sale, as the sale would take them; never the cost"
                     + " (issue #195)",

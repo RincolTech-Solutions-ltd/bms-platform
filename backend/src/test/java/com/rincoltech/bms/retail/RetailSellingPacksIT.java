@@ -414,21 +414,20 @@ class RetailSellingPacksIT extends IntegrationTest {
         assertThat(orderedBox.getBody().toString()).contains("unknown_pack_unit");
     }
 
-    /**
-     * Issue #1216: a new quotation for a customer on a wholesale list shows, while it is drafted, the prices the form
-     * asks {@code /prices/resolve} for, and the saved quotation has exactly those prices and that total, for a carton
-     * and for pieces. The form sends no price for a line the person did not type, as here.
-     */
-    // JUSTIFICATION-A3: the IT issue #1216 asks for; one new test with its own fixture (a group on a wholesale list).
-    @Test
-    void aQuotationSavesThePricesTheDraftShowedForAListCustomer() {
+    // ---- issue #1216: a new quotation shows the prices it saves ---------------------------------
+
+    /** Issues quotations and may not sell (a per-branch role such as a quotes clerk, review of #1225). */
+    static final String QUOTES_ONLY = MANAGER.replace("retail.sale.create,", "") + ",retail.document.issue";
+
+    // JUSTIFICATION-A3: the fixture the #1216 tests share: a group on a wholesale list, a carton and a piece.
+    /** A customer in a group on a Wholesale list (a carton of pens at 1,000, a piece of ink at 72); returns the buyer and ink. */
+    UUID[] wholesaleBuyer() {
         capability("documents", true);
         capability("price_lists", true);
         pack(carton, "12", null, 1_100L);
         UUID ink = api.product("SP-INK", 60, 80);
         UUID piece = UUID.fromString(
                 api.get("/products/" + ink, ADMIN).getBody().get("unit_id").asString());
-        String docs = MANAGER + ",retail.document.issue";
         UUID wholesale =
                 RetailTestSupport.id(api.post("/price-lists", Map.of("name", "Wholesale", "strict", false), MANAGER));
         for (Map<String, Object> price : List.of(
@@ -455,26 +454,10 @@ class RetailSellingPacksIT extends IntegrationTest {
                                 Map.of("If-Match", String.valueOf(version)))
                         .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        List<Map<String, Object>> lines = List.of(
-                Map.of("product_id", pen, "unit_id", carton, "qty", "5"), Map.of("product_id", ink, "qty", "4"));
+        return new UUID[] {buyer, ink};
+    }
 
-        // What the draft shows: the form's question, for the customer and the lines as chosen.
-        Map<String, Object> ask = new LinkedHashMap<>();
-        ask.put("branch_id", t.headOffice());
-        ask.put("customer_id", buyer);
-        ask.put("lines", lines);
-        ResponseEntity<JsonNode> shown = api.post("/prices/resolve", ask, docs);
-        assertThat(shown.getStatusCode()).as("%s", shown.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(shown.getBody().get("price_list").asString()).isEqualTo("Wholesale");
-        JsonNode shownLines = shown.getBody().get("lines");
-        // The list's prices, not the item's own (a carton would be 1,100, a piece 80).
-        assertThat(shownLines.get(0).get("unit_price_minor").asLong()).isEqualTo(1_000);
-        assertThat(shownLines.get(1).get("unit_price_minor").asLong()).isEqualTo(72);
-        long shownTotal = shownLines.get(0).get("line_total_minor").asLong()
-                + shownLines.get(1).get("line_total_minor").asLong();
-        assertThat(shownTotal).isEqualTo(5 * 1_000 + 4 * 72);
-
-        // What is saved: the same lines without prices, as the form sends them.
+    Map<String, Object> listQuotation(UUID buyer, List<Map<String, Object>> lines) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("branch_id", t.headOffice());
         body.put("customer_id", buyer);
@@ -484,21 +467,125 @@ class RetailSellingPacksIT extends IntegrationTest {
                         .plusDays(10)
                         .toString());
         body.put("lines", lines);
-        ResponseEntity<JsonNode> saved =
-                api.postKeyed("/quotations", body, docs, "*", UUID.randomUUID().toString());
-        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
-        JsonNode savedLines = saved.getBody().get("lines");
-        for (int i = 0; i < 2; i++) {
-            assertThat(savedLines.get(i).get("unit_price_minor").asLong())
-                    .as("line %s", i + 1)
-                    .isEqualTo(shownLines.get(i).get("unit_price_minor").asLong());
-            assertThat(savedLines.get(i).get("line_total_minor").asLong())
-                    .as("line %s", i + 1)
-                    .isEqualTo(shownLines.get(i).get("line_total_minor").asLong());
+        return body;
+    }
+
+    /**
+     * Issue #1216: a new quotation for a customer on a wholesale list shows, while it is drafted, the prices the form
+     * asks {@code /prices/resolve} for, and the saved quotation has exactly those prices and that total, for a carton
+     * and for pieces. The form sends no price for a line the person did not type, as here. Asked by a seller and by
+     * someone who may issue quotations but not sell (review of #1225).
+     */
+    @Test
+    void aQuotationSavesThePricesTheDraftShowedForAListCustomer() {
+        UUID[] made = wholesaleBuyer();
+        UUID buyer = made[0];
+        UUID ink = made[1];
+        List<Map<String, Object>> lines = List.of(
+                Map.of("product_id", pen, "unit_id", carton, "qty", "5"), Map.of("product_id", ink, "qty", "4"));
+        for (String asker : List.of(MANAGER + ",retail.document.issue", QUOTES_ONLY)) {
+            // What the draft shows: the form's question, for the customer and the lines as chosen.
+            Map<String, Object> ask = new LinkedHashMap<>();
+            ask.put("branch_id", t.headOffice());
+            ask.put("customer_id", buyer);
+            ask.put("lines", lines);
+            ResponseEntity<JsonNode> shown = api.post("/prices/resolve", ask, asker);
+            assertThat(shown.getStatusCode()).as("%s", shown.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(shown.getBody().get("price_list").asString()).isEqualTo("Wholesale");
+            JsonNode shownLines = shown.getBody().get("lines");
+            // The list's prices, not the item's own (a carton would be 1,100, a piece 80); never the cost.
+            assertThat(shownLines.get(0).get("unit_price_minor").asLong()).isEqualTo(1_000);
+            assertThat(shownLines.get(1).get("unit_price_minor").asLong()).isEqualTo(72);
+            assertThat(shown.getBody().toString()).doesNotContain("cost");
+            long shownTotal = shownLines.get(0).get("line_total_minor").asLong()
+                    + shownLines.get(1).get("line_total_minor").asLong();
+            assertThat(shownTotal).isEqualTo(5 * 1_000 + 4 * 72);
+
+            // What is saved: the same lines without prices, as the form sends them.
+            ResponseEntity<JsonNode> saved = api.postKeyed(
+                    "/quotations",
+                    listQuotation(buyer, lines),
+                    asker,
+                    "*",
+                    UUID.randomUUID().toString());
+            assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+            JsonNode savedLines = saved.getBody().get("lines");
+            for (int i = 0; i < 2; i++) {
+                assertThat(savedLines.get(i).get("unit_price_minor").asLong())
+                        .as("line %s", i + 1)
+                        .isEqualTo(shownLines.get(i).get("unit_price_minor").asLong());
+                assertThat(savedLines.get(i).get("line_total_minor").asLong())
+                        .as("line %s", i + 1)
+                        .isEqualTo(shownLines.get(i).get("line_total_minor").asLong());
+            }
+            assertThat(savedLines.get(0).get("unit").asString()).isEqualTo("carton");
+            assertThat(saved.getBody().get("total_minor").asLong()).isEqualTo(shownTotal);
+            assertThat(saved.getBody().get("price_list").asString()).isEqualTo("Wholesale");
         }
-        assertThat(savedLines.get(0).get("unit").asString()).isEqualTo("carton");
-        assertThat(saved.getBody().get("total_minor").asLong()).isEqualTo(shownTotal);
-        assertThat(saved.getBody().get("price_list").asString()).isEqualTo("Wholesale");
+        // Someone who may neither sell nor issue documents is not told the prices.
+        Map<String, Object> ask = new LinkedHashMap<>();
+        ask.put("branch_id", t.headOffice());
+        ask.put("customer_id", buyer);
+        ask.put("lines", lines);
+        assertThat(api.post("/prices/resolve", ask, "retail.stock.read").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * Review of #1225: a price typed on a new quotation that differs from the list is a changed price, as on a sale: saved
+     * at the typed price with its reason kept on the line (V175) by someone who may change prices, refused for anyone else.
+     */
+    @Test
+    void aTypedQuotationPriceKeepsItsReasonAndNeedsTheOverride() {
+        UUID buyer = wholesaleBuyer()[0];
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("product_id", pen);
+        line.put("unit_id", carton);
+        line.put("qty", "2");
+        line.put("unit_price_minor", 1_050);
+        line.put("price_override_reason", "Agreed for a big order");
+        String overrider = MANAGER + ",retail.document.issue,retail.price.override";
+
+        ResponseEntity<JsonNode> saved = api.postKeyed(
+                "/quotations",
+                listQuotation(buyer, List.of(line)),
+                overrider,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(saved.getBody().get("lines").get(0).get("unit_price_minor").asLong())
+                .isEqualTo(1_050);
+        assertThat(saved.getBody().get("total_minor").asLong()).isEqualTo(2_100);
+        String kept = TestDatabase.owner()
+                .sql("SELECT price_override_reason FROM retail_quotation_lines WHERE quotation_id = ?")
+                .param(UUID.fromString(saved.getBody().get("id").asString()))
+                .query(String.class)
+                .single();
+        assertThat(kept).isEqualTo("Agreed for a big order");
+
+        ResponseEntity<JsonNode> refused = api.postKeyed(
+                "/quotations",
+                listQuotation(buyer, List.of(line)),
+                MANAGER + ",retail.document.issue",
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // A line priced as the list says keeps no reason.
+        ResponseEntity<JsonNode> listed = api.postKeyed(
+                "/quotations",
+                listQuotation(buyer, List.of(Map.of("product_id", pen, "unit_id", carton, "qty", "1"))),
+                overrider,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(listed.getStatusCode()).as("%s", listed.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_quotation_lines WHERE quotation_id = ?"
+                                + " AND price_override_reason IS NOT NULL")
+                        .param(UUID.fromString(listed.getBody().get("id").asString()))
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 
     /** Review of #624 (ADR-099 decision 1): an order taken in a pack later made buy only is still delivered. */

@@ -151,7 +151,9 @@ export function SaleBar({ children }: { children: ReactNode }) {
  * One line of the sale being made. The unit choice is drawn only while the tenant has the units capability
  * (`unitsOn`) and the item has active pack sizes; otherwise the line is exactly what it was before packs.
  */
-export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh, slide = false, warnStock = false, notes, floorBelow = false, floorWords, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
+export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, unpriced = false, fresh, slide = false, warnStock = false, notes, floorBelow = false, floorWords, onFlashed, onQty, onPrice, onUnit, onReason, onReset, onRemove }: {
+  /** Issue #1216 review: the server prices this line from a list when it is saved and no check was possible: no figure is shown. */
+  unpriced?: boolean;
   /** Issue #815, Record sale: Out of stock or Only N left under the item's name, from the stock read when it was picked. */
   warnStock?: boolean;
   /** Set on the line just added or topped up, a new number each time: it flashes once (Hillary, 23 Oct 2026). */
@@ -209,11 +211,13 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
       )}
       <div className="rt-row">
         <Stepper id={`qty-${i}`} label={`Quantity (${unitWords(pack?.unit ?? line.product.unit ?? '')})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || hint !== null} />
+        {!unpriced && (
         <div>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
           <MoneyAmountInput id={`price-${i}`} value={line.price} onChange={onPrice} aria-invalid={f === null || floorBelow} readOnly={price ? !price.canOverride : offlinePrice ? !offlinePrice.canType : false} />
           {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
         </div>
+        )}
       </div>
       {notes}
       {price && price.resolved && (
@@ -223,7 +227,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
         </p>
       )}
       {noPrice && <p role="alert" className="rt-flag">This item has no price in the list.</p>}
-      {price && !price.canOverride && <Hint full>The price comes from the price list. You do not have permission to change it.</Hint>}
+      {price && !price.canOverride && !unpriced && <Hint full>The price comes from the price list. You do not have permission to change it.</Hint>}
       {offlinePrice && !offlinePrice.canType && <Hint full>Offline, the price saved on this phone is used. You do not have permission to change it.</Hint>}
       {changedOffline && !offlinePrice?.canType && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the price saved on this phone</button></p>}
       {(override || (changedOffline && offlinePrice?.canType)) && onReason && (
@@ -234,7 +238,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, fresh,
       {line.typed && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the list price</button></p>}
       {hint && <p role="alert" className="rt-flag">{hint}</p>}
       <p className="line-foot">
-        {f ? `Line total ${money(f.totalMinor)}` : <span className="rt-flag">Check quantity and price</span>}{' '}
+        <span data-testid={`line-total-${i}`}>{unpriced ? "Priced from the customer's list when saved" : f ? `Line total ${money(f.totalMinor)}` : <span className="rt-flag">Check quantity and price</span>}</span>{' '}
         <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.product.description}`}>
           Remove
         </button>

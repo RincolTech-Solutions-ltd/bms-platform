@@ -83,9 +83,14 @@ afterEach(() => {
   createQuotation.mockClear();
 });
 
-function wholesaler(): Me {
+function wholesaler(drop: string[] = [], over: Partial<Me> = {}): Me {
   const me = mockMe('admin');
-  return { ...me, module_capabilities: { ...me.module_capabilities, retail: [...(me.module_capabilities?.retail ?? []), 'price_lists', 'units', 'documents'] } };
+  return {
+    ...me,
+    ...over,
+    permissions: (me.permissions ?? []).filter((p) => !drop.includes(p)),
+    module_capabilities: { ...me.module_capabilities, retail: [...(me.module_capabilities?.retail ?? []), 'price_lists', 'units', 'documents'] },
+  };
 }
 
 /** A draft kept in this tab (#77): 5 cartons of oil and 4 pieces of sugar, with the customer given. */
@@ -102,7 +107,7 @@ function draw(me: Me, customerId: string) {
   );
 }
 
-const lineTotals = () => [...document.querySelectorAll('.line-foot')].map((n) => n.textContent ?? '');
+const lineTotals = () => [...document.querySelectorAll('[data-testid^="line-total-"]')].map((n) => n.textContent ?? '');
 
 async function saved() {
   fireEvent.click(screen.getByRole('button', { name: 'Save quotation' }));
@@ -122,7 +127,7 @@ describe('a new quotation for a customer on a wholesale list (#1216)', () => {
 
     const q = await saved();
     expect(`Total ${money(q.total_minor)}`).toBe(shownTotal);
-    expect(q.lines.map((l) => `Line total ${money(l.line_total_minor)}`)).toEqual(lineTotals().map((t) => /Line total [^R]*/.exec(t)?.[0].trim()));
+    expect(q.lines.map((l) => `Line total ${money(l.line_total_minor)}`)).toEqual(lineTotals());
     // The pack goes with the line, and no price is sent for a line nobody typed: the server's list prices it.
     expect(createQuotation.mock.calls[0]?.[0].lines).toEqual([
       { product_id: 'p-oil', qty: '5.000', unit_id: 'u-carton' },
@@ -148,5 +153,51 @@ describe('a new quotation for a customer on a wholesale list (#1216)', () => {
     const q = await saved();
     expect(q.total_minor).toBe(5 * 96_000 + 4 * 4_000);
     expect(resolvePrices).not.toHaveBeenCalled();
+  });
+});
+
+describe('who may see the list prices on a new quotation (review of #1225)', () => {
+  it('a person who may quote but not sell is shown the list prices it saves', async () => {
+    draw(wholesaler(['retail.sale.create']), 'c-shop');
+    await screen.findByText(/Priced from the list Test Wholesale/);
+    expect(screen.getByTestId('quote-total').textContent).toBe(`Total ${money(5 * 86_000 + 4 * 3_500)}`);
+    const q = await saved();
+    expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_500);
+  });
+
+  it('with neither selling nor quoting at the branch, shows no figure the server would not save', async () => {
+    draw(wholesaler(['retail.sale.create', 'retail.document.issue']), 'c-shop');
+    await screen.findByText('Priced from the customer\'s list when saved', { selector: '[data-testid="quote-total"]' });
+    expect(lineTotals()).toEqual(["Priced from the customer's list when saved", "Priced from the customer's list when saved"]);
+    expect(screen.queryByText(/Line total/)).toBeNull();
+    expect(screen.queryByLabelText(/^Selling price/)).toBeNull();
+    expect(resolvePrices).not.toHaveBeenCalled();
+  });
+});
+
+describe('a price typed on a new quotation (review of #1225)', () => {
+  it('differs from the list, is sent with its reason, and is saved at the typed price', async () => {
+    draw(wholesaler([], { require_change_reasons: true } as Partial<Me>), 'c-shop');
+    await screen.findByText(/Priced from the list Test Wholesale/);
+    const sugar = screen.getAllByLabelText(/^Selling price/)[1] as HTMLInputElement;
+    expect(sugar.readOnly).toBe(false);
+    fireEvent.change(sugar, { target: { value: '3,300' } });
+    await screen.findByText(/Changed from/);
+    fireEvent.change(screen.getByLabelText(/Why is the price changed/), { target: { value: 'Agreed for a big order' } });
+    await waitFor(() => expect(screen.getByTestId('quote-total').textContent).toBe(`Total ${money(5 * 86_000 + 4 * 3_300)}`));
+    const q = await saved();
+    expect(createQuotation.mock.calls[0]?.[0].lines[1]).toEqual({ product_id: 'p-sugar', qty: '4.000', unit_price_minor: 3_300, price_override_reason: 'Agreed for a big order' });
+    expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_300);
+  });
+
+  it('cannot be typed by someone who may not change prices: the list price stands, as the server would refuse another', async () => {
+    draw(wholesaler(['retail.price.override']), 'c-shop');
+    await screen.findByText(/Priced from the list Test Wholesale/);
+    const prices = screen.getAllByLabelText(/^Selling price/) as HTMLInputElement[];
+    expect(prices.every((p) => p.readOnly)).toBe(true);
+    expect(screen.getAllByText('The price comes from the price list. You do not have permission to change it.')).toHaveLength(2);
+    const q = await saved();
+    expect(createQuotation.mock.calls[0]?.[0].lines.every((l) => l.unit_price_minor === undefined)).toBe(true);
+    expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_500);
   });
 });
