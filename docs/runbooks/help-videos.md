@@ -150,8 +150,12 @@ else holds them and the workflow passes them through the environment only:
 | `WALKTHROUGH_LENDINGDEMO_PASSWORD` | Its password |
 
 `demoshop` needs none: its login is shown on its own sign-in page (ADR-163), and the runner reads it from
-`/api/v1/branding`. The login must have no two-step sign-in. On its first night the runner turns the first-run tour off for it
-(Do not show tours again).
+`/api/v1/branding`. The login must have no two-step sign-in. When the first-run tour shows, the runner ticks Do not show tours
+again on our own demo businesses; on `demoshop`, whose login every prospect shares, it only taps Skip the tour (ADR-185 decision
+4), so prospects still get the tour.
+
+The logins are used only by the workflow's `staging` job, which runs on the schedule or by hand, on `main`, on a GitHub-hosted
+runner; the `mock` job that runs pull request code has no secret and no write permission (ADR-185 decision 8).
 
 **Repeatable data.** A staging script never relies on an earlier run: `demoshop` is reset every night; on `retaildemo` a script
 gives what it makes the run's mark (an item called "Baby Romper d1217k3f": the server writes names in title case), or makes what

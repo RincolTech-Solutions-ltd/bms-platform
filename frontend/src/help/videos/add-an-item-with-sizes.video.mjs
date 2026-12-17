@@ -29,7 +29,7 @@ export default {
         await d.tap(d.page.getByRole('combobox', { name: /^Category/ }).first());
         const baby = d.page.getByRole('option', { name: /^Baby clothes/i }).first();
         // A staging business without the category gets it on the first night, through the picker; every later night finds it.
-        if (d.mode === 'staging' && !(await baby.isVisible().catch(() => false))) {
+        if (d.mode === 'staging' && !(await d.shows(baby))) {
           await d.tap(d.page.getByRole('button', { name: /Add a category$/ }).first(), { scroll: false });
           await d.type(d.page.getByLabel(/^Name of the new category/).first(), 'Baby clothes', { scroll: false });
           await d.tap(d.page.getByRole('button', { name: 'Add category', exact: true }).first(), { scroll: false });
@@ -62,7 +62,7 @@ export default {
         for (const size of ['0-3m', '3-6m', '6-12m']) {
           const chip = yours.getByRole('button', { name: size, exact: true });
           // A business that never used the size types it once, under Type another size; then it is one of its sizes.
-          if (d.mode === 'staging' && !(await chip.isVisible().catch(() => false))) {
+          if (d.mode === 'staging' && !(await d.shows(chip))) {
             await d.type(d.page.getByLabel('Type another size').first(), size);
             await d.tap(d.page.getByLabel('Type another size').locator('xpath=ancestor::div[contains(@class,"rt-row")]').getByRole('button', { name: 'Add', exact: true }));
           } else {

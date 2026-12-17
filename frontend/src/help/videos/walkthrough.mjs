@@ -80,11 +80,39 @@ async function signIn(page, base, tenant) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL(/\/staff(\/|$)/, { timeout: 45000 });
   await page.waitForLoadState('networkidle').catch(() => undefined);
-  // The first-run tour stands in front of every screen until it is turned off for this login; the mock seeds have it off.
-  const never = page.getByRole('checkbox', { name: 'Do not show tours again' });
-  if (await never.isVisible().catch(() => false)) {
-    await never.check();
-    await page.getByRole('button', { name: 'Skip the tour' }).click();
+  await closeTour(page, tenant);
+}
+
+/**
+ * Closes the first-run tour if it stands in front of the screen. On a business of our own (retaildemo and the others) it ticks
+ * "Do not show tours again", which is saved on that login. Never on demoshop: its login is the one every prospect shares
+ * (ADR-163), and although the nightly reset puts its preferences back (DemoLoginService sets preferences to {}), a run at 03:30
+ * would turn the tour off for every visitor of that day. There it only taps "Skip the tour", which hides it until the page loads
+ * again, so it is closed again after each load.
+ */
+export async function closeTour(page, tenant) {
+  const skip = page.getByRole('button', { name: 'Skip the tour' });
+  // The tour starts by itself shortly after a page loads, once per load.
+  if (!(await skip.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) return;
+  if (tenant !== 'demoshop') await page.getByRole('checkbox', { name: 'Do not show tours again' }).check();
+  await skip.click();
+}
+
+/** What went wrong, in one line: the error's first line, and Playwright's first "waiting for" line, which names the control. */
+export function errorText(e) {
+  const lines = String(e?.message ?? e).split('\n').map((l) => l.trim()).filter(Boolean);
+  const waiting = lines.find((l) => /waiting for/i.test(l));
+  return [lines[0] ?? '', waiting && waiting !== lines[0] ? waiting.replace(/^-\s*/, '') : ''].filter(Boolean).join(' ');
+}
+
+/** Opens a page; a navigation the app itself interrupts (its own redirect after sign-in) is tried once more. */
+async function open(page, url) {
+  try {
+    await page.goto(url);
+  } catch (e) {
+    if (!/ERR_ABORTED|interrupted/i.test(String(e?.message ?? e))) throw e;
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    await page.goto(url);
   }
 }
 
@@ -106,12 +134,13 @@ async function runOne(browser, script, { mode, base, tenant, run }) {
   try {
     try {
       if (mode === 'staging') await signIn(page, base, tenant);
-      await page.goto(base + script.start);
+      await open(page, base + script.start);
       await page.waitForLoadState('networkidle').catch(() => undefined);
+      if (mode === 'staging') await closeTour(page, tenant);
       if (mode === 'staging' && script.stagingSetup) await script.stagingSetup(d);
       else if (script.setup) await script.setup(d);
     } catch (e) {
-      return { id, where, result: 'failed', step: 'sign in, the first screen or the setup', error: String(e.message ?? e).split('\n')[0], screenshot: await shot('start'), seconds: (Date.now() - started) / 1000 };
+      return { id, where, result: 'failed', step: 'sign in, the first screen or the setup', error: errorText(e), screenshot: await shot('start'), seconds: (Date.now() - started) / 1000 };
     }
     // A step that cannot find its control fails within 15 s on the mock, as in the recorder; the real server gets 45 s, since a
     // save there (an item in six sizes with its photo) may take a while on a slow night.
@@ -121,7 +150,7 @@ async function runOne(browser, script, { mode, base, tenant, run }) {
         await step.run(d);
         if (step.after) await step.after(d);
       } catch (e) {
-        return { id, where, result: 'failed', step: `${i + 1} (${step.caption})`, error: String(e.message ?? e).split('\n')[0], screenshot: await shot(`step-${i + 1}`), seconds: (Date.now() - started) / 1000 };
+        return { id, where, result: 'failed', step: `${i + 1} (${step.caption})`, error: errorText(e), screenshot: await shot(`step-${i + 1}`), seconds: (Date.now() - started) / 1000 };
       }
     }
     return { id, where, result: 'passed', seconds: (Date.now() - started) / 1000 };

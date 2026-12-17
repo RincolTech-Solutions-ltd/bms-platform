@@ -10,6 +10,10 @@ name: Walkthrough tests
 # - nightly and by hand: against the staging demo businesses (demoshop, retaildemo, tradedemo, lendingdemo), signed in with the
 #   logins in the WALKTHROUGH_<TENANT>_LOGIN and WALKTHROUGH_<TENANT>_PASSWORD secrets. A failure opens ONE issue labelled e2e, or
 #   updates the one that is open; a later run that passes says so on it and closes it. Never one issue per run.
+#
+# Two jobs, so pull request code never meets a secret: `mock` (pull requests, and by hand with target mock) has no secret and
+# may only read the repository; `staging` (the schedule, and by hand with target staging, on main of this repository only) alone
+# gets the logins and may write issues, and it runs on a GitHub-hosted runner thrown away after the job.
 
 on:
   # 00:30 UTC is 03:30 in Kampala: after the demo business's reset at 02:00 (ADR-163), before anyone uses staging.
@@ -42,22 +46,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  walkthrough:
-    name: Walkthrough tests (${{ (github.event_name == 'pull_request' || inputs.target == 'mock') && 'mock' || 'staging' }})
-    # The nightly run is on a GitHub-hosted runner, as the weekly Help videos run is: no one starts it, so it must neither fail nor
-    # wait when the self-hosted machine is off.
-    runs-on: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest"]' || vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+  mock:
+    name: Walkthrough tests (mock)
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.target == 'mock')
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
     timeout-minutes: 30
+    # No secret and no write: this job runs the pull request's own code.
     permissions:
       contents: read
-      issues: write
-    env:
-      TARGET: ${{ (github.event_name == 'pull_request' || inputs.target == 'mock') && 'mock' || 'staging' }}
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -66,8 +69,52 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # Headless Chromium only; never a headed browser.
       - run: npx playwright install --only-shell chromium
-      - name: Run the scripts
-        id: run
+      - name: Run the scripts on the mock seeds
+        env:
+          SCRIPTS: ${{ inputs.scripts }}
+        # SCRIPTS arrives through the environment, never interpolated into the script.
+        run: |
+          # shellcheck disable=SC2086
+          npm run walkthrough -- $SCRIPTS
+      - name: The table of results
+        if: always()
+        run: |
+          if [ -f walkthrough-results/summary.md ]; then cat walkthrough-results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: walkthrough-results-mock
+          path: frontend/walkthrough-results/
+          retention-days: 14
+
+  staging:
+    name: Walkthrough tests (staging)
+    # Never on a pull request or a fork, and only the code on main: the logins are used by trusted code alone.
+    if: >-
+      github.repository == 'RincolTech-Solutions-ltd/bms-platform' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging'))
+    # A GitHub-hosted runner, thrown away after the job: no one starts the nightly run, so it must neither fail nor wait when the
+    # self-hosted machine is off, and the logins never touch a shared machine.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --only-shell chromium
+      - name: Run the scripts against staging
         env:
           SCRIPTS: ${{ inputs.scripts }}
           # The demo business's login is public on its sign-in page, so demoshop needs no secret.
@@ -77,12 +124,9 @@ jobs:
           WALKTHROUGH_TRADEDEMO_PASSWORD: ${{ secrets.WALKTHROUGH_TRADEDEMO_PASSWORD }}
           WALKTHROUGH_LENDINGDEMO_LOGIN: ${{ secrets.WALKTHROUGH_LENDINGDEMO_LOGIN }}
           WALKTHROUGH_LENDINGDEMO_PASSWORD: ${{ secrets.WALKTHROUGH_LENDINGDEMO_PASSWORD }}
-        # SCRIPTS arrives through the environment, never interpolated into the script.
         run: |
-          flag=""
-          if [ "$TARGET" = "staging" ]; then flag="--staging"; fi
           # shellcheck disable=SC2086
-          npm run walkthrough -- $flag $SCRIPTS
+          npm run walkthrough -- --staging $SCRIPTS
       - name: The table of results
         if: always()
         run: |
@@ -90,12 +134,12 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: walkthrough-results-${{ env.TARGET }}
+          name: walkthrough-results-staging
           path: frontend/walkthrough-results/
           retention-days: 14
-      # One open e2e issue at most: a failure updates it (or opens it), a pass closes it. Pull requests and mock runs never touch it.
+      # One open e2e issue at most: a failing night updates it (or opens it), a whole night that passes closes it.
       - name: Open or update the one e2e issue
-        if: failure() && env.TARGET == 'staging' && github.event_name != 'pull_request'
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -116,7 +160,7 @@ jobs:
             gh issue create --repo "$REPO" --title "Walkthrough tests are failing on staging" --label e2e --body-file body.md
           fi
       - name: Close the e2e issue once the night passes
-        if: success() && env.TARGET == 'staging' && github.event_name != 'pull_request' && inputs.scripts == ''
+        if: success() && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -36,7 +36,14 @@ would drift.
    `WALKTHROUGH_<TENANT>_LOGIN` and `WALKTHROUGH_<TENANT>_PASSWORD` (GitHub secrets the operator adds; the names are in the
    runbook). The runner refuses any business but the fabricated staging demos (`demoshop`, `retaildemo`, `tradedemo`,
    `lendingdemo`); `demoshop`'s login is public on its sign-in page (ADR-163) and needs no secret. A script with no `staging`
-   names why in `stagingSkip` and is listed as skipped. The first-run tour is turned off for the login on its first night.
+   names why in `stagingSkip` and is listed as skipped. The first-run tour is closed when it shows: on our own demo businesses
+   with "Do not show tours again" ticked, saved on that login; never on `demoshop`, whose login every prospect shares. The nightly
+   reset puts that login's preferences back (`DemoLoginService` sets them to `{}`), but a run at 03:30 would turn the tour off for
+   every visitor of that day, so there the runner only taps "Skip the tour", after each page load.
+8. **Pull request code never meets a secret.** The workflow has two jobs. `mock` runs on pull requests (and by hand with target
+   mock) with `contents: read` only and no secret. `staging` runs only on the schedule and by hand with target staging, only on
+   `main` of this repository (never a pull request or a fork), on a GitHub-hosted runner thrown away after the job; it alone gets
+   the logins and `issues: write`. Both check out with `persist-credentials: false`.
 5. **Repeatable on the same data.** A staging run never relies on what an earlier run left. A script either works on a business
    reset every night (`demoshop`), or gives every name it makes the run's mark (`d.unique('Baby romper')` is "Baby romper
    d1217k3f" on staging and "Baby romper" in a video), or makes what it needs once and finds it on later nights (the Baby clothes

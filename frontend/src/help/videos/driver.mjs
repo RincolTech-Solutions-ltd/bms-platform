@@ -175,6 +175,11 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
       }
     },
 
+    /** Whether `target` shows within `ms` (3 s): for a step that takes one way or another (a category there or not yet). */
+    async shows(target, ms = 3000) {
+      return target.waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
+    },
+
     /** A name the script makes: as it is in a video and on the mock; on staging with the run's mark, so a run never meets an older one. */
     unique(name) {
       return mode === 'staging' && run ? `${name} ${run}` : name;

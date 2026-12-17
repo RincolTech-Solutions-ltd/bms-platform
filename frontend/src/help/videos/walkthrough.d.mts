@@ -8,3 +8,5 @@ export declare function summary(
   results: { id: string; where: string; result: 'passed' | 'failed' | 'skipped'; step?: string; error?: string; reason?: string }[],
   options?: { target?: string; url?: string },
 ): string;
+export declare function closeTour(page: unknown, tenant: string): Promise<void>;
+export declare function errorText(e: unknown): string;

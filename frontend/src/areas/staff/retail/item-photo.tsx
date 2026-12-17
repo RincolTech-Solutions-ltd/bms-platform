@@ -30,10 +30,15 @@ export function ItemPhoto({ photoId, label, size = 56 }: { photoId?: string | nu
 /** The photo an item shows: its own, else its item's (a size without a photo of its own shows its item's). */
 export const shownPhoto = (p: { photo_id?: string; item_photo_id?: string }) => p.photo_id ?? p.item_photo_id;
 
-function LoadedPhoto({ photoId, label, size, small }: { photoId: string; label: string; size: number; small: boolean }) {
+/**
+ * The `blob:` address of a photo, or null while it loads (issue #1196: shared by the cards, the gallery and the full-screen
+ * viewer). `small` is the 240 px copy; `enabled` false asks for nothing yet (a card not scrolled into view).
+ */
+export function usePhotoUrl(photoId: string | null | undefined, small: boolean, enabled = true): string | null {
   const blob = useQuery({
     queryKey: ['retail', 'photo', photoId, small],
-    queryFn: ({ signal }) => retail.photo(photoId, signal, small),
+    queryFn: ({ signal }) => retail.photo(photoId ?? '', signal, small),
+    enabled: enabled && !!photoId,
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: 1,
@@ -45,6 +50,11 @@ function LoadedPhoto({ photoId, label, size, small }: { photoId: string; label: 
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [blob.data]);
+  return photoId ? url : null;
+}
+
+function LoadedPhoto({ photoId, label, size, small }: { photoId: string; label: string; size: number; small: boolean }) {
+  const url = usePhotoUrl(photoId, small);
   if (!url) return null;
   return <img className="rt-photo" src={url} alt={`Photo of ${label}`} width={size} height={size} style={{ objectFit: 'cover', borderRadius: 6 }} loading="lazy" />;
 }

@@ -60,6 +60,12 @@ export type Family = S['RetailFamily'];
 export type NewFamily = S['CreateRetailFamilyRequest'];
 export type FamilyChange = S['UpdateRetailFamilyRequest'];
 /** Issue #819 (ADR-124): the four records a receipt photo goes on, and the path of each under /api/v1/retail. */
+/** Issue #1196 (ADR-184): an item's photos in their order, the first the main photo; a family's may each name a colour. */
+export type ItemPhotoList = S['RetailItemPhotoList'];
+export type ItemPhotoEntry = S['RetailItemPhoto'];
+/** Whose photos: a product (an item, or one size and colour) or an item with sizes and colours. */
+export type PhotoOwner = 'product' | 'family';
+const PHOTO_OWNERS: Record<PhotoOwner, string> = { product: 'products', family: 'product-families' };
 export type ReceiptKind = 'sale' | 'delivery' | 'usage' | 'expense';
 export const RECEIPT_RECORDS: Record<ReceiptKind, string> = { sale: 'sales', delivery: 'purchases', usage: 'usage', expense: 'expenses' };
 export type ReceiptPhotoAdded = S['RetailReceiptPhotoAdded'];
@@ -524,6 +530,16 @@ export interface RetailApi {
   clearFamilyPhoto(familyId: string): Promise<Family>;
   /** The image of a photo (`photo_id` or `item_photo_id`), from the same origin; `small` is the 240 px copy for cards and pickers. */
   photo(photoId: string, signal?: AbortSignal, small?: boolean): Promise<Blob>;
+  /** Issue #1196 (ADR-184): an item's photos in their order, the first the main photo, up to `limit`. */
+  listPhotos(owner: PhotoOwner, id: string, signal?: AbortSignal): Promise<ItemPhotoList>;
+  /** Adds a photo at the end (the main photo when it is the first); `colour` names one of a family's colours. */
+  addPhoto(owner: PhotoOwner, id: string, file: Blob, colour?: string): Promise<ItemPhotoList>;
+  /** Takes one photo off; the next becomes main when it was the main photo. */
+  removePhoto(owner: PhotoOwner, id: string, photoId: string): Promise<ItemPhotoList>;
+  /** Every photo once, in the new order; the first becomes main. */
+  reorderPhotos(owner: PhotoOwner, id: string, photoIds: string[]): Promise<ItemPhotoList>;
+  /** Makes a photo the main photo; it moves first. */
+  setMainPhoto(owner: PhotoOwner, id: string, photoId: string): Promise<ItemPhotoList>;
   /** Issue #819 (ADR-124): adds the photo of the paper receipt to a saved sale, delivery, usage entry or expense. */
   addReceiptPhoto(kind: ReceiptKind, recordId: string, file: Blob, signal?: AbortSignal): Promise<ReceiptPhotoAdded>;
   /** The expense form's photo, sent before the expense; its `photo_id` goes in as `receipt_document_id`. */
@@ -1047,6 +1063,36 @@ const realRetail: RetailApi = {
   },
 
   // JUSTIFICATION-A3: issue #819 adds three routes per record kind; each typed path needs its own call.
+  async listPhotos(owner, id, signal) {
+    return unwrap(owner === 'product'
+      ? await api.GET('/api/v1/retail/products/{product_id}/photos', { params: { path: { product_id: id } }, signal })
+      : await api.GET('/api/v1/retail/product-families/{family_id}/photos', { params: { path: { family_id: id } }, signal }));
+  },
+
+  async addPhoto(owner, id, file, colour) {
+    return postFile<ItemPhotoList>(`/api/v1/retail/${PHOTO_OWNERS[owner]}/${encodeURIComponent(id)}/photos`, file, 'photo', colour ? { colour } : {});
+  },
+
+  async removePhoto(owner, id, photoId) {
+    return unwrap(owner === 'product'
+      ? await api.DELETE('/api/v1/retail/products/{product_id}/photos/{photo_id}', { params: { path: { product_id: id, photo_id: photoId } } })
+      : await api.DELETE('/api/v1/retail/product-families/{family_id}/photos/{photo_id}', { params: { path: { family_id: id, photo_id: photoId } } }));
+  },
+
+  async reorderPhotos(owner, id, photoIds) {
+    const body = { photo_ids: photoIds };
+    return unwrap(owner === 'product'
+      ? await api.PUT('/api/v1/retail/products/{product_id}/photos/order', { params: { path: { product_id: id } }, body })
+      : await api.PUT('/api/v1/retail/product-families/{family_id}/photos/order', { params: { path: { family_id: id } }, body }));
+  },
+
+  async setMainPhoto(owner, id, photoId) {
+    const body = { photo_id: photoId };
+    return unwrap(owner === 'product'
+      ? await api.PUT('/api/v1/retail/products/{product_id}/photos/main', { params: { path: { product_id: id } }, body })
+      : await api.PUT('/api/v1/retail/product-families/{family_id}/photos/main', { params: { path: { family_id: id } }, body }));
+  },
+
   async addReceiptPhoto(kind, recordId, file, signal) {
     return postFile<ReceiptPhotoAdded>(`/api/v1/retail/${RECEIPT_RECORDS[kind]}/${encodeURIComponent(recordId)}/receipt-photo`, file, 'receipt', {}, { signal });
   },

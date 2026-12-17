@@ -42,9 +42,8 @@ function script(id: string): Script {
 // Scripts in the house style of ADR-183 that have not been recorded and published yet (issue #1098): they are recorded and their
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
-const NOT_YET_RECORDED = ['add-an-item-quickly', 'getting-your-shop-ready', 'name-your-shop',
-  // The clothes and bedding shop (walkthrough slice 1, issue #1198): recorded and frame-checked locally, published once #1196's
-  // photos on Sell have merged and they are recorded again.
+const NOT_YET_RECORDED: string[] = [
+  // The clothes and bedding shop (walkthrough slice 1, issue #1198): recorded and frame-checked locally, published after review.
   'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
@@ -325,6 +324,35 @@ describe('the walkthrough tests: every video script is an end-to-end test (issue
     expect(WORKFLOW).toMatch(/gh issue list[^\n]*--label e2e[^\n]*--state open/);
     // Actions pinned to their major version, as the other workflows are.
     for (const use of WORKFLOW.match(/uses: [^\s]+/g) ?? []) expect(use).toMatch(/@v\d+$/);
+  });
+
+  it('keeps the logins and the issue writes out of pull request code: a mock job without them, a staging job on main only', () => {
+    const mock = WORKFLOW.slice(WORKFLOW.indexOf('\n  mock:'), WORKFLOW.indexOf('\n  staging:'));
+    const staging = WORKFLOW.slice(WORKFLOW.indexOf('\n  staging:'));
+    expect(mock).not.toMatch(/secrets\.|issues: write/);
+    expect(mock).toMatch(/github\.event_name == 'pull_request'/);
+    expect(staging).not.toMatch(/pull_request'/);
+    expect(staging).toMatch(/github\.ref == 'refs\/heads\/main'/);
+    expect(staging).toMatch(/github\.repository == 'RincolTech-Solutions-ltd\/bms-platform'/);
+    expect(staging).toMatch(/runs-on: ubuntu-latest/);
+    expect(staging).toMatch(/issues: write/);
+    for (const job of [mock, staging]) expect(job).toMatch(/persist-credentials: false/);
+    // Workflow-level permissions are read only; issues: write is the staging job's alone.
+    expect(WORKFLOW.slice(0, WORKFLOW.indexOf('\njobs:'))).not.toMatch(/issues: write/);
+  });
+
+  it('never saves "Do not show tours again" on the demo business, whose login every prospect shares', async () => {
+    const { closeTour, errorText } = await import('./walkthrough.mjs');
+    const clicks: string[] = [];
+    const fake = (name: string) => ({ waitFor: async () => undefined, check: async () => { clicks.push(`check ${name}`); }, click: async () => { clicks.push(`click ${name}`); } });
+    const page = { getByRole: (_role: string, { name }: { name: string }) => fake(name) };
+    await closeTour(page, 'demoshop');
+    expect(clicks).toEqual(['click Skip the tour']);
+    clicks.length = 0;
+    await closeTour(page, 'retaildemo');
+    expect(clicks).toEqual(['check Do not show tours again', 'click Skip the tour']);
+    expect(errorText(new Error('locator.click: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByRole(\'button\', { name: \'Add\' })\n  - more'))).toBe(
+      "locator.click: Timeout 15000ms exceeded. waiting for getByRole('button', { name: 'Add' })");
   });
 
   it('pauses only to let the screen settle in a test', () => {
