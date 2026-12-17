@@ -35,7 +35,7 @@ export default {
       say: 'Find the item, here bar soap. Order it by the carton: 10 cartons, at 95,000 a carton.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'soap', 'Bar soap 800g');
-        await d.choose(d.page.locator('#unit-0'), 'carton (25 each)');
+        await d.choose(d.page.locator('#unit-0'), 'carton (25 pieces)');
         await d.type(d.page.locator('#qty-0'), '10');
         await d.type(d.page.locator('#cost-0'), '95000');
       },
@@ -45,7 +45,7 @@ export default {
       say: 'Add washing powder the same way: 8 cartons at 60,000. The order total is 1,430,000.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'washing', 'Washing powder 500g');
-        await d.choose(d.page.locator('#unit-1'), 'carton (20 each)');
+        await d.choose(d.page.locator('#unit-1'), 'carton (20 pieces)');
         await d.type(d.page.locator('#qty-1'), '8');
         await d.type(d.page.locator('#cost-1'), '60000');
         const total = d.page.locator('main').getByText(/Order total UGX 1,430,000/).first();
