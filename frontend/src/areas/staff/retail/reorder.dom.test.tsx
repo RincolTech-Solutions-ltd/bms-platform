@@ -12,7 +12,7 @@ import { RetailError, type PurchaseOrder } from '../../../api/retail';
 import { SHARE_FAILED, ShareOrder } from './purchase-order';
 import { LeadDaysListPage, LeadDaysPage, ReorderPage, ReorderView, leadDaysWords } from './reorder';
 
-// Running out is a report, not a form (issue #1150, ADR-177, FR-RET-124, review of #1173): no Save or Enter on it can make
+// Running out is a report, not a form (issue #1150, ADR-177, FR-RET-125, review of #1173): no Save or Enter on it can make
 // orders, its one action makes the drafts once, and a supplier's delivery days are set on their own page, where bad input
 // shows a field error and is never sent. Every name and figure is made up.
 

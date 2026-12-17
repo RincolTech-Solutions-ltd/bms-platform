@@ -3192,7 +3192,7 @@ the day is stored but not yet queued), `created_at`; UNIQUE (`tenant_id`, `busin
 files never changed, `queued_at` set once, and deleted with the business (`EveningErasure`) or by the operator to rebuild a day
 (the runbook). Every read and write of both tables also filters on the bound tenant, a second guard behind RLS.
 
-### 6.11.3i A supplier's lead days (FR-RET-124, issue #1150, ADR-177, V171)
+### 6.11.3i A supplier's lead days (FR-RET-125, issue #1150, ADR-177, V171)
 
 `retail_suppliers.lead_days smallint`, null or 0 to 90 (`retail_suppliers_lead_days_chk`): whole days from an order to the goods
 arriving, set on the Delivery days page (reached from Running out) and audited as `retail.supplier.lead_days_set`; null means

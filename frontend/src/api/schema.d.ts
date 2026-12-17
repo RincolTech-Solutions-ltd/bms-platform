@@ -2792,6 +2792,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/momo-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match a mobile money statement to loan repayments and savings deposits (issue #1147)
+         * @description ADR-175: reads the payments into the line from an MTN MoMo or Airtel Money CSV export or pasted SMS lines by fixed rules (lines it cannot read are listed as skipped, never guessed) and matches each, on the exact amount within a day either side, to a mobile money repayment (branches of lending.loans.read) or deposit (branches of lending.savings.read), by the member's phone and name first (matched), else to a cash one (wrong_method: reverse it and record it again), else unmatched. Stores nothing; the sender's number is masked. 404 for a branch outside the scope; 422 statement_empty, statement_too_large, statement_too_long (more than 62 days)
+         */
+        post: operations["matchLendingMomoStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/next-of-kin/{kin_id}": {
         parameters: {
             query?: never;
@@ -6333,6 +6353,26 @@ export interface paths {
         put?: never;
         /** Void a landed cost as a whole by reversal, once; refused while a payment stands against the payee's invoice, while a credit note touches its lines, or when the goods have moved on (issue #199); M */
         post: operations["voidRetailLandedCost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/momo-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match a mobile money statement to a shop's sales and payments (issue #1147)
+         * @description ADR-175: reads the payments into the line from an MTN MoMo or Airtel Money CSV export or pasted SMS lines by fixed rules (lines it cannot read are listed as skipped, never guessed) and matches each, on the same day and the exact amount, to a mobile money sale, a payment on a credit sale or a payment on account of the shop (matched), else to a cash sale (wrong_method: open the sale and use Edit this sale), else unmatched. Stores nothing; the sender's number is masked. 422 statement_empty, statement_too_large, statement_too_long (more than 62 days). ADR-055: besides the permission of the route the caller needs retail.till.close, else 403 permission_denied
+         */
+        post: operations["matchRetailMomoStatement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12849,6 +12889,96 @@ export interface components {
             /** @description Required when rejected */
             note?: string;
         };
+        /** @description One payment into the mobile money line, read from the statement */
+        LendingMomoLine: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /**
+             * Format: int32
+             * @description The line or message of the text it was read from, from 1
+             */
+            line?: number;
+            /**
+             * Format: date-time
+             * @description As the statement shows it, in the business's time
+             */
+            paid_at?: string;
+            /** @description A line with a date and no time or id, with the amount, day and sender of a line above it: kept, but it may be the same payment */
+            possible_duplicate?: boolean;
+            /** @enum {string} */
+            provider?: "mtn" | "airtel";
+            /** @description What agreed: amount, day, phone, name, time */
+            reasons?: string[];
+            record?: components["schemas"]["LendingMomoRecord"];
+            sender_name?: string;
+            /** @description The last four digits only */
+            sender_phone?: string;
+            /** @enum {string} */
+            status?: "matched" | "wrong_method" | "unmatched";
+            transaction_id?: string;
+        };
+        /** @description A mobile money statement matched to repayments and deposits (ADR-175) */
+        LendingMomoMatch: {
+            currency?: string;
+            /** @enum {string} */
+            format?: "csv" | "sms";
+            /** Format: date */
+            from?: string;
+            /** @description Every payment read, oldest first */
+            lines?: components["schemas"]["LendingMomoLine"][];
+            /** Format: int32 */
+            matched?: number;
+            /** @description Mobile money repayments and deposits saved that no statement line matched */
+            not_on_statement?: components["schemas"]["LendingMomoRecord"][];
+            skipped?: components["schemas"]["LendingMomoSkipped"][];
+            /** Format: date */
+            to?: string;
+            /** Format: int32 */
+            unmatched?: number;
+            /** Format: int32 */
+            wrong_method?: number;
+        };
+        LendingMomoMatchRequest: {
+            /**
+             * Format: uuid
+             * @description One branch; left out for every branch the caller reads
+             */
+            branch_id?: string;
+            /** @description The MTN MoMo or Airtel Money statement as CSV text, or the SMS lines pasted one after another */
+            text: string;
+        };
+        /** @description A repayment or deposit a statement line matched (issue #1147) */
+        LendingMomoRecord: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /**
+             * Format: uuid
+             * @description The transaction's id
+             */
+            id?: string;
+            /** @enum {string} */
+            kind?: "loan_repayment" | "savings_deposit";
+            member_name?: string;
+            member_no?: string;
+            /**
+             * Format: uuid
+             * @description The loan's id (loan_repayment) or the savings account's (savings_deposit)
+             */
+            parent_id?: string;
+            /** @enum {string} */
+            payment_method_key?: "cash" | "mtn_momo" | "airtel_money";
+            /** @description The receipt number, else the loan or account number */
+            ref?: string;
+            /** Format: date */
+            value_date?: string;
+        };
+        /** @description A line of the text not read, and why */
+        LendingMomoSkipped: {
+            /** Format: int32 */
+            line?: number;
+            /** @enum {string} */
+            reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
+        };
         LiftMemberSmsOptOutRequest: {
             /** @description Why it is lifted, 3 to 200 characters, kept in the audit row. Not for names or numbers */
             reason: string;
@@ -18484,6 +18614,96 @@ export interface components {
             /** Format: int32 */
             top?: number;
             totals?: components["schemas"]["RetailMarginTotals"];
+        };
+        /** @description One payment into the mobile money line, read from the statement */
+        RetailMomoLine: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /**
+             * Format: int32
+             * @description The line or message of the text it was read from, from 1
+             */
+            line?: number;
+            /**
+             * Format: date-time
+             * @description As the statement shows it, in the business's time
+             */
+            paid_at?: string;
+            /** @description A line with a date and no time or id, with the amount, day and sender of a line above it: kept, but it may be the same payment */
+            possible_duplicate?: boolean;
+            /** @enum {string} */
+            provider?: "mtn" | "airtel";
+            /** @description What agreed: amount, day, phone, name, time */
+            reasons?: string[];
+            record?: components["schemas"]["RetailMomoRecord"];
+            sender_name?: string;
+            /** @description The last four digits only */
+            sender_phone?: string;
+            /** @enum {string} */
+            status?: "matched" | "wrong_method" | "unmatched";
+            transaction_id?: string;
+        };
+        /** @description A mobile money statement matched to a shop's money (issue #1147, ADR-175) */
+        RetailMomoMatch: {
+            /** Format: uuid */
+            branch_id?: string;
+            currency?: string;
+            /** @enum {string} */
+            format?: "csv" | "sms";
+            /** Format: date */
+            from?: string;
+            /** @description Every payment read, oldest first */
+            lines?: components["schemas"]["RetailMomoLine"][];
+            /** Format: int32 */
+            matched?: number;
+            /** @description Mobile money sales and payments saved in the shop that no statement line matched */
+            not_on_statement?: components["schemas"]["RetailMomoRecord"][];
+            skipped?: components["schemas"]["RetailMomoSkipped"][];
+            /** Format: date */
+            to?: string;
+            /** Format: int32 */
+            unmatched?: number;
+            /** Format: int32 */
+            wrong_method?: number;
+        };
+        RetailMomoMatchRequest: {
+            /**
+             * Format: uuid
+             * @description Left out only when the caller's scope holds one branch
+             */
+            branch_id?: string;
+            /** @description The MTN MoMo or Airtel Money statement as CSV text, or the SMS lines pasted one after another */
+            text: string;
+        };
+        /** @description A record of the shop a statement line matched (issue #1147) */
+        RetailMomoRecord: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /** Format: date */
+            business_date?: string;
+            /**
+             * Format: uuid
+             * @description The sale's id (sale), the payment's (credit_payment) or the receipt's (account_payment)
+             */
+            id?: string;
+            /** @enum {string} */
+            kind?: "sale" | "credit_payment" | "account_payment";
+            /** @enum {string} */
+            method?: "cash" | "mobile_money";
+            /** @description The sale number or the receipt number */
+            ref?: string;
+            /**
+             * Format: uuid
+             * @description The sale to open: the sale itself, or the credit sale a payment was made on
+             */
+            sale_id?: string;
+        };
+        /** @description A line of the text not read, and why */
+        RetailMomoSkipped: {
+            /** Format: int32 */
+            line?: number;
+            /** @enum {string} */
+            reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
         };
         /** @description At most 5 items, those holding the typed name first, then those a few letters apart */
         RetailNameHint: {
@@ -29958,6 +30178,30 @@ export interface operations {
             };
         };
     };
+    matchLendingMomoStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LendingMomoMatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingMomoMatch"];
+                };
+            };
+        };
+    };
     deleteNextOfKin: {
         parameters: {
             query?: never;
@@ -35759,6 +36003,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailLandedCost"];
+                };
+            };
+        };
+    };
+    matchRetailMomoStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailMomoMatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailMomoMatch"];
                 };
             };
         };

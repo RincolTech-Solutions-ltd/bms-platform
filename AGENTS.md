@@ -1495,6 +1495,34 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Share picture, Save PDF), the card on Retail settings, the page tour `page-evening-report`. Tests: `EveningReportIT`,
   `EveningNotesTest`, `EveningPictureTest`, `EveningTextTest`, `evening-report.dom.test.tsx`, `evening-state.test.ts`,
   `permissions.test.ts`, `corpus.test.ts`. Sample: `docs/ui/evening-report/sample.png`.
+- **Built (mobile money matching, first slice, issue #1147, ADR-175, FR-RET-124, FR-SAV-08):** no migration, no new permission, nothing
+  stored. `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV export or SMS lines by fixed rules (lines not read
+  are listed with why, never guessed) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and day, ranked by the
+  sender's number, name and time: matched, `wrong_method` (a cash record of it whose number agrees too or whose time is within 15
+  minutes, never the amount and day alone and never a shared word of the name alone) or unmatched, and mobile money records left are not on the statement. SMS messages pasted
+  one a line stay apart even above a blank line, a money-out word wins over "received" but only in the transaction phrase (the
+  first sentence with an amount; the reason the sender typed and later sentences are left out, "has sent you" is money in), the
+  transaction id comes only from the network's own field (`Financial Transaction Id:`, `Transaction Id:`, `TID:`), never from
+  typed text, and a CSV id only from the network's id column (never a reference or external id column), the time honours AM
+  and PM, two payments in one message (two money-in sentences with different amounts, senders or times) are `unreadable`, a
+  CSV row whose status column is blank or holds no completed word (or a failed, pending, reversed or "not" word, which wins)
+  or a failed or reversed SMS is `not_completed`, "credited with" reads as received and may stand beside "received" in one
+  notice, a full stop after a currency word ("Shs. 5,000", also in the typed reason, so "Reason: Shs. 2,000" is `unreadable`) or a title ("from Mr. TEST BUYER") never ends a sentence, a message over 2,000 characters is `unreadable` before any pattern runs and every pattern scans in linear time
+  (no paste can hold a request), the network comes from the network's own words, a provider column or the CSV header (never the reason or
+  the sender's name), a CSV row or an SMS without an id is de-duplicated by amount, time and sender, while a line with a date
+  only and no id is never dropped (one like a line above is kept with `possible_duplicate`), a blank credit cell beside a
+  debit amount is `not_money_in`, a description or narration the payer can fill never decides a row's direction (with no
+  type or debit column, a money-out word there makes the row `unreadable`), a CSV amount may carry USHS, and a CSV line is the physical line; the service keeps only
+  mobile money records and cash sales (`MomoMatchServiceTest`) and the matcher indexes records by amount; only cash sales and mobile money payments are
+  read, never a cash payment on a credit sale or on account; a credit payment is its own record with `sale_id` and needs no void filter (append-only, and a paid credit
+  sale cannot be voided); an edited sale is read on the sale date it keeps, so a re-check after Edit this sale shows it
+  matched. `POST /retail/momo-match` (cash book read and the till; sales, credit payments, payments on account through
+  `CashSales.receivedBetween`) and `POST /lending/momo-match` (insights; repayments and deposits by read scope, a day either side).
+  Screen: Check mobile money (`/staff/retail/cash-summary/momo`, tour `page-momo-match`), a cash sale shown as "Maybe saved as cash"
+  with what agreed and one tap to the sale for Edit this sale (a till without the sale history is told to ask the owner). Deferred: PDF upload, the grounded AI fallback, a stored match feeding the cash book's Why? and the evening report, float
+  moves (#987), banking (bank deposits and sweeps to the bank), split payments (one payment for two records shows
+  unmatched), the lending screen. Tests: `MobileMoneyStatementTest`, `MobileMoneyMatchTest`, `RetailMomoMatchIT`,
+  `LendingMomoMatchIT`, `momo-match.dom.test.tsx`, `permissions.test.ts`.
 - **Built (why the cash looks wrong, issue #1146, ADR-172, FR-RET-123):** no migration, no new permission. `CashGapRules`
   (pure: the signals and the causes with their words), `CashGapService` (implements the port `retail.reports.CashGapCauses`;
   reads 31 days of positions, cash expenses, cash restocks through `CashPurchases.cashRestocks`, the day's cash and mobile money
@@ -2209,6 +2237,13 @@ Accepted (this list is the ADR index):
   is one purchase paid from each shop's own till), Paid with (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
   using the app) on Quick add and Add many (`paid_from` on the import), Category wording, and `sold_without_cost` on the daily
   profit; amends ADR-101; no migration
+- ADR-175 A mobile money statement is matched by fixed rules and never stored (Accepted, #1147): the pure
+  `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV or SMS lines (lines not read are listed with why,
+  never guessed, no AI) and `kernel.MobileMoneyMatch` pairs each payment by the exact amount and the day, the sender's number,
+  name and time ranking the pairs: matched to mobile money, `wrong_method` against cash only when the number agrees or the time is
+  within 15 minutes (a shared name alone never), else unmatched;
+  `POST /retail/momo-match` (the cash book and the till; sales, credit payments, payments on account) and
+  `POST /lending/momo-match` (insights; repayments and deposits by read scope); nothing stored, the number masked; no migration
 
 - ADR-176 Questions about your own figures: the model picks a report, the application writes the answer (Accepted, #1148,
   #230): a fixed tool list per vertical, place codes and server-side periods; the query runs for the asker and our code writes

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Reorder, ReorderBuildLine, ReorderLine } from '../../../api/reorder';
 import { ALL, DEFAULT_LEAD_DAYS, MAX_BUILD_LINES, MAX_ORDERS, ORDER_LINES, buildLines, fitsOneTap, leadDaysChanged, leadDaysProblem, leadDaysValue, lineFacts, madeHides, orderCaption, orderCount, pressKey, runsOutWords, suggestionWords } from './reorder-state';
 
-// The Running out page's words and order lines (issue #1150, ADR-177, FR-RET-124). Fabricated names and figures.
+// The Running out page's words and order lines (issue #1150, ADR-177, FR-RET-125). Fabricated names and figures.
 
 // Each line is its own typed constant, so a test never reads a list entry that may be missing.
 const CARTON_LINE: ReorderLine = { branch_id: 'b1', branch_name: 'Test Shop 01', product_id: 'p1', description: 'Test Item 01', unit: 'piece', left: '2.000', on_order: '0.000', sold_per_week: '4.667', days_left: 3, unit_id: 'u1', buy_unit: 'carton', pack_factor: '10.000', qty: '2.000', base_qty: '20.000', cost_minor: 1_000, line_total_minor: 2_000 };
@@ -107,7 +107,7 @@ describe('the delivery days sent (review of #1173)', () => {
   });
 });
 
-describe('the delivery days page (issue #1150, FR-RET-124)', () => {
+describe('the delivery days page (issue #1150, FR-RET-125)', () => {
   it('takes whole days from 0 to 90, and an empty box clears them', () => {
     expect([leadDaysProblem(''), leadDaysProblem(' 0 '), leadDaysProblem('10'), leadDaysProblem('90')]).toEqual([null, null, null, null]);
     expect([leadDaysValue(''), leadDaysValue(' 0 '), leadDaysValue('10')]).toEqual([null, 0, 10]);

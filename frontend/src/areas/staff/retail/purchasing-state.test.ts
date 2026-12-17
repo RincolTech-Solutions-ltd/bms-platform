@@ -93,7 +93,7 @@ describe('what may be done to an order', () => {
     for (const done of ['received', 'cancelled'] as const) expect([canEditOrder(at(done)), canReceiveOrder(at(done)), canCancelOrder(at(done))]).toEqual([false, false, false]);
   });
 
-  it('is shared with the supplier only once approved and sent, never as a draft (issue #1150, FR-RET-124)', () => {
+  it('is shared with the supplier only once approved and sent, never as a draft (issue #1150, FR-RET-125)', () => {
     const at = (status: PurchaseOrder['status']) => order({ status });
     expect([canShareOrder(at('sent')), canShareOrder(at('partly_received'))]).toEqual([true, true]);
     for (const no of ['draft', 'received', 'cancelled'] as const) expect(canShareOrder(at(no))).toBe(false);

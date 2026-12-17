@@ -25,7 +25,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The reorder brain (FR-RET-124, issue #1150, ADR-177): an item that runs out before the supplier can deliver is listed under
+ * The reorder brain (FR-RET-125, issue #1150, ADR-177): an item that runs out before the supplier can deliver is listed under
  * the supplier it was last bought from, with a suggestion in whole cartons; one tap makes a draft order per supplier and shop,
  * once for a repeated key, and the item then drops off the list because it is on order; the order's PDF is the file shared on
  * WhatsApp; a supplier's lead days change what is listed; an item never bought from a supplier is listed apart. The clock is

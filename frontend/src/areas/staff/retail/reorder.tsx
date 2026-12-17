@@ -17,7 +17,7 @@ import { ALL, DEFAULT_LEAD_DAYS, buildLines, fitsOneTap, leadDaysChanged, leadDa
 import { ItemLink } from './screen-link';
 import { Gate, Money, Problem } from './ui';
 
-// Running out (issue #1150, ADR-177, FR-RET-124): the items that will run out before the next delivery, judged by the selling
+// Running out (issue #1150, ADR-177, FR-RET-125): the items that will run out before the next delivery, judged by the selling
 // pace the evening report uses (#1144), grouped by the supplier each was last bought from at that shop, each with a suggested
 // quantity in whole cartons or rolls. A report, not a form (owner rule: forms on their own page): Make all draft orders (when
 // the list fits one request) and each supplier's Make this order make one draft purchase order per supplier and shop, whose
