@@ -1,5 +1,5 @@
 // FABRICATED: the clothes and bedding shop of the how-to videos and the walkthrough tests (walkthrough suite slice 1, issue #1198,
-// ADR-184). Every name, item, price and phone number here is invented; nothing comes from a real business. It is the kind of shop
+// ADR-185). Every name, item, price and phone number here is invented; nothing comes from a real business. It is the kind of shop
 // that sells baby clothes, clothes and bedding, most of it in sizes and colours: the retail mock (VITE_RETAIL_MOCK) uses it in place
 // of its own test data when VITE_RETAIL_MOCK_SEED is "clothes-shop", which only the video recorder and the walkthrough tests set
 // (src/help/videos). A production build never holds the mock, so it never holds this file either. Its pictures are flat drawings

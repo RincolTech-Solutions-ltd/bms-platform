@@ -11,7 +11,7 @@
 // The overlay uses inline styles and the Web Animations API only: the app's Content-Security-Policy blocks an injected <style>.
 // It takes no pointer events, and it is added by an init script, so it is in the recording and never in the app.
 //
-// The same scripts are the walkthrough tests (ADR-184): `driver(page, { mode: 'mock' | 'staging' })` runs them with no overlay and
+// The same scripts are the walkthrough tests (ADR-185): `driver(page, { mode: 'mock' | 'staging' })` runs them with no overlay and
 // short pauses, and `see` checks what a step must show.
 
 import { pictureSvg, pngOf } from './pictures.mjs';
@@ -139,14 +139,14 @@ export function overlayInit(first) {
 export const pause = (page, ms = 600) => page.waitForTimeout(ms);
 
 /**
- * The longest pause of a walkthrough test (ADR-184): a test needs no time to follow, only for the screen to settle, and every
+ * The longest pause of a walkthrough test (ADR-185): a test needs no time to follow, only for the screen to settle, and every
  * control it uses is waited for by Playwright anyway.
  */
 export const TEST_PAUSE = 150;
 
 /**
  * The driver one video script uses, bound to its page. `mode` is `video` when the recorder films it, `mock` when a walkthrough test
- * runs it on the mock seed and `staging` when it runs against a staging business (ADR-184): a test draws no overlay, pauses only
+ * runs it on the mock seed and `staging` when it runs against a staging business (ADR-185): a test draws no overlay, pauses only
  * for the screen to settle, types fast but still key by key (so a check made while typing still runs), and on staging gives every
  * name it makes a run mark, so a nightly run never meets what the night before made.
  */

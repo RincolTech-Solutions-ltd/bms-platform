@@ -80,7 +80,7 @@ help-videos-publish:
 help-videos-fetch:
 	cd frontend && npm run help:videos:fetch
 
-## Run every video script as an end-to-end test (walkthrough suite, ADR-184): on the mock seeds, headless, no recording or voice.
+## Run every video script as an end-to-end test (walkthrough suite, ADR-185): on the mock seeds, headless, no recording or voice.
 ## STAGING=1 runs them against the staging demo businesses (logins in WALKTHROUGH_<TENANT>_LOGIN and _PASSWORD). VIDEOS= for some.
 walkthrough:
 	cd frontend && npm run walkthrough -- $(if $(STAGING),--staging) $(VIDEOS)

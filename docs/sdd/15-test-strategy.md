@@ -34,7 +34,7 @@ ADR-010 (section 15.3.1).
 | API | HTTP endpoints through the application, real database, auth stub or real auth | about a second each | Every push |
 | Architecture | Module boundaries, route permissions, RLS catalogue, clock usage | seconds | Every push |
 | Golden | Import pipeline over the fixture; reports over their datasets | seconds | Every push |
-| End to end | The walkthrough scripts (the how-to video scripts) as browser flows: on the mock seeds, and on the staging demo businesses (ADR-184) | minutes | Mock: every pull request that touches the screens; staging: nightly and by hand |
+| End to end | The walkthrough scripts (the how-to video scripts) as browser flows: on the mock seeds, and on the staging demo businesses (ADR-185) | minutes | Mock: every pull request that touches the screens; staging: nightly and by hand |
 | Performance | Load tests against staging with the capacity dataset | tens of minutes | Before a production release that touches queries or jobs |
 
 ### 15.3.1 Tools
@@ -45,7 +45,7 @@ ADR-010 (section 15.3.1).
 | Integration and API | JUnit 6 in Maven Failsafe, classes named `*IT`; Spring Boot test on a random port with `TestRestTemplate`; Testcontainers 2, PostgreSQL 16 (`TestDatabase`, one container per test JVM) | |
 | Contract | `OpenApiSnapshotIT` against `docs/api/openapi.json` | The generated `schema.d.ts` must match (CI) |
 | Property | jqwik 1.9.3 (`net.jqwik:jqwik-api` and `jqwik-engine`, test scope), a JUnit Platform engine beside Jupiter: Surefire runs its properties in `*Test` classes, Failsafe in `*IT` classes; an `*IT` property class gets its beans from the shared Spring test context through `TestContextManager` | |
-| End to end | | Playwright with headless Chromium: `frontend/src/help/videos/walkthrough.mjs` runs every `*.video.mjs` script (`npm run walkthrough`, `make walkthrough`, ADR-184) |
+| End to end | | Playwright with headless Chromium: `frontend/src/help/videos/walkthrough.mjs` runs every `*.video.mjs` script (`npm run walkthrough`, `make walkthrough`, ADR-185) |
 
 `mvn verify` runs all backend levels; `npm test` the frontend unit tests (`make test` runs both).
 
@@ -827,7 +827,7 @@ output changed.
 - Bundle budget check for the member area (NFR-PERF-06).
 - Accessibility checks on key screens (NFR-ACC-01).
 
-## 15.10 End-to-end tests: the walkthrough scripts (ADR-184)
+## 15.10 End-to-end tests: the walkthrough scripts (ADR-185)
 
 The end-to-end tests are the how-to video scripts (ADR-162, ADR-183): one script per job in `docs/ui/walkthrough-map.md`, written
 once in the plain words of its video and run three ways (parent issue #1197, slice #1198).
@@ -862,7 +862,7 @@ A pull request cannot merge unless all of these pass (the workflow lives in
 - OpenAPI snapshot check;
 - documentation guards: dash guard, ADR citation guard, architecture model validation;
 - linked issue guard;
-- the walkthrough tests on the mock, when the pull request touches the screens (ADR-184).
+- the walkthrough tests on the mock, when the pull request touches the screens (ADR-185).
 
 ## 15.12 Open items
 

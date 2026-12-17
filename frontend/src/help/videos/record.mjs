@@ -200,7 +200,7 @@ export async function startApp(seed) {
  * A phone-sized browser context as every video and walkthrough test uses: 412 x 900, device scale 2, touch, the light theme, and
  * no question about the phone's position. On the mock (`mock`, the default) no backend runs: a call the retail mock does not
  * answer is answered empty in the browser, never sent anywhere, and the script's own `routes` answer screens the mock does not.
- * Against staging (walkthrough tests, ADR-184) nothing is answered in the browser: the real server answers every call.
+ * Against staging (walkthrough tests, ADR-185) nothing is answered in the browser: the real server answers every call.
  */
 export async function openContext(browser, script, { mock = true, overlay = true } = {}) {
   const context = await browser.newContext({

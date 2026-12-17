@@ -274,7 +274,7 @@ describe('the recorder', () => {
   });
 });
 
-describe('the walkthrough tests: every video script is an end-to-end test (issue #1198, ADR-184)', () => {
+describe('the walkthrough tests: every video script is an end-to-end test (issue #1198, ADR-185)', () => {
   const WORKFLOW = readFileSync(new URL('../../../../.github/workflows/walkthrough-e2e.yml', import.meta.url), 'utf8');
 
   it('says of every script whether it runs nightly on staging, and on which demo business, or why not yet', () => {

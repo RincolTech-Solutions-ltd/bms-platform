@@ -1,4 +1,4 @@
-// The walkthrough tests (walkthrough suite, issue #1197, slice #1198, ADR-184): every how-to video script is also an end-to-end
+// The walkthrough tests (walkthrough suite, issue #1197, slice #1198, ADR-185): every how-to video script is also an end-to-end
 // test. This runs the scripts the way the recorder does, with no recording, no voice and no overlay, and fails on the first step of
 // a script that cannot find its control or whose check (`d.see`) fails, with a screenshot and the step's name:
 //
@@ -26,7 +26,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const FRONTEND = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(FRONTEND, 'walkthrough-results');
 
-/** The staging businesses a walkthrough test may use: fabricated demos only, never a client's (ADR-184). */
+/** The staging businesses a walkthrough test may use: fabricated demos only, never a client's (ADR-185). */
 export const STAGING_TENANTS = ['demoshop', 'retaildemo', 'tradedemo', 'lendingdemo'];
 
 /** The address of a staging demo business. */

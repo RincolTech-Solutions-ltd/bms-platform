@@ -1,7 +1,7 @@
 # Runbook: re-record the help videos
 
 **Requirements:** FR-HLP-16 to FR-HLP-21 (issues #1098, #1197, #1198) · **Decision:** ADR-162 (amends ADR-095), house style ADR-183,
-walkthrough tests ADR-184 ·
+walkthrough tests ADR-185 ·
 **Design:** `docs/ui-rules.md` rule 47, SDD chapter 3 section 3.35.1
 
 The how-to videos at the top of some help articles are recorded from the app by scripts, not by hand. Re-record them whenever a
@@ -120,7 +120,7 @@ mock keeps what a video saved only until the page reloads, so a script moves bet
 
 ## Walkthrough tests (end to end)
 
-Every script is also an end-to-end test (ADR-184, the job map `docs/ui/walkthrough-map.md`). The runner
+Every script is also an end-to-end test (ADR-185, the job map `docs/ui/walkthrough-map.md`). The runner
 `frontend/src/help/videos/walkthrough.mjs` runs the same steps in headless Chromium with no overlay, no voice and no recording,
 pausing only for the screen to settle.
 

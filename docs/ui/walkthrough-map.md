@@ -8,7 +8,7 @@ against the mock on every pull request, and against staging every night once the
 (demoshop) and `add-an-item-with-sizes` (retaildemo). When a screen changes so that a job no longer
 works the way the video shows, the test fails, so the video and the article are fixed in the same pull request.
 
-Parent issue: Walkthrough suite (#1197). This map is part of slice 1 (#1198). The decision is in ADR-184.
+Parent issue: Walkthrough suite (#1197). This map is part of slice 1 (#1198). The decision is in ADR-185.
 
 The suite is built in four slices:
 

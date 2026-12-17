@@ -1,4 +1,4 @@
-// Types of what the tests import from the walkthrough test runner (walkthrough suite, issue #1198, ADR-184); the runner itself is
+// Types of what the tests import from the walkthrough test runner (walkthrough suite, issue #1198, ADR-185); the runner itself is
 // plain JavaScript run by Node.
 export declare const STAGING_TENANTS: string[];
 export declare function stagingUrl(tenant: string): string;

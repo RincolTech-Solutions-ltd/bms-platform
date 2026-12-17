@@ -1414,7 +1414,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `choose`, `show`); the nine scripts are in steps with captions; new scripts `add-an-item-quickly` and `getting-your-shop-ready`
   on the `new-shop` seed, and `name-your-shop` (article `name-your-shop.md`) on the `unnamed-shop` seed, against #1191's step. The seed's screen names are plain (Mango Tree Shop, Main Shop, Back
   Store). The videos are re-recorded and published after review (`NOT_YET_RECORDED` in `videos.test.ts` lists the new ones).
-- **Built (walkthrough suite slice 1, issues #1197 and #1198, ADR-184, FR-HLP-20 and FR-HLP-21):** `docs/ui/walkthrough-map.md`
+- **Built (walkthrough suite slice 1, issues #1197 and #1198, ADR-185, FR-HLP-20 and FR-HLP-21):** `docs/ui/walkthrough-map.md`
   lists every job (retail, wholesale and trade, lending, everyone) with its role, priority, article, video and seed. Every video
   script is an end-to-end test: `walkthrough.mjs` (`npm run walkthrough`, `make walkthrough`, `--staging`) with the driver's test
   modes, `d.see`, `d.unique` and `d.photo`; `record.mjs` exports `openContext` and `startApp`; workflow `walkthrough-e2e.yml`
@@ -2352,7 +2352,7 @@ Accepted (this list is the ADR index):
   red step badge over the app's top bar, inline styles and the Web Animations API only, DevTools screencast at device scale 2;
   steps with `caption` and `say`; seeds `demo-shop` and `new-shop` with plain shop names; amends ADR-162 decisions 3, 4 and 6,
   and decision 2 in part (screen names)
-- ADR-184 Walkthrough scripts are the end-to-end suite: mock per pull request, staging nightly, one e2e issue (Accepted, #1197,
+- ADR-185 Walkthrough scripts are the end-to-end suite: mock per pull request, staging nightly, one e2e issue (Accepted, #1197,
   slice #1198): each video script is also a test (`walkthrough.mjs`, driver modes `mock` and `staging`, checks with `d.see`,
   names marked by the run with `d.unique`); mock run on every pull request that touches `frontend/src`; nightly at 00:30 UTC
   against the staging demos only (demoshop, retaildemo, tradedemo, lendingdemo) with `WALKTHROUGH_<TENANT>_LOGIN` and

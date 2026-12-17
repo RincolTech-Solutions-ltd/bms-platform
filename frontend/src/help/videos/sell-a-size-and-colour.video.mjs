@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: sell a size and colour (walkthrough suite slice 1, issue #1198, house style ADR-183, test
-// ADR-184). Next to its article, src/help/articles/sell-a-size-and-colour.md. Each step has a short `caption` (the bar at the top,
+// ADR-185). Next to its article, src/help/articles/sell-a-size-and-colour.md. Each step has a short `caption` (the bar at the top,
 // with its number), the words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they
 // are said; `d.see` checks what must show. The shop, its T-shirts and bodysuits in sizes and colours, their prices and stock are the
 // fabricated clothes and bedding shop (src/api/retail-mock-clothes-shop.ts). Sell shows no item photo on a phone today (the

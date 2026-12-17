@@ -1,6 +1,6 @@
 name: Walkthrough tests
 
-# Every how-to video script is also an end-to-end test (walkthrough suite, issue #1197, slice #1198, ADR-184;
+# Every how-to video script is also an end-to-end test (walkthrough suite, issue #1197, slice #1198, ADR-185;
 # docs/runbooks/help-videos.md, "Walkthrough tests"). The runner (frontend/src/help/videos/walkthrough.mjs) runs the scripts with
 # no recording and no voice, and fails on a step that cannot find its control or a check that fails, with a screenshot and the
 # step's name:
@@ -100,7 +100,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh label create e2e --repo "$REPO" --color B60205 --description "Walkthrough tests failing on staging (ADR-184)" 2>/dev/null || true
+          gh label create e2e --repo "$REPO" --color B60205 --description "Walkthrough tests failing on staging (ADR-185)" 2>/dev/null || true
           if [ -f walkthrough-results/summary.md ]; then cp walkthrough-results/summary.md body.md; else echo "The walkthrough tests did not finish." > body.md; fi
           {
             echo

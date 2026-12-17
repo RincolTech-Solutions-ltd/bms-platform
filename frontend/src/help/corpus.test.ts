@@ -55,7 +55,7 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.
-  // The walkthrough suite (issue #1197, ADR-184) gives every job in the app an article and a video, so it is 150.
+  // The walkthrough suite (issue #1197, ADR-185) gives every job in the app an article and a video, so it is 150.
   it('holds the 15 to 150 articles of the questions pilots asked, each job with one at least', () => {
     expect(ARTICLES.length).toBeGreaterThanOrEqual(15);
     expect(ARTICLES.length).toBeLessThanOrEqual(150);

@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: buy stock in sizes (walkthrough suite slice 1, issue #1198, house style ADR-183, test
-// ADR-184). Next to its article, src/help/articles/buy-stock-in-sizes.md. Each step has a short `caption` (the bar at the top, with
+// ADR-185). Next to its article, src/help/articles/buy-stock-in-sizes.md. Each step has a short `caption` (the bar at the top, with
 // its number), the words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are
 // said; `d.see` checks what must show. The shop, its T-shirts in sizes and colours, its suppliers and prices are the fabricated
 // clothes and bedding shop (src/api/retail-mock-clothes-shop.ts). Buy stock takes each size and colour as its own line.
