@@ -643,7 +643,7 @@ choice; the date is optional when the buyer has terms (the server dates the sale
 `capabilities-state.ts` with its tour (`capability-customer-accounts`: an introduction, the tile, the list) and a Help page tour (`page-accounts`). **Customer ageing**
 (`/staff/retail/customer-ageing`, crumb "Customer ageing", tile `retail-customerAgeing`, linked from Customer accounts; the administrator's tile like Customer
 accounts, so a seller's menu does not change) reads `GET /retail/reports/customer-ageing`: the total by age bucket and one row a buyer with the limit, the terms,
-the buckets and the days late, the Top number, the shared live search box narrowing the rows already loaded by name, and the account link. The limit and terms
+the buckets and the days late ("Not overdue" when nothing owed is past its date, issue #1220), the Top number, the shared live search box narrowing the rows already loaded by name, and the account link. The limit and terms
 form sends each field as a value or an explicit clear (`clear_credit_limit`, `clear_terms_days`). The
 pure rules (the preview of an allocation, the checks of a payment and of a limit, the words of a statement) are in `account-state.ts`.
 
@@ -682,7 +682,8 @@ New quotation (one branch chosen at the top; a store is refused by the server) t
 days ahead by default, never before today), notes and items added with the same picker and line cards as the sale (pack units, a typed price, no stock check because a quotation
 reserves nothing), with one idempotency key per draft kept in the tab like a sale. An open quotation can be cancelled with a reason, or made into a sale (how it is paid, a
 date for credit unless the buyer has terms, keep the quoted prices, also make the invoice) by a user who holds `retail.sale.create` at its branch; an expired one says it cannot be
-converted. **A sale** shows a Documents panel under the saved receipt and under an opened sale (All sales, Credit sales): the documents it has, and Make invoice and Make
+converted. A quotation made into a sale stays where it was in the list until the filter or search changes (issue #1217), marked Made into a sale, with "Made into sale"
+and the sale's number opening the sale and Open invoice for its invoice PDF; a card listed under Made into a sale reads the sale's invoice from its documents. **A sale** shows a Documents panel under the saved receipt and under an opened sale (All sales, Credit sales): the documents it has, and Make invoice and Make
 delivery note for those it lacks (a checkbox shows the prices on the delivery note, off by default); a voided sale offers none. **A stock move** shows Make delivery note on its
 detail (quantities only). **A credit note** (Customer returns, #201) shows "Open the credit note as a PDF" while `documents` is also on, for a user who may issue documents at its branch; the PDF carries the return's own number. **A buyer's account** shows "Open the statement as a PDF" under the on-screen statement while `customer_accounts` is also on. `documents` is marked
 ready in `capabilities-state.ts` with its tour (`capability-documents`: an introduction, the tile, where documents are made) and Help page tours (`page-documents`,
@@ -698,7 +699,10 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
 - **Purchase orders** (`/staff/retail/purchase-orders`): status chips (draft, sent, partly received, received, cancelled), search by order number or
   supplier, New purchase order. **New purchase order** and **Change order** (`/purchase-orders/new`, `/purchase-orders/$orderId/edit`, a draft only,
   saved under `If-Match`) take the supplier, the expected date, a note and lines (item, unit when pack sizes are on, quantity, cost per unit as entered)
-  with the totals worked out as the server rounds them. **The order** (`/purchase-orders/$orderId`, crumb "Purchase order") shows each line as ordered,
+  with the totals worked out as the server rounds them. The quantity and cost of a line are shared Fields: a line just added shows no error, each says what is
+  wrong under itself once left or once Save draft order is pressed, and the order's own line follows Save (issue #1221). The pack choice reads as on Sell,
+  "carton (25 pieces)", and every count on the purchasing pages, landed cost lines included, has its unit in the plural, "10 cartons" (issue #1218);
+  the documents print the same words (`CatalogueNames.counted` on the server, as `quantityIn`), and a unit name ending in a digit stays as typed. **The order** (`/purchase-orders/$orderId`, crumb "Purchase order") shows each line as ordered,
   received and, for `retail.payable.manage`, billed, the receipts against it, and the actions Send (a 202 says it waits for a second administrator
   holding `retail.purchase.approve`, decided in the approvals inbox), Change, Cancel (a reason of at least five characters) and Receive goods.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store

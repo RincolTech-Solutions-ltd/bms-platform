@@ -63,6 +63,8 @@ export interface GoodsLineForm {
   unit: string;
   /** Received, in base units, as the server wrote it. */
   qty: string;
+  /** Issue #1218: what was received, in the unit it was entered in: "20 cartons", "120 pieces". */
+  received?: string;
   /** What the line was received at, in minor units: the basis of a spread by value. */
   valueMinor: number;
   ticked: boolean;
@@ -106,6 +108,7 @@ export function addReceipt(form: LandedForm, receipt: GoodsReceipt): LandedForm 
     description: l.description ?? '',
     unit: l.unit ?? '',
     qty: l.qty ?? '0.000',
+    received: qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit),
     valueMinor: l.line_total_minor ?? 0,
     ticked: true,
     weight: '',

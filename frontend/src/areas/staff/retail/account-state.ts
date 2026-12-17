@@ -163,6 +163,10 @@ export function limitWords(account: Pick<CustomerAccount, 'credit_limit_minor' |
   return `${limit}. ${money(account.available_minor ?? 0)} still available.`;
 }
 
+/** Issue #1220: the Oldest late column of the ageing tables; "Not overdue" when nothing owed is past its date. */
+export const oldestLateWords = (days: number | undefined): string =>
+  days === undefined ? '' : days <= 0 ? 'Not overdue' : `${days} ${days === 1 ? 'day' : 'days'}`;
+
 export const termsWords = (days: number | undefined): string =>
   days === undefined ? 'No payment terms.' : days === 0 ? 'Payment is due on the day of the sale.' : `Payment is due ${days} ${days === 1 ? 'day' : 'days'} after the sale.`;
 

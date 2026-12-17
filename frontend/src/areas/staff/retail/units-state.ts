@@ -206,11 +206,12 @@ export function quantityIn(qty: string, unit: string): string {
 
 /**
  * The plural of a unit the one list does not know (review of #1208): a name already plural ("kgs", "pairs", "kilos") or a
- * short code with no vowel ("g", "l", "kgx") stays as it is, as the shop typed it; any other word takes its plural.
+ * short code with no vowel ("g", "l", "kgx") or a code ending in a digit ("u-dc-1") stays as it is, as the shop typed it; any
+ * other word takes its plural.
  */
 function pluralUnit(unit: string): string {
   const u = unit.trim();
-  if (/[^s]s$/i.test(u) || !/[aeiouy]/i.test(u)) return unit;
+  if (/[^s]s$/i.test(u) || !/[aeiouy]/i.test(u) || /\d$/.test(u)) return unit;
   return plural(unit);
 }
 

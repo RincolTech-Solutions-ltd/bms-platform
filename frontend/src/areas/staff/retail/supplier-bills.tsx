@@ -8,7 +8,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { canCredit } from './credits-state';
-import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
 import { varianceWords } from './payables-state';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
@@ -130,7 +130,7 @@ export function SupplierBillView({ bill, nameOf, landedCostId, payable }: { bill
               <tr key={l.id}>
                 <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
                 <td>{l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no}</td>
-                <td className="num">{showQty(l.unit_qty ?? l.qty ?? '0')} {l.unit}</td>
+                <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>
                 <td className="num">{money(l.unit_price_minor ?? 0)}</td>
                 <td className="num">{money(l.line_total_minor ?? 0)}</td>
                 <td className="num">{money(l.cleared_minor ?? 0)}</td>

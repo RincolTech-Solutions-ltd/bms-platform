@@ -7,7 +7,7 @@ import { retail, type GoodsReceipt } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { PAYABLE_MANAGE, PURCHASE_CREATE, canUse, holdsAt } from './permissions';
 import { RECEIPT_STATUS_WORDS, canVoidReceipt, inLineUnit } from './purchasing-state';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
@@ -125,8 +125,8 @@ export function GoodsReceiptView({ receipt, nameOf, payable }: { receipt: GoodsR
             {lines.map((l) => (
               <tr key={l.id}>
                 <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-                <td className="num">{showQty(l.unit_qty ?? l.qty ?? '0')} {l.unit}</td>
-                {showBilled && <td className="num">{inLineUnit(l.billed_qty, l)} {l.unit}</td>}
+                <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>
+                {showBilled && <td className="num">{qtyWords(inLineUnit(l.billed_qty, l), l.unit)}</td>}
                 <td className="num">{money(l.entered_cost_minor ?? 0)}</td>
                 <td className="num">{money(l.line_total_minor ?? 0)}</td>
                 {showLanded && <td className="num">{money(l.landed_minor ?? 0)}</td>}

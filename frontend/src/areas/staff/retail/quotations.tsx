@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
-import { businessToday, retail, type Converted, type Product, type Quotation } from '../../../api/retail';
+import { useEffect, useState } from 'react';
+import { businessToday, retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
@@ -10,7 +10,7 @@ import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
-import { UNITS, capabilityOn, holdsAt } from './permissions';
+import { DOCUMENTS, DOCUMENT_ISSUE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { draftTotal, newLine, withUnit } from './sale-state';
 import { SaleLineCard } from './sale';
 import { CustomerPicker } from './customer-picker';
@@ -70,18 +70,48 @@ export function ConvertPanel({ form, hasTerms, busy, onChange, onConvert }: { fo
   );
 }
 
+/**
+ * Issue #1217: where a quotation made into a sale went, kept on its card: the sale's number, opening the sale, and its invoice
+ * PDF. The invoice is the one the conversion just made, else the sale's own, read when the card shows.
+ */
+function MadeIntoSale({ saleId, saleNo, invoice, branchId }: { saleId?: string; saleNo?: string; invoice?: RetailDocument; branchId?: string }) {
+  const { me } = useStaff();
+  // The sale's documents are read only where documents are on and the person may issue them at the branch, as the panel does.
+  const mayRead = capabilityOn(me, 'retail', DOCUMENTS) && holdsAt(me, DOCUMENT_ISSUE, branchId);
+  const docs = useQuery({
+    queryKey: ['retail', 'sale-documents', saleId],
+    queryFn: () => retail.listSaleDocuments(saleId ?? ''),
+    enabled: mayRead && invoice === undefined && saleId !== undefined,
+  });
+  const bill = invoice ?? (docs.data ?? []).find((d) => d.type === 'invoice' && d.status !== 'void');
+  return (
+    <div className="rt-row" data-testid="made-into-sale">
+      <p>Made into sale <SaleLink saleId={saleId}>{saleNo ?? 'the sale'}</SaleLink></p>
+      {bill && <button type="button" className="btn-sm" onClick={() => void openDocumentPdf(bill)}>Open invoice {bill.number}</button>}
+    </div>
+  );
+}
+
 /** One quotation: who it is for, until when, what it comes to, its lines, and what can still be done with it. */
-export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: string }) {
+export function QuotationCard({ q: listed, branchName, made, onConverted }: {
+  q: Quotation;
+  branchName?: string;
+  /** Issue #1217: what this page made of it, so the card says so after the list no longer holds it (Show: Open). */
+  made?: Converted;
+  onConverted?: (q: Quotation, r: Converted) => void;
+}) {
   const { me } = useStaff();
   const opens = useBuyerOpens();
   const queryClient = useQueryClient();
-  const state = quotationState(q);
   const [panel, setPanel] = useState<'convert' | 'cancel' | null>(null);
   const [form, setForm] = useState<ConvertForm>(blankConvert());
   const [key, setKey] = useState(newIdempotencyKey);
   const [reason, setReason] = useState('');
   const reasonsAsked = useChangeReasons();
-  const [converted, setConverted] = useState<Converted | null>(null);
+  const [converted, setConverted] = useState<Converted | null>(made ?? null);
+  const done = made ?? converted;
+  const q: Quotation = done ? { ...listed, status: 'converted', converted_sale_id: done.sale_id, converted_sale_no: done.sale_no } : listed;
+  const state = quotationState(q);
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: panel === 'convert' && q.customer_id !== undefined });
   const hasTerms = (customers.data ?? []).find((c) => c.id === q.customer_id)?.terms_days !== undefined;
   const refresh = () => {
@@ -92,6 +122,7 @@ export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: st
     mutationFn: () => retail.convertQuotation(q.id ?? '', buildConvertRequest(form), key),
     onSuccess: (r) => {
       setConverted(r);
+      onConverted?.(listed, r);
       setPanel(null);
       setKey(newIdempotencyKey());
       void queryClient.invalidateQueries({ queryKey: ['retail', 'products'] });
@@ -128,7 +159,7 @@ export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: st
         ))}
       </ul>
       {q.notes && <p className="hint">{q.notes}</p>}
-      {q.status === 'converted' && <p className="hint">Sale <SaleLink saleId={q.converted_sale_id}>{q.converted_sale_no}</SaleLink></p>}
+      {q.status === 'converted' && <MadeIntoSale saleId={q.converted_sale_id} saleNo={q.converted_sale_no} invoice={done?.invoice} branchId={q.branch_id} />}
       {q.status === 'cancelled' && q.cancel_reason && <p className="hint">Cancelled because: {q.cancel_reason}</p>}
       <div className="rt-row">
         <PdfButton doc={{ id: q.document_id, pdf_document_id: q.pdf_document_id, number: q.number }} />
@@ -147,12 +178,7 @@ export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: st
         </fieldset>
       )}
       <Problem error={convert.error ?? cancel.error} />
-      {converted && (converted.note || converted.invoice) && (
-        <div data-testid="converted">
-          {converted.note && <p className="hint" data-testid="convert-note">{converted.note}</p>}
-          {converted.invoice && <button type="button" className="btn-sm" onClick={() => void openDocumentPdf(converted.invoice ?? {})}>Open invoice {converted.invoice.number}</button>}
-        </div>
-      )}
+      {done?.note && <p className="hint" data-testid="convert-note">{done.note}</p>}
     </li>
   );
 }
@@ -244,6 +270,9 @@ export function QuotationsPage() {
   const queryClient = useQueryClient();
   const search = useLiveSearch();
   const [status, setStatus] = useState<Status>('open');
+  // Issue #1217: the quotations made into a sale here, kept in the list where they were (Show: Open no longer holds them).
+  const [madeHere, setMadeHere] = useState<{ q: Quotation; r: Converted; at: number }[]>([]);
+  useEffect(() => setMadeHere([]), [status, search.term, branchId, all]);
   const [making, setMaking] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const list = useInfiniteQuery({
@@ -254,7 +283,12 @@ export function QuotationsPage() {
     enabled: all || branchId !== null,
     placeholderData: keepPreviousData,
   });
-  const items = (list.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  const listed = (list.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  const items = [...listed];
+  for (const m of [...madeHere].sort((a, b) => a.at - b.at)) {
+    if (!items.some((x) => x.id === m.q.id)) items.splice(Math.min(m.at, items.length), 0, m.q);
+  }
+  const madeOf = (id: string | undefined) => madeHere.find((m) => m.q.id === id)?.r;
   const fetching = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage && list.fetchStatus !== 'idle');
   return (
     <Gate screen="quotations" title="Quotations" wide>
@@ -299,7 +333,10 @@ export function QuotationsPage() {
               search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">No quotations here. Make one with New quotation.</p>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0 }}>
-                {items.map((q) => <QuotationCard key={q.id} q={q} branchName={all ? nameOf(q.branch_id) : undefined} />)}
+                {items.map((q) => (
+                  <QuotationCard key={q.id} q={q} branchName={all ? nameOf(q.branch_id) : undefined} made={madeOf(q.id)}
+                    onConverted={(made, r) => setMadeHere((m) => [...m.filter((x) => x.q.id !== made.id), { q: made, r, at: Math.max(0, items.findIndex((x) => x.id === made.id)) }])} />
+                ))}
               </ul>
             )}
           </SearchResults>

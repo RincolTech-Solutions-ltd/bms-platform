@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.sales.internal;
 import com.rincoltech.bms.core.tenancy.Letterheads;
 import com.rincoltech.bms.core.tenancy.Letterheads.Letterhead;
 import com.rincoltech.bms.kernel.AmountInWords;
+import com.rincoltech.bms.retail.catalogue.CatalogueNames;
 import com.rincoltech.bms.retail.sales.internal.AccountsApi.Statement;
 import com.rincoltech.bms.retail.sales.internal.AccountsApi.StatementLine;
 import com.rincoltech.bms.retail.sales.internal.DocumentSnapshot.Line;
@@ -336,7 +337,7 @@ class DocumentModels {
             m.put("qty", plain(l.qty()));
             m.put("unit", l.unit());
             m.put("quantity", quantity(l.qty(), l.unit()));
-            m.put("pack", l.baseQty() == null ? null : "= " + plain(l.baseQty()) + " " + l.baseUnit());
+            m.put("pack", l.baseQty() == null ? null : "= " + quantity(l.baseQty(), l.baseUnit()));
             m.put("unitPrice", l.unitPriceMinor() == null ? "" : money(l.unitPriceMinor(), s.currency()));
             m.put("total", money(l.totalMinor(), s.currency()));
             m.put("priceList", l.priceList());
@@ -489,10 +490,10 @@ class DocumentModels {
         return qty == null ? "" : new BigDecimal(qty).stripTrailingZeros().toPlainString();
     }
 
-    /** A quantity as a document prints it, with its unit when it has one: 5 carton, or 5 alone. */
+    /** A quantity as a document prints it, with its unit when it has one: 5 cartons, 1 carton, or 5 alone (issue #1218). */
     static String quantity(String qty, String unit) {
         String q = plain(qty);
-        return unit == null || unit.isBlank() ? q : q + " " + unit;
+        return unit == null || unit.isBlank() ? q : CatalogueNames.counted(q, unit);
     }
 
     /** The muted line under a line's description on an invoice: the code, and the price list when it has one. */

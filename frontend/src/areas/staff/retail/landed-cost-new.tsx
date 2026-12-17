@@ -89,7 +89,7 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
           <strong>Share over {line.description}</strong>
-          <span className="hint"> {qtyWords(line.qty, line.unit)} received, worth {money(line.valueMinor)}</span>
+          <span className="hint"> {line.received ?? qtyWords(line.qty, line.unit)} received, worth {money(line.valueMinor)}</span>
         </span>
       </label>
       {line.ticked && method === 'weight' && (
@@ -206,7 +206,7 @@ export function ReviewPanel({ form, payee, preview, busy, error, onBack, onSave 
       </p>
       {!preview && !error && <SkeletonList label="Working out the shares" />}
       {preview?.total_mismatch && <p role="alert" className="alert alert-danger">The total you typed is not the sum of the charges. Go back and check both against the invoice.</p>}
-      {preview && <AllocationTable lines={lines} total={preview.total_minor} />}
+      {preview && <AllocationTable lines={lines} total={preview.total_minor} received={Object.fromEntries(form.lines.map((l) => [l.receiptLineId, l.received ?? '']))} />}
       <Problem error={error} />
       <p className="cluster">
         <BusyButton busy={busy ?? false} type="button" className="rt-primary" disabled={!preview || preview.total_mismatch === true} onClick={onSave}>Save landed cost</BusyButton>

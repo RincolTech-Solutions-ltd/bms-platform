@@ -5,6 +5,7 @@ import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/r
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { Bars, Choice, DateRange, Empty, Section, ToSales, defaultRange, rangeProblem } from './analytics-ui';
+import { oldestLateWords } from './account-state';
 import { canOpenAccount, canUse } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
@@ -75,7 +76,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
                     <td className="num">{money(b.ageing?.owed_minor ?? 0)}</td>
                     {accounts && !phone && <td className="num">{b.credit_limit_minor !== undefined ? money(b.credit_limit_minor) : ''}</td>}
                     {!phone && BUCKETS.map((x) => <td key={x.key} className="num">{b.ageing?.[x.key] ? money(b.ageing[x.key] ?? 0) : ''}</td>)}
-                    {phone && <td className="num">{b.oldest_overdue_days !== undefined ? `${b.oldest_overdue_days} days` : ''}</td>}
+                    {phone && <td className="num">{oldestLateWords(b.oldest_overdue_days)}</td>}
                   </tr>
                 ))}
               </tbody>

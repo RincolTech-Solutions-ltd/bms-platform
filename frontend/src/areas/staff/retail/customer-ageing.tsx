@@ -8,7 +8,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { Bars, Choice, Empty, Section } from './analytics-ui';
-import { termsWords } from './account-state';
+import { oldestLateWords, termsWords } from './account-state';
 import { canOpenAccount } from './permissions';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
@@ -73,7 +73,7 @@ export function CustomerAgeingView({ data, rows, accounts = false }: { data: Cus
                     <td className="num">{money(b.ageing?.owed_minor ?? 0)}</td>
                     {!phone && <td className="num">{b.credit_limit_minor !== undefined ? money(b.credit_limit_minor) : ''}</td>}
                     {!phone && BUCKETS.map((x) => <td key={x.key} className="num">{b.ageing?.[x.key] ? money(b.ageing[x.key] ?? 0) : ''}</td>)}
-                    {phone && <td className="num">{b.oldest_overdue_days !== undefined ? `${b.oldest_overdue_days} days` : ''}</td>}
+                    {phone && <td className="num">{oldestLateWords(b.oldest_overdue_days)}</td>}
                   </tr>
                 ))}
               </tbody>
