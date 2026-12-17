@@ -69,7 +69,9 @@ SELECT bms_grant_app('retail_credit_reminders', 'SELECT, INSERT');
 SELECT bms_make_append_only('retail_credit_reminders');
 
 -- ---------------------------------------------------------------------------------------------
--- retail_credit_promises (ADR-179 decision 5). A promise to pay amount_minor on promised_on. status open is the buyer's live
+-- retail_credit_promises (ADR-179 decision 5). A promise to pay amount_minor on promised_on, made on the business day made_on
+-- (CHECK made_on <= promised_on). Only payments on the buyer's credit sales dated from made_on to promised_on, and recorded
+-- after created_at, count toward it. status open is the buyer's live
 -- promise (at most one open per buyer); a new promise replaces the open one, and the owner may cancel it. Only status,
 -- closed_at and closed_by change, together, once.
 -- ---------------------------------------------------------------------------------------------
@@ -78,6 +80,7 @@ CREATE TABLE retail_credit_promises (
     id           uuid        NOT NULL PRIMARY KEY,
     tenant_id    uuid        NOT NULL REFERENCES tenants (id),
     customer_id  uuid        NOT NULL,
+    made_on      date        NOT NULL,
     promised_on  date        NOT NULL,
     amount_minor bigint      NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 10000000000000),
     currency     char(3)     NOT NULL REFERENCES currencies (code),
@@ -88,6 +91,7 @@ CREATE TABLE retail_credit_promises (
     closed_at    timestamptz,
     UNIQUE (tenant_id, id),
     FOREIGN KEY (tenant_id, customer_id) REFERENCES retail_customers (tenant_id, id),
+    CHECK (made_on <= promised_on),
     CHECK ((status = 'open') = (closed_at IS NULL)),
     CHECK ((status = 'open') = (closed_by IS NULL))
 );
@@ -105,10 +109,10 @@ BEGIN
         RETURN NEW;
     END IF;
     IF OLD.status <> 'open' OR NEW.status = 'open'
-       OR (NEW.id, NEW.tenant_id, NEW.customer_id, NEW.promised_on, NEW.amount_minor, NEW.currency, NEW.created_by,
+       OR (NEW.id, NEW.tenant_id, NEW.customer_id, NEW.made_on, NEW.promised_on, NEW.amount_minor, NEW.currency, NEW.created_by,
            NEW.created_at)
           IS DISTINCT FROM
-          (OLD.id, OLD.tenant_id, OLD.customer_id, OLD.promised_on, OLD.amount_minor, OLD.currency, OLD.created_by,
+          (OLD.id, OLD.tenant_id, OLD.customer_id, OLD.made_on, OLD.promised_on, OLD.amount_minor, OLD.currency, OLD.created_by,
            OLD.created_at)
     THEN
         RAISE EXCEPTION 'retail_credit_promises: a promise can only be closed, once'

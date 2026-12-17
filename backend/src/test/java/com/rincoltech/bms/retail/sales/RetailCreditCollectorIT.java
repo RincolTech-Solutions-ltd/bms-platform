@@ -336,17 +336,42 @@ class RetailCreditCollectorIT extends IntegrationTest {
     }
 
     @Test
+    void frRet126_aCashPurchaseOnThePromisedDayPaysNothingTowardThePromise() {
+        UUID b = buyer("Test Buyer 06", "0700000101");
+        creditSale(b, "80", TODAY.minusDays(15), null);
+        ResponseEntity<JsonNode> made = promise(b, TODAY, 50_000);
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        // The buyer comes in and buys UGX 50,000 of goods for cash, paying nothing toward the debt.
+        Map<String, Object> cash = new LinkedHashMap<>();
+        cash.put("branch_id", hq);
+        cash.put("payment_method", "cash");
+        cash.put("customer_id", b);
+        cash.put("lines", List.of(Map.of("product_id", product, "qty", "50")));
+        ResponseEntity<JsonNode> sold =
+                api.postKeyed("/sales", cash, OWNER, "*", UUID.randomUUID().toString());
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode p = row(b).get("promise");
+        assertThat(p.get("state").asString()).isEqualTo("due_today");
+        assertThat(p.get("paid_minor").asLong()).isZero();
+        assertThat(list().get("promises_due_today").asInt()).isEqualTo(1);
+    }
+
+    @Test
     void frRet126_aPromiseWhoseDayPassedUnpaidIsBrokenAndTheReminderAsksForANewDay() {
         UUID b = buyer("Test Buyer 04", "0700000081");
         creditSale(b, "40", TODAY.minusDays(30), null);
         // Recorded a week ago for three days ago, nothing paid since.
         TestDatabase.owner()
-                .sql("INSERT INTO retail_credit_promises (id, tenant_id, customer_id, promised_on, amount_minor,"
-                        + " currency, created_by, created_at) VALUES (?, ?, ?, ?, 40000, 'UGX', ?, ?)")
+                .sql(
+                        "INSERT INTO retail_credit_promises (id, tenant_id, customer_id, made_on, promised_on, amount_minor,"
+                                + " currency, created_by, created_at) VALUES (?, ?, ?, ?, ?, 40000, 'UGX', ?, ?)")
                 .params(
                         UUID.randomUUID(),
                         t.tenantId(),
                         b,
+                        java.sql.Date.valueOf(TODAY.minusDays(7)),
                         java.sql.Date.valueOf(TODAY.minusDays(3)),
                         api.userId(),
                         java.sql.Timestamp.from(NOW.minusSeconds(7 * 86_400)))

@@ -84,10 +84,10 @@ final class CollectorApi {
             @Schema(description = "Every buyer with a record who owes in scope, whatever the row limit")
             int buyerCount,
 
-            @Schema(description = "Live promises whose day is today and not yet kept")
+            @Schema(description = "Live promises of the buyers listed whose day is today and not yet kept")
             int promisesDueToday,
 
-            @Schema(description = "Live promises whose day has passed unpaid")
+            @Schema(description = "Live promises of the buyers listed whose day has passed unpaid")
             int promisesBroken,
 
             List<Buyer> buyers) {}

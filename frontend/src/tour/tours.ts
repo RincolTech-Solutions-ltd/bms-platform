@@ -2165,6 +2165,49 @@ export const purchasingPage: Tour = {
   ],
 };
 
+// The Running out page tour (issue #1150, ADR-177). JUSTIFICATION-A3: a new tour for the new screen, data like the others.
+export const reorderPage: Tour = {
+  id: 'page-reorder',
+  version: 2,
+  title: 'This page: running out',
+  audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
+  autoStart: false,
+  page: '/staff/retail/reorder',
+  steps: [
+    { id: 'help', target: 'reorder-help', module: 'retail', title: 'What runs out', body: 'These items will run out before a new delivery can arrive. Each is under the supplier that shop last bought it from, with how many to order.' },
+    { id: 'days', target: 'reorder-lead-days', module: 'retail', title: 'Delivery days', body: 'Say how many days each supplier takes to deliver, even one with nothing running out yet.' },
+    { id: 'list', target: 'reorder-list', module: 'retail', title: 'Check the list', body: 'Make this order on a supplier makes their draft orders. Change a number or take an item out on the order before you send it.' },
+  ],
+};
+
+// Every supplier's delivery days (review of #1173), reached from the top of Running out.
+export const leadDaysListPage: Tour = {
+  id: 'page-reorder-suppliers',
+  version: 1,
+  title: 'This page: delivery days of your suppliers',
+  audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
+  autoStart: false,
+  page: '/staff/retail/reorder/suppliers',
+  steps: [
+    { id: 'help', target: 'lead-days-list-help', module: 'retail', title: 'Days to deliver', body: 'Running out uses these days to judge what will run out before a new delivery arrives.' },
+    { id: 'list', target: 'lead-days-list', module: 'retail', title: 'Your suppliers', body: 'Open a supplier to change their days. A supplier with none set is taken as 7 days.' },
+  ],
+};
+
+// A supplier's delivery days on their own page (issue #1150, ADR-177), reached from a card on Running out.
+export const leadDaysPage: Tour = {
+  id: 'page-reorder-lead-days',
+  version: 1,
+  title: 'This page: delivery days',
+  audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
+  autoStart: false,
+  page: '/staff/retail/reorder/suppliers/$supplierId',
+  steps: [
+    { id: 'field', target: 'lead-days-field', module: 'retail', title: 'Days to deliver', body: 'Type how many days this supplier takes from your order to the goods arriving. Leave it empty to use 7.' },
+    { id: 'save', target: 'lead-days-save', module: 'retail', title: 'Save', body: 'Saving changes what Running out lists. It never makes an order.' },
+  ],
+};
+
 // The landed costs page tour (issue #199): the money side belongs to whoever may manage what is owed to suppliers.
 // JUSTIFICATION-A3: a new tour for the new screen; each tour is data, like the ones above it.
 export const landedCostsPage: Tour = {
@@ -2253,7 +2296,7 @@ export const CORE_TOURS: readonly Tour[] = [
   adminWelcome, retailSales, staffWelcome, salePage, stockPage, restocksPage, purchasePage, salesPage, creditSalesPage, setupPage, loansPage, loanPage, cataloguePage, stocktakePage,
   retailSettingsPage, branchRolesCapability, wholesaleGroup, stockByLocationPage, inTransitPage, transferReceiptCapability, unitsCapability,
   priceListsCapability, priceListsPage, customerAccountsCapability, accountsPage, returnsCapability, returnsPage, documentsCapability, documentsPage, quotationsPage,
-  purchasingCapability, purchasingPage, landedCostsPage, assistantPage, usersPage, branchesPage, controlsPage, twoStepPage, approvalRulesPage, businessNotificationsPage, billingPage, closePage, importsSignOffPage, importRunsPage, importRunPage, importProblemsPage, notificationsPage, feedbackPage, helpPage, helpArticlePage, moneyPage, morePage, referralsPage, ...CUSTOMER_TOURS,
+  purchasingCapability, purchasingPage, reorderPage, leadDaysListPage, leadDaysPage, landedCostsPage, assistantPage, usersPage, branchesPage, controlsPage, twoStepPage, approvalRulesPage, businessNotificationsPage, billingPage, closePage, importsSignOffPage, importRunsPage, importRunPage, importProblemsPage, notificationsPage, feedbackPage, helpPage, helpArticlePage, moneyPage, morePage, referralsPage, ...CUSTOMER_TOURS,
 ];
 
 const dynamicSegments = (tour: Tour) => (tour.page ?? '').split('/').filter((part) => part.startsWith('$')).length;

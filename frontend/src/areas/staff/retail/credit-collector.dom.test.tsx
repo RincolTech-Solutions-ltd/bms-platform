@@ -76,24 +76,62 @@ describe('Collect credit (FR-RET-126)', () => {
     expect(screen.getByText('Owes UGX 200,000 for 60 days, 30 days late. Promised UGX 50,000 today.')).toBeTruthy();
   });
 
-  it('writes the reminder, lets the owner change it, opens their own WhatsApp with it and records it', async () => {
+  it('writes the reminder, lets the owner change the words above the fixed stop line, records it, then opens their WhatsApp', async () => {
     api.list.mockResolvedValue(LIST);
     api.draft.mockResolvedValue({ customer_id: AGREED, text: 'Hello Test Buyer Old. Reply STOP if you would rather not get these reminders.', owed_minor: 200_000, currency: 'UGX', contact: '0700000052' });
     api.remind.mockResolvedValue({ id: 'r1', customer_id: AGREED, channel: 'whatsapp', owed_minor: 200_000, currency: 'UGX', next_remind_on: '2026-12-20' });
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const tab = { location: { href: 'about:blank' }, opener: {} as unknown, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as never);
     renderAs(admin, <CreditCollectorPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Test Buyer Old/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Write the reminder' }));
     const box = (await screen.findByLabelText('Reminder')) as HTMLTextAreaElement;
     expect(api.draft).toHaveBeenCalledWith(AGREED);
-    fireEvent.change(box, { target: { value: 'Hello Test Buyer Old, see you Friday. Reply STOP to stop.' } });
+    // The stop line is not in the box: it is a fixed line under it.
+    expect(box.value).toBe('Hello Test Buyer Old.');
+    expect(screen.getByText('Reply STOP if you would rather not get these reminders.')).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'Hello Test Buyer Old, see you Friday.' } });
     fireEvent.click(screen.getByRole('button', { name: /Send on WhatsApp/ }));
-    expect(open).toHaveBeenCalledWith(
-      'https://wa.me/256700000052?text=Hello%20Test%20Buyer%20Old%2C%20see%20you%20Friday.%20Reply%20STOP%20to%20stop.',
-      '_blank',
-      'noopener',
-    );
+    expect(open).toHaveBeenCalledWith('about:blank', '_blank');
     await waitFor(() => expect(api.remind).toHaveBeenCalledWith(AGREED, 'whatsapp'));
+    await waitFor(() => expect(tab.location.href).toBe(
+      'https://wa.me/256700000052?text=Hello%20Test%20Buyer%20Old%2C%20see%20you%20Friday.%20Reply%20STOP%20if%20you%20would%20rather%20not%20get%20these%20reminders.',
+    ));
+    expect(tab.opener).toBeNull();
+  });
+
+  it('opens nothing when the server refuses the reminder', async () => {
+    api.list.mockResolvedValue(LIST);
+    api.draft.mockResolvedValue({ customer_id: AGREED, text: 'Hello Test Buyer Old. Reply STOP if you would rather not get these reminders.', owed_minor: 200_000, currency: 'UGX', contact: '0700000052' });
+    api.remind.mockRejectedValue(new Error('This buyer was reminded less than 3 days ago.'));
+    const tab = { location: { href: 'about:blank' }, opener: {} as unknown, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as never);
+    renderAs(admin, <CreditCollectorPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Test Buyer Old/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Write the reminder' }));
+    await screen.findByLabelText('Reminder');
+    fireEvent.click(screen.getByRole('button', { name: /Send as a text/ }));
+    await waitFor(() => expect(api.remind).toHaveBeenCalledWith(AGREED, 'sms'));
+    expect(await screen.findByText('This buyer was reminded less than 3 days ago.')).toBeTruthy();
+    expect(window.location.href).not.toContain('sms:');
+    await new Promise((r) => setTimeout(r, 30));
+    fireEvent.click(screen.getByRole('button', { name: /Send on WhatsApp/ }));
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(tab.location.href).toBe('about:blank');
+  });
+
+  it('refuses an empty reminder', async () => {
+    api.list.mockResolvedValue(LIST);
+    api.draft.mockResolvedValue({ customer_id: AGREED, text: 'Hello Test Buyer Old. Reply STOP if you would rather not get these reminders.', owed_minor: 200_000, currency: 'UGX', contact: '0700000052' });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderAs(admin, <CreditCollectorPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Test Buyer Old/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Write the reminder' }));
+    fireEvent.change(await screen.findByLabelText('Reminder'), { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send on WhatsApp/ }));
+    expect(screen.getByRole('alert').textContent).toBe('Write the reminder first. It cannot be empty.');
+    expect(open).not.toHaveBeenCalled();
+    expect(api.remind).not.toHaveBeenCalled();
   });
 
   it('records a yes with how it was given before any reminder, and says why none can go yet', async () => {
@@ -103,6 +141,11 @@ describe('Collect credit (FR-RET-126)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Test Buyer New/ }));
     expect(screen.getByText('Ask them first if they agree to get reminders, then record their yes.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Write the reminder' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'They said stop' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'They said yes' }));
+    expect(screen.getByRole('alert').textContent).toBe('Choose how they said yes first.');
+    expect(api.consent).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 30));
     fireEvent.click(screen.getByRole('radio', { name: 'On the phone' }));
     fireEvent.click(screen.getByRole('button', { name: 'They said yes' }));
     await waitFor(() => expect(api.consent).toHaveBeenCalledWith(NEW, 'agreed', 'on_the_phone'));

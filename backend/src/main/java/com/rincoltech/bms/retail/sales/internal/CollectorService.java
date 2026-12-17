@@ -338,7 +338,8 @@ class CollectorService {
                 r.promisedOn(),
                 r.amountMinor(),
                 tenant.profile().currency(),
-                by);
+                by,
+                today);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("customer_id", customerId);
         after.put("promised_on", r.promisedOn().toString());

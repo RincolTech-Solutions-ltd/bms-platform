@@ -2377,3 +2377,9 @@ main:has(.add-fab) {
   width: 100%;
   font: inherit;
 }
+
+/* The fixed last line of a reminder (issue #1151): shown under the box, never editable, always sent. */
+.collector-stop {
+  margin: 0;
+  color: var(--color-text-muted);
+}

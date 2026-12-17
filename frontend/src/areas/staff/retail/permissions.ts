@@ -24,7 +24,7 @@ export const COUNT_STOCK = 'retail.stocktake.count';
 export const COMMIT_COUNT = 'retail.stocktake.commit';
 
 export type RetailScreen =
-  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'eveningReport' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
+  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'reorder' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'eveningReport' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
   | 'catalogue' | 'quickAdd' | 'products' | 'categories' | 'units' | 'suppliers' | 'buyers' | 'importer' | 'labels' | 'shopSetup'
   // The trade screens of ADR-033: offered only while their capability is on (SCREEN_CAPABILITY below).
   | 'stockByLocation' | 'inTransit' | 'priceLists' | 'customerGroups' | 'customerAccounts' | 'customerAgeing' | 'documents' | 'quotations' | 'returns'
@@ -63,6 +63,8 @@ export const SCREEN_CAPABILITY: Partial<Record<RetailScreen, string>> = {
   quotations: 'documents',
   returns: 'returns',
   purchaseOrders: 'purchasing',
+  // Issue #1150: Running out makes purchase orders, so it follows their switch.
+  reorder: 'purchasing',
   goodsReceived: 'purchasing',
   supplierBills: 'purchasing',
   landedCosts: 'purchasing',
@@ -178,6 +180,7 @@ const NEEDS: Record<RetailScreen, string[]> = {
   returns: [SALE_RETURN, 'retail.sale.read'],
   // Purchase orders and goods received are the restock permission's; the money side (invoices, payments, what is owed) is the administrators'.
   purchaseOrders: [PURCHASE_CREATE],
+  reorder: [PURCHASE_CREATE],
   goodsReceived: [PURCHASE_CREATE],
   supplierBills: [PAYABLE_MANAGE],
   supplierPayments: [PAYABLE_MANAGE],
@@ -547,6 +550,8 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   profit: 'reports', salesAnalysis: 'reports', margins: 'reports', evaluation: 'reports', bankingReport: 'reports', expensesReport: 'reports', eveningReport: 'money',
   // Issue #1145: never a tile or a menu row (reached from a delivery's note and from search); 'stock' only so the Record stays full.
   pricesToCheck: 'stock',
+  // Issue #1150: never a tile (a link row on Purchase orders and search); 'wholesale' only so the Record stays full.
+  reorder: 'wholesale',
   // Issue #1142: never a tile (each is its list's Add button); 'money' only so the Record stays full.
   recordSavings: 'money', recordBanking: 'money', recordExpense: 'money', recordWithdrawal: 'money', recordAdvance: 'money', repayAdvance: 'money',
   // Issue #1146: never a tile either (the small Why? of a day opens it).

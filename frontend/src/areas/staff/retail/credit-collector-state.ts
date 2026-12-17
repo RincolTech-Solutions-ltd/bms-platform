@@ -65,12 +65,30 @@ export function promisesSummary(dueToday: number, broken: number): string | null
   return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
 }
 
-/** The WhatsApp and text links that open the owner's own phone with the reminder typed in, or null for a number it cannot read. */
-export function reminderHrefs(contact: string | undefined, text: string): { whatsApp: string; sms: string } | null {
+/** The line every reminder ends with (ADR-179 decision 1): fixed, outside the words the owner may change, always sent. */
+export const STOP_LINE = 'Reply STOP if you would rather not get these reminders.';
+
+/** The words the owner may change: the draft without its fixed last line. */
+export function reminderBody(draft: string): string {
+  const text = draft.trim();
+  return text.endsWith(STOP_LINE) ? text.slice(0, text.length - STOP_LINE.length).trim() : text;
+}
+
+/** The whole reminder as sent: the owner's words, then the fixed line on how to stop, which is never left out. */
+export function reminderText(body: string): string {
+  const words = reminderBody(body);
+  return words === '' ? STOP_LINE : `${words} ${STOP_LINE}`;
+}
+
+/**
+ * The WhatsApp and text links that open the owner's own phone with the reminder typed in, the stop line always added, or null
+ * for a number it cannot read.
+ */
+export function reminderHrefs(contact: string | undefined, body: string): { whatsApp: string; sms: string } | null {
   const hrefs = contactHrefs(contact);
   if (!hrefs) return null;
-  const body = encodeURIComponent(text);
-  return { whatsApp: `${hrefs.whatsApp}?text=${body}`, sms: `${hrefs.text}?body=${body}` };
+  const text = encodeURIComponent(reminderText(body));
+  return { whatsApp: `${hrefs.whatsApp}?text=${text}`, sms: `${hrefs.text}?body=${text}` };
 }
 
 /** The most a reminder may hold once the owner edits it, so the link stays short enough for every phone. */

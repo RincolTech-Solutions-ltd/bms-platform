@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  consentWords, owesWords, promiseProblem, promiseWords, promisesSummary, reminderHrefs, remindBlockedWords,
+  STOP_LINE, consentWords, owesWords, promiseProblem, promiseWords, promisesSummary, reminderBody, reminderHrefs, reminderText,
+  remindBlockedWords,
 } from './credit-collector-state';
 
 // The words of Collect credit (issue #1151, ADR-179, FR-RET-126). Every name, number and amount is fabricated.
@@ -36,12 +37,21 @@ describe('the words of Collect credit (FR-RET-126)', () => {
     expect(promisesSummary(1, 2)).toBe('1 promise is due today. 2 promises were not kept.');
   });
 
-  it('opens the owner\'s own WhatsApp or texts with the reminder typed in, never for a number it cannot read', () => {
-    const hrefs = reminderHrefs('0700 000 031', 'Hello Test Buyer 01. Reply STOP & thanks');
-    expect(hrefs?.whatsApp).toBe('https://wa.me/256700000031?text=Hello%20Test%20Buyer%2001.%20Reply%20STOP%20%26%20thanks');
-    expect(hrefs?.sms).toBe('sms:+256700000031?body=Hello%20Test%20Buyer%2001.%20Reply%20STOP%20%26%20thanks');
+  it('opens the owner\'s own WhatsApp or texts with the reminder typed in and the stop line always added', () => {
+    const hrefs = reminderHrefs('0700 000 031', 'Hello Test Buyer 01 & thanks.');
+    const sent = encodeURIComponent(`Hello Test Buyer 01 & thanks. ${STOP_LINE}`);
+    expect(hrefs?.whatsApp).toBe(`https://wa.me/256700000031?text=${sent}`);
+    expect(hrefs?.sms).toBe(`sms:+256700000031?body=${sent}`);
     expect(reminderHrefs('ask at the shop', 'Hello')).toBeNull();
     expect(reminderHrefs(undefined, 'Hello')).toBeNull();
+  });
+
+  it('keeps the stop line out of the words the owner edits, and never sends a reminder without it', () => {
+    expect(reminderBody(`Hello Test Buyer 01. ${STOP_LINE}`)).toBe('Hello Test Buyer 01.');
+    expect(reminderBody('Hello Test Buyer 01.')).toBe('Hello Test Buyer 01.');
+    expect(reminderText('Pay me now')).toBe(`Pay me now ${STOP_LINE}`);
+    // Typed in again by hand, it is still sent once.
+    expect(reminderText(`Pay me now ${STOP_LINE}`)).toBe(`Pay me now ${STOP_LINE}`);
   });
 
   it('checks a promise like the server: today to 60 days ahead, more than zero and at most what is owed', () => {

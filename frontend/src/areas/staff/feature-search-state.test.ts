@@ -69,6 +69,8 @@ describe('feature search: what it lists (issue #551)', () => {
       '/staff/retail/advances/repay': '/staff/retail/advances',
       // Issue #1145: Prices to check, opened from its link row on Margins.
       '/staff/retail/prices-to-check': '/staff/retail/margins',
+      // Issue #1150: Running out, opened from its link row on Purchase orders.
+      '/staff/retail/reorder': '/staff/retail/purchase-orders',
       // Issue #1151: Collect credit, opened from its link row on Credit control.
       '/staff/retail/credit-collector': '/staff/retail/credit-control',
     };
@@ -206,6 +208,7 @@ describe('feature search: the synonym table (issue #551)', () => {
       '/staff/retail/expenses/new', '/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/withdrawals/new',
       '/staff/retail/advances/new', '/staff/retail/advances/repay',
       '/staff/retail/prices-to-check',
+      '/staff/retail/reorder',
       '/staff/retail/credit-collector',
       '/staff/users/new', '/staff/lending/members/new', '/staff/lending/applications/new',
     ]);

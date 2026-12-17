@@ -169,9 +169,11 @@ class CollectorRepository {
     }
 
     /**
-     * Each buyer's live promise with what was paid toward it: payments on the buyer's completed credit sales, in any shop,
-     * recorded at or after the promise and dated on or before its day; an opening balance's payment never counts, nor a
-     * payment on account that was reversed.
+     * Each buyer's live promise with what was paid toward it: payments on the buyer's completed credit sales only (a cash or
+     * mobile money purchase pays nothing toward a debt), in any shop, recorded at or after the promise and dated from the
+     * promise's own business day ({@code made_on}) to its day, so a payment carried over from an earlier day (an edited sale
+     * keeps its payments' dates) never counts; an opening balance's payment never counts, nor a payment on account that was
+     * reversed.
      */
     Map<UUID, PromiseRow> openPromises(List<UUID> customerIds) {
         Map<UUID, PromiseRow> out = new HashMap<>();
@@ -188,8 +190,9 @@ class CollectorRepository {
                                   LEFT JOIN retail_account_payments ap
                                          ON ap.tenant_id = al.tenant_id AND ap.id = al.receipt_id
                                  WHERE p.tenant_id = pr.tenant_id AND s.customer_id = pr.customer_id
-                                   AND s.status = 'completed' AND NOT p.historical
+                                   AND s.payment_method = 'credit' AND s.status = 'completed' AND NOT p.historical
                                    AND p.created_at >= pr.created_at AND p.paid_on <= pr.promised_on
+                                   AND p.paid_on >= pr.made_on
                                    AND (ap.id IS NULL OR ap.status <> 'reversed')) AS paid
                           FROM retail_credit_promises pr
                          WHERE pr.tenant_id = current_setting('app.tenant_id')::uuid AND pr.status = 'open'
@@ -241,13 +244,15 @@ class CollectorRepository {
                 .update();
     }
 
-    void insertPromise(UUID id, UUID customerId, LocalDate promisedOn, long amount, String currency, UUID by) {
+    /** A new live promise, made on the business day {@code madeOn}. */
+    void insertPromise(
+            UUID id, UUID customerId, LocalDate promisedOn, long amount, String currency, UUID by, LocalDate madeOn) {
         jdbc.sql("""
             INSERT INTO retail_credit_promises (id, tenant_id, customer_id, promised_on, amount_minor, currency,
-                                                created_by)
-            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?)
+                                                created_by, made_on)
+            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?)
             """)
-                .params(id, customerId, Date.valueOf(promisedOn), amount, currency, by)
+                .params(id, customerId, Date.valueOf(promisedOn), amount, currency, by, Date.valueOf(madeOn))
                 .update();
     }
 

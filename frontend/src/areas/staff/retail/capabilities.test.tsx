@@ -119,11 +119,19 @@ describe('menus and screens follow the capabilities (ADR-033)', () => {
     it(`${key} on changes only the screens that belong to it`, () => {
       const off = screens(admin([]));
       const on = screens(admin([key]));
-      const owned = (Object.entries(SCREEN_CAPABILITY) as [string, string][]).filter(([, c]) => c === key).map(([s]) => s);
+      // A screen with no SCREENS row (Reorder, #1150: reached from a link, never a tile or menu row) is in no list; canUse
+      // still gates it by the capability, which the reorder screen's own tests cover.
+      const listed = SCREENS.map((s) => s.screen as string);
+      const owned = (Object.entries(SCREEN_CAPABILITY) as [string, string][]).filter(([s, c]) => c === key && listed.includes(s)).map(([s]) => s);
       expect(on.filter((s) => !off.includes(s)).sort()).toEqual(owned.sort());
       expect(off.filter((s) => !on.includes(s))).toEqual([]);
     });
   }
+
+  it('gates Reorder, which has no list row, by the purchasing capability', () => {
+    expect(canUse(admin(['purchasing']), 'reorder')).toBe(true);
+    expect(canUse(admin([]), 'reorder')).toBe(false);
+  });
 
   it('hides a capability screen from a user without its permission, and shows it with the capability and the permission', () => {
     expect(canUse(admin(['branch_roles']), 'branchRoles')).toBe(true);

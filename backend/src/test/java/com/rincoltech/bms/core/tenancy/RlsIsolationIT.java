@@ -278,8 +278,9 @@ public class RlsIsolationIT {
                                 + " VALUES (?, ?, ?, 'whatsapp', 1000, 'UGX', ?)")
                 .params(UUID.randomUUID(), t.tenantId(), customer, user)
                 .update();
-        owner.sql("INSERT INTO retail_credit_promises (id, tenant_id, customer_id, promised_on, amount_minor, currency,"
-                        + " created_by) VALUES (?, ?, ?, DATE '2026-12-18', 1000, 'UGX', ?)")
+        owner.sql(
+                        "INSERT INTO retail_credit_promises (id, tenant_id, customer_id, made_on, promised_on, amount_minor,"
+                                + " currency, created_by) VALUES (?, ?, ?, DATE '2026-12-17', DATE '2026-12-18', 1000, 'UGX', ?)")
                 .params(UUID.randomUUID(), t.tenantId(), customer, user)
                 .update();
         UUID sale = UUID.randomUUID();

@@ -112,7 +112,11 @@ class OrdersService {
         return idempotency.once(key, "POST", ORDERS, r, Order.class, () -> record(r));
     }
 
-    private Order record(OrderRequest r) {
+    /**
+     * Raises one draft inside the caller's transaction and idempotency block: {@link #create} and the reorder brain's one tap
+     * (issue #1150, ADR-177), which makes several. The caller has checked the capability.
+     */
+    Order record(OrderRequest r) {
         UUID branch = branches.resolveStocking(PERMISSION, r.branchId());
         Draft d = plan(r);
         UUID id = UUID.randomUUID();
