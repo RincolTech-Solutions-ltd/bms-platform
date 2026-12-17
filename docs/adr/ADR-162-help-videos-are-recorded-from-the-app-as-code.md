@@ -7,7 +7,12 @@ ADR-095 (the help corpus): an article may have a how-to video at its top. Builds
 list of files) and ADR-025 and ADR-049 (tours). Frontend and tooling only: no migration, no endpoint, no permission added. The
 first pull request holds the recorder and three videos (record a sale, buy stock, sell packs at their own price) for the owner to
 review; later pull requests add the other scenarios in batches. Amended for the second batch (issue #1105, 14 Dec 2026): decision 9
-now measures the growth of the repository's history, and the video files left git before that batch.
+now measures the growth of the repository's history, and the video files left git before that batch. Amended by ADR-183 (issue
+#1192, the owner's approval of 17 Dec 2026): decisions 3, 4 and 6 are replaced by its house style (Kokoro voice, real typing and
+taps with a finger, red rings and a spotlight, a caption bar over the app's top bar, the DevTools screencast at device scale 2, no
+crossfades and no band), decision 2 is partly amended by its decision 10 (the names a viewer reads are plain shop names, not
+Demo names, and a second seed, `new-shop`, is the shop on its first day), and the recorder is the only way to make a how-to
+video.
 
 ## Context
 
@@ -22,25 +27,25 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
    while they are said (`run`), and hidden steps between scenes (`after`). `record.mjs` records them; `npm run help:videos`
    (`make help-videos`) re-records every video, so a video never shows an old screen. It runs locally or in the Help videos
    workflow, never against a client tenant and never in the owner's own browser.
-2. **A fabricated Demo Shop.** The recorder starts its own Vite dev server on the retail mock (the fabricated data path the help
+2. **A fabricated Demo Shop.** *(Partly amended by ADR-183 decision 10: the names on the screen are now plain shop names.)* The recorder starts its own Vite dev server on the retail mock (the fabricated data path the help
    pictures already use, ADR-095 decision 3) with `VITE_RETAIL_MOCK_SEED=demo-shop`, which swaps the mock's test data for
    `frontend/src/api/retail-mock-demo-shop.ts`, marked FABRICATED: Demo Shop and Demo Store, made-up items, prices, suppliers,
    a customer with a `+2567000000NN` phone and people named Demo Owner and Demo Seller. A production build never holds the mock,
    so it never holds the seed. A video's own setup (a carton unit, the owner's minimum profit) goes through the mock's API in the
    page. The lending videos will use "Demo Savings Group" through `make seed` and `make seed-lending` (ADR-026, ADR-032).
-3. **Phone first, real interaction.** Chromium at 412 x 860, light theme, touch, recorded with Playwright video. A tap layer
+3. **Phone first, real interaction.** *(Replaced by ADR-183.)* Chromium at 412 x 860, light theme, touch, recorded with Playwright video. A tap layer
    added by an init script (`driver.mjs`, pointer events off, outside the app) shows a soft circle gliding to each tap, with a
    short press ripple, then fading; the page scrolls smoothly to the target first; typing goes at about eight letters a second,
    with short pauses. The recording is cut into its scenes and joined with 0.5 s crossfades, so a hidden step (opening another
    screen) never shows as a jump in the middle of an action.
-4. **Voice and captions.** Piper, a free open-source neural voice that runs offline on Linux, speaks each sentence in a female
+4. **Voice and captions.** *(Replaced by ADR-183.)* Piper, a free open-source neural voice that runs offline on Linux, speaks each sentence in a female
    en_GB voice (`en-gb-southern_english_female-low`, CC BY-SA 4.0, downloaded from the Piper release on GitHub and checked by its
    SHA-256), a little slower than its own pace. No paid API. Each sentence is one caption: burned into a dark band under the
    screen, so it never covers a button, and written to a WebVTT file. A video lasts 30 to 90 seconds and shows one task.
 5. **The outcome and the common mistake.** A video ends on the result (the sale saved with its receipt and the sales total, the
    purchase saved, the carton sold at its own price). Where a step is often missed it shows what happens: Buy stock saved with no
    supplier asks for one; a carton price below the owner's minimum profit is refused.
-6. **Encoding.** MP4, H.264 High profile, `yuv420p` (yuv444p plays with no picture on Android phones), 30 frames a second, AAC
+6. **Encoding.** *(Replaced by ADR-183.)* MP4, H.264 High profile, `yuv420p` (yuv444p plays with no picture on Android phones), 30 frames a second, AAC
    mono, `+faststart`, drawn at twice the phone's size (824 x 1920 with the band) so captions stay sharp. The recorder raises the
    CRF until a video is under 8 MB and fails if a video is not High, yuv420p and AAC, or not 30 to 90 seconds. Each video has a
    JPEG poster taken from its outcome.

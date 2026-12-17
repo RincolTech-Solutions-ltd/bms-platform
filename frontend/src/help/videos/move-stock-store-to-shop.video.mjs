@@ -1,22 +1,25 @@
-// How-to video: move stock from a store to a shop (issue #1098, ADR-162). Next to its article,
-// src/help/articles/move-stock-store-to-shop.md. Each scene's `say` is the voice-over and the captions; `run` uses the real app while
-// it is said; `after` runs between scenes, hidden by the crossfade. The shop, the store, the items and their stock are the
-// fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
+// How-to video: move stock from a store to a shop (issue #1098, ADR-162, house style ADR-183). Next to its article,
+// src/help/articles/move-stock-store-to-shop.md. Each step has a short `caption` (the bar at the top, with its number), the words
+// `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs
+// between steps and is cut out of the video. The shop, the store, the items and their stock are the fabricated Demo Shop seed
+// (src/api/retail-mock-demo-shop.ts).
 
 export default {
   article: 'move-stock-store-to-shop',
   title: 'How to move stock from the store to the shop',
   start: '/staff/retail/stock',
-  scenes: [
+  steps: [
     {
+      caption: 'Switch to the store',
       say: 'Stock leaves from the branch you are working in. So first open the menu, and use Switch branch to choose the store.',
       async run(d) {
         await d.pause(900);
         await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
-        await d.choose(d.page.getByLabel('Switch branch'), 'Demo Store (ST) (store)');
+        await d.choose(d.page.getByLabel('Switch branch'), 'Back Store (ST) (store)');
       },
     },
     {
+      caption: 'Tap Move stock',
       say: 'Then tap Move stock, under Stock.',
       async run(d) {
         const menu = d.page.locator('.side-menu-drawer, .side-menu');
@@ -27,12 +30,14 @@ export default {
       },
     },
     {
+      caption: 'To branch: the shop',
       say: 'From shows the store. In To branch, pick the shop.',
       async run(d) {
-        await d.choose(d.page.getByLabel('To branch'), 'Demo Shop (DS)');
+        await d.choose(d.page.getByLabel('To branch'), 'Main Shop (MS)');
       },
     },
     {
+      caption: 'Find the item',
       say: 'Type part of the item name, and tap it. Here, soda.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /by name, code or category/ }).first());
@@ -41,6 +46,7 @@ export default {
       },
     },
     {
+      caption: 'More than the store holds',
       say: 'Type how many you are moving. You cannot move more than the store holds. Type 200, and the app says only 96 are there.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Quantity/).first(), '200');
@@ -50,6 +56,7 @@ export default {
       },
     },
     {
+      caption: 'Type 24',
       say: 'The shop needs 24, so type 24.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Quantity/).first(), '24');
@@ -58,6 +65,7 @@ export default {
       },
     },
     {
+      caption: 'Tap Move stock',
       say: 'Tap Move stock. The page says Stock moved, from the store to the shop, and how many.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Move stock', exact: true }));

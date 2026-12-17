@@ -1,13 +1,15 @@
-// How-to video: add an item (issue #1098, ADR-162). Next to its article, src/help/articles/add-an-item.md. Each scene's `say` is the
-// voice-over and the captions; `run` uses the real app while it is said; `after` runs between scenes, hidden by the crossfade.
-// The shop, its categories and items are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts); the new item is made up.
+// How-to video: add an item (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/add-an-item.md.
+// Each step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and
+// `run`, which really taps and types in the app while they are said; `after` runs between steps and is cut out of the video. The
+// shop, its categories and items are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts); the new item is made up.
 
 export default {
   article: 'add-an-item',
   title: 'How to add an item',
   start: '/staff/retail/stock',
-  scenes: [
+  steps: [
     {
+      caption: 'Open Items and categories',
       say: 'Add an item inside its category. Open the menu, and tap Items and categories.',
       async run(d) {
         await d.pause(900);
@@ -16,6 +18,7 @@ export default {
       },
     },
     {
+      caption: 'Open the category',
       say: 'Tap Categories, then Open on the category. Here, Stationery.',
       async run(d) {
         await d.tap(d.page.locator('main').getByRole('link', { name: /^Categories/ }).first());
@@ -23,6 +26,7 @@ export default {
       },
     },
     {
+      caption: 'Tap Add an item',
       say: 'Tap Add an item. The category is chosen, and you see the item code the app will give it. You never type a code.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Add an item', exact: true }));
@@ -31,18 +35,21 @@ export default {
       },
     },
     {
+      caption: 'Type the description',
       say: 'Type the description.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Description/).first(), 'Pencil HB');
       },
     },
     {
+      caption: 'Choose the single unit',
       say: 'Choose the single unit, such as piece. Never box or carton.',
       async run(d) {
         await d.choose(d.page.getByLabel(/^Single unit/).first(), 'piece');
       },
     },
     {
+      caption: 'Type the two prices',
       say: 'Type what you pay for one, and the selling price of one.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Buying price of one/).first(), '200');
@@ -50,6 +57,7 @@ export default {
       },
     },
     {
+      caption: 'Tap Add item',
       say: 'Tap Add item.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Add item', exact: true }));
@@ -57,6 +65,7 @@ export default {
       },
     },
     {
+      caption: 'Added, with its code',
       say: 'The app says it is added as STT-0001. The item is in the category list, with its code, and the code never changes.',
       async run(d) {
         await d.pause(600);

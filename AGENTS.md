@@ -1409,6 +1409,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Dockerfile and CI's frontend job run; `manifest.json` names each file's SHA-256. A video script may answer the core API with
   its own fabricated `routes` (invite someone). The weekly Help videos run is on a GitHub-hosted runner. Offline, the video block
   shows the internet line and the transcript.
+- **Built (help videos house style, issue #1192, ADR-183):** `record.mjs` records with the DevTools screencast at device scale 2
+  (824 x 1800) and Kokoro (`tts.py`), `driver.mjs` draws the caption bar, finger, rings and spotlight in the page (`tap`, `type`,
+  `choose`, `show`); the nine scripts are in steps with captions; new scripts `add-an-item-quickly` and `getting-your-shop-ready`
+  on the `new-shop` seed, and `name-your-shop` (article `name-your-shop.md`) on the `unnamed-shop` seed, against #1191's step. The seed's screen names are plain (Mango Tree Shop, Main Shop, Back
+  Store). The videos are re-recorded and published after review (`NOT_YET_RECORDED` in `videos.test.ts` lists the new ones).
 - **Built (the demo business for prospects, issue #1106, ADR-163, FR-DEMO-01 to FR-DEMO-06, migration `V168`):**
   `tenants.is_demo` (set only by `deploy/sql/create-demo-tenant.sql` as `bms_owner`), the role `demo_shop` (column DS of the
   chapter 8 matrix; never listed by `GET /roles`, refused to people), `app_demo_reset_wipe()` (refuses any business not flagged)
@@ -2331,6 +2336,12 @@ Accepted (this list is the ADR index):
   #1151): who first is the amount owed times the days owing; a template from the books, never a model; a yes for the number on
   record (kept as a hash), a stop kept; at most one reminder in three days, 08:00 to 20:00; the platform sends nothing; promises
   to pay kept or broken from the payments, never stored; every route `retail.credit.manage`; migration V172
+- ADR-183 How-to videos are screen-recorded walkthroughs in one house style, made only by the recorder (Accepted, #1098, slice
+  #1192, owner approval of 17 Dec 2026): Kokoro voice af_heart at 0.95 (tts.py), real typing at about 110 ms a key and real taps,
+  a finger with a ripple, a pulsing red ring (#e0201b) and spotlight cleared after each tap, a dark caption bar (#111827) with a
+  red step badge over the app's top bar, inline styles and the Web Animations API only, DevTools screencast at device scale 2;
+  steps with `caption` and `say`; seeds `demo-shop` and `new-shop` with plain shop names; amends ADR-162 decisions 3, 4 and 6,
+  and decision 2 in part (screen names)
 
 Pending (cite only as "pending ADR-NNN"):
 

@@ -1,9 +1,9 @@
 name: Help videos
 
-# Re-records the how-to videos of the in-app help (issue #1098, ADR-162; docs/runbooks/help-videos.md). The recorder starts its
-# own Vite dev server on the fabricated Demo Shop seed (no backend, no tenant, no secret), drives the real app with Playwright at
-# 412 x 860, speaks the scripts with Piper (a free open-source voice that runs offline) and encodes MP4 H.264 High yuv420p with
-# AAC. It runs by hand (Run workflow), weekly, and on a pull request that changes a video script, the recorder or the Demo Shop
+# Re-records the how-to videos of the in-app help (issue #1098, ADR-162, house style ADR-183; docs/runbooks/help-videos.md). The
+# recorder starts its own Vite dev server on the fabricated seed (no backend, no tenant, no secret), drives the real app in headless
+# Chromium at 412 x 900, device scale 2, with the screencast, speaks the scripts with Kokoro (a free open-source voice that runs
+# offline) and encodes MP4 H.264 High yuv420p with AAC. It runs by hand (Run workflow), weekly, and on a pull request that changes a video script, the recorder or the Demo Shop
 # seed, and uploads the videos, posters, captions and manifest as the artifact help-videos. It commits nothing.
 #
 # The files are not in git (issue #1105, ADR-162 decision 9): run by hand with "publish" ticked, the publish job adds the new files
@@ -29,6 +29,8 @@ on:
     paths:
       - frontend/src/help/videos/**
       - frontend/src/api/retail-mock-demo-shop.ts
+      - frontend/src/api/retail-mock.ts
+      - frontend/src/api/retail-documents-mock.ts
       - .github/workflows/help-videos.yml
 
 permissions:
@@ -52,7 +54,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - name: ffmpeg with libx264 and libass, and Piper in a virtual environment
+      # The Kokoro model (about 350 MB) is downloaded once and kept; record.mjs checks it by its SHA-256 on every run.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/bms-help-videos/kokoro-v1.0
+          # Keyed by the model files' SHA-256 alone: new files are never hidden behind an old cache, and nothing else refreshes it.
+          key: help-videos-kokoro-v1.0-${{ hashFiles('frontend/src/help/videos/kokoro-model.json') }}
+      # kokoro-onnx 0.6.1 needs Python 3.10 to 3.13; the runner's own Python is newer (3.14 on Ubuntu 26.04).
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: ffmpeg with libx264, and Kokoro in a virtual environment
         run: |
           # A GitHub-hosted runner is thrown away after the job, so ffmpeg is installed there; a self-hosted runner is never changed by
           # a pull request (no sudo): its owner installs ffmpeg once, and the job says so if it is missing.
@@ -60,14 +72,17 @@ jobs:
             if [ "$RUNNER_ENVIRONMENT" = "github-hosted" ]; then
               sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
             else
-              echo "::error::ffmpeg (with libx264 and libass) is not installed on this self-hosted runner; see docs/runbooks/help-videos.md"
+              echo "::error::ffmpeg (with libx264) is not installed on this self-hosted runner; see docs/runbooks/help-videos.md"
               exit 1
             fi
           fi
-          python3 -m venv "$RUNNER_TEMP/piper"
-          "$RUNNER_TEMP/piper/bin/pip" install --quiet piper-tts==1.9.1
-          echo "$RUNNER_TEMP/piper/bin" >> "$GITHUB_PATH"
-      - run: npx playwright install chromium
+          python3 --version
+          python3 -m venv "$RUNNER_TEMP/kokoro"
+          # Every package pinned with its hashes (tts-requirements.txt, made from tts-requirements.in), then checked to fit together.
+          "$RUNNER_TEMP/kokoro/bin/pip" install --quiet --require-hashes -r src/help/videos/tts-requirements.txt
+          "$RUNNER_TEMP/kokoro/bin/pip" check
+          echo "$RUNNER_TEMP/kokoro/bin" >> "$GITHUB_PATH"
+      - run: npx playwright install --only-shell chromium
       - name: Record
         env:
           VIDEOS: ${{ inputs.videos }}

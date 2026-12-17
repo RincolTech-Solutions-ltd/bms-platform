@@ -5,8 +5,8 @@ import manifest from '../../../help/videos/manifest.json';
 // The how-to video at the top of a help article (issue #1098, ADR-162). The recorder (src/help/videos/record.mjs) writes the
 // videos to public/help-videos and their facts and transcripts to manifest.json. The video is a static file outside the offline
 // precache: nothing of it loads until the person taps play (preload none), it never plays by itself, it plays inside the page on a
-// phone (playsInline), and it carries its captions track, a title and the transcript under it. The captions are burned into the
-// video, so the track is off until a person or their screen reader turns it on (never shown twice). With no network neither the
+// phone (playsInline), and it carries its captions track, a title and the transcript under it. Each step's caption is in the
+// picture (ADR-183), so the track is off until a person or their screen reader turns it on (never shown twice). With no network neither the
 // video nor its poster can load (they are not saved for offline), so the block shows the "needs the internet" line and the
 // transcript, which is part of the app (issue #1105), in place of an empty poster box.
 
