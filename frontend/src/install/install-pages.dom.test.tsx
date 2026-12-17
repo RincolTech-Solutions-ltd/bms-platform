@@ -9,7 +9,7 @@ import { ForgotPassword } from '../areas/auth/forgot-password';
 import { ResetPassword } from '../areas/auth/reset-password';
 import { SignIn } from '../areas/auth/sign-in';
 
-// Where the install offer is made (ADR-050): the sign-in page, the invitation page where a new person chooses their first password,
+// Where the install offer is made (ADR-050): the sign-in page, the invitation page once the password is set (not while it is chosen, #1153),
 // and the forgot password and reset password pages the links of an email open. Each shows it when the browser says an install is
 // possible. The staff area shows it too, under the bar, after sign-in (areas/staff/route.tsx); that layout needs a session and is not
 // rendered here.
@@ -39,10 +39,11 @@ describe('the pages that offer the install', () => {
     expect(offered().textContent).toContain('Install');
   });
 
-  it('the invitation page, where the first password is chosen', () => {
+  // Issue #1153: choosing the password is the page's one job, so the install waits for the next step.
+  it('not the invitation page while the first password is chosen', () => {
     page(<AcceptInvitation token={TOKEN} />);
     expect(screen.getByRole('heading', { name: 'Choose a password' })).toBeTruthy();
-    expect(offered()).toBeTruthy();
+    expect(screen.queryByRole('complementary', { name: 'Install the app' })).toBeNull();
   });
 
   it('the invitation page once the password is set and only a sign-in is left', () => {

@@ -33,7 +33,7 @@ export function StaffHome() {
       <div className="page-header" data-tour="staff-home-header">
         <h1>Home</h1>
       </div>
-      <FirstItemsCard />
+      <FirstItemsCard sale />
       <HomeCards />
       {canReadMembers && (
         <section aria-labelledby="members-title" data-tour="lending-members">

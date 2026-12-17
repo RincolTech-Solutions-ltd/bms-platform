@@ -6,13 +6,16 @@ import { OwnSales } from './own-sales';
 import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
 import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { FirstItemsCard, useFirstStep } from './first-items';
 
 // The Retail landing page (issue #1026): a plain list of every shop screen the session may use, grouped like the shop's own
 // menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
 // seller's own sales) follows it, so the list is what a tap on the Retail tab shows without scrolling, the owner's figures
 // included. The wholesale tools' pages keep their own Wholesale heading after the groups (issue #424), the same words as
 // the menu's Wholesale group. Issue #1080 (ADR-160): before it, Prices and packs holds Price lists and Cartons and boxes, each with
-// its one line, as the menu does, so the two are never taken for two wholesale features.
+// its one line, as the menu does, so the two are never taken for two wholesale features. Issue #1153 (ADR-180): this is where a
+// new owner lands on a phone, so a shop with no item or no sale yet starts with its one next step (Add your first item, then Record
+// your first sale), and the figures, all nothing on a shop with no item, wait until there is one.
 
 export function RetailHome() {
   const { me } = useStaff();
@@ -26,14 +29,13 @@ export function RetailHome() {
   // permissions. A seller who sees only their own figures gets their own sales instead.
   const dashboard = showRetail(me) && canUse(me, 'salesHistory') && holds(me, ALL_SELLERS);
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
+  const noItems = useFirstStep(me).step === 'item';
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
       <div className="page-header" data-tour="retail-tiles">
-        <div>
-          <h1>Retail</h1>
-          <p>Every shop page, grouped the way your shop works.</p>
-        </div>
+        <h1>Retail</h1>
       </div>
+      <FirstItemsCard sale />
       {all.length === 0 && <NoAccess what="any retail pages" />}
       {screens.length > 0 && (
         <div>
@@ -77,8 +79,8 @@ export function RetailHome() {
           </Card>
         </section>
       )}
-      {dashboard && <RetailDashboard />}
-      {ownSales && <OwnSales />}
+      {dashboard && !noItems && <RetailDashboard />}
+      {ownSales && !noItems && <OwnSales />}
     </main>
   );
 }

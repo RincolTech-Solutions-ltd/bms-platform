@@ -70,7 +70,11 @@ function query(target: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-tour="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-tour-also~="${id}"]`);
 }
 
-export function TourProvider({ me, saveProgress = true, children }: { me: Me; saveProgress?: boolean; children: ReactNode }) {
+/**
+ * `hold` keeps every tour from starting by itself while it is true (ADR-180): a new shop's first item and first sale come first, and
+ * the screen in front of the owner shows the one next step. Help still starts any tour by hand.
+ */
+export function TourProvider({ me, saveProgress = true, hold = false, children }: { me: Me; saveProgress?: boolean; hold?: boolean; children: ReactNode }) {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [progress, setProgress] = useState<Progress>(() => (me.tours ?? {}) as Progress);
@@ -104,7 +108,7 @@ export function TourProvider({ me, saveProgress = true, children }: { me: Me; sa
   // marked seen for them at that moment, since they have nothing to compare against.
   const autoTour = useMemo(() => autoTourFor(TOURS, me, progress), [me, progress]);
   useEffect(() => {
-    if (!autoTour || active || autoStartedThisLoad || closedThisLoad.has(autoTour.id)) return;
+    if (!autoTour || hold || active || autoStartedThisLoad || closedThisLoad.has(autoTour.id)) return;
     const timer = window.setTimeout(() => {
       if (autoStartedThisLoad) return;
       autoStartedThisLoad = true;
@@ -114,7 +118,7 @@ export function TourProvider({ me, saveProgress = true, children }: { me: Me; sa
       start(autoTour);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [autoTour, active, start]);
+  }, [autoTour, hold, active, start]);
 
   const record = useCallback(
     (id: string, version: number, status: TourStatus) => {

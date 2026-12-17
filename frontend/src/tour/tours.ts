@@ -278,7 +278,7 @@ export const adminWelcome: Tour = {
       id: 'modules',
       target: 'nav-areas',
       title: 'Your modules',
-      body: 'The menu groups your pages under Today, Stock, Money and Business, with Lending when you use it. On a phone, tap the menu button at the top left. To add or remove a module, contact us.',
+      body: 'The menu groups your pages under Today, Stock, Money and Business, with Lending when you use it. On a phone, tap the menu button at the top left.',
     },
     {
       id: 'billing',
@@ -310,7 +310,7 @@ export const adminWelcome: Tour = {
       target: 'billing-agent',
       feature: 'agents',
       title: 'Your agent',
-      body: 'If an agent helped you join, you can see who to call here.',
+      body: 'If an agent helped you join, their name is here.',
     },
     { ...branch, route: '/staff' },
     {

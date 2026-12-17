@@ -92,7 +92,7 @@ describe('an invitation that fails (#122)', () => {
     await screen.findByRole('alert');
     expect(container.querySelector('.toast-error')).not.toBeNull();
     save();
-    await screen.findByRole('heading', { name: 'Protect your account' });
+    await screen.findByRole('heading', { name: 'Your password is set' });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(container.querySelector('.toast-error')).toBeNull();
   });
@@ -111,7 +111,7 @@ describe('an invitation that fails (#122)', () => {
   });
 });
 
-// Issue #969 (ADR-132): Skip for now after the password opens the staff area as the main address, so the shell opens the
+// Issue #969 (ADR-132): Go to my shop (Skip for now before #1153) after the password opens the staff area as the main address, so the shell opens the
 // layout that fits the screen and the job; the invitation token is spent before, by the password step.
 describe('the end of an invitation (#969)', () => {
   it('opens the staff area as the main address', async () => {
@@ -122,7 +122,7 @@ describe('the end of an invitation (#969)', () => {
       Promise.resolve(new Response(JSON.stringify({ status: 'signed_in', access_token: 'fabricated-access-token' }), { status: 200, headers: { 'content-type': 'application/json' } }));
     page();
     choose(PASSWORD, PASSWORD);
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip for now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to my shop' }));
     await waitFor(() => expect(mainEntryPending()).toBe(true));
     endMainEntry();
   });

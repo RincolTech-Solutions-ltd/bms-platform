@@ -57,12 +57,14 @@ export function maySellAt(me: Me, branchId: string | undefined): boolean {
  * The Next row of `at`, in the order of NEXT_STEPS whatever the order of `steps`. With `lead`, the first step shown is the
  * screen's primary action, so it stays the one (rule 6); otherwise every step is a plain button.
  */
-export function NextSteps<A extends NextAt>({ at, steps, lead = false }: { at: A; steps: NextStep<A>[]; lead?: boolean }) {
+export function NextSteps<A extends NextAt>({ at, steps, lead = false, first }: { at: A; steps: NextStep<A>[]; lead?: boolean; first?: (typeof NEXT_STEPS)[A][number] }) {
   const { me } = useStaff();
   const order: readonly string[] = NEXT_STEPS[at];
+  // `first` moves one step to the front, where `lead` makes it the primary: the next step of a new shop (issue #1153).
+  const rank = (label: string) => (label === first ? -1 : order.indexOf(label));
   const shown = steps
     .filter((s) => s.show !== false && (!s.screen || canUse(me, s.screen)))
-    .sort((x, y) => order.indexOf(x.label) - order.indexOf(y.label));
+    .sort((x, y) => rank(x.label) - rank(y.label));
   if (shown.length === 0) return null;
   return (
     <nav aria-label="Next" className="next-steps" data-testid={`next-${at}`}>
@@ -106,11 +108,12 @@ export function ItemAddedNext({ item, onAnother }: { item: Product; onAnother: (
  * Quick add's step once the item is added (issue #700): Add another and Sell it as before, and Count it now when nothing was
  * counted (no quantity, or none; a quantity above 0 is already its count), at the branch the item was added at, else the branch in use.
  */
-export function QuickAddedNext({ added, onAnother, onSell }: { added: QuickAdd; onAnother: () => void; onSell?: () => void }) {
+export function QuickAddedNext({ added, onAnother, onSell, sellFirst = false }: { added: QuickAdd; onAnother: () => void; onSell?: () => void; sellFirst?: boolean }) {
   const { me, branch, chooseBranch } = useStaff();
   const at = added.branch_id ?? branch ?? '';
   return (
-    <NextSteps at="quickAdded" lead steps={[
+    // The shop's first item (issue #1153): Sell it leads, so the one next step of a new shop is its first sale.
+    <NextSteps at="quickAdded" lead first={sellFirst && onSell ? 'Sell it' : undefined} steps={[
       {
         // No `from`: Quick add is often reached from Sell, so Back to Items would send the person somewhere they never were.
         label: 'Count it now', screen: 'stocktake', to: '/staff/retail/stocktake', search: { item: added.product_id ?? '' },

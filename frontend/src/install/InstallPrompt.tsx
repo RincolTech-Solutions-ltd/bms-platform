@@ -76,6 +76,7 @@ export function InstallPrompt() {
     else if (outcome === 'unavailable') setMessage('Your browser did not offer the install. Open its menu and choose Install app.');
   }
 
+  // Install is a plain button (issue #1153): the card sits above every page, whose own action stays the one primary.
   return (
     <aside className="card stack" aria-label="Install the app" data-tour="install-prompt">
       <h2>Install the app</h2>
@@ -88,13 +89,13 @@ export function InstallPrompt() {
       {message && <p role="status">{message}</p>}
       <p className="cluster">
         {canPrompt && (
-          <button type="button" className="btn-primary" onClick={() => void install()}>
+          <button type="button" onClick={() => void install()}>
             Install
           </button>
         )}
         {ios && !canPrompt && !showSteps && (
           // An iPhone cannot install from a button (Apple allows only Share, then Add to Home Screen), so the button shows the taps.
-          <button type="button" className="btn-primary" onClick={() => setShowSteps(true)}>
+          <button type="button" onClick={() => setShowSteps(true)}>
             Install
           </button>
         )}

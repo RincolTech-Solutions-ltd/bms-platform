@@ -9,7 +9,7 @@ words: quick add, quick, add item, add stock, how many I have, how many I have n
 ---
 Quick add puts a new item, its prices, how many you have at each shop and how you paid in one form. One tap saves them all.
 
-1. Open **Quick add** under Stock in the menu. On a phone it is under **More**. A shop with no items yet also shows **Quick add an item** on Home and Sell.
+1. Open **Quick add** under Stock in the menu. On a phone it is under **More**. A shop with no items yet also shows **Add your first item** on Retail, Home and Sell.
 2. Type the **Name** and choose its **Category**. It is needed, and the category you chose last time at this shop is chosen for you. None fits? Choose + Add a category, type its name and tap Add category: it is chosen and what you typed stays. The unit starts as a piece. Then type the buying price and the selling price of one piece. Both are needed: profit is worked out from the buying price.
 3. Type how many pieces you have at each shop: one box for each shop, and leave a box empty for a shop that gets none. Then choose **Paid with**: **Cash** or **Mobile money** takes the money from each shop's own till, **On credit** is owed to the supplier you choose (+ Add a supplier if they are new), and **Stock I had before using the app** is only for stock you had when you started. What comes out at each shop shows before you tap Add.
 4. Sell it in boxes or cartons too? Answer **Yes** to **Do you also sell it in boxes or cartons?**, choose the package, type how many pieces one holds and its selling price. BMS shows what one costs you. Bought it by the carton? Under the buying price choose carton and type what one carton cost: BMS works out the price of one piece.

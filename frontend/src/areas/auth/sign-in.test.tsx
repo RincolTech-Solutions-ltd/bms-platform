@@ -15,8 +15,8 @@ describe('the staff sign-in page', () => {
   const html = page(<SignIn />);
 
   it('says what to type, and what to do the first time', () => {
-    expect(html).toContain('<h1 tabindex="-1">Staff sign-in</h1>');
-    expect(html).toContain('Sign in with your email or phone and your password. First time here? Open the link you were sent to choose a password.');
+    expect(html).toContain('<h1 tabindex="-1">Sign in</h1>');
+    expect(html).toContain('First time here? Open the link you were sent to choose a password.');
   });
 
   it('no longer tells an owner to use a password they may think they never set', () => {

@@ -154,7 +154,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 
 | Route | Screen | Tour | Rule 1 | Rule 2 | Rule 3 |
 |---|---|---|---|---|---|
-| `/staff` | Home | `page-staff-home` v5 | meets: summary cards, each opens its page | meets: member name opens the member; each card opens its page | meets: KYC has a tip (#798) |
+| `/staff` | Home | `page-staff-home` v5 | meets: summary cards, each opens its page | meets: member name opens the member; each card opens its page | meets: KYC has a tip (#798); a new shop's one next step first, Add your first item then Record your first sale (#1153) |
 | `/staff/approvals` | Approvals | `page-approvals` v1 | meets: cards, paged | meets: Open the item on collateral releases | meets |
 | `/staff/assistant` | AI assistant | `page-assistant` v2 | meets | meets: no record shown | meets: one primary per state (#798) |
 | `/staff/feedback` | Feedback | `page-feedback` v2 | meets: the last ten sent, each closed to its first line, Show more (#933) | meets: no record shown | meets: one primary, Send |
@@ -198,7 +198,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/payments/reconciliation` | Payment reconciliation | `page-reconciliation` v2 | meets: one closed row per kind of difference with its full count, 20 differences at a time when opened; statement lines 50 at a time, past statements 10 at a time (#941) | meets: no sale, item or branch shown | meets: Run it now is the one brand button (Upload and Save are plain); the empty lines say what to upload and that it runs every night; the opening line says what it compares (#941) |
 | `/staff/payments/unallocated` | Unallocated payments | `page-unallocated` v2 | meets: the receipts under one header per month with how many and how much, open only while short; the server's next page behind Show more (#941) | meets: no sale, item or branch shown | meets: the row buttons are plain and one form opens at a time, so its Ask for approval is the one brand button; the empty line says where a payment comes from (#941) |
 | `/staff/reports` | Reports | `page-reports` v2 | meets: a list of reports | meets: each report opens | meets |
-| `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets |
+| `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets: no paragraph under the title; a new shop opens on its one next step, Add your first item then Record your first sale, and the figures wait for the first item (#1153, ADR-180) |
 | `/staff/retail/accounts` | Customer accounts | `page-accounts` v1 | meets: paged | meets: each buyer opens the account | meets |
 | `/staff/retail/accounts/$customerId` | Account | `page-account` v1 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
 | `/staff/retail/advances` | Advances | `page-advances` v3 | meets: only the list, the period first, Show as its one control (#1142) | meets: the round + opens New advance; Repay on an advance opens Repay an advance | meets |
@@ -261,7 +261,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/purchase-orders/$orderId/edit` | Change order | `page-purchase-order-edit` v1 | meets: one form | meets | meets |
 | `/staff/retail/purchase-orders/$orderId/receive` | Receive goods | `page-order-receive` v1 | meets: one form | meets | meets |
 | `/staff/retail/purchase-orders/new` | New purchase order | `page-purchase-order-new` v1 | meets: one form | meets | meets |
-| `/staff/retail/quick-add` | Quick add | `page-quick-add` v3 | meets: one form | meets: next steps open the item | meets |
+| `/staff/retail/quick-add` | Quick add | `page-quick-add` v3 | meets: one form | meets: next steps open the item | meets: no paragraph above the form; after the shop's first item Sell it is the one primary (#1153) |
 | `/staff/retail/quotations` | Quotations | `page-quotations` v1 | meets: paged | meets: the buyer opens the account (#936), each line's item, the branch and a converted quotation's sale | meets |
 | `/staff/retail/restock` | Buy stock | `page-restock` v7 | meets: one form | meets | meets |
 | `/staff/retail/restocks` | Past purchases | `page-restocks` v3 | meets: grouped by a chain (#350) | meets: each item opens the item page (this change) | meets |
@@ -269,7 +269,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/returns` | Customer returns | `page-returns` v1 | meets: paged | meets: the buyer opens the account (#936), the sale and the branch | meets |
 | `/staff/retail/returns/$returnId` | Credit note | `page-credit-note` v1 | meets: one record | meets: buyer, sale and each line's item open (this change) | meets |
 | `/staff/retail/returns/new/$saleId` | Take goods back | `page-return-new` v1 | meets: one form | meets: buyer opens the account | meets |
-| `/staff/retail/sale` | Record a sale | `page-sale` v4 | meets: one form | meets: the buyer named on the saved sale opens the account (#936) | meets |
+| `/staff/retail/sale` | Record a sale | `page-sale` v4 | meets: one form | meets: the buyer named on the saved sale opens the account (#936) | meets: a shop with no item shows Add your first item, one primary, above the search (#615, #1153) |
 | `/staff/retail/sales` | All sales | `page-sales` v4 | meets: grouped by year, month, day (#328, #341) and by how it was paid (#970); a shop list with each shop's total and a Cash or Profit switch (#975); the sales under a group grouped by their amount or profit (#983) | meets: each row's buyer opens the account (#936); a sale opens at its own address `/sales/$saleId`, and `?sale=` is taken there (#933) | meets |
 | `/staff/retail/sales-analysis` | Sales analysis | `page-sales-analysis` v1 | meets: top lists; a shop list with each shop's total and a Cash or Profit switch (#975) | meets: totals open All sales; items and branches open their page | meets |
 | `/staff/retail/sales/$saleId` | Sale (new) | `page-sale-record` v1 | meets: one record | meets: the buyer opens the account (#936), the branch and each line's item | meets: an unknown sale, or one at a branch the person does not work at, reads as not found |
@@ -338,3 +338,23 @@ Documents.
 8. Bring in your data: the empty line names Start a new import (rule 3).
 9. Delivery fees and cancellations: the empty lines say to choose other days (rule 3).
 10. Imports to sign off: "reconciliation" gets a help tip, or a plainer word (rule 3).
+
+## A new shop's first day (issue #1153, slice 1)
+
+Walked at 412 px as an owner who has never seen the app, from the invitation to the first sale (ADR-180). Each stuck point and
+what fixed it:
+
+1. Invitation, step 1: the install card's brand Install sat under Save and continue, two primaries. The card waits for later.
+2. Invitation, step 2: Turn on two-step sign-in was the brand button, with a badge and a paragraph about authenticator apps.
+   Now Your password is set, one line, Go to my shop the one primary and Turn on two-step sign-in plain.
+3. First sign-in: the shell sent an owner who had not dismissed Business set-up to the checklist (logo, colour, footer) on
+   every start, and the forty-step welcome tour started by itself. Both wait for the first sale.
+4. Retail, where a phone owner lands: thirty and more page rows, figures of nothing and no next step. Now Add your first item
+   first, one primary, with the figures back after the first item.
+5. The first-items card offered five ways to start. Now one action (Quick add) and Add many at once as a plain row.
+6. After the first item, Add another was the primary. Now Sell it leads, and Retail and Home say Record your first sale until
+   there is one.
+7. Quick add's Paid with started on Cash, so a new shop's first items came out of the till before any sale. While the shop
+   has no item it starts on Stock I had before using the app (narrows ADR-174 decision 5 for that case).
+8. Copy: Staff sign-in is Sign in, the Retail title's paragraph and Quick add's paragraph are gone, and no tour says contact us
+   or who to call.

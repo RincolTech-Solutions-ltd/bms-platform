@@ -79,20 +79,25 @@ function catalogueOnly(): Me {
   return { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.stocktake.commit'), permission_scopes: scopes };
 }
 
-function open(me: Me, onSell = vi.fn(), initialName?: string) {
+function open(me: Me, onSell = vi.fn(), initialName?: string, emptyShop = false) {
   // A router for the Turn on cartons line's help link, shown while packs are off (D76).
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/quick-add'] }) });
-  render(
+  const page = (empty: boolean) => (
     <RouterContextProvider router={router}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <StaffContext.Provider value={{ me, branch: branch?.id ?? '', chooseBranch: () => undefined }}>
-          <QuickAddForm onSell={onSell} initialName={initialName} />
+          <QuickAddForm onSell={onSell} initialName={initialName} emptyShop={empty} />
         </StaffContext.Provider>
       </QueryClientProvider>
-    </RouterContextProvider>,
+    </RouterContextProvider>
   );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { rerender } = render(page(emptyShop));
+  // The shop's catalogue answering again with an item, as it does once the first item is added.
+  shopHasItems = () => rerender(page(false));
   return onSell;
 }
+let shopHasItems: () => void = () => undefined;
 
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -116,6 +121,35 @@ afterEach(() => {
   units = [{ id: 'u1', name: 'pc', active: true, product_count: 0, version: 1 }];
 });
 units = [{ id: 'u1', name: 'pc', active: true, product_count: 0, version: 1 }];
+
+// Issue #1153 (ADR-180, narrowing ADR-174 decision 5 for an empty shop only): what a shop with no item yet holds is opening stock.
+describe('Paid with on a new shop (issue #1153)', () => {
+  const checked = (label: string) => screen.getByRole('radio', { name: label }).getAttribute('aria-checked');
+
+  it('starts on Stock I had before using the app while the shop has no item, and on Cash once it has one', async () => {
+    open(owner, vi.fn(), undefined, true);
+    await screen.findByTestId('qa-paid-with');
+    expect(checked('Stock I had before using the app')).toBe('true');
+    expect(checked('Cash')).toBe('false');
+    act(() => shopHasItems());
+    await waitFor(() => expect(checked('Cash')).toBe('true'));
+  });
+
+  it('starts on Cash in a shop that already has items (ADR-174 decision 5)', async () => {
+    open(owner);
+    await screen.findByTestId('qa-paid-with');
+    expect(checked('Cash')).toBe('true');
+  });
+
+  it('never changes a choice the owner made when the shop gets its first item', async () => {
+    open(owner, vi.fn(), undefined, true);
+    await screen.findByTestId('qa-paid-with');
+    choosePaid('Mobile money');
+    act(() => shopHasItems());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(checked('Mobile money')).toBe('true');
+  });
+});
 
 describe('quick add', () => {
   it('reads top to bottom in the owner\'s order: name, category, unit, buying price, selling price, each shop, Paid with', async () => {

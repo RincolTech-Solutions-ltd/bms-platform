@@ -51,13 +51,15 @@ describe('step 1: choose a password', () => {
   });
 });
 
-describe('step 2: two-step sign-in, recommended not required', () => {
-  it('offers to turn it on, with a visible Skip for now', () => {
+describe('step 2: two-step sign-in, offered not required', () => {
+  // Issue #1153 (ADR-180): the new owner's next step is the shop, so Go to my shop is the one primary and two-step a plain button.
+  it('goes on to the shop as its one primary action, with Turn on two-step sign-in beside it', () => {
     const html = at({ kind: 'offer' });
     expect(html).toContain('Step 2 of 3');
-    expect(html).toContain('Recommended, not required');
-    expect(html).toContain('Turn on two-step sign-in');
-    expect(html).toContain('Skip for now');
+    expect(html).toContain('<h1 tabindex="-1">Your password is set</h1>');
+    expect(html).toContain('<button type="button" class="btn-primary btn-lg">Go to my shop</button>');
+    expect(html).toMatch(/<button type="button" class="btn-lg busy-button">Turn on two-step sign-in<\/button>/);
+    expect(html.match(/btn-primary/g)?.length).toBe(1);
     expect(html).not.toMatch(/TOTP|otpauth|secret/i);
   });
 
