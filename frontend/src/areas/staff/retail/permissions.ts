@@ -41,6 +41,8 @@ export type RetailScreen =
   | 'cashWhy'
   // Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
   | 'momoMatch'
+  // Issue #1151 (ADR-179): who to chase for credit, the reminder written from the records, the buyer's yes and promises to pay.
+  | 'creditCollector'
   // The administrator's retail settings (profile and capabilities) and the screens of a capability (ADR-033).
   | 'settings' | 'branchRoles';
 
@@ -241,6 +243,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   cashWhy: [CASHBOOK_READ, TILL, PROFIT],
   // Issue #1147: the route's own checks, the cash book read and the till (ADR-055).
   momoMatch: [CASHBOOK_READ, TILL],
+  // Issue #1151 (ADR-179): every route of the collector is the owner's credit permission.
+  creditCollector: [CREDIT_MANAGE],
   bankingReport: [CASHBOOK_READ],
   expensesReport: [CASHBOOK_READ],
   expenseSetup: ['retail.expense.manage', CASHBOOK_READ],
@@ -548,6 +552,8 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   // Issue #1146: never a tile either (the small Why? of a day opens it).
   cashWhy: 'money',
   momoMatch: 'money',
+  // Issue #1151: never a tile; reached from Credit control's link row and from search.
+  creditCollector: 'money',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
   purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',

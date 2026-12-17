@@ -13836,6 +13836,201 @@
           }
         }
       },
+      "RetailCollectorBuyer" : {
+        "description" : "A credit buyer with a record who owes, first to chase first",
+        "properties" : {
+          "consent" : {
+            "description" : "agreed, not_asked, stopped or number_changed (a yes given for another number)",
+            "type" : "string"
+          },
+          "contact" : {
+            "description" : "The buyer's contact as typed on their record; absent when none",
+            "type" : "string"
+          },
+          "customer_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "days_owing" : {
+            "description" : "Days since the oldest credit sale the buyer still owes on",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "last_purchase_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "last_reminded_on" : {
+            "description" : "The business day of the last reminder sent; absent when none",
+            "format" : "date",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "next_remind_on" : {
+            "description" : "The first day another reminder may go; absent when never reminded",
+            "format" : "date",
+            "type" : "string"
+          },
+          "oldest_overdue_days" : {
+            "description" : "Days past the due date of the oldest overdue sale; absent when none is overdue",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promise" : {
+            "$ref" : "#/components/schemas/RetailCollectorPromise",
+            "description" : "The live promise to pay; absent when none"
+          },
+          "remind" : {
+            "description" : "ok, or why a reminder cannot go now: nothing_owed, no_phone, stopped, number_changed, not_agreed, too_soon or quiet_hours",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCollectorConsent" : {
+        "properties" : {
+          "changed_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "consent" : {
+            "type" : "string"
+          },
+          "customer_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "how" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCollectorConsentRequest" : {
+        "properties" : {
+          "how" : {
+            "description" : "How the buyer said yes; required with agreed, refused with stopped",
+            "pattern" : "in_person|on_the_phone|in_writing",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "agreed: the buyer said yes to reminders; stopped: the buyer said stop",
+            "pattern" : "agreed|stopped",
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ]
+      },
+      "RetailCollectorDraft" : {
+        "description" : "The reminder our code wrote from the buyer's records, for the owner to edit and send from their own phone. Only given when a reminder may go now",
+        "properties" : {
+          "contact" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "customer_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCollectorPromise" : {
+        "description" : "A buyer's live promise to pay, with what was paid toward it since it was recorded",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paid_minor" : {
+            "description" : "Paid on the buyer's credit sales since the promise was recorded, up to its day",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "promised_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "state" : {
+            "description" : "waiting, due_today, kept or broken",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCollectorPromiseRequest" : {
+        "properties" : {
+          "amount_minor" : {
+            "description" : "At most what the buyer owes",
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "promised_on" : {
+            "description" : "Today or a day at most 60 days ahead",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount_minor", "promised_on" ]
+      },
+      "RetailCollectorReminder" : {
+        "description" : "A reminder recorded as sent from the owner's phone",
+        "properties" : {
+          "channel" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "customer_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "next_remind_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailCollectorReminderRequest" : {
+        "properties" : {
+          "channel" : {
+            "description" : "The button the owner tapped: whatsapp or sms",
+            "pattern" : "whatsapp|sms",
+            "type" : "string"
+          }
+        },
+        "required" : [ "channel" ]
+      },
       "RetailControls" : {
         "properties" : {
           "cards" : {
@@ -14280,6 +14475,44 @@
             "type" : "boolean"
           },
           "sale_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailCreditCollector" : {
+        "description" : "Who to chase for credit and how: the buyers with a record who owe, the amount owed times the days owing first, as of today in the business time zone",
+        "properties" : {
+          "as_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "buyer_count" : {
+            "description" : "Every buyer with a record who owes in scope, whatever the row limit",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "buyers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCollectorBuyer"
+            },
+            "type" : "array"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "promises_broken" : {
+            "description" : "Live promises whose day has passed unpaid",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "promises_due_today" : {
+            "description" : "Live promises whose day is today and not yet kept",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "remind_gap_days" : {
+            "description" : "At most one reminder to a buyer in this many days",
             "format" : "int32",
             "type" : "integer"
           }
@@ -44682,6 +44915,196 @@
         },
         "summary" : "Cards of the actions that deserve a second look, with the previous period (issue #357)",
         "tags" : [ "retail-controls" ]
+      }
+    },
+    "/api/v1/retail/credit-collector" : {
+      "get" : {
+        "operationId" : "getRetailCreditCollector",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCreditCollector"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Who to chase for credit: amount owed times days owing first, with consent, reminders and promises (issue #1151)",
+        "tags" : [ "retail-credit-collector" ]
+      }
+    },
+    "/api/v1/retail/credit-collector/{customer_id}/consent" : {
+      "put" : {
+        "operationId" : "setRetailCollectorConsent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customer_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailCollectorConsentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCollectorConsent"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Record the buyer's yes to reminders, for the number on their record, or their stop (issue #1151)",
+        "tags" : [ "retail-credit-collector" ]
+      }
+    },
+    "/api/v1/retail/credit-collector/{customer_id}/draft" : {
+      "get" : {
+        "operationId" : "getRetailCollectorDraft",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customer_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCollectorDraft"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The reminder written from the buyer's records, only while one may go now; 409 reminder_blocked with the reason otherwise (issue #1151)",
+        "tags" : [ "retail-credit-collector" ]
+      }
+    },
+    "/api/v1/retail/credit-collector/{customer_id}/promises" : {
+      "post" : {
+        "operationId" : "recordRetailCollectorPromise",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customer_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailCollectorPromiseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCollectorPromise"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Record a promise to pay on a day; replaces the buyer's live promise (issue #1151)",
+        "tags" : [ "retail-credit-collector" ]
+      }
+    },
+    "/api/v1/retail/credit-collector/{customer_id}/promises/{promise_id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelRetailCollectorPromise",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customer_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "promise_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Cancel the buyer's live promise (issue #1151)",
+        "tags" : [ "retail-credit-collector" ]
+      }
+    },
+    "/api/v1/retail/credit-collector/{customer_id}/reminders" : {
+      "post" : {
+        "operationId" : "recordRetailCollectorReminder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customer_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailCollectorReminderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCollectorReminder"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Record a reminder sent from the owner's phone; at most one in three days, 08:00 to 20:00, only with the buyer's yes (issue #1151)",
+        "tags" : [ "retail-credit-collector" ]
       }
     },
     "/api/v1/retail/customer-groups" : {

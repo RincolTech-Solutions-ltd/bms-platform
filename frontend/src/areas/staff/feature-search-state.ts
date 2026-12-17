@@ -131,6 +131,8 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
   { to: '/staff/retail/advances/repay', label: 'Repay an advance', hint: 'Take money back on an advance', may: (me) => showRetail(me) && canUse(me, 'repayAdvance'), synonyms: ['repay', 'repayment', 'pay back'] },
   // Issue #1145 (ADR-171): no menu row; a step of Margins (its link row), which its two permissions always open, and of a delivery's note.
   { to: '/staff/retail/prices-to-check', label: 'Prices to check', hint: 'Items selling below cost or the minimum profit', may: (me) => showRetail(me) && canUse(me, 'pricesToCheck'), synonyms: ['below cost', 'loss', 'cost went up', 'new price', 'minimum profit'] },
+  // Issue #1151 (ADR-179): no menu row; a step of Credit control (its link row), which the owner always opens.
+  { to: '/staff/retail/credit-collector', label: 'Collect credit', hint: 'Remind buyers who owe and track their promises', may: (me) => showRetail(me) && canUse(me, 'creditCollector'), synonyms: ['remind', 'reminder', 'chase', 'promise to pay', 'debtors', 'collect debt'] },
   { to: '/staff/users/new', label: 'Invite someone', hint: 'Add a member of staff', may: canManageUsers, synonyms: ['invite', 'add staff', 'new user', 'add user', 'abakozi'] },
   { to: '/staff/lending/members/new', label: 'Add a member', hint: 'Register a new member', may: (me) => mayCreateMember(me), synonyms: ['new member', 'register', 'join'] },
   { to: '/staff/lending/applications/new', label: 'New loan application', hint: 'Start a loan for a member', may: (me) => mayApply(me), synonyms: ['apply', 'new loan', 'loan application', 'borrow'] },

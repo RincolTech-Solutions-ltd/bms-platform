@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 159 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 160 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -228,6 +228,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/catalogue/units` | Units | `page-units` v3 | meets: short list | meets: Items on each unit (#863) | meets |
 | `/staff/retail/controls` | Controls | `page-controls` v1 | meets: grouped | meets: Open on each sale row | meets |
 | `/staff/retail/credit-control` | Credit control | `page-credit-control` v2 | meets: top lists | meets: buyer opens the account, sale opens the sale | meets |
+| `/staff/retail/credit-collector` | Collect credit | `page-credit-collector` v1 | meets: the list alone, first to chase first; a row opens its yes, reminder and promise (#1151, ADR-179, ADR-169) | meets: no menu row; Credit control's link row and search open it | meets |
 | `/staff/retail/credit-sales` | Credit sales | `page-credit-sales` v3 | meets: grouped by year, month, day (#328) | meets: each row's buyer opens the account (#936); `?sale=` opens a sale | meets |
 | `/staff/retail/customer-ageing` | Customer ageing | `page-customer-ageing` v2 | meets: grouped by age | meets: buyer opens the account | meets |
 | `/staff/retail/customer-groups` | Customer groups | `page-customer-groups` v2 | meets: short list | meets: Credit buyers and Price lists links | meets |

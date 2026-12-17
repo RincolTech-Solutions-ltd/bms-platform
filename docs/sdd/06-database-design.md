@@ -3192,6 +3192,28 @@ the day is stored but not yet queued), `created_at`; UNIQUE (`tenant_id`, `busin
 files never changed, `queued_at` set once, and deleted with the business (`EveningErasure`) or by the operator to rebuild a day
 (the runbook). Every read and write of both tables also filters on the bound tenant, a second guard behind RLS.
 
+### 6.11.3i The credit collector (FR-RET-126, issue #1151, ADR-179, V172)
+
+`retail_reminder_consents` (`bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id`, `customer_id` (FK to
+`retail_customers` by tenant; UNIQUE per tenant: one row per buyer, changed in place), `status` (`agreed` or `stopped`), `how`
+(`in_person`, `on_the_phone`, `in_writing`; set with `agreed` only), `contact_hash char(64)` (SHA-256 hex of the digits of the
+number the yes was given for; set with `agreed` only, CHECK), `changed_by`, `changed_at`, `created_at`, `version`. The number
+itself is never copied here; a buyer whose number on record no longer hashes the same reads as `number_changed`. Each change
+is audited as `retail.customer.reminder_consent_changed` without the number. Deleted with the business (`CollectorErasure`).
+
+`retail_credit_reminders` (append-only, `bms_app` SELECT, INSERT; RLS forced): `id`, `tenant_id`, `customer_id` (FK by
+tenant), `channel` (`whatsapp` or `sms`), `owed_minor` and `currency` (the balance the reminder named), `sent_by`, `sent_at`;
+index (`tenant_id`, `customer_id`, `sent_at DESC`) for the last reminder of a buyer. No message text and no number is stored.
+
+`retail_credit_promises` (`bms_app` SELECT, INSERT and UPDATE of `status`, `closed_by`, `closed_at` only; DELETE refused by
+trigger; RLS forced): `id`, `tenant_id`, `customer_id` (FK by tenant), `promised_on date`, `amount_minor`, `currency`, `status`
+(`open`, `cancelled` or `replaced`), `created_by`, `created_at`, `closed_by`, `closed_at` (both set exactly when the status is not
+`open`, CHECK). A unique partial index keeps one `open` promise per buyer. The guard trigger
+`retail_credit_promises_guard_update` lets a promise go from `open` to `cancelled` or `replaced` once and changes nothing else.
+Kept, due today and broken are never stored: they are read from `retail_sale_payments` of the buyer's completed credit sales
+recorded at or after `created_at` and dated on or before `promised_on` (historical payments and reversed payments on account
+left out). Every read and write of the three tables also filters on the bound tenant, a second guard behind RLS.
+
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 
 The `import-retail` command (chapter 13 section 13.13) writes through the modules' history ports,

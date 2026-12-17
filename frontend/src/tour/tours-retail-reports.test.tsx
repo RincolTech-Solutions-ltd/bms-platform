@@ -24,6 +24,7 @@ import { ItemPageView } from '../areas/staff/retail/item-page';
 import { SalePageView } from '../areas/staff/retail/sale-page';
 import { BranchPageView } from '../areas/staff/retail/branch-page';
 import { PricesToCheckPage } from '../areas/staff/retail/prices-to-check';
+import { CreditCollectorPage } from '../areas/staff/retail/credit-collector';
 import { RETAIL_REPORT_TOURS } from './tours-retail-reports';
 import { describeTours } from './test-kit';
 
@@ -54,6 +55,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/credit-control': return <CreditControlPage />;
     case '/staff/retail/evaluation': return <EvaluationPage />;
     case '/staff/retail/prices-to-check': return <PricesToCheckPage />;
+    case '/staff/retail/credit-collector': return <CreditCollectorPage />;
     case '/staff/retail/evening-report': return <EveningReportPage />;
     default: throw new Error(`no screen for ${path}`);
   }
@@ -76,6 +78,11 @@ function seed(client: QueryClient, me: Me): void {
     cost_minor: 1_200, lowest_price_minor: 1_201, reason: 'below_cost', suggested_sell_minor: 1_500, currency: 'UGX', version: 1,
   }]);
   client.setQueryData(['retail', 'evening-report', businessToday()], EVENING_SAMPLE);
+  // Issue #1151: one buyer who owes, so the list is on the page.
+  client.setQueryData(['retail', 'credit-collector'], {
+    as_of: businessToday(), currency: 'UGX', remind_gap_days: 3, buyer_count: 1, promises_due_today: 0, promises_broken: 0,
+    buyers: [{ customer_id: '00000000-0000-4000-8000-00000000c101', name: 'Test Buyer 01', contact: '0700000001', owed_minor: 50_000, days_owing: 12, consent: 'not_asked', remind: 'not_agreed' }],
+  });
 }
 
 describeTours('retail reports', RETAIL_REPORT_TOURS, {
@@ -96,6 +103,7 @@ describeTours('retail reports', RETAIL_REPORT_TOURS, {
   'page-credit-control': [ADMIN],
   'page-evaluation': [ADMIN],
   'page-prices-to-check': [ADMIN],
+  'page-credit-collector': [ADMIN],
   'page-evening-report': [OPENED],
 }, screen, seed);
 
