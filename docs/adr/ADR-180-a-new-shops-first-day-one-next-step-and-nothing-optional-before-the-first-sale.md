@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted, 17 Dec 2026 (issue #1153, slice 1; dev lead's standing rule of 17 Dec 2026).
+Accepted, 17 Dec 2026 (issue #1153, slice 1; dev lead's standing rule of 17 Dec 2026). ADR-182 adds a step before the first item:
+a business whose only branch is the head office names its shop first.
 
 ## Context
 

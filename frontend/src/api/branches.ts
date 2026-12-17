@@ -122,6 +122,22 @@ export const branches = {
     );
   },
 
+  /**
+   * Renames a branch and, when given, sets where it is and what it does (PATCH with If-Match; ADR-041, ADR-048). A new business on a
+   * plan with room for one branch names its shop this way: its head office becomes the shop (ADR-182).
+   */
+  async update(branch: AdminBranch, change: { name?: string; location?: string; sells_goods?: boolean; stocks_goods?: boolean }): Promise<AdminBranch> {
+    return unwrap(
+      await sent(
+        api.PATCH('/api/v1/branches/{branch_id}', {
+          params: { path: { branch_id: branch.id ?? '' }, header: { 'If-Match': etag(branch.version) } },
+          body: change,
+        }),
+      ),
+      'Could not change this branch.',
+    );
+  },
+
   /** Switches whether the branch keeps goods; off is refused while it holds stock or a transfer is on the road. */
   async setStocking(branch: AdminBranch, stocksGoods: boolean): Promise<AdminBranch> {
     return unwrap(
