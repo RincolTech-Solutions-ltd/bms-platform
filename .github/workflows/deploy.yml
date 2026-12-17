@@ -137,6 +137,13 @@ jobs:
       # run natively), and the per-target runtime stages have no RUN step, so no emulated code ever
       # executes and no QEMU or privileged binfmt registration is needed: the runner's Docker is
       # rootless (ADR-040). The matrix runs one image at a time to stay inside the runner's memory cap.
+      - name: Pull from Docker Hub anonymously
+        # 16 Dec 2026: from about 20:15 UTC the hosted runners' saved Docker Hub login was refused (401 "incorrect username or
+        # password"), so setup-buildx could not pull BuildKit and every deploy failed. Public images need no login (as in ci.yml).
+        run: |
+          docker logout >/dev/null 2>&1 || true
+          docker logout docker.io >/dev/null 2>&1 || true
+          docker logout https://index.docker.io/v1/ >/dev/null 2>&1 || true
       - uses: docker/setup-buildx-action@v4
         with:
           # Pinned: the runner host's own buildx (Debian 0.13.1) ignores `imagetools inspect --format`, which the pointer
@@ -203,6 +210,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Pull from Docker Hub anonymously
+        # 16 Dec 2026: from about 20:15 UTC the hosted runners' saved Docker Hub login was refused (401 "incorrect username or
+        # password"), so setup-buildx could not pull BuildKit and every deploy failed. Public images need no login (as in ci.yml).
+        run: |
+          docker logout >/dev/null 2>&1 || true
+          docker logout docker.io >/dev/null 2>&1 || true
+          docker logout https://index.docker.io/v1/ >/dev/null 2>&1 || true
       - uses: docker/setup-buildx-action@v4
         with:
           # Pinned: the runner host's own buildx (Debian 0.13.1) ignores `imagetools inspect --format`, which the pointer
@@ -285,6 +299,13 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Pull from Docker Hub anonymously
+        # 16 Dec 2026: from about 20:15 UTC the hosted runners' saved Docker Hub login was refused (401 "incorrect username or
+        # password"), so setup-buildx could not pull BuildKit and every deploy failed. Public images need no login (as in ci.yml).
+        run: |
+          docker logout >/dev/null 2>&1 || true
+          docker logout docker.io >/dev/null 2>&1 || true
+          docker logout https://index.docker.io/v1/ >/dev/null 2>&1 || true
       - uses: docker/setup-buildx-action@v4
         with:
           # Pinned: the runner host's own buildx (Debian 0.13.1) ignores `imagetools inspect --format`, which the pointer

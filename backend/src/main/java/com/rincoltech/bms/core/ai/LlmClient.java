@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.ai;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The port to a chat-completion model (chapter 12 section 12.4.5). A client sends one request and
@@ -80,6 +81,48 @@ public interface LlmClient {
         public String toString() {
             return "Request[messages=" + messages.size() + ", chars=" + characters() + ", maxTokens=" + maxTokens
                     + ", json=" + json + "]";
+        }
+    }
+
+    // JUSTIFICATION-A3: the #1174 CI note asks for the caps charge on the neutral port core.help may use (ADR-176).
+
+    /**
+     * The AI assistant's gate and daily caps for a call that another chain makes (Ask BMS's providers, for a question about
+     * figures, issue #1148, ADR-176), so that chain counts in {@code ai_calls} and on the caps without reaching anything of
+     * {@code core.ai} but this port. Implemented inside {@code core.ai} over {@link AiGateway} and {@link AiSettings}; it
+     * sends nothing to any provider itself.
+     */
+    interface Caps {
+
+        /**
+         * Whether the bound tenant may ask now: null, or {@code ai_off} (the switch or the platform list),
+         * {@code not_acknowledged} (no administrator read what is sent), or {@code daily_cap} (today's tokens or cost used).
+         */
+        String refusal();
+
+        /**
+         * Holds one call against the caps before it is made, as {@link AiGateway#charge} does. Call it outside a
+         * transaction and finish it with {@link #settle}.
+         *
+         * @param model the other chain's model, for the row only
+         */
+        Hold hold(String purpose, UUID askedBy, String model, Request request);
+
+        /** Finishes a held call, as {@link AiGateway#settle} does; nothing for a hold that was refused. */
+        void settle(Hold hold, boolean sent, boolean answered, int inputTokens, int outputTokens);
+
+        /**
+         * @param callId the {@code ai_calls} row; null when nothing was logged
+         * @param refused null when the call is held, else the {@code ai_calls.reason} code, for example
+         *     {@code tenant_cost_cap}
+         * @param estimatedInputTokens what the hold keeps for the input
+         * @param maxTokens what the hold keeps for the output
+         */
+        record Hold(UUID callId, String refused, long estimatedInputTokens, int maxTokens) {
+
+            public boolean held() {
+                return refused == null && callId != null;
+            }
         }
     }
 

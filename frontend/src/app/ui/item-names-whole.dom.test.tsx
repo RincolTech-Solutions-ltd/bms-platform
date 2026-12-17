@@ -148,6 +148,33 @@ describe('the windowed list keeps its place as rows are measured (issue #1072)',
     expect(box.top()).toBe(100 * ROW_PX + 20);
   });
 
+  // Issue #1166: a row drawn in the view was left to the observer's report, which WebKit can deliver late. Scrolled above the top
+  // row before that report, it was put back as if it had just grown, though it had been drawn at its own height all along, so the
+  // top row settled too high. Every new row is now read in the commit that draws it, and the top row goes back where it was drawn.
+  // JUSTIFICATION-A3: one new test case; the rows need a laid out position (jsdom has none) for the put back to read.
+  it('keeps the top row where it was drawn, and scrolling down past rows already drawn does not move the view', () => {
+    const TALL = 2 * ROW_PX;
+    sizes(() => TALL);
+    picker(many);
+    const box = scrollBox();
+    // A browser's layout of the windowed list: the drawn rows, each TALL, under the top spacer, moved up by the scroll.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const drawn = this.dataset.row === undefined ? -1 : [...(this.parentElement?.children ?? [])].indexOf(this);
+      const top = drawn < 0 ? 0 : parseFloat(list().style.paddingTop) - box.top() + drawn * TALL;
+      const height = drawn < 0 ? 0 : TALL;
+      return { x: 0, y: top, top, left: 0, right: 412, bottom: top + height, width: 412, height, toJSON: () => ({}) } as DOMRect;
+    });
+    const offsetOf = (row: number) => document.querySelector(`[aria-posinset="${row}"]`)?.getBoundingClientRect().top;
+    // Row 101 (position 101) is 30px above the view's top while nothing is measured; the rows drawn around it all measure TALL.
+    box.scrollTo(100 * ROW_PX + 30);
+    expect(offsetOf(101)).toBe(-30);
+    // Two rows down, both drawn and read already: nothing is put back, and the row two below sits where row 101 did.
+    const settled = box.top();
+    box.scrollTo(settled + 2 * TALL);
+    expect(box.top()).toBe(settled + 2 * TALL);
+    expect(offsetOf(103)).toBe(-30);
+  });
+
   it('a new list width (a phone turned round) drops the heights measured at the old width', () => {
     let width = 412;
     let tall = true;

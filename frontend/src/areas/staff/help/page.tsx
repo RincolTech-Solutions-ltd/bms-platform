@@ -10,6 +10,7 @@ import { JOBS, articleById, articleVisible, articlesFor, searchArticles, type Ar
 import { useStaff } from '../context';
 import { HELP_FEATURE } from '../menu';
 import { AskBms, useAskEnabled, useAskStatus } from './ask';
+import { AskFigures } from './ask-figures';
 import { HelpVideo } from './video';
 
 // How do I...? (issue #598, ADR-095): short articles with pictures for the jobs a person does in BMS, under Help and feedback.
@@ -73,6 +74,8 @@ export function HowDoIPage() {
       <h1>How do I...?</h1>
       <p>Short answers with pictures, for the jobs you do in BMS. They work without the internet too.</p>
       {askShown && <AskBms onAsked={setAsked} onNotFound={setAskNotFound} />}
+      {/* Issue #1148 (ADR-176): a question about the business's own figures, answered from a report with its link. */}
+      <AskFigures />
       <form role="search" data-tour="help-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
         <SearchBox id="help-q" label="What do you want to do?" search={search} fetching={false} count={search.term ? found.length : undefined} hint="For example: move stock, invite, count" />
       </form>

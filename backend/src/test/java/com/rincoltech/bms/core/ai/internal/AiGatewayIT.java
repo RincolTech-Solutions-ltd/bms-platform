@@ -7,6 +7,7 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
+import com.rincoltech.bms.core.ai.AiGateway.Charge;
 import com.rincoltech.bms.core.ai.AiGateway.Reason;
 import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.AiSettings.Status;
@@ -1165,5 +1166,72 @@ class AiGatewayIT extends IntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("outside a transaction");
         assertThat(recording.requests()).isEmpty();
+    }
+
+    // ---- a call of Ask BMS's chain charged to the same caps (issue #1148, ADR-176) ------------------------------
+    // JUSTIFICATION-A3: the review of #1148 asked that figure questions count on the AI assistant's caps.
+
+    @Test
+    void aChargedCallCountsOnTheCapsAndIsLoggedWithoutText() {
+        TestDatabase.Fixture t = enabledTenant();
+        UUID user = staff(t);
+        LlmClient.Request request = small(200);
+
+        Charge charge = as(t, () -> gateway.charge("figure_question", user, "test-gemini", request));
+        assertThat(charge.held()).isTrue();
+        // Held at once: 100 estimated input tokens plus 200 output tokens, before the network call.
+        assertThat(as(t, ai::status).tokensUsedToday()).isEqualTo(300);
+        assertThat(row(charge.callId()))
+                .containsEntry("outcome", "pending")
+                .containsEntry("purpose", "figure_question")
+                .containsEntry("model", "test-gemini")
+                .containsEntry("user_id", user);
+
+        as(t, () -> {
+            gateway.settle(charge, true, true, 120, 30);
+            return null;
+        });
+        assertThat(row(charge.callId()))
+                .containsEntry("outcome", "ok")
+                .containsEntry("tokens_counted", 150)
+                .containsEntry("cost_counted_micro", 180L);
+        assertThat(as(t, ai::status).tokensUsedToday()).isEqualTo(150);
+        // The gateway's own provider was never asked.
+        assertThat(recording.requests()).isEmpty();
+    }
+
+    @Test
+    void aChargeOverTheTenantsCapIsRefusedAndOneThatNeverLeftHoldsNothing() {
+        TestDatabase.Fixture t = enabledTenant();
+        int version = as(t, ai::status).version();
+        as(t, () -> ai.setCaps(400L, null, version));
+
+        Charge first = as(t, () -> gateway.charge("figure_question", null, "test-groq", small(200)));
+        assertThat(first.held()).isTrue();
+        // 300 held + 300 more is over 400.
+        Charge second = as(t, () -> gateway.charge("figure_question", null, "test-groq", small(200)));
+        assertThat(second.held()).isFalse();
+        assertThat(second.refused()).isEqualTo(Reason.TENANT_TOKEN_CAP);
+        assertThat(row(second.callId())).containsEntry("outcome", "refused");
+
+        // The other chain refused the call before it left: the reservation is given back.
+        as(t, () -> {
+            gateway.settle(first, false, false, -1, -1);
+            return null;
+        });
+        assertThat(row(first.callId())).containsEntry("outcome", "refused").containsEntry("tokens_counted", 0);
+        assertThat(as(t, () -> gateway.charge("figure_question", null, "test-groq", small(200)))
+                        .held())
+                .isTrue();
+    }
+
+    @Test
+    void aChargeWhileTheAssistantIsOffLeavesNoRow() {
+        TestDatabase.Fixture t = allowed();
+        staff(t);
+        Charge charge = as(t, () -> gateway.charge("figure_question", null, "test-gemini", small(200)));
+        assertThat(charge.refused()).isEqualTo(Reason.NOT_ENABLED);
+        assertThat(charge.callId()).isNull();
+        assertThat(rows(t)).isZero();
     }
 }
