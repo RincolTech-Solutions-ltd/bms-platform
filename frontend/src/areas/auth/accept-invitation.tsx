@@ -13,11 +13,12 @@ import { ErrorLine, PasswordFields, RecoveryCodes, StepHeader, TwoStepSetup, pas
 // The first run of an invited user (FR-IAM-01, issues #86 and #93). The one-time token arrives in
 // the link's fragment, so it never reaches a server log. Three steps, one action each:
 //   1. Choose a password. Accepting signs the user in (ADR-025).
-//   2. Two-step sign-in: recommended, not required, with a clear Skip for now. When the business requires it
-//      of this user (the tenant's policy, FR-IAM-06, ADR-046), there is no Skip and the screen says why.
+//   2. Two-step sign-in: offered, not required. Go to my shop is the one primary (issue #1153, ADR-180) and Turn on two-step
+//      sign-in a plain button beside it. When the business requires it of this user (the tenant's policy, FR-IAM-06, ADR-046),
+//      there is no way past it and the screen says why.
 //   3. Recovery codes, only after turning two-step sign-in on.
-// Then the staff area, where a new tenant admin lands on the set-up checklist and the first-run
-// tour starts (issue #19).
+// Then the staff area, where a new shop's owner lands on its first step (Add your first item, ADR-180); the set-up checklist and
+// the first-run tour (issue #19) wait until the first sale.
 
 export type Step =
   | { kind: 'password' }
@@ -146,28 +147,22 @@ export function AcceptInvitation({ token, initial = { kind: 'password' } }: { to
               Save and continue
             </BusyButton>
           </form>
-          <InstallPrompt />
         </>
       )}
 
       {step.kind === 'offer' && (
         <>
-          <StepHeader step={2} of={STEPS} title="Protect your account" />
-          <p>
-            <span className="badge badge-info">Recommended, not required</span>
-          </p>
-          <p>
-            Two-step sign-in asks for a code from your phone as well as your password. Then nobody can sign in as you,
-            even if they learn your password. It takes about two minutes.
-          </p>
+          {/* Issue #1153 (ADR-180): a new owner's next step is the shop, so Go to my shop is the one primary. Two-step sign-in stays
+              offered in one plain line, and can be turned on any time later (/staff/two-step). */}
+          <StepHeader step={2} of={STEPS} title="Your password is set" lead="Optional: a code from your phone as well, so nobody else can sign in as you." />
           <ErrorLine message={message} />
           <div className="form-actions">
-            <BusyButton type="button" className="btn-primary btn-lg" busy={busy} onClick={turnOn}>
+            <button type="button" /* busy-exempt: going on waits for no request */ className="btn-primary btn-lg" disabled={busy} onClick={home}>
+              Go to my shop
+            </button>
+            <BusyButton type="button" className="btn-lg" busy={busy} onClick={turnOn}>
               Turn on two-step sign-in
             </BusyButton>
-            <button type="button" /* busy-exempt: skip waits for the request */ className="btn-lg" disabled={busy} onClick={home}>
-              Skip for now
-            </button>
           </div>
         </>
       )}

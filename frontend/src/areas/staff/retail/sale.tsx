@@ -408,6 +408,8 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       void queryClient.invalidateQueries({ queryKey: ['retail', 'stock'] });
       // Home's shop figures (issue #485) count the sale at once.
       void queryClient.invalidateQueries({ queryKey: ['retail', 'home'] });
+      // The shop's first step (issue #1153): a sale is made, so Record your first sale goes from Retail and Home.
+      queryClient.setQueryData(['retail', 'sales', 'first-sale'], true);
       onSaved?.(sale, receivedFor(draft.method, sale.total_minor ?? 0, received));
     },
   });

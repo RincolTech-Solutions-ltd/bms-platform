@@ -284,11 +284,12 @@ describe('a shop with no items is led to add them (issue #615)', () => {
   // The code of the screens each part of the article walks through (its steps in order, then its notes): every word a part puts
   // in bold must be a whole label in the code of that part's screens, so a label never passes by being on another screen.
   const PARTS: Record<string, string[][]> = {
+    // Issue #1153: the first item on Quick add from the card's one action, then Sell it.
     [READY]: [
-      ['areas/staff/home.tsx', 'areas/staff/menu.tsx', 'areas/staff/retail/first-items.tsx', 'areas/staff/retail/catalogue-products.tsx', 'areas/staff/retail/category-picker.tsx', 'app/glossary.ts'],
+      ['areas/staff/home.tsx', 'areas/staff/tabs.tsx', 'areas/staff/menu.tsx', 'areas/staff/retail/first-items.tsx', 'areas/staff/retail/quick-add.tsx', 'areas/staff/retail/category-picker.tsx'],
       ['areas/staff/retail/first-items.tsx', 'areas/staff/retail/catalogue-import.tsx'],
-      ['app/glossary.ts'],
-      ['areas/staff/menu.tsx', 'areas/staff/retail/sale.tsx'],
+      ['areas/staff/retail/quick-add.tsx'],
+      ['areas/staff/retail/next-steps.tsx', 'areas/staff/menu.tsx', 'areas/staff/retail/sale.tsx'],
       ['areas/staff/retail/new-item-here.tsx'],
     ],
   };
@@ -305,14 +306,14 @@ describe('a shop with no items is led to add them (issue #615)', () => {
     }
   });
 
-  it('has a Getting your shop ready article: items, then stock, then sell, for whoever manages the catalogue', () => {
+  it('has a Getting your shop ready article: the first item, then sell it, for whoever manages the catalogue (issue #1153)', () => {
     const ready = articleById(READY)!;
     expect(ready.job).toBe('start');
     expect(ready.steps.map((s) => s.text.map((r) => r.text).join(''))).toEqual([
-      expect.stringContaining('Add your first items'),
-      expect.stringContaining('Import a list'),
-      expect.stringMatching(/Buy stock[\s\S]*Count stock/),
-      expect.stringContaining('Record sale'),
+      expect.stringContaining('Add your first item'),
+      expect.stringContaining('Add many at once'),
+      expect.stringContaining('Stock I had before using the app'),
+      expect.stringMatching(/Sell it[\s\S]*Record sale/),
     ]);
     expect(searchArticles(articlesFor(owner), 'getting your shop ready')[0]?.id).toBe(READY);
     expect(ids(articlesFor(owner))).toContain(READY);
@@ -626,7 +627,8 @@ describe('the count stock words (issue #629)', () => {
   });
 
   it('reads every article that mentions a stock count', () => {
-    expect(counting.map((a) => a.id)).toEqual(expect.arrayContaining(['count-stock', 'entry-warnings', 'getting-your-shop-ready']));
+    // Getting your shop ready no longer counts stock (issue #1153): the first item takes how many there are on Quick add.
+    expect(counting.map((a) => a.id)).toEqual(expect.arrayContaining(['count-stock', 'entry-warnings']));
   });
 
   // Issue #636: the server's refusals about a stock count say to commit it, the big drop refusal among them.

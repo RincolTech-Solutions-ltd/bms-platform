@@ -17,7 +17,7 @@ Each button shows only to someone who may use it: the screen it opens is checked
 | --- | --- | --- | --- | --- |
 | `items` | Items | always, under the search | Count stock; Buy stock | none |
 | `itemAdded` | Items and a category, after Add an item | the item is saved | Count it now; Add another; Sell it | Count it now |
-| `quickAdded` | Quick add | the item is added | Count it now; Add another; Sell it | Count it now, else Add another |
+| `quickAdded` | Quick add | the item is added | Count it now; Add another; Sell it | Count it now, else Add another; the shop's first item: Sell it, drawn first (#1153, ADR-180) |
 | `countFromAdd` | Count stock | opened from Count it now | Back to Items | none |
 | `countDone` | Count stock | the count is committed | Start another count; Back to My stock; Count another branch | Start another count |
 | `buyDone` | Buy stock | the purchase is saved | Buy more stock; Move to the shop; My stock | Buy more stock |
@@ -35,7 +35,8 @@ under another.
   its count has no Back to Items, since Quick add is often reached from Sell. A help tip beside it says what it does. A switch
   to another branch on Count stock starts a plain count there, without the item.
 - **Add another** opens a clear Add an item form (on Quick add, keeping the category and where).
-- **Sell it** opens Record a sale with the item on it, where the person may sell at that branch and it sells goods.
+- **Sell it** opens Record a sale with the item on it, where the person may sell at that branch and it sells goods. After the
+  shop's first item on Quick add it is drawn first and is the primary, so a new shop's next step is its first sale (#1153).
 - **Back to Items** returns to the Items list from a count opened by Count it now. It sits next to Review the difference.
 - **Count another branch** shows the other branches that keep goods where the person may count; one tap switches to it.
 - **Move to the shop** opens Move stock from the branch the purchase went into. It shows only when that branch is a store

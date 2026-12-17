@@ -29,6 +29,7 @@ import { ADD_NEEDS_COST, UNITS, branchesWhere, canUse, capabilityOn, holds, hold
 import { spellingsOf } from './units-state';
 import { UnitPicker } from './unit-picker';
 import { QuickAddedNext } from './next-steps';
+import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useProfitAccess, useStockingBranch } from './ui';
@@ -150,19 +151,21 @@ export function sharesOf(places: { id?: string }[], typed: Record<string, string
   });
 }
 
-export function QuickAddForm({ initialName = '', onSell }: {
+export function QuickAddForm({ initialName = '', onSell, firstItem = false }: {
   /** What the name starts with: on Sell's not-found, what was typed in the search. */
   initialName?: string;
   /** Opens Sell with the item on the sale, at the branch its stock was added at. */
   onSell?: (productId: string, branchId: string) => void;
+  /** The shop had no item when the form opened (issue #1153): once added, Sell it is the one primary step. */
+  firstItem?: boolean;
 }) {
   const profit = useProfitAccess();
   // Issue #1161 (ADR-174): no buying price, no new item; the server refuses it too (add_item_needs_buying_prices).
   if (!profit) return <p role="status" className="alert alert-info" data-testid="qa-needs-cost">{ADD_NEEDS_COST}</p>;
-  return <QuickAddFields initialName={initialName} onSell={onSell} />;
+  return <QuickAddFields initialName={initialName} onSell={onSell} firstItem={firstItem} />;
 }
 
-function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?: (productId: string, branchId: string) => void }) {
+function QuickAddFields({ initialName, onSell, firstItem }: { initialName: string; onSell?: (productId: string, branchId: string) => void; firstItem: boolean }) {
   const { me } = useStaff();
   const online = useOnline();
   // Issue #1055, last slice (ADR-153): with offline support, Quick add is kept on the phone offline under its key, and its new
@@ -477,7 +480,7 @@ function QuickAddFields({ initialName, onSell }: { initialName: string; onSell?:
         )}
         {done.note && <p className="hint" data-testid="qa-photo-note">{done.note}</p>}
         {notHere && <p className="hint" data-testid="qa-not-here">{sellsThere ? `You do not sell at ${atName}, so Sell it is not offered here.` : `${atName} is a store, so the item is sold from a shop.`}</p>}
-        <QuickAddedNext added={done.added} onAnother={another} onSell={canSell ? () => onSell(done.added.product_id ?? '', at) : undefined} />
+        <QuickAddedNext added={done.added} onAnother={another} onSell={canSell ? () => onSell(done.added.product_id ?? '', at) : undefined} sellFirst={firstItem} />
       </section>
     );
   }
@@ -735,12 +738,18 @@ function QuickAddScreen() {
   const { chooseBranch } = useStaff();
   const navigate = useNavigate();
   const { name } = useSearch({ strict: false }) as { name?: string };
+  // Issue #1153: the shop's first item. Kept once seen, since adding it moves the catalogue on before the next step is drawn.
+  const noItems = useNoItemsYet();
+  const [firstItem, setFirstItem] = useState(false);
+  useEffect(() => {
+    if (noItems) setFirstItem(true);
+  }, [noItems]);
   return (
     <Gate screen="quickAdd" title={QUICK_ADD}>
-      <p>An item, its prices and how many you have, in one tap.</p>
       {/* Issue #870: the owner adding stock for a whole shop is sent to the list. */}
       <ScreenLink screen="importer" to="/staff/retail/catalogue/import">Adding many? Add them as a list</ScreenLink>
       <QuickAddForm
+        firstItem={firstItem}
         initialName={name}
         onSell={(productId, branchId) => {
           chooseBranch?.(branchId);

@@ -108,17 +108,17 @@ function open(node: JSX.Element, me: Me) {
 }
 
 // The kit's Card is a section with its title as a heading.
-const card = async () => (await screen.findByRole('heading', { name: 'Get your shop ready' })).closest('section') as HTMLElement;
+const card = async () => (await screen.findByRole('heading', { name: 'Add your first item' })).closest('section') as HTMLElement;
 
 describe('the starting card of a shop with no items', () => {
   it.each([['Sell', <RecordSale key="sale" />], ['Home', <StaffHome key="home" />]])('leads the owner to add items or import a list on %s', async (_, page) => {
     open(page, owner);
     const shown = await card();
-    expect(within(shown).getByText('Your shop has no items yet. Add the things you sell, then you can sell them.')).toBeTruthy();
-    expect(within(shown).getByRole('link', { name: 'Add your first items' }).getAttribute('href')).toBe('/staff/retail/catalogue/products');
-    expect(within(shown).getByRole('link', { name: 'Import a list' }).getAttribute('href')).toBe('/staff/retail/catalogue/import');
-    // Issue #625: the starting categories, units and packs of a kind of shop are one tap away too.
-    expect(within(shown).getByRole('link', { name: 'Set up your shop' }).getAttribute('href')).toBe('/staff/retail/catalogue/set-up');
+    expect(within(shown).getByText('Add the things you sell, with their prices. Then you can sell them.')).toBeTruthy();
+    // Issue #1153: one action, Quick add, and one plain row for a whole list.
+    expect(within(shown).getByRole('link', { name: 'Add your first item' }).getAttribute('href')).toBe('/staff/retail/quick-add');
+    expect(within(shown).getByRole('link', { name: 'Add many at once' }).getAttribute('href')).toBe('/staff/retail/catalogue/import');
+    expect(within(shown).getAllByRole('link')).toHaveLength(2);
     expect(within(shown).queryByText('Ask the owner to add the items first.')).toBeNull();
   });
 
@@ -141,7 +141,7 @@ describe('the starting card of a shop with no items', () => {
     open(<RecordSale />, owner);
     await screen.findByRole('combobox', { name: PICKER_LABEL });
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole('heading', { name: 'Get your shop ready' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Add your first item' })).toBeNull();
     expect(listCatalogue.mock.calls[0]?.[0]).not.toHaveProperty('active');
   });
 });
@@ -200,7 +200,7 @@ describe('a Sell search that finds nothing', () => {
     expect(createStocktake.mock.calls[0]?.[0]).toMatchObject({ branch_id: owner.branches?.[0]?.id, lines: [{ product_id: 'p9', counted_qty: '4.000' }] });
     expect(await screen.findByRole('button', { name: 'Remove Test duvet cover' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Add a new item' })).toBeNull();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Get your shop ready' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Add your first item' })).toBeNull());
   });
 
   it('asks for a count above 0, so a new item never goes on the sale with nothing to sell', async () => {
@@ -928,12 +928,12 @@ describe('Sell it from Quick add (issue #632)', () => {
   });
 });
 
-describe('the first-run card order (issue #632)', () => {
-  it('has Quick add as its one primary action, then Set up your shop, Add your first items and Import a list', async () => {
+describe('the first-run card order (issues #632, #1153)', () => {
+  it('has Add your first item (Quick add) as its one primary action, then Add many at once as a plain row', async () => {
     open(<RecordSale key="sale" />, owner);
     const actions = await screen.findByTestId('first-items-actions');
     const links = within(actions).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Quick add an item', 'Set up your shop', 'Add your first items', 'Import a list', 'How do I get my shop ready to sell?']);
-    expect(links.filter((l) => (l.className ?? '').includes('btn-primary')).map((l) => l.textContent)).toEqual(['Quick add an item']);
+    expect(links.map((l) => l.textContent)).toEqual(['Add your first item', 'Add many at once']);
+    expect(links.filter((l) => (l.className ?? '').includes('btn-primary')).map((l) => l.textContent)).toEqual(['Add your first item']);
   });
 });

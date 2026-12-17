@@ -1579,6 +1579,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   served in `/app-config.json`, is an https URL: staging sets `https://demoshop-bms-staging.rincoltech.com/sign-in`, production
   leaves it empty (`docs/runbooks/public-page.md`). Title is the approved heading, description the lead line; `noindex` on every
   host but the platform host. Rule 48 of `docs/ui-rules.md`. Pictures: `docs/ui/public-page-1107/`. Tests: `about-the-app.dom.test.tsx`.
+- **Built (simplicity sweep slice 1, a new shop's first day, issue #1153, ADR-180):** PWA only, no migration, no API change. While a
+  shop has no item, Retail, Home and Sell show one card, Add your first item (Quick add, else Items, else the import) with Add many at
+  once as a plain row; with items and no completed sale, Retail and Home show Record your first sale (`useFirstStep` in
+  `retail/first-items.tsx`, one catalogue page and one sales page, `bms.firstSale.<user id>` kept once a sale is seen). While that
+  step is open the shell neither opens the Business set-up checklist from the main address nor starts a tour by itself
+  (`TourProvider` `hold`); Retail leaves out the figures until the first item; Quick add's first item makes Sell it the primary
+  next step (`NextSteps` `first`). The invitation's second step is Your password is set with Go to my shop as the one primary and
+  Turn on two-step sign-in plain; no install card while the password is chosen, and the install card's button is plain. Sign-in's
+  heading is Sign in. Tour copy no longer says contact us or who to call. Tests: `first-day.dom.test.tsx`, `tour/hold.dom.test.tsx`,
+  `layout-shell.dom.test.tsx`, `first-items.dom.test.tsx`, `first-run.test.tsx`.
 
 ## Reading order
 
@@ -2261,6 +2271,10 @@ Accepted (this list is the ADR index):
   each supplier's card (one draft per supplier and shop, split past 200 lines, numbers changed on the draft; every Make
   action waits while a press is in flight); Share on WhatsApp and the order PDF only for a sent order (409
   `order_not_shareable`); every query also filters on the bound tenant
+- ADR-180 A new shop's first day: one next step, and nothing optional before the first sale (Accepted, #1153): Add your first item
+  while the shop has none, then Record your first sale, each the one primary on Retail and Home; the set-up checklist (amends
+  ADR-132 decision 7) and every self-starting tour (amends ADR-025) wait until the first sale; Sell it leads after the first item;
+  the invitation's second step goes to the shop with two-step sign-in a plain choice (ADR-046 policy unchanged); no migration
 
 Pending (cite only as "pending ADR-NNN"):
 

@@ -231,10 +231,10 @@ describe('the card of a shop with no items (review of #616)', () => {
   it('goes once an item is added on Items, not only through Add it here on Sell', async () => {
     createProduct.mockImplementation(async () => { items = [made]; return made; });
     open(<><FirstItemsCard /><ProductsPage /></>);
-    expect(await screen.findByRole('heading', { name: 'Get your shop ready' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Add your first item' })).toBeTruthy();
     await fillItem();
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
     await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Get your shop ready' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Add your first item' })).toBeNull());
   });
 });

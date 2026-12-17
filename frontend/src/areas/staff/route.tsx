@@ -38,6 +38,7 @@ import { AskButton, HowDoILink } from './help/how-do-i';
 import { TwoStepNotices } from './two-step/notices';
 import { OwnTwoStep } from './two-step/own';
 import { mustSetUp } from './two-step/state';
+import { useFirstStep } from './retail/first-items';
 import { MyDetailsSheet } from './users/contact-editor';
 
 // The staff area layout: restores the session from the refresh cookie, shows who is signed in,
@@ -219,16 +220,20 @@ function StaffLayout() {
   useEffect(() => rememberPage(pathname), [pathname]);
   // An unfinished form older than 24 hours goes though nobody opens it again (issue #1013, ADR-137).
   useKeptSweep();
+  // A new shop's first item and first sale come before anything optional (issue #1153, ADR-180): while either is still to do, or
+  // being read, the set-up checklist is not opened by itself and no tour starts by itself.
+  const first = useFirstStep(profileNow);
+  const firstOpen = first.pending || first.step !== null;
   const managesSettings = (me.data?.permissions ?? []).includes('core.settings.manage');
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: managesSettings && !mock });
 
   useEffect(() => {
     // The phone layout's start counts only when the main address just opened it (ADR-132 decision 7): a link to it opens it.
     const home = pathname === '/staff' || pathname === '/staff/' || (entry.routed && (pathname === LAYOUT_HOME.phone || pathname === `${LAYOUT_HOME.phone}/`));
-    if (setupShown || !home || !settings.data || settings.data.setup_dismissed) return;
+    if (setupShown || !home || firstOpen || !settings.data || settings.data.setup_dismissed) return;
     setupShown = true;
     void navigate({ to: '/staff/setup', replace: true });
-  }, [pathname, settings.data, navigate, entry.routed]);
+  }, [pathname, settings.data, navigate, entry.routed, firstOpen]);
 
   // Issue #1032 must-fix: once patient, go on regardless of what is still not answering, `restoring` (a stalled
   // `lastProfile()` read) and `opening` (a stuck `useMainEntry`, which only ever clears on a live profile) included,
@@ -302,7 +307,7 @@ function StaffLayout() {
   return (
     <StaffContext.Provider value={{ me: profile, branch, chooseBranch: choose, signOut: () => void signOut(), signingOut }}>
       <OfflineProvider value={offline}>
-      <TourProvider me={profile} saveProgress={!mock}>
+      <TourProvider me={profile} saveProgress={!mock} hold={firstOpen}>
         <CrumbProvider>
           <div className="nav-layout">
             <StaffSideNav me={profile} onBranch={choose} busy={signingOut} onSignOut={() => void signOut()} />

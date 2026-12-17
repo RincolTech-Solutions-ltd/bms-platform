@@ -166,7 +166,7 @@ export function SignIn() {
       {step.kind === 'password' && (
         <>
           <span className="auth-art">{illustrations.secure}</span>
-          <StepHeader title="Staff sign-in" lead="Sign in with your email or phone and your password. First time here? Open the link you were sent to choose a password." />
+          <StepHeader title="Sign in" lead="First time here? Open the link you were sent to choose a password." />
           {pendingLogout && (
             <div role="status" className="alert alert-warning stack">
               <p>Could not finish signing out. Connect to the internet and try again.</p>
