@@ -167,9 +167,10 @@ export function draftProblem(draft: Draft, pricing?: Pricing, accounts?: Account
 
 /**
  * The question the form asks the server while price lists are on: the price and source of every line for the chosen
- * customer and list. Null until every line has a quantity the server can read, so a half-typed one asks nothing.
+ * customer and list. Null until every line has a quantity the server can read, so a half-typed one asks nothing. A new
+ * quotation asks the same question (issue #1216), so the price it shows is the price it saves.
  */
-export function resolveRequestOf(draft: Draft): ResolveRequest | null {
+export function resolveRequestOf(draft: Pick<Draft, 'branchId' | 'customerId' | 'priceListId' | 'lines'>): ResolveRequest | null {
   if (draft.lines.length === 0) return null;
   const lines: ResolveRequest['lines'] = [];
   for (const l of draft.lines) {

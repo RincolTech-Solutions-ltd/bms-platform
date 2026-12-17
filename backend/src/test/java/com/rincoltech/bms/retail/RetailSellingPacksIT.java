@@ -414,6 +414,93 @@ class RetailSellingPacksIT extends IntegrationTest {
         assertThat(orderedBox.getBody().toString()).contains("unknown_pack_unit");
     }
 
+    /**
+     * Issue #1216: a new quotation for a customer on a wholesale list shows, while it is drafted, the prices the form
+     * asks {@code /prices/resolve} for, and the saved quotation has exactly those prices and that total, for a carton
+     * and for pieces. The form sends no price for a line the person did not type, as here.
+     */
+    // JUSTIFICATION-A3: the IT issue #1216 asks for; one new test with its own fixture (a group on a wholesale list).
+    @Test
+    void aQuotationSavesThePricesTheDraftShowedForAListCustomer() {
+        capability("documents", true);
+        capability("price_lists", true);
+        pack(carton, "12", null, 1_100L);
+        UUID ink = api.product("SP-INK", 60, 80);
+        UUID piece = UUID.fromString(
+                api.get("/products/" + ink, ADMIN).getBody().get("unit_id").asString());
+        String docs = MANAGER + ",retail.document.issue";
+        UUID wholesale =
+                RetailTestSupport.id(api.post("/price-lists", Map.of("name", "Wholesale", "strict", false), MANAGER));
+        for (Map<String, Object> price : List.of(
+                Map.<String, Object>of("product_id", pen, "unit_id", carton, "price_minor", 1_000),
+                Map.<String, Object>of("product_id", ink, "unit_id", piece, "price_minor", 72))) {
+            ResponseEntity<JsonNode> item = api.post("/price-lists/" + wholesale + "/items", price, MANAGER);
+            assertThat(item.getStatusCode()).as("%s", item.getBody()).isEqualTo(HttpStatus.CREATED);
+        }
+        UUID shops = RetailTestSupport.id(
+                api.post("/customer-groups", Map.of("name", "Test Shops", "price_list_id", wholesale), MANAGER));
+        UUID buyer = RetailTestSupport.id(api.post("/customers", Map.of("name", "Test Kiosk 01"), ADMIN));
+        int version = 0;
+        for (JsonNode c : api.get("/customers", ADMIN).getBody().get("items")) {
+            if (c.get("id").asString().equals(buyer.toString())) {
+                version = c.get("version").asInt();
+            }
+        }
+        assertThat(api.call(
+                                HttpMethod.PUT,
+                                "/customers/" + buyer + "/pricing",
+                                Map.of("customer_group_id", shops),
+                                MANAGER,
+                                "*",
+                                Map.of("If-Match", String.valueOf(version)))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        List<Map<String, Object>> lines = List.of(
+                Map.of("product_id", pen, "unit_id", carton, "qty", "5"), Map.of("product_id", ink, "qty", "4"));
+
+        // What the draft shows: the form's question, for the customer and the lines as chosen.
+        Map<String, Object> ask = new LinkedHashMap<>();
+        ask.put("branch_id", t.headOffice());
+        ask.put("customer_id", buyer);
+        ask.put("lines", lines);
+        ResponseEntity<JsonNode> shown = api.post("/prices/resolve", ask, docs);
+        assertThat(shown.getStatusCode()).as("%s", shown.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(shown.getBody().get("price_list").asString()).isEqualTo("Wholesale");
+        JsonNode shownLines = shown.getBody().get("lines");
+        // The list's prices, not the item's own (a carton would be 1,100, a piece 80).
+        assertThat(shownLines.get(0).get("unit_price_minor").asLong()).isEqualTo(1_000);
+        assertThat(shownLines.get(1).get("unit_price_minor").asLong()).isEqualTo(72);
+        long shownTotal = shownLines.get(0).get("line_total_minor").asLong()
+                + shownLines.get(1).get("line_total_minor").asLong();
+        assertThat(shownTotal).isEqualTo(5 * 1_000 + 4 * 72);
+
+        // What is saved: the same lines without prices, as the form sends them.
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", t.headOffice());
+        body.put("customer_id", buyer);
+        body.put(
+                "valid_until",
+                java.time.LocalDate.now(java.time.ZoneId.of("Africa/Kampala"))
+                        .plusDays(10)
+                        .toString());
+        body.put("lines", lines);
+        ResponseEntity<JsonNode> saved =
+                api.postKeyed("/quotations", body, docs, "*", UUID.randomUUID().toString());
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode savedLines = saved.getBody().get("lines");
+        for (int i = 0; i < 2; i++) {
+            assertThat(savedLines.get(i).get("unit_price_minor").asLong())
+                    .as("line %s", i + 1)
+                    .isEqualTo(shownLines.get(i).get("unit_price_minor").asLong());
+            assertThat(savedLines.get(i).get("line_total_minor").asLong())
+                    .as("line %s", i + 1)
+                    .isEqualTo(shownLines.get(i).get("line_total_minor").asLong());
+        }
+        assertThat(savedLines.get(0).get("unit").asString()).isEqualTo("carton");
+        assertThat(saved.getBody().get("total_minor").asLong()).isEqualTo(shownTotal);
+        assertThat(saved.getBody().get("price_list").asString()).isEqualTo("Wholesale");
+    }
+
     /** Review of #624 (ADR-099 decision 1): an order taken in a pack later made buy only is still delivered. */
     @Test
     void anOrderTakenInAPackLaterMadeBuyOnlyIsStillDelivered() {

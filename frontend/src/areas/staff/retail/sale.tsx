@@ -76,7 +76,7 @@ export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
 export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
 
 /** The value once it has stopped changing for the search delay, with the shared debouncer of the live search. */
-function useSettled<T>(value: T): T {
+export function useSettled<T>(value: T): T {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
     const debouncer = createDebouncer(SEARCH_DELAY_MS, setSettled);

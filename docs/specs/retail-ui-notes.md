@@ -680,7 +680,10 @@ as issued. Under the list **Document numbers** shows each series (the prefix, an
 series (the return numbers it). **Quotations** (`/staff/retail/quotations`, crumb "Quotations", tile `retail-quotations`) lists them with a status filter and the same search;
 New quotation (one branch chosen at the top; a store is refused by the server) takes the buyer (a credit buyer from the list or a typed name and phone), the last day (thirty
 days ahead by default, never before today), notes and items added with the same picker and line cards as the sale (pack units, a typed price, no stock check because a quotation
-reserves nothing), with one idempotency key per draft kept in the tab like a sale. An open quotation can be cancelled with a reason, or made into a sale (how it is paid, a
+reserves nothing), with one idempotency key per draft kept in the tab like a sale. With `price_lists` on and a customer from the list, the lines are priced while drafting by
+`POST /retail/prices/resolve`, the call Record a sale makes, for that customer, item, pack and quantity, and the form says which list priced them; the saved quotation is priced
+by the same server rules, so the price shown is the price saved (issue #1216). Choosing another customer reprices every line, a typed price included; a typed price that differs
+is a changed price with its reason, as on a sale. Without a customer no list applies and the item's own price for the unit is shown. An open quotation can be cancelled with a reason, or made into a sale (how it is paid, a
 date for credit unless the buyer has terms, keep the quoted prices, also make the invoice) by a user who holds `retail.sale.create` at its branch; an expired one says it cannot be
 converted. **A sale** shows a Documents panel under the saved receipt and under an opened sale (All sales, Credit sales): the documents it has, and Make invoice and Make
 delivery note for those it lacks (a checkbox shows the prices on the delivery note, off by default); a voided sale offers none. **A stock move** shows Make delivery note on its
