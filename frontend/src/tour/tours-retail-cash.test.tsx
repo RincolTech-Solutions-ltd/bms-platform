@@ -19,6 +19,7 @@ import { CustomerAgeingPage } from '../areas/staff/retail/customer-ageing';
 import { CustomerGroups } from '../areas/staff/retail/customer-groups';
 import { ExpenseListsScreen } from '../areas/staff/retail/expense-lists';
 import { ExpensesReportScreen, ExpensesScreen, RecordExpenseScreen } from '../areas/staff/retail/expenses';
+import { MomoMatchScreen } from '../areas/staff/retail/momo-match';
 import { AddSavingsScreen, SavingsScreen } from '../areas/staff/retail/savings';
 import { ShopSetupPage } from '../areas/staff/retail/shop-setup';
 import { AddWithdrawalScreen, WithdrawalsScreen } from '../areas/staff/retail/withdrawals';
@@ -64,6 +65,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/advances/repay': return <RepayAdvanceScreen />;
     case '/staff/retail/cash-summary': return <CashSummary />;
     case '/staff/retail/cash-summary/why': return <CashWhyScreen />;
+    case '/staff/retail/cash-summary/momo': return <MomoMatchScreen />;
     case '/staff/retail/savings': return <SavingsScreen />;
     case '/staff/retail/savings/new': return <AddSavingsScreen />;
     case '/staff/retail/branch-roles': return <BranchRoles />;
@@ -104,6 +106,7 @@ describeTours(
     'page-advance-repay': [ADMIN, REPAYER],
     'page-cash-summary': [ADMIN, SELLER],
     'page-cash-why': [ADMIN],
+    'page-momo-match': [ADMIN, SELLER],
     'page-savings': [ADMIN, SELLER],
     'page-savings-add': [ADMIN, SELLER],
     'page-branch-roles': [ADMIN],

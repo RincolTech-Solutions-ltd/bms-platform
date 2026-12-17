@@ -33,7 +33,7 @@ export interface CashbookEnv {
 type Keys = 'savingsSuggestion' | 'createSavings' | 'listSavings' | 'savingsGroups' | 'voidSavings' | 'bankingExpected' | 'createBanking' | 'listBankings' | 'voidBanking'
   | 'createWithdrawal' | 'listWithdrawals' | 'voidWithdrawal' | 'listExpenseCategories' | 'createExpenseCategory' | 'updateExpenseCategory'
   | 'createExpenseItem' | 'updateExpenseItem' | 'listCashParties' | 'createCashParty' | 'createExpense' | 'listExpenses' | 'voidExpense' | 'replaceExpense'
-  | 'createAdvance' | 'listAdvances' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'cashGapSentence' | 'bankingReport'
+  | 'createAdvance' | 'listAdvances' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'cashGapSentence' | 'momoMatch' | 'bankingReport'
   | 'expensesReport' | 'savingsReport' | 'advancesReport';
 
 const refuse = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => {
@@ -488,6 +488,20 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
 
     // The demo has no provider: the rules alone, as for a business not named in BMS_CASH_GAP_AI_TENANTS.
     cashGapSentence: () => run(() => ({})),
+
+    // Issue #1147: the demo keeps no mobile money line, so a pasted statement matches nothing and each line is unread.
+    momoMatch: ({ branchId, text }) =>
+      run(() => ({
+        branch_id: branchId,
+        currency: 'UGX',
+        format: 'sms' as const,
+        matched: 0,
+        wrong_method: 0,
+        unmatched: 0,
+        lines: [],
+        not_on_statement: [],
+        skipped: text.split('\n').flatMap((l, i) => (l.trim() ? [{ line: i + 1, reason: 'unreadable' as const }] : [])),
+      })),
 
     bankingReport: (q) =>
       run(() => {

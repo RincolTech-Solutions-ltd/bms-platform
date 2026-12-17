@@ -43,4 +43,39 @@ public interface CashSales {
 
     /** @param method {@code cash} or {@code mobile_money} */
     record Sale(UUID id, String saleNo, String method, long totalMinor) {}
+
+    // JUSTIFICATION-A3: the mobile money statement match (#1147) is a new read of this port, its method and its row
+    // type.
+    /**
+     * The money of one branch from {@code from} to {@code to} that a mobile money statement can be matched to (issue #1147,
+     * ADR-175): the completed cash and mobile money sales by sale date (imported sales left out; an edit by the sale date
+     * it keeps, the day the buyer paid, so a sale edited from cash to mobile money is matched when the check is run
+     * again), the mobile money payments on credit sales by paid-on date (those a payment on account allocated left out,
+     * since the payment on account is listed itself), and the posted mobile money payments on account taken at the
+     * branch. A cash payment on a credit sale or on account is never read: only a cash sale can be a suspected wrong
+     * method, since only a sale can be edited to another way of paying.
+     */
+    List<Received> receivedBetween(UUID branchId, LocalDate from, LocalDate to);
+
+    /**
+     * @param kind {@code sale}, {@code credit_payment} (the id is the payment's) or {@code account_payment} (the id is the
+     *     receipt's)
+     * @param saleId the sale's id (for a sale, its own id; for a credit payment, the credit sale's), null for a payment on
+     *     account
+     * @param ref the sale number or the receipt number
+     * @param method {@code cash} (a sale only) or {@code mobile_money}
+     * @param contact the customer's contact as typed, or null
+     * @param name the customer's or the buyer's name, or null
+     */
+    record Received(
+            String kind,
+            UUID id,
+            UUID saleId,
+            String ref,
+            String method,
+            long amountMinor,
+            LocalDate day,
+            java.time.Instant enteredAt,
+            String contact,
+            String name) {}
 }

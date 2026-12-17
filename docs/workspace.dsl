@@ -334,7 +334,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.retailAdvisor -> bms.db "Inserts and reads the stored all-branches shop brief, append-only (retail_ai_briefs, V125)"
         bms.api.retailReports -> bms.db "Reads balances, movements, sales, payments, price history and usage (read model)"
         bms.web -> bms.api.retailCashbook "Savings, banking, withdrawals, expenses, advances and cash reports; expenses, savings, banking, withdrawals, advances and repayments kept on the phone offline are sent later from the offline outbox with their Idempotency-Key and the time they were made (ADR-067 decision 13, ADR-152)"
-        bms.api.retailCashbook -> bms.api.retailSales "Reads the day's cash sales and credit payments; profit for the savings suggestion"
+        bms.api.retailCashbook -> bms.api.retailSales "Reads the day's cash sales and credit payments; profit for the savings suggestion; the money a pasted mobile money statement is matched to (issue #1147, ADR-175)"
         bms.api.retailCashbook -> bms.api.retailReports "Reads the daily profit (only for callers with retail.profit.read)"
         bms.api.retailCashbook -> bms.api.retailPurchasing "Reads the day's cash restocks and cash supplier payments, which leave the till"
         bms.api.retailCashbook -> bms.api.retailStock "Reuses the retail posting helpers"

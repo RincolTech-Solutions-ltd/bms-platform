@@ -253,6 +253,8 @@ const retailRepayAdvanceRoute = retailScreen('/advances/repay', 'Repay an advanc
 const retailAdvancesRoute = retailScreen('/advances', 'Advances').lazy(() => screenFile(import('../areas/staff/retail/advances')).then((m) => m.Route));
 // `day` opens the summary on that one day, from Savings and Expenses (issue #1007).
 const retailCashSummaryRoute = retailScreen('/cash-summary', 'Cash summary', textParams('day')).lazy(() => screenFile(import('../areas/staff/retail/cash-summary')).then((m) => m.Route));
+// Issue #1147 (ADR-175): a pasted mobile money statement matched to the shop's sales.
+const retailMomoMatchRoute = retailScreen('/cash-summary/momo', 'Check mobile money').lazy(() => screenFile(import('../areas/staff/retail/momo-match')).then((m) => m.Route));
 // Issue #1146 (ADR-172): why a day's cash looks wrong, opened by the small Why? of a cash summary day or a banking.
 const retailCashWhyRoute = retailScreen('/cash-summary/why', 'Why the cash looks wrong', textParams('branch', 'day')).lazy(() => screenFile(import('../areas/staff/retail/cash-why')).then((m) => m.Route));
 const retailSavingsRoute = retailScreen('/savings', 'Savings').lazy(() => screenFile(import('../areas/staff/retail/savings')).then((m) => m.Route));
@@ -550,6 +552,7 @@ export const router = createRouter({
         retailSavingsRoute,
         retailCashSummaryRoute,
         retailCashWhyRoute,
+        retailMomoMatchRoute,
         retailAdvancesRoute,
         retailWithdrawalsRoute,
         retailExpensesRoute,
