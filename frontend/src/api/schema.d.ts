@@ -7009,6 +7009,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/product-families/{family_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photos of an item with sizes and colours in their order, each with the colour it shows if any (issue #1196) */
+        get: operations["listRetailProductFamilyPhotos"];
+        put?: never;
+        /** Add a photo to an item with sizes and colours, up to 8; colour names one of its colours, whose sizes then show it (issue #1196) */
+        post: operations["addRetailProductFamilyPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/product-families/{family_id}/photos/main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Make one photo of an item with sizes and colours the main photo (issue #1196) */
+        put: operations["setRetailProductFamilyMainPhoto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/product-families/{family_id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put the photos of an item with sizes and colours in a new order (issue #1196) */
+        put: operations["reorderRetailProductFamilyPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/product-families/{family_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take one photo off an item with sizes and colours (issue #1196) */
+        delete: operations["removeRetailProductFamilyPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/product-families/{family_id}/variants": {
         parameters: {
             query?: never;
@@ -7246,6 +7315,75 @@ export interface paths {
         post: operations["setRetailProductPhoto"];
         /** Take an item's own photo off; a size then shows its item's photo (issue #384) */
         delete: operations["clearRetailProductPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/products/{product_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An item's photos in their order, the first the main photo (issue #1196) */
+        get: operations["listRetailProductPhotos"];
+        put?: never;
+        /** Add a photo at the end of an item's photos, up to 8: PNG, JPEG or WebP, 5 MB, re-encoded without metadata (issue #1196) */
+        post: operations["addRetailProductPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/products/{product_id}/photos/main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Make one of an item's photos the main photo; it moves first (issue #1196) */
+        put: operations["setRetailProductMainPhoto"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/products/{product_id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put an item's photos in a new order; the first becomes the main photo (issue #1196) */
+        put: operations["reorderRetailProductPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/products/{product_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take one photo off an item; the next becomes main when it was the main photo (issue #1196) */
+        delete: operations["removeRetailProductPhoto"];
         options?: never;
         head?: never;
         patch?: never;
@@ -18416,6 +18554,36 @@ export interface components {
              */
             sell_price_minor?: number;
             unit?: string;
+        };
+        /** @description Issue #1196: one photo of an item's list, in its place */
+        RetailItemPhoto: {
+            /** @description The colour of the item's sizes this photo shows; absent for a photo of the whole item */
+            colour?: string;
+            /** @description True for the main photo, always the first */
+            main?: boolean;
+            /**
+             * Format: uuid
+             * @description Show it with GET /retail/photos/{photo_id}
+             */
+            photo_id?: string;
+        };
+        /** @description Issue #1196 (ADR-184): an item's photos in their order; the first is the main photo */
+        RetailItemPhotoList: {
+            /**
+             * Format: int32
+             * @description The most photos an item may have
+             */
+            limit?: number;
+            photos?: components["schemas"]["RetailItemPhoto"][];
+        };
+        /** @description The photo to make the main photo; it moves first */
+        RetailItemPhotoMain: {
+            /** Format: uuid */
+            photo_id: string;
+        };
+        /** @description Every photo of the list once, in the new order; the first is main */
+        RetailItemPhotoOrder: {
+            photo_ids: string[];
         };
         /** @description The item in one shop or store */
         RetailItemShop: {
@@ -37373,6 +37541,134 @@ export interface operations {
             };
         };
     };
+    listRetailProductFamilyPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    addRetailProductFamilyPhoto: {
+        parameters: {
+            query?: {
+                colour?: string;
+            };
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    setRetailProductFamilyMainPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailItemPhotoMain"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    reorderRetailProductFamilyPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailItemPhotoOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    removeRetailProductFamilyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                family_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
     addRetailProductVariants: {
         parameters: {
             query?: never;
@@ -37825,6 +38121,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailProduct"];
+                };
+            };
+        };
+    };
+    listRetailProductPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    addRetailProductPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    setRetailProductMainPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailItemPhotoMain"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    reorderRetailProductPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailItemPhotoOrder"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
+                };
+            };
+        };
+    };
+    removeRetailProductPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemPhotoList"];
                 };
             };
         };

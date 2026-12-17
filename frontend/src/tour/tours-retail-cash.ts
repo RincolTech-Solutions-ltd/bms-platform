@@ -100,13 +100,14 @@ export const sizesPage: Tour = {
   id: 'page-sizes',
   // Version 3 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 4: the app always makes the item code, never typed (issue #562).
-  version: 4,
+  // Version 5: several photos, a photo per colour and the full-screen view (issue #1196, ADR-184).
+  version: 5,
   title: 'This page: sizes and colours',
   audience: (me) => held(me, CATALOGUE) && held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/catalogue/products/sizes/$familyId',
   steps: [
-    step({ id: 'photo', target: 'family-photo', title: 'A photo', body: 'Add a photo of the item. It shows in the item list and in a sale, so the right print is easy to find.' }),
+    step({ id: 'photo', target: 'family-photo', title: 'Photos', body: 'Add up to 8 photos, and a photo of each colour. The first shows in the item list and on Sell. Tap a photo to see it full screen.' }),
     step({ id: 'stock', target: 'family-stock', title: 'All its stock', body: 'This is the stock of every size and colour together, in each shop and store you can see.' }),
     step({ id: 'variants', target: 'family-variants', title: 'Each size and colour', body: 'Each one has its own code, price and stock. Tap Change price for one size, or Change to fix its size or colour. Codes never change.' }),
     step({ id: 'add', target: 'family-add', title: 'Add more', body: 'Type a new size or a new print. It is made in every colour or size the item has, at the price of the first one.' }),

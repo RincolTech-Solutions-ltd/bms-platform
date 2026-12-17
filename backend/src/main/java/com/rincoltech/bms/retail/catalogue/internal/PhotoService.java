@@ -7,6 +7,7 @@ import com.rincoltech.bms.core.documents.Documents.StoredDocument;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Family;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Product;
+import com.rincoltech.bms.retail.catalogue.internal.PhotoListRepository.Owner;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,7 @@ class PhotoService {
     private final FamilyService families;
     private final Documents documents;
     private final AuditLog audit;
+    private final PhotoListService lists;
     private final TransactionTemplate transactions;
 
     PhotoService(
@@ -50,12 +52,14 @@ class PhotoService {
             FamilyService families,
             Documents documents,
             AuditLog audit,
+            PhotoListService lists,
             PlatformTransactionManager transactionManager) {
         this.repo = repo;
         this.catalogue = catalogue;
         this.families = families;
         this.documents = documents;
         this.audit = audit;
+        this.lists = lists;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -76,43 +80,49 @@ class PhotoService {
     }
 
     /** The full photo and its small copy, checked and re-encoded with no transaction open. */
-    private record Prepared(Documents.Prepared full, Documents.Prepared small) {}
+    record Prepared(Documents.Prepared full, Documents.Prepared small) {}
 
-    private Prepared prepare(byte[] bytes) {
+    static Prepared prepare(Documents documents, byte[] bytes) {
         List<Documents.Prepared> copies = documents.prepareImages(bytes, PHOTO, SMALL);
         return new Prepared(copies.get(0), copies.get(1));
     }
 
     /** Stores both copies in the caller's transaction; the small one names the full one as its subject. */
-    private StoredDocument store(Prepared prepared, UUID subjectId) {
+    static StoredDocument store(Documents documents, Prepared prepared, UUID subjectId) {
         StoredDocument full = documents.store(prepared.full(), SUBJECT, subjectId, null);
         documents.store(prepared.small(), SMALL_SUBJECT, full.id(), null);
         return full;
     }
 
-    /** A product's own photo; a size of an item shows it instead of the item's. */
+    /**
+     * A product's own photo; a size of an item shows it instead of the item's. Since issue #1196 (ADR-184) it replaces the main
+     * photo of the item's list: the old main photo leaves the list, the others stay.
+     */
     Product setProductPhoto(UUID productId, byte[] bytes) {
         // The product first, in a short read: nobody makes the server decode an image for an item that is not there.
         transactions.executeWithoutResult(s -> repo.find(productId).orElseThrow(ApiException::notFound));
-        Prepared prepared = prepare(bytes);
+        Prepared prepared = prepare(documents, bytes);
         return transactions.execute(s -> {
             Product locked = repo.lock(productId).orElseThrow(ApiException::notFound);
             UUID before = repo.ownPhoto(productId).orElse(null);
-            StoredDocument stored = store(prepared, productId);
-            repo.setProductPhoto(productId, stored.id());
+            StoredDocument stored = store(documents, prepared, productId);
+            lists.replaceMain(Owner.PRODUCT, productId, stored.id());
             record(CatalogueService.PRODUCT, locked.id(), before, stored.id());
             return catalogue.get(productId);
         });
     }
 
-    /** The product's own photo taken off; a size of an item then shows the item's again. The file is kept, as every document is. */
+    /**
+     * The product's main photo taken off; the next of its list becomes main, and with none a size of an item shows the item's
+     * again. The file is kept, as every document is.
+     */
     Product clearProductPhoto(UUID productId) {
         return transactions.execute(s -> {
             repo.lock(productId).orElseThrow(ApiException::notFound);
             UUID before = repo.ownPhoto(productId).orElse(null);
             if (before != null) {
-                repo.setProductPhoto(productId, null);
-                record(CatalogueService.PRODUCT, productId, before, null);
+                UUID after = lists.removeMain(Owner.PRODUCT, productId);
+                record(CatalogueService.PRODUCT, productId, before, after);
             }
             return catalogue.get(productId);
         });
@@ -121,11 +131,11 @@ class PhotoService {
     /** The photo of an item with sizes and colours, shown for every size that has none of its own. */
     Family setFamilyPhoto(UUID familyId, byte[] bytes) {
         transactions.executeWithoutResult(s -> repo.family(familyId).orElseThrow(ApiException::notFound));
-        Prepared prepared = prepare(bytes);
+        Prepared prepared = prepare(documents, bytes);
         return transactions.execute(s -> {
             var locked = repo.lockFamily(familyId).orElseThrow(ApiException::notFound);
-            StoredDocument stored = store(prepared, familyId);
-            repo.setFamilyPhoto(familyId, stored.id());
+            StoredDocument stored = store(documents, prepared, familyId);
+            lists.replaceMain(Owner.FAMILY, familyId, stored.id());
             record(FamilyService.FAMILY, familyId, locked.photoId(), stored.id());
             return families.get(familyId);
         });
@@ -135,8 +145,8 @@ class PhotoService {
         return transactions.execute(s -> {
             var locked = repo.lockFamily(familyId).orElseThrow(ApiException::notFound);
             if (locked.photoId() != null) {
-                repo.setFamilyPhoto(familyId, null);
-                record(FamilyService.FAMILY, familyId, locked.photoId(), null);
+                UUID after = lists.removeMain(Owner.FAMILY, familyId);
+                record(FamilyService.FAMILY, familyId, locked.photoId(), after);
             }
             return families.get(familyId);
         });

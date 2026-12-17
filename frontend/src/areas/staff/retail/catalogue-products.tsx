@@ -24,7 +24,8 @@ import { MakeFamilyPanel, SIZES_JOIN, SIZES_NEW, VariantNote, linesOf, usePrevie
 import { NO_SIZES, NewItemSizes, SizePrices, chosenOptions, inSizes, packPriceFor, sizesProblem, type SizesAnswer } from './new-item-sizes';
 import { planVariants, variantKey, variantLabel } from '../../../api/retail-variants';
 import { unitWord } from './units-state';
-import { ItemPhoto, PhotoChoice, PhotoEditor, sendNewPhoto, shownPhoto } from './item-photo';
+import { ItemPhoto, PhotoChoice, sendNewPhoto, shownPhoto } from './item-photo';
+import { PhotoGallery } from './item-gallery';
 import { ItemAddedNext, NextSteps } from './next-steps';
 import { ScreenLink, useAddress } from './screen-link';
 import { Star } from './purchasing-ui';
@@ -451,17 +452,9 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
         <>
           {/* Issue #728: none here and some at another shop says where, with a switch there. */}
           <ItemElsewhere product={product} />
-          {/* Issue #617: the photo comes first, under the name, not below the packs, barcodes and stock levels. */}
-          {canManage && (
-            <PhotoEditor
-              inputId={product.id ?? 'item'}
-              photoId={product.photo_id}
-              shownId={shownPhoto(product)}
-              label={product.description ?? ''}
-              onUpload={(file) => retail.setProductPhoto(product.id ?? '', file)}
-              onClear={() => retail.clearProductPhoto(product.id ?? '')}
-            />
-          )}
+          {/* Issue #617: the photo comes first, under the name, not below the packs, barcodes and stock levels. Issue #1196
+              (ADR-184): up to 8 photos in order, the first the main photo; each opens full screen. */}
+          {canManage && <PhotoGallery owner="product" id={product.id ?? ''} label={product.description ?? ''} canManage />}
           {canManage && <DeleteItem product={product} onDone={onSaved} />}
           <p className="hint">To change the price, use Change price on the list.</p>
           <PacksTurnOn />

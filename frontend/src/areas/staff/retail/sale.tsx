@@ -50,6 +50,7 @@ import { FirstItemsCard, useNoItemsYet } from './first-items';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { BuyerLink, ScreenLink, addOn, useBuyerOpens } from './screen-link';
 import { CustomerPicker } from './customer-picker';
+import { PickViewSwitch, PictureGrid, usePickView } from './sale-pictures';
 import { CashCustomerName } from './cash-customer';
 import { dropWords } from './stocktake';
 import { useBranchHold } from '../branch-picker';
@@ -263,6 +264,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const offline = useOffline();
   const online = useOnline();
   const offlineMode = offline !== null && !online;
+  const [pickView, setPickView] = usePickView();
   const outbox = useOutbox();
   const where = useWhereNow();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<SaleDraft>(`sale:${me.user_id ?? ''}:${branchId}`, {
@@ -820,7 +822,11 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       {/* Issue #1153 (ADR-181): nothing above the search; the location question waits for a saved sale. */}
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
-        {offlineMode ? (
+        {/* Issue #1196 (ADR-184): Search or Pictures, part of the search itself, kept per phone and in the address. */}
+        <PickViewSwitch view={pickView} onChange={setPickView} />
+        {pickView === 'pictures' ? (
+          <PictureGrid branchId={branchId} onAdd={(p, readAt) => add(p, offlineMode ? offline?.catalogue?.pricesAsOf : readAt)} />
+        ) : offlineMode ? (
           <>
             <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} />
             {/* Issue #1055 (ADR-151): offline a new item is kept on the phone with a temporary id and goes on this sale at once. */}

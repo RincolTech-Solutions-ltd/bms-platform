@@ -17579,6 +17579,65 @@
           }
         }
       },
+      "RetailItemPhoto" : {
+        "description" : "Issue #1196: one photo of an item's list, in its place",
+        "properties" : {
+          "colour" : {
+            "description" : "The colour of the item's sizes this photo shows; absent for a photo of the whole item",
+            "type" : "string"
+          },
+          "main" : {
+            "description" : "True for the main photo, always the first",
+            "type" : "boolean"
+          },
+          "photo_id" : {
+            "description" : "Show it with GET /retail/photos/{photo_id}",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailItemPhotoList" : {
+        "description" : "Issue #1196 (ADR-184): an item's photos in their order; the first is the main photo",
+        "properties" : {
+          "limit" : {
+            "description" : "The most photos an item may have",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "photos" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemPhoto"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailItemPhotoMain" : {
+        "description" : "The photo to make the main photo; it moves first",
+        "properties" : {
+          "photo_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "photo_id" ]
+      },
+      "RetailItemPhotoOrder" : {
+        "description" : "Every photo of the list once, in the new order; the first is main",
+        "properties" : {
+          "photo_ids" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 64,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "photo_ids" ]
+      },
       "RetailItemShop" : {
         "description" : "The item in one shop or store",
         "properties" : {
@@ -48835,6 +48894,195 @@
         "tags" : [ "retail-catalogue" ]
       }
     },
+    "/api/v1/retail/product-families/{family_id}/photos" : {
+      "get" : {
+        "operationId" : "listRetailProductFamilyPhotos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "family_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The photos of an item with sizes and colours in their order, each with the colour it shows if any (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      },
+      "post" : {
+        "operationId" : "addRetailProductFamilyPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "family_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "colour",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "summary" : "Add a photo to an item with sizes and colours, up to 8; colour names one of its colours, whose sizes then show it (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/product-families/{family_id}/photos/main" : {
+      "put" : {
+        "operationId" : "setRetailProductFamilyMainPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "family_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailItemPhotoMain"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Make one photo of an item with sizes and colours the main photo (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/product-families/{family_id}/photos/order" : {
+      "put" : {
+        "operationId" : "reorderRetailProductFamilyPhotos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "family_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailItemPhotoOrder"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Put the photos of an item with sizes and colours in a new order (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/product-families/{family_id}/photos/{photo_id}" : {
+      "delete" : {
+        "operationId" : "removeRetailProductFamilyPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "family_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "photo_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Take one photo off an item with sizes and colours (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
     "/api/v1/retail/product-families/{family_id}/variants" : {
       "post" : {
         "operationId" : "addRetailProductVariants",
@@ -49511,6 +49759,188 @@
           }
         },
         "summary" : "Set an item's photo: PNG, JPEG or WebP, 5 MB, re-encoded without metadata (issue #384)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/products/{product_id}/photos" : {
+      "get" : {
+        "operationId" : "listRetailProductPhotos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "An item's photos in their order, the first the main photo (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      },
+      "post" : {
+        "operationId" : "addRetailProductPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "file" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "file" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "summary" : "Add a photo at the end of an item's photos, up to 8: PNG, JPEG or WebP, 5 MB, re-encoded without metadata (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/products/{product_id}/photos/main" : {
+      "put" : {
+        "operationId" : "setRetailProductMainPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailItemPhotoMain"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Make one of an item's photos the main photo; it moves first (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/products/{product_id}/photos/order" : {
+      "put" : {
+        "operationId" : "reorderRetailProductPhotos",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailItemPhotoOrder"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Put an item's photos in a new order; the first becomes the main photo (issue #1196)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/products/{product_id}/photos/{photo_id}" : {
+      "delete" : {
+        "operationId" : "removeRetailProductPhoto",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "photo_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemPhotoList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Take one photo off an item; the next becomes main when it was the main photo (issue #1196)",
         "tags" : [ "retail-catalogue" ]
       }
     },
