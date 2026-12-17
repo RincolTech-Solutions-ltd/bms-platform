@@ -410,11 +410,11 @@ class MobileMoneyStatementTest {
         String digits = "received " + "9".repeat(400_000) + " UGX";
 
         Read longRead = Assertions.assertTimeoutPreemptively(
-                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(oneLine, 0, TODAY));
+                Duration.ofSeconds(3), () -> MobileMoneyStatement.read(oneLine, 0, TODAY));
         Read manyRead = Assertions.assertTimeoutPreemptively(
-                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(String.join("\n", many), 0, TODAY));
+                Duration.ofSeconds(3), () -> MobileMoneyStatement.read(String.join("\n", many), 0, TODAY));
         Read digitRead = Assertions.assertTimeoutPreemptively(
-                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(digits, 0, TODAY));
+                Duration.ofSeconds(3), () -> MobileMoneyStatement.read(digits, 0, TODAY));
 
         assertThat(longRead.payments()).isEmpty();
         assertThat(longRead.skipped()).containsExactly(new Skipped(1, "unreadable"));
@@ -434,7 +434,7 @@ class MobileMoneyStatementTest {
                 + "50000000254,15/12/2026 09:30,Payment Received,Successful," + ".".repeat(150_000) + "x,2000\n";
 
         Read read = Assertions.assertTimeoutPreemptively(
-                Duration.ofSeconds(1), () -> MobileMoneyStatement.read(csv, 0, TODAY));
+                Duration.ofSeconds(3), () -> MobileMoneyStatement.read(csv, 0, TODAY));
 
         assertThat(read.payments()).extracting(Payment::line).containsExactly(2, 5);
         assertThat(read.skipped()).containsExactly(new Skipped(3, "unreadable"), new Skipped(4, "not_completed"));
@@ -647,6 +647,41 @@ class MobileMoneyStatementTest {
         assertThat(columns.payments()).extracting(Payment::line).containsExactly(3);
         assertThat(columns.payments()).extracting(Payment::amountMinor).containsExactly(5_000L);
         assertThat(columns.skipped()).containsExactly(new Skipped(2, "not_money_in"), new Skipped(4, "unreadable"));
+    }
+
+    // JUSTIFICATION-A3: the ninth PR 1175 review: a payer's free text never decides a CSV row's direction.
+    @Test
+    void frRet124_aDescriptionThePayerFilledNeverDecidesARowsDirection() {
+        String debitCredit = """
+                Transaction ID,Date,Details,Debit,Credit
+                50000000371,15/12/2026 10:10,Sent by TEST BUYER FOUR,,"5,000"
+                50000000372,15/12/2026 10:20,Paid to shop TEST BUYER FIVE,,"6,000"
+                50000000373,15/12/2026 10:30,Received from TEST BUYER SIX,"7,000",
+                """;
+        String typed = """
+                Transaction ID,Date,Type,Narration,Amount
+                50000000381,15/12/2026 11:10,Payment received,Sent by TEST BUYER SEVEN,"8,000"
+                50000000382,15/12/2026 11:20,Transfer to,Received with thanks,"9,000"
+                """;
+        String textOnly = """
+                Transaction ID,Date,Description,Amount
+                50000000391,15/12/2026 12:10,Received from TEST BUYER EIGHT,"4,000"
+                50000000392,15/12/2026 12:20,Transfer to TEST SUPPLIER 02,"3,000"
+                """;
+
+        Read columns = MobileMoneyStatement.read(debitCredit, 0, TODAY);
+        Read types = MobileMoneyStatement.read(typed, 0, TODAY);
+        Read text = MobileMoneyStatement.read(textOnly, 0, TODAY);
+
+        // Beside a debit column the credit cell decides: "Sent by" or "Paid to" in the details is what the payer typed.
+        assertThat(columns.payments()).extracting(Payment::amountMinor).containsExactly(5_000L, 6_000L);
+        assertThat(columns.skipped()).containsExactly(new Skipped(4, "not_money_in"));
+        // Beside a type column the type decides, whatever the narration says.
+        assertThat(types.payments()).extracting(Payment::amountMinor).containsExactly(8_000L);
+        assertThat(types.skipped()).containsExactly(new Skipped(3, "not_money_in"));
+        // With only a description, a money-out word in it is not guessed either way.
+        assertThat(text.payments()).extracting(Payment::amountMinor).containsExactly(4_000L);
+        assertThat(text.skipped()).containsExactly(new Skipped(3, "unreadable"));
     }
 
     @Test

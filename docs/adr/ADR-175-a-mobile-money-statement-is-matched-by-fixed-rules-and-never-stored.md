@@ -53,7 +53,7 @@ a statement holds the names and numbers of the business's customers.
    with a date only and no id is never a duplicate: without a time or an id, not even a regular customer's name tells two
    payments of one price apart, so when in doubt both are kept and the later one is flagged `possible_duplicate` for the
    person to check. In a CSV with separate debit and credit columns, a row with a blank credit cell and an amount in the
-   debit cell is `not_money_in`; a CSV amount may carry UGX, USH, SHS or USHS before or after it. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
+   debit cell is `not_money_in`; a CSV amount may carry UGX, USH, SHS or USHS before or after it. A description, details or narration cell, which the payer can fill, never decides a row's direction when the file has a type or a debit column; with neither, a positive row whose description holds a money-out word and no money-in word is `unreadable`, never guessed. Each line not read is listed with its reason (`not_money_in`, `not_completed`, `unreadable`,
    `no_date`, `future_date`, `duplicate`), never guessed and never silently dropped. There is no AI reading in this slice: an
    odd layout shows as unreadable lines. The routes are shared by every tenant, so no paste may hold a request for long: a
    message over 2,000 characters (a real SMS is under 500) is `unreadable` before any pattern runs, a CSV amount, status or

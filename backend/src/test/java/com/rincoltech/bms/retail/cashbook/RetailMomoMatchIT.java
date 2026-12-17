@@ -313,7 +313,7 @@ class RetailMomoMatchIT extends IntegrationTest {
                 "You have received UGX 1,000 from TEST BUYER ONE on 2026-09-01 09:00. Transaction Id: 50000000201.";
         ResponseEntity<JsonNode> tooLong =
                 match(longAgo + "\n" + sms(1_000, "TEST BUYER ONE", "256700000101", "08:10:00", "50000000202"), ALL);
-        assertThat(tooLong.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(tooLong.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(tooLong.getBody().get("code").asString()).isEqualTo("statement_too_long");
 
         JsonNode nothing = match("Hello, see you tomorrow", ALL).getBody();

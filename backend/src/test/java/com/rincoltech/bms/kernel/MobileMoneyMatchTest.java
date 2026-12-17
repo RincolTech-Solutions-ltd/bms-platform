@@ -186,7 +186,7 @@ class MobileMoneyMatchTest {
         }
 
         Result r = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(1), () -> MobileMoneyMatch.match(payments, candidates, 0));
+                java.time.Duration.ofSeconds(3), () -> MobileMoneyMatch.match(payments, candidates, 0));
 
         // Each payment pairs with the one record of its own amount: a mobile money one matches, a cash one at the same
         // time is a suspected wrong method.

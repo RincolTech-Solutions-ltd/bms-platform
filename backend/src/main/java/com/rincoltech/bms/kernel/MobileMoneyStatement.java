@@ -55,7 +55,9 @@ import java.util.regex.Pattern;
  * read, is skipped as {@code duplicate}. A line with a date only and no id is never skipped as a duplicate: when it has
  * the amount, day and sender of one already read it is kept and flagged {@code possibleDuplicate}. In a CSV with a debit
  * column, a row with a blank amount (credit) cell and an amount in the debit cell is {@code not_money_in}; an amount may
- * carry UGX, USH, SHS or USHS before or after it.
+ * carry UGX, USH, SHS or USHS before or after it. A description, details or narration cell, which the payer can fill,
+ * never decides a row's direction when the file has a type or a debit column; in a file with neither, a positive row
+ * whose description holds a money-out word and no money-in word is {@code unreadable}, never guessed.
  * A message over {@link #MAX_MESSAGE_CHARS} characters is skipped as
  * {@code unreadable} before any pattern runs, and every pattern scans in time linear in what it reads, so no pasted text
  * can hold a request for long.
@@ -227,8 +229,13 @@ public final class MobileMoneyStatement {
         for (String s : List.of("debit", "debit_amount", "amount_sent", "paid_out", "money_out")) {
             COLUMNS.put(s, "debit");
         }
-        for (String s : List.of("type", "transaction_type", "description", "details", "narration")) {
+        // The type the network writes decides a row's direction. A description, details or narration column can hold
+        // what the payer typed ("Sent by ...", "Paid to shop"), so it never does beside a type or a debit column.
+        for (String s : List.of("type", "transaction_type", "txn_type", "direction")) {
             COLUMNS.put(s, "type");
+        }
+        for (String s : List.of("description", "details", "narration", "remarks")) {
+            COLUMNS.put(s, "description");
         }
         for (String s :
                 List.of("from", "from_name", "sender", "sender_name", "name", "payer", "payer_name", "customer")) {
@@ -333,6 +340,9 @@ public final class MobileMoneyStatement {
                 continue;
             }
             String type = cell(cells, col.get("type"));
+            // Free text only when the file has nothing better: no type column and no debit column.
+            boolean freeTextOnly = !col.containsKey("type") && !col.containsKey("debit");
+            String description = freeTextOnly ? cell(cells, col.get("description")) : null;
             String rawAmount = cell(cells, col.get("amount"));
             if (rawAmount != null && rawAmount.length() > MAX_CELL_CHARS) {
                 skipped.add(new Skipped(line, "unreadable"));
@@ -353,6 +363,13 @@ public final class MobileMoneyStatement {
                             && MONEY_OUT.matcher(type).find()
                             && !MONEY_IN.matcher(type).find())) {
                 skipped.add(new Skipped(line, "not_money_in"));
+                continue;
+            }
+            // JUSTIFICATION-A3: the ninth PR 1175 review: a payer's free text never decides a row's direction.
+            // With only a description to go on, a money-out word in it may be the network's ("Transfer to ...") or the
+            // payer's ("Sent by ..."): the row is not guessed either way.
+            if (description != null && outWordOnly(description)) {
+                skipped.add(new Skipped(line, "unreadable"));
                 continue;
             }
             Long amount = CsvTable.amountMinor(amountText, exponent);
@@ -415,6 +432,11 @@ public final class MobileMoneyStatement {
             return false;
         }
         return id == null && !timed ? Boolean.TRUE : null;
+    }
+
+    /** Whether free text holds a money-out word and no money-in word, or is too long to read. */
+    private static boolean outWordOnly(String text) {
+        return text.length() > MAX_CELL_CHARS || (MONEY_OUT.matcher(text).find() && !MONEY_IN.matcher(text).find());
     }
 
     /** Whether a debit cell holds an amount above zero. */

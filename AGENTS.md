@@ -1511,7 +1511,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (no paste can hold a request), the network comes from the network's own words, a provider column or the CSV header (never the reason or
   the sender's name), a CSV row or an SMS without an id is de-duplicated by amount, time and sender, while a line with a date
   only and no id is never dropped (one like a line above is kept with `possible_duplicate`), a blank credit cell beside a
-  debit amount is `not_money_in`, a CSV amount may carry USHS, and a CSV line is the physical line; the service keeps only
+  debit amount is `not_money_in`, a description or narration the payer can fill never decides a row's direction (with no
+  type or debit column, a money-out word there makes the row `unreadable`), a CSV amount may carry USHS, and a CSV line is the physical line; the service keeps only
   mobile money records and cash sales (`MomoMatchServiceTest`) and the matcher indexes records by amount; only cash sales and mobile money payments are
   read, never a cash payment on a credit sale or on account; a credit payment is its own record with `sale_id` and needs no void filter (append-only, and a paid credit
   sale cannot be voided); an edited sale is read on the sale date it keeps, so a re-check after Edit this sale shows it

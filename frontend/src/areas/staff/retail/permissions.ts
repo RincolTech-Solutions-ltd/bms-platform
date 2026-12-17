@@ -405,6 +405,8 @@ export function sellingBranches<B extends { id?: string; stocks_goods?: boolean;
 /** The money pages under the phone's Money tab (areas/staff/tabs.tsx): the cash book, then who owes and what is owed. */
 export const MONEY_SCREENS: RetailScreen[] = [
   'cashSummary', 'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'creditSales', 'creditControl', 'customerAccounts', 'customerAgeing', 'supplierPayables',
+  // Issue #1147: Check mobile money sits under Money with the Cash summary it checks.
+  'momoMatch',
   // Issue #1144: the evening report is the close of the day's money, under Money as the issue asks.
   'eveningReport',
 ];

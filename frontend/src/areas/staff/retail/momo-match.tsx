@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type MomoLine, type MomoMatch } from '../../../api/retail';
 import { useStaff } from '../context';
 import { canUse } from './permissions';
@@ -116,6 +117,7 @@ export function MomoMatchScreen() {
   const { branch } = useStaff();
   const shopName = useBranchName();
   const [text, setText] = useState('');
+  // toast-exempt: saves nothing: the check only reads the pasted statement against the books; the answer is drawn below
   const check = useMutation({ mutationFn: () => retail.momoMatch({ branchId: branch ?? '', text }) });
   return (
     <Gate screen="momoMatch" title="Check mobile money">
@@ -124,9 +126,9 @@ export function MomoMatchScreen() {
         <label htmlFor="momo-text">Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone</label>
         <textarea id="momo-text" rows={8} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); check.reset(); }} />
         <p className="cluster">
-          <button type="button" className="btn btn-primary" disabled={text.trim() === '' || !branch || check.isPending} onClick={() => check.mutate()}>
-            {check.isPending ? 'Checking' : 'Check'}
-          </button>
+          <BusyButton type="button" className="btn btn-primary" busy={check.isPending} disabled={text.trim() === '' || !branch} onClick={() => check.mutate()}>
+            Check
+          </BusyButton>
         </p>
       </div>
       <Problem error={check.error} />

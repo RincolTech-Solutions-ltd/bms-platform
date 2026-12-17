@@ -7019,6 +7019,7 @@
           "reasons" : {
             "description" : "What agreed: amount, day, phone, name, time",
             "items" : {
+              "description" : "What agreed: amount, day, phone, name, time",
               "type" : "string"
             },
             "type" : "array"
@@ -18222,6 +18223,7 @@
           "reasons" : {
             "description" : "What agreed: amount, day, phone, name, time",
             "items" : {
+              "description" : "What agreed: amount, day, phone, name, time",
               "type" : "string"
             },
             "type" : "array"

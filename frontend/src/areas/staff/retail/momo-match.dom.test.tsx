@@ -84,8 +84,8 @@ describe('Check mobile money (issue #1147)', () => {
 
   // JUSTIFICATION-A3: the sixth PR 1175 review: lines not read are one counted row per reason, never a run-on sentence.
   it('groups the lines not read by reason with a count, the line numbers on request', async () => {
-    const skipped = [
-      ...Array.from({ length: 200 }, (_, i) => ({ line: i + 10, reason: 'not_money_in' })),
+    const skipped: NonNullable<MomoMatch['skipped']> = [
+      ...Array.from({ length: 200 }, (_, i) => ({ line: i + 10, reason: 'not_money_in' as const })),
       { line: 3, reason: 'duplicate' },
       { line: 4, reason: 'duplicate' },
       { line: 5, reason: 'no_date' },
@@ -109,7 +109,7 @@ describe('Check mobile money (issue #1147)', () => {
 
   // JUSTIFICATION-A3: the eighth PR 1175 review: a date-only line like one above is kept and flagged, never dropped.
   it('keeps a date-only line like one above and says it may be the same payment', async () => {
-    const twice = { line: 4, amount_minor: 1500, paid_at: '2026-12-15T00:00:00', sender_name: 'TEST BUYER THREE', status: 'unmatched' };
+    const twice: NonNullable<MomoMatch['lines']>[number] = { line: 4, amount_minor: 1500, paid_at: '2026-12-15T00:00:00', sender_name: 'TEST BUYER THREE', status: 'unmatched' };
     vi.spyOn(retail, 'momoMatch').mockResolvedValue({
       ...answer,
       lines: [twice, { ...twice, line: 5, possible_duplicate: true }],
