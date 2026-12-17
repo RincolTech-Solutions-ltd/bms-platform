@@ -7,10 +7,10 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
-import java.time.Clock;
+import com.rincoltech.bms.testsupport.MovableClock;
+import com.rincoltech.bms.testsupport.MovableClockConfig;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,24 +18,23 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The credit collector (issue #1151, ADR-179, FR-RET-126) over HTTP on a fixed clock, 17 Dec 2026 at 10:00 in Kampala: who
+ * The credit collector (issue #1151, ADR-179, FR-RET-126) over HTTP on the movable clock, set to 17 Dec 2026 at 10:00 in Kampala: who
  * to chase first, the buyer's yes for their number, the reminder written from the records, one reminder in three days, and
  * promises kept by a payment, replaced or cancelled; the owner's permission only and one business only. Fabricated names,
  * numbers and amounts.
  */
-@Import(RetailCreditCollectorIT.FixedClock.class)
+@Import(MovableClockConfig.class)
+@ResourceLock(MovableClockConfig.LOCK)
 class RetailCreditCollectorIT extends IntegrationTest {
 
     /** 2026-12-17 10:00 in Kampala. */
@@ -46,20 +45,15 @@ class RetailCreditCollectorIT extends IntegrationTest {
     /** The administrator column with the owner's credit permission. */
     static final String OWNER = ADMIN + ",retail.credit.manage";
 
-    @TestConfiguration
-    static class FixedClock {
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(NOW, ZoneOffset.UTC);
-        }
-    }
-
     @Autowired
     TestRestTemplate http;
 
     @Autowired
     BusinessClock clock;
+
+    /** The application's clock, moved forward between steps, so a payment is recorded after a promise as in a shop. */
+    @Autowired
+    MovableClock time;
 
     TestDatabase.Fixture t;
     RetailTestSupport api;
@@ -69,6 +63,7 @@ class RetailCreditCollectorIT extends IntegrationTest {
 
     @BeforeEach
     void setUp() {
+        time.set(NOW);
         assertThat(clock.today(BusinessClock.DEFAULT_ZONE)).isEqualTo(TODAY);
         t = TestDatabase.tenant("collector", false, true);
         api = new RetailTestSupport(http, t);
@@ -297,7 +292,8 @@ class RetailCreditCollectorIT extends IntegrationTest {
         assertThat(first.getBody().get("paid_minor").asLong()).isZero();
         UUID firstId = UUID.fromString(first.getBody().get("id").asString());
 
-        // A payment toward it after it was recorded keeps it.
+        // A payment toward it a minute after it was recorded keeps it.
+        time.set(NOW.plusSeconds(60));
         assertThat(api.postKeyed(
                                 "/sales/" + sale + "/payments",
                                 Map.of("amount_minor", 50_000, "method", "cash"),
@@ -310,7 +306,8 @@ class RetailCreditCollectorIT extends IntegrationTest {
         assertThat(kept.get("state").asString()).isEqualTo("kept");
         assertThat(kept.get("paid_minor").asLong()).isEqualTo(50_000);
 
-        // A new promise replaces the live one; the old one is closed, never deleted.
+        // A new promise replaces the live one; the old one is closed, never deleted. The payment came before it.
+        time.set(NOW.plusSeconds(120));
         ResponseEntity<JsonNode> second = promise(b, TODAY, 30_000);
         assertThat(second.getStatusCode()).as("%s", second.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(second.getBody().get("state").asString()).isEqualTo("due_today");
@@ -358,15 +355,63 @@ class RetailCreditCollectorIT extends IntegrationTest {
         assertThat(list().get("promises_due_today").asInt()).isEqualTo(1);
     }
 
+    ResponseEntity<JsonNode> pay(UUID sale, long amount, LocalDate paidOn) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("amount_minor", amount);
+        body.put("method", "cash");
+        if (paidOn != null) {
+            body.put("paid_on", paidOn.toString());
+        }
+        return api.postKeyed(
+                "/sales/" + sale + "/payments",
+                body,
+                OWNER,
+                "*",
+                UUID.randomUUID().toString());
+    }
+
+    @Test
+    void frRet126_aDownPaymentOnANewCreditSaleDoesNotKeepThePromise() {
+        UUID b = buyer("Test Buyer 07", "0700000111");
+        creditSale(b, "80", TODAY.minusDays(15), null);
+        assertThat(promise(b, TODAY.plusDays(3), 50_000).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // The next day the buyer takes UGX 100,000 more on credit and pays UGX 50,000 of it at the till.
+        time.set(NOW.plusSeconds(86_400));
+        UUID fresh = creditSale(b, "100", TODAY.plusDays(1), null);
+        ResponseEntity<JsonNode> paid = pay(fresh, 50_000, null);
+        assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode p = row(b).get("promise");
+        assertThat(p.get("state").asString()).isEqualTo("waiting");
+        assertThat(p.get("paid_minor").asLong()).isZero();
+    }
+
+    @Test
+    void frRet126_aPaymentDatedBeforeThePromiseDoesNotKeepIt() {
+        UUID b = buyer("Test Buyer 08", "0700000121");
+        UUID sale = creditSale(b, "80", TODAY.minusDays(15), null);
+        assertThat(promise(b, TODAY.plusDays(2), 30_000).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // Recorded after the promise, but dated the day before it was made: money the buyer paid earlier.
+        time.set(NOW.plusSeconds(60));
+        ResponseEntity<JsonNode> late = pay(sale, 30_000, TODAY.minusDays(1));
+        assertThat(late.getStatusCode()).as("%s", late.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode p = row(b).get("promise");
+        assertThat(p.get("state").asString()).isEqualTo("waiting");
+        assertThat(p.get("paid_minor").asLong()).isZero();
+    }
+
     @Test
     void frRet126_aPromiseWhoseDayPassedUnpaidIsBrokenAndTheReminderAsksForANewDay() {
         UUID b = buyer("Test Buyer 04", "0700000081");
         creditSale(b, "40", TODAY.minusDays(30), null);
         // Recorded a week ago for three days ago, nothing paid since.
         TestDatabase.owner()
-                .sql(
-                        "INSERT INTO retail_credit_promises (id, tenant_id, customer_id, made_on, promised_on, amount_minor,"
-                                + " currency, created_by, created_at) VALUES (?, ?, ?, ?, ?, 40000, 'UGX', ?, ?)")
+                .sql("INSERT INTO retail_credit_promises (id, tenant_id, customer_id, made_on, promised_on,"
+                        + " amount_minor, currency, created_by, created_at)"
+                        + " VALUES (?, ?, ?, ?, ?, 40000, 'UGX', ?, ?)")
                 .params(
                         UUID.randomUUID(),
                         t.tenantId(),

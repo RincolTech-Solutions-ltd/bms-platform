@@ -13883,8 +13883,7 @@
             "type" : "integer"
           },
           "promise" : {
-            "$ref" : "#/components/schemas/RetailCollectorPromise",
-            "description" : "The live promise to pay; absent when none"
+            "$ref" : "#/components/schemas/RetailCollectorPromise"
           },
           "remind" : {
             "description" : "ok, or why a reminder cannot go now: nothing_owed, no_phone, stopped, number_changed, not_agreed, too_soon or quiet_hours",
@@ -13959,7 +13958,7 @@
             "type" : "string"
           },
           "paid_minor" : {
-            "description" : "Paid on the buyer's credit sales since the promise was recorded, up to its day",
+            "description" : "Paid on the buyer's credit sales that were owed when the promise was made (cash and mobile money purchases never count), recorded after the promise and dated from the day it was made (made_on) to its day",
             "format" : "int64",
             "type" : "integer"
           },

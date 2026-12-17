@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -170,7 +171,9 @@ class CollectorRepository {
 
     /**
      * Each buyer's live promise with what was paid toward it: payments on the buyer's completed credit sales only (a cash or
-     * mobile money purchase pays nothing toward a debt), in any shop, recorded at or after the promise and dated from the
+     * mobile money purchase pays nothing toward a debt) that were already owed when the promise was made (a sale dated before
+     * its day, or that day and made before it; an edited sale keeps its date, so it still counts, while a down payment on a
+     * new credit sale never does), in any shop, recorded at or after the promise and dated from the
      * promise's own business day ({@code made_on}) to its day, so a payment carried over from an earlier day (an edited sale
      * keeps its payments' dates) never counts; an opening balance's payment never counts, nor a payment on account that was
      * reversed.
@@ -191,6 +194,8 @@ class CollectorRepository {
                                          ON ap.tenant_id = al.tenant_id AND ap.id = al.receipt_id
                                  WHERE p.tenant_id = pr.tenant_id AND s.customer_id = pr.customer_id
                                    AND s.payment_method = 'credit' AND s.status = 'completed' AND NOT p.historical
+                                   AND (s.sale_date < pr.made_on
+                                        OR (s.sale_date = pr.made_on AND s.created_at < pr.created_at))
                                    AND p.created_at >= pr.created_at AND p.paid_on <= pr.promised_on
                                    AND p.paid_on >= pr.made_on
                                    AND (ap.id IS NULL OR ap.status <> 'reversed')) AS paid
@@ -225,13 +230,15 @@ class CollectorRepository {
                 .update();
     }
 
-    Instant insertReminder(UUID id, UUID customerId, String channel, long owed, String currency, UUID by) {
+    /** A reminder sent at {@code at}, the business clock, as the sale payments are stamped. */
+    Instant insertReminder(UUID id, UUID customerId, String channel, long owed, String currency, UUID by, Instant at) {
         return jdbc.sql("""
-            INSERT INTO retail_credit_reminders (id, tenant_id, customer_id, channel, owed_minor, currency, sent_by)
-            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?)
+            INSERT INTO retail_credit_reminders (id, tenant_id, customer_id, channel, owed_minor, currency, sent_by,
+                                                 sent_at)
+            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?)
             RETURNING sent_at
             """)
-                .params(id, customerId, channel, owed, currency, by)
+                .params(id, customerId, channel, owed, currency, by, Timestamp.from(at))
                 .query((rs, n) -> rs.getTimestamp("sent_at").toInstant())
                 .single();
     }
@@ -244,15 +251,33 @@ class CollectorRepository {
                 .update();
     }
 
-    /** A new live promise, made on the business day {@code madeOn}. */
+    /**
+     * A new live promise, made on the business day {@code madeOn} at {@code at}, the business clock, as the sale payments
+     * it is compared with are stamped.
+     */
     void insertPromise(
-            UUID id, UUID customerId, LocalDate promisedOn, long amount, String currency, UUID by, LocalDate madeOn) {
+            UUID id,
+            UUID customerId,
+            LocalDate promisedOn,
+            long amount,
+            String currency,
+            UUID by,
+            LocalDate madeOn,
+            Instant at) {
         jdbc.sql("""
             INSERT INTO retail_credit_promises (id, tenant_id, customer_id, promised_on, amount_minor, currency,
-                                                created_by, made_on)
-            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?)
+                                                created_by, made_on, created_at)
+            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?)
             """)
-                .params(id, customerId, Date.valueOf(promisedOn), amount, currency, by, Date.valueOf(madeOn))
+                .params(
+                        id,
+                        customerId,
+                        Date.valueOf(promisedOn),
+                        amount,
+                        currency,
+                        by,
+                        Date.valueOf(madeOn),
+                        Timestamp.from(at))
                 .update();
     }
 

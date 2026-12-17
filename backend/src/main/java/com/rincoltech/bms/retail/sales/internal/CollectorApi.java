@@ -28,7 +28,10 @@ final class CollectorApi {
             LocalDate promisedOn,
             long amountMinor,
 
-            @Schema(description = "Paid on the buyer's credit sales since the promise was recorded, up to its day")
+            @Schema(
+                    description = "Paid on the buyer's credit sales that were owed when the promise was made"
+                            + " (cash and mobile money purchases never count), recorded after the promise and dated"
+                            + " from the day it was made (made_on) to its day")
             long paidMinor,
 
             @Schema(description = "waiting, due_today, kept or broken")

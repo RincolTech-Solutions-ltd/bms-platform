@@ -282,7 +282,7 @@ class CollectorService {
         String currency = tenant.profile().currency();
         UUID by = CurrentPrincipal.require().userId();
         Instant sentAt =
-                repo.insertReminder(id, customerId, r.channel(), v.owing().owed(), currency, by);
+                repo.insertReminder(id, customerId, r.channel(), v.owing().owed(), currency, by, clock.now());
         audit.record(AuditLog.Entry.created(
                 "retail.customer.reminder_sent",
                 CUSTOMER,
@@ -339,7 +339,8 @@ class CollectorService {
                 r.amountMinor(),
                 tenant.profile().currency(),
                 by,
-                today);
+                today,
+                clock.now());
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("customer_id", customerId);
         after.put("promised_on", r.promisedOn().toString());

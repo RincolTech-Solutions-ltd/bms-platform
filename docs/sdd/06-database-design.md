@@ -3220,8 +3220,9 @@ not after `promised_on`), `promised_on date`, `amount_minor`, `currency`, `statu
 `open`, CHECK). A unique partial index keeps one `open` promise per buyer. The guard trigger
 `retail_credit_promises_guard_update` lets a promise go from `open` to `cancelled` or `replaced` once and changes nothing else.
 Kept, due today and broken are never stored: they are read from `retail_sale_payments` of the buyer's completed credit sales
-only (`payment_method = 'credit'`; a cash or mobile money purchase pays nothing toward a debt), recorded at or after
-`created_at` and dated from `made_on` to `promised_on` (historical payments, reversed payments on account and payments dated
+only (`payment_method = 'credit'`; a cash or mobile money purchase pays nothing toward a debt) already owed when the
+promise was made (`sale_date` before `made_on`, or that day and made before it; a down payment on a new credit sale never
+counts), recorded at or after `created_at` (stamped by the application's clock, as sale payments are) and dated from `made_on` to `promised_on` (historical payments, reversed payments on account and payments dated
 before the promise left out). Every read and write of the three tables also filters on the bound tenant, a second guard behind RLS.
 
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)

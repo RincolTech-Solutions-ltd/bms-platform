@@ -7,17 +7,17 @@
 --      change is audited without the number. Deleted with the business (CollectorErasure).
 --   2. retail_credit_reminders: one row per reminder the owner sent, append-only: who sent it, when, on which channel and the
 --      balance it named. No message text and no number is stored. It is what keeps a buyer to one reminder in three days.
---   3. retail_credit_promises: "I'll pay Friday": the day and the amount a buyer promised. Kept or broken is worked out when read,
---      from the payments on the buyer's credit sales made after the promise and on or before its day, so it is never stale.
---      Only the status may change, from open to cancelled or replaced, once.
+--   3. retail_credit_promises: "I'll pay Friday": the day and the amount a buyer promised, and made_on, the business day it was
+--      made. Kept or broken is worked out when read, from the payments recorded after the promise and dated from made_on to
+--      its day, on the buyer's credit sales already owed when it was made, so it is never stale. Only the status may change,
+--      from open to cancelled or replaced, once.
 --
 -- Expand only, safe on a populated database: three new tables, nothing on an existing table changes. Creating them with
 -- foreign keys takes SHARE ROW EXCLUSIVE on tenants, retail_customers and currencies for a moment (writes wait, reads do not); the
 -- tables are new and empty, so there is no scan. lock_timeout is five seconds, as in V170: a lock not had at once fails the
 -- migration, which is retried.
 --
--- V171 is claimed by the open pull request of #1150 (the reorder brain); this takes the next number. The merger renumbers at
--- merge time if the order changes.
+-- V171 is the reorder brain (#1150, merged); this takes the next number.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -70,10 +70,10 @@ SELECT bms_make_append_only('retail_credit_reminders');
 
 -- ---------------------------------------------------------------------------------------------
 -- retail_credit_promises (ADR-179 decision 5). A promise to pay amount_minor on promised_on, made on the business day made_on
--- (CHECK made_on <= promised_on). Only payments on the buyer's credit sales dated from made_on to promised_on, and recorded
--- after created_at, count toward it. status open is the buyer's live
--- promise (at most one open per buyer); a new promise replaces the open one, and the owner may cancel it. Only status,
--- closed_at and closed_by change, together, once.
+-- (CHECK made_on <= promised_on). Only payments recorded from created_at on and dated from made_on to promised_on, on the
+-- buyer's credit sales already owed when it was made, count toward it. created_at is stamped by the application's clock, as
+-- sale payments are. status open is the buyer's live promise (at most one open per buyer); a new promise replaces the open
+-- one, and the owner may cancel it. Only status, closed_at and closed_by change, together, once.
 -- ---------------------------------------------------------------------------------------------
 
 CREATE TABLE retail_credit_promises (

@@ -76,7 +76,8 @@ provider and could change a figure or the tone. Our code can write a short, corr
 5. **A promise to pay is a day and an amount**, today to 60 days ahead, more than zero and at most what is owed
    (`retail_credit_promises`, with the business day it was made, `made_on`). Kept or broken is worked out when read, never
    stored: kept once the payments on the buyer's completed credit sales only (a cash or mobile money purchase pays nothing
-   toward a debt), recorded after the promise and dated from its `made_on` to its day, reach its amount (opening balance
+   toward a debt), and only on sales already owed when the promise was made (a down payment on a new credit sale is not
+   money toward the old debt; an edited sale keeps its date, so it still counts), recorded after the promise and dated from its `made_on` to its day, reach its amount (opening balance
    payments, reversed payments on account and payments dated before the promise, as an edited sale keeps, never count); otherwise waiting before its day, due today on it, and broken after it. One
    live promise per buyer (a unique partial index); a new one replaces it and the owner may cancel it; a closed one is never
    deleted.

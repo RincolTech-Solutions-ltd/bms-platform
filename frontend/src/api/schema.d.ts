@@ -16326,7 +16326,6 @@ export interface components {
             oldest_overdue_days?: number;
             /** Format: int64 */
             owed_minor?: number;
-            /** @description The live promise to pay; absent when none */
             promise?: components["schemas"]["RetailCollectorPromise"];
             /** @description ok, or why a reminder cannot go now: nothing_owed, no_phone, stopped, number_changed, not_agreed, too_soon or quiet_hours */
             remind?: string;
@@ -16363,7 +16362,7 @@ export interface components {
             id?: string;
             /**
              * Format: int64
-             * @description Paid on the buyer's credit sales since the promise was recorded, up to its day
+             * @description Paid on the buyer's credit sales that were owed when the promise was made (cash and mobile money purchases never count), recorded after the promise and dated from the day it was made (made_on) to its day
              */
             paid_minor?: number;
             /** Format: date */
