@@ -152,3 +152,22 @@ in `help_ask_spend` like Ask BMS's.
 
 To switch a business on: add its id and restart. Check: open a day with a Why? on the Cash summary as the owner; the causes show
 at once and the sentence appears under the note, headed "In short". To stop it, remove the id and restart.
+
+## 9. Questions about your own figures (ADR-176, issue #1148)
+
+"Ask about your figures" on How do I...? answers a plain question ("how much did the main shop sell this week?", "how much
+did we collect in November?") with the figure from a report and a link to it. The model only picks one report query, a shop or
+branch code and a period; the application runs the query for the person asking and writes the sentence. No figure is sent.
+
+It uses the Ask BMS providers above (never Claude) and the spend log, but not `BMS_HELP_ASK_TENANTS`: it is on for a business
+exactly while its AI assistant is (`docs/runbooks/ai-assistant.md`: the business's switch, `BMS_AI_ENABLED_TENANTS`, an
+administrator's acknowledgement, the daily caps not used up). Each question takes one of the person's
+`BMS_HELP_ASK_USER_HOURLY_QUESTIONS`, shared with Ask BMS.
+
+Check: as an owner with the assistant on, open How do I...?; `GET /api/v1/help/ask/figures` returns `enabled: true` and the box
+shows. Ask "how much did we sell today?": the answer quotes the owner dashboard's sales for today and links Sales analysis. With the
+assistant off the box is not drawn and the status names the reason. To stop it, switch the AI assistant off; nothing else
+changes. The log lines are `figure question ...` with the kind (`retail_ask`, `lending_ask`), provider and reason, never the
+question.
+
+Only report words, place names and short numbers may be in a question: one other word (a person's or an item's name, in any case) and nothing is sent; the answer says `not_sent` and asks the person to rephrase. A word that is in one shop's name only stands for that shop, so a shop named after the person who runs it can be asked about by that person's name; a month or weekday that is also in a shop's name (a shop called "May Test Shop") is not taken as a date, and the question is not sent. Every provider call is also charged to the AI assistant's daily caps in `ai_calls` (purpose `figure_question`), so lowering those caps stops these questions too. Asking on WhatsApp, a reply to the evening report, is not built yet (pending ADR-178).

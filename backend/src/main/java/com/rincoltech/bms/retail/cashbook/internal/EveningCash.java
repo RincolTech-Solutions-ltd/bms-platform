@@ -19,10 +19,12 @@ class EveningCash implements ShopDayCash {
 
     private final CashFigures figures;
     private final CashbookRepository repo;
+    private final CashbookSupport support;
 
-    EveningCash(CashFigures figures, CashbookRepository repo) {
+    EveningCash(CashFigures figures, CashbookRepository repo, CashbookSupport support) {
         this.figures = figures;
         this.repo = repo;
+        this.support = support;
     }
 
     @Override
@@ -43,5 +45,19 @@ class EveningCash implements ShopDayCash {
                 d.cashExpected(),
                 d.expectedToBank(),
                 d.bankedNet());
+    }
+
+    /**
+     * The expenses report's own grouping over the whole period, one query however many days are asked, in the currency the
+     * expenses report labels them with.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Spent expenses(UUID branchId, LocalDate from, LocalDate to) {
+        long sum = 0;
+        for (var g : repo.expenseGroups("category", List.of(branchId), from, to, false)) {
+            sum = Math.addExact(sum, g.total());
+        }
+        return new Spent(sum, support.currency());
     }
 }

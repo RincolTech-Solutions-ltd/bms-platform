@@ -111,24 +111,7 @@ class AiGatewayService implements AiGateway {
         int maxTokens = Math.min(request.maxTokens(), properties.maxTokensPerCall());
         LlmClient.Request sent = new LlmClient.Request(request.messages(), maxTokens, request.json());
         UUID id = UUID.randomUUID();
-        AiCallLog.Request logged = new AiCallLog.Request(
-                id,
-                purpose,
-                askedBy,
-                client.model(),
-                hash(sent),
-                estimateInputTokens(sent),
-                maxTokens,
-                properties.priceCurrency(),
-                start,
-                windows(start, profile.timezone()),
-                new AiCallLog.Limits(
-                        Math.min(config.dailyTokenCap(), properties.platformDailyTokens()),
-                        Math.min(config.dailyCostCapMicro(), properties.platformDailyCostMicro()),
-                        properties.platformDailyTokens(),
-                        properties.platformDailyCostMicro(),
-                        properties.maxInputTokensPerCall()),
-                properties::costMicro);
+        AiCallLog.Request logged = logged(id, purpose, askedBy, client.model(), sent, start, profile, config);
 
         Optional<PromptScreen.Finding> found = PromptScreen.check(sent);
         if (found.isPresent()) {
@@ -159,6 +142,117 @@ class AiGatewayService implements AiGateway {
             return AiResult.fallback(Reason.BREAKER_OPEN, id);
         }
         return network(purpose, id, sent, permit.get(), start, profile.id());
+    }
+
+    // JUSTIFICATION-A3: the request row is shared by complete and the #1148 charge, which the review asked for.
+
+    private AiCallLog.Request logged(
+            UUID id,
+            String purpose,
+            UUID askedBy,
+            String model,
+            LlmClient.Request sent,
+            Instant start,
+            CurrentTenant.Profile profile,
+            AiSettingsService.Effective config) {
+        return new AiCallLog.Request(
+                id,
+                purpose,
+                askedBy,
+                model,
+                hash(sent),
+                estimateInputTokens(sent),
+                sent.maxTokens(),
+                properties.priceCurrency(),
+                start,
+                windows(start, profile.timezone()),
+                new AiCallLog.Limits(
+                        Math.min(config.dailyTokenCap(), properties.platformDailyTokens()),
+                        Math.min(config.dailyCostCapMicro(), properties.platformDailyCostMicro()),
+                        properties.platformDailyTokens(),
+                        properties.platformDailyCostMicro(),
+                        properties.maxInputTokensPerCall()),
+                properties::costMicro);
+    }
+
+    /**
+     * Issue #1148: a call of Ask BMS's chain held against the same caps and logged in the same table. The provider being
+     * wired and the breaker are this gateway's own and do not apply; the input screen is the caller's (its question is
+     * held to a list of report words before it gets here). A failure of ours refuses the call, so nothing goes uncounted.
+     */
+    @Override
+    public Charge charge(String purpose, UUID askedBy, String model, LlmClient.Request request) {
+        if (purpose == null || !PURPOSE.matcher(purpose).matches()) {
+            throw new IllegalArgumentException("purpose must be a lower case word");
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AiGateway.charge must be called outside a transaction");
+        }
+        try {
+            CurrentTenant.Profile profile = tenant.profile();
+            AiSettingsService.Effective config = settings.effective();
+            if (!config.enabled()) {
+                return Charge.refused(Reason.NOT_ENABLED, null);
+            }
+            if (!allowList.allows(profile)) {
+                return Charge.refused(Reason.NOT_ALLOWED, null);
+            }
+            Instant start = clock.now();
+            int maxTokens = Math.min(request.maxTokens(), properties.maxTokensPerCall());
+            LlmClient.Request held = new LlmClient.Request(request.messages(), maxTokens, request.json());
+            String shown =
+                    model == null || model.isBlank() ? "unknown" : model.substring(0, Math.min(100, model.length()));
+            AiCallLog.Request logged = logged(UUID.randomUUID(), purpose, askedBy, shown, held, start, profile, config);
+            AiCallLog.Reservation reservation = callLog.reserve(logged);
+            if (reservation.refused() != null) {
+                log.info(
+                        "ai charge refused tenant={} purpose={} reason={}",
+                        profile.id(),
+                        purpose,
+                        reservation.refused().code());
+                return Charge.refused(reservation.refused(), reservation.id());
+            }
+            return new Charge(reservation.id(), null, logged.estimatedInputTokens(), maxTokens);
+        } catch (RuntimeException e) {
+            log.error(
+                    "ai charge failed internally purpose={} error={}",
+                    purpose,
+                    e.getClass().getSimpleName());
+            return Charge.refused(Reason.INTERNAL_ERROR, null);
+        }
+    }
+
+    @Override
+    public void settle(Charge charge, boolean sent, boolean answered, int inputTokens, int outputTokens) {
+        if (charge == null || !charge.held()) {
+            return;
+        }
+        Instant now = clock.now();
+        UUID id = charge.callId();
+        if (!sent) {
+            quietly("refuse", () -> callLog.refuse(id, now, Reason.PROVIDER_OFF));
+            return;
+        }
+        boolean reported = inputTokens >= 0 && outputTokens >= 0;
+        if (!answered) {
+            quietly(
+                    "fail",
+                    () -> callLog.fail(
+                            id,
+                            now,
+                            Reason.PROVIDER_ERROR,
+                            0,
+                            1,
+                            0,
+                            reported ? inputTokens : -1,
+                            reported ? outputTokens : -1,
+                            properties::costMicro));
+            return;
+        }
+        // An answer without a usage block counts what was reserved, as a failed call keeps its reservation.
+        int in = reported ? inputTokens : (int) Math.min(Integer.MAX_VALUE, charge.estimatedInputTokens());
+        int out = reported ? outputTokens : charge.maxTokens();
+        quietly("succeed", () -> callLog.succeed(id, now, 1, in, out, properties.costMicro(in, out), 0));
     }
 
     /** The network call and its bookkeeping. Every path settles the permit; nothing here throws a provider problem. */

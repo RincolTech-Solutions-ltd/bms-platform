@@ -1344,7 +1344,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   sale's `.cb-text strong` rows (Count stock's shape). #1087 review: `layout/item-scroll-checks.ts` climbs back up through rows
   not yet measured and holds the top row within 1px, in Chromium (`item-list.layout.test.ts`) and WebKit
   (`item-scroll.webkit.layout.test.ts`, in CI's WebKit step), and in 180px steps read three frames on, which found the spacers
-  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition; typing clears the arrow key flag; the live floor check answers an
+  lagging a frame under reduced motion's 1ms transition, so `.ip-local .cb-list` takes no transition.
+  Issue #1166: that check asserts directly that the spacers take no transition. After each step it waits up to 2s for the top
+  row to read the same on three frames running, then holds it within 1px. That wait showed a real 3px jump in WebKit: a row
+  drawn in the view was left to the observer's late report and, once scrolled above the top row, put back as if it had just
+  grown, so every new row is now read in the commit that draws it and the put back moves the top row back to where it was drawn
+  (ADR-156, follow-up for #1166). Three frames on, the row must have moved less than a row (put
+  back before paint); a smaller early jump counts as a late step, and more than 2 late steps of 12 fail. The climb runs once
+  and prints its worst wait. The slowed offline copy mount is timed on 3 pages: median under 1000ms, worst under 2500ms. Typing clears the arrow key flag; the live floor check answers an
   unknown `customer_id` 422 `unknown_customer` as resolve does. Issue #1091: a touch fling in Chromium with touch emulation
   (`item-list.layout.test.ts`, real touch events through CDP) climbs through rows not yet measured with no step back, no blank
   space and no stop after the finger lifts; it found the row divider's border making the first drawn row 1px shorter, so the
@@ -1500,6 +1507,27 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `/staff/retail/cash-summary/why` (screen `cashWhy`: cash book, till and profit read; tour `page-cash-why`). Tests: `RetailCashGapIT`, `CashGapRulesTest`,
   `CashGapSentenceTest`, `cash-why.dom.test.tsx`, `cash-state.test.ts`, `layout/cash-why.layout.test.ts`. Rule 51 of
   `docs/ui-rules.md`.
+- **Built (questions about your own figures, issue #1148 merged with #230, ADR-176, FR-AIA-11):** no migration, no new
+  permission. `core.help.FigureQuestions` (public port, `FigureQuestionsService`): the AI assistant's gate (ADR-037), place
+  names turned into codes (`S1`, `B1`; a word in one place's name only also stands for it, so "Talvina's shop" is
+  answered; a month or short month (Jan, Mar, Dec, Sept), weekday or "will" held by a place name is not a report word), every other word held to a fixed list of report words or nothing is sent
+  (`not_sent`), the asker's Ask BMS hourly ticket, one JSON call per provider through the Ask BMS chain (never Claude, spend
+  reserved, each call also charged to the assistant's caps by `AiGateway.charge`/`settle` in `ai_calls`, reached from `core.help`
+  only through the neutral port `LlmClient.Caps` (`core.ai.internal.AiCaps`), purpose
+  `figure_question`; the tool list is the fixed, cacheable system message) and the choice checked inside the provider loop, so
+  an unusable answer tries the next provider. Amounts use `kernel.Money.display` (the currency's exponent; a currency the currencies table lacks
+  throws); percentages keep their sign; periods use the tenant's time zone. The box shows for sales plus profit readers or lending assistant users. The model only picks; the
+  vertical runs the report query for the
+  asker and writes the sentence and link: `POST /retail/reports/ask` (`AskShopService`: sales, profit, expenses, best shop,
+  stock value, who owes, from the dashboard, the cash book (one `ShopDayCash.expenses` query per shop for the
+  period, with the expenses report's currency) and credit control, each amount labelled with its report's own currency;
+  never cached) and `POST /lending/advisor/questions`
+  (`AskPortfolioService`: outstanding, arrears, collected, disbursed, from `InsightsFigures`); `GET /help/ask/figures` says
+  whether to show the box. PWA: "Ask about your figures" on How do I...? (`help/ask-figures.tsx`). Not built: asking on
+  WhatsApp, a reply to the evening report (no inbound relay; pending ADR-178; the next slice of #1148). Tests:
+  `FigureQuestionsServiceTest`, `FigureNotesServiceTest`, `AiGatewayIT`, `AskShopServiceTest`, `AskPortfolioServiceTest`,
+  `MoneyDisplayTest`, `AskFiguresIT` (both routes over HTTP: permission, a second business, `not_sent`, one answer with a
+  stub provider charged in `ai_calls`), `ask-figures.dom.test.tsx`.
 - **Built (the Cash summary drills like the other reports, issue #1164, ADR-168 as amended, FR-RET-27, FR-RET-31):** no migration, no
   permission. `GET /retail/reports/cash/daily` adds `banking_flag` per day (the banking report's `CashFlag` with the tenant
   tolerance, profit readers only) and `banking_difference_minor` beside it (the banking report's own difference, so the page never
@@ -1589,7 +1617,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `core.imports` | Customer data onboarding (ADR-027): runs, guards and the resumable commit (#127, `V127`); the quarantined upload (#128, `V129`); the canonical template contract `ImportTemplate`, which a vertical registers as a bean and the core reads through the `ImportTemplates` registry with one JSON Schema per template version, and a business's append-only mapping versions `ImportMappings` with the validator (#129, `V139`, fixtures in `fixtures/imports/`); the validation (#130, `V140`) and the review queue (#131, `V141`); the preview `ImportPreview` with the templates' `ImportForecast`, and the dry run, the commit rolled back in one outer transaction, with the report `CommitReport` stored on the run (#132, `V142`); the commit (#133, `V143`): the `import_commit` approval through `core.approvals`, the verified dump, the batches in dependency order with a 10 minute statement timeout, `import_refs` by `ImportRefs.sourceRef` with `CHANGED_SINCE_IMPORT`, opening journals through `core.ledger`, the templates' policy decisions (`ImportTemplate.Policy`) and no side effects from a batch; the reconciliation and the customer's sign-off (#134, `V144`): `ImportReconciliation`, made by the commit as it finishes from the staged rows and the books (the ledger's port, the templates' `ImportBooks`), stored append-only and signed by the tenant admin with `core.imports.sign_off`; the metrics of a run from its stored data, the hypercare defect log and the platform report by slug (`ImportMetrics`, #140, `V148`); depends on `core.approvals`, `core.ledger` and `core.tenancy` | IMP; chapter 13 | 13.4, 6.5 Import tables | 7.11.9 |
 | `core.payments` (ADR-035, issue #213, migration `V54`) | The `PaymentGateway` port, the Pesapal v3 adapter and an in-process fake, payment intents with a database-guarded state machine, the public notification endpoints (hints only), the status checker and poller, the `PurposeHandler` registry, each lender's own merchant account (issue #233, migration `V56`, `docs/runbooks/connect-lender-pesapal-account.md`) and the tenant switch; off unless configured (`docs/runbooks/payments.md`) | PAY; chapter 12 | 6.5 | 7.11.10 |
 | `core.ai` (ADR-037, issue #220, migration `V51`) | The `LlmClient` port and one OpenAI-compatible adapter, the `AiGateway` every caller uses (tenant switch, platform allow-list, daily token and cost caps checked before any network call, circuit breaker, 30 second budget), the `ai_calls` log of counts and a request hash and never text, the settings group `ai` through `AiSettings`, a recording stub refused outside dev and test, and `LlmClientFactory`, the same adapter for a caller with its own providers (Ask BMS, ADR-096); off by default (`docs/runbooks/ai-assistant.md`); depends on no vertical | FR-AIA | 6.13 `ai_calls` | none |
-| `core.help` (ADR-096, issue #20, migration `V108`) | Ask BMS: the help articles read from the app's files with its revision, the question scrub, full-text retrieval filtered to the asker, the provider chain Gemini, Groq, DeepSeek (never Claude) through `core.ai.LlmClientFactory`, the answer cache, the daily question cap and the spend log; off unless `BMS_HELP_ASK_TENANTS` names the business (`docs/runbooks/ask-bms.md`) | HLP | 6.5 `help_ask_questions`, `help_ask_tickets`, `help_ask_spend`, `help_ask_answers` | 7.11.28 |
+| `core.help` (ADR-096, issue #20, migration `V108`) | Ask BMS: the help articles read from the app's files with its revision, the question scrub, full-text retrieval filtered to the asker, the provider chain Gemini, Groq, DeepSeek (never Claude) through `core.ai.LlmClientFactory`, the answer cache, the daily question cap and the spend log; off unless `BMS_HELP_ASK_TENANTS` names the business (`docs/runbooks/ask-bms.md`); the ports `FigureNotes` (ADR-170) and `FigureQuestions` (questions about the business's own figures, the model picking one report query of a vertical's fixed list, behind the AI assistant's gate, ADR-176) | HLP | 6.5 `help_ask_questions`, `help_ask_tickets`, `help_ask_spend`, `help_ask_answers` | 7.11.28 |
 | `core.jobs` | db-scheduler tasks, per-tenant job runner (ADR-008) | 5.4.4 | `scheduled_tasks` | none |
 | `core.operations` | `/version`, readiness, database role guard, the `Idempotency-Key` protocol | NFR-SEC-03 | none | 7.8, 7.11.1 |
 | `lending.manifest` | The vertical's registration with the core | 5.4.3 | none | none |
@@ -2182,6 +2210,11 @@ Accepted (this list is the ADR index):
   using the app) on Quick add and Add many (`paid_from` on the import), Category wording, and `sold_without_cost` on the daily
   profit; amends ADR-101; no migration
 
+- ADR-176 Questions about your own figures: the model picks a report, the application writes the answer (Accepted, #1148,
+  #230): a fixed tool list per vertical, place codes and server-side periods; the query runs for the asker and our code writes
+  the sentence and the report link; no figure or name is sent, only codes and report words (any other word and nothing is
+  sent, keeping FR-AIA-07); behind the ADR-037 assistant's gate and charged to its caps in `ai_calls`; WhatsApp asking left to
+  pending ADR-178
 - ADR-177 The reorder brain reads the evening report's pace (Accepted, #1150): `retail.reports.SalesPace` is the one run-out
   query; recent 4 weeks count twice over 8; `retail_suppliers.lead_days` (V171, default 7) set on its own Delivery days page,
   read from the supplier itself, only a change sent, never making an order, and listed for every supplier in use on Delivery
@@ -2195,6 +2228,9 @@ Accepted (this list is the ADR index):
   `order_not_shareable`); every query also filters on the bound tenant
 
 Pending (cite only as "pending ADR-NNN"):
+
+- ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
+  numbers 175 and 177 are claimed by the open pull requests of #1147 and #1150)
 
 - ADR-012 Credit scoring model beyond the rules-based default
 - ADR-013 USSD aggregator (the SMS half is settled by ADR-036)

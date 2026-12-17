@@ -1,7 +1,7 @@
 package com.rincoltech.bms.lending.insights;
 
+import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.lending.insights.PortfolioFacts.Kind;
-import java.util.Map;
 
 /**
  * The display forms of the facts, from integer minor units, counts and basis points with no floating point
@@ -11,26 +11,16 @@ import java.util.Map;
  */
 public final class FactDisplay {
 
-    /** Currency exponents, as the currencies table seeds them (chapter 6 section 6.4). */
-    private static final Map<String, Integer> EXPONENTS = Map.of("UGX", 0, "KES", 2, "TZS", 2, "USD", 2);
-
     private FactDisplay() {}
 
     /** The digits after the decimal point of an amount in this currency: 0 for shillings. */
     public static int exponent(String currency) {
-        return EXPONENTS.getOrDefault(currency, 0);
+        return Money.exponent(currency);
     }
 
-    /** {@code UGX 1,250,000} or {@code KES 1,250.50}: no floating point touches the amount. */
+    /** {@code UGX 1,250,000} or {@code KES 1,250.50}: the kernel's one display form (issue #1148). */
     public static String money(long minor, String currency) {
-        int exponent = exponent(currency);
-        String digits = String.valueOf(Math.abs(minor));
-        while (digits.length() < exponent + 1) {
-            digits = "0" + digits;
-        }
-        String whole = digits.substring(0, digits.length() - exponent);
-        String fraction = exponent > 0 ? "." + digits.substring(digits.length() - exponent) : "";
-        return (minor < 0 ? "-" : "") + currency + " " + grouped(whole) + fraction;
+        return Money.display(minor, currency);
     }
 
     /** {@code 12.5 percent} from basis points, rounded half up (away from zero) to one decimal, with its minus sign (chapter 14 section 14.1). */

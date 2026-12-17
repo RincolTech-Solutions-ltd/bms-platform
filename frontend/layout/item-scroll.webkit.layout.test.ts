@@ -24,7 +24,7 @@ describe('the whole-list item picker in WebKit as an iPhone 13 (#1087 review)', 
     await page.close();
   });
 
-  it.each([360, 412])('keeps it still too three frames after each big step up at %ipx', async (width) => {
+  it.each([360, 412])('keeps it still too after each big step up, put back before paint and within 1px once settled at %ipx', async (width) => {
     const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width, height: 400 }, reducedMotion: 'reduce' });
     await checkBigStepsHold(page, width);
     await page.close();
