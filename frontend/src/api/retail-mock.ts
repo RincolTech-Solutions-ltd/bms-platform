@@ -18,6 +18,7 @@ import { createDocumentsMock } from './retail-documents-mock';
 import { createReturnsMock } from './retail-returns-mock';
 import { createPurchasingMock } from './retail-purchasing-mock';
 import { demoShopSeed } from './retail-mock-demo-shop';
+import { pictureSvg } from '../help/videos/pictures.mjs';
 import { barcodeKey, checkBarcode, scanKeys, shopEan } from '../areas/staff/retail/barcode-state';
 import { bigDrop } from '../areas/staff/retail/maths';
 import { baseCostMinor, listedWord } from '../areas/staff/retail/units-state';
@@ -634,6 +635,35 @@ export function createMockRetail(): RetailApi {
     }
     return plan.length;
   };
+  // The clothes-shop seed (walkthrough slice 1, issue #1198): its items with sizes and colours, made as createFamily makes them,
+  // with each size and colour's stock, and the made-up pictures drawn in code (never a real photo) as the item photos: a plain
+  // item's one photo, and an item with sizes its main photo then one photo per colour, which that colour's sizes show (ADR-184).
+  const drawn = (picture: { kind: string; colour: string }): string => {
+    const id = nextId('ph');
+    photos.set(id, new Blob([pictureSvg(picture.kind, picture.colour)], { type: 'image/svg+xml' }));
+    return id;
+  };
+  for (const [code, picture] of Object.entries(SEED?.photos ?? {})) {
+    const p = [...products.values()].find((x) => x.code === code);
+    if (p) setGallery('product', p.id, [{ id: drawn(picture) }]);
+  }
+  for (const seeded of SEED?.families ?? []) {
+    const category = cats.find((c) => c.name === seeded.category);
+    if (!category) continue;
+    const [baseCode, n] = freeCode(category);
+    category.next = n + 1;
+    const id = nextId('f');
+    families.set(id, { id, name: seeded.name, baseCode, category: category.name, unit: seeded.unit, version: 1, createdAt: new Date().toISOString() });
+    addPlanned(id, seeded.sizes, seeded.colours, undefined, seeded.costMinor, seeded.sellMinor, 0);
+    [...products.values()].filter((p) => p.familyId === id).forEach((p, i) => {
+      const [shop, store] = seeded.stock(p.size, p.colour, i);
+      balances.set(`${BRANCH_A}|${p.id}`, shop * 1000);
+      balances.set(`${BRANCH_B}|${p.id}`, store * 1000);
+    });
+    const main = { id: drawn(seeded.picture) };
+    const perColour = seeded.picture.eachColour ? seeded.colours.map((colour) => ({ id: drawn({ kind: seeded.picture.kind, colour }), colour })) : [];
+    setGallery('family', id, [main, ...perColour].slice(0, 8));
+  }
   /** The item as the server answers it: its variants in order, each with its stock, and the item's stock per branch. */
   const familyOf = (id: string): Family => {
     const f = families.get(id) ?? refuse(404, 'not_found', 'That could not be found.');
@@ -669,7 +699,7 @@ export function createMockRetail(): RetailApi {
     listProducts: ({ query, branchId }) =>
       delay([...products.values()].filter((p) => p.active !== false && matches(p, query)).map((p): Product => {
         const row: Product = {
-          id: p.id, code: p.code, description: p.description, category_id: categoryId(p.category), category: p.category, unit: p.unit, unit_id: unitRows.find((u) => u.name === p.unit)?.id, sell_minor: p.sellMinor, currency: 'UGX', active: true, ...photoOf(p), ...barcodesOf(p.id), ...packsOf(p.id),
+          id: p.id, code: p.code, description: p.description, category_id: categoryId(p.category), category: p.category, unit: p.unit, unit_id: unitRows.find((u) => u.name === p.unit)?.id, sell_minor: p.sellMinor, currency: 'UGX', active: true, ...variantOf(p), ...photoOf(p), ...barcodesOf(p.id), ...packsOf(p.id),
         };
         if (branchId) {
           row.qty = fromMilli(bal(branchId, p.id));

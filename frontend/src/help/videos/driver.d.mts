@@ -4,3 +4,4 @@ export declare const DARK: string;
 export declare const OVERLAY: string;
 export declare const TOP_HEAVY: string;
 export declare function overlayInit(first: [number, string, 'top' | 'bottom']): string;
+export declare const TEST_PAUSE: number;

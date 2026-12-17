@@ -192,3 +192,93 @@ describe('DoneToast (#682)', () => {
     expect(screen.getByRole('status').textContent).toBe('Member saved');
   });
 });
+
+// Issue #1203: "Added Baby bodysuit (0-3m, White). Type how many." sat over that very Counted box for its whole life, and on a
+// phone over the box just above the keyboard. A toast at the bottom that would cover the focused field shows at the top instead.
+describe('a toast clear of the field being typed in', () => {
+  const box = (top: number, height: number) => ({ top, bottom: top + height, left: 16, right: 396, width: 380, height, x: 16, y: top, toJSON: () => ({}) }) as DOMRect;
+  /** The toast at the bottom of a 900 high phone screen, and each field where its data-top says. */
+  function layout() {
+    return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('toast')) return this.classList.contains('toast-top') ? box(24, 48) : box(820, 48);
+      const top = Number(this.dataset.top ?? -1);
+      return top < 0 ? box(0, 0) : box(top, 48);
+    });
+  }
+
+  it('moves to the top when the focused box sits where the toast would be, and stays at the bottom otherwise', () => {
+    const rects = layout();
+    render(
+      <>
+        <label>Counted <input data-top="830" /></label>
+        <label>Search <input data-top="120" /></label>
+      </>,
+    );
+    (screen.getByLabelText('Counted') as HTMLInputElement).focus();
+    const { unmount } = render(<Toast message="Added Baby bodysuit (0-3m, White). Type how many." tone="success" />);
+    const toast = screen.getByRole('status');
+    expect(toast.classList.contains('toast-top')).toBe(true);
+    // The person goes on to a box clear of the bottom: the toast goes back down.
+    act(() => (screen.getByLabelText('Search') as HTMLInputElement).focus());
+    expect(toast.classList.contains('toast-top')).toBe(false);
+    // And up again when the focus comes back to the covered box.
+    act(() => (screen.getByLabelText('Counted') as HTMLInputElement).focus());
+    expect(toast.classList.contains('toast-top')).toBe(true);
+    unmount();
+    // With the focus on the box at the top, the toast stays at the bottom as always.
+    (screen.getByLabelText('Search') as HTMLInputElement).focus();
+    render(<Toast message="Added LED bulb 9W screw. Type how many." tone="success" />);
+    expect(screen.getByRole('status').className).toBe('toast toast-success');
+    rects.mockRestore();
+  });
+
+  it('stays at the bottom for a field so tall the top would cover it too', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('toast')) return box(820, 48);
+      return this.tagName === 'TEXTAREA' ? box(10, 880) : box(0, 0);
+    });
+    render(<label>Note <textarea /></label>);
+    (screen.getByLabelText('Note') as HTMLTextAreaElement).focus();
+    render(<Toast message="Saved" tone="success" />);
+    expect(screen.getByRole('status').classList.contains('toast-top')).toBe(false);
+    rects.mockRestore();
+  });
+
+  it('checks again when a box inside the page scrolls the field under it', () => {
+    let fieldTop = 300;
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('toast')) return this.classList.contains('toast-top') ? box(24, 48) : box(820, 48);
+      return this.tagName === 'INPUT' ? box(fieldTop, 48) : box(0, 0);
+    });
+    render(<div data-testid="scroller"><label>Counted <input /></label></div>);
+    (screen.getByLabelText('Counted') as HTMLInputElement).focus();
+    render(<Toast message="Added Test Soap. Type how many." tone="success" />);
+    const toast = screen.getByRole('status');
+    expect(toast.classList.contains('toast-top')).toBe(false);
+    fieldTop = 830;
+    act(() => { fireEvent.scroll(screen.getByTestId('scroller')); });
+    expect(toast.classList.contains('toast-top')).toBe(true);
+    rects.mockRestore();
+  });
+
+  it('never moves for a focused button, only for a box being typed in', () => {
+    const rects = layout();
+    render(<button type="button" data-top="830">Record sale</button>);
+    screen.getByRole('button', { name: 'Record sale' }).focus();
+    render(<Toast message="Sale saved" tone="success" />);
+    expect(screen.getByRole('status').classList.contains('toast-top')).toBe(false);
+    rects.mockRestore();
+  });
+
+  it('moves when the focus lands on the new line a moment after the toast is raised', async () => {
+    const rects = layout();
+    render(<label>Quantity <input data-top="826" /></label>);
+    render(<Toast message="Added T-shirt (M, Black). Type how many." tone="success" />);
+    const toast = screen.getByRole('status');
+    expect(toast.classList.contains('toast-top')).toBe(false);
+    act(() => (screen.getByLabelText('Quantity') as HTMLInputElement).focus());
+    expect(toast.classList.contains('toast-top')).toBe(true);
+    rects.mockRestore();
+  });
+});
+

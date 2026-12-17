@@ -7,6 +7,7 @@ import { retail, type LocationBranch, type LocationRow, type StockByLocation } f
 import { branchLabel } from '../../../auth/branch';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { CategoryLabel, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
@@ -34,7 +35,7 @@ export function groupsOf(branches: LocationBranch[]): { role: string; branches: 
 function Qty({ qty, unit, negative }: { qty: string; unit?: string; negative?: boolean }) {
   return (
     <>
-      {showQty(qty)}{unit ? ` ${unit}` : ''}
+      {qtyWords(qty, unit)}
       {negative && <div className="rt-flag">Negative</div>}
     </>
   );
@@ -109,11 +110,11 @@ export function LocationList({ report }: { report: StockByLocation }) {
             {groups.map((g) => (
               <div key={g.role} className="rt-row">
                 <span>{roleName(g.role)}</span>
-                <span className="num">{showQty(subtotalOf(r, g.role))} {r.unit}</span>
+                <span className="num">{qtyWords(subtotalOf(r, g.role), r.unit)}</span>
               </div>
             ))}
             {Number(r.in_transit_qty ?? '0') > 0 && (
-              <div className="rt-row"><span>On the way</span><span className="num">{showQty(r.in_transit_qty ?? '0')} {r.unit}</span></div>
+              <div className="rt-row"><span>On the way</span><span className="num">{qtyWords(r.in_transit_qty ?? '0', r.unit)}</span></div>
             )}
             {r.combined_value_minor !== undefined && <p className="hint">Value at cost {money(r.combined_value_minor)}</p>}
             <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>

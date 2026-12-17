@@ -60,6 +60,11 @@ const type = (v: string) => fireEvent.change(field(), { target: { value: v } });
 // (review round 6, finding 2: this is what lets a separator from the previous grouped display reach the next change).
 const press = (key: string) => fireEvent.change(field(), { target: { value: field().value + key } });
 const saveButton = () => screen.getByRole('button', { name: /^Record sale/ }) as HTMLButtonElement;
+/** The amount's error under the field, said once the field is left (issue #1153: never on each key). */
+const saidOnLeave = () => {
+  fireEvent.blur(field());
+  return document.getElementById('amount-received-error')?.textContent ?? '';
+};
 const totalLine = () => document.querySelector('.rt-total-hero')?.textContent;
 const pay = (name: string) => fireEvent.click(screen.getByLabelText(name));
 
@@ -91,7 +96,7 @@ describe('amount received on the sale form', () => {
     await addBoth();
     expect(totalLine()).toBe('Total UGX 15,500');
     type('10000');
-    expect(screen.getByRole('alert').textContent).toBe('Enter at least the total, UGX 15,500.');
+    expect(saidOnLeave()).toBe('Enter at least the total, UGX 15,500.');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     expect(screen.queryByTestId('change-due')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Exact' }));
@@ -103,21 +108,52 @@ describe('amount received on the sale form', () => {
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();
   });
 
+  // Issue #1153: "Enter at least the total, UGX 2,000" flashed red under 5, 50 and 500 while 5,000 was typed.
+  it('says nothing while the amount is typed, and the shortfall once the field is left', async () => {
+    open();
+    await addBoth();
+    field().focus();
+    for (const typed of ['5', '50', '500', '5000']) {
+      press(typed.slice(-1));
+      expect(document.getElementById('amount-received-error'), typed).toBeNull();
+      expect(screen.queryByText(/Enter at least the total/), typed).toBeNull();
+      expect(field().getAttribute('aria-invalid'), typed).toBe('false');
+    }
+    // Still held: Record sale is not ready, and the field is marked for a press to lead to.
+    expect(saveButton().getAttribute('data-not-ready')).toBe('true');
+    expect(field().hasAttribute('data-needed')).toBe(true);
+    fireEvent.blur(field());
+    expect(document.getElementById('amount-received-error')?.textContent).toBe('Enter at least the total, UGX 15,500.');
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('says the shortfall when Record sale is pressed with the field never left, and leads to it', async () => {
+    open();
+    await addBoth();
+    field().focus();
+    type('5000');
+    expect(screen.queryByText(/Enter at least the total/)).toBeNull();
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('Enter at least the total, UGX 15,500.')).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+    expect(createSale).not.toHaveBeenCalled();
+  });
+
   it('refuses a negative, a decimal and a non numeric entry, and a very large one, each still grouped as typed', async () => {
     open();
     await addBoth();
     type('-5000');
-    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    expect(saidOnLeave()).toMatch(/cannot be negative/);
     expect(field().value).toBe('-5,000');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     type('20000.50');
-    expect(screen.getByRole('alert').textContent).toMatch(/whole shillings/);
+    expect(saidOnLeave()).toMatch(/whole shillings/);
     expect(field().value).toBe('20,000.50');
     type('twenty');
-    expect(screen.getByRole('alert').textContent).toMatch(/numbers only/);
+    expect(saidOnLeave()).toMatch(/numbers only/);
     expect(field().value).toBe('twenty');
     type('99999999999999999999');
-    expect(screen.getByRole('alert').textContent).toMatch(/too large/);
+    expect(saidOnLeave()).toMatch(/too large/);
     expect(field().value).toBe('99,999,999,999,999,999,999');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
     type('1,000,000');
@@ -138,7 +174,7 @@ describe('amount received on the sale form', () => {
     }
     type('-30000');
     expect(field().value).toBe('-30,000');
-    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    expect(saidOnLeave()).toMatch(/cannot be negative/);
   });
 
   // JUSTIFICATION-A3: review verdict on head fcf6e33, must-fix 1: the test above sets the whole invalid value in
@@ -151,12 +187,12 @@ describe('amount received on the sale form', () => {
     expect(field().value).toBe('-1,000');
     press('0');
     expect(field().value).toBe('-10,000');
-    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    expect(saidOnLeave()).toMatch(/cannot be negative/);
     type('-30000');
     expect(field().value).toBe('-30,000');
     fireEvent.change(field(), { target: { value: field().value.slice(0, -1) } }); // backspace: "-30,000" -> "-30,00"
     expect(field().value).toBe('-3,000');
-    expect(screen.getByRole('alert').textContent).toMatch(/cannot be negative/);
+    expect(saidOnLeave()).toMatch(/cannot be negative/);
   });
 
   // JUSTIFICATION-A3: review round 6, finding 2: the test above sets each whole value directly, never typing a key

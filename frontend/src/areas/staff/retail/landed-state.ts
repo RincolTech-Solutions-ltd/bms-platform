@@ -1,6 +1,7 @@
 import { RETAIL_CURRENCY, type GoodsReceipt, type LandedCostLine, type LandedCostRequest } from '../../../api/retail';
 import { formatMinor, parseMinor } from '../../../components/money';
-import { milliOf, parseQty, qtyString, showQty } from './maths';
+import { milliOf, parseQty, qtyString } from './maths';
+import { qtyWords } from './units-state';
 
 // Landed cost (issue #199): freight, duty, clearing, insurance and other charges of one payee, spread over received lines. These are
 // the pure rules of the form: the running figures a person sees before the server's own preview, which decides. Money is integer
@@ -250,7 +251,7 @@ export function costEffectWords(l: LandedCostLine): string {
 }
 
 /** The quantity of a line for people, with its unit. */
-export const lineQtyWords = (qty: string | undefined, unit: string | undefined): string => `${showQty(qty ?? '0')} ${unit ?? ''}`.trim();
+export const lineQtyWords = (qty: string | undefined, unit: string | undefined): string => qtyWords(qty ?? '0', unit);
 
 /** True when any line carries the figures only retail.profit.read sees. */
 export const hasProfitFigures = (lines: LandedCostLine[] | undefined): boolean => (lines ?? []).some((l) => l.to_inventory_minor !== undefined);

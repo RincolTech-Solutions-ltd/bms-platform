@@ -1386,7 +1386,8 @@ export const MONEY_INPUT_ALLOWLIST: Record<string, string> = {
   // whole number) and groupDigitRuns()/nextCaretKept() (an invalid entry, review verdict on head 793a6e2 must-fix
   // 1), not the full MoneyAmountInput component, since readReceived (sale-change-state.ts) must still see the raw
   // typed text, a leading "-" or "+", a decimal point and a letter included, to give its own plain-words error for
-  // each; the component's own keystroke rejection would make that text unreachable. Still a raw <input>, so still found.
+  // each; the component's own keystroke rejection would make that text unreachable. Still a raw <input>, so still found
+  // (drawn by ReceivedBox, the shared Field's control since issue #1153: its error on leave or send, never on each key).
   'areas/staff/retail/sale-change.tsx input #1': 'amount received groups live but keeps its own raw text for readReceived\'s own negative, decimal and non-numeric errors',
   'areas/staff/lending/renew.tsx Field #1': 'what is collected now on a renewal, in the loan\'s own currency, which may have cents; moved to #1029',
   'areas/staff/lending/waive-item.tsx Field #1': 'the amount of a loan waived, in the loan\'s own currency, which may have cents; moved to #1029',

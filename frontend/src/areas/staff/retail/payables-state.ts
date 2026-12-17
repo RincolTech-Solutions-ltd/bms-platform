@@ -6,6 +6,7 @@ import {
 import { WORDS } from '../../../app/glossary';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showQty } from './maths';
+import { qtyWords } from './units-state';
 import { MIN_REASON } from './account-state';
 
 // Optional purchasing (ADR-033, issue #198): the pure rules of the supplier invoice form, the supplier payment form and the
@@ -82,7 +83,7 @@ export const billLinesTotal = (form: BillForm): number => ticked(form).reduce((s
 export function billLineProblem(l: BillLineForm): string | null {
   const qty = parseQty(l.qty);
   if (qty === null) return 'Enter how many the supplier billed, as a number above zero.';
-  if (qty > milliOf(l.unbilledQty)) return `At most ${showQty(l.unbilledQty)} ${l.unit} arrived and are not yet on an invoice.`;
+  if (qty > milliOf(l.unbilledQty)) return `At most ${qtyWords(l.unbilledQty, l.unit)} arrived and are not yet on an invoice.`;
   if (parseMinor(l.price, RETAIL_CURRENCY) === null) return 'Enter the supplier\'s price for one, in whole shillings.';
   return null;
 }

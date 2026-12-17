@@ -5,6 +5,8 @@
 // sets. A production build never holds the mock, so it never holds this file either. The names a viewer reads on the screen are plain shop names, never "demo" or "fabricated" (ADR-183): the
 // video shows a shop, and the code, the tests and the ADRs say it is made up.
 
+import { CLOTHES_SHOP } from './retail-mock-clothes-shop';
+
 export interface DemoShopSeed {
   fabricated: true;
   /** The business name on a receipt. */
@@ -19,6 +21,30 @@ export interface DemoShopSeed {
   stock: Record<string, [number, number]>;
   customers: { name: string; contact: string }[];
   suppliers: string[];
+  /**
+   * Items with sizes and colours (issue #384), made as the server makes them: the variants of every size in every colour, with
+   * the item's prices, and each one's pieces at the shop and the store. The clothes-shop seed has them (walkthrough slice 1).
+   */
+  families?: SeedFamily[];
+  /** Made-up pictures of the plain items, by item code: the kind of drawing and its colour (src/help/videos/pictures.mjs). */
+  photos?: Record<string, SeedPicture>;
+}
+
+/** A made-up picture: a garment or bedding drawing in one colour (src/help/videos/pictures.mjs). */
+export interface SeedPicture { kind: string; colour: string }
+
+export interface SeedFamily {
+  category: string;
+  name: string;
+  unit: string;
+  costMinor: number;
+  sellMinor: number;
+  sizes: string[];
+  colours: string[];
+  /** Pieces at the shop and at the store of one size and colour. */
+  stock: (size: string | undefined, colour: string | undefined, index: number) => [number, number];
+  /** The item's photo; with `eachColour` every size and colour gets the drawing in its own colour too. */
+  picture: SeedPicture & { eachColour?: boolean };
 }
 
 export const DEMO_SHOP: DemoShopSeed = {
@@ -62,7 +88,10 @@ export const NEW_SHOP: DemoShopSeed = { ...DEMO_SHOP, branches: DEMO_SHOP.branch
  */
 export const UNNAMED_SHOP: DemoShopSeed = { ...NEW_SHOP, branches: [{ code: 'HQ', name: 'Head Office', is_head_office: true }] };
 
-/** The seed the mock runs on: the Demo Shop, the new shop or the unnamed shop when VITE_RETAIL_MOCK_SEED asks for it, else none. */
+/**
+ * The seed the mock runs on: the Demo Shop, the new shop, the unnamed shop or the clothes and bedding shop when
+ * VITE_RETAIL_MOCK_SEED asks for it, else none.
+ */
 export function demoShopSeed(flag: string | undefined): DemoShopSeed | undefined {
-  return flag === 'demo-shop' ? DEMO_SHOP : flag === 'new-shop' ? NEW_SHOP : flag === 'unnamed-shop' ? UNNAMED_SHOP : undefined;
+  return flag === 'demo-shop' ? DEMO_SHOP : flag === 'new-shop' ? NEW_SHOP : flag === 'unnamed-shop' ? UNNAMED_SHOP : flag === 'clothes-shop' ? CLOTHES_SHOP : undefined;
 }

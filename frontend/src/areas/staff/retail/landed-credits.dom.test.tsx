@@ -282,10 +282,10 @@ describe('the new credit note page', () => {
     const before = Number((await retail.listProducts({ query: 'P003', branchId: BRANCH }))[0]?.qty);
     const { router } = mount('/supplier-credits/new', SupplierCreditNewPage, `/staff/retail/supplier-credits/new?bill=${bill.id}`);
     const card = await screen.findByTestId('credit-line-0', undefined, wait);
-    expect(card.textContent).toMatch(/billed 10 piece at UGX 3,500 each/);
-    expect(card.textContent).toMatch(/Up to 10 piece can still be sent back/);
+    expect(card.textContent).toMatch(/billed 10 pieces at UGX 3,500 each/);
+    expect(card.textContent).toMatch(/Up to 10 pieces can still be sent back/);
     type(/Quantity of LED bulb 9W screw sent back/, '11');
-    expect(within(card).getByRole('alert').textContent).toMatch(/at most 10 piece/i);
+    expect(within(card).getByRole('alert').textContent).toMatch(/at most 10 pieces/i);
     type(/Quantity of LED bulb 9W screw sent back/, '2');
     expect(screen.getByTestId('credit-line-total-0').textContent).toContain('UGX 7,000');
     type("Supplier's credit note number", 'CN-77');
@@ -338,8 +338,8 @@ describe('the new credit note page', () => {
     await retail.createSupplierCredit({ bill_id: bill.id ?? '', kind: 'goods', supplier_ref: 'CN-1', total_minor: 14000, reason: 'Damaged', lines: [{ bill_line_id: bill.lines?.[0]?.id ?? '', qty: '4' }] }, key());
     mount('/supplier-credits/new', SupplierCreditNewPage, `/staff/retail/supplier-credits/new?bill=${bill.id}`);
     const card = await screen.findByTestId('credit-line-0', undefined, wait);
-    await waitFor(() => expect(card.textContent).toMatch(/Earlier credit notes took 4 piece/), wait);
-    expect(card.textContent).toMatch(/Up to 6 piece can still be sent back/);
+    await waitFor(() => expect(card.textContent).toMatch(/Earlier credit notes took 4 pieces and /), wait);
+    expect(card.textContent).toMatch(/Up to 6 pieces can still be sent back/);
   });
 });
 

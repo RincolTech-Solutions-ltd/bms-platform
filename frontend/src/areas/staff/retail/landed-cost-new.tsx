@@ -15,7 +15,7 @@ import {
   CHARGE_KINDS, SPREAD_METHODS, addReceipt, blankCharge, blankLanded, buildLandedRequest, chargeProblem, chargesTotal, landedProblem, lineProblem, methodWords, previewKey, removeReceipt,
   sharesLeft, tickedLines, typedTotal, type ChargeForm, type GoodsLineForm, type LandedForm,
 } from './landed-state';
-import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, money } from './ui';
@@ -89,7 +89,7 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
           <strong>Share over {line.description}</strong>
-          <span className="hint"> {showQty(line.qty)} {line.unit} received, worth {money(line.valueMinor)}</span>
+          <span className="hint"> {qtyWords(line.qty, line.unit)} received, worth {money(line.valueMinor)}</span>
         </span>
       </label>
       {line.ticked && method === 'weight' && (

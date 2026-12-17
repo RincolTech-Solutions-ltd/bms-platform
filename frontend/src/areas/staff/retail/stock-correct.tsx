@@ -7,6 +7,7 @@ import { useStaff } from '../context';
 import { showWhen } from './catalogue-products';
 import { usePersistedDraft } from './idempotency';
 import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { holds, holdsAt } from './permissions';
 import { REASONS, correctionRequest, correctionWords, differenceWords, movementTitle, quantityProblem, signedQty, type ReasonCode } from './stock-correct-state';
 import { Problem, WaitingForApproval } from './ui';
@@ -76,7 +77,7 @@ function QuantityForm({ row, branchId, onDone, onWaiting }: { row: StockRow; bra
       discard();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       // ADR-091: a correction worth the business's amount waits for an administrator; the quantity stays as it is until then.
-      if (isWaiting(done)) onWaiting(`Changing ${row.description} to ${showQty(draft.qty)} ${row.unit ?? ''} waits for an administrator.`);
+      if (isWaiting(done)) onWaiting(`Changing ${row.description} to ${qtyWords(draft.qty, row.unit)} waits for an administrator.`);
       else onDone();
     },
     onError: (error) => {
@@ -95,7 +96,7 @@ function QuantityForm({ row, branchId, onDone, onWaiting }: { row: StockRow; bra
       }
     },
     onSettled: () => { sending.current = false; },
-    meta: { success: (r: Awaited<ReturnType<typeof retail.correctStock>>) => (!r ? `Stock of ${row.description ?? 'the item'} corrected` : isWaiting(r) ? null : `Stock of ${row.description ?? 'the item'} corrected to ${showQty(r.new_qty ?? '0')} ${row.unit ?? ''}`.trim()) },
+    meta: { success: (r: Awaited<ReturnType<typeof retail.correctStock>>) => (!r ? `Stock of ${row.description ?? 'the item'} corrected` : isWaiting(r) ? null : `Stock of ${row.description ?? 'the item'} corrected to ${qtyWords(r.new_qty ?? '0', row.unit)}`) },
   });
   const difference = differenceWords(draft.qty, shown, row.unit);
   const press = () => {
@@ -105,7 +106,7 @@ function QuantityForm({ row, branchId, onDone, onWaiting }: { row: StockRow; bra
   };
   return (
     <form className="stack" aria-label="Correct the quantity" onSubmit={(e) => { e.preventDefault(); press(); }}>
-      {!rereading && <p>In stock now: <strong>{showQty(shown)} {row.unit}</strong>.</p>}
+      {!rereading && <p>In stock now: <strong>{qtyWords(shown, row.unit)}</strong>.</p>}
       {restarted !== null && <p role="status" className="hint">The quantity on the list changed to {showQty(restarted)}; type it again.</p>}
       {rereading && <p role="status" className="hint">The quantity changed while you were typing. Reading the list again.</p>}
       <label htmlFor="correct-qty">Right quantity ({row.unit})</label>

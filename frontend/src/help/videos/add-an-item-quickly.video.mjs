@@ -11,6 +11,7 @@ export default {
   title: 'How to add your first item',
   seed: 'new-shop',
   start: '/staff/retail',
+  stagingSkip: 'a first-day shop with no item; staging has no such business yet (slice 4)',
   steps: [
     {
       caption: 'Tap Add your first item',

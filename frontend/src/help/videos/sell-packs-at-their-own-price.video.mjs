@@ -8,6 +8,7 @@ export default {
   article: 'sell-packs-at-their-own-price',
   title: 'How to sell a carton at its own price',
   start: '/staff/retail/stock',
+  stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {
     // The Demo Shop has a carton unit, and its owner asks for a minimum profit of UGX 300 on every piece.
     await d.seed(async (retail) => {

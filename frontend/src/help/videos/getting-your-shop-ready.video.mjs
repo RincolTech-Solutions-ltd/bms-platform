@@ -9,6 +9,7 @@ export default {
   title: 'How to get your shop ready: your first item and your first sale',
   seed: 'new-shop',
   start: '/staff/retail',
+  stagingSkip: 'a first-day shop with no item; staging has no such business yet (slice 4)',
   steps: [
     {
       caption: 'Tap Add your first item',
