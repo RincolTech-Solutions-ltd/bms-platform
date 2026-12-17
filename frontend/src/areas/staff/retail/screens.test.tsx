@@ -403,7 +403,7 @@ describe('walk-through fixes (#112)', () => {
     const store = new Map([[`retail-draft:transfer:${adminId}:${branch}`, JSON.stringify({ key: 'test-key-1', draft })]]);
     vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: () => undefined, removeItem: () => undefined });
     const html = page('admin', <TransferForm fromBranchId={branch} />);
-    expect(html).toContain('Only 12 piece in stock at this branch.');
+    expect(html).toContain('Only 12 pieces in stock at this branch.');
     expect(html).toMatch(/<button type="submit" data-tour="transfer-save" class="rt-primary busy-button" data-not-ready="true">Move stock<\/button>/);
 
   });

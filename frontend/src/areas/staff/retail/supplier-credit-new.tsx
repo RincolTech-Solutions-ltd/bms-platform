@@ -11,7 +11,8 @@ import {
   type CreditForm, type CreditLineForm,
 } from './credits-state';
 import { usePersistedDraft } from './idempotency';
-import { qtyString, showQty } from './maths';
+import { qtyString } from './maths';
+import { qtyWords } from './units-state';
 import { showDate } from './transfers';
 import { Gate, Problem, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -59,9 +60,9 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
       <p>
         <strong>{line.description}</strong> from {line.receiptNo}
         <span className="hint">
-          {' '}The invoice billed {showQty(line.billedQty)} {line.unit} at {money(line.unitPriceMinor)} each, {money(line.lineTotalMinor)} in all.
-          {line.creditedMilli > 0 || line.creditedMinor > 0 ? ` Earlier credit notes took ${showQty(qtyString(line.creditedMilli))} ${line.unit} and ${money(line.creditedMinor)}.` : ''}
-          {kind === 'goods' ? ` Up to ${showQty(qtyString(leftQtyMilli(line)))} ${line.unit} can still be sent back.` : ` Up to ${money(leftMinor(line))} can still be taken off.`}
+          {' '}The invoice billed {qtyWords(line.billedQty, line.unit)} at {money(line.unitPriceMinor)} each, {money(line.lineTotalMinor)} in all.
+          {line.creditedMilli > 0 || line.creditedMinor > 0 ? ` Earlier credit notes took ${qtyWords(qtyString(line.creditedMilli), line.unit)} and ${money(line.creditedMinor)}.` : ''}
+          {kind === 'goods' ? ` Up to ${qtyWords(qtyString(leftQtyMilli(line)), line.unit)} can still be sent back.` : ` Up to ${money(leftMinor(line))} can still be taken off.`}
         </span>
       </p>
       {kind === 'goods' ? (

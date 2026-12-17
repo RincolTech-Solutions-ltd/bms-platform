@@ -326,6 +326,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const [receipt, setReceipt] = useState<File | null>(null);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
+  // Issue #1203: a line's problem ("Enter a quantity for at least one branch.") shows once the person has left that line or
+  // pressed Save, never the moment it is added while its boxes are still to be typed. Keyed by the line's card key.
+  const [leftLines, setLeftLines] = useState<ReadonlySet<string>>(() => new Set());
+  const leaveLine = (key: string) => setLeftLines((was) => (was.has(key) ? was : new Set(was).add(key)));
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
   const save = useMutation({
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved') },
@@ -352,6 +356,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     onSuccess: (result) => {
       setReceipt(null);
       setTried(false);
+      setLeftLines(new Set());
       if (!isKept(result)) {
         // Edit (issue #830): with no new photo chosen, the edited delivery keeps the photo of the one it replaces, as an expense does.
         if (receipt || !replaces?.id || !replaces.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt);
@@ -446,7 +451,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const editOffline = (replaces !== undefined || fromEdit) && entries.offlineMode;
 
   // Issue #1045 (review of #1046): a delivery kept on the phone, or the next one after it, starts with no message about the supplier.
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); entries.another(); }} newLabel="Record another delivery" />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); setLeftLines(new Set()); entries.another(); }} newLabel="Record another delivery" />;
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); if (!blocked && !save.isPending && !editOffline) entry.check(); }}
@@ -485,8 +490,13 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         const factor = lineFactor(l);
         const newCost = enteredCost !== null && pack ? (factor ? baseCostMinor(enteredCost, factor) : null) : enteredCost;
         const sizeDiffers = pack !== undefined && factor !== null && factor !== undefined && !sameFactor(factor, pack.factor);
+        const lineKey = `${l.product.id}-${i}`;
         return (
-          <div key={`${l.product.id}-${i}`} className="rt-card line-card">
+          <div
+            key={lineKey}
+            className="rt-card line-card"
+            onBlur={(e) => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) leaveLine(lineKey); }}
+          >
             {flashOf(String(i))}
             <strong>{l.product.description}</strong>
             {packs.length > 0 && (
@@ -565,7 +575,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               {newSell !== null && newSell !== l.product.sell_minor ? `Sell price will change from ${money(l.product.sell_minor ?? 0)} to ${money(newSell)}.` : 'Sell price stays the same.'}
               {canProfit && newCost !== null && l.product.cost_minor !== undefined && newCost !== l.product.cost_minor ? ` Last paid will change from ${money(l.product.cost_minor)} to ${money(newCost)}.` : ''}
             </p>
-            {problems[i] && <p className="rt-flag">{problems[i]}</p>}
+            {problems[i] && (tried || leftLines.has(lineKey)) && <p className="rt-flag" data-testid={`line-problem-${i}`}>{problems[i]}</p>}
             <button type="button" className="btn-ghost" onClick={() => setLines((ls) => ls.filter((_, n) => n !== i))} aria-label={`Remove ${l.product.description}`}>Remove</button>
           </div>
         );
@@ -664,7 +674,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       </ActionBar>
 
       {lines.length > 0 && !save.isPending && (
-        <button type="button" onClick={() => { discard(); setReceipt(null); setTried(false); save.reset(); }}>Clear this purchase</button>
+        <button type="button" onClick={() => { discard(); setReceipt(null); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</button>
       )}
       {toast}
     </form>

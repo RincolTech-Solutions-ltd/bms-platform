@@ -5,6 +5,7 @@ import { retailAnalytics, type AnalysisRow, type SalesAnalysis, type StockedItem
 import { SkeletonList } from '../../../components/states';
 import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, defaultRange, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
 import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
@@ -37,7 +38,7 @@ function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]
             <tr key={r.id ?? r.label}>
               <td>
                 {title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown')}
-                <br /><span className="hint">{showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''} sold{r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span>
+                <br /><span className="hint">{qtyWords(r.qty ?? '0', r.unit)} sold{r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span>
               </td>
               <td className="num">
                 {moneyOrNone(r.gross_profit_minor)}
@@ -66,7 +67,7 @@ function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]
             <td>
               {title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown')}
               {r.code && <><br /><span className="hint">{r.code}</span></>}
-              {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''} sold{profit && r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span></>}
+              {phone && <><br /><span className="hint">{qtyWords(r.qty ?? '0', r.unit)} sold{profit && r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span></>}
             </td>
             {!phone && <td className="num">{showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''}</td>}
             <td className="num">

@@ -108,9 +108,9 @@ export function lineCostMinor(baseMilli: number, costMinor: number): number {
   return Number((BigInt(baseMilli) * BigInt(costMinor) + 500n) / 1000n);
 }
 
-/** A sale line's quantity as it was entered: "2 carton" for a pack line, the base quantity otherwise. */
+/** A sale line's quantity as it was entered: "2 cartons" for a pack line, the base quantity otherwise. */
 export function enteredQty(line: SaleLine): string {
-  return line.sale_unit ? `${showQty(line.sale_qty ?? '0')} ${line.sale_unit}` : showQty(line.qty ?? '0');
+  return line.sale_unit ? qtyWords(line.sale_qty ?? '0', line.sale_unit) : showQty(line.qty ?? '0');
 }
 
 /** A sale line's price in the unit it was entered in: per pack for a pack line, per base unit otherwise. */
@@ -217,9 +217,17 @@ export function unitWord(unit: string | undefined): string {
   return words ? words[0] : (unit ?? '');
 }
 
+/**
+ * A count and its unit as a sentence says it, lower case: "1 piece", "3 pieces", "2 cartons" (issue #1201: never "2 piece"). With
+ * no unit, the count alone. Every screen that shows a quantity with its unit goes through this, as My stock does.
+ */
+export function qtyWords(qty: string, unit: string | undefined | null): string {
+  return unit?.trim() ? quantityIn(qty, unit).toLowerCase() : showQty(qty);
+}
+
 /** A count in the words of a sentence: lower case, "2 cartons", "5 pieces" (one casing everywhere, review of #710). */
 function counted(milli: bigint, unit: string): string {
-  return quantityIn(qtyString(Number(milli)), unit).toLowerCase();
+  return qtyWords(qtyString(Number(milli)), unit);
 }
 
 /**

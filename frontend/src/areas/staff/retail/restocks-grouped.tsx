@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { retail, type Purchase, type PurchaseLevel, type PurchasesSummaryGroup } from '../../../api/retail';
 import { ListChain, type ListViewState, type TreeKind } from './list-chain';
 import { PURCHASE_PLURALS, restocksWord, wholeRestocksNote, type ListSelection } from './list-chain-state';
-import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { periodTitle } from './sales-grouped-state';
 import { Problem, money } from './ui';
 import { WORDS } from '../../../app/glossary';
@@ -25,7 +25,7 @@ const kindFor = (status: 'all' | 'posted' | 'voided'): TreeKind<PurchaseLevel, P
     amount: g.total_minor !== undefined ? money(g.total_minor) : undefined,
     meta: (
       <>
-        {g.quantity !== undefined && <>{showQty(g.quantity)} {g.unit} bought, </>}
+        {g.quantity !== undefined && <>{qtyWords(g.quantity, g.unit)} bought, </>}
         {level === 'category' || level === 'item' || level === 'variant' || sel.categoryId || sel.itemId ? 'in ' : ''}{restocksWord(g.purchases_count ?? 0)}
         {(g.voided_count ?? 0) > 0 && <>, {g.voided_count} voided (not counted)</>}
       </>

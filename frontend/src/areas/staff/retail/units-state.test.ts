@@ -3,7 +3,7 @@ import { RetailError, type Pack, type Product, type SaleLine } from '../../../ap
 import { buildPurchase, restockLineProblem, restockTotal, withUnit as restockWithUnit, type RestockLine } from './restock';
 import { buildSaleRequest, defaultPrice, draftTotal, lineHint, newLine, withUnit, type Draft } from './sale-state';
 import { factorProblem } from './catalogue-packs';
-import { baseCostMinor, baseQtyMilli, enteredPriceMinor, enteredQty, packPriceMinor, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, quantityIn, samePack, spellingsOf, standardPack, listedWord, orExistingUnit, unitWord, unitWords } from './units-state';
+import { baseCostMinor, baseQtyMilli, enteredPriceMinor, enteredQty, packPriceMinor, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, quantityIn, qtyWords, samePack, spellingsOf, standardPack, listedWord, orExistingUnit, unitWord, unitWords } from './units-state';
 
 // Units of measure (ADR-033, issue #194): the forms convert with the same rules as the server
 // (Quantities.java) so a line is judged before it is sent. Names and amounts are fabricated.
@@ -105,7 +105,7 @@ describe('the sale form with a pack', () => {
 describe('the receipt shows the unit used', () => {
   const packLine: SaleLine = { qty: '24.000', unit_price_minor: 100, line_total_minor: 2400, sale_unit: 'carton', sale_qty: '2.000', sale_unit_price_minor: 1200, unit_factor: '12.000' };
   it('names the pack, its quantity and its price', () => {
-    expect(enteredQty(packLine)).toBe('2 carton');
+    expect(enteredQty(packLine)).toBe('2 cartons');
     expect(enteredPriceMinor(packLine)).toBe(1200);
   });
   it('shows an older line in its base unit', () => {
@@ -254,3 +254,22 @@ describe('stock in packs and pieces (issue #650)', () => {
     expect(samePack({ unit: 'Carton', factor: '24.000' }, undefined)).toBe(false);
   });
 });
+
+// Issue #1201: Sell's item picker said "2 piece" where My stock says "2 pieces"; every count with its unit goes through qtyWords.
+describe('qtyWords', () => {
+  it('makes the unit plural after any count but exactly one, lower case, as My stock writes it', () => {
+    expect(qtyWords('2.000', 'piece')).toBe('2 pieces');
+    expect(qtyWords('1.000', 'piece')).toBe('1 piece');
+    expect(qtyWords('0', 'piece')).toBe('0 pieces');
+    expect(qtyWords('28', 'Piece')).toBe('28 pieces');
+    expect(qtyWords('3.000', 'pc')).toBe('3 pieces');
+    expect(qtyWords('-1.000', 'box')).toBe('-1 box');
+    expect(qtyWords('2.500', 'metre')).toBe('2.5 metres');
+  });
+
+  it('says the count alone when there is no unit', () => {
+    expect(qtyWords('4.000', undefined)).toBe('4');
+    expect(qtyWords('4.000', '')).toBe('4');
+  });
+});
+

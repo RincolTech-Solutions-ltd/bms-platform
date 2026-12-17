@@ -1,5 +1,5 @@
 import { MutationCache, useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { icons } from '../../../components/icons';
 import { announceToSheet } from '../../../app/ui/announce';
@@ -35,14 +35,57 @@ const TONE_ICON = { success: icons.check, error: icons.error, info: icons.info }
 /** The one action a toast may carry (rule 15), such as Undo (#682). */
 export type ToastAction = { label: string; run: () => void; busy?: boolean };
 
+/** Whether two boxes on the screen share any part; an empty box (not laid out) shares none. */
+export function boxesMeet(a: DOMRect, b: DOMRect): boolean {
+  return a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** The text box, select or other field that holds the focus, or null when the focus is on a button, a link or nothing. */
+function focusedField(): HTMLElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLElement && el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"]') ? el : null;
+}
+
+/**
+ * Issue #1203: a toast never sits over the field the person is typing in, such as "Added Baby bodysuit. Type how many." over that
+ * very Counted box, or over a box just above a phone's keyboard. Where the toast at the bottom would cover the focused field, it
+ * moves to the top of the screen for that field; the bottom place is measured once, before any move, so it never flips back and
+ * forth. Checked when the toast shows, a frame later (the focus often lands on the new line after the toast is raised), and on
+ * every focus change while it shows.
+ */
+function useClearOfField(pill: RefObject<HTMLElement>): boolean {
+  const [top, setTop] = useState(false);
+  const bottom = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    const check = () => {
+      const el = pill.current;
+      if (!el) return;
+      if (bottom.current === null && !el.classList.contains('toast-top')) bottom.current = el.getBoundingClientRect();
+      const field = focusedField();
+      setTop(bottom.current !== null && field !== null && boxesMeet(bottom.current, field.getBoundingClientRect()));
+    };
+    check();
+    const frame = requestAnimationFrame(check);
+    document.addEventListener('focusin', check);
+    window.addEventListener('scroll', check, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('focusin', check);
+      window.removeEventListener('scroll', check);
+    };
+  }, [pill]);
+  return top;
+}
+
 export function Toast({ message, tone, silent = false, action }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction }) {
   const announce = silent ? { 'aria-hidden': true } : tone === 'error' ? { role: 'alert', 'aria-live': 'assertive' as const } : { role: 'status', 'aria-live': 'polite' as const };
   const pill = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!silent) announceToSheet(message, pill.current, tone === 'error');
   }, [message, silent, tone]);
+  const top = useClearOfField(pill);
   return (
-    <p ref={pill} {...announce} className={`toast toast-${tone}`}>
+    <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}`}>
       <span className="toast-icon">{TONE_ICON[tone]}</span>
       <span>{message}</span>
       {action && (

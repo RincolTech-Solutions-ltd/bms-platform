@@ -317,6 +317,26 @@ describe('the category picker on a phone', () => {
   });
 });
 
+describe('the Add a category sheet flags an empty name only when it is left or sent (issue #1153)', () => {
+  it.each([['a phone', true], ['a laptop', false]])('shows no error before anything is typed, on %s', async (_, phone) => {
+    if (phone) asPhone();
+    suggestCategoryPrefix.mockResolvedValue('');
+    open(<Harness />);
+    fireEvent.click(field());
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add a category' }));
+    const name = await screen.findByLabelText(/^Name of the new category/);
+    // The list giving way to the sheet leaves the cursor in the name, never back on the field, which blurred the name.
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(document.activeElement).toBe(name);
+    expect(screen.queryByText('Type the name of the category.')).toBeNull();
+    expect(name.getAttribute('aria-invalid')).toBe('false');
+    // Left empty, it says so under the field.
+    fireEvent.blur(name);
+    expect(screen.getByText('Type the name of the category.')).toBeTruthy();
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
 describe('with no category to choose (issue #619)', () => {
   it('says so and adds the first one in place for whoever manages the catalogue', async () => {
     open(<CategoryPicker id="c" categories={[]} value="" onChange={() => undefined} />);

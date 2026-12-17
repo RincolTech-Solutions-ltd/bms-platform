@@ -46,6 +46,46 @@ describe('Field', () => {
     expect(screen.getByText(/Type the 10 digits/).className).toBe('field-error');
   });
 
+  // Issue #1153: "A shop name has at least 3 letters." flashed under each key while "Mango Tree Shop" was typed after a refused
+  // Save; the rule is to flag a field when it is left or the form sent, never on each key.
+  it('keeps the words of the last leave or send while a flagged field is typed in again, and drops them once it is right', () => {
+    function Name({ showError }: { showError: boolean }) {
+      const [name, setName] = useState('Shop 1');
+      const error = name.trim() === '' ? 'Type the name.' : name === 'Shop 1' ? 'Shop 1 is not a shop name.' : name.length < 3 ? 'A shop name has at least 3 letters.' : null;
+      return (
+        <form onSubmit={(e) => e.preventDefault()}>
+          <Field label="Shop name" value={name} onChange={(e) => setName(e.target.value)} error={error} showError={showError} />
+          <button type="submit">Save</button>
+        </form>
+      );
+    }
+    const { rerender } = render(<Name showError={false} />);
+    const box = () => screen.getByLabelText('Shop name') as HTMLInputElement;
+    expect(screen.queryByText('Shop 1 is not a shop name.')).toBeNull();
+    rerender(<Name showError />);
+    expect(screen.getByText('Shop 1 is not a shop name.')).toBeTruthy();
+    box().focus();
+    for (const typed of ['', 'M', 'Ma']) {
+      fireEvent.change(box(), { target: { value: typed } });
+      expect(screen.queryByText('Type the name.'), typed).toBeNull();
+      expect(screen.queryByText('A shop name has at least 3 letters.'), typed).toBeNull();
+      expect(screen.getByText('Shop 1 is not a shop name.')).toBeTruthy();
+    }
+    fireEvent.change(box(), { target: { value: 'Man' } });
+    expect(screen.queryByText('Shop 1 is not a shop name.')).toBeNull();
+    expect(box().getAttribute('aria-invalid')).toBe('false');
+    // Wrong again while typing: nothing until the box is left, then the words of now.
+    fireEvent.change(box(), { target: { value: 'Ma' } });
+    expect(screen.queryByText('A shop name has at least 3 letters.')).toBeNull();
+    fireEvent.blur(box());
+    expect(screen.getByText('A shop name has at least 3 letters.')).toBeTruthy();
+    // A second Save says the error as it is then.
+    fireEvent.change(box(), { target: { value: '' } });
+    expect(screen.getByText('A shop name has at least 3 letters.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Type the name.')).toBeTruthy();
+  });
+
   it('puts a red asterisk, hidden from a screen reader, after the label of a required field and marks it aria-required', () => {
     render(<Field label="Buyer's name" required value="" onChange={() => undefined} />);
     const input = screen.getByLabelText(/Buyer's name/) as HTMLInputElement;

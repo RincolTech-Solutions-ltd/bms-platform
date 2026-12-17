@@ -231,6 +231,13 @@
   color: var(--color-toast-error);
 }
 
+/* Issue #1203: where the toast at the bottom would cover the field the person is typing in (the box it asks them to fill, or one
+   just above the phone's keyboard), it shows at the top of the screen instead. */
+.toast.toast-top {
+  top: calc(var(--space-5) + env(safe-area-inset-top));
+  bottom: auto;
+}
+
 @keyframes rt-toast-in {
   from {
     opacity: 0;
@@ -350,6 +357,8 @@
 /* View receipt (Hillary, 23 Oct 2026; issue #500): the receipt as the PDF prints it, drawn like a printed slip. */
 .receipt-preview {
   display: grid;
+  /* The one column never grows past the card (issue #1203): an auto column took the receipt's widest line and cut it on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   justify-items: center;
 }
@@ -362,6 +371,7 @@
   display: grid;
   gap: var(--space-3);
   width: 100%;
+  min-width: 0;
   max-width: 380px;
   padding: var(--space-4);
   background: var(--color-surface);
@@ -395,6 +405,32 @@
   max-width: 72px;
   max-height: 48px;
   object-fit: contain;
+}
+
+.receipt-head > div:not(.receipt-docline) {
+  min-width: 0;
+}
+
+/* On a phone the slip keeps a narrower margin, so the five columns of the items table fit beside each other (#1203). */
+@media (max-width: 480px) {
+  .receipt-paper {
+    padding: var(--space-3);
+  }
+
+  .receipt-lines td.num:nth-child(3) {
+    white-space: normal;
+  }
+}
+
+/* A long shop name, number or item code breaks inside its own box rather than pushing the receipt past a phone's edge (#1203). */
+.receipt-paper p,
+.receipt-paper dd,
+.receipt-lines td:not(.num) {
+  overflow-wrap: break-word;
+}
+
+.receipt-docline p {
+  white-space: nowrap;
 }
 
 .receipt-business,
@@ -455,6 +491,8 @@
 .receipt-lines th:first-child,
 .receipt-lines td:first-child {
   padding-inline-start: 0;
+  /* The No column is a line number: the app-wide 8.5em of a table's first (item) column (tables.css) pushed Amount off a phone (#1203). */
+  min-width: 0;
 }
 
 .receipt-lines th:last-child,
