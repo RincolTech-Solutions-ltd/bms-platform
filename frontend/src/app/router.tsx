@@ -211,6 +211,8 @@ const retailSalesAnalysisRoute = retailScreen('/sales-analysis', 'Sales analysis
 const retailMarginsRoute = retailScreen('/margins', 'Margins').lazy(() => screenFile(import('../areas/staff/retail/margins')).then((m) => m.Route));
 const retailStockHealthRoute = retailScreen('/stock-health', 'Stock health').lazy(() => screenFile(import('../areas/staff/retail/stock-health')).then((m) => m.Route));
 const retailCreditControlRoute = retailScreen('/credit-control', 'Credit control').lazy(() => screenFile(import('../areas/staff/retail/credit-control')).then((m) => m.Route));
+// Issue #1151 (ADR-179): who to chase for credit; no menu row, reached from Credit control and from search.
+const retailCreditCollectorRoute = retailScreen('/credit-collector', 'Collect credit').lazy(() => screenFile(import('../areas/staff/retail/credit-collector')).then((m) => m.Route));
 const retailEvaluationRoute = retailScreen('/evaluation', 'Business evaluation').lazy(() => screenFile(import('../areas/staff/retail/evaluation')).then((m) => m.Route));
 const retailControlsRoute = retailScreen('/controls', 'Controls').lazy(() => screenFile(import('../areas/staff/retail/controls')).then((m) => m.Route));
 const retailCatalogueRoute = retailScreen('/catalogue', 'Catalogue').lazy(() => screenFile(import('../areas/staff/retail/catalogue')).then((m) => m.Route));
@@ -538,6 +540,7 @@ export const router = createRouter({
         retailMarginsRoute,
         retailStockHealthRoute,
         retailCreditControlRoute,
+        retailCreditCollectorRoute,
         retailEvaluationRoute,
         retailControlsRoute,
         retailCatalogueRoute,
