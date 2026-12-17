@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute } from '@tanstack/react-router';
+import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type Category, type Unit, type UsualPackRequest } from '../../../api/retail';
@@ -9,7 +9,11 @@ import { Field } from '../../../app/ui/Field';
 import { Segmented } from '../../../app/ui/Segmented';
 import { AddPanel } from './catalogue';
 import { PURPOSES, type Purpose } from './catalogue-packs';
+import { NamingHints } from './naming-hints';
 import { ScreenLink } from './screen-link';
+import { RowChevron } from '../../../app/ui/ListRow';
+import { useStaff } from '../context';
+import { canUse } from './permissions';
 import { Gate, Problem, changeFailureText, requireVersion, useToast } from './ui';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { UsualPackSheet, holdsText, mayHaveUsualPack, usedForText, usualSizeProblem } from './unit-usual-pack';
@@ -120,6 +124,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
   sections?: Section[];
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { show, toast } = useToast();
   const [failure, setFailure] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -182,6 +187,18 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
           onBlur={() => { if (withPrefix && name.trim()) void retail.suggestCategoryPrefix(name.trim()).then(setSuggested, () => setSuggested('')); }}
           autoComplete="off"
         />
+        {withPrefix && (
+          // Issue #1207 (ADR-186): the same suggestions as the category picker's; Use it opens the category that exists.
+          <NamingHints
+            id={`new-${plural}-${key}`}
+            kind="category"
+            name={name}
+            canAsk
+            existing={all as Category[]}
+            onUseName={setName}
+            onUseExisting={(cid) => void navigate({ to: '/staff/retail/catalogue/categories/$categoryId', params: { categoryId: cid } })}
+          />
+        )}
         {withPrefix && (
           <p className="hint" id="new-category-prefix" data-testid="new-category-prefix">
             {suggested
@@ -313,9 +330,16 @@ export const UNIT_SECTIONS: Section[] = [
 ];
 
 export function CategoriesPage() {
+  const { me } = useStaff();
   return (
     <Gate screen="categories" title="Categories">
       <NamedList noun="category" plural="categories" withPrefix list={() => retail.listCategories()} create={(n) => retail.createCategory(n)} update={(id, v, b) => retail.updateCategory(id, v, b)} />
+      {/* Issue #1207 (ADR-186): the owner's review of duplicate categories and untidy names, one link row under the list. */}
+      {canUse(me, 'tidyNames') && (
+        <Link className="link-row" to="/staff/retail/catalogue/tidy-names" data-testid="tidy-names-link">
+          Tidy my names<RowChevron />
+        </Link>
+      )}
     </Gate>
   );
 }

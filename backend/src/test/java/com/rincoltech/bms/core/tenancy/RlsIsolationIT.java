@@ -772,6 +772,12 @@ public class RlsIsolationIT {
                         """)
                 .params(UUID.randomUUID(), t.tenantId(), family, familyPhoto)
                 .update();
+        // A kept naming answer (issue #1207, ADR-186): names only.
+        // JUSTIFICATION-A3: a fixture row for the new table; the isolation test needs one row per tenant table.
+        owner.sql("""
+                        INSERT INTO retail_naming_answers (tenant_id, request_hash, kind, answer)
+                        VALUES (?, repeat('c', 64), 'category', '{"standard_groups": ["Kettles"]}')
+                        """).params(t.tenantId()).update();
         // Retail price lists, their items and customer groups (ADR-033, #195).
         // JUSTIFICATION-A3: a fixture row for each new table; the isolation test needs one row per tenant table.
         owner.sql("""

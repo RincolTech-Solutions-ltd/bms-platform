@@ -13,6 +13,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { Segmented } from '../../../app/ui/Segmented';
 import { parseMinor } from '../../../components/money';
 import { useOffline, useOnline } from '../../../offline/offline-context';
+import { NamingHints } from './naming-hints';
 import { isKept, keptWords } from '../../../offline/entries';
 import { KeptOnPhone, useEntrySave } from '../../../offline/keep-entry';
 import type { OutboxItem } from '../../../offline/outbox';
@@ -182,6 +183,7 @@ export function QuickAddForm({ initialName = '', onSell, firstItem = false, empt
 function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initialName: string; onSell?: (productId: string, branchId: string) => void; firstItem: boolean; emptyShop: boolean }) {
   const { me } = useStaff();
   const online = useOnline();
+  const navigate = useNavigate();
   // Issue #1055, last slice (ADR-153): with offline support, Quick add is kept on the phone offline under its key, and its new
   // item under a temporary id (the key's own value), so it is sold and bought at once and made once however often it is sent.
   const keeps = useOffline() !== null;
@@ -536,6 +538,17 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         maxLength={300}
         onChange={(e) => { setName(e.target.value); setExists(null); }}
         autoComplete="off"
+      />
+      {/* Issue #1207 (ADR-186): a tidier name, its unit and category, and an item that already exists, each for a tap. */}
+      <NamingHints
+        id="qa-name"
+        kind="item"
+        name={name}
+        canAsk={(me.permissions ?? []).includes('retail.catalogue.manage')}
+        onUseName={(next) => { setName(next); setExists(null); }}
+        onUseExisting={(productId) => void navigate({ to: '/staff/retail/items/$productId', params: { productId } })}
+        onUseUnit={(next) => { setUnitId(next); setExists(null); setPackRows(forSmallest(packRows, units.data ?? [], next)); }}
+        onUseCategory={chooseCategory}
       />
       <CategoryPicker
         id="qa-category"
