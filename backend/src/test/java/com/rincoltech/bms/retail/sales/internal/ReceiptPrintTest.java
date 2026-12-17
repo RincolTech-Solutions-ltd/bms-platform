@@ -72,6 +72,10 @@ class ReceiptPrintTest {
         assertThat(DocumentModels.quantity("1.000", "carton")).isEqualTo("1 carton");
         assertThat(DocumentModels.quantity("5", "ctn")).isEqualTo("5 cartons");
         assertThat(DocumentModels.quantity("3", "box")).isEqualTo("3 boxes");
-        assertThat(DocumentModels.quantity("4", "kgs")).isEqualTo("4 kgs");
+        // "kgs" is a code of the list, read as its word; a plural name or a code ending in a digit stays.
+        assertThat(DocumentModels.quantity("4", "kgs")).isEqualTo("4 kilograms");
+        assertThat(DocumentModels.quantity("4", "pairs")).isEqualTo("4 pairs");
+        assertThat(DocumentModels.quantity("3", "u-dc-1")).isEqualTo("3 u-dc-1");
+        assertThat(DocumentModels.quantity("5", " ")).isEqualTo("5");
     }
 }

@@ -67,10 +67,13 @@ public final class CatalogueNames {
 
     /**
      * Issue #1218: a count and its unit as {@code quantityIn} in units-state.ts says it, so a document reads as the screens
-     * do: "1 carton", "5 cartons", "8 pc" is "8 pieces". A name already plural ("kgs") or a code with no vowel ("g") stays
-     * as the shop typed it. {@code qty} is the count as printed, such as 5 or 2.5.
+     * do: "1 carton", "5 cartons", "8 pc" is "8 pieces". A name already plural ("pairs"), a code with no vowel ("g") or one
+     * ending in a digit ("u-dc-1") stays as the shop typed it. {@code qty} is the count as printed, such as 5 or 2.5.
      */
     public static String counted(String qty, String unit) {
+        if (unit == null || unit.isBlank()) {
+            return qty;
+        }
         boolean one = qty.replaceFirst("^-", "").equals("1");
         String key = unit.trim().toLowerCase(Locale.ROOT);
         String word = CODE_WORDS.get(key);
@@ -83,7 +86,7 @@ public final class CatalogueNames {
     /** As {@code pluralUnit} and {@code plural} in the PWA: "carton" is "cartons", "box" is "boxes", "kgs" stays. */
     private static String pluralUnit(String unit) {
         String u = unit.trim();
-        if (u.matches("(?is).*[^s]s") || !u.matches("(?is).*[aeiouy].*")) {
+        if (u.matches("(?is).*[^s]s") || !u.matches("(?is).*[aeiouy].*") || u.matches(".*[0-9]")) {
             return unit;
         }
         if (unit.matches("(?is).*(s|x|z|ch|sh)")) {

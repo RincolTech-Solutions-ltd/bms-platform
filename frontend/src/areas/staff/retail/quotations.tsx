@@ -10,7 +10,7 @@ import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
-import { UNITS, capabilityOn, holdsAt } from './permissions';
+import { DOCUMENTS, DOCUMENT_ISSUE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { draftTotal, newLine, withUnit } from './sale-state';
 import { SaleLineCard } from './sale';
 import { CustomerPicker } from './customer-picker';
@@ -74,11 +74,14 @@ export function ConvertPanel({ form, hasTerms, busy, onChange, onConvert }: { fo
  * Issue #1217: where a quotation made into a sale went, kept on its card: the sale's number, opening the sale, and its invoice
  * PDF. The invoice is the one the conversion just made, else the sale's own, read when the card shows.
  */
-function MadeIntoSale({ saleId, saleNo, invoice }: { saleId?: string; saleNo?: string; invoice?: RetailDocument }) {
+function MadeIntoSale({ saleId, saleNo, invoice, branchId }: { saleId?: string; saleNo?: string; invoice?: RetailDocument; branchId?: string }) {
+  const { me } = useStaff();
+  // The sale's documents are read only where documents are on and the person may issue them at the branch, as the panel does.
+  const mayRead = capabilityOn(me, 'retail', DOCUMENTS) && holdsAt(me, DOCUMENT_ISSUE, branchId);
   const docs = useQuery({
     queryKey: ['retail', 'sale-documents', saleId],
     queryFn: () => retail.listSaleDocuments(saleId ?? ''),
-    enabled: invoice === undefined && saleId !== undefined,
+    enabled: mayRead && invoice === undefined && saleId !== undefined,
   });
   const bill = invoice ?? (docs.data ?? []).find((d) => d.type === 'invoice' && d.status !== 'void');
   return (
@@ -156,7 +159,7 @@ export function QuotationCard({ q: listed, branchName, made, onConverted }: {
         ))}
       </ul>
       {q.notes && <p className="hint">{q.notes}</p>}
-      {q.status === 'converted' && <MadeIntoSale saleId={q.converted_sale_id} saleNo={q.converted_sale_no} invoice={done?.invoice} />}
+      {q.status === 'converted' && <MadeIntoSale saleId={q.converted_sale_id} saleNo={q.converted_sale_no} invoice={done?.invoice} branchId={q.branch_id} />}
       {q.status === 'cancelled' && q.cancel_reason && <p className="hint">Cancelled because: {q.cancel_reason}</p>}
       <div className="rt-row">
         <PdfButton doc={{ id: q.document_id, pdf_document_id: q.pdf_document_id, number: q.number }} />

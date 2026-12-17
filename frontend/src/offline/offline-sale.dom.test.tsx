@@ -125,8 +125,8 @@ describe('Record a sale offline', () => {
     // Two on a shelf the copy says holds one: the server flags it, the phone does not stop the sale.
     const qty = screen.getAllByRole('textbox').find((i) => (i as HTMLInputElement).value === '1') as HTMLInputElement;
     fireEvent.change(qty, { target: { value: '2' } });
-    // The buyer's name typed offline goes with the sale.
-    fireEvent.change(screen.getByLabelText("Or the buyer's name"), { target: { value: 'Test Buyer 21' } });
+    // The customer's name typed offline goes with the sale (one word on Sell, #1215).
+    fireEvent.change(screen.getByLabelText("Or the customer's name"), { target: { value: 'Test Buyer 21' } });
     const save = screen.getByRole('button', { name: 'Save on this phone' }) as HTMLButtonElement;
     await waitFor(() => expect(ready(save)).toBe(true));
     fireEvent.click(save);

@@ -701,7 +701,8 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
   saved under `If-Match`) take the supplier, the expected date, a note and lines (item, unit when pack sizes are on, quantity, cost per unit as entered)
   with the totals worked out as the server rounds them. The quantity and cost of a line are shared Fields: a line just added shows no error, each says what is
   wrong under itself once left or once Save draft order is pressed, and the order's own line follows Save (issue #1221). The pack choice reads as on Sell,
-  "carton (25 pieces)", and every count on the purchasing pages, landed cost lines included, has its unit in the plural, "10 cartons" (issue #1218). **The order** (`/purchase-orders/$orderId`, crumb "Purchase order") shows each line as ordered,
+  "carton (25 pieces)", and every count on the purchasing pages, landed cost lines included, has its unit in the plural, "10 cartons" (issue #1218);
+  the documents print the same words (`CatalogueNames.counted` on the server, as `quantityIn`), and a unit name ending in a digit stays as typed. **The order** (`/purchase-orders/$orderId`, crumb "Purchase order") shows each line as ordered,
   received and, for `retail.payable.manage`, billed, the receipts against it, and the actions Send (a 202 says it waits for a second administrator
   holding `retail.purchase.approve`, decided in the approvals inbox), Change, Cancel (a reason of at least five characters) and Receive goods.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store
