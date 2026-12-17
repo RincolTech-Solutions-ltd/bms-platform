@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { articleById } from '../../../help/corpus';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -106,11 +107,22 @@ describe('the help article video block (FR-HLP-17)', () => {
     expect(Object.keys(HELP_VIDEOS).length).toBeGreaterThanOrEqual(3);
     for (const id of Object.keys(HELP_VIDEOS)) {
       expect(HELP_VIDEOS[id], id).toBeDefined();
-      // An administrator who may also invite staff and manage branches sees every one of these articles (invite someone needs
-      // core.users.manage, name your shop needs core.branches.manage).
+      // A person who may read the article: an administrator given the article's own permissions and the capability it needs
+      // (each article names them in its front matter), so a new article never needs a hand-kept list here.
       const admin = mockMe('admin') as Me;
-      const extra = ['core.users.manage', 'core.branches.manage'];
-      const { container } = show(<ArticleView articleId={id} />, { ...admin, permissions: [...(admin.permissions ?? []), ...extra] });
+      const article = articleById(id);
+      expect(article, id).toBeDefined();
+      const extra = [...(article?.needs ?? []), ...(article?.needsAny.slice(0, 1) ?? [])];
+      const module = article?.module ?? 'retail';
+      const caps = { ...(admin.module_capabilities ?? {}) } as Record<string, string[]>;
+      if (article?.capability) caps[module] = [...(caps[module] ?? []), article.capability];
+      const modules = Array.from(new Set([...(admin.modules ?? []), module]));
+      const { container } = show(<ArticleView articleId={id} />, {
+        ...admin,
+        modules,
+        module_capabilities: caps,
+        permissions: [...(admin.permissions ?? []), ...extra],
+      } as Me);
       const video = player(container);
       expect(video, id).toBeTruthy();
       const heading = container.querySelector('h1');

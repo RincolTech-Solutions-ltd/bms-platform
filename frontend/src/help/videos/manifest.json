@@ -1,4 +1,66 @@
 {
+  "add-a-landed-cost": {
+    "title": "How to add transport and clearing to a delivery",
+    "seconds": 59.6,
+    "bytes": 5838929,
+    "width": 824,
+    "height": 1800,
+    "version": "a74b3d9e",
+    "sha256": {
+      "mp4": "a74b3d9ef2517ac9e6dbf734c6f7f2198a0cb35de6ac33dfc5f12d4bf93f4586",
+      "jpg": "fb3bed127932b296e525602e3c9a7867dd814ab572804077cac0b4df3e0fd623",
+      "vtt": "dbedec9142c04acfdb7e90c7b75d70ac7cac550586a6a2ec74ad56eed7ea6122"
+    },
+    "transcript": [
+      "Transport and clearing make goods cost more than the supplier's price.",
+      "Tap Retail at the bottom, tap Landed costs, then New landed cost.",
+      "Choose who is owed, here the forwarder, Swift Clearing and Forwarding.",
+      "Type their invoice number and when it is due.",
+      "Type each charge.",
+      "Freight, 150,000.",
+      "Tap Add a charge, choose Clearing, and type 50,000.",
+      "Type the invoice total, 200,000.",
+      "Choose how to spread it over the goods.",
+      "By value: dearer goods carry more.",
+      "Under The goods, find the delivery the charges belong to.",
+      "Type the supplier, Valley, and tap Add this delivery.",
+      "Tap Review.",
+      "You see each line's share of the 200,000 before anything is saved.",
+      "Tap Save landed cost.",
+      "The sugar and oil now cost what they really cost you, and the forwarder is owed 200,000."
+    ]
+  },
+  "add-a-price-list": {
+    "title": "How to add a price list and its prices",
+    "seconds": 63.9,
+    "bytes": 5224153,
+    "width": 824,
+    "height": 1800,
+    "version": "6e5ae2ed",
+    "sha256": {
+      "mp4": "6e5ae2edd045d3d73f238401ceae0b26a1d43554b1998683503d3de6d6a12384",
+      "jpg": "ba07f19a79aed9d256fdfaa416de6bcda53fc88fa3d83b20973ab91e50d9b791",
+      "vtt": "153c876d675d0a70bc52939fff615c3152a044aab819dec16165213eb77cce71"
+    },
+    "transcript": [
+      "A price list gives some customers their own prices.",
+      "Tap Retail at the bottom, and tap Price lists.",
+      "This business has a retail and a wholesale list.",
+      "Tap Add a price list, and type its name.",
+      "Here, Supermarkets.",
+      "Tap Add price list.",
+      "The new list opens, with no prices yet.",
+      "Tap Add a price.",
+      "Find the item, here soda, and tap Choose.",
+      "Choose what the price is for.",
+      "Here, a carton of 24.",
+      "Type the price of one carton, 19,500.",
+      "Leave the first day as today, and tap Save price.",
+      "The carton price is in the list.",
+      "Add the price of one piece the same way, here 850.",
+      "A customer on this list now pays these prices."
+    ]
+  },
   "add-an-item": {
     "title": "How to add an item",
     "seconds": 47.6,
@@ -305,6 +367,64 @@
       "The link is shown only now, and it works once."
     ]
   },
+  "make-a-purchase-order": {
+    "title": "How to make a purchase order",
+    "seconds": 62.9,
+    "bytes": 5595736,
+    "width": 824,
+    "height": 1800,
+    "version": "acecfa3a",
+    "sha256": {
+      "mp4": "acecfa3a0c40c77a113393035fe42423eef0382282198f32ff2f182cb19c56a9",
+      "jpg": "5314bf13e71ba72e069ac49b88ee368239f867ad935bd0c9441d99267f07a639",
+      "vtt": "02064f0e12a5defb8831b9bef92bbe6118760ca78d294c43b301c5c22d3c15d2"
+    },
+    "transcript": [
+      "An order tells a supplier what you want, and at what cost.",
+      "Tap Retail at the bottom, tap Purchase orders, then New purchase order.",
+      "Choose the supplier, here Eastern Soap Industries, and where the goods should come: Main Depot.",
+      "Find the item, here bar soap.",
+      "Order it by the carton: 10 cartons, at 95,000 a carton.",
+      "Add washing powder the same way: 8 cartons at 60,000.",
+      "The order total is 1,430,000.",
+      "Tap Save draft order.",
+      "A draft orders nothing yet, so you can still change it.",
+      "When it is right, tap Send to the supplier.",
+      "The order is sent, and waits for the goods."
+    ]
+  },
+  "make-a-quotation": {
+    "title": "How to quote a customer and turn the quote into an invoice",
+    "seconds": 80.8,
+    "bytes": 7188876,
+    "width": 824,
+    "height": 1800,
+    "version": "0813e5fd",
+    "sha256": {
+      "mp4": "0813e5fd11faf13c264d8765522718bd50aff68edc7aab4b0a77262b3ad126ce",
+      "jpg": "3c1f66bfe26833f7caee812a960a7262f7947d76f1513d4182fea38453cf4a62",
+      "vtt": "48e972d57f66aab01f2be82d14743373a02c25fdfa4da2d1225a93913e379803"
+    },
+    "transcript": [
+      "A shop asks for prices before it buys.",
+      "Tap Retail at the bottom, tap Quotations, then New quotation.",
+      "Choose the customer, here Kato General Store.",
+      "The quoted prices come from its price list.",
+      "They are offered until the date shown.",
+      "Find each item and choose carton.",
+      "Here, 5 cartons of cooking oil.",
+      "Add 4 cartons of sugar the same way.",
+      "Tap Save quotation.",
+      "It gets its number, at the customer's wholesale prices: 782,000.",
+      "No stock is held for it.",
+      "The customer says yes.",
+      "Under Make it a sale, choose how it is paid: on credit.",
+      "Keep the quoted prices, and tick Also make the invoice.",
+      "Tap Make the sale.",
+      "The quotation stays here, marked Made into sale, with the sale on Kato's account and its numbered invoice.",
+      "Later, under Show, choose Made into a sale to find it again, with the sale it made."
+    ]
+  },
   "move-stock-store-to-shop": {
     "title": "How to move stock from the store to the shop",
     "seconds": 41.6,
@@ -359,6 +479,88 @@
       "The next step is to add your first item."
     ]
   },
+  "open-a-customer-account": {
+    "title": "How to open a customer account with a credit limit",
+    "seconds": 41.2,
+    "bytes": 3410867,
+    "width": 824,
+    "height": 1800,
+    "version": "97bf757c",
+    "sha256": {
+      "mp4": "97bf757cf49c93e5fa1cedf318ca648630dc891613caa56a1ef597f9f67775fe",
+      "jpg": "a7048adcc294064d50767c25c2168ae3e1971bacd620a4db33aab7f4d5a75a9b",
+      "vtt": "6c0b042e277580045b5789757fe6c138a20d298c477542fa52ef7c97140c63a7"
+    },
+    "transcript": [
+      "A hotel wants to buy on account.",
+      "On Customers who owe, tap Add a customer.",
+      "Type the name, here Lakeview Hotel, and a phone number.",
+      "Then tap Add customer.",
+      "Tap Open account under the hotel.",
+      "A new customer has no credit limit and no payment terms.",
+      "Tap Change the limit and terms.",
+      "Type the most the hotel may owe, 1,500,000, and the days it has to pay, 30.",
+      "Tap Save.",
+      "The hotel can now buy on account up to 1,500,000, and each sale is due 30 days after it is made."
+    ]
+  },
+  "put-customers-in-a-group": {
+    "title": "How to give a group of customers a price list",
+    "seconds": 47.1,
+    "bytes": 4155770,
+    "width": 824,
+    "height": 1800,
+    "version": "9ca50d53",
+    "sha256": {
+      "mp4": "9ca50d53d135e2306cd5078e9aae646ec5f5a3e8db7e43a0be000ad46adba383",
+      "jpg": "fdc2ccb11bcbb174a1cd661571153dcd274d387ac8d290bd4b3185f00e6a9df7",
+      "vtt": "bfdcbda77443f904204e04e436be1aa3610f1e3e95578c9411ec7042ebc4a8e4"
+    },
+    "transcript": [
+      "Customers that pay the same prices go in a group, and the group gets a price list.",
+      "Tap Retail at the bottom, and tap Customer groups.",
+      "Tap Add a customer group, and type its name.",
+      "Here, Schools.",
+      "Choose the price list the group buys at.",
+      "Schools buy at the wholesale prices.",
+      "Then tap Add group.",
+      "The group is on the list, with no customers yet.",
+      "Now put a customer in it.",
+      "On Customers who owe, find the customer.",
+      "Here, Greenhill Primary School.",
+      "It pays the retail price.",
+      "Tap Change prices.",
+      "Choose the customer group, Schools, and tap Save.",
+      "The school is in the group, and every sale to it now takes the wholesale prices."
+    ]
+  },
+  "receive-goods-against-an-order": {
+    "title": "How to receive goods against a purchase order",
+    "seconds": 47.5,
+    "bytes": 4550105,
+    "width": 824,
+    "height": 1800,
+    "version": "c60a89c3",
+    "sha256": {
+      "mp4": "c60a89c37863d8eb33e567c6c7f18a9b55923c1bb0d9175b157087f01782ebbc",
+      "jpg": "306e3991b3de10c9623a01f1bdc9436161380c01f28fb40da6d060fceb8f7246",
+      "vtt": "02dc9b742986edb524d4a96b5a15a901b968190177b181ee0e3a26e3c06c4599"
+    },
+    "transcript": [
+      "The soda and water from Lakeside Beverages arrived.",
+      "Tap Retail at the bottom, tap Purchase orders, and open the order.",
+      "Tap Receive goods.",
+      "The form starts with everything still to come, at the cost ordered.",
+      "Check where the goods go, here Main Depot, and type the supplier's delivery note number.",
+      "Only 25 of the 40 cartons of soda came.",
+      "Type 25.",
+      "All 20 cartons of water came, so leave them.",
+      "Tap Save goods received.",
+      "The delivery is saved with its number, and the cartons go into stock.",
+      "The order is now partly received: 40 cartons of soda ordered, 25 received.",
+      "When the other 15 arrive, receive them the same way."
+    ]
+  },
   "record-a-sale": {
     "title": "How to record a sale",
     "seconds": 52.9,
@@ -388,6 +590,79 @@
       "You see the total and the change to give.",
       "Tap View receipt to see it, or Share receipt to send it on WhatsApp.",
       "The receipt lists each item the customer bought."
+    ]
+  },
+  "record-a-supplier-credit": {
+    "title": "How to record a supplier credit note",
+    "seconds": 44.7,
+    "bytes": 4413640,
+    "width": 824,
+    "height": 1800,
+    "version": "4fa23c79",
+    "sha256": {
+      "mp4": "4fa23c79666f6979ca959a086b4dc6c17a6b5f164061f63fc3f4a89a3f48a244",
+      "jpg": "0fce8b7249392df58dd84b95413e7bd4c38ae6c75e106c607013c47fe839affd",
+      "vtt": "a9fead80863cec51c5e60793a4e8ee8aeb49adde7e9744d460b1265a03021189"
+    },
+    "transcript": [
+      "Two cartons of soap came crushed, and the supplier gave a credit note.",
+      "Tap Retail at the bottom, and tap Supplier credit notes.",
+      "Find the supplier invoice the credit is against.",
+      "Type the supplier, Eastern, and tap Credit this invoice.",
+      "The soap goes back to the supplier, so keep Goods sent back.",
+      "Type how many cartons go back: 2, at 95,000 each.",
+      "Type the supplier's credit note number, why it is given, and the total printed on it: 190,000.",
+      "Tap Save credit note.",
+      "The 2 cartons leave stock, and the invoice has 190,000 less to pay."
+    ]
+  },
+  "record-a-supplier-invoice": {
+    "title": "How to record a supplier invoice",
+    "seconds": 44.4,
+    "bytes": 4308473,
+    "width": 824,
+    "height": 1800,
+    "version": "f7f6b84b",
+    "sha256": {
+      "mp4": "f7f6b84b5802af453e1d7afe559405888b50b97710edfee307e9d4ca4078c6ba",
+      "jpg": "11fcd978008eb78db5b94856a15b24ca566c8381cd170a06bb2ca9e7de32b03c",
+      "vtt": "b5881bdb0e20c47b0715414a8750e56a1fd505b4c77111f50e6929eabae5e71d"
+    },
+    "transcript": [
+      "The invoice for the sugar and oil came.",
+      "Tap Retail at the bottom, tap Supplier invoices, then New supplier invoice.",
+      "Choose the supplier, here Valley Foods Distributors.",
+      "The goods received from it and not yet invoiced show.",
+      "Tick each line on the invoice.",
+      "The quantity and price received fill in.",
+      "Change them if the invoice says other.",
+      "Type the invoice number, the day it is due, and the total printed on it: 2,380,000.",
+      "The total matches the lines, so tap Save supplier invoice.",
+      "It gets our number, and it is owed to the supplier until it is paid."
+    ]
+  },
+  "see-who-owes-by-age": {
+    "title": "How to see who owes and for how long",
+    "seconds": 42,
+    "bytes": 3908382,
+    "width": 824,
+    "height": 1800,
+    "version": "67be6008",
+    "sha256": {
+      "mp4": "67be60082d4f6680f8da298f15150983adc845285915f9e16371ea40f505155d",
+      "jpg": "c10a16aeac0f79b40f8718fd7ac207a3924d1ed8e21eaf962a12faebf0af7f2d",
+      "vtt": "86584824dca6bfa8113271c3c50060a58d1b06156dc14f22acb01168047112ae"
+    },
+    "transcript": [
+      "To see who owes, and for how long, tap Retail at the bottom, and tap Customer ageing.",
+      "At the top is what every customer owes together, 1,274,000.",
+      "Under Ageing, the same money by how late it is.",
+      "Not yet due is still within the customer's terms.",
+      "Under By buyer, each customer, with the oldest late sale.",
+      "Hilltop Mini Market owes 434,000, and one sale is 61 days late, so call them first.",
+      "To find one customer, type the name under Find a buyer in this list.",
+      "Here, Kato.",
+      "Kato owes 600,000, of which 400,000 is late."
     ]
   },
   "sell-a-size-and-colour": {
@@ -423,6 +698,71 @@
       "The sale is saved.",
       "Tap View receipt.",
       "Each line names the size and the colour sold, and its stock went down by one."
+    ]
+  },
+  "sell-at-a-price-list": {
+    "title": "How to sell by the carton and by the piece at a price list",
+    "seconds": 65.8,
+    "bytes": 5669042,
+    "width": 824,
+    "height": 1800,
+    "version": "e33f8f15",
+    "sha256": {
+      "mp4": "e33f8f15f9ff2aecb68b37ed17bddd3a80af161b965355d155290b1d8d6db3f2",
+      "jpg": "4cc0f760f68a0f942656fc92498d6dfabe1f15b9e1d776f43a623f65b98a9ebf",
+      "vtt": "8beb5e7acce369eec53e7ee303b940f7879a21dc7ea766c986543219eaa41870"
+    },
+    "transcript": [
+      "Tap Sell.",
+      "Choose the customer first: the customer sets the prices.",
+      "Here, Kato General Store, a shop that buys at wholesale prices.",
+      "Tap Find an item, type its name, and tap it.",
+      "Here, soda.",
+      "Its price comes from the wholesale list.",
+      "Under Sell by, choose carton.",
+      "Type how many cartons, 5.",
+      "One carton is 20,000 on this list.",
+      "The shop also wants 6 loose sodas.",
+      "Find soda again.",
+      "It comes on its own line, in pieces, at 900 each.",
+      "To sell at another list for this one sale, choose it under Price list for this sale.",
+      "On Retail, the carton is 23,000.",
+      "This customer pays wholesale, so choose The customer's own list again.",
+      "The total is 105,400.",
+      "The shop pays cash.",
+      "Tap Cash, then tap Record sale.",
+      "The sale is saved at the wholesale prices."
+    ]
+  },
+  "sell-on-account": {
+    "title": "How to sell on account within the credit limit",
+    "seconds": 59.5,
+    "bytes": 4941837,
+    "width": 824,
+    "height": 1800,
+    "version": "f34a4eb4",
+    "sha256": {
+      "mp4": "f34a4eb4b742f655ddae5dced69f0e71a3f5cf01b54b5ff463037673aeeb96f7",
+      "jpg": "a3a4e14f9002d6a24c07c289aa2ee44a1eef1d4dd1fd2f750660311009eb30cb",
+      "vtt": "e707d8e45e4dc9e1a447785ba18ddcfc37cd8410b0ac653f3b6337c632f8f68a"
+    },
+    "transcript": [
+      "A shop with an account can buy now and pay later, up to its credit limit.",
+      "Tap Sell, and choose the customer.",
+      "Here, Sunrise Kiosk.",
+      "Find the item, here soda.",
+      "Sell by the carton, and type 4 cartons.",
+      "That is 80,000.",
+      "Under How is it paid, tap Credit, pay later.",
+      "The customer's credit limit and payment terms show under the name.",
+      "Tap Record sale.",
+      "Sunrise Kiosk already owes 240,000 of its 300,000 limit, so this sale goes 20,000 above it.",
+      "The sale is not saved.",
+      "Only someone allowed to can sell above a limit, with a reason.",
+      "Sell what the limit allows.",
+      "Change the cartons to 3, which is 60,000.",
+      "Tap Record sale.",
+      "The sale is saved on the customer's account, with the day it must be paid by."
     ]
   },
   "sell-or-buy-in-cartons": {
@@ -511,6 +851,32 @@
       "The black one in M has 3 left, and the red one in extra large has none.",
       "Tap Out of stock to see only the sizes you have none of at all.",
       "Write these sizes down for your supplier, and when they come, record them on Buy stock."
+    ]
+  },
+  "take-a-payment-on-account": {
+    "title": "How to take a payment on a customer account",
+    "seconds": 49.6,
+    "bytes": 4537269,
+    "width": 824,
+    "height": 1800,
+    "version": "ec56dd24",
+    "sha256": {
+      "mp4": "ec56dd2499b272ad08878e7dfdf37ab12f3f12d94bb21aa97703972a72ddf90c",
+      "jpg": "bcf2a2a33e9c2d01c2a60ec7ca9cd5bcde0124b54d1e130f78f97d0fd3d9f206",
+      "vtt": "32a364a5f110fee5fe1244cac65d46797ec83a7848b9ae74ec07ed3dcef9d940"
+    },
+    "transcript": [
+      "A shop that buys on account pays later, often for several sales at once.",
+      "Tap Retail at the bottom, and tap Customer accounts.",
+      "Find the customer, here Kato General Store, which owes 600,000.",
+      "Tap Open account.",
+      "Under Take a payment, choose the branch that got the money, type the amount, here 500,000, and choose how it was paid: mobile money.",
+      "Tick Choose which sales it pays.",
+      "Put 400,000 on the older sale, and the other 100,000 on the newer one.",
+      "Tap Save payment.",
+      "The customer now owes 100,000, and the older sale is paid in full.",
+      "The payment is under Payments taken, with the sales it paid and how much went to each.",
+      "It is on the statement too."
     ]
   }
 }
