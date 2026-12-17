@@ -1,0 +1,19 @@
+---
+title: How do I add a price list and its prices?
+job: sell
+order: 40
+module: retail
+needs: retail.pricelist.manage
+capability: price_lists
+screens: /staff/retail/price-lists
+words: price list, price lists, wholesale price, retail price, prices, carton price, piece price, special prices, supermarket, bulk buyer, discount
+---
+A price list gives some customers their own prices. An item that is not in a list is sold at its own selling price.
+
+1. Tap **Retail** at the bottom, then **Price lists**.
+2. Tap **Add a price list**, type its name, for example Supermarkets, and tap **Add price list**. The new list opens, with no prices yet.
+3. Tap **Add a price**. Find the item and tap it.
+4. Under **Price for**, choose the piece or a carton. Type the price of one, and leave the first day as today. Tap **Save price**.
+5. Add the price of a piece and of a carton the same way, for each item the list should hold.
+
+A customer gets a list through its customer group, or its own list on Customers who owe. A sale to that customer then takes the list's prices.

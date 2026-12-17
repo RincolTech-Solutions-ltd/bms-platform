@@ -1441,6 +1441,20 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `retaildemo`), `sell-a-size-and-colour`, `buy-stock-in-sizes`, `sizes-running-out` and `count-stock-by-size`, recorded locally
   and not yet published (`NOT_YET_RECORDED`). `record-a-sale` runs nightly on `demoshop`; the other scripts name why not yet
   (`stagingSkip`).
+- **Built (walkthrough suite slice 2, wholesale and trade, issues #1197 and #1213, ADR-185, FR-HLP-22):** the `wholesaler` seed
+  (`retail-mock-wholesaler.ts`: Riverside Wholesale Traders, drinks, food and soap in cartons and pieces, Retail and Wholesale
+  price lists, customer groups, credit customers with limits, terms and aged credit sales, suppliers and a forwarder, orders sent,
+  received and billed), its trade part made through the mock API at start (`createSeededMockRetail`, which `lazyMock` uses), and
+  thirteen scripts and articles: `sell-at-a-price-list`, `sell-on-account`, `take-a-payment-on-account`, `see-who-owes-by-age`
+  (its ageing answered by `routes`, `trade.mjs`), `make-a-quotation`, `make-a-purchase-order`, `receive-goods-against-an-order`,
+  `record-a-supplier-invoice`, `add-a-price-list`, `put-customers-in-a-group`, `open-a-customer-account`, `add-a-landed-cost`,
+  `record-a-supplier-credit`. Shared helpers in `frontend/src/help/videos/trade.mjs` (`menu` opens a screen from the Retail tab,
+  `pick`, `dateIn`, `TRADEDEMO_SKIP`). Recorded locally, not yet published (`NOT_YET_RECORDED`); staging skipped until
+  `tradedemo` holds the seed and `WALKTHROUGH_TRADEDEMO_LOGIN`/`_PASSWORD` are added. The mock now prices a pack line and a
+  quotation from the price list, judges the credit limit on the resolved total, names a pack's price list unit, and sends
+  `base_unit` on order lines, as the server does. The driver now clears a ring left by `show` before it points elsewhere, and
+  after each tap ripple changes a 2 px corner dot twice so the screencast sends a frame without the ripple (it could stay frozen).
+  The other ten wholesale jobs are #1214.
 - **Built (the demo business for prospects, issue #1106, ADR-163, FR-DEMO-01 to FR-DEMO-06, migration `V168`):**
   `tenants.is_demo` (set only by `deploy/sql/create-demo-tenant.sql` as `bms_owner`), the role `demo_shop` (column DS of the
   chapter 8 matrix; never listed by `GET /roles`, refused to people), `app_demo_reset_wipe()` (refuses any business not flagged)

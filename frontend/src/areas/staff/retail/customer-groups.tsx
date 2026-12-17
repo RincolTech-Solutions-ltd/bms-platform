@@ -40,7 +40,7 @@ export function GroupCard({ group, lists, listsLoad, busy, onSave, extra }: {
         <strong>{group.name}</strong> {off && <span className="badge badge-warning">Switched off</span>}
       </p>
       <p className="hint">
-        {group.price_list ? <>Priced from the list {group.price_list}.</> : 'No price list: its customers pay the retail price.'} {group.customer_count ?? 0} customers.
+        {group.price_list ? <>Priced from the list {group.price_list}.</> : 'No price list: its customers pay the retail price.'} {group.customer_count ?? 0} {group.customer_count === 1 ? 'customer' : 'customers'}.
       </p>
       {extra}
       {editing ? (

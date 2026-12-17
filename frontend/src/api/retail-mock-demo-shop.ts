@@ -6,6 +6,7 @@
 // video shows a shop, and the code, the tests and the ADRs say it is made up.
 
 import { CLOTHES_SHOP } from './retail-mock-clothes-shop';
+import { WHOLESALER, type TradeSeed } from './retail-mock-wholesaler';
 
 export interface DemoShopSeed {
   fabricated: true;
@@ -28,6 +29,8 @@ export interface DemoShopSeed {
   families?: SeedFamily[];
   /** Made-up pictures of the plain items, by item code: the kind of drawing and its colour (src/help/videos/pictures.mjs). */
   photos?: Record<string, SeedPicture>;
+  /** A wholesaler's price lists, groups, accounts, cartons and purchase orders, made through the mock's API when it starts. */
+  trade?: TradeSeed;
 }
 
 /** A made-up picture: a garment or bedding drawing in one colour (src/help/videos/pictures.mjs). */
@@ -89,9 +92,10 @@ export const NEW_SHOP: DemoShopSeed = { ...DEMO_SHOP, branches: DEMO_SHOP.branch
 export const UNNAMED_SHOP: DemoShopSeed = { ...NEW_SHOP, branches: [{ code: 'HQ', name: 'Head Office', is_head_office: true }] };
 
 /**
- * The seed the mock runs on: the Demo Shop, the new shop, the unnamed shop or the clothes and bedding shop when
- * VITE_RETAIL_MOCK_SEED asks for it, else none.
+ * The seed the mock runs on: the Demo Shop, the new shop, the unnamed shop, the clothes and bedding shop or the wholesaler (with
+ * its trade part, walkthrough slice 2) when VITE_RETAIL_MOCK_SEED asks for it, else none.
  */
 export function demoShopSeed(flag: string | undefined): DemoShopSeed | undefined {
-  return flag === 'demo-shop' ? DEMO_SHOP : flag === 'new-shop' ? NEW_SHOP : flag === 'unnamed-shop' ? UNNAMED_SHOP : flag === 'clothes-shop' ? CLOTHES_SHOP : undefined;
+  return flag === 'demo-shop' ? DEMO_SHOP : flag === 'new-shop' ? NEW_SHOP : flag === 'unnamed-shop' ? UNNAMED_SHOP : flag === 'clothes-shop' ? CLOTHES_SHOP
+    : flag === 'wholesaler' ? WHOLESALER : undefined;
 }

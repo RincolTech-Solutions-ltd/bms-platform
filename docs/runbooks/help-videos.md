@@ -32,7 +32,10 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   someone) with fabricated data in the browser, `seed: 'new-shop'` for a first-day video (the same shop with no item yet) or `seed: 'unnamed-shop'` (one branch still called Head Office, before the Name your shop step), and
   `pending: '<why>'` for a screen that has not shipped (it is skipped unless named on the command line), `seed: 'clothes-shop'`
   for the clothes and bedding shop (items in sizes and colours, with photos drawn in code by `pictures.mjs`), and `staging:
-  '<tenant>'` or `stagingSkip: '<why not yet>'` for the nightly walkthrough test (below). `d.see(target, 'what')` is a check:
+  '<tenant>'` or `stagingSkip: '<why not yet>'` for the nightly walkthrough test (below). `seed: 'wholesaler'` is the
+  wholesaler of slice 2 (`retail-mock-wholesaler.ts`: cartons and pieces, Retail and Wholesale price lists, customer groups,
+  credit customers, suppliers and orders under way), whose trade part the mock makes through its own API when it starts; its
+  scripts share `trade.mjs` (open a screen from the Retail tab, the pickers, a date field, the customer ageing `routes`). `d.see(target, 'what')` is a check:
   end every script with one on its outcome. `d.unique('Baby romper')` is the name in a video and on the mock, and the name with
   the run's mark on staging. `d.photo('romper', 'Blue')` is a made-up PNG for a file input (Choose a photo).
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
@@ -144,10 +147,19 @@ else holds them and the workflow passes them through the environment only:
 |---|---|
 | `WALKTHROUGH_RETAILDEMO_LOGIN` | Email or phone of a staff login on `retaildemo` that may manage items, sell, buy and count stock (an owner) |
 | `WALKTHROUGH_RETAILDEMO_PASSWORD` | Its password |
-| `WALKTHROUGH_TRADEDEMO_LOGIN` | The same on `tradedemo` (used from slice 2, wholesale) |
+| `WALKTHROUGH_TRADEDEMO_LOGIN` | The same on `tradedemo`: an owner who may manage price lists, customer accounts, documents and purchasing, and sell (slice 2, wholesale) |
 | `WALKTHROUGH_TRADEDEMO_PASSWORD` | Its password |
 | `WALKTHROUGH_LENDINGDEMO_LOGIN` | The same on `lendingdemo`, a loan officer who may also approve (used from slice 3, lending) |
 | `WALKTHROUGH_LENDINGDEMO_PASSWORD` | Its password |
+
+**tradedemo is not added yet (slice 2, #1213).** The two `WALKTHROUGH_TRADEDEMO_*` secrets are not set, and `tradedemo` holds
+other made-up items, customers and orders than the `wholesaler` seed the thirteen wholesale scripts use, so they say so in
+`stagingSkip` (`TRADEDEMO_SKIP` in `trade.mjs`) and the nightly run lists them as skipped. To turn them on: (1) make a staff login
+on `tradedemo` with the owner's permissions and no two-step sign-in, and add the two secrets; (2) load the wholesaler seed's
+items, cartons, price lists, groups, customers, suppliers and orders onto `tradedemo` through the API (names as in
+`retail-mock-wholesaler.ts`), and reset or mark them so nights repeat (ADR-185 decision 5); (3) replace a script's `stagingSkip`
+with `staging: 'tradedemo'` and run it by hand (Actions, Walkthrough tests, target staging, its id) before the nightly run takes
+it. Never print the password; the workflow passes the secrets through the environment only.
 
 `demoshop` needs none: its login is shown on its own sign-in page (ADR-163), and the runner reads it from
 `/api/v1/branding`. The login must have no two-step sign-in. When the first-run tour shows, the runner ticks Do not show tours

@@ -9,6 +9,7 @@ import { files } from '../../../scripts/help-videos.mjs';
 import { inWords, totalInWords } from '../../api/retail-documents-mock';
 import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
+import { WHOLESALER } from '../../api/retail-mock-wholesaler';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
 import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
@@ -44,7 +45,9 @@ function script(id: string): Script {
 // has not shipped) waits here too.
 const NOT_YET_RECORDED: string[] = [
   // The clothes and bedding shop (walkthrough slice 1, issue #1198): recorded and frame-checked locally, published after review.
-  'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size'];
+  'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size',
+  // The wholesaler (walkthrough slice 2): recorded and frame-checked locally, published after review.
+  'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
@@ -392,5 +395,35 @@ describe('the clothes and bedding shop seed is fabricated (issue #1198)', () => 
       expect(svg, kind).not.toMatch(/<text|<image|href=/);
     }
     expect(() => pictureSvg('handbag')).toThrow(/no picture/);
+  });
+});
+
+describe('the wholesaler seed is fabricated (walkthrough suite slice 2)', () => {
+  const trade = WHOLESALER.trade;
+  it('sells drinks, food and soap by the carton and the piece, under made-up names', () => {
+    expect(WHOLESALER.fabricated).toBe(true);
+    expect(demoShopSeed('wholesaler')).toBe(WHOLESALER);
+    expect(BUSINESS.wholesaler).toBe(WHOLESALER.business);
+    const shown = [WHOLESALER.business, WHOLESALER.owner, WHOLESALER.seller, ...WHOLESALER.categories, ...WHOLESALER.products.map((p) => p[2]), ...WHOLESALER.suppliers,
+      ...trade.moreSuppliers, ...trade.priceLists.map((l) => l.name), ...trade.groups.map((g) => g.name), ...trade.accounts.map((a) => a.name), ...WHOLESALER.customers.map((c) => c.name)];
+    for (const name of shown) expect(name).not.toMatch(UNSAID);
+    expect(JSON.stringify(WHOLESALER)).not.toMatch(REAL_NAMES);
+    for (const c of [...WHOLESALER.customers, ...trade.accounts]) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
+    for (const [code] of WHOLESALER.products) expect(WHOLESALER.stock[code], code).toBeDefined();
+    // Two price lists, retail and wholesale; every carton price there is for an item that has a carton.
+    expect(trade.priceLists.map((l) => l.name)).toEqual(['Retail', 'Wholesale']);
+    for (const l of trade.priceLists) for (const [code, p] of Object.entries(l.prices)) if (p.carton) expect(trade.cartons[code], `${l.name} ${code}`).toBeDefined();
+    for (const g of trade.groups) expect(trade.priceLists.map((l) => l.name)).toContain(g.priceList);
+  });
+
+  it('has credit customers with limits and terms, and orders sent, received and billed, all below the approval threshold', () => {
+    expect(trade.accounts.every((a) => a.limit > 0 && a.termsDays > 0)).toBe(true);
+    expect(trade.orders.map((o) => o.stage).sort()).toEqual(['billed', 'received', 'sent']);
+    for (const o of trade.orders) expect(o.lines.reduce((s, l) => s + l.cartons * l.cartonCost, 0), o.supplier).toBeLessThan(5_000_000);
+    // The over-the-limit video needs Sunrise Kiosk close to its limit: 12 cartons of soda at the wholesale 20,000 of a 300,000 limit.
+    const sunrise = trade.accounts.find((a) => a.name === 'Sunrise Kiosk');
+    const soda = trade.priceLists.find((l) => l.name === 'Wholesale')?.prices.WS01?.carton ?? 0;
+    expect((sunrise?.owes ?? []).reduce((s, o) => s + o.cartons * soda, 0)).toBe(240_000);
+    expect(sunrise?.limit).toBe(300_000);
   });
 });

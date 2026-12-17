@@ -57,7 +57,7 @@ export const VOICE = {
 };
 
 /** The business name each fabricated seed shows (the seeds in src/api/retail-mock-*.ts); a seed not named here is the Demo Shop's. */
-export const BUSINESS = { 'demo-shop': 'Mango Tree Shop', 'clothes-shop': 'Sunbird Kids and Home' };
+export const BUSINESS = { 'demo-shop': 'Mango Tree Shop', 'clothes-shop': 'Sunbird Kids and Home', wholesaler: 'Riverside Wholesale Traders' };
 
 /** Words that never go in a caption or the voice: the viewer is shown a shop, not told it is made up (ADR-183). */
 export const UNSAID = /\b(demo|fabricated|fake|mock)\b/i;

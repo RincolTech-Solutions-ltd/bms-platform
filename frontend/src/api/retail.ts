@@ -2089,7 +2089,8 @@ export function loadRetailMock(): Promise<MockModule> {
 }
 
 function lazyMock(module: Promise<MockModule>): RetailApi {
-  const api = module.then((m) => m.createMockRetail());
+  // The wholesaler seed makes its trade part through the mock first (walkthrough slice 2); every call waits for it.
+  const api = module.then((m) => m.createSeededMockRetail());
   const adapter = {} as Record<keyof RetailApi, unknown>;
   for (const name of Object.keys(realRetail) as (keyof RetailApi)[]) {
     adapter[name] = (...args: unknown[]) => api.then((m) => (m[name] as (...a: unknown[]) => Promise<unknown>)(...args));
