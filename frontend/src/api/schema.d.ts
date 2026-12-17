@@ -11332,6 +11332,7 @@ export interface components {
             /** @description Whether the Owner is emailed a copy every week (on until switched off) */
             weekly_email?: boolean;
         };
+        /** @description The newest week of the weekly email that has ended; null when none has (ADR-187) */
         DataExportWeeklyResult: {
             /** @description Whether the workbook was attached; false when the email linked to Business set-up */
             attached?: boolean;

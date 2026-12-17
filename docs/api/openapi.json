@@ -2769,6 +2769,7 @@
         }
       },
       "DataExportWeeklyResult" : {
+        "description" : "The newest week of the weekly email that has ended; null when none has (ADR-187)",
         "properties" : {
           "attached" : {
             "description" : "Whether the workbook was attached; false when the email linked to Business set-up",
