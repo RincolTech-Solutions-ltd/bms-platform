@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Outlet, createLazyRoute, useNavigate, useRouterState } from '@tanstack/react-router';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, signedInUser, subscribe } from '../../auth/session';
@@ -229,21 +229,33 @@ function StaffLayout() {
   // so a deep link opens on it and opens the page itself once the shop is named. Help, More and Settings stay open.
   const shopStep = first.step === 'shop' || first.step === 'shop-ask' ? first.step : null;
   // The first shop named becomes the branch in use once the profile, read again, lists it. Until then the guard stays up, so the
-  // page asked for never opens with Head Office still in use (review of #1191).
+  // page asked for never opens with Head Office still in use (review of #1191). `namedShop` holds the guard, at most ten seconds
+  // while online (offline it waits for the connection, saying so); `wantedShop` is chosen whenever the profile lists it, also after
+  // the guard has let go.
   const [namedShop, setNamedShop] = useState<string | null>(null);
+  const [wantedShop, setWantedShop] = useState<string | null>(null);
+  const online = useSyncExternalStore(onlineManager.subscribe.bind(onlineManager), () => onlineManager.isOnline());
   const guarded = (shopStep !== null || namedShop !== null) && shopGuarded(pathname);
-  const namedListed = namedShop !== null && (profileNow?.branches ?? []).some((b) => b.id === namedShop);
+  const wantedListed = wantedShop !== null && (profileNow?.branches ?? []).some((b) => b.id === wantedShop);
+  // The latest choose, so the effects below do not run again on every render (it is made anew each render).
+  const chooseNow = useRef(choose);
+  chooseNow.current = choose;
+  const onNamed = useCallback((branchId: string) => {
+    setNamedShop(branchId);
+    setWantedShop(branchId);
+  }, []);
   useEffect(() => {
-    if (!namedShop) return;
-    if (namedListed) {
-      choose(namedShop);
-      setNamedShop(null);
-      return;
-    }
+    if (!wantedShop || !wantedListed) return;
+    chooseNow.current(wantedShop);
+    setWantedShop(null);
+    setNamedShop(null);
+  }, [wantedShop, wantedListed]);
+  useEffect(() => {
+    if (!namedShop || !online) return;
     // A profile that does not list the shop in time (no answer) never holds the page back.
     const giveUp = window.setTimeout(() => setNamedShop(null), 10_000);
     return () => window.clearTimeout(giveUp);
-  }, [namedShop, namedListed, choose]);
+  }, [namedShop, online]);
   const managesSettings = (me.data?.permissions ?? []).includes('core.settings.manage');
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: managesSettings && !mock });
 
@@ -359,9 +371,9 @@ function StaffLayout() {
                 <OwnTwoStep blocking />
               ) : guarded ? (
                 namedShop !== null ? (
-                  <p role="status">Opening your shop</p>
+                  <p role="status" data-testid="shop-opening">{online ? 'Opening your shop' : 'Saved. Your shop opens when you are back online.'}</p>
                 ) : shopStep === 'shop' ? (
-                  <NameYourShop me={profile} onNamed={setNamedShop} />
+                  <NameYourShop me={profile} onNamed={onNamed} />
                 ) : (
                   <ShopAskOwner />
                 )

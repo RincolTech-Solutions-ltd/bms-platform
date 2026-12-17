@@ -69,9 +69,11 @@ Options weighed:
    for its version and sends `PATCH /api/v1/branches/{id}` with `stocks_goods` false, the Branches page's own call (ADR-041). The
    server refuses that while stock, a transfer on the road or a count is held there; the refusal leaves Head Office as it was and
    never stops the shops. A failure part way (no answer) is shown on the form, the shops already added are marked Added and are
-   not sent again. Since an add whose answer was lost may still have been made, the next Save first reads the branch list once
-   and takes an open branch with the same name (case and spaces aside) as that row's shop, the head office under that name as the
-   renamed shop, so no shop is ever made twice and a full plan never reports a made shop as not added.
+   not sent again. Since an add whose answer was lost may still have been made, also before the form was opened again (another
+   page and back, or the release of decision 8), every Save first reads the branch list once and takes an open branch with the
+   same name (case and spaces aside) as that row's shop, the head office under that name as the renamed shop, so no shop is ever
+   made twice and a full plan never reports a made shop as not added. A failed Save also reads the profile again, so a shop that
+   was made after all lifts the step by itself.
 6. **With room for one branch** (the trial plan in use) the first add is refused with `plan_limit_reached`. The step then renames
    the head office into the first shop with `PATCH /api/v1/branches/{id}`: the name, the place when one is typed, and
    `sells_goods` and `stocks_goods` true, so it keeps code HQ, stays the head office and stocks and sells. If more shops were
@@ -87,8 +89,11 @@ Options weighed:
    such branches, and a rule only for this flow would need a new request field and a regenerated API schema. The server's own
    checks (the name present, at most 200 characters, a unique code, the plan limit, the stocking rules) apply as always.
 8. **The first shop becomes the branch in use** (the shell's `chooseBranch`, once the profile, read again, lists it, with its "You
-   are now in ..." toast). The guard stays up, saying "Opening your shop", until then (at most ten seconds without an answer), so
-   the page asked for never opens with Head Office in use; then the page opens, then Add your first item as in ADR-180.
+   are now in ..." toast). The shell is told before the profile is read, and the guard stays up, saying "Opening your shop", until
+   then, so the page asked for never opens with Head Office in use; then the page opens, then Add your first item as in ADR-180.
+   Online the guard lets go after ten seconds without the shop in the profile (the shop is still chosen whenever the profile later
+   lists it, and a Save from the form that comes back makes nothing twice, decision 5). Offline it says "Saved. Your shop opens
+   when you are back online." and waits for the connection, never a spinning button.
 9. No change to activation, the API or the database: no migration.
 
 ## Consequences

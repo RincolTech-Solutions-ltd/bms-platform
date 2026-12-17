@@ -32,6 +32,10 @@ let me: Me = owner;
 let products: unknown[] = [];
 // A plan with room for one branch: the add is refused, as the server does.
 let planFull = false;
+// The profile read again still without the new shop (no answer, or late), as after the ten-second release.
+let staleMe = false;
+// What the server holds, for GET /branches.
+let server: Record<string, unknown>[] = [];
 
 function start(entry: string) {
   setAccessToken('fabricated-access-token');
@@ -41,18 +45,20 @@ function start(entry: string) {
     if (path === '/api/v1/retail/products') return Promise.resolve({ data: { items: products }, response: new Response() });
     if (path === '/api/v1/retail/sales') return Promise.resolve({ data: { items: [] }, response: new Response() });
     if (path === '/api/v1/retail/reports/valuation') return Promise.resolve({ data: { rows: [] }, response: new Response() });
-    if (path === '/api/v1/branches') return Promise.resolve({ data: { items: [{ ...me.branches?.[0], version: 1 }] }, response: new Response() });
+    if (path === '/api/v1/branches') return Promise.resolve({ data: { items: server.map((b) => ({ ...b })) }, response: new Response() });
     return new Promise(() => undefined);
   }) as never);
   vi.spyOn(api, 'POST').mockImplementation(((path: string, init: { body: Record<string, unknown> }) => {
     if (path !== '/api/v1/branches') return new Promise(() => undefined);
     if (planFull) return Promise.resolve({ error: { code: 'plan_limit_reached', detail: 'No room.' }, response: new Response(null, { status: 422 }) });
     const shop = { id: '00000000-0000-4000-8000-0000000000b1', code: 'TESTSH', name: String(init.body.name), is_head_office: false, stocks_goods: true, sells_goods: true, version: 0 };
-    me = { ...me, branches: [...(me.branches ?? []), shop] };
+    server.push({ ...shop, status: 'active' });
+    if (!staleMe) me = { ...me, branches: [...(me.branches ?? []), shop] };
     return Promise.resolve({ data: shop, response: new Response(null, { status: 201 }) });
   }) as never);
   vi.spyOn(api, 'PATCH').mockImplementation(((_: string, init: { body: Record<string, unknown> }) => {
     me = { ...me, branches: (me.branches ?? []).map((b) => (b.is_head_office ? { ...b, ...init.body } : b)) };
+    server = server.map((b) => (b.is_head_office ? { ...b, ...init.body, version: 2 } : b));
     return Promise.resolve({ data: { ...HQ, ...init.body, version: 2 }, response: new Response() });
   }) as never);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [entry] }) });
@@ -72,6 +78,8 @@ beforeEach(() => {
   me = owner;
   products = [];
   planFull = false;
+  staleMe = false;
+  server = [{ ...HQ, status: 'active', version: 1 }];
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('ok')));
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
   onlineManager.setOnline(true);
@@ -156,6 +164,39 @@ describe('a new business names its shop before any retail page', () => {
       '/api/v1/branches/{branch_id}',
       expect.objectContaining({ body: { name: 'Test Shop Kawempe', location: 'Test Market', sells_goods: true, stocks_goods: true } }),
     );
+    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+  }, 20_000);
+});
+
+describe('after the shop is saved (review of #1191, round 3)', () => {
+  it('after the ten-second release with a profile that still lacks the shop, a second Save makes no second shop', async () => {
+    staleMe = true;
+    start('/staff/retail/quick-add');
+    const box = (await screen.findByRole('textbox', { name: /What is your shop called\?/ }, { timeout: 5000 })) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'Test Shop Kawempe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my shop' }));
+    expect((await screen.findByTestId('shop-opening', {}, { timeout: 5000 })).textContent).toBe('Opening your shop');
+    // Ten seconds on, the profile still has only Head Office: the form is back, fresh.
+    const again = (await screen.findByRole('textbox', { name: /What is your shop called\?/ }, { timeout: 12_000 })) as HTMLInputElement;
+    fireEvent.change(again, { target: { value: 'Test Shop Kawempe' } });
+    // This time the profile lists the shop.
+    staleMe = false;
+    me = { ...me, branches: [...(me.branches ?? []), server[1] as never] };
+    fireEvent.click(screen.getByRole('button', { name: 'Save my shop' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Name your shop' })).toBeNull(), { timeout: 5000 });
+    expect((api.POST as unknown as { mock: { calls: unknown[] } }).mock.calls).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+  }, 30_000);
+
+  it('offline, says the shop is saved and opens it once back online', async () => {
+    start('/staff/retail/quick-add');
+    const box = (await screen.findByRole('textbox', { name: /What is your shop called\?/ }, { timeout: 5000 })) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'Test Shop Kawempe' } });
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Save my shop' }));
+    expect((await screen.findByTestId('shop-opening', {}, { timeout: 5000 })).textContent).toBe('Saved. Your shop opens when you are back online.');
+    onlineManager.setOnline(true);
+    await waitFor(() => expect(screen.queryByTestId('shop-opening')).toBeNull(), { timeout: 5000 });
     await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
   }, 20_000);
 });

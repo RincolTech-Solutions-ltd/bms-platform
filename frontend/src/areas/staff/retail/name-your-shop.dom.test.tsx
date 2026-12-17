@@ -62,9 +62,9 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-function show(me: Me = owner) {
+function show(me: Me = owner, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <NameYourShop me={me} onNamed={onNamed} />
     </QueryClientProvider>,
   );
@@ -209,6 +209,30 @@ describe('a reply lost on the way back (review of #1191)', () => {
     expect(create).toHaveBeenCalledTimes(2);
     expect(server.filter((b) => b.name === 'Test Shop Gulu')).toHaveLength(1);
     expect(setStocking).toHaveBeenCalledTimes(1);
+  });
+
+  it('opened again after a lost answer (another page and back), a Save makes nothing twice', async () => {
+    const server: AdminBranch[] = [{ ...HQ, version: 3 } as AdminBranch];
+    list.mockImplementation(() => Promise.resolve(server.map((b) => ({ ...b }))));
+    create.mockImplementation((body: Record<string, unknown>) => {
+      server.push({ id: `b-${server.length}`, name: String(body.name), is_head_office: false, status: 'active', version: 0 } as AdminBranch);
+      return Promise.reject(new BranchesError(NETWORK_WORDS, 0, 'network'));
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    show(owner, client);
+    type(nameBoxes()[0]!, 'Test Shop Kawempe');
+    save();
+    expect((await screen.findByRole('alert')).textContent).toContain(NETWORK_WORDS);
+    // The profile is read again, so a shop that was made lifts the step by itself.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['me'] });
+    cleanup();
+    show();
+    type(nameBoxes()[0]!, '  test shop KAWEMPE ');
+    save();
+    await waitFor(() => expect(onNamed).toHaveBeenCalledWith('b-1'));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(server.filter((b) => b.name === 'Test Shop Kawempe')).toHaveLength(1);
   });
 
   it('takes a head office already renamed by a lost answer as the shop, and leaves it keeping goods', async () => {

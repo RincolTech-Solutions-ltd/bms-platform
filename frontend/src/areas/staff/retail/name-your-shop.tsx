@@ -79,13 +79,19 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...part } : r)));
   };
 
-  async function finish(first: string) {
-    // Pickers, defaults and stock lists follow the branch list, as on the Branches page; the shell then drops the step.
-    await queryClient.invalidateQueries({ queryKey: ['me'] });
+  /** Pickers, defaults and stock lists follow the branch list, as on the Branches page. Never waited on: offline it waits. */
+  const refreshLists = () => {
+    void queryClient.invalidateQueries({ queryKey: ['me'] });
     void queryClient.invalidateQueries({ queryKey: ['staff-branches'] });
     void queryClient.invalidateQueries({ queryKey: ['setup-branches'] });
     void queryClient.invalidateQueries({ queryKey: ['retail', 'stocked-branches'] });
+  };
+
+  // The shell holds the page ("Opening your shop") from this moment until the profile lists the shop, then makes it the branch in
+  // use; so it is told first, and the profile is read after (review of #1191).
+  function finish(first: string) {
     onNamed(first);
+    refreshLists();
   }
 
   async function submit(e: FormEvent) {
@@ -93,14 +99,7 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     if (full) {
       if (working.current) return;
       working.current = true;
-      // toast-exempt: said elsewhere: the branch switch says "You are now in <shop>" once the shell lists it
-      setBusy(true);
-      try {
-        await finish(full.first);
-      } finally {
-        working.current = false;
-        setBusy(false);
-      }
+      finish(full.first);
       return;
     }
     setSent(true);
@@ -111,7 +110,6 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     }
     if (working.current) return;
     working.current = true;
-    const retry = refusal !== null;
     // toast-exempt: said elsewhere: the branch switch says "You are now in <shop>" and the step gives way to the first item
     setBusy(true);
     setRefusal(null);
@@ -122,9 +120,10 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     let renamed = false;
     let limit = false;
     try {
-      // After a failure the server may have made a shop whose answer never came back (review of #1191): an open branch that
-      // already has a row's name is that row's shop, never made twice. The head office under that name is the renamed shop.
-      if (retry) {
+      // A shop whose answer never came back may have been made (review of #1191), also before this form was opened again: so every
+      // Save first reads the branches once, and an open branch that already has a row's name is that row's shop, never made twice.
+      // The head office under that name is the renamed shop.
+      {
         const openBranches = (await branches.list()).filter((b) => b.status !== 'inactive');
         for (const row of now) {
           if (row.added) continue;
@@ -157,6 +156,9 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     } catch (err) {
       setRows(now);
       setRefusal(err instanceof Error ? err.message : 'Could not add the shop.');
+      // A shop that was made after all lifts the step by itself once the profile lists it.
+      if (now.some((r) => r.added)) refreshLists();
+      else void queryClient.invalidateQueries({ queryKey: ['me'] });
       working.current = false;
       setBusy(false);
       return;
@@ -185,7 +187,7 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
         return;
       }
       setRows(now);
-      await finish(first);
+      finish(first);
     } finally {
       working.current = false;
       setBusy(false);

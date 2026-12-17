@@ -1620,8 +1620,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Office, and only in a retail business (retail on, lending off: `retailBusiness`), the staff shell (`route.tsx`) draws Name
   your shop (`NameYourShop`, `retail/name-your-shop.tsx`) in place of Home and every `/staff/retail` page, deep links included
   (`shopGuarded`); someone without `core.branches.manage` sees only "Ask the owner to set up the shop first."; Money, Insights,
-  Help, More and Settings stay open (`useFirstStep` steps `shop` and `shop-ask`). A Save after a failure first takes an open
-  branch with the row's name as made (`branches.list`), and the guard stays up until the first shop is the branch in use. One
+  Help, More and Settings stay open (`useFirstStep` steps `shop` and `shop-ask`). Every Save first takes an open branch with
+  the row's name as made (`branches.list`), and the guard stays up until the first shop is the branch in use (offline: Saved.
+  Your shop opens when you are back online.). One
   shop box started on the business name, Where is it? (optional), Add another shop, one primary. Names checked in the app only
   (`retail/shop-names.ts`: placeholders such as Shop 1, Main, HQ, Head Office; under three letters; the same name twice). With room:
   each shop `POST /branches` as a Shop, then Head Office `PATCH` `stocks_goods` false when nothing is held there. On
