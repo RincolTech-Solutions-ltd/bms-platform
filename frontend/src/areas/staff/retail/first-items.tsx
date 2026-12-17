@@ -1,8 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useState } from 'react';
+import { branches } from '../../../api/branches';
 import type { Me } from '../../../api/client';
 import { retail } from '../../../api/retail';
+import { BusyButton } from '../../../app/ui/BusyButton';
+import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { Card } from '../../../app/ui/ListRow';
+import { KIND_FLAGS } from '../branches/state';
 import { useStaff } from '../context';
 import { canUse, holds, showRetail } from './permissions';
 import { ScreenLink } from './screen-link';
@@ -13,16 +17,29 @@ import { ScreenLink } from './screen-link';
 // at once is the one plain link beside it. Once there is an item and no sale yet, Retail and Home show Record your first sale. Anyone
 // who cannot add items is told to ask the owner. The read is one page of the catalogue, every item switched on or off, under the
 // catalogue's own cache key, so adding an item anywhere moves the card on. ADR-180: nothing optional (the set-up checklist, the
-// welcome tour) comes before the first sale.
+// welcome tour) comes before the first sale. Slice 3 (ADR-182): a business made with only its head office first names its shop,
+// so the owner's first goods go into a shop and not into Head Office.
 
 export const NO_ITEMS_YET = 'Add the things you sell, with their prices. Then you can sell them.';
 export const ASK_OWNER_ITEMS = 'Ask the owner to add the items first.';
 export const FIRST_ITEM = 'Add your first item';
 export const FIRST_SALE = 'Record your first sale';
 export const FIRST_SALE_TEXT = 'Your items are in. Sell one and it shows in your figures.';
+export const SHOP_FIRST = 'What is your shop called?';
+export const SHOP_FIRST_TEXT = 'Your items and sales go in your shop.';
+export const ADD_SHOP = 'Add my shop';
 
-/** The step a new shop is on: its first item, its first sale, or none (done, or not a shop this person runs). */
-export type FirstStep = 'item' | 'sale' | null;
+/** The step a new shop is on: naming its shop, its first item, its first sale, or none (done, or not a shop this person runs). */
+export type FirstStep = 'shop' | 'item' | 'sale' | null;
+
+/**
+ * True for the owner of a business whose only open branch is its head office (issue #1153 slice 3, ADR-182): the business as
+ * activation makes it. A business with any other branch, a shop or a store, never asks; nor does anyone but the owner.
+ */
+export function asksForShop(me: Me): boolean {
+  const list = me.branches ?? [];
+  return me.is_owner === true && holds(me, 'core.branches.manage') && list.length > 0 && list.every((b) => b.is_head_office === true);
+}
 
 /** Kept once this person has seen a sale on this device, so the check is never asked again (per business host, per person). */
 const soldKey = (userId: string | undefined) => (userId ? `bms.firstSale.${userId}` : null);
@@ -74,7 +91,7 @@ export function useFirstStep(me: Me | undefined): { step: FirstStep; pending: bo
   useEffect(() => {
     if (sales.data === true) rememberSold(me?.user_id);
   }, [sales.data, me?.user_id]);
-  const step: FirstStep = noItems ? 'item' : asksSale && sales.data === false ? 'sale' : null;
+  const step: FirstStep = noItems ? (me !== undefined && asksForShop(me) ? 'shop' : 'item') : asksSale && sales.data === false ? 'sale' : null;
   // Waiting for the network (offline, the read paused) is no answer to wait for either.
   const pending = (reads && items.isPending && items.fetchStatus === 'fetching') || (asksSale && sales.isPending && sales.fetchStatus === 'fetching');
   return { step, pending };
@@ -83,7 +100,75 @@ export function useFirstStep(me: Me | undefined): { step: FirstStep; pending: bo
 /** True only once the catalogue has answered with no item at all; false while it loads, fails or holds one. */
 export function useNoItemsYet(): boolean {
   const { me } = useStaff();
-  return useFirstStep(me).step === 'item';
+  const { step } = useFirstStep(me);
+  return step === 'shop' || step === 'item';
+}
+
+/**
+ * The shop's name and where it is, with one action, Add my shop (ADR-182). It adds the branch as a Shop (sells and keeps stock,
+ * ADR-048) through the branches page's own call; then, when the head office still keeps goods, switches that off through the same
+ * call as the branches page (ADR-041), so the server's own check refuses it while anything is held there. A refusal there leaves
+ * Head Office as it was and never stops the shop. `onAdded` gets the new branch once it is made.
+ */
+function ShopFirstCard({ me, onAdded }: { me: Me; onAdded: (branchId: string) => void }) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [location, setLocation] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const nameProblem = name.trim() === '' ? 'Type the name of your shop.' : null;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSent(true);
+    if (nameProblem) {
+      focusFirstMissing(e.currentTarget as HTMLFormElement);
+      return;
+    }
+    if (busy) return;
+    // toast-exempt: said elsewhere: the branch switch says "You are now in <shop>" and the card moves on to the first item
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const shop = await branches.create({ name: name.trim(), location: location.trim() || undefined, ...KIND_FLAGS.shop });
+      const office = (me.branches ?? []).find((b) => b.is_head_office);
+      if (office && office.stocks_goods !== false && office.sells_goods !== false) {
+        try {
+          // The version is the server's, so the head office is read again rather than taken from the profile.
+          const fresh = (await branches.list()).find((b) => b.id === office.id);
+          if (fresh && fresh.stocks_goods !== false) await branches.setStocking(fresh, false);
+        } catch {
+          // Head Office keeps goods as before (something is held there, or no answer): the shop is made all the same.
+        }
+      }
+      // Pickers, defaults and stock lists follow the branch list, as on the branches page.
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      void queryClient.invalidateQueries({ queryKey: ['staff-branches'] });
+      void queryClient.invalidateQueries({ queryKey: ['setup-branches'] });
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'stocked-branches'] });
+      if (shop.id) onAdded(shop.id);
+    } catch (err) {
+      setRefusal(err instanceof Error ? err.message : 'Could not add the shop.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title={SHOP_FIRST}>
+      <form className="stack" aria-label={SHOP_FIRST} data-testid="shop-first" noValidate onSubmit={(e) => void submit(e)}>
+        <p>{SHOP_FIRST_TEXT}</p>
+        <FieldsNeededNote />
+        <Field label="Name" required value={name} maxLength={200} autoComplete="off" error={nameProblem} showError={sent} onChange={(e) => setName(e.target.value)} />
+        <Field label="Where is it?" hint="A street, a market or a town. You can leave it empty." value={location} maxLength={200} onChange={(e) => setLocation(e.target.value)} />
+        {refusal && <p role="alert" className="alert alert-danger">{refusal}</p>}
+        <BusyButton type="submit" className="rt-primary" busy={busy}>
+          {ADD_SHOP}
+        </BusyButton>
+      </form>
+    </Card>
+  );
 }
 
 /**
@@ -91,8 +176,17 @@ export function useNoItemsYet(): boolean {
  * it out, since the person is already on the sale.
  */
 export function FirstItemsCard({ sale = false }: { sale?: boolean }) {
-  const { me } = useStaff();
+  const { me, chooseBranch } = useStaff();
   const { step } = useFirstStep(me);
+  // The shop just added becomes the branch in use once the profile lists it, so the branch is never chosen before it is known.
+  const [made, setMade] = useState<string | null>(null);
+  const listed = made !== null && (me.branches ?? []).some((b) => b.id === made);
+  useEffect(() => {
+    if (!made || !listed) return;
+    setMade(null);
+    chooseBranch?.(made);
+  }, [made, listed, chooseBranch]);
+  if (step === 'shop') return <ShopFirstCard me={me} onAdded={setMade} />;
   if (step === 'sale' && sale) {
     return (
       <Card title={FIRST_SALE}>

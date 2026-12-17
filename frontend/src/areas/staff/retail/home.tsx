@@ -29,7 +29,8 @@ export function RetailHome() {
   // permissions. A seller who sees only their own figures gets their own sales instead.
   const dashboard = showRetail(me) && canUse(me, 'salesHistory') && holds(me, ALL_SELLERS);
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
-  const noItems = useFirstStep(me).step === 'item';
+  const firstStep = useFirstStep(me).step;
+  const noItems = firstStep === 'shop' || firstStep === 'item';
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
       <div className="page-header" data-tour="retail-tiles">

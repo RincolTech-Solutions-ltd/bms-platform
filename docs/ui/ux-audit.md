@@ -369,3 +369,13 @@ Found with a real new trial owner on her phone on 17 Dec 2026 (ADR-181):
    General off.
 2. Sell opened with the location question above the item search. Now Sell opens on the search, and the question is a small
    line under the first saved sale, with the same reason and the same privacy rules (ADR-122).
+
+## A new business names its shop first (issue #1153, slice 3)
+
+Activation makes only Head Office, which stocks and sells, so a new owner's first items went into the office (ADR-182).
+
+1. Retail, Home and Sell: while the business has no item and only its head office, the owner's one card is What is your shop
+   called?, with Name, Where is it? and one primary, Add my shop. No link, no paragraph beyond one line.
+2. Add my shop makes the Shop, sets Head Office to keep no goods when nothing is held there, makes the shop the branch in use
+   (the switch toast says where she now is) and the card moves on to Add your first item.
+3. A seller and an owner with any other branch see what they saw before.
