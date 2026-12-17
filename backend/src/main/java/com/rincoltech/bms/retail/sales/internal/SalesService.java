@@ -69,6 +69,7 @@ import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import com.rincoltech.bms.retail.stock.StockLedger;
 import com.rincoltech.bms.retail.stock.StockLedger.Movement;
 import com.rincoltech.bms.retail.stock.StockLedger.Recorded;
+import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -103,6 +104,7 @@ class SalesService {
 
     static final String SALE = "retail.sale";
     static final String SALE_VOID = "retail.sale_void";
+    static final String SALE_CREATE = "retail.sale.create";
     /** Who may read cost, and so be told the lowest price a minimum profit band allows (issue #1064). */
     static final String COST_READ = "retail.profit.read";
 
@@ -134,6 +136,7 @@ class SalesService {
     private final ChangeReasons reasons;
     private final EntryDates entryDates;
     private final NewRecordRefs refs;
+    private final Validator validator;
 
     SalesService(
             SalesRepository repo,
@@ -158,8 +161,10 @@ class SalesService {
             PriceFloorCheckLimiter priceFloorCheckLimiter,
             ChangeReasons reasons,
             EntryDates entryDates,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            Validator validator) {
         this.refs = refs;
+        this.validator = validator;
         this.reasons = reasons;
         this.entryDates = entryDates;
         this.locations = locations;
@@ -1227,8 +1232,42 @@ class SalesService {
      */
     @Transactional(readOnly = true)
     Resolution resolve(ResolveRequest r) {
+        // Issue #1216: asked by Record a sale (retail.sale.create) and by New quotation (retail.document.issue),
+        // so a person who may quote at the branch but not sell sees the price the quotation will be saved at.
+        // The scope is the one held at the requested branch, the sale's first.
+        Principal principal = CurrentPrincipal.require();
+        String asker = r.branchId() != null
+                        && !principal.may(SALE_CREATE, r.branchId())
+                        && principal.may(DocumentsService.ISSUE, r.branchId())
+                ? DocumentsService.ISSUE
+                : principal.hasPermission(SALE_CREATE) ? SALE_CREATE : DocumentsService.ISSUE;
+        // Neither permission at the branch (or anywhere, with no branch named): 403 before anything else is looked at,
+        // the request's own fields included, as a route that declares its permission refuses (review of #1225).
+        boolean allowed = r.branchId() != null
+                ? principal.may(SALE_CREATE, r.branchId()) || principal.may(DocumentsService.ISSUE, r.branchId())
+                : principal.hasPermission(SALE_CREATE) || principal.hasPermission(DocumentsService.ISSUE);
+        if (!allowed) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "permission_denied",
+                    "Permission denied",
+                    "You do not have permission to perform this action.");
+        }
+        // The body is checked here, after the permission, not by @Valid on the route (which runs before it).
+        List<FieldProblem> invalid = validator.validate(r).stream()
+                .map(v -> new FieldProblem(
+                        v.getPropertyPath()
+                                .toString()
+                                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                                .toLowerCase(Locale.ROOT),
+                        "invalid",
+                        v.getMessage()))
+                .toList();
+        if (!invalid.isEmpty()) {
+            throw ApiException.validation(invalid);
+        }
         capabilities.require(RetailCapabilities.PRICE_LISTS);
-        UUID branch = branches.resolveStocking("retail.sale.create", r.branchId());
+        UUID branch = branches.resolveStocking(asker, r.branchId());
         // The same refusal as the sale: a store never sells, so it is not priced either (ADR-048, ADR-104).
         branches.requireSells(branch, "branch_id");
         LocalDate today = clock.today(tenant.profile().timezone());
