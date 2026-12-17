@@ -67,6 +67,11 @@ class ReceiptPrintTest {
     @Test
     void aQuantityWithoutAUnitHasNoTrailingSpace() {
         assertThat(DocumentModels.quantity("5.000", null)).isEqualTo("5");
-        assertThat(DocumentModels.quantity("2.500", "carton")).isEqualTo("2.5 carton");
+        // Issue #1218: the unit in the plural, as the screens say it.
+        assertThat(DocumentModels.quantity("2.500", "carton")).isEqualTo("2.5 cartons");
+        assertThat(DocumentModels.quantity("1.000", "carton")).isEqualTo("1 carton");
+        assertThat(DocumentModels.quantity("5", "ctn")).isEqualTo("5 cartons");
+        assertThat(DocumentModels.quantity("3", "box")).isEqualTo("3 boxes");
+        assertThat(DocumentModels.quantity("4", "kgs")).isEqualTo("4 kgs");
     }
 }

@@ -78,6 +78,19 @@ td.num {
   white-space: nowrap;
 }
 
+/* The details of a record (Facts: a label and its value, on the purchasing pages). A value wraps inside the screen instead of
+   widening the table: a long one ("The same as the goods were received at") pushed the supplier invoice's reference, dates and
+   amounts past a 412px phone (issue #1219). The label drops the 8.5em first-column minimum so the value keeps its room. */
+.facts-table td.num {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.facts-table td:first-child {
+  min-width: 0;
+  width: 45%;
+}
+
 tfoot td {
   font-weight: var(--weight-bold);
   border-top: 1px solid var(--color-border);
