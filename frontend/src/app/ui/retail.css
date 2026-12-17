@@ -2323,3 +2323,63 @@ main:has(.add-fab) {
   margin-left: auto;
   flex: none;
 }
+
+/* Collect credit (issue #1151, ADR-179): one row a buyer, a full-width 48px head (name and amount) that opens what can be done,
+   separated by a hairline, no card inside a card and no stripe; the reminder box is a plain textarea the full width. */
+.collector-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.collector-row {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.collector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.collector-name {
+  font-weight: 600;
+}
+
+.collector-actions {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.collector-actions section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.collector-reminder {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.collector-reminder textarea {
+  width: 100%;
+  font: inherit;
+}
+
+/* The fixed last line of a reminder (issue #1151): shown under the box, never editable, always sent. */
+.collector-stop {
+  margin: 0;
+  color: var(--color-text-muted);
+}

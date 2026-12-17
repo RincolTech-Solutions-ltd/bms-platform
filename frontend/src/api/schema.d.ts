@@ -5676,6 +5676,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/credit-collector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who to chase for credit: amount owed times days owing first, with consent, reminders and promises (issue #1151) */
+        get: operations["getRetailCreditCollector"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/credit-collector/{customer_id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Record the buyer's yes to reminders, for the number on their record, or their stop (issue #1151) */
+        put: operations["setRetailCollectorConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/credit-collector/{customer_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The reminder written from the buyer's records, only while one may go now; 409 reminder_blocked with the reason otherwise (issue #1151) */
+        get: operations["getRetailCollectorDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/credit-collector/{customer_id}/promises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a promise to pay on a day; replaces the buyer's live promise (issue #1151) */
+        post: operations["recordRetailCollectorPromise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/credit-collector/{customer_id}/promises/{promise_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel the buyer's live promise (issue #1151) */
+        post: operations["cancelRetailCollectorPromise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/credit-collector/{customer_id}/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a reminder sent from the owner's phone; at most one in three days, 08:00 to 20:00, only with the buyer's yes (issue #1151) */
+        post: operations["recordRetailCollectorReminder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/customer-groups": {
         parameters: {
             query?: never;
@@ -16191,6 +16293,114 @@ export interface components {
             code_prefix?: string;
             name?: string;
         };
+        /** @description A credit buyer with a record who owes, first to chase first */
+        RetailCollectorBuyer: {
+            /** @description agreed, not_asked, stopped or number_changed (a yes given for another number) */
+            consent?: string;
+            /** @description The buyer's contact as typed on their record; absent when none */
+            contact?: string;
+            /** Format: uuid */
+            customer_id?: string;
+            /**
+             * Format: int32
+             * @description Days since the oldest credit sale the buyer still owes on
+             */
+            days_owing?: number;
+            /** Format: date */
+            last_purchase_on?: string;
+            /**
+             * Format: date
+             * @description The business day of the last reminder sent; absent when none
+             */
+            last_reminded_on?: string;
+            name?: string;
+            /**
+             * Format: date
+             * @description The first day another reminder may go; absent when never reminded
+             */
+            next_remind_on?: string;
+            /**
+             * Format: int32
+             * @description Days past the due date of the oldest overdue sale; absent when none is overdue
+             */
+            oldest_overdue_days?: number;
+            /** Format: int64 */
+            owed_minor?: number;
+            promise?: components["schemas"]["RetailCollectorPromise"];
+            /** @description ok, or why a reminder cannot go now: nothing_owed, no_phone, stopped, number_changed, not_agreed, too_soon or quiet_hours */
+            remind?: string;
+        };
+        RetailCollectorConsent: {
+            /** Format: date-time */
+            changed_at?: string;
+            consent?: string;
+            /** Format: uuid */
+            customer_id?: string;
+            how?: string;
+        };
+        RetailCollectorConsentRequest: {
+            /** @description How the buyer said yes; required with agreed, refused with stopped */
+            how?: string;
+            /** @description agreed: the buyer said yes to reminders; stopped: the buyer said stop */
+            status: string;
+        };
+        /** @description The reminder our code wrote from the buyer's records, for the owner to edit and send from their own phone. Only given when a reminder may go now */
+        RetailCollectorDraft: {
+            contact?: string;
+            currency?: string;
+            /** Format: uuid */
+            customer_id?: string;
+            /** Format: int64 */
+            owed_minor?: number;
+            text?: string;
+        };
+        /** @description A buyer's live promise to pay, with what was paid toward it since it was recorded */
+        RetailCollectorPromise: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /** Format: uuid */
+            id?: string;
+            /**
+             * Format: int64
+             * @description Paid on the buyer's credit sales that were owed when the promise was made (cash and mobile money purchases never count), recorded after the promise and dated from the day it was made (made_on) to its day
+             */
+            paid_minor?: number;
+            /** Format: date */
+            promised_on?: string;
+            /** @description waiting, due_today, kept or broken */
+            state?: string;
+        };
+        RetailCollectorPromiseRequest: {
+            /**
+             * Format: int64
+             * @description At most what the buyer owes
+             */
+            amount_minor: number;
+            /**
+             * Format: date
+             * @description Today or a day at most 60 days ahead
+             */
+            promised_on: string;
+        };
+        /** @description A reminder recorded as sent from the owner's phone */
+        RetailCollectorReminder: {
+            channel?: string;
+            currency?: string;
+            /** Format: uuid */
+            customer_id?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: date */
+            next_remind_on?: string;
+            /** Format: int64 */
+            owed_minor?: number;
+            /** Format: date-time */
+            sent_at?: string;
+        };
+        RetailCollectorReminderRequest: {
+            /** @description The button the owner tapped: whatsapp or sms */
+            channel: string;
+        };
         RetailControls: {
             cards?: components["schemas"]["RetailControlsCard"][];
             /** @description Present only with retail.profit.read in every branch the figures cover; the below_cost card is sent only then */
@@ -16435,6 +16645,33 @@ export interface components {
             over_limit?: boolean;
             /** Format: int32 */
             sale_count?: number;
+        };
+        /** @description Who to chase for credit and how: the buyers with a record who owe, the amount owed times the days owing first, as of today in the business time zone */
+        RetailCreditCollector: {
+            /** Format: date */
+            as_of?: string;
+            /**
+             * Format: int32
+             * @description Every buyer with a record who owes in scope, whatever the row limit
+             */
+            buyer_count?: number;
+            buyers?: components["schemas"]["RetailCollectorBuyer"][];
+            currency?: string;
+            /**
+             * Format: int32
+             * @description Live promises of the buyers listed whose day has passed unpaid
+             */
+            promises_broken?: number;
+            /**
+             * Format: int32
+             * @description Live promises of the buyers listed whose day is today and not yet kept
+             */
+            promises_due_today?: number;
+            /**
+             * Format: int32
+             * @description At most one reminder to a buyer in this many days
+             */
+            remind_gap_days?: number;
         };
         RetailCreditControl: {
             /** Format: date */
@@ -34751,6 +34988,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailControls"];
+                };
+            };
+        };
+    };
+    getRetailCreditCollector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCreditCollector"];
+                };
+            };
+        };
+    };
+    setRetailCollectorConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailCollectorConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCollectorConsent"];
+                };
+            };
+        };
+    };
+    getRetailCollectorDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCollectorDraft"];
+                };
+            };
+        };
+    };
+    recordRetailCollectorPromise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailCollectorPromiseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCollectorPromise"];
+                };
+            };
+        };
+    };
+    cancelRetailCollectorPromise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+                promise_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    recordRetailCollectorReminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailCollectorReminderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCollectorReminder"];
                 };
             };
         };

@@ -5,7 +5,8 @@ import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/r
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { Bars, Choice, DateRange, Empty, Section, ToSales, defaultRange, rangeProblem } from './analytics-ui';
-import { canOpenAccount } from './permissions';
+import { canOpenAccount, canUse } from './permissions';
+import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
@@ -133,6 +134,17 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
   );
 }
 
+/** Issue #1151 (ADR-179): Collect credit has no menu row; it is a step of Credit control, a link row for the owner. */
+export function ToCreditCollector() {
+  const { me } = useStaff();
+  if (!canUse(me, 'creditCollector')) return null;
+  return (
+    <Link className="link-row" to="/staff/retail/credit-collector" data-tour="credit-collector-link">
+      Collect credit: remind buyers and track promises<RowChevron />
+    </Link>
+  );
+}
+
 export function CreditControlPage() {
   const { me } = useStaff();
   const { all, branchId } = useBranchView();
@@ -161,6 +173,7 @@ export function CreditControlPage() {
       <Problem error={report.error} />
       {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} />}
       </div>
+      <ToCreditCollector />
     </Gate>
   );
 }

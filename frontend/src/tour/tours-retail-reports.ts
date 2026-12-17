@@ -301,7 +301,21 @@ export const pricesToCheckPage: Tour = {
   ],
 };
 
+// Issue #1151 (ADR-179): who to chase for credit. The page is the list alone (ADR-169); a row opens the reminder and the promise.
+export const creditCollectorPage: Tour = {
+  id: 'page-credit-collector',
+  version: 1,
+  title: 'This page: collect credit',
+  audience: (me) => held(me, 'retail.credit.manage'),
+  autoStart: false,
+  page: '/staff/retail/credit-collector',
+  steps: [
+    retail({ id: 'list', target: 'collector-list', title: 'Who to remind first', body: 'The buyer owing most for longest is at the top. Tap a buyer to record that they agreed to reminders, write a reminder or save the day they promised to pay.' }),
+    retail({ id: 'send', target: 'collector-rules', title: 'Sent from your phone', body: 'The reminder uses their real balance and goes from your own WhatsApp or texts. Each buyer gets at most one in 3 days, and never after they say stop.' }),
+  ],
+};
+
 export const RETAIL_REPORT_TOURS: readonly Tour[] = [
   retailHomePage, restockPage, usagePage, usageHistoryPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage, eveningReportPage,
-  salesAnalysisPage, marginsPage, stockHealthPage, creditControlPage, evaluationPage, pricesToCheckPage,
+  salesAnalysisPage, marginsPage, stockHealthPage, creditControlPage, evaluationPage, pricesToCheckPage, creditCollectorPage,
 ];

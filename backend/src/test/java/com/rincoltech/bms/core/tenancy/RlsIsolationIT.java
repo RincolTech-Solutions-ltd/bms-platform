@@ -267,6 +267,22 @@ public class RlsIsolationIT {
         owner.sql("INSERT INTO retail_customers (id, tenant_id, name) VALUES (?, ?, 'Test Buyer 01')")
                 .params(customer, t.tenantId())
                 .update();
+        // The credit collector (issue #1151, ADR-179): the buyer's yes, one reminder sent and one promise to pay.
+        owner.sql(
+                        "INSERT INTO retail_reminder_consents (id, tenant_id, customer_id, status, how, contact_hash, changed_by)"
+                                + " VALUES (?, ?, ?, 'agreed', 'in_person', repeat('a', 64), ?)")
+                .params(UUID.randomUUID(), t.tenantId(), customer, user)
+                .update();
+        owner.sql(
+                        "INSERT INTO retail_credit_reminders (id, tenant_id, customer_id, channel, owed_minor, currency, sent_by)"
+                                + " VALUES (?, ?, ?, 'whatsapp', 1000, 'UGX', ?)")
+                .params(UUID.randomUUID(), t.tenantId(), customer, user)
+                .update();
+        owner.sql(
+                        "INSERT INTO retail_credit_promises (id, tenant_id, customer_id, made_on, promised_on, amount_minor,"
+                                + " currency, created_by) VALUES (?, ?, ?, DATE '2026-12-17', DATE '2026-12-18', 1000, 'UGX', ?)")
+                .params(UUID.randomUUID(), t.tenantId(), customer, user)
+                .update();
         UUID sale = UUID.randomUUID();
         owner.sql("""
                         INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,

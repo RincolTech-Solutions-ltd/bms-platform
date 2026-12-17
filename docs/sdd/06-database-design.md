@@ -3199,6 +3199,32 @@ arriving, set on the Delivery days page (reached from Running out) and audited a
 never set and the reorder brain uses 7. Expand only, no default, no rewrite; the table keeps its forced row-level security and
 grants. Every read and write of the reorder brain also filters on the bound tenant (`current_setting('app.tenant_id')`), a second
 guard behind row-level security.
+### 6.11.3j The credit collector (FR-RET-126, issue #1151, ADR-179, V172)
+
+`retail_reminder_consents` (`bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id`, `customer_id` (FK to
+`retail_customers` by tenant; UNIQUE per tenant: one row per buyer, changed in place), `status` (`agreed` or `stopped`), `how`
+(`in_person`, `on_the_phone`, `in_writing`; set with `agreed` only), `contact_hash char(64)` (SHA-256 hex of the digits of the
+number the yes was given for; set with `agreed` only, CHECK), `changed_by`, `changed_at`, `created_at`, `version`. The number
+itself is never copied here; a buyer whose number on record no longer hashes the same reads as `number_changed`. Each change
+is audited as `retail.customer.reminder_consent_changed` without the number. The hash is pseudonymous, not anonymous, so the
+rows are personal data: deleted with the business (`CollectorErasure`).
+
+`retail_credit_reminders` (append-only, `bms_app` SELECT, INSERT; RLS forced): `id`, `tenant_id`, `customer_id` (FK by
+tenant), `channel` (`whatsapp` or `sms`), `owed_minor` and `currency` (the balance the reminder named), `sent_by`, `sent_at`;
+index (`tenant_id`, `customer_id`, `sent_at DESC`) for the last reminder of a buyer. No message text and no number is stored.
+
+`retail_credit_promises` (`bms_app` SELECT, INSERT and UPDATE of `status`, `closed_by`, `closed_at` only; DELETE refused by
+trigger; RLS forced): `id`, `tenant_id`, `customer_id` (FK by tenant), `made_on date` (the business day it was made, CHECK
+not after `promised_on`), `owed_sale_ids uuid[]` (the buyer's credit sales still owing when it was made), `promised_on date`, `amount_minor`, `currency`, `status`
+(`open`, `cancelled` or `replaced`), `created_by`, `created_at`, `closed_by`, `closed_at` (both set exactly when the status is not
+`open`, CHECK). A unique partial index keeps one `open` promise per buyer. The guard trigger
+`retail_credit_promises_guard_update` lets a promise go from `open` to `cancelled` or `replaced` once and changes nothing else.
+Kept, due today and broken are never stored: they are read from `retail_sale_payments` of the buyer's completed credit sales
+only (`payment_method = 'credit'`; a cash or mobile money purchase pays nothing toward a debt) in `owed_sale_ids` or
+replacing one of them by Edit a sale (a recursive walk of `retail_sales.replaces_sale_id`, V157; a replacement is stamped at the
+edit, so no sale time is compared, and a down payment on a new credit sale never counts), recorded at or after `created_at`
+(stamped by the application's clock, as sale payments are) and dated from `made_on` to `promised_on` (historical payments, reversed payments on account and payments dated
+before the promise left out). Every read and write of the three tables also filters on the bound tenant, a second guard behind RLS.
 
 ### 6.11.4 The pilot import (FR-RET-12; ADR-020 decision 9; #55)
 

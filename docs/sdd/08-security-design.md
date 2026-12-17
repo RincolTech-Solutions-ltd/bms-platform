@@ -766,7 +766,9 @@ Notes:
   `retail.credit.manage` (set a buyer's credit limit and payment terms) and `retail.credit.override` (sell on credit above a
   buyer's limit, with a reason of at least five characters, written to the audit trail), both administrators only; payment on
   account needs `retail.sale.create` at the receiving branch and its reversal `retail.sale.void`, so no permission is added for
-  them. Both are consulted only while the `customer_accounts` capability is on. Built with the customer returns (issue #201,
+  them. Both are consulted only while the `customer_accounts` capability is on. Built with the credit collector (issue #1151,
+  ADR-179, migration V172, no new permission): every `/retail/credit-collector` route (the list of who to chase, the reminder,
+  the buyer's yes or stop, the reminders sent and the promises to pay) is `retail.credit.manage`, whatever the capabilities. Built with the customer returns (issue #201,
   migration V45): `retail.sale.return` (take goods back against a sale, void a return, read the credit notes), administrators
   only and consulted only while the `returns` capability is on. Its scope is the sale's branch, and a line may be restocked
   only in a branch inside that scope. A return worth at least the tenant's approval threshold for the action
