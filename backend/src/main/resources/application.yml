@@ -218,6 +218,9 @@ bms:
       user: ${BMS_SMTP_USER:}
       password: ${BMS_SMTP_PASSWORD:}
       from: ${BMS_MAIL_FROM:}
+    # The longest SMTP wait for each answer and each write (ADR-187); connecting waits at most 10 seconds of it. A send
+    # that runs out fails as smtp_timeout and the outbox retries it at its backoff.
+    smtp-timeout: ${BMS_SMTP_TIMEOUT:PT20S}
     # Which sender carries email (issue #333, ADR-117): smtp (the default) or resend, the Resend HTTP API with a send-only
     # key the operator puts on the host. On staging only the recipients in the allow-list get mail; empty sends nothing.
     mail:

@@ -340,9 +340,11 @@ class ResendEmailChannelTest {
                 "live",
                 java.time.Duration.ofSeconds(2),
                 java.time.Duration.ofMillis(300));
+        // The SMTP sender names its failure (ADR-187): smtp_connect_failed, never Resend's resend_unreachable.
         assertThatThrownBy(() -> fallback.send(delivery("staff01@example.test", null)))
                 .as("the SMTP sender was tried")
-                .isInstanceOf(jakarta.mail.MessagingException.class);
+                .isInstanceOf(OutboxChannel.SendFailure.class)
+                .hasMessage("smtp_connect_failed");
         // Without SMTP set, the same failure stays Resend's and is retried.
         NotificationProperties noSmtp = new NotificationProperties(
                 new NotificationProperties.Smtp(null, null, null, null, FROM),

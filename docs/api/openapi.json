@@ -2752,6 +2752,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "last_weekly" : {
+            "$ref" : "#/components/schemas/DataExportWeeklyResult"
+          },
           "latest" : {
             "$ref" : "#/components/schemas/ReportRun"
           },
@@ -2762,6 +2765,33 @@
           "weekly_email" : {
             "description" : "Whether the Owner is emailed a copy every week (on until switched off)",
             "type" : "boolean"
+          }
+        }
+      },
+      "DataExportWeeklyResult" : {
+        "description" : "The newest week of the weekly email that has ended; null when none has (ADR-187)",
+        "properties" : {
+          "attached" : {
+            "description" : "Whether the workbook was attached; false when the email linked to Business set-up",
+            "type" : "boolean"
+          },
+          "finished_at" : {
+            "description" : "When the week ended",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "Why it was not sent, a short code such as smtp_timeout; null when it was emailed",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "emailed, failed or skipped",
+            "type" : "string"
+          },
+          "week_of" : {
+            "description" : "The Monday that starts the week",
+            "format" : "date",
+            "type" : "string"
           }
         }
       },

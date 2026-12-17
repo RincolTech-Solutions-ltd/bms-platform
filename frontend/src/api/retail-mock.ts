@@ -88,7 +88,9 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
     // The Demo Shop's people have turned the tours off, so none starts by itself in a help video (issue #1098).
     ...(SEED ? { tours: { 'tours-off': { status: 'dismissed' as const, version: 1 } } } : {}),
     // VITE_RETAIL_MOCK_CAPS lists switched-on capabilities for a dev run, so the menus and tiles of a wholesaler can be seen.
-    ...(import.meta.env.VITE_RETAIL_MOCK_CAPS ? { module_capabilities: { retail: import.meta.env.VITE_RETAIL_MOCK_CAPS.split(',') } } : {}),
+    ...(import.meta.env.VITE_RETAIL_MOCK_CAPS || SEED?.trade
+      ? { module_capabilities: { retail: [...new Set([...(import.meta.env.VITE_RETAIL_MOCK_CAPS ?? '').split(',').filter(Boolean), ...(SEED?.trade?.capabilities ?? [])])] } }
+      : {}),
     // The role the staff menu shows under the person's name (issue #564).
     roles: [{ role_key: role === 'sales' ? 'retail_sales' : role === 'cashier' ? 'cashier' : 'tenant_admin', role_name: role === 'sales' ? 'Seller' : role === 'cashier' ? 'Cashier' : 'Administrator' }],
   };
@@ -222,7 +224,9 @@ const plainQty = (q: string): string => (q.includes('.') ? q.replace(/0+$/, '').
 const fromMilli = (m: number): string => `${m < 0 ? '-' : ''}${Math.floor(Math.abs(m) / 1000)}.${String(Math.abs(m) % 1000).padStart(3, '0')}`;
 const lineTotal = (price: number, qtyMilli: number): number => Number((BigInt(price) * BigInt(qtyMilli) + 500n) / 1000n);
 const today = (): string => businessToday();
-const delay = <T>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), 120));
+/** While the wholesaler's trade part is made (createSeededMockRetail), the mock answers at once, so the first screen waits less. */
+let seeding = false;
+const delay = <T>(value: T): Promise<T> => (seeding ? Promise.resolve(value) : new Promise((resolve) => setTimeout(() => resolve(value), 120)));
 /** Runs a handler; what it throws (a refusal) becomes a rejected promise, as a failed request does. */
 const run = <T>(fn: () => T): Promise<T> => {
   try {
@@ -337,6 +341,8 @@ export function createMockRetail(): RetailApi {
   const located = new Set<string>();
   const roleOf = (branch: string): 'store' | 'shop' | 'both' => (storeBranches.includes(branch) ? 'store' : roles.get(branch) ?? 'both');
   let caps: { value: Record<string, unknown>; version: number } = { value: { profile: 'shops', slow_mover_months: 4, slow_mover_min_sold: 0, other_shops_stock: true, low_stock_level: 10 }, version: 1 };
+  // The wholesaler seed (walkthrough slice 2) is a business with its trade features on, as the wholesale kind of business sets them.
+  if (SEED?.trade) caps = { value: { ...caps.value, profile: SEED.trade.profile, ...Object.fromEntries(SEED.trade.capabilities.map((k) => [k, true])) }, version: 1 };
   /** The business's low stock level as the server reads it (RetailCatalogue.lowStockLevel): the setting, else 10. */
   const lowLevel = (): number => (typeof caps.value.low_stock_level === 'number' ? caps.value.low_stock_level : 10);
   const twoStep = () => transferReceipt || caps.value['transfer_receipt'] === true;
@@ -493,7 +499,8 @@ export function createMockRetail(): RetailApi {
   const sales: (Sale & { costTotal: number })[] = [];
   const usageCostByDay = new Map<string, number>();
   // A shop on its first day (the help videos' new-shop seed, issue #1098) has no item, so no sale yet either.
-  if (PRODUCTS.length > 0) seedSales(sales);
+  // The wholesaler's past sales are its credit customers' own, made by createSeededMockRetail.
+  if (PRODUCTS.length > 0 && !SEED?.trade) seedSales(sales);
   const transfers: Transfer[] = [];
   const replay = new Map<string, { hash: string; value: unknown }>();
   let seq = 100;
@@ -581,6 +588,15 @@ export function createMockRetail(): RetailApi {
     },
     customer: (id) => customers.find((c) => c.id === id),
     makeSale: (body, key) => (self ?? refuse(500, 'not_ready', 'The mock is not ready.')).createSale(body, key),
+    quotePrice: (customerId, productId, unitId, qty) => {
+      const p = products.get(productId);
+      if (!p) return undefined;
+      const pack = unitId ? (packs.get(productId) ?? []).find((k) => k.active && k.unit_id === unitId && Number(k.factor) > 0) : undefined;
+      const listed = caps.value['price_lists'] === true ? resolveFor(customerId, undefined, productId, pack?.unit_id, qty, today()) : undefined;
+      if (!pack) return { price: listed?.price ?? p.sellMinor };
+      const factor = Number(pack.factor);
+      return { price: listed?.price ?? pack.sell_minor ?? Math.round(p.sellMinor * factor), unit: unitRows.find((u) => u.id === pack.unit_id)?.name, factor };
+    },
   });
 
   // Customer returns (ADR-033, issue #201): credit notes against a sale; 404 while the capability is off.
@@ -1483,12 +1499,18 @@ export function createMockRetail(): RetailApi {
       const packOf = (l: (typeof body.lines)[number]) =>
         l.unit_id ? (packs.get(l.product_id) ?? []).find((k) => k.active && k.unit_id === l.unit_id && Number(k.factor) > 0) : undefined;
       body.lines.forEach((l) => guard(branchId, l.product_id, Math.round(toMilli(l.qty) * Number(packOf(l)?.factor ?? '1'))));
-      // Customer accounts on: a credit sale names a buyer from the list and stays within the buyer's limit. The mock judges the
-      // limit on the typed or retail prices; the server judges the resolved total.
-      const estimate = body.lines.reduce((sum, l) => sum + lineTotal(l.unit_price_minor ?? find(l.product_id).sellMinor, toMilli(l.qty)), 0);
+      const priced = caps.value['price_lists'] === true;
+      // Customer accounts on: a credit sale names a buyer from the list and stays within the buyer's limit, judged on the resolved
+      // total as the server does: the typed price, else the price list's for the piece or the pack, else the retail price.
+      const estimate = body.lines.reduce((sum, l) => {
+        const p = find(l.product_id);
+        const pack = packOf(l);
+        const listed = priced ? resolveFor(body.customer_id, body.price_list_id, p.id, pack?.unit_id, l.qty, body.sale_date ?? today()) : undefined;
+        const each = l.unit_price_minor ?? listed?.price ?? (pack ? pack.sell_minor ?? Math.round(p.sellMinor * Number(pack.factor)) : p.sellMinor);
+        return sum + lineTotal(each, toMilli(l.qty));
+      }, 0);
       const { dueDate } = forSale(body, estimate, body.sale_date ?? today());
       let costTotal = 0;
-      const priced = caps.value['price_lists'] === true;
       const lines: SaleLine[] = body.lines.map((l, n) => {
         const p = find(l.product_id);
         const pack = packOf(l);
@@ -1496,7 +1518,9 @@ export function createMockRetail(): RetailApi {
           const factor = Number(pack.factor);
           const packMilli = toMilli(l.qty);
           const baseMilli = Math.round(packMilli * factor);
-          const packPrice = l.unit_price_minor ?? pack.sell_minor ?? Math.round(p.sellMinor * factor);
+          // With price lists on, a pack line takes its list's price for that pack, as a piece line does (walkthrough slice 2).
+          const listed = priced ? resolveFor(body.customer_id, body.price_list_id, p.id, pack.unit_id, l.qty, body.sale_date ?? today()) : undefined;
+          const packPrice = l.unit_price_minor ?? listed?.price ?? pack.sell_minor ?? Math.round(p.sellMinor * factor);
           move(branchId, p.id, -baseMilli);
           costTotal += lineTotal(p.costMinor, baseMilli);
           return cost({
@@ -2168,4 +2192,84 @@ function visibleTransfer(t: Transfer): Transfer {
   if (profitAccess) return { ...t };
   const { cost_total_minor: _total, shortage_cost_minor: _short, lines, ...rest } = t;
   return { ...rest, lines: (lines ?? []).map(({ unit_cost_minor: _unit, line_cost_minor: _line, ...l }) => l) };
+}
+
+/**
+ * The mock the app runs on: on the wholesaler seed (walkthrough slice 2, ADR-185) with its trade part made first, through the mock's
+ * own API, so its cartons, price lists, groups, accounts, credit sales, orders, deliveries and invoices follow the same rules as
+ * the ones a person makes on the screens. Every other seed is the plain mock.
+ */
+export async function createSeededMockRetail(): Promise<RetailApi> {
+  const api = createMockRetail();
+  const trade = SEED?.trade;
+  if (!trade) return api;
+  seeding = true;
+  try {
+    await makeTrade(api, trade);
+  } finally {
+    seeding = false;
+  }
+  return api;
+}
+
+async function makeTrade(api: RetailApi, trade: NonNullable<NonNullable<typeof SEED>['trade']>): Promise<void> {
+  let n = 0;
+  const key = () => `wholesaler-seed-${++n}`;
+  const day = (back: number) => daysBefore(businessToday(), back);
+  const items = await api.listProducts({});
+  const item = (code: string) => items.find((p) => p.code === code) ?? refuse(500, 'seed', `no item ${code}`);
+  const carton = await api.createUnit('carton');
+  const pieceUnit = (code: string) => item(code).unit_id ?? '';
+  for (const [code, c] of Object.entries(trade.cartons)) {
+    await api.addPack(item(code).id ?? '', { unit_id: carton.id ?? '', factor: `${c.pieces}` });
+  }
+  const lists = new Map<string, string>();
+  for (const list of trade.priceLists) {
+    const made = await api.createPriceList({ name: list.name });
+    lists.set(list.name, made.id ?? '');
+    for (const [code, price] of Object.entries(list.prices)) {
+      await api.addPriceListItem(made.id ?? '', { product_id: item(code).id ?? '', unit_id: pieceUnit(code), price_minor: price.piece });
+      if (price.carton) await api.addPriceListItem(made.id ?? '', { product_id: item(code).id ?? '', unit_id: carton.id ?? '', price_minor: price.carton });
+    }
+  }
+  const groups = new Map<string, string>();
+  for (const g of trade.groups) groups.set(g.name, (await api.createCustomerGroup({ name: g.name, price_list_id: lists.get(g.priceList) })).id ?? '');
+  const walkIn = (await api.listCustomers())[0];
+  if (walkIn?.id) await api.setCustomerPricing(walkIn.id, walkIn.version ?? 1, { customer_group_id: groups.get('Walk-in buyers') });
+  for (const a of trade.accounts) {
+    const c = await api.createCustomer({ name: a.name, contact: a.contact });
+    const priced = a.group ? await api.setCustomerPricing(c.id ?? '', c.version ?? 1, { customer_group_id: groups.get(a.group) }) : c;
+    const account = await api.customerAccount(priced.id ?? '');
+    await api.setCustomerAccount(priced.id ?? '', account.version ?? 1, { credit_limit_minor: a.limit, terms_days: a.termsDays });
+    // A past sale was made at the price of its day; the lists start today, so the sale names its group's carton price itself.
+    const listName = trade.groups.find((g) => g.name === a.group)?.priceList;
+    const prices = trade.priceLists.find((l) => l.name === listName)?.prices;
+    for (const owed of a.owes) {
+      await api.createSale({
+        branch_id: BRANCH_A, payment_method: 'credit', customer_id: priced.id, sale_date: day(owed.daysAgo),
+        lines: [{ product_id: item(owed.code).id ?? '', qty: `${owed.cartons}`, unit_id: carton.id, unit_price_minor: prices?.[owed.code]?.carton }],
+      }, key());
+    }
+  }
+  const suppliers = [...(await api.listSuppliers())];
+  for (const name of trade.moreSuppliers) suppliers.push(await api.createSupplier({ name }));
+  const supplierId = (name: string) => suppliers.find((s) => s.name === name)?.id ?? '';
+  for (const o of trade.orders) {
+    const draft = await api.createPurchaseOrder({
+      supplier_id: supplierId(o.supplier), branch_id: BRANCH_A, ordered_on: day(o.daysAgo),
+      lines: o.lines.map((l) => ({ product_id: item(l.code).id ?? '', qty: `${l.cartons}`, unit_id: carton.id, cost_minor: l.cartonCost })),
+    }, key());
+    const sent = (await api.sendPurchaseOrder(draft.id ?? '', key())).order ?? draft;
+    if (o.stage === 'sent') continue;
+    const receipt = await api.createGoodsReceipt({
+      order_id: sent.id, branch_id: BRANCH_A, received_on: day(o.daysAgo - 1), delivery_ref: o.deliveryRef,
+      lines: (sent.lines ?? []).map((l) => ({ order_line_id: l.id, qty: l.unit_qty ?? l.qty ?? '0' })),
+    }, key());
+    if (o.stage !== 'billed') continue;
+    const lines = (receipt.lines ?? []).map((l) => ({ receipt_line_id: l.id ?? '', qty: l.unit_qty ?? l.qty ?? '0', unit_price_minor: l.entered_cost_minor ?? 0 }));
+    await api.createSupplierBill({
+      supplier_id: supplierId(o.supplier), supplier_ref: o.invoiceRef ?? '', bill_date: day(o.daysAgo - 1), due_date: day(o.daysAgo - 31),
+      total_minor: lines.reduce((s, l) => s + Math.round(Number(l.qty) * l.unit_price_minor), 0), lines,
+    }, key());
+  }
 }

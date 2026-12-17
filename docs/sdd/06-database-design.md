@@ -1147,11 +1147,15 @@ checked), `run_id uuid` (the week's `core.data_export` run, composite foreign ke
 Owner it was made for, composite foreign key to `users`), `status text NOT NULL` [`preparing` (the run is being made),
 `queued` (the email is in the outbox), `emailed` (the outbox recorded it sent), `skipped`, `failed`],
 `attached boolean` (the workbook was attached rather than linked), `reason text` (a stable code: `no_owner_email`, `switched_off`
-(the email was switched off after the week was queued), `cancelled`, `email_failed` or the run's error code), `finished_at timestamptz`. Unique `(tenant_id, week_of)`: one row per business and week, so the job
+(the email was switched off after the week was queued), `cancelled`, the run's error code, or for an email that failed the
+outbox's own code, such as `not_on_staging_allowlist`, `recipient_suppressed`, `smtp_timeout` or `smtp_rejected_550`, and
+`email_failed` only when the outbox gave none (ADR-187)), `finished_at timestamptz`. Unique `(tenant_id, week_of)`: one row per business and week, so the job
 queues one workbook and one email however often it runs. Checks: every week but a `skipped` one has a run (a week skipped as `switched_off` keeps the run queued before the switch); only a
 `preparing` or `queued` week has no `finished_at`. Partial index on those open weeks. The definer function
 `app_data_export_weekly_email_status(week_id)` returns the outbox status of the week's own email for the bound tenant, so the
-week becomes `emailed` only when it was sent; `app_data_export_weekly_tenants(now)` lists the businesses the weekly job visits:
+week becomes `emailed` only when it was sent; `app_data_export_weekly_email_outcome(week_id)` (V175, ADR-187) returns that
+status with the row's `last_error`, which the job reads instead, so a failed week keeps the real reason;
+`app_data_export_weekly_tenants(now)` lists the businesses the weekly job visits:
 the active ones and those ended by the Owner's cancellation less than 90 days ago by `ended_on`, never one the operator
 suspended (ADR-074 decision 7). `bms_app` holds SELECT and INSERT, and UPDATE of
 `status`, `attached`, `reason` and `finished_at` only.

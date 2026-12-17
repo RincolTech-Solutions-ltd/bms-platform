@@ -13,6 +13,7 @@ import { showDate } from './maths';
 import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { pricedLines } from './price-state';
 import { defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
+import { qtyWords } from './units-state';
 import { SaleLineCard, useSettled } from './sale';
 import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
@@ -156,7 +157,7 @@ export function QuotationCard({ q: listed, branchName, made, onConverted }: {
       </p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(q.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{l.qty} {l.unit} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at {money(l.unit_price_minor ?? 0)} = {money(l.line_total_minor ?? 0)}</li>
+          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at {money(l.unit_price_minor ?? 0)} = {money(l.line_total_minor ?? 0)}</li>
         ))}
       </ul>
       {q.notes && <p className="hint">{q.notes}</p>}

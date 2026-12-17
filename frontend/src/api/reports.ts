@@ -164,6 +164,17 @@ export interface DataExportStatus {
   last_emailed_at: string | null;
   /** The caller's newest full workbook, in any state (never the weekly copy made for the email); null when none. */
   latest: ReportRun | null;
+  /** The newest week of the weekly email that has ended (ADR-187); null or absent when none has. */
+  last_weekly?: DataExportWeeklyResult | null;
+}
+
+/** One ended week of the weekly email (ADR-187): emailed, failed with a short reason code, or skipped. */
+export interface DataExportWeeklyResult {
+  week_of: string;
+  status: 'emailed' | 'failed' | 'skipped' | string;
+  reason: string | null;
+  attached: boolean | null;
+  finished_at: string | null;
 }
 
 export type GeneratedDataExportStatus = components['schemas']['DataExportStatus'];

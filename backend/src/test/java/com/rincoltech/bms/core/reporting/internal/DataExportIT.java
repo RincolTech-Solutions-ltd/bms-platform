@@ -809,6 +809,47 @@ class DataExportIT extends LendingBookSupport {
                 .isTrue();
     }
 
+    /**
+     * ADR-187: a week whose email the outbox gave up keeps the outbox's own code, here the SMTP sender's timeout, so
+     * the card and the log say what went wrong instead of {@code email_failed}; the card shows it as the last weekly
+     * copy.
+     */
+    @Test
+    void aWeekWhoseEmailTimedOutKeepsTheSendersCodeAndTheCardShowsIt() throws Exception {
+        Shop s = shop("DXR");
+        UUID owner = owner(s.t());
+        weekly.tick();
+        drain();
+        weekly.tick();
+        TestDatabase.owner()
+                .sql("UPDATE notification_outbox SET status = 'failed', failed_at = now(),"
+                        + " last_error = 'SendFailure: smtp_timeout' WHERE recipient = ?")
+                .param(ownerEmail(s.t()))
+                .update();
+        weekly.tick();
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT status || ' ' || reason FROM data_export_weekly WHERE tenant_id = ?")
+                        .param(s.t().tenantId())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("failed smtp_timeout");
+        JsonNode last = card(s.t(), owner, PERM).getBody().get("last_weekly");
+        assertThat(last.get("status").asString()).isEqualTo("failed");
+        assertThat(last.get("reason").asString()).isEqualTo("smtp_timeout");
+        assertThat(last.get("finished_at").isNull()).isFalse();
+    }
+
+    /** ADR-187: what the outbox kept that is not a code (an exception's class name) never reaches the week's reason. */
+    @Test
+    void anOutboxErrorThatIsNotACodeIsRecordedAsEmailFailed() {
+        assertThat(DataExportWeekly.reasonOf("SendFailure: smtp_rejected_550")).isEqualTo("smtp_rejected_550");
+        assertThat(DataExportWeekly.reasonOf("not_on_staging_allowlist")).isEqualTo("not_on_staging_allowlist");
+        assertThat(DataExportWeekly.reasonOf("MessagingException")).isEqualTo(DataExportWeekly.EMAIL_FAILED);
+        assertThat(DataExportWeekly.reasonOf("SendFailure: Telegram answered HTTP 400"))
+                .isEqualTo(DataExportWeekly.EMAIL_FAILED);
+        assertThat(DataExportWeekly.reasonOf(null)).isEqualTo(DataExportWeekly.EMAIL_FAILED);
+    }
+
     @Test
     void aWeeklyRunThatTimedOutEndsTheWeekAsFailedAndTellsTheOwnerOnce() throws Exception {
         // The whole business has longer than one report: 30 minutes against the runner's limit.

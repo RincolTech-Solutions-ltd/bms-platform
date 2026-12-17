@@ -22,6 +22,11 @@ export interface DocumentsEnv {
   customer: (id: string) => { name?: string; contact?: string } | undefined;
   /** The sale a conversion makes, through the mock's own sale path. */
   makeSale: (body: SaleRequest, key: string) => Promise<Sale>;
+  /**
+   * A quoted line's price as a sale would take it (walkthrough slice 2): the buyer's price list for the piece or the pack, else the
+   * pack's own price, else the piece price times the pack; with the pack's name and size. Absent, the item's own price per piece.
+   */
+  quotePrice?: (customerId: string | undefined, productId: string, unitId: string | undefined, qty: string) => { price: number; unit?: string; factor?: number } | undefined;
 }
 
 // The help videos' seed (issue #1098, ADR-183) puts its own shop and seller on a receipt, and the total in words, since a viewer
@@ -211,9 +216,11 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
           const branchId = body.branch_id ?? env.branches()[0]?.id ?? '';
           const lines: QuotationLine[] = body.lines.map((l, n) => {
             const p = env.product(l.product_id) ?? env.refuse(422, 'validation_failed', 'No such product.');
-            const price = l.unit_price_minor ?? p.sellMinor;
+            const priced = env.quotePrice?.(body.customer_id, l.product_id, l.unit_id, l.qty);
+            const price = l.unit_price_minor ?? priced?.price ?? p.sellMinor;
             const qty = Number(l.qty);
-            return { line_no: n + 1, product_id: l.product_id, code: p.code, description: p.description, qty: String(qty), unit: p.unit, unit_price_minor: price, line_total_minor: Math.round(price * qty) };
+            const inPack = priced?.unit && priced.factor ? { unit: priced.unit, unit_id: l.unit_id, base_qty: String(qty * priced.factor), base_unit: p.unit } : { unit: p.unit };
+            return { line_no: n + 1, product_id: l.product_id, code: p.code, description: p.description, qty: String(qty), ...inPack, unit_price_minor: price, line_total_minor: Math.round(price * qty) };
           });
           const buyer = body.customer_id ? env.customer(body.customer_id)?.name : body.buyer_name;
           const n = take('quotation', branchId);
@@ -256,7 +263,7 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
               {
                 branch_id: q.branch_id, payment_method: body.payment_method as SaleRequest['payment_method'], ...(q.customer_id ? { customer_id: q.customer_id } : { buyer_name: q.buyer_name }),
                 ...(body.due_date ? { due_date: body.due_date } : {}),
-                lines: (q.lines ?? []).map((l) => ({ product_id: l.product_id ?? '', qty: l.qty ?? '1', ...(body.keep_quoted_prices ? { unit_price_minor: l.unit_price_minor } : {}) })),
+                lines: (q.lines ?? []).map((l) => ({ product_id: l.product_id ?? '', qty: l.qty ?? '1', ...((l as { unit_id?: string }).unit_id ? { unit_id: (l as { unit_id?: string }).unit_id } : {}), ...(body.keep_quoted_prices ? { unit_price_minor: l.unit_price_minor } : {}) })),
               },
               `convert|${key}`,
             )

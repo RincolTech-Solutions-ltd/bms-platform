@@ -5,10 +5,12 @@ there should be three things: a help article (`frontend/src/help/articles/<id>.m
 (`frontend/src/help/videos/<id>.video.mjs`) with the same id, and a test. The video script is the test: it runs end to end
 against the mock on every pull request, and against staging every night once the script names its staging tenant
 (`staging`); until then it says why in `stagingSkip`. In slice 1 two scripts run nightly on staging: `record-a-sale`
-(demoshop) and `add-an-item-with-sizes` (retaildemo). When a screen changes so that a job no longer
+(demoshop) and `add-an-item-with-sizes` (retaildemo). The thirteen wholesale scripts of slice 2 run on the mock only until
+`tradedemo` holds the wholesaler seed and its walkthrough login is added (their `stagingSkip` says so). When a screen changes so that a job no longer
 works the way the video shows, the test fails, so the video and the article are fixed in the same pull request.
 
-Parent issue: Walkthrough suite (#1197). This map is part of slice 1 (#1198). The decision is in ADR-185.
+Parent issue: Walkthrough suite (#1197). This map is part of slice 1 (#1198); slice 2 (#1213) filled the wholesale rows, and the
+ten wholesale jobs it left are #1214. The decision is in ADR-185.
 
 The suite is built in four slices:
 
@@ -34,7 +36,8 @@ comes first.
 
 ## Seeds and staging tenants
 
-A seed is the made-up business a video starts from. The mock seeds live in `src/api/retail-mock-demo-shop.ts` and `src/api/retail-mock-clothes-shop.ts`. Each video
+A seed is the made-up business a video starts from. The mock seeds live in `src/api/retail-mock-demo-shop.ts`, `src/api/retail-mock-clothes-shop.ts` and
+`src/api/retail-mock-wholesaler.ts`. Each video
 script names its seed (`seed`, default `demo-shop`). The nightly staging run uses the staging tenant of the same kind.
 
 | Seed | What it is | Staging tenant |
@@ -43,7 +46,7 @@ script names its seed (`seed`, default `demo-shop`). The nightly staging run use
 | new-shop | The demo shop on its first day, with no item yet | retaildemo |
 | unnamed-shop | A retail business whose one branch is still called Head Office | retaildemo |
 | clothes-shop | A clothes and bedding shop with items in sizes and colours | retaildemo |
-| trade-shop (to build, slice 2) | A wholesaler with price lists, customer accounts, purchasing and deliveries | tradedemo |
+| wholesaler | A distributor of drinks, food and soap selling by the carton and the piece: Retail and Wholesale price lists, customer groups on them, credit customers with limits, terms and sales of different ages, suppliers and a forwarder, and orders sent, received and billed. Its trade part is made through the mock's own API when the mock starts | tradedemo (once it holds this seed) |
 | lending-group (to build, slice 3) | A lending business with members, loans, savings and investments | lendingdemo |
 | none (signed out) | Pages before sign-in: sign up, sign in, invitations | any tenant's sign-in page |
 
@@ -114,28 +117,29 @@ documents, returns, two-step stock moves, purchasing, landed costs, and customer
 
 | Job | Role | Priority | Help article | Video script | Seed | Slice |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sell to a trade customer at their price list price | Seller | P1 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Take a customer order and deliver it | Seller | P1 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Make an invoice or delivery note for a sale | Seller | P1 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Take a payment on a customer account | Cashier, Seller | P1 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Receive stock sent from another branch | Storekeeper | P1 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Make a quotation and turn it into a sale | Seller | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Take goods back and give a credit note | Seller, Owner | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Receive goods against a purchase order | Storekeeper | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Receive goods without an order | Storekeeper | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Make or change a purchase order | Owner, Buyer | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Record a supplier invoice | Owner, Accountant | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| See what is running out and order it | Owner, Buyer | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| See what each customer owes by age | Owner, Accountant | P2 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Open a customer account with a credit limit and terms | Owner | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Add a price list and its prices | Owner | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Put customers in a group that shares a price list | Owner | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Add transport and duty to a delivery (landed cost) | Owner, Accountant | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Record a supplier credit note | Owner, Accountant | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Read the delivery fees and cancellations report | Owner | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Find a past invoice, delivery note or quotation | Owner, Seller | P3 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Turn on the trade features in Retail settings | Owner | P4 | missing | missing | trade-shop (to build, slice 2) | 2 |
-| Set a supplier's delivery days | Owner | P4 | missing | missing | trade-shop (to build, slice 2) | 2 |
+| Sell to a trade customer at their price list price, by the carton and the piece | Seller | P1 | sell-at-a-price-list | sell-at-a-price-list | wholesaler | done |
+| Sell on account within the credit limit, and what happens above it | Seller | P1 | sell-on-account | sell-on-account | wholesaler | done |
+| Take a payment on a customer account | Cashier, Seller | P1 | take-a-payment-on-account | take-a-payment-on-account | wholesaler | done |
+| Take a customer order and deliver it | Seller | P1 | missing | missing | wholesaler | 2b (#1214) |
+| Make an invoice or delivery note for a sale | Seller | P1 | missing | missing | wholesaler | 2b (#1214) |
+| Receive stock sent from another branch | Storekeeper | P1 | missing | missing | wholesaler | 2b (#1214) |
+| Make a quotation and turn it into a sale | Seller | P2 | make-a-quotation | make-a-quotation | wholesaler | done |
+| Receive goods against a purchase order | Storekeeper | P2 | receive-goods-against-an-order | receive-goods-against-an-order | wholesaler | done |
+| Make or change a purchase order | Owner, Buyer | P2 | make-a-purchase-order | make-a-purchase-order | wholesaler | done |
+| Record a supplier invoice | Owner, Accountant | P2 | record-a-supplier-invoice | record-a-supplier-invoice | wholesaler | done |
+| See what each customer owes by age | Owner, Accountant | P2 | see-who-owes-by-age | see-who-owes-by-age | wholesaler | done |
+| Take goods back and give a credit note | Seller, Owner | P2 | missing | missing | wholesaler | 2b (#1214) |
+| Receive goods without an order | Storekeeper | P2 | missing | missing | wholesaler | 2b (#1214) |
+| See what is running out and order it | Owner, Buyer | P2 | missing | missing | wholesaler | 2b (#1214) |
+| Open a customer account with a credit limit and terms | Owner | P3 | open-a-customer-account | open-a-customer-account | wholesaler | done |
+| Add a price list and its prices | Owner | P3 | add-a-price-list | add-a-price-list | wholesaler | done |
+| Put customers in a group that shares a price list | Owner | P3 | put-customers-in-a-group | put-customers-in-a-group | wholesaler | done |
+| Add transport and duty to a delivery (landed cost) | Owner, Accountant | P3 | add-a-landed-cost | add-a-landed-cost | wholesaler | done |
+| Record a supplier credit note | Owner, Accountant | P3 | record-a-supplier-credit | record-a-supplier-credit | wholesaler | done |
+| Read the delivery fees and cancellations report | Owner | P3 | missing | missing | wholesaler | 2b (#1214) |
+| Find a past invoice, delivery note or quotation | Owner, Seller | P3 | missing | missing | wholesaler | 2b (#1214) |
+| Turn on the trade features in Retail settings | Owner | P4 | missing | missing | wholesaler | 2b (#1214) |
+| Set a supplier's delivery days | Owner | P4 | missing | missing | wholesaler | 2b (#1214) |
 
 ## Lending
 
@@ -215,16 +219,16 @@ These jobs are the same in every kind of business. The retail seeds are used for
 
 ## Counts
 
-A video counts as existing when its script is in `frontend/src/help/videos/`. The five clothes shop videos of slice 1
-count as existing.
+A video counts as existing when its script is in `frontend/src/help/videos/`. The five clothes shop videos of slice 1 are
+published (#1223); the thirteen wholesale videos of slice 2 count as existing too (recorded locally, published after review).
 
 | Module | Jobs | Videos that exist | Videos missing | Articles missing |
 | --- | --- | --- | --- | --- |
 | Retail shops | 55 | 16 | 39 | 28 |
-| Wholesale and trade | 22 | 0 | 22 | 22 |
+| Wholesale and trade | 23 | 13 | 10 | 10 |
 | Lending | 34 | 0 | 34 | 32 |
 | Everyone | 30 | 1 | 29 | 17 |
-| Total | 141 | 17 | 124 | 99 |
+| Total | 142 | 30 | 112 | 87 |
 
-Every one of the 42 help articles (37 before slice 1 and the 5 clothes shop articles) is on exactly one row, and so is
-every one of the 17 video scripts.
+Every one of the 55 help articles (37 before slice 1, the 5 clothes shop articles and the 13 wholesale articles of slice 2) is
+on exactly one row, and so is every one of the 30 video scripts.

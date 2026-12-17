@@ -11325,11 +11325,31 @@ export interface components {
              * @description When a workbook of the business's data was last made, by anyone; null when never
              */
             last_export_at?: string;
+            last_weekly?: components["schemas"]["DataExportWeeklyResult"];
             latest?: components["schemas"]["ReportRun"];
             /** @description Whether the caller is the Owner, who alone may switch the weekly email; others see it only */
             owner?: boolean;
             /** @description Whether the Owner is emailed a copy every week (on until switched off) */
             weekly_email?: boolean;
+        };
+        /** @description The newest week of the weekly email that has ended; null when none has (ADR-187) */
+        DataExportWeeklyResult: {
+            /** @description Whether the workbook was attached; false when the email linked to Business set-up */
+            attached?: boolean;
+            /**
+             * Format: date-time
+             * @description When the week ended
+             */
+            finished_at?: string;
+            /** @description Why it was not sent, a short code such as smtp_timeout; null when it was emailed */
+            reason?: string;
+            /** @description emailed, failed or skipped */
+            status?: string;
+            /**
+             * Format: date
+             * @description The Monday that starts the week
+             */
+            week_of?: string;
         };
         /** @description The demo business only (issue #1106, ADR-163): the shared demo sign-in to show on the sign-in page and the quiet demo banner; null for every other business */
         DemoHint: {

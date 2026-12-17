@@ -303,7 +303,11 @@ migration) with status only, no details.
   bounces and complaints, signed with `BMS_RESEND_WEBHOOK_SECRET` (both compose files pass it; unset, the route answers 503 and Resend keeps retrying).
   On staging (`BMS_ENVIRONMENT=staging`), or wherever the list is set, both senders send only to `BMS_MAIL_ALLOWLIST` (addresses or
   `@domain`, comma separated; empty sends nothing). Both compose files pass the provider and the key; only the staging
-  file passes the allow-list.
+  file passes the allow-list. An empty list on staging stops every email there (each is refused as
+  `not_on_staging_allowlist`; the weekly copy of Download my data ends at once with that reason, ADR-187).
+  `BMS_SMTP_TIMEOUT` (an ISO-8601 duration, default `PT20S`) bounds each SMTP answer and write, connecting at most 10
+  seconds; an SMTP failure is stored as a short code (`smtp_timeout`, `smtp_connect_failed`, `smtp_tls_failed`,
+  `smtp_auth_failed`, `smtp_rejected_<reply code>`, `smtp_failed`), never the server's text (ADR-187).
   `BMS_SIGNUP_MAX_APPLICATIONS_PER_HOUR` (default 30) and
   `BMS_SIGNUP_MAX_VERIFICATION_EMAILS_PER_HOUR` (default 60) are the global sign-up caps.
 - The business's address set up at Activate (issue #155, owner decision D278, ADR-131), staging only and optional:

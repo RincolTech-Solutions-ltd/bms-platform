@@ -834,7 +834,7 @@ once in the plain words of its video and run three ways (parent issue #1197, sli
 
 | Run | Where | When | What it proves |
 |---|---|---|---|
-| Video | The script's fabricated mock seed (`demo-shop`, `new-shop`, `unnamed-shop`, `clothes-shop`), with the overlay and the voice | By hand and weekly (Help videos workflow) | The video can be recorded |
+| Video | The script's fabricated mock seed (`demo-shop`, `new-shop`, `unnamed-shop`, `clothes-shop`, `wholesaler`), with the overlay and the voice | By hand and weekly (Help videos workflow) | The video can be recorded |
 | Mock test | The same seed, its own Vite dev server, no backend, no tenant, no secret; no overlay, no voice, pauses of 150 ms | Every pull request that changes `frontend/src` (Walkthrough tests workflow) | The screens still do every job, with the labels the video and the article use |
 | Staging test | The staging demo business the script names (`demoshop`, `retaildemo`, `tradedemo`, `lendingdemo`), signed in with the `WALKTHROUGH_<TENANT>_LOGIN` and `_PASSWORD` secrets | Nightly at 00:30 UTC and by hand | The job works end to end against the real server and database |
 
@@ -846,7 +846,9 @@ once in the plain words of its video and run three ways (parent issue #1197, sli
 - A failing night opens one issue labelled `e2e`, or updates the open one; the first whole night that passes closes it.
 - A script that cannot run on staging yet says why in `stagingSkip` and is reported as skipped; `videos.test.ts` fails a script
   with neither `staging` nor `stagingSkip`.
-- Still to come (slices 2 to 4 of #1197): the wholesale and lending scripts with their seeds, and the staff loan flow above
+- Slice 2 (#1213) added the `wholesaler` seed and thirteen wholesale and trade scripts (price lists, accounts, quotations,
+  purchasing); they run on the mock, and on `tradedemo` once it holds the seed (the other ten wholesale jobs are #1214).
+- Still to come (slices 3 and 4 of #1197): the lending scripts with their seed, and the staff loan flow above
   (sign in, register a member, apply, appraise, approve as a second user, disburse, repay, check the schedule and the trial
   balance). The staging run becomes a deploy gate for production once it has been stable for two sprints.
 
