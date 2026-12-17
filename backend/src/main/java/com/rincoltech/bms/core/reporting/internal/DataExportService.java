@@ -11,6 +11,7 @@ import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -72,7 +73,25 @@ class DataExportService implements DataExports {
                 emailed,
                 store.latestOf(principal.userId(), DataExportReport.KEY)
                         .map(runs::view)
-                        .orElse(null));
+                        .orElse(null),
+                lastWeekly());
+    }
+
+    /** The newest week that has ended, emailed, failed or skipped, so the card says what happened (ADR-187). */
+    private DataExportApi.WeeklyResult lastWeekly() {
+        return jdbc.sql("""
+                        SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
+                         WHERE finished_at IS NOT NULL
+                         ORDER BY week_of DESC, finished_at DESC LIMIT 1
+                        """)
+                .query((rs, n) -> new DataExportApi.WeeklyResult(
+                        rs.getObject("week_of", LocalDate.class),
+                        rs.getString("status"),
+                        rs.getString("reason"),
+                        rs.getObject("attached", Boolean.class),
+                        instant(rs.getTimestamp("finished_at"))))
+                .optional()
+                .orElse(null);
     }
 
     /** Queues a workbook for the caller; an identical one of theirs still queued or running is returned instead. */

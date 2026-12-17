@@ -12,7 +12,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The weekly copy that is too large to attach (ADR-074 decisions 6 and 9), with the attachment limit set to one byte: the
@@ -45,7 +47,7 @@ class DataExportLinkIT extends ReportsItSupport {
     @Test
     void aWorkbookOverTheAttachmentLimitIsEmailedAsTheSignInLinkToBusinessSetUpWithNoFile() throws Exception {
         TestDatabase.Fixture t = TestDatabase.tenant("dxl", false, true);
-        DataExportIT.owner(t);
+        UUID owner = DataExportIT.owner(t);
         weekly.tick();
         drain();
         weekly.tick();
@@ -68,6 +70,19 @@ class DataExportLinkIT extends ReportsItSupport {
                         .query(String.class)
                         .single())
                 .endsWith(" false");
+
+        // Once the outbox sent it, the card says the last weekly copy went as a link (ADR-187).
+        TestDatabase.owner()
+                .sql("UPDATE notification_outbox SET status = 'sent', sent_at = now() WHERE recipient = ?")
+                .param(DataExportIT.ownerEmail(t))
+                .update();
+        weekly.tick();
+        JsonNode last = call(HttpMethod.GET, "/api/v1/data-export", t, owner, DataExportIT.PERM)
+                .getBody()
+                .get("last_weekly");
+        assertThat(last.get("status").asString()).isEqualTo("emailed");
+        assertThat(last.get("attached").asBoolean()).isFalse();
+        assertThat(last.get("reason").isNull()).isTrue();
     }
 
     @Test

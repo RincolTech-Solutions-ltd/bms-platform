@@ -117,7 +117,10 @@ The `BMS_SMTP_*` values can stay on the host; they are not used while the provid
   anyone not on the list is not sent and shows on "Messages not sent" as `not_on_staging_allowlist`. Set the list
   **before** this release reaches staging, or every email there stops; the API log then says `BMS_MAIL_ALLOWLIST is empty
   on staging` at every start. To let a tester in, add the address, `docker compose up -d api`, then "Send again". Never
-  set the list on production.
+  set the list on production. An Owner off the list also gets no weekly copy of Download my data: the week ends at once as
+  failed with `not_on_staging_allowlist`, the log says `weekly data export email not sent: ... reason=not_on_staging_allowlist`,
+  and Business set-up shows "Last weekly copy: not sent ..." (ADR-187). From 3 Nov 2026 (#333) the staging host had no
+  `BMS_MAIL_ALLOWLIST` line, so no email of any kind left staging until it was added.
 - **Resend down.** Keep the `BMS_SMTP_*` values on the host when switching to Resend: an email that cannot reach Resend
   at all (`resend_unreachable`: refused, no route, DNS, connect timeout or TLS handshake, before any of the request
   left) then goes by SMTP at once. The log says `resend unreachable; sent by smtp instead` and then
@@ -129,6 +132,14 @@ The `BMS_SMTP_*` values can stay on the host; they are not used while the provid
   the email, and SMTP would send a second copy): those rows are tried three times over about six minutes, then show as
   failed on "Messages not sent". When Resend is back, press "Send again" on them; an activation or reset whose link has
   expired needs a new one.
+- **What an SMTP failure means (ADR-187).** `smtp_timeout`: the server did not answer within `BMS_SMTP_TIMEOUT` (20
+  seconds by default); retried after 1 and 5 minutes. `smtp_connect_failed`: no connection (DNS, firewall, the port; 587
+  is blocked on the staging host, use 465). `smtp_tls_failed`: the TLS handshake failed (a plain port given for 465, or a
+  certificate that does not match the host). `smtp_auth_failed`: the user or password was refused; for Resend's relay the
+  user is `resend` and the password an API key with sending access. `smtp_rejected_550` (or another reply code): the server
+  refused the message, most often because the domain of `BMS_MAIL_FROM` is not verified in Resend; check the domain's
+  status in Resend before anything else. `smtp_failed`: anything else; read the API log around the row's time. The weekly
+  copy of Download my data keeps the same code as its reason and shows it to the Owner in plain words.
 - **What a failure means.** `resend_rejected`: Resend refused the message as invalid; it is not retried (a refused
   business from-name is already retried once with `BMS_MAIL_FROM`). `resend_too_large`: the message, usually the weekly
   workbook, is over Resend's attachment limit (about 40 MB once encoded); it is not retried, so ask the business to use
