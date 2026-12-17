@@ -7,8 +7,11 @@ import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
 import { files } from '../../../scripts/help-videos.mjs';
 import { inWords, totalInWords } from '../../api/retail-documents-mock';
-import { DARK, OVERLAY, RED, TOP_HEAVY } from './driver.mjs';
-import { LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
+import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
+import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
+import { KINDS, pictureSvg } from './pictures.mjs';
+import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
+import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
 // The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
@@ -26,7 +29,7 @@ const REAL_NAMES = /\b(hats|hatibu|yasad|joyce|george|momo|precious|modern\s+ele
 const sha = (url: URL) => createHash('sha256').update(readFileSync(url)).digest('hex');
 const fetched = Object.keys(manifest).every((id) => ['mp4', 'jpg', 'vtt'].every((kind) => existsSync(new URL(`${id}.${kind}`, VIDEOS))));
 const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).map((n) => n.replace(/\.video\.mjs$/, '')).sort();
-interface Script { article: string; title: string; start: string; seed?: string; pending?: string; steps: { caption: string; say: string }[] }
+interface Script { article: string; title: string; start: string; seed?: string; pending?: string; staging?: string; stagingSkip?: string; steps: { caption: string; say: string }[] }
 const modules = Object.fromEntries(
   Object.entries(import.meta.glob<{ default: Script }>('./*.video.mjs', { eager: true })).map(([path, m]) => [path.replace(/^\.\/|\.video\.mjs$/g, ''), m.default]),
 );
@@ -39,7 +42,10 @@ function script(id: string): Script {
 // Scripts in the house style of ADR-183 that have not been recorded and published yet (issue #1098): they are recorded and their
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
-const NOT_YET_RECORDED = ['add-an-item-quickly', 'getting-your-shop-ready', 'name-your-shop'];
+const NOT_YET_RECORDED = ['add-an-item-quickly', 'getting-your-shop-ready', 'name-your-shop',
+  // The clothes and bedding shop (walkthrough slice 1, issue #1198): recorded and frame-checked locally, published once #1196's
+  // photos on Sell have merged and they are recorded again.
+  'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
@@ -265,5 +271,98 @@ describe('the recorder', () => {
   it('writes WebVTT times and cues', () => {
     expect(vttTime(62.5)).toBe('00:01:02.500');
     expect(vtt([{ text: 'Tap Sell.', start: 0.35, end: 1.2 }])).toBe('WEBVTT\n\n1\n00:00:00.350 --> 00:00:01.200\nTap Sell.\n');
+  });
+});
+
+describe('the walkthrough tests: every video script is an end-to-end test (issue #1198, ADR-184)', () => {
+  const WORKFLOW = readFileSync(new URL('../../../../.github/workflows/walkthrough-e2e.yml', import.meta.url), 'utf8');
+
+  it('says of every script whether it runs nightly on staging, and on which demo business, or why not yet', () => {
+    for (const id of scripts) {
+      const s = script(id);
+      if (s.staging) expect(STAGING_TENANTS, id).toContain(s.staging);
+      else expect(s.stagingSkip, id).toMatch(/\w/);
+    }
+    // At least the add an item with sizes video and the sale run against staging every night.
+    expect(script('add-an-item-with-sizes').staging).toBe('retaildemo');
+    expect(script('record-a-sale').staging).toBe('demoshop');
+  });
+
+  it('runs only against the staging demo businesses, never a client business', () => {
+    expect(stagingUrl('retaildemo')).toBe('https://retaildemo-bms-staging.rincoltech.com');
+    expect(() => stagingUrl('hats')).toThrow(/not a staging demo business/);
+    expect(STAGING_TENANTS).toEqual(['demoshop', 'retaildemo', 'tradedemo', 'lendingdemo']);
+  });
+
+  it('reads each login from secrets named after the business, and the workflow passes exactly those', () => {
+    expect(secretNames('retaildemo')).toEqual({ login: 'WALKTHROUGH_RETAILDEMO_LOGIN', password: 'WALKTHROUGH_RETAILDEMO_PASSWORD' });
+    for (const tenant of ['retaildemo', 'tradedemo', 'lendingdemo']) {
+      const { login, password } = secretNames(tenant);
+      expect(WORKFLOW).toContain(`${login}: \${{ secrets.${login} }}`);
+      expect(WORKFLOW).toContain(`${password}: \${{ secrets.${password} }}`);
+    }
+  });
+
+  it('marks every name a staging run makes, so the nightly run repeats on the same data', () => {
+    expect(runMark(new Date('2026-12-17T01:00:00Z'), () => 0.5)).toMatch(/^d1217[0-9a-z]{1,3}$/);
+  });
+
+  it('writes one table of what failed, the step and why, for the one nightly issue', () => {
+    const text = summary([
+      { id: 'record-a-sale', where: 'demoshop', result: 'passed' },
+      { id: 'buy-stock-in-sizes', where: 'retaildemo', result: 'failed', step: '3 (How many of this size)', error: 'locator.click: Timeout | 45000ms' },
+      { id: 'count-stock', where: 'staging', result: 'skipped', reason: 'slice 4' },
+    ], { target: 'staging' });
+    expect(text).toContain('1 passed, 1 failed, 1 skipped');
+    expect(text).toContain('| buy-stock-in-sizes | retaildemo | **failed** | 3 (How many of this size) | locator.click: Timeout \\| 45000ms |');
+  });
+
+  it('runs on pull requests on the mock, nightly and by hand on staging, and keeps ONE open e2e issue', () => {
+    expect(WORKFLOW).toMatch(/pull_request:/);
+    expect(WORKFLOW).toMatch(/schedule:/);
+    expect(WORKFLOW).toMatch(/workflow_dispatch:/);
+    expect(WORKFLOW).toMatch(/--label e2e/);
+    expect(WORKFLOW).toMatch(/gh issue list[^\n]*--label e2e[^\n]*--state open/);
+    // Actions pinned to their major version, as the other workflows are.
+    for (const use of WORKFLOW.match(/uses: [^\s]+/g) ?? []) expect(use).toMatch(/@v\d+$/);
+  });
+
+  it('pauses only to let the screen settle in a test', () => {
+    expect(TEST_PAUSE).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('the clothes and bedding shop seed is fabricated (issue #1198)', () => {
+  it('sells baby clothes, clothes and bedding, most of it in sizes and colours, under made-up names', () => {
+    expect(CLOTHES_SHOP.fabricated).toBe(true);
+    expect(demoShopSeed('clothes-shop')).toBe(CLOTHES_SHOP);
+    expect(BUSINESS['clothes-shop']).toBe(CLOTHES_SHOP.business);
+    expect(CLOTHES_SHOP.categories).toEqual(expect.arrayContaining(['Baby clothes', 'Clothes', 'School uniforms', 'Bedding']));
+    const names = [...CLOTHES_SHOP.products.map((p) => p[2]), ...(CLOTHES_SHOP.families ?? []).map((f) => f.name)];
+    for (const n of ['Baby bodysuit', 'Baby blanket', 'T-shirt', 'Girls dress', 'School shirt', 'Bed sheet', 'Duvet 6x6', 'Pillowcase pair']) expect(names).toContain(n);
+    for (const f of CLOTHES_SHOP.families ?? []) {
+      expect(f.sizes.length * f.colours.length, f.name).toBeGreaterThan(1);
+      expect(KINDS, f.name).toContain(f.picture.kind);
+    }
+    const shown = [CLOTHES_SHOP.business, CLOTHES_SHOP.owner, CLOTHES_SHOP.seller, ...CLOTHES_SHOP.categories, ...names, ...CLOTHES_SHOP.suppliers, ...CLOTHES_SHOP.customers.map((c) => c.name)];
+    for (const name of shown) expect(name).not.toMatch(UNSAID);
+    expect(JSON.stringify(CLOTHES_SHOP)).not.toMatch(REAL_NAMES);
+    for (const c of CLOTHES_SHOP.customers) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
+    for (const [code] of CLOTHES_SHOP.products) expect(CLOTHES_SHOP.stock[code], code).toBeDefined();
+  });
+
+  it('has a few sizes running out on purpose, for the sizes running out video', () => {
+    const bodysuit = CLOTHES_SHOP.families?.find((f) => f.name === 'Baby bodysuit');
+    expect(bodysuit?.stock('0-3m', 'Pink', 0)).toEqual([2, 0]);
+    expect(CLOTHES_SHOP.families?.find((f) => f.name === 'T-shirt')?.stock('XL', 'Red', 0)).toEqual([0, 0]);
+  });
+
+  it('draws its photos in code: a plain background, no text, no brand', () => {
+    for (const kind of KINDS) {
+      const svg = pictureSvg(kind, 'Blue');
+      expect(svg, kind).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+      expect(svg, kind).not.toMatch(/<text|<image|href=/);
+    }
+    expect(() => pictureSvg('handbag')).toThrow(/no picture/);
   });
 });

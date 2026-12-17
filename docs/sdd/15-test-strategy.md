@@ -34,7 +34,7 @@ ADR-010 (section 15.3.1).
 | API | HTTP endpoints through the application, real database, auth stub or real auth | about a second each | Every push |
 | Architecture | Module boundaries, route permissions, RLS catalogue, clock usage | seconds | Every push |
 | Golden | Import pipeline over the fixture; reports over their datasets | seconds | Every push |
-| End to end | Browser flows on staging | minutes | After deploy to staging (later: nightly) |
+| End to end | The walkthrough scripts (the how-to video scripts) as browser flows: on the mock seeds, and on the staging demo businesses (ADR-184) | minutes | Mock: every pull request that touches the screens; staging: nightly and by hand |
 | Performance | Load tests against staging with the capacity dataset | tens of minutes | Before a production release that touches queries or jobs |
 
 ### 15.3.1 Tools
@@ -45,7 +45,7 @@ ADR-010 (section 15.3.1).
 | Integration and API | JUnit 6 in Maven Failsafe, classes named `*IT`; Spring Boot test on a random port with `TestRestTemplate`; Testcontainers 2, PostgreSQL 16 (`TestDatabase`, one container per test JVM) | |
 | Contract | `OpenApiSnapshotIT` against `docs/api/openapi.json` | The generated `schema.d.ts` must match (CI) |
 | Property | jqwik 1.9.3 (`net.jqwik:jqwik-api` and `jqwik-engine`, test scope), a JUnit Platform engine beside Jupiter: Surefire runs its properties in `*Test` classes, Failsafe in `*IT` classes; an `*IT` property class gets its beans from the shared Spring test context through `TestContextManager` | |
-| End to end | | Playwright, later |
+| End to end | | Playwright with headless Chromium: `frontend/src/help/videos/walkthrough.mjs` runs every `*.video.mjs` script (`npm run walkthrough`, `make walkthrough`, ADR-184) |
 
 `mvn verify` runs all backend levels; `npm test` the frontend unit tests (`make test` runs both).
 
@@ -827,13 +827,28 @@ output changed.
 - Bundle budget check for the member area (NFR-PERF-06).
 - Accessibility checks on key screens (NFR-ACC-01).
 
-## 15.10 End-to-end tests (later)
+## 15.10 End-to-end tests: the walkthrough scripts (ADR-184)
 
-Browser tests against staging after each deploy, starting once the staff loan flow
-exists: sign in, register member, create and submit application, appraise, approve as a
-second user, request and authorise disbursement, record a partial repayment, check the
-schedule and the trial balance, and offline behaviour of the member area (NFR-OFF). They
-become a deploy gate for production once stable for two sprints.
+The end-to-end tests are the how-to video scripts (ADR-162, ADR-183): one script per job in `docs/ui/walkthrough-map.md`, written
+once in the plain words of its video and run three ways (parent issue #1197, slice #1198).
+
+| Run | Where | When | What it proves |
+|---|---|---|---|
+| Video | The script's fabricated mock seed (`demo-shop`, `new-shop`, `unnamed-shop`, `clothes-shop`), with the overlay and the voice | By hand and weekly (Help videos workflow) | The video can be recorded |
+| Mock test | The same seed, its own Vite dev server, no backend, no tenant, no secret; no overlay, no voice, pauses of 150 ms | Every pull request that changes `frontend/src` (Walkthrough tests workflow) | The screens still do every job, with the labels the video and the article use |
+| Staging test | The staging demo business the script names (`demoshop`, `retaildemo`, `tradedemo`, `lendingdemo`), signed in with the `WALKTHROUGH_<TENANT>_LOGIN` and `_PASSWORD` secrets | Nightly at 00:30 UTC and by hand | The job works end to end against the real server and database |
+
+- A step that cannot find its control (15 s on the mock, 45 s on staging) or a check that fails (`d.see`, the outcome every
+  script ends on) fails the script, with the step's number and caption, the error and a screenshot in
+  `frontend/walkthrough-results/` (the workflow's artifact).
+- A staging run is repeatable on the same data: a script works on a business reset every night (`demoshop`), marks every name it
+  makes with the run (`d.unique`), or makes what it needs once and finds it on later nights.
+- A failing night opens one issue labelled `e2e`, or updates the open one; the first whole night that passes closes it.
+- A script that cannot run on staging yet says why in `stagingSkip` and is reported as skipped; `videos.test.ts` fails a script
+  with neither `staging` nor `stagingSkip`.
+- Still to come (slices 2 to 4 of #1197): the wholesale and lending scripts with their seeds, and the staff loan flow above
+  (sign in, register a member, apply, appraise, approve as a second user, disburse, repay, check the schedule and the trial
+  balance). The staging run becomes a deploy gate for production once it has been stable for two sprints.
 
 ## 15.11 CI gates
 
@@ -846,7 +861,8 @@ A pull request cannot merge unless all of these pass (the workflow lives in
 - frontend build and tests;
 - OpenAPI snapshot check;
 - documentation guards: dash guard, ADR citation guard, architecture model validation;
-- linked issue guard.
+- linked issue guard;
+- the walkthrough tests on the mock, when the pull request touches the screens (ADR-184).
 
 ## 15.12 Open items
 

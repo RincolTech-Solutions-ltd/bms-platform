@@ -1,0 +1,127 @@
+name: Walkthrough tests
+
+# Every how-to video script is also an end-to-end test (walkthrough suite, issue #1197, slice #1198, ADR-184;
+# docs/runbooks/help-videos.md, "Walkthrough tests"). The runner (frontend/src/help/videos/walkthrough.mjs) runs the scripts with
+# no recording and no voice, and fails on a step that cannot find its control or a check that fails, with a screenshot and the
+# step's name:
+#
+# - on a pull request that touches the screens: against the fabricated mock seeds (its own Vite dev server, no backend, no tenant,
+#   no secret). Fast.
+# - nightly and by hand: against the staging demo businesses (demoshop, retaildemo, tradedemo, lendingdemo), signed in with the
+#   logins in the WALKTHROUGH_<TENANT>_LOGIN and WALKTHROUGH_<TENANT>_PASSWORD secrets. A failure opens ONE issue labelled e2e, or
+#   updates the one that is open; a later run that passes says so on it and closes it. Never one issue per run.
+
+on:
+  # 00:30 UTC is 03:30 in Kampala: after the demo business's reset at 02:00 (ADR-163), before anyone uses staging.
+  schedule:
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to run the scripts
+        type: choice
+        options: [staging, mock]
+        default: staging
+      scripts:
+        description: Article ids to run, separated by spaces (empty runs every script)
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - frontend/src/**
+      - frontend/package.json
+      - frontend/package-lock.json
+      - frontend/vite.config.ts
+      - .github/workflows/walkthrough-e2e.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: walkthrough-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walkthrough:
+    name: Walkthrough tests (${{ (github.event_name == 'pull_request' || inputs.target == 'mock') && 'mock' || 'staging' }})
+    # The nightly run is on a GitHub-hosted runner, as the weekly Help videos run is: no one starts it, so it must neither fail nor
+    # wait when the self-hosted machine is off.
+    runs-on: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest"]' || vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TARGET: ${{ (github.event_name == 'pull_request' || inputs.target == 'mock') && 'mock' || 'staging' }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Headless Chromium only; never a headed browser.
+      - run: npx playwright install --only-shell chromium
+      - name: Run the scripts
+        id: run
+        env:
+          SCRIPTS: ${{ inputs.scripts }}
+          # The demo business's login is public on its sign-in page, so demoshop needs no secret.
+          WALKTHROUGH_RETAILDEMO_LOGIN: ${{ secrets.WALKTHROUGH_RETAILDEMO_LOGIN }}
+          WALKTHROUGH_RETAILDEMO_PASSWORD: ${{ secrets.WALKTHROUGH_RETAILDEMO_PASSWORD }}
+          WALKTHROUGH_TRADEDEMO_LOGIN: ${{ secrets.WALKTHROUGH_TRADEDEMO_LOGIN }}
+          WALKTHROUGH_TRADEDEMO_PASSWORD: ${{ secrets.WALKTHROUGH_TRADEDEMO_PASSWORD }}
+          WALKTHROUGH_LENDINGDEMO_LOGIN: ${{ secrets.WALKTHROUGH_LENDINGDEMO_LOGIN }}
+          WALKTHROUGH_LENDINGDEMO_PASSWORD: ${{ secrets.WALKTHROUGH_LENDINGDEMO_PASSWORD }}
+        # SCRIPTS arrives through the environment, never interpolated into the script.
+        run: |
+          flag=""
+          if [ "$TARGET" = "staging" ]; then flag="--staging"; fi
+          # shellcheck disable=SC2086
+          npm run walkthrough -- $flag $SCRIPTS
+      - name: The table of results
+        if: always()
+        run: |
+          if [ -f walkthrough-results/summary.md ]; then cat walkthrough-results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: walkthrough-results-${{ env.TARGET }}
+          path: frontend/walkthrough-results/
+          retention-days: 14
+      # One open e2e issue at most: a failure updates it (or opens it), a pass closes it. Pull requests and mock runs never touch it.
+      - name: Open or update the one e2e issue
+        if: failure() && env.TARGET == 'staging' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh label create e2e --repo "$REPO" --color B60205 --description "Walkthrough tests failing on staging (ADR-184)" 2>/dev/null || true
+          if [ -f walkthrough-results/summary.md ]; then cp walkthrough-results/summary.md body.md; else echo "The walkthrough tests did not finish." > body.md; fi
+          {
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID (the screenshots of each failed step are in its walkthrough-results-staging artifact)."
+            echo
+            echo "How to read it: docs/runbooks/help-videos.md, Walkthrough tests. This issue is updated by each failing night and closed by the first night that passes."
+          } >> body.md
+          number="$(gh issue list --repo "$REPO" --label e2e --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$REPO" --body-file body.md
+            gh issue comment "$number" --repo "$REPO" --body "Still failing on $(date -u +%Y-%m-%d): $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          else
+            gh issue create --repo "$REPO" --title "Walkthrough tests are failing on staging" --label e2e --body-file body.md
+          fi
+      - name: Close the e2e issue once the night passes
+        if: success() && env.TARGET == 'staging' && github.event_name != 'pull_request' && inputs.scripts == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          number="$(gh issue list --repo "$REPO" --label e2e --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue close "$number" --repo "$REPO" --comment "Every walkthrough test passed on $(date -u +%Y-%m-%d): $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          fi

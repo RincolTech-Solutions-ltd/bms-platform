@@ -10,6 +10,11 @@
 //
 // The overlay uses inline styles and the Web Animations API only: the app's Content-Security-Policy blocks an injected <style>.
 // It takes no pointer events, and it is added by an init script, so it is in the recording and never in the app.
+//
+// The same scripts are the walkthrough tests (ADR-184): `driver(page, { mode: 'mock' | 'staging' })` runs them with no overlay and
+// short pauses, and `see` checks what a step must show.
+
+import { pictureSvg, pngOf } from './pictures.mjs';
 
 /** The red of the rings, the badge and the ripple, and the dark of the caption bar. */
 export const RED = '#e0201b';
@@ -133,15 +138,54 @@ export function overlayInit(first) {
 /** Pauses so a viewer can follow; every wait of a script goes through here. */
 export const pause = (page, ms = 600) => page.waitForTimeout(ms);
 
-/** The driver one video script uses, bound to its page. */
-export function driver(page) {
-  const wt = (fn, arg) => page.evaluate(fn, arg).catch(() => undefined);
+/**
+ * The longest pause of a walkthrough test (ADR-184): a test needs no time to follow, only for the screen to settle, and every
+ * control it uses is waited for by Playwright anyway.
+ */
+export const TEST_PAUSE = 150;
+
+/**
+ * The driver one video script uses, bound to its page. `mode` is `video` when the recorder films it, `mock` when a walkthrough test
+ * runs it on the mock seed and `staging` when it runs against a staging business (ADR-184): a test draws no overlay, pauses only
+ * for the screen to settle, types fast but still key by key (so a check made while typing still runs), and on staging gives every
+ * name it makes a run mark, so a nightly run never meets what the night before made.
+ */
+export function driver(page, { mode = 'video', run = '' } = {}) {
+  const test = mode !== 'video';
+  const pause = (pg, ms = 600) => pg.waitForTimeout(test ? Math.min(ms, TEST_PAUSE) : ms);
+  const wt = (fn, arg) => (test ? Promise.resolve(undefined) : page.evaluate(fn, arg).catch(() => undefined));
   /** Takes the ring and the finger away at once, after a tap or at the end of a step. */
   const tidy = () => wt(() => { window.__wt?.clear(); window.__wt?.hide(); });
 
   const d = {
     page,
+    mode,
     pause: (ms) => pause(page, ms),
+
+    /**
+     * A check: `target` (a locator, or words on the screen) must show. In a video it is one more wait; in a walkthrough test a
+     * check that fails fails the step, with its words in the report.
+     */
+    async see(target, what) {
+      const shown = typeof target === 'string' || target instanceof RegExp ? page.getByText(target).first() : target;
+      try {
+        await shown.waitFor({ state: 'visible' });
+      } catch {
+        throw new Error(`check failed: ${what ?? `"${String(target)}" is not on the screen`}`);
+      }
+    },
+
+    /** A name the script makes: as it is in a video and on the mock; on staging with the run's mark, so a run never meets an older one. */
+    unique(name) {
+      return mode === 'staging' && run ? `${name} ${run}` : name;
+    },
+
+    /** A made-up product picture (pictures.mjs) as a PNG file for a file input, drawn by the page's own canvas. */
+    async photo(kind, colour) {
+      const svg = pictureSvg(kind, colour);
+      const base64 = await page.evaluate(pngOf, svg);
+      return { name: `${kind}-${colour.toLowerCase()}.png`, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') };
+    },
 
     /** Shows step `n`'s caption: the words fade, the bar stays. */
     async caption(n, text) {
@@ -223,7 +267,7 @@ export function driver(page) {
       await target.click();
       if (clear) await target.fill('');
       await pause(page, 200);
-      await target.pressSequentially(text, { delay: 110 });
+      await target.pressSequentially(text, { delay: test ? 15 : 110 });
       await pause(page, 500);
       await tidy();
     },
@@ -276,6 +320,7 @@ export function driver(page) {
 
     /** Runs code in the page against the fabricated shop's mock API (src/api/retail.ts), for a hidden setup step. */
     async seed(fn, arg) {
+      if (mode === 'staging') throw new Error('seed works on the mock only; a staging test makes what it needs through the screens');
       return page.evaluate(
         async ([source, arg]) => {
           const { retail } = await import('/src/api/retail.ts');

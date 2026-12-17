@@ -29,6 +29,7 @@ on:
     paths:
       - frontend/src/help/videos/**
       - frontend/src/api/retail-mock-demo-shop.ts
+      - frontend/src/api/retail-mock-clothes-shop.ts
       - frontend/src/api/retail-mock.ts
       - frontend/src/api/retail-documents-mock.ts
       - .github/workflows/help-videos.yml

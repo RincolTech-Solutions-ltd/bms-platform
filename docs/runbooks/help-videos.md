@@ -1,6 +1,7 @@
 # Runbook: re-record the help videos
 
-**Requirements:** FR-HLP-16 to FR-HLP-19 (issue #1098) · **Decision:** ADR-162 (amends ADR-095), house style ADR-183 ·
+**Requirements:** FR-HLP-16 to FR-HLP-21 (issues #1098, #1197, #1198) · **Decision:** ADR-162 (amends ADR-095), house style ADR-183,
+walkthrough tests ADR-184 ·
 **Design:** `docs/ui-rules.md` rule 47, SDD chapter 3 section 3.35.1
 
 The how-to videos at the top of some help articles are recorded from the app by scripts, not by hand. Re-record them whenever a
@@ -29,7 +30,11 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   "mock" in a caption or `say`: the recorder refuses it. A script may have a hidden `setup` that seeds the fabricated shop
   through the mock API (`seed`), `routes(context)` that answers a screen the retail mock does not (the staff list of invite
   someone) with fabricated data in the browser, `seed: 'new-shop'` for a first-day video (the same shop with no item yet) or `seed: 'unnamed-shop'` (one branch still called Head Office, before the Name your shop step), and
-  `pending: '<why>'` for a screen that has not shipped (it is skipped unless named on the command line).
+  `pending: '<why>'` for a screen that has not shipped (it is skipped unless named on the command line), `seed: 'clothes-shop'`
+  for the clothes and bedding shop (items in sizes and colours, with photos drawn in code by `pictures.mjs`), and `staging:
+  '<tenant>'` or `stagingSkip: '<why not yet>'` for the nightly walkthrough test (below). `d.see(target, 'what')` is a check:
+  end every script with one on its outcome. `d.unique('Baby romper')` is the name in a video and on the mock, and the name with
+  the run's mark on staging. `d.photo('romper', 'Blue')` is a made-up PNG for a file input (Choose a photo).
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
 - `frontend/src/help/videos/record.mjs`: the recorder. It starts its own Vite dev server on the retail mock with the
   fabricated seed (`frontend/src/api/retail-mock-demo-shop.ts`: the Demo Shop, or `new-shop`); there is no backend, no tenant
@@ -112,6 +117,60 @@ VITE_DEV_TENANT=demo VITE_RETAIL_MOCK=1 VITE_RETAIL_MOCK_SEED=demo-shop VITE_RET
 
 then open http://localhost:5174 at a 412px wide window (`new-shop` or `unnamed-shop` in place of `demo-shop` for a first-day video), follow the steps, and fix the label or the step in the script. The
 mock keeps what a video saved only until the page reloads, so a script moves between screens with `go` (no reload).
+
+## Walkthrough tests (end to end)
+
+Every script is also an end-to-end test (ADR-184, the job map `docs/ui/walkthrough-map.md`). The runner
+`frontend/src/help/videos/walkthrough.mjs` runs the same steps in headless Chromium with no overlay, no voice and no recording,
+pausing only for the screen to settle.
+
+```bash
+make walkthrough                                # every script on its mock seed (about 3 minutes)
+make walkthrough VIDEOS="record-a-sale"         # some
+make walkthrough STAGING=1                      # against the staging demo businesses (needs the logins below)
+# or: cd frontend && npm run walkthrough -- [--staging] [article-id ...]
+```
+
+**Where it runs.** The **Walkthrough tests** workflow (`.github/workflows/walkthrough-e2e.yml`) runs it on the mock on every pull
+request that changes `frontend/src`, and against staging every night at 00:30 UTC (03:30 in Kampala, after the demo business's
+reset) and by hand (Actions, Walkthrough tests, Run workflow: target staging or mock, and optionally the article ids). Against
+staging a script runs only if it names its business (`staging: 'retaildemo'`); the others are listed as skipped with their
+`stagingSkip`. The runner refuses any business but `demoshop`, `retaildemo`, `tradedemo` and `lendingdemo`.
+
+**The logins (GitHub secrets).** The operator adds these repository secrets (Settings, Secrets and variables, Actions); nothing
+else holds them and the workflow passes them through the environment only:
+
+| Secret | What |
+|---|---|
+| `WALKTHROUGH_RETAILDEMO_LOGIN` | Email or phone of a staff login on `retaildemo` that may manage items, sell, buy and count stock (an owner) |
+| `WALKTHROUGH_RETAILDEMO_PASSWORD` | Its password |
+| `WALKTHROUGH_TRADEDEMO_LOGIN` | The same on `tradedemo` (used from slice 2, wholesale) |
+| `WALKTHROUGH_TRADEDEMO_PASSWORD` | Its password |
+| `WALKTHROUGH_LENDINGDEMO_LOGIN` | The same on `lendingdemo`, a loan officer who may also approve (used from slice 3, lending) |
+| `WALKTHROUGH_LENDINGDEMO_PASSWORD` | Its password |
+
+`demoshop` needs none: its login is shown on its own sign-in page (ADR-163), and the runner reads it from
+`/api/v1/branding`. The login must have no two-step sign-in. On its first night the runner turns the first-run tour off for it
+(Do not show tours again).
+
+**Repeatable data.** A staging script never relies on an earlier run: `demoshop` is reset every night; on `retaildemo` a script
+gives what it makes the run's mark (an item called "Baby Romper d1217k3f": the server writes names in title case), or makes what
+it needs once and finds it the next night (the Baby Clothes category, the baby sizes). Each night adds one item with six sizes to
+`retaildemo`; clear old ones by hand if the list grows too long.
+
+**How to read a failure.** The run's summary (and `frontend/walkthrough-results/summary.md` locally) is a table: the script, where
+it ran, passed, failed or skipped, the failing step's number and caption, and what went wrong:
+
+- `locator.click: Timeout` or `locator.waitFor: Timeout`: the step could not find its control. A label or a screen changed: open
+  the screenshot `<article>-step-<n>.png` (in the run's `walkthrough-results-<target>` artifact, or `frontend/walkthrough-results/`
+  locally), and fix the script, or the screen if the screen is wrong.
+- `check failed: <what>`: the step ran but its outcome is not on the screen (the sale not saved, a count not matching). This is
+  most likely an app bug: reproduce it on the screen named and file it.
+- `sign in, the first screen or the setup`: the login failed (a wrong or missing secret, the error names it), staging is down, or
+  the first screen did not load.
+
+A failing night opens one issue labelled `e2e` (or updates the open one with the new table and a dated comment); the first night
+on which every script passes closes it. Fix the script or the app in a pull request that names that issue.
 
 ## Size
 

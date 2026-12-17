@@ -8,6 +8,9 @@ export default {
   article: 'move-stock-store-to-shop',
   title: 'How to move stock from the store to the shop',
   start: '/staff/retail/stock',
+  // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
+  // branch Demo Shop (DS), so this script's labels do not match there.
+  stagingSkip: 'demoshop names differ (title case, Demo Shop (DS)); slice 4',
   steps: [
     {
       caption: 'Switch to the store',

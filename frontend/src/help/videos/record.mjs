@@ -56,6 +56,9 @@ export const VOICE = {
   files: MODEL.files,
 };
 
+/** The business name each fabricated seed shows (the seeds in src/api/retail-mock-*.ts); a seed not named here is the Demo Shop's. */
+export const BUSINESS = { 'demo-shop': 'Mango Tree Shop', 'clothes-shop': 'Sunbird Kids and Home' };
+
 /** Words that never go in a caption or the voice: the viewer is shown a shop, not told it is made up (ADR-183). */
 export const UNSAID = /\b(demo|fabricated|fake|mock)\b/i;
 
@@ -184,7 +187,7 @@ function voiceOver(model, script, work) {
 }
 
 /** Starts the app on a fabricated seed: a Vite dev server of its own, on the retail mock, with no backend. */
-async function startApp(seed) {
+export async function startApp(seed) {
   Object.assign(process.env, { VITE_DEV_TENANT: 'demo', VITE_RETAIL_MOCK: '1', VITE_RETAIL_MOCK_SEED: seed, VITE_RETAIL_MOCK_CAPS: 'units' });
   const { createServer } = await import('vite');
   const server = await createServer({ root: FRONTEND, configFile: join(FRONTEND, 'vite.config.ts'), server: { port: 5199, strictPort: false }, logLevel: 'warn' });
@@ -193,8 +196,13 @@ async function startApp(seed) {
   return { url, close: () => server.close() };
 }
 
-/** Records one video's steps: its frames on the timeline, each step's start and end on it, and the length. */
-async function record(browser, base, script, voices, work) {
+/**
+ * A phone-sized browser context as every video and walkthrough test uses: 412 x 900, device scale 2, touch, the light theme, and
+ * no question about the phone's position. On the mock (`mock`, the default) no backend runs: a call the retail mock does not
+ * answer is answered empty in the browser, never sent anywhere, and the script's own `routes` answer screens the mock does not.
+ * Against staging (walkthrough tests, ADR-184) nothing is answered in the browser: the real server answers every call.
+ */
+export async function openContext(browser, script, { mock = true, overlay = true } = {}) {
   const context = await browser.newContext({
     viewport: { width: W, height: H },
     deviceScaleFactor: SCALE,
@@ -213,16 +221,24 @@ async function record(browser, base, script, voices, work) {
       // A page that keeps nothing still records; the questions then show.
     }
   });
-  // The caption bar is there before the first page loads, with step 1's words, so the first frame is already right.
-  await context.addInitScript(overlayInit([1, script.steps[0].caption, 'top']));
+  // The caption bar is there before the first page loads, with step 1's words, so the first frame is already right. A walkthrough
+  // test draws no overlay: it runs the app as it is.
+  if (overlay) await context.addInitScript(overlayInit([1, script.steps[0].caption, 'top']));
+  if (!mock) return context;
   // No backend runs: a call the retail mock does not answer (Home's figures, Ask BMS) is answered empty, never sent anywhere.
   await context.route(/\/api\/v1\//, (route) => route.fulfill({ status: 404, json: { code: 'not_found', detail: 'Not here.' } }));
   // An item's stock level is the server's alone; the seed sets none, so the item page shows no error box in a video.
   await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
     route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
-  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Mango Tree Shop', modules: ['retail'] } }));
+  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: BUSINESS[script.seed] ?? BUSINESS['demo-shop'], modules: ['retail'] } }));
   // A screen whose data is not the retail mock's (the staff list) is answered by the script's own fabricated routes.
   if (script.routes) await script.routes(context);
+  return context;
+}
+
+/** Records one video's steps: its frames on the timeline, each step's start and end on it, and the length. */
+async function record(browser, base, script, voices, work) {
+  const context = await openContext(browser, script);
   const page = await context.newPage();
   // A cold dev server bundles and serves hundreds of modules on the first load, so loading a page may take a minute.
   page.setDefaultNavigationTimeout(60000);

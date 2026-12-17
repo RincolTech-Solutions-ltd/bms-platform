@@ -7,6 +7,9 @@ export default {
   article: 'buy-stock',
   title: 'How to record stock you bought',
   start: '/staff/retail/stock',
+  // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
+  // branch Demo Shop (DS), so this script's labels do not match there.
+  stagingSkip: 'demoshop names differ (title case, Demo Shop (DS)); slice 4',
   steps: [
     {
       caption: 'Open Buy stock',
@@ -83,6 +86,7 @@ export default {
       async run(d) {
         await d.tap(d.page.locator('main').getByRole('button', { name: 'My stock', exact: true }).or(d.page.locator('main').getByRole('link', { name: 'My stock', exact: true })).first());
         await d.hide();
+        await d.see(d.page.getByText('Cooking oil 1 litre').first(), 'the cooking oil is on My stock');
         await d.scrollTo(d.page.getByText('Cooking oil 1 litre').first());
         await d.pause(1500);
       },

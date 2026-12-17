@@ -21,6 +21,7 @@ export default {
   article: 'invite-someone',
   title: 'How to invite someone to use the app',
   start: '/staff/retail/stock',
+  stagingSkip: 'inviting sends a real invitation and the demo business refuses it; slice 4 decides how to clean it up',
   async routes(context) {
     const staff = [OWNER];
     await context.route(/\/api\/v1\/roles(\?|$)/, (route) => route.fulfill({ json: { items: ROLES } }));
