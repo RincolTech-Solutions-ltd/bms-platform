@@ -224,6 +224,14 @@ describe('the recorder', () => {
       expect(f.sha256, f.name).toMatch(/^[0-9a-f]{64}$/);
     }
     expect(readFileSync(new URL('tts.py', HERE), 'utf8')).toMatch(/af_heart/);
+    // Every Python package is pinned with its hashes, and the workflow installs it with --require-hashes and pip check.
+    const lock = readFileSync(new URL('tts-requirements.txt', HERE), 'utf8');
+    for (const pkg of ['kokoro-onnx==0.6.1', 'onnxruntime==', 'soundfile==', 'phonemizer==']) expect(lock, pkg).toContain(pkg);
+    expect(lock).toMatch(/--hash=sha256:[0-9a-f]{64}/);
+    const workflow = readFileSync(new URL('../../../../.github/workflows/help-videos.yml', import.meta.url), 'utf8');
+    expect(workflow).toMatch(/--require-hashes -r src\/help\/videos\/tts-requirements\.txt/);
+    expect(workflow).toMatch(/pip" check/);
+    expect(workflow).toMatch(/hashFiles\('frontend\/src\/help\/videos\/kokoro-model\.json'\)/);
   });
 
   it('draws its overlay with inline styles and the Web Animations API only, since the app blocks an injected style sheet', () => {
@@ -236,6 +244,11 @@ describe('the recorder', () => {
     // The bar gets out of the way of a control it covers (the Menu button), and sits at the bottom while the side menu or a
     // full-screen search shows its own controls at the top.
     expect(OVERLAY).toMatch(/uncover\(r\)/);
+    // A ring drawn under the bar is recorded, and the recorder fails that step; show, as tap, gets the bar out of the way first.
+    expect(OVERLAY).toMatch(/covered\(\)/);
+    expect(readFileSync(new URL('record.mjs', HERE), 'utf8')).toMatch(/window\.__wt\?\.covered\(\)/);
+    const show = /async show\([\s\S]*?\n {4}\},/.exec(readFileSync(new URL('driver.mjs', HERE), 'utf8'))?.[0] ?? '';
+    expect(show).toMatch(/uncover/);
     expect(TOP_HEAVY).toContain('.ip-screen');
     expect(TOP_HEAVY).toContain('.side-menu');
     // The caption bar never goes see-through: only its words fade.

@@ -49,11 +49,12 @@ ever uses the server it starts itself.
 
 - Node 20.19 or later and `npm ci` in `frontend/`, then `npx playwright install --only-shell chromium` (headless only).
 - Python 3.10 to 3.13 (kokoro-onnx 0.6.1 does not install on 3.14) with Kokoro and the packages it runs on, pinned:
-  `python3 -m pip install -r frontend/src/help/videos/tts-requirements.txt` (a virtual environment is fine; `python3` on the
-  PATH must import them). The workflow sets up Python 3.12.
+  `python3 -m pip install --require-hashes -r frontend/src/help/videos/tts-requirements.txt`, then `python3 -m pip check` (a
+  virtual environment is fine; `python3` on the PATH must import them). The workflow sets up Python 3.12. The lock is made
+  from `tts-requirements.in` with uv; the command is in that file.
 - ffmpeg with libx264 (Ubuntu: `sudo apt-get install ffmpeg`; macOS: `brew install ffmpeg`).
 - The voice model (`kokoro-v1.0.onnx` and `voices-v1.0.bin`, about 350 MB) is downloaded on the first run from the kokoro-onnx
-  release on GitHub into `~/.cache/bms-help-videos/kokoro-v1.0` and checked by its SHA-256 (`VOICE` in `record.mjs`). A machine
+  release on GitHub into `~/.cache/bms-help-videos/kokoro-v1.0` and checked by its SHA-256 (`kokoro-model.json`, which also keys the workflow's model cache). A machine
   that already has the two files sets `HELP_VIDEOS_KOKORO_DIR` to their folder; they are checked the same.
 - `HELP_VIDEOS_KEEP_WORK=1` keeps each video's frames and voice files and prints where.
 

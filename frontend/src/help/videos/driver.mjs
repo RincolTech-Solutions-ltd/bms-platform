@@ -70,6 +70,8 @@ export const OVERLAY = `(first) => {
     was = where;
     put(where);
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+  // Rings drawn under the bar, which no viewer sees: the recorder fails the step that drew one (covered()).
+  const hidden = [];
   window.__wt = {
     caption(n, t) {
       // The bar stays on the screen (it hides the app's own top bar): only the words fade out and the new ones in.
@@ -91,11 +93,15 @@ export const OVERLAY = `(first) => {
     auto() { was = belongs(); return put(was); },
     /** The bar's box, for a target that must not sit under it. */
     bar() { const r = cap.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; },
+    /** The rings drawn under the bar since the last call, and none after it. */
+    covered() { return hidden.splice(0); },
     /** Moves the bar to the other side when it covers the box r (the Menu button, a row at the top of a sheet). */
     uncover(r) { const b = this.bar(); if (r.y < b.bottom + 6 && r.y + r.h > b.top - 6) put(b.top <= 0 ? 'bottom' : 'top'); },
     clear() { document.querySelectorAll('.wt-ring').forEach((e) => e.remove()); },
     ring(rects, dim) {
       this.clear();
+      const b = this.bar();
+      rects.forEach((r) => { if (r.y < b.bottom && r.y + r.h > b.top) hidden.push(Math.round(r.x) + ',' + Math.round(r.y) + ' ' + Math.round(r.w) + 'x' + Math.round(r.h)); });
       rects.forEach((r, i) => {
         const d = document.createElement('div');
         d.className = 'wt-ring';
@@ -233,8 +239,21 @@ export function driver(page) {
     /** Rings one or more controls with the spotlight, without a tap, for the viewer to look at; the step's end clears it. */
     async show(...targets) {
       await d.follow();
-      const rects = [];
-      for (const [i, t] of targets.entries()) rects.push(await d.rect(t, { scroll: i === 0 }));
+      const measure = async (scroll) => {
+        const rects = [];
+        for (const [i, t] of targets.entries()) rects.push(await d.rect(t, { scroll: scroll && i === 0 }));
+        return rects;
+      };
+      let rects = await measure(true);
+      // A result near the top (Sale saved, the first card) gets the bar out of its way, as a tap does.
+      const all = { x: Math.min(...rects.map((r) => r.x)), y: Math.min(...rects.map((r) => r.y)), w: 0, h: 0 };
+      all.w = Math.max(...rects.map((r) => r.x + r.w)) - all.x;
+      all.h = Math.max(...rects.map((r) => r.y + r.h)) - all.y;
+      const covered = await wt((r) => { const before = window.__wt?.where(); window.__wt?.uncover(r); return window.__wt?.where() !== before; }, all);
+      if (covered) {
+        await pause(page, 250);
+        rects = await measure(false);
+      }
       await wt((r) => window.__wt?.ring(r, true), rects);
       await pause(page, 1400);
     },

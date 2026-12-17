@@ -32,6 +32,7 @@ import { chromium } from 'playwright';
 import { driver, overlayInit } from './driver.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
+const MODEL = JSON.parse(readFileSync(join(HERE, 'kokoro-model.json'), 'utf8'));
 const FRONTEND = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(FRONTEND, 'public/help-videos');
 const MANIFEST = join(HERE, 'manifest.json');
@@ -51,19 +52,8 @@ export const VOICE = {
   engine: 'kokoro',
   voice: 'af_heart',
   speed: 0.95,
-  // The Kokoro-82M model (Apache-2.0) and its voices, as kokoro-onnx publishes them.
-  files: [
-    {
-      name: 'kokoro-v1.0.onnx',
-      url: 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx',
-      sha256: '7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5',
-    },
-    {
-      name: 'voices-v1.0.bin',
-      url: 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin',
-      sha256: 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d',
-    },
-  ],
+  // The Kokoro-82M model (Apache-2.0) and its voices, as kokoro-onnx publishes them; the workflow's model cache is keyed on this file.
+  files: MODEL.files,
 };
 
 /** Words that never go in a caption or the voice: the viewer is shown a shop, not told it is made up (ADR-183). */
@@ -246,8 +236,9 @@ async function record(browser, base, script, voices, work) {
     await context.close();
     return { frames: [], marks: [], total: 0, failures: [`the first screen or the setup: ${String(e.message ?? e).split('\n')[0]}`] };
   }
-  // From here a step that cannot find its control fails within seconds, not after a minute, and the video is not made.
-  page.setDefaultTimeout(8000);
+  // From here a step that cannot find its control fails within 15 s, not after a minute, and the video is not made. 15 s leaves
+  // room for a screen the cold dev server has not served yet.
+  page.setDefaultTimeout(15000);
   await d.pause(800);
 
   // Sharp frames straight from the browser, at the device's pixels, each with its own time.
@@ -277,6 +268,12 @@ async function record(browser, base, script, voices, work) {
       const shot = join(work, `failed-step-${i + 1}.png`);
       await page.screenshot({ path: shot }).catch(() => undefined);
       failures.push(`step ${i + 1} (${step.caption}): ${String(e.message ?? e).split('\n')[0]} (screen: ${shot})`);
+      break;
+    }
+    // A ring drawn under the caption bar shows the viewer nothing: the step fails, so the video is not made that way.
+    const under = await page.evaluate(() => window.__wt?.covered() ?? []).catch(() => []);
+    if (under.length > 0) {
+      failures.push(`step ${i + 1} (${step.caption}): a ring was drawn under the caption bar at ${under.join(', ')}`);
       break;
     }
     await d.caption(i + 1, step.caption);

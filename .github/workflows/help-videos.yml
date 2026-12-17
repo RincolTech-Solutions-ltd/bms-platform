@@ -58,8 +58,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/bms-help-videos/kokoro-v1.0
-          # Keyed by the recorder, which holds the model files' SHA-256: new files are never hidden behind an old cache.
-          key: help-videos-kokoro-v1.0-${{ hashFiles('frontend/src/help/videos/record.mjs') }}
+          # Keyed by the model files' SHA-256 alone: new files are never hidden behind an old cache, and nothing else refreshes it.
+          key: help-videos-kokoro-v1.0-${{ hashFiles('frontend/src/help/videos/kokoro-model.json') }}
       # kokoro-onnx 0.6.1 needs Python 3.10 to 3.13; the runner's own Python is newer (3.14 on Ubuntu 26.04).
       - uses: actions/setup-python@v7
         with:
@@ -78,7 +78,9 @@ jobs:
           fi
           python3 --version
           python3 -m venv "$RUNNER_TEMP/kokoro"
-          "$RUNNER_TEMP/kokoro/bin/pip" install --quiet -r src/help/videos/tts-requirements.txt
+          # Every package pinned with its hashes (tts-requirements.txt, made from tts-requirements.in), then checked to fit together.
+          "$RUNNER_TEMP/kokoro/bin/pip" install --quiet --require-hashes -r src/help/videos/tts-requirements.txt
+          "$RUNNER_TEMP/kokoro/bin/pip" check
           echo "$RUNNER_TEMP/kokoro/bin" >> "$GITHUB_PATH"
       - run: npx playwright install --only-shell chromium
       - name: Record

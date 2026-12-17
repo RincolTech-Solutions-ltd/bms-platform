@@ -1,0 +1,10 @@
+# The voice of the how-to videos (tts.py, ADR-183): what tts.py needs, for the lock tts-requirements.txt. kokoro-onnx 0.6.1 needs
+# Python 3.10 to 3.13; the Help videos workflow sets up Python 3.12. After a change here, make the lock again with uv:
+#   uv pip compile tts-requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_28 --generate-hashes \
+#     --no-header -o tts-requirements.txt   (then put the first lines of the lock back)
+kokoro-onnx==0.6.1
+onnxruntime==1.22.0
+numpy==2.4.6
+soundfile==0.14.0
+espeakng-loader==0.2.4
+phonemizer==3.6.0
