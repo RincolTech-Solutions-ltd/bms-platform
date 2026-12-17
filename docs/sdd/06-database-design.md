@@ -2936,6 +2936,18 @@ Item photos (FR-RET-58, ADR-053, V71): `retail_products.photo_document_id` and `
 composite foreign keys to `documents (tenant_id, id)`. The photo is a `documents` row of type `upload` and subject type
 `retail.item_photo`; a product's photo is its own, else its item's.
 
+Several photos per item (FR-RET-129, ADR-184, V173): `retail_item_photos` (`id`, `tenant_id`, `product_id` or `family_id`, exactly
+one of the two, `document_id`, `position`, `colour` only for a family's photo, `created_by`, `created_at`), forced row-level security
+with the standard policy, composite foreign keys to `retail_products` and `retail_product_families` (both `ON DELETE CASCADE`: the rows go with their
+item, the documents stay) and to `documents`, a document once per list (the partial unique indexes
+`retail_item_photos_product_document` and `retail_item_photos_family_document`), and the indexes `retail_item_photos_product (tenant_id, product_id, position)` and
+`retail_item_photos_family (tenant_id, family_id, colour, position)`. The list is read in `position` order; the first is the main
+photo and stays in the `photo_document_id` above, which the catalogue keeps in step in the same transaction under the item's row
+lock (at most 8 rows per item, the application's limit). V173 copied each existing photo in as the first of its list, none
+skipped, and logs the counts. A variant's `item_photo_id` is the first photo of its item with its colour (case ignored), else the
+item's main photo. A colour renamed on its item's last size renames its photos' `colour` in the same transaction. The purge of
+a closed business (V102) reaches the table through its catalogue-driven passes.
+
 ### 6.11.3 Valuation and profit (FR-RET-09, FR-RET-10; #54)
 
 No table: `retail.reports` reads the tables above. Valuation per branch and product is the

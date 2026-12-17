@@ -2383,3 +2383,273 @@ main:has(.add-fab) {
   margin: 0;
   color: var(--color-text-muted);
 }
+
+/* Item photos like a marketplace listing (issue #1196, ADR-184). The list of an item's photos on its page: each small, in order,
+   the first marked Main, with its actions under it. */
+.photo-gallery {
+  margin: 0 0 var(--space-4);
+}
+
+.photo-group-title {
+  margin: var(--space-3) 0 var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+.photo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.photo-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 220px;
+}
+
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.photo-thumb,
+.photo-hero-open {
+  display: block;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-muted);
+  cursor: zoom-in;
+}
+
+.photo-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-thumb-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 96px;
+}
+
+/* The big photo of an item on its page; the colour chips under it switch it. */
+.photo-hero {
+  margin: 0 0 var(--space-4);
+}
+
+.photo-hero-open {
+  width: min(100%, 360px);
+  aspect-ratio: 1 / 1;
+}
+
+.photo-hero-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+/* A size or a colour to choose: a 48px target with a 1px edge, the chosen one tinted with the brand colour. */
+.photo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.photo-chip[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-accent-tint);
+  font-weight: var(--weight-semibold);
+}
+
+.photo-chip:disabled {
+  opacity: 0.45;
+}
+
+.photo-chip img {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+}
+
+/* The full-screen viewer: a plain near-black layer, no blur and no glass; the photo fits the screen and zooms by transform. */
+.photo-viewer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.photo-viewer-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--rt-black);
+}
+
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--rt-white);
+  outline: none;
+}
+
+.photo-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.photo-viewer-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.photo-viewer-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-viewer-close,
+.photo-viewer-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--rt-white);
+}
+
+.photo-viewer-step:disabled {
+  opacity: 0.35;
+}
+
+.photo-viewer-back {
+  display: inline-flex;
+  transform: rotate(180deg);
+}
+
+.photo-viewer-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.photo-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+/* A photo let go settles in 120 ms on the ease-out curve; none under reduced motion, where the motion tokens are 0. */
+.photo-viewer-settle {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.photo-viewer-nav {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-4);
+}
+
+/* Sell by picture: two cards a row on a phone, more on a wider screen; each card a whole tap target. */
+.pic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pic-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  font: inherit;
+}
+
+.pic-card-photo,
+.pic-choose-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.pic-card-photo img,
+.pic-choose-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pic-card-none {
+  color: var(--color-text-muted);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+}
+
+.pic-card-name {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-semibold);
+}
+
+.pic-card-price {
+  font-variant-numeric: tabular-nums;
+}
+
+.pic-choose-photo {
+  max-width: 240px;
+  margin: 0 auto var(--space-3);
+}

@@ -37,7 +37,12 @@ class CatalogueRepository {
             SELECT p.id, p.code, p.description, p.category_id, c.name AS category, p.unit_id, u.name AS unit,
                    p.sell_minor, p.cost_minor, p.currency, p.active, p.created_at, p.updated_at, p.version,
                    p.family_id, f.name AS family_name, p.variant_size, p.variant_colour, p.variant_sort,
-                   p.photo_document_id AS photo_id, f.photo_document_id AS item_photo_id
+                   p.photo_document_id AS photo_id,
+                   COALESCE((SELECT ip.document_id FROM retail_item_photos ip
+                              WHERE ip.tenant_id = p.tenant_id AND ip.family_id = p.family_id
+                                AND ip.colour IS NOT NULL AND lower(ip.colour) = lower(p.variant_colour)
+                              ORDER BY ip.position, ip.id LIMIT 1),
+                            f.photo_document_id) AS item_photo_id
               FROM retail_products p
               JOIN retail_categories c ON c.id = p.category_id
               JOIN retail_units u ON u.id = p.unit_id

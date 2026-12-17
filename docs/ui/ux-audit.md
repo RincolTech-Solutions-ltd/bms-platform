@@ -219,7 +219,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/catalogue/import` | Import items | `page-import` v5 | meets | meets | meets: one primary after a check |
 | `/staff/retail/catalogue/labels` | Barcode labels | `page-labels` v2 | meets: only the items added | meets | meets: empty says to type an item |
 | `/staff/retail/catalogue/products` | Items | `page-products` v10 | meets: grouped by category | meets: each item's Stock; `?category=` and `?unit=` | meets |
-| `/staff/retail/catalogue/products/sizes/$familyId` | Sizes and colours | `page-sizes` v4 | meets: one record | meets: each shop's stock opens the branch (this change) | meets |
+| `/staff/retail/catalogue/products/sizes/$familyId` | Sizes and colours | `page-sizes` v5 | meets: one record | meets: each shop's stock opens the branch (this change) | meets: the photos (up to 8, a photo per colour, a colour chip shows that colour's photo, a tap opens it full screen, #1196) |
 | `/staff/retail/catalogue/products/sizes/join` | Put items together as sizes | `page-sizes-join` v4 | meets: one form | meets | meets |
 | `/staff/retail/catalogue/products/sizes/new` | Add an item with sizes and colours | `page-sizes-new` v4 | meets: one form | meets | meets |
 | `/staff/retail/catalogue/set-up` | Set up your shop | `page-shop-setup` v1 | meets: a fixed checklist | meets | meets: one primary |
@@ -270,7 +270,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/returns` | Customer returns | `page-returns` v1 | meets: paged | meets: the buyer opens the account (#936), the sale and the branch | meets |
 | `/staff/retail/returns/$returnId` | Credit note | `page-credit-note` v1 | meets: one record | meets: buyer, sale and each line's item open (this change) | meets |
 | `/staff/retail/returns/new/$saleId` | Take goods back | `page-return-new` v1 | meets: one form | meets: buyer opens the account | meets |
-| `/staff/retail/sale` | Record a sale | `page-sale` v4 | meets: one form | meets: the buyer named on the saved sale opens the account (#936) | meets: a shop with no item shows Add your first item, one primary, above the search (#615, #1153) |
+| `/staff/retail/sale` | Record a sale | `page-sale` v4 | meets: one form | meets: the buyer named on the saved sale opens the account (#936) | meets: a shop with no item shows Add your first item, one primary, above the search (#615, #1153); Search or Pictures switches the search to a grid of item photos, an item with sizes and colours asking both as chips (#1196) |
 | `/staff/retail/sales` | All sales | `page-sales` v4 | meets: grouped by year, month, day (#328, #341) and by how it was paid (#970); a shop list with each shop's total and a Cash or Profit switch (#975); the sales under a group grouped by their amount or profit (#983) | meets: each row's buyer opens the account (#936); a sale opens at its own address `/sales/$saleId`, and `?sale=` is taken there (#933) | meets |
 | `/staff/retail/sales-analysis` | Sales analysis | `page-sales-analysis` v1 | meets: top lists; a shop list with each shop's total and a Cash or Profit switch (#975) | meets: totals open All sales; items and branches open their page | meets |
 | `/staff/retail/sales/$saleId` | Sale (new) | `page-sale-record` v1 | meets: one record | meets: the buyer opens the account (#936), the branch and each line's item | meets: an unknown sale, or one at a branch the person does not work at, reads as not found |

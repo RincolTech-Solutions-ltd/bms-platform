@@ -793,6 +793,8 @@ const BUTTON_CLASSES: Record<string, string> = {
   'iv-tip-btn': 'an insights tip, 48 by 48px',
   'iv-value-btn': 'an insights figure that opens its rows, --tap tall',
   'menu-button': 'the phone menu, 48px wide',
+  'photo-chip': 'a size or a colour of Sell by picture and an item page (#1196), --tap tall and wide',
+  'photo-viewer-close': 'the Close of the full-screen photo viewer (#1196), 48px square',
   'refresh-button': 'the staff bar Refresh, a plain button',
   'sync-button': 'the staff bar sync indicator, 48 by 48px',
   'top-menu-button': 'the staff bar account menu, 48px wide',

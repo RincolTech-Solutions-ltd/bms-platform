@@ -9,6 +9,7 @@ import { useStaff } from '../context';
 import { PriceForm } from './catalogue-products';
 import { OptionBoxes, VariantPreview, linesOf, previewProblem, usePreview } from './catalogue-variants';
 import { ItemPhoto, PhotoEditor, shownPhoto } from './item-photo';
+import { ItemPhotoHero, PhotoGallery } from './item-gallery';
 import { showQty } from './maths';
 import { BranchLink, ScreenLink } from './screen-link';
 import { CategoryPicker } from './category-picker';
@@ -64,20 +65,13 @@ export function FamilyScreen({ familyId }: { familyId: string }) {
       {editing?.kind === 'variant' && <VariantForm product={editing.product} onSaved={done} onCancel={() => setEditing(null)} />}
       {!editing && (
         <>
-          <section data-tour="family-photo" aria-label="Photo of this item">
-            <h2>Photo</h2>
-            {f && canManage && (
-              <PhotoEditor
-                inputId={f.id ?? 'item'}
-                photoId={f.photo_id}
-                label={f.name ?? ''}
-                onUpload={(file) => retail.setFamilyPhoto(f.id ?? '', file)}
-                onClear={() => retail.clearFamilyPhoto(f.id ?? '')}
-                onSaved={said}
-              />
-            )}
-            {f && !canManage && (f.photo_id ? <ItemPhoto photoId={f.photo_id} label={f.name ?? ''} size={96} /> : <p className="empty-state">No photo yet.</p>)}
-            <p className="hint">Every size and colour shows this photo unless it has its own, which you add with Change.</p>
+          {/* Issue #1196 (ADR-184): the photos like a marketplace listing: the main photo large, a colour chip shows that colour's
+              photo, a tap opens it full screen; up to 8 photos, each of the whole item or of one colour. */}
+          <section data-tour="family-photo" aria-label="Photos of this item">
+            <h2>Photos</h2>
+            {f && <ItemPhotoHero owner="family" id={f.id ?? ''} label={f.name ?? ''} colours={f.colours ?? []} />}
+            {f && <PhotoGallery owner="family" id={f.id ?? ''} label={f.name ?? ''} colours={f.colours ?? []} canManage={canManage} onSaved={said} />}
+            <Hint full>A size shows its own photo, else its colour's, else the main photo.</Hint>
           </section>
           <section data-tour="family-stock" aria-label="Stock of this item">
             <h2>Stock</h2>

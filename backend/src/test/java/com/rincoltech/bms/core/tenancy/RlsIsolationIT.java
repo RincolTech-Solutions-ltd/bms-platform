@@ -752,6 +752,26 @@ public class RlsIsolationIT {
                         """)
                 .params(UUID.randomUUID(), t.tenantId(), retailCategory, retailUnit, family)
                 .update();
+        // The item's photo list (issue #1196, ADR-184): one photo of the item, a document of its own.
+        // JUSTIFICATION-A3: a fixture row for the new table; the isolation test needs one row per tenant table.
+        UUID familyPhoto = UUID.randomUUID();
+        owner.sql("""
+                        INSERT INTO documents (id, tenant_id, doc_type, subject_type, subject_id, object_key, content_type,
+                                               size_bytes, sha256)
+                        VALUES (?, ?, 'upload', 'retail.item_photo', ?, ?, 'image/png', 5, repeat('2', 64))
+                        """)
+                .params(
+                        familyPhoto,
+                        t.tenantId(),
+                        family,
+                        "tenants/" + t.tenantId() + "/upload/rls/" + familyPhoto + ".png")
+                .update();
+        owner.sql("""
+                        INSERT INTO retail_item_photos (id, tenant_id, family_id, document_id, position)
+                        VALUES (?, ?, ?, ?, 0)
+                        """)
+                .params(UUID.randomUUID(), t.tenantId(), family, familyPhoto)
+                .update();
         // Retail price lists, their items and customer groups (ADR-033, #195).
         // JUSTIFICATION-A3: a fixture row for each new table; the isolation test needs one row per tenant table.
         owner.sql("""

@@ -4,7 +4,7 @@ import type {
   AllBranchesRow, Category, EntryConfirmation, EntryNorms, NameHints, CapabilitiesRead, Family, Pack, Customer, InFlightReport, LocationRow, PriceChange, DailyProfit, DailyProfitRow, Product, Purchase, RetailApi, Sale, SaleLine, SimilarProduct, StockMovement, Stocktake, StockByLocation, StockRow,
   Supplier, SupplierDelivery, SupplierDetails, Transfer, Unit, Usage, UsualPackRequest, Valuation, ValuationRow,
 } from './retail';
-import type { SalesQuery, SavingsSettingsRead } from './retail';
+import type { ItemPhotoList, PhotoOwner, SalesQuery, SavingsSettingsRead } from './retail';
 import { NO_SUPPLIER, RetailError, businessToday, daysBefore } from './retail';
 import { summariseChain } from './retail-chain-mock';
 import { summarisePurchases, summariseStock, summariseUsage } from './retail-grouping-mock';
@@ -379,8 +379,25 @@ export function createMockRetail(): RetailApi {
   const families = new Map<string, { id: string; name: string; baseCode: string; category: string; unit: string; version: number; createdAt: string; photoId?: string }>();
   // Item photos of this mock instance (issue #384): kept as blobs by their id.
   const photos = new Map<string, Blob>();
+  // Issue #1196 (ADR-184): each item's ordered photos, the first the main photo, kept in step with photoId as the server does.
+  const galleries = new Map<string, { id: string; colour?: string }[]>();
+  const galleryOf = (owner: PhotoOwner, id: string) => galleries.get(`${owner}:${id}`) ?? [];
+  const colourPhoto = (p: MockProduct): string | undefined =>
+    p.familyId && p.colour ? galleryOf('family', p.familyId).find((g) => g.colour?.toLowerCase() === p.colour?.toLowerCase())?.id : undefined;
+  const photoList = (owner: PhotoOwner, id: string): ItemPhotoList =>
+    ({ photos: galleryOf(owner, id).map((g, i) => ({ photo_id: g.id, ...(g.colour ? { colour: g.colour } : {}), main: i === 0 })), limit: 8 });
+  const photoOwner = (owner: PhotoOwner, id: string) => {
+    if (owner === 'product' ? !products.has(id) : !families.has(id)) refuse(404, 'not_found', 'That could not be found.');
+  };
+  // The main photo follows the first of the list, as photo_document_id does on the server.
+  const setGallery = (owner: PhotoOwner, id: string, list: { id: string; colour?: string }[]): ItemPhotoList => {
+    galleries.set(`${owner}:${id}`, list);
+    const holder = owner === 'product' ? products.get(id) : families.get(id);
+    if (holder && holder.photoId !== list[0]?.id) Object.assign(holder, { photoId: list[0]?.id, version: (holder.version ?? 1) + 1 });
+    return photoList(owner, id);
+  };
   const photoOf = (p: MockProduct): { photo_id?: string; item_photo_id?: string } => {
-    const item = p.familyId ? families.get(p.familyId)?.photoId : undefined;
+    const item = p.familyId ? (colourPhoto(p) ?? families.get(p.familyId)?.photoId) : undefined;
     return { ...(p.photoId ? { photo_id: p.photoId } : {}), ...(item ? { item_photo_id: item } : {}) };
   };
   const variantOf = (p: MockProduct) => {
@@ -916,13 +933,13 @@ export function createMockRetail(): RetailApi {
         if (file.size > 5 * 1024 * 1024) refuse(413, 'file_too_large', 'The photo is larger than 5 MB.');
         const id = nextId('d');
         photos.set(id, file);
-        Object.assign(p, { photoId: id, version: (p.version ?? 1) + 1 });
+        setGallery('product', productId, [{ id }, ...galleryOf('product', productId).slice(1)]);
         return asProduct(p);
       }),
     clearProductPhoto: (productId) =>
       run(() => {
         const p = find(productId);
-        Object.assign(p, { photoId: undefined, version: (p.version ?? 1) + 1 });
+        setGallery('product', productId, galleryOf('product', productId).slice(1));
         return asProduct(p);
       }),
     setFamilyPhoto: (familyId, file) =>
@@ -930,18 +947,53 @@ export function createMockRetail(): RetailApi {
         const f = families.get(familyId) ?? refuse(404, 'not_found', 'That could not be found.');
         const id = nextId('d');
         photos.set(id, file);
-        f.photoId = id;
-        f.version += 1;
+        setGallery('family', f.id, [{ id }, ...galleryOf('family', f.id).slice(1)]);
         return familyOf(familyId);
       }),
     clearFamilyPhoto: (familyId) =>
       run(() => {
         const f = families.get(familyId) ?? refuse(404, 'not_found', 'That could not be found.');
-        f.photoId = undefined;
-        f.version += 1;
+        setGallery('family', f.id, galleryOf('family', f.id).slice(1));
         return familyOf(familyId);
       }),
     photo: (photoId) => run(() => photos.get(photoId) ?? refuse(404, 'not_found', 'That could not be found.')),
+    listPhotos: (owner, id) => run(() => { photoOwner(owner, id); return photoList(owner, id); }),
+    addPhoto: (owner, id, file, colour) =>
+      run(() => {
+        photoOwner(owner, id);
+        const list = galleryOf(owner, id);
+        if (list.length >= 8) refuse(409, 'photo_limit_reached', 'An item has at most 8 photos. Take one off to add another.');
+        if (file.size > 5 * 1024 * 1024) refuse(413, 'file_too_large', 'The photo is larger than 5 MB.');
+        let named: string | undefined;
+        if (colour) {
+          named = owner === 'family' ? [...products.values()].find((p) => p.familyId === id && p.colour?.toLowerCase() === colour.toLowerCase())?.colour : undefined;
+          if (!named) refuse(422, 'unknown_colour', 'This item has no size in that colour. Choose one of its colours.');
+        }
+        const photoId = nextId('d');
+        photos.set(photoId, file);
+        return setGallery(owner, id, [...list, { id: photoId, ...(named ? { colour: named } : {}) }]);
+      }),
+    removePhoto: (owner, id, photoId) =>
+      run(() => {
+        photoOwner(owner, id);
+        const list = galleryOf(owner, id);
+        if (!list.some((g) => g.id === photoId)) refuse(404, 'not_found', 'That could not be found.');
+        return setGallery(owner, id, list.filter((g) => g.id !== photoId));
+      }),
+    reorderPhotos: (owner, id, photoIds) =>
+      run(() => {
+        photoOwner(owner, id);
+        const list = galleryOf(owner, id);
+        if (photoIds.length !== list.length || new Set(photoIds).size !== list.length || !photoIds.every((p) => list.some((g) => g.id === p))) refuse(422, 'photo_order_mismatch', 'Send every photo of the item once, in the new order. The list may have changed: open it again.');
+        return setGallery(owner, id, photoIds.map((p) => list.find((g) => g.id === p)!));
+      }),
+    setMainPhoto: (owner, id, photoId) =>
+      run(() => {
+        photoOwner(owner, id);
+        const list = galleryOf(owner, id);
+        const chosen = list.find((g) => g.id === photoId) ?? refuse(404, 'not_found', 'That could not be found.');
+        return setGallery(owner, id, [chosen, ...list.filter((g) => g.id !== photoId)]);
+      }),
     // Issue #819: a receipt photo is kept under its record, the newest shown, as the server does.
     addReceiptPhoto: (kind, recordId, file) => run(() => {
       if (file.size > 5 * 1024 * 1024) refuse(413, 'file_too_large', 'The photo is larger than 5 MB.');
