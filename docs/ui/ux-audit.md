@@ -372,11 +372,14 @@ Found with a real new trial owner on her phone on 17 Dec 2026 (ADR-181):
 
 ## A new business names its shop first (issue #1153, slice 3)
 
-Activation makes only Head Office, which stocks and sells, so a new owner's first items went into the office (ADR-182).
+Activation makes only Head Office, which stocks and sells, so a new owner's first items went into the office (ADR-182). The dev
+lead, 17 Dec 2026: a first time user must name her shop(s) the right name.
 
-1. Retail, Home and Sell: while the business has no item and only its head office, the owner's one card is What is your shop
-   called?, with Name, Where is it? and one primary, Add my shop. No link, no paragraph beyond one line.
-2. Add my shop makes the Shop, sets Head Office to keep no goods when nothing is held there, makes the shop the branch in use
-   (the switch toast says where she now is) and the card moves on to Add your first item. On a plan with room for one branch,
-   the head office is renamed into the shop and keeps stocking and selling.
-3. A seller and an owner with any other branch see what they saw before.
+1. Every retail page (Home, Money, Insights, everything under Retail, deep links too) opens on Name your shop while the business
+   has no item and only its head office still called Head Office. Help, More and Settings stay open. A seller sees one line,
+   Ask the owner to set up the shop first.
+2. The step: one shop box started on the business name, Where is it? (optional, Helps tell your shops apart.), Add another shop
+   as a plain button and one primary, Save my shop. Placeholder names (Shop 1, Main, HQ, Head Office, Test and the like), names
+   under three letters and the same name twice are refused under the field.
+3. With room on the plan each shop is added and Head Office keeps no goods; on a one-branch plan Head Office becomes the shop and
+   the form says the plan has one shop. The first shop is the branch in use and the page asked for opens.

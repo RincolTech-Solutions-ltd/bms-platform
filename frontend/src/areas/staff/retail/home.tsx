@@ -30,7 +30,7 @@ export function RetailHome() {
   const dashboard = showRetail(me) && canUse(me, 'salesHistory') && holds(me, ALL_SELLERS);
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
   const firstStep = useFirstStep(me).step;
-  const noItems = firstStep === 'shop' || firstStep === 'item';
+  const noItems = firstStep === 'shop' || firstStep === 'shop-ask' || firstStep === 'item';
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
       <div className="page-header" data-tour="retail-tiles">

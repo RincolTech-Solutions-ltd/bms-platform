@@ -39,6 +39,7 @@ import { TwoStepNotices } from './two-step/notices';
 import { OwnTwoStep } from './two-step/own';
 import { mustSetUp } from './two-step/state';
 import { useFirstStep } from './retail/first-items';
+import { NameYourShop, ShopAskOwner, shopGuarded } from './retail/name-your-shop';
 import { MyDetailsSheet } from './users/contact-editor';
 
 // The staff area layout: restores the session from the refresh cookie, shows who is signed in,
@@ -224,6 +225,18 @@ function StaffLayout() {
   // being read, the set-up checklist is not opened by itself and no tour starts by itself.
   const first = useFirstStep(profileNow);
   const firstOpen = first.pending || first.step !== null;
+  // A new business names its shop(s) before any retail page (issue #1153 slice 3, ADR-182): the step stands in place of the page,
+  // so a deep link opens on it and opens the page itself once the shop is named. Help, More and Settings stay open.
+  const shopStep = first.step === 'shop' || first.step === 'shop-ask' ? first.step : null;
+  const guarded = shopStep !== null && shopGuarded(pathname);
+  // The first shop named becomes the branch in use once the profile, read again, lists it.
+  const [namedShop, setNamedShop] = useState<string | null>(null);
+  const namedListed = namedShop !== null && (profileNow?.branches ?? []).some((b) => b.id === namedShop);
+  useEffect(() => {
+    if (!namedShop || !namedListed) return;
+    setNamedShop(null);
+    choose(namedShop);
+  }, [namedShop, namedListed, choose]);
   const managesSettings = (me.data?.permissions ?? []).includes('core.settings.manage');
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: managesSettings && !mock });
 
@@ -334,8 +347,14 @@ function StaffLayout() {
                 <StaffBreadcrumbs besideArrow={!isHome(pathname, LAYOUT_HOME[currentLayout(profile)])} />
                 {!mustSetUp(profile) && <HowDoILink pathname={pathname} me={profile} />}
               </div>
-              {!mustSetUp(profile) && <ShopHere me={profile} branch={branch} onChoose={choose} />}
-              {mustSetUp(profile) ? <OwnTwoStep blocking /> : <Outlet />}
+              {!mustSetUp(profile) && !guarded && <ShopHere me={profile} branch={branch} onChoose={choose} />}
+              {mustSetUp(profile) ? (
+                <OwnTwoStep blocking />
+              ) : guarded ? (
+                shopStep === 'shop' ? <NameYourShop me={profile} onNamed={setNamedShop} /> : <ShopAskOwner />
+              ) : (
+                <Outlet />
+              )}
               <SignOutWarning ask={askSignOut} onSignOut={() => void signOut(true)} />
               <SignOutEverywhere open={askEverywhere} waiting={waitingNow(offline)} busy={signingOut} onConfirm={() => void signOut(true, true)} onClose={() => setAskEverywhere(false)} />
               <MyDetailsSheet me={profile} open={myDetails} onClose={() => setMyDetails(false)} />

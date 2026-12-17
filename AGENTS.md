@@ -1615,16 +1615,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   has nothing above the item search: the one-time location question of ADR-122 is `LocationAskAfterSale`, a small line under
   a saved sale (and a sale kept on the phone) below New sale; Usage and damage keeps `LocationAsk`. Tests:
   `quick-add.dom.test.tsx`, `sale-location-ask.dom.test.tsx`, `entry-location.dom.test.tsx`.
-- **Built (simplicity sweep slice 3, a new business names its shop first, issue #1153, ADR-182, FR-RET-128):** PWA only, no
-  migration, no API change. While a retail business has no item and its only branch is the head office, its owner (`is_owner`,
-  `core.branches.manage`) sees What is your shop called? on Retail, Home and Sell (`useFirstStep` step `shop`, `ShopFirstCard` in
-  `retail/first-items.tsx`): Name, Where is it? and one primary, Add my shop. It sends `POST /branches` as a Shop, then, when Head
-  Office still keeps goods, `PATCH /branches/{id}` `stocks_goods` false with the version from `GET /branches` (refused by the
-  server while anything is held there, which never stops the shop), reads the profile again and makes the shop the branch in use;
-  the card moves on to Add your first item. On a plan with room for one branch the add is refused (`plan_limit_reached`) and the
-  head office is renamed into the shop instead (`PATCH /branches/{id}` name, place, Shop flags; `branches.update`). The step asks
-  only while the head office is still called Head Office. Sellers and owners with any other branch see nothing new; activation
-  still makes HQ as before (options weighed in ADR-182). Tests: `shop-first.dom.test.tsx`, `ShopFirstRenameIT`.
+- **Built (simplicity sweep slice 3, a new business names its shop first, issue #1153, #1190, ADR-182, FR-RET-128):** PWA
+  only, no migration, no API change. While a retail business has no item and its only branch is the head office still called Head
+  Office, the staff shell (`route.tsx`) draws Name your shop (`NameYourShop`, `retail/name-your-shop.tsx`) in place of Home, Money,
+  Insights and every `/staff/retail` page, deep links included (`shopGuarded`); someone without `core.branches.manage` sees only
+  "Ask the owner to set up the shop first."; Help, More and Settings stay open (`useFirstStep` steps `shop` and `shop-ask`). One
+  shop box started on the business name, Where is it? (optional), Add another shop, one primary. Names checked in the app only
+  (`retail/shop-names.ts`: placeholders such as Shop 1, Main, HQ, Head Office; under three letters; the same name twice). With room:
+  each shop `POST /branches` as a Shop, then Head Office `PATCH` `stocks_goods` false when nothing is held there. On
+  `plan_limit_reached` the head office is renamed into the first shop (`branches.update`), still stocking and selling, and the
+  form says the plan has one shop. The first shop becomes the branch in use and the page asked for opens. Tests:
+  `name-your-shop.dom.test.tsx`, `name-your-shop-guard.dom.test.tsx`, `shop-names.test.ts`, `ShopFirstRenameIT`.
 
 ## Reading order
 
@@ -2307,11 +2308,11 @@ Accepted (this list is the ADR index):
   each supplier's card (one draft per supplier and shop, split past 200 lines, numbers changed on the draft; every Make
   action waits while a press is in flight); Share on WhatsApp and the order PDF only for a sent order (409
   `order_not_shareable`); every query also filters on the bound tenant
-- ADR-182 A new business names its shop first (Accepted, #1153): while a retail business has no item and only its head office,
-  the owner's first step is What is your shop called? with one primary, Add my shop: a Shop through `POST /branches`, Head Office
-  set to keep no goods through `PATCH /branches/{id}` when nothing is held there, the shop made the branch in use, then Add your
-  first item; on a one-branch plan (`plan_limit_reached`) the head office is renamed into the shop instead; no change to
-  activation, the API or the database
+- ADR-182 A new business names its shop first (Accepted, #1153, #1190): while a retail business has no item and only its head
+  office still called Head Office, a required Name your shop step stands in place of every retail page (sellers see a line asking
+  the owner; Help and Settings stay open); real names only (no placeholders, three letters at least, no repeats; checked in the
+  app); with room each shop is a Shop and Head Office keeps no goods, on `plan_limit_reached` the head office is renamed into the
+  first shop; the first shop is the branch in use; no change to activation, the API or the database
 - ADR-180 A new shop's first day: one next step, and nothing optional before the first sale (Accepted, #1153): Add your first item
   while the shop has none, then Record your first sale, each the one primary on Retail and Home; the set-up checklist (amends
   ADR-132 decision 7) and every self-starting tour (amends ADR-025) wait until the first sale; Sell it leads after the first item;
