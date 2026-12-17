@@ -130,9 +130,15 @@ class CatalogueRepository {
 
     /** Rows changed: 0 when the version moved since it was read (the predicate is the optimistic lock). */
     int updateCategory(UUID id, String name, boolean active, String codePrefix, int expectedVersion) {
-        return jdbc.sql(
-                        "UPDATE retail_categories SET name = ?, active = ?, code_prefix = ?, updated_at = now(), version = version + 1 WHERE id = ? AND version = ?")
-                .params(name, active, codePrefix, id, expectedVersion)
+        // Issue #1207 (ADR-186): a category merged by Tidy my names and switched back on no longer says where its items
+        // went.
+        return jdbc.sql("""
+                        UPDATE retail_categories
+                           SET name = ?, active = ?, code_prefix = ?, updated_at = now(), version = version + 1,
+                               merged_into_id = CASE WHEN ? THEN NULL ELSE merged_into_id END
+                         WHERE id = ? AND version = ?
+                        """)
+                .params(name, active, codePrefix, active, id, expectedVersion)
                 .update();
     }
 
