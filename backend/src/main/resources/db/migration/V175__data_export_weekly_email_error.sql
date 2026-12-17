@@ -1,5 +1,5 @@
--- V175: the weekly copy's email says why it failed (issue #1226, ADR-187). An ordered claim (AGENTS.md): directly
--- after V174 (#1211); if this file merges first it is renumbered to V174 at merge time.
+-- V175: the weekly copy's email says why it failed (issue #1226, ADR-187). Directly after V174 (#1211,
+-- merged); renumbered at merge time if another migration merges first.
 --
 -- Expand only, safe on a populated database. One new definer function; no table, column, constraint, existing function or
 -- row changes. V91's app_data_export_weekly_email_status stays as it is, for a running instance of the previous build.
