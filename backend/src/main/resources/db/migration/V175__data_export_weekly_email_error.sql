@@ -1,4 +1,4 @@
--- V175: the weekly copy's email says why it failed (issue #334 follow-up, ADR-187). An ordered claim (AGENTS.md): directly
+-- V175: the weekly copy's email says why it failed (issue #1226, ADR-187). An ordered claim (AGENTS.md): directly
 -- after V174 (#1211); if this file merges first it is renumbered to V174 at merge time.
 --
 -- Expand only, safe on a populated database. One new definer function; no table, column, constraint, existing function or

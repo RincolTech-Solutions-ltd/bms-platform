@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (17 Dec 2026; a follow-up of issue #334). Amends ADR-074 (the weekly copy of "Download my data") and builds on
+Accepted (17 Dec 2026; issue #1226, a follow-up of issue #334). Amends ADR-074 (the weekly copy of "Download my data") and builds on
 ADR-117 (the staging allow-list, `not_on_staging_allowlist`) and ADR-036 decision 6 (a sender's result codes). Migration
 `V175`, an ordered claim directly after `V174` (#1211); renumbered at merge time if the order changes. Expand only: one new
 definer function, no table or row changes.
