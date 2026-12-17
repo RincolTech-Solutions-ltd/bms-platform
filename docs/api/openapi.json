@@ -22229,6 +22229,228 @@
           }
         }
       },
+      "RetailReorder" : {
+        "description" : "The items that run out before the next delivery, grouped by the supplier each was last bought from",
+        "properties" : {
+          "as_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "cover_days" : {
+            "description" : "Days the suggested order keeps on the shelf once it arrives",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "default_lead_days" : {
+            "description" : "Lead days used for a supplier with none set",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "long_days" : {
+            "description" : "Days of the longer window",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "recent_days" : {
+            "description" : "Days of the recent window, which counts twice",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "review_days" : {
+            "description" : "Days until the owner looks again, added to the lead days",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "suppliers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailReorderSupplier"
+            },
+            "type" : "array"
+          },
+          "truncated" : {
+            "description" : "True when the pace list hit its limit and some items may be missing",
+            "type" : "boolean"
+          }
+        }
+      },
+      "RetailReorderBuildLine" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cost_minor" : {
+            "description" : "Cost of one unit as entered",
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "qty" : {
+            "example" : "2",
+            "type" : "string"
+          },
+          "supplier_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unit_id" : {
+            "description" : "A buying pack of the item; absent means its own unit",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branch_id", "cost_minor", "product_id", "qty", "supplier_id" ]
+      },
+      "RetailReorderBuildRequest" : {
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailReorderBuildLine"
+            },
+            "maxItems" : 4000,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "lines" ]
+      },
+      "RetailReorderBuilt" : {
+        "description" : "One draft purchase order per supplier and shop, in the order asked",
+        "properties" : {
+          "orders" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailPurchaseOrder"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailReorderLine" : {
+        "properties" : {
+          "base_qty" : {
+            "description" : "The suggestion in base units; absent under a supplier no longer in use",
+            "type" : "string"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "type" : "string"
+          },
+          "buy_unit" : {
+            "description" : "The unit the suggestion is in: the buying pack or the item's unit",
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "cost_minor" : {
+            "description" : "Cost of one buying unit, from the item's cost now; absent under a supplier no longer in use",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "days_left" : {
+            "description" : "Whole days the stock on the shelf lasts, 0 when it is out",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "left" : {
+            "description" : "Stock at the shop now, in that unit; none when below zero",
+            "type" : "string"
+          },
+          "line_total_minor" : {
+            "description" : "The suggestion's cost; absent under a supplier no longer in use",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "on_order" : {
+            "description" : "Still to come on draft, sent and partly received orders",
+            "type" : "string"
+          },
+          "pack_factor" : {
+            "description" : "Base units in one buying unit",
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "qty" : {
+            "description" : "Suggested quantity in the buying unit, whole packs; absent under a supplier no longer in use",
+            "type" : "string"
+          },
+          "runs_out_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "sold_per_week" : {
+            "description" : "Units sold a week at the blended pace",
+            "type" : "string"
+          },
+          "unit" : {
+            "description" : "The unit the item is counted in",
+            "type" : "string"
+          },
+          "unit_id" : {
+            "description" : "The buying pack, absent when the item is bought in its own unit",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailReorderSupplier" : {
+        "description" : "One supplier's items; no supplier_id for items never bought from one",
+        "properties" : {
+          "active" : {
+            "description" : "False for a supplier no longer in use; its items cannot be ordered here",
+            "type" : "boolean"
+          },
+          "contact" : {
+            "description" : "The supplier's phone, for WhatsApp",
+            "type" : "string"
+          },
+          "lead_days" : {
+            "description" : "The supplier's own lead days; absent when never set",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lead_days_used" : {
+            "description" : "The lead days the list used",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailReorderLine"
+            },
+            "type" : "array"
+          },
+          "supplier_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "supplier_name" : {
+            "type" : "string"
+          },
+          "total_minor" : {
+            "description" : "What the suggestions cost; absent for a supplier no longer in use, which has nothing to order",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "RetailRepayment" : {
         "properties" : {
           "advance_id" : {
@@ -25913,6 +26135,57 @@
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
+          }
+        }
+      },
+      "RetailSupplierLeadDays" : {
+        "properties" : {
+          "active" : {
+            "description" : "False for a supplier no longer in use",
+            "type" : "boolean"
+          },
+          "lead_days" : {
+            "description" : "The supplier's own lead days; absent when never set",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lead_days_used" : {
+            "description" : "The lead days Running out uses for this supplier",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "supplier_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "supplier_name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailSupplierLeadDaysList" : {
+        "description" : "The suppliers in use with their delivery days, by name, for the Delivery days list",
+        "properties" : {
+          "suppliers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSupplierLeadDays"
+            },
+            "type" : "array"
+          },
+          "truncated" : {
+            "description" : "True when there were more suppliers than the list shows",
+            "type" : "boolean"
+          }
+        }
+      },
+      "RetailSupplierLeadDaysRequest" : {
+        "properties" : {
+          "lead_days" : {
+            "description" : "Whole days from order to delivery; absent or null clears it",
+            "format" : "int32",
+            "maximum" : 90,
+            "minimum" : 0,
+            "type" : "integer"
           }
         }
       },
@@ -49362,6 +49635,35 @@
         "tags" : [ "retail-purchasing" ]
       }
     },
+    "/api/v1/retail/purchase-orders/{order_id}/pdf" : {
+      "get" : {
+        "operationId" : "getRetailPurchaseOrderPdf",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "order_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/pdf" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The order as a one-page PDF to share with the supplier on WhatsApp (issue #1150); nothing is stored",
+        "tags" : [ "retail-purchasing" ]
+      }
+    },
     "/api/v1/retail/purchase-orders/{order_id}/send" : {
       "post" : {
         "operationId" : "sendRetailPurchaseOrder",
@@ -50165,6 +50467,154 @@
         },
         "summary" : "The receipt PDF a receipt link opens, with no sign-in; a wrong or expired link is a plain page (issue #760)",
         "tags" : [ "retail-documents" ]
+      }
+    },
+    "/api/v1/retail/reorder" : {
+      "get" : {
+        "operationId" : "getRetailReorder",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailReorder"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The items that run out before the next delivery at the caller's shops, with a suggested order per supplier (issue #1150)",
+        "tags" : [ "retail-purchasing" ]
+      }
+    },
+    "/api/v1/retail/reorder/orders" : {
+      "post" : {
+        "operationId" : "buildRetailReorderOrders",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailReorderBuildRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailReorderBuilt"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Make one draft purchase order per supplier and shop from the lines sent (issue #1150); M",
+        "tags" : [ "retail-purchasing" ]
+      }
+    },
+    "/api/v1/retail/reorder/suppliers" : {
+      "get" : {
+        "operationId" : "listRetailSupplierLeadDays",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSupplierLeadDaysList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The suppliers in use with how many days each takes to deliver, for the Delivery days list (issue #1150)",
+        "tags" : [ "retail-purchasing" ]
+      }
+    },
+    "/api/v1/retail/reorder/suppliers/{supplier_id}" : {
+      "get" : {
+        "operationId" : "getRetailSupplierLeadDays",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "supplier_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSupplierLeadDays"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "How many days a supplier takes to deliver, as the Delivery days page shows it (issue #1150)",
+        "tags" : [ "retail-purchasing" ]
+      },
+      "put" : {
+        "operationId" : "setRetailSupplierLeadDays",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "supplier_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailSupplierLeadDaysRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailSupplierLeadDays"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Set or clear how many days a supplier takes to deliver (issue #1150)",
+        "tags" : [ "retail-purchasing" ]
       }
     },
     "/api/v1/retail/reports/ask" : {

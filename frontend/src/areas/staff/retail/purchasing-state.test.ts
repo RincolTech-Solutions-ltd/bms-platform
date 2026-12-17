@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Product, PurchaseOrder, PurchaseOrderLine } from '../../../api/retail';
 import {
-  blankOrder, blankReceipt, blindLineFor, bpToPercentText, buildOrderRequest, buildReceiptRequest, canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder,
+  blankOrder, blankReceipt, blindLineFor, bpToPercentText, buildOrderRequest, buildReceiptRequest, canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder,
   defaultReceiveQty, formFromOrder, orderLineFor, orderLineProblem, orderLineTotal, orderProblem, orderStatusWords, orderTotal, overOrdered, percentTextToBp,
   receiptProblem, receiveFormFor, sendOutcomeWords, receiveLineProblem, receiveTotal, stillToComeMilli, withOrderUnit, withReceiveUnit, type OrderForm, type ReceiveForm,
 } from './purchasing-state';
@@ -91,6 +91,12 @@ describe('what may be done to an order', () => {
     expect([canEditOrder(at('sent')), canSendOrder(at('sent')), canReceiveOrder(at('sent')), canCancelOrder(at('sent'))]).toEqual([false, false, true, true]);
     expect([canReceiveOrder(at('partly_received')), canCancelOrder(at('partly_received'))]).toEqual([true, true]);
     for (const done of ['received', 'cancelled'] as const) expect([canEditOrder(at(done)), canReceiveOrder(at(done)), canCancelOrder(at(done))]).toEqual([false, false, false]);
+  });
+
+  it('is shared with the supplier only once approved and sent, never as a draft (issue #1150, FR-RET-125)', () => {
+    const at = (status: PurchaseOrder['status']) => order({ status });
+    expect([canShareOrder(at('sent')), canShareOrder(at('partly_received'))]).toEqual([true, true]);
+    for (const no of ['draft', 'received', 'cancelled'] as const) expect(canShareOrder(at(no))).toBe(false);
   });
 
   it('says the status in plain words', () => {

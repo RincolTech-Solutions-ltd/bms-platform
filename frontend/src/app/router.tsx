@@ -272,6 +272,11 @@ const retailReturnRoute = retailScreen('/returns/$returnId', 'Credit note').lazy
 const retailAccountRoute = retailScreen('/accounts/$customerId', 'Account').lazy(() => screenFile(import('../areas/staff/retail/account')).then((m) => m.Route));
 // Optional purchasing (ADR-033, issue #198): each route is lazy-loaded and shown only while the purchasing capability is on.
 const retailPurchaseOrdersRoute = retailScreen('/purchase-orders', 'Purchase orders').lazy(() => screenFile(import('../areas/staff/retail/purchase-orders')).then((m) => m.Route));
+const retailReorderRoute = retailScreen('/reorder', 'Running out').lazy(() => screenFile(import('../areas/staff/retail/reorder')).then((m) => m.Route));
+// Issue #1150: a supplier's delivery days on their own small page, under Running out, so the report holds no form.
+// The review of #1173: every supplier's delivery days, reached from the top of Running out.
+const retailReorderLeadDaysListRoute = retailScreen('/reorder/suppliers', 'Delivery days of your suppliers').lazy(() => screenFile(import('../areas/staff/retail/reorder')).then((m) => m.LeadDaysListRoute));
+const retailReorderLeadDaysRoute = retailScreen('/reorder/suppliers/$supplierId', 'Delivery days').lazy(() => screenFile(import('../areas/staff/retail/reorder')).then((m) => m.LeadDaysRoute));
 const retailPurchaseOrderNewRoute = retailScreen('/purchase-orders/new', 'New purchase order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order-form')).then((m) => m.NewRoute));
 const retailPurchaseOrderRoute = retailScreen('/purchase-orders/$orderId', 'Purchase order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order')).then((m) => m.Route));
 const retailPurchaseOrderEditRoute = retailScreen('/purchase-orders/$orderId/edit', 'Change order').lazy(() => screenFile(import('../areas/staff/retail/purchase-order-form')).then((m) => m.EditRoute));
@@ -577,6 +582,9 @@ export const router = createRouter({
         retailReturnNewRoute,
         retailReturnRoute,
         retailPurchaseOrdersRoute,
+        retailReorderRoute,
+        retailReorderLeadDaysListRoute,
+        retailReorderLeadDaysRoute,
         retailPurchaseOrderNewRoute,
         retailPurchaseOrderRoute,
         retailPurchaseOrderEditRoute,
