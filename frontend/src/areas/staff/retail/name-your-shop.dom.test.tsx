@@ -125,6 +125,34 @@ describe('the Name your shop step', () => {
     expect(await screen.findByText(namePlaceholder('Branch 1'))).toBeTruthy();
   });
 
+  // Issue #1153: after a refused Save, "A shop name has at least 3 letters." flashed under each key of "Mango Tree Shop".
+  it('never flags the name on each key while it is typed again after a refused Save', async () => {
+    show();
+    type(nameBoxes()[0]!, 'Shop 1');
+    save();
+    expect(await screen.findByText(namePlaceholder('Shop 1'))).toBeTruthy();
+    nameBoxes()[0]!.focus();
+    for (const typed of ['', 'M', 'Ma']) {
+      type(nameBoxes()[0]!, typed);
+      expect(screen.queryByText(NAME_TOO_SHORT), typed).toBeNull();
+      expect(screen.queryByText(NAME_NEEDED), typed).toBeNull();
+    }
+    type(nameBoxes()[0]!, 'Mango Tree Shop');
+    expect(screen.queryByText(namePlaceholder('Shop 1'))).toBeNull();
+    expect(nameBoxes()[0]?.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('shows no error while the first name is typed, and the short name once the box is left', async () => {
+    show();
+    nameBoxes()[0]!.focus();
+    for (const typed of ['M', 'Ma']) {
+      type(nameBoxes()[0]!, typed);
+      expect(screen.queryByText(NAME_TOO_SHORT), typed).toBeNull();
+    }
+    fireEvent.blur(nameBoxes()[0]!);
+    expect(await screen.findByText(NAME_TOO_SHORT)).toBeTruthy();
+  });
+
   it('refuses the same name for two shops', async () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Add another shop' }));

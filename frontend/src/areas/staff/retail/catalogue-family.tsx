@@ -11,6 +11,7 @@ import { OptionBoxes, VariantPreview, linesOf, previewProblem, usePreview } from
 import { ItemPhoto, PhotoEditor, shownPhoto } from './item-photo';
 import { ItemPhotoHero, PhotoGallery } from './item-gallery';
 import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { CategoryPicker } from './category-picker';
 import { ScreenToast } from './toast';
@@ -124,7 +125,7 @@ export function StockOf({ family }: { family: Family }) {
   const rows = family.stock_by_branch ?? [];
   return (
     <>
-      <p>In all: <strong>{showQty(family.stock_on_hand ?? '0')} {family.unit}</strong></p>
+      <p>In all: <strong>{qtyWords(family.stock_on_hand ?? '0', family.unit)}</strong></p>
       {rows.length === 0 ? (
         <p className="empty-state">No stock of this item yet. Buy stock of it, and each size and colour shows its own count.</p>
       ) : (

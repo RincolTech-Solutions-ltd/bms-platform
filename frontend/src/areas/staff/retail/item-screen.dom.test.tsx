@@ -104,7 +104,7 @@ describe('the full screen item picker on a phone', () => {
     await waitFor(() => expect(matches()).toHaveLength(3));
     typeIn('test');
     expect(matches()).toHaveLength(3);
-    expect(matches().map((o) => o.textContent)).toEqual(['Test Bulb 9W (TST-0001)UGX 6,00012 piece', 'Test Lamp 15W (TST-0002)UGX 39,0000 pieceOut', 'Test Plug (TST-0003)UGX 2,5003 pieceLow']);
+    expect(matches().map((o) => o.textContent)).toEqual(['Test Bulb 9W (TST-0001)UGX 6,00012 pieces', 'Test Lamp 15W (TST-0002)UGX 39,0000 piecesOut', 'Test Plug (TST-0003)UGX 2,5003 piecesLow']);
     typeIn('lamp');
     // Instant: no waiting for a search to come back.
     expect(matches()).toHaveLength(1);

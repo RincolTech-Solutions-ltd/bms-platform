@@ -7,6 +7,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { Choice, DateRange, Empty, Section, ToSales, ToStock, defaultRange, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent, showQty } from './maths';
+import { qtyWords } from './units-state';
 import { PRICES_TO_CHECK, canUse } from './permissions';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
@@ -39,7 +40,7 @@ function MarginTable({ title, rows, flag }: { title: string; rows: MarginRow[]; 
             <td>
               {title === 'Item' ? <ToStock item={r.id}>{r.label}</ToStock> : r.label}
               {r.code && <><br /><span className="hint">{r.code}</span></>}
-              {phone && <><br /><span className="hint">Sales {money(r.sales_minor ?? 0)}, cost {money(r.cost_minor ?? 0)}, {showQty(r.qty ?? '0')}{r.unit ? ` ${r.unit}` : ''} sold</span></>}
+              {phone && <><br /><span className="hint">Sales {money(r.sales_minor ?? 0)}, cost {money(r.cost_minor ?? 0)}, {qtyWords(r.qty ?? '0', r.unit)} sold</span></>}
             </td>
             {!phone && <td className="num">{money(r.sales_minor ?? 0)}</td>}
             {!phone && <td className="num">{money(r.cost_minor ?? 0)}</td>}

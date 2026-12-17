@@ -16,7 +16,7 @@ export function stepped(value: string, delta: number, min: number, max?: number)
   return String(Math.min(max ?? Infinity, Math.max(min, next)));
 }
 
-export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, name, inputMode = 'numeric', invalid = false, describedBy, tour }: {
+export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, name, inputMode = 'numeric', invalid = false, needed = false, describedBy, tour }: {
   id: string;
   label: string;
   value: string;
@@ -29,6 +29,11 @@ export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, na
   /** `decimal` where a part is allowed (1.5 kg). */
   inputMode?: 'numeric' | 'decimal';
   invalid?: boolean;
+  /**
+   * The form cannot be sent until this box changes, said or not yet (`data-needed`, read by focusFirstMissing): a press of the
+   * send button leads here at once, before the render that shows why (Buy stock's line with no quantity, review of #1208).
+   */
+  needed?: boolean;
   /** The id of the hint or error under the field. */
   describedBy?: string;
   tour?: string;
@@ -63,6 +68,7 @@ export function Stepper({ id, label, value, onChange, min = 0, max, step = 1, na
           value={value}
           aria-invalid={invalid}
           aria-describedby={describedBy}
+          data-needed={needed ? '' : undefined}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={keys}
         />

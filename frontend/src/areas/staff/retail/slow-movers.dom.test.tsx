@@ -100,7 +100,7 @@ describe('slow movers section', () => {
 
   it('says where the item sells better and links to Move stock filled in', () => {
     show(<SlowMoversSection data={withCost} nameOf={nameOf} />);
-    expect(betterLine()).toMatch(/Sells better at Test Branch B \(30 sold in 90 days\)\. Move 8 piece there\./);
+    expect(betterLine()).toMatch(/Sells better at Test Branch B \(30 sold in 90 days\)\. Move 8 pieces there\./);
     // The branch it sells better at opens its branch page (issue #336).
     for (const a of screen.getAllByRole('link', { name: 'Test Branch B' })) expect(a.getAttribute('href')).toBe(`/staff/retail/branches/${BRANCH_B}`);
     const href = screen.getByRole('link', { name: 'Move 8 Test Item 01' }).getAttribute('href') ?? '';

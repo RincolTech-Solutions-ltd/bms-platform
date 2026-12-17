@@ -90,6 +90,11 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
             onEscapeKeyDown={(e) => { if ((e.target as Element | null)?.closest?.('.ip-screen')) e.preventDefault(); }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
+              // A sheet that closes as another opens (Choose a category giving way to Add a category, issue #1153) leaves the
+              // focus in the new one: taking it back to the opener blurred the new sheet's empty field, which then said it was
+              // missing before anything was typed.
+              const now = document.activeElement;
+              if (now instanceof HTMLElement && now.isConnected && !panel.current?.contains(now) && now.closest('[role="dialog"], [role="alertdialog"]')) return;
               opener.current?.focus?.();
             }}
             onOpenAutoFocus={(e) => {

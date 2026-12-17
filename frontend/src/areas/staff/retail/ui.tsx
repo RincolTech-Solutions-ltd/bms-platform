@@ -14,8 +14,8 @@ import { formatMinor } from '../../../components/money';
 import { useStockedBranches } from '../branch-picker';
 import { useOptionalStaff, useStaff } from '../context';
 import { ItemPhoto, shownPhoto } from './item-photo';
-import { parseCount, qtyString, showQty } from './maths';
-import { ladderLevels, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, unitWords, type PackSize } from './units-state';
+import { parseCount, qtyString } from './maths';
+import { ladderLevels, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, qtyWords, unitWords, type PackSize } from './units-state';
 import { plural } from '../../../app/glossary';
 import { BRANCH_ROLES, branchesWhere, canSeeProfit, canUse, capabilityOn, sellingBranches, type RetailScreen } from './permissions';
 import { keptWords } from './orders-state';
@@ -316,7 +316,7 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock }:
       <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
       <span className="cb-meta">
         {showPrice && p.sell_minor !== undefined && <span>{money(p.sell_minor)}</span>}
-        {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${showQty(p.qty)} (negative)` : `${showQty(p.qty ?? '0')} ${p.unit ?? ''}`.trim()}</span>}
+        {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${qtyWords(p.qty, p.unit)} (negative)` : qtyWords(p.qty ?? '0', p.unit)}</span>}
         {words !== null && (
           <span className={`badge stock-warning ${words === 'Out of stock' ? 'badge-danger' : 'badge-warning'}`} data-testid="stock-warning">
             {words === 'Out of stock' ? 'Out' : 'Low'}
@@ -490,8 +490,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
                   <>
                     {facts && ', '}
                     in stock here:{' '}
-                    {p.qty !== undefined && p.qty.startsWith('-') ? <span className="rt-flag">{showQty(p.qty)} (negative)</span> : showQty(p.qty ?? '0')}{' '}
-                    {p.unit}
+                    {p.qty !== undefined && p.qty.startsWith('-') ? <span className="rt-flag">{qtyWords(p.qty, p.unit)} (negative)</span> : qtyWords(p.qty ?? '0', p.unit)}
                     {keptWords(p.qty, p.reserved_qty) && <> ({keptWords(p.qty, p.reserved_qty)})</>}
                   </>
                 )}

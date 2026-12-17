@@ -108,9 +108,9 @@ export function lineCostMinor(baseMilli: number, costMinor: number): number {
   return Number((BigInt(baseMilli) * BigInt(costMinor) + 500n) / 1000n);
 }
 
-/** A sale line's quantity as it was entered: "2 carton" for a pack line, the base quantity otherwise. */
+/** A sale line's quantity as it was entered: "2 cartons" for a pack line, the base quantity otherwise. */
 export function enteredQty(line: SaleLine): string {
-  return line.sale_unit ? `${showQty(line.sale_qty ?? '0')} ${line.sale_unit}` : showQty(line.qty ?? '0');
+  return line.sale_unit ? qtyWords(line.sale_qty ?? '0', line.sale_unit) : showQty(line.qty ?? '0');
 }
 
 /** A sale line's price in the unit it was entered in: per pack for a pack line, per base unit otherwise. */
@@ -201,20 +201,38 @@ export function quantityIn(qty: string, unit: string): string {
   const one = shown.replace(/^-/, '') === '1';
   const words = UNIT_WORDS[unit.trim().toLowerCase()];
   if (words) return `${shown} ${words[one ? 0 : 1]}`;
-  return `${shown} ${one ? unit : plural(unit)}`;
+  return `${shown} ${one ? unit : pluralUnit(unit)}`;
+}
+
+/**
+ * The plural of a unit the one list does not know (review of #1208): a name already plural ("kgs", "pairs", "kilos") or a
+ * short code with no vowel ("g", "l", "kgx") stays as it is, as the shop typed it; any other word takes its plural.
+ */
+function pluralUnit(unit: string): string {
+  const u = unit.trim();
+  if (/[^s]s$/i.test(u) || !/[aeiouy]/i.test(u)) return unit;
+  return plural(unit);
 }
 
 /** The unit alone in full words, for a label with no number ("Quantity (pieces)", "Stock is counted in pieces"); issue #680. */
 export function unitWords(unit: string | undefined): string {
   const words = UNIT_WORDS[(unit ?? '').trim().toLowerCase()];
   if (words) return words[1];
-  return unit?.trim() ? plural(unit) : '';
+  return unit?.trim() ? pluralUnit(unit) : '';
 }
 
 /** One of the unit in full words, for a choice or "per" ("piece", "Selling price per carton"); a short code reads as its word. */
 export function unitWord(unit: string | undefined): string {
   const words = UNIT_WORDS[(unit ?? '').trim().toLowerCase()];
   return words ? words[0] : (unit ?? '');
+}
+
+/**
+ * A count and its unit as a sentence says it, lower case: "1 piece", "3 pieces", "2 cartons" (issue #1201: never "2 piece"). With
+ * no unit, the count alone. Every screen that shows a quantity with its unit goes through this, as My stock does.
+ */
+export function qtyWords(qty: string, unit: string | undefined | null): string {
+  return unit?.trim() ? quantityIn(qty, unit).toLowerCase() : showQty(qty);
 }
 
 /** A count in the words of a sentence: lower case, "2 cartons", "5 pieces" (one casing everywhere, review of #710). */

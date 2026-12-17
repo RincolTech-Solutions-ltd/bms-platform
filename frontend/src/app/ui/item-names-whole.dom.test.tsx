@@ -56,7 +56,7 @@ describe('an item search row shows the whole name (issue #1068)', () => {
     expect(rows.map((r) => r.querySelector('.pr-name')?.textContent)).toEqual(NAMES.map((n, i) => `${n} (TST-${i + 10})`));
     const row = within(rows[1] as HTMLElement);
     expect(row.getByText('UGX 5,000', { exact: false })).toBeTruthy();
-    expect(row.getByText('3 roll')).toBeTruthy();
+    expect(row.getByText('3 rolls')).toBeTruthy();
     expect(row.getByTestId('stock-warning').textContent).toBe('Low');
     // Nothing on the row fixes its height: it grows with the name.
     for (const r of rows) expect(r.getAttribute('style')).toBeNull();
