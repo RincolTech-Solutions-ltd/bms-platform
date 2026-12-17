@@ -154,7 +154,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.route('**/healthz', () => {});
     const started = Date.now();
     await page.goto(`${inject('layoutBase')}layout/offline-start.html`);
-    await page.getByRole('heading', { name: 'Staff sign-in' }).waitFor({ timeout: BUDGET_MS });
+    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor({ timeout: BUDGET_MS });
     console.log(`black hole, nothing saved: reached sign-in in ${Date.now() - started}ms`);
     await page.close();
   });
