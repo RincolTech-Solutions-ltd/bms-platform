@@ -354,5 +354,7 @@ what fixed it:
 5. The first-items card offered five ways to start. Now one action (Quick add) and Add many at once as a plain row.
 6. After the first item, Add another was the primary. Now Sell it leads, and Retail and Home say Record your first sale until
    there is one.
-7. Copy: Staff sign-in is Sign in, the Retail title's paragraph and Quick add's paragraph are gone, and no tour says contact us
+7. Quick add's Paid with started on Cash, so a new shop's first items came out of the till before any sale. While the shop
+   has no item it starts on Stock I had before using the app (narrows ADR-174 decision 5 for that case).
+8. Copy: Staff sign-in is Sign in, the Retail title's paragraph and Quick add's paragraph are gone, and no tour says contact us
    or who to call.

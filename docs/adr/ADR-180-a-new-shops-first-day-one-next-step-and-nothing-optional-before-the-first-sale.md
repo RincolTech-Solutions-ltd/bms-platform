@@ -43,6 +43,11 @@ or training, and that every place a new owner can get stuck is a bug. Walking he
    (ADR-046) still cannot skip it. The install card is not shown while the first password is chosen, and its Install button is
    plain wherever the card sits above a page, so the page's own action stays the one primary.
 
+6. **A new shop's stock is opening stock.** While the shop has no item, Quick add's Paid with starts on Stock I had before using
+   the app, so nothing leaves the till before the first sale (as Odoo, Zoho and Square treat opening stock); once the shop has
+   an item, Cash is the default again, and a choice the person made is never changed. This narrows ADR-174 decision 5 for the
+   empty-shop case only.
+
 ## Consequences
 
 Better: a new owner goes from the invitation to her first sale with one obvious tap on each screen, and the optional set-up waits
@@ -53,6 +58,5 @@ the same cache key), and one page of sales until the first sale is seen on that 
 on the invitation; owners who want it turn it on there or later at Your two-step sign-in. A business that set up its logo before
 selling sees the checklist only after its first sale.
 
-Watch: the paid-with default on Quick add stays Cash (ADR-174 decision 5), so a new shop's first item bought with Cash comes out
-of the till before the first sale; whether a shop with no item yet should start on "Stock I had before using the app" is left to
-the dev lead.
+Watch: an owner who really bought her first items that morning must switch Paid with to Cash, Mobile money or On credit on the
+first item; every later item starts on Cash again.

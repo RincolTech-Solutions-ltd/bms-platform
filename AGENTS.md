@@ -1585,7 +1585,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `retail/first-items.tsx`, one catalogue page and one sales page, `bms.firstSale.<user id>` kept once a sale is seen). While that
   step is open the shell neither opens the Business set-up checklist from the main address nor starts a tour by itself
   (`TourProvider` `hold`); Retail leaves out the figures until the first item; Quick add's first item makes Sell it the primary
-  next step (`NextSteps` `first`). The invitation's second step is Your password is set with Go to my shop as the one primary and
+  next step (`NextSteps` `first`), and while the shop has no item Paid with starts on Stock I had before using the app (narrows
+  ADR-174 decision 5 for the empty shop only). The invitation's second step is Your password is set with Go to my shop as the one primary and
   Turn on two-step sign-in plain; no install card while the password is chosen, and the install card's button is plain. Sign-in's
   heading is Sign in. Tour copy no longer says contact us or who to call. Tests: `first-day.dom.test.tsx`, `tour/hold.dom.test.tsx`,
   `layout-shell.dom.test.tsx`, `first-items.dom.test.tsx`, `first-run.test.tsx`.
@@ -2274,7 +2275,8 @@ Accepted (this list is the ADR index):
 - ADR-180 A new shop's first day: one next step, and nothing optional before the first sale (Accepted, #1153): Add your first item
   while the shop has none, then Record your first sale, each the one primary on Retail and Home; the set-up checklist (amends
   ADR-132 decision 7) and every self-starting tour (amends ADR-025) wait until the first sale; Sell it leads after the first item;
-  the invitation's second step goes to the shop with two-step sign-in a plain choice (ADR-046 policy unchanged); no migration
+  the invitation's second step goes to the shop with two-step sign-in a plain choice (ADR-046 policy unchanged); an empty shop's
+  Quick add starts Paid with on Stock I had before using the app (narrows ADR-174 decision 5 for that case only); no migration
 
 Pending (cite only as "pending ADR-NNN"):
 
