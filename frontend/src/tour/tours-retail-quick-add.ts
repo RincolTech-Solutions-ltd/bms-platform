@@ -16,7 +16,7 @@ export const quickAddPage: Tour = {
   autoStart: false,
   page: '/staff/retail/quick-add',
   steps: [
-    retail({ id: 'fields', target: 'quick-add-fields', title: 'Type what you know', body: 'Type the name and choose its category. The unit starts as a piece. Type what you paid and the selling price, then how many at each shop, and how you paid. Add boxes or cartons last, if you sell it in them.' }),
+    retail({ id: 'fields', target: 'quick-add-fields', title: 'Type what you know', body: 'Type the name. The category starts as General and the unit as a piece. Type what you paid and the selling price, then how many at each shop, and how you paid. Add boxes or cartons last, if you sell it in them.' }),
     retail({ id: 'where', target: 'quick-add-more', title: 'Photo', body: 'Add a photo if you like.' }),
     retail({ id: 'add', target: 'quick-add-go', title: 'One tap', body: 'Tap Add. The item and its stock are saved together. Then tap Add another, or Sell it.' }),
   ],

@@ -5,7 +5,8 @@
 Accepted (issue #1161; the asks of a pilot owner with several shops of 16 Dec 2026 and his decisions of the same afternoon, 16:07
 to 16:26: "why do you make buying prices optional, how will the app analyze if buying price is optional", "every item which
 comes to the shop is always bought from suppliers", and his layout of Quick add). Amends ADR-101 (decision 4, its amendment of
-28 Oct 2026 on paying from cash, and its amendment of 6 Nov 2026 on Import items). No migration.
+28 Oct 2026 on paying from cash, and its amendment of 6 Nov 2026 on Import items). No migration. Decision 3 amended by
+ADR-181 (17 Dec 2026, #1153): the Category on Quick add is optional and starts on General.
 
 ## Context
 
@@ -47,7 +48,7 @@ could only ever be added without one.
    price (review of #1163). An older build's entries drain within the 7 days an offline entry waits without the owner (ADR-067
    decision 5). A kept item refused for its price shows Fix with a Buying price box on the phone;
    one refused 403 because its maker does not see buying prices says to ask the owner and offers only Discard.
-3. **Quick add, in the owner's order:** name, Category (needed), unit (Piece), buying price, selling price per piece, how many
+3. **Quick add, in the owner's order:** name, Category (needed; optional and General by default since ADR-181), unit (Piece), buying price, selling price per piece, how many
    pieces at each shop the person may stock (one box per shop), Paid with, then optional boxes or cartons for selling, then a
    photo. The buying price is one price, typed in the unit actually bought: per piece, or per one of the packages added below
    (it lists only packages that are bought or both). Per package, the app works the piece cost out exactly (`perPieceMinor`) and

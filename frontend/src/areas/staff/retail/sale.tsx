@@ -55,7 +55,7 @@ import { dropWords } from './stocktake';
 import { useBranchHold } from '../branch-picker';
 import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts';
 import { icons } from '../../../components/icons';
-import { LocationAsk, useWhereNow } from './entry-location';
+import { LocationAskAfterSale, useWhereNow } from './entry-location';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
@@ -817,7 +817,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       }}
     >
       {offlineMode && <OfflineNote branchId={branchId} />}
-      <LocationAsk where={where} />
+      {/* Issue #1153 (ADR-181): nothing above the search; the location question waits for a saved sale. */}
       <fieldset disabled={locked} className="sale-lock" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div data-tour="sale-search">
         {offlineMode ? (
@@ -1301,7 +1301,10 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
       ) : store ? (
         <StoreBranch branchName={branchName} roles={roles} />
       ) : queued ? (
-        <ProvisionalReceipt item={queued} onNew={() => { setQueued(null); setRound((n) => n + 1); }} />
+        <>
+          <ProvisionalReceipt item={queued} onNew={() => { setQueued(null); setRound((n) => n + 1); }} />
+          <LocationAskAfterSale />
+        </>
       ) : sale ? (
         <>
           {/* Share receipt is the main action here (issue #534): New sale comes right after the receipt actions, and is the
@@ -1309,6 +1312,8 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
           <Receipt sale={sale} received={received} />
           <ShareReceipt sale={sale} madeHere />
           <NewSale sale={sale} onNew={() => { setSale(null); setReceived(undefined); setRound((n) => n + 1); }} />
+          {/* Issue #1153 (ADR-181): asked once, after a sale, as a small line under it; never above the item search. */}
+          <LocationAskAfterSale />
           {sale.id && <SaleDocuments saleId={sale.id} status={sale.status} branchId={sale.branch_id} />}
         </>
       ) : (

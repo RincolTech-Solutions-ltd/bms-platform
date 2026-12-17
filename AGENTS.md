@@ -1590,6 +1590,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Turn on two-step sign-in plain; no install card while the password is chosen, and the install card's button is plain. Sign-in's
   heading is Sign in. Tour copy no longer says contact us or who to call. Tests: `first-day.dom.test.tsx`, `tour/hold.dom.test.tsx`,
   `layout-shell.dom.test.tsx`, `first-items.dom.test.tsx`, `first-run.test.tsx`.
+- **Built (simplicity sweep slice 2, first item without a category detour and Sell without the location box, issue #1153,
+  ADR-181, FR-RET-127):** PWA only, no migration, no API change. Quick add's Category is optional and starts on the last
+  category chosen here, else the shop's own General, else General as the empty choice (no `category_id` sent, so the server
+  makes General as it has since #632); needed only while the owner has switched General off (`GENERAL_OFF`). The sale form
+  has nothing above the item search: the one-time location question of ADR-122 is `LocationAskAfterSale`, a small line under
+  a saved sale (and a sale kept on the phone) below New sale; Usage and damage keeps `LocationAsk`. Tests:
+  `quick-add.dom.test.tsx`, `sale-location-ask.dom.test.tsx`, `entry-location.dom.test.tsx`.
 
 ## Reading order
 
@@ -2277,6 +2284,11 @@ Accepted (this list is the ADR index):
   ADR-132 decision 7) and every self-starting tour (amends ADR-025) wait until the first sale; Sell it leads after the first item;
   the invitation's second step goes to the shop with two-step sign-in a plain choice (ADR-046 policy unchanged); an empty shop's
   Quick add starts Paid with on Stock I had before using the app (narrows ADR-174 decision 5 for that case only); no migration
+- ADR-181 A new shop's first item and first sale without a detour (Accepted, #1153 slice 2): Quick add's Category optional and
+  General by default, as Square, Zoho Inventory and Loyverse let an item go without a category, the server making General
+  (#632) so reports, drill-downs and item codes keep a real category; needed only when General is switched off (amends ADR-174
+  decision 3); Sell asks the location question once under a saved sale, never above the search, ADR-122's privacy rules
+  unchanged (amends ADR-122 decision 7 for Sell); no migration
 
 Pending (cite only as "pending ADR-NNN"):
 

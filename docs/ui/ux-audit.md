@@ -358,3 +358,13 @@ what fixed it:
    has no item it starts on Stock I had before using the app (narrows ADR-174 decision 5 for that case).
 8. Copy: Staff sign-in is Sign in, the Retail title's paragraph and Quick add's paragraph are gone, and no tour says contact us
    or who to call.
+
+## A new shop's first day (issue #1153, slice 2)
+
+Found with a real new trial owner on her phone on 17 Dec 2026 (ADR-181):
+
+1. Quick add: the Category was needed and a new shop has none, so the first item meant finding + Add a category inside the
+   picker. Now the Category starts on General (the server makes it with the item) and is needed only if the owner switched
+   General off.
+2. Sell opened with the location question above the item search. Now Sell opens on the search, and the question is a small
+   line under the first saved sale, with the same reason and the same privacy rules (ADR-122).
