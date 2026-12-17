@@ -128,7 +128,8 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
       const kept = previous[i];
       return {
         id: kept?.id ?? env.nextId('purchase-order-line'), line_no: i + 1, product_id: l.product_id, code: p.code, description: p.description, unit: u.unit,
-        ...(u.unitId ? { unit_id: u.unitId, unit_factor: u.factorText } : {}), unit_qty: unitQty, qty: qtyString(u.baseMilli),
+        // The item's own unit, as the server sends it (walkthrough slice 2): the receive form asks how many of it are in each pack.
+        ...(u.unitId ? { unit_id: u.unitId, unit_factor: u.factorText } : {}), base_unit: p.unit, unit_qty: unitQty, qty: qtyString(u.baseMilli),
         unit_cost_minor: l.cost_minor, cost_minor: Math.round((l.cost_minor * 1000) / u.factor), line_total_minor: lineTotalMinor(l.cost_minor, parseQty(l.qty) ?? 0),
         received_qty: '0.000', received_minor: 0, billed_qty: '0.000', billed_minor: 0,
       };

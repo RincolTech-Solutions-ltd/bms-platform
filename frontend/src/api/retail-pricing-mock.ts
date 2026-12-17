@@ -142,7 +142,9 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         if (same.length > 0 && !takeOver) env.refuse(409, 'price_item_overlap', 'This list already has a price for that item in those dates.');
         if (takeOver) takeOver.valid_to = dayBefore(from);
         const item: PriceListItem = {
-          id: env.nextId('f'), price_list_id: listId, product_id: body.product_id, code: p.code, description: p.description, unit_id: body.unit_id, unit: p.unit,
+          id: env.nextId('f'), price_list_id: listId, product_id: body.product_id, code: p.code, description: p.description, unit_id: body.unit_id,
+          // A pack's price names the pack, as the server does (walkthrough slice 2).
+          unit: body.unit_id === p.unitId ? p.unit : env.pack(body.product_id, body.unit_id)?.unit ?? p.unit,
           min_qty: min, price_minor: body.price_minor, valid_from: from, ...(body.valid_to ? { valid_to: body.valid_to } : {}), status: 'current',
         };
         items.push(item);

@@ -124,7 +124,21 @@ export const OVERLAY = `(first) => {
       S(r, { position: 'fixed', zIndex: '2147483646', width: '22px', height: '22px', margin: '-11px 0 0 -11px', borderRadius: '50%',
         border: '4px solid ${RED}', pointerEvents: 'none', left: x + 'px', top: y + 'px', boxSizing: 'border-box' });
       document.documentElement.append(r);
-      r.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(5)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => r.remove();
+      // The screencast sends a frame only when the screen changes, and may drop the one that takes the ripple away when nothing
+      // else moves after it, so the fading ripple would stay in the video. Two tiny changes after it is gone make sure a frame
+      // without it is sent: a 2 px dot in the corner turns a shade lighter and back, which no viewer sees.
+      r.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(5)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => {
+        r.remove();
+        let px = document.getElementById('wt-px');
+        if (!px) {
+          px = document.createElement('div');
+          px.id = 'wt-px';
+          S(px, { position: 'fixed', left: '0', bottom: '0', width: '2px', height: '2px', zIndex: '2147483646', pointerEvents: 'none', background: '#fefefe' });
+          document.documentElement.append(px);
+        }
+        setTimeout(() => S(px, { background: '#fdfdfd' }), 120);
+        setTimeout(() => S(px, { background: '#fefefe' }), 360);
+      };
     },
   };
 }`;
@@ -237,6 +251,8 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
 
     /** Rings `target` with the spotlight, glides the finger onto it and ripples: what every tap, typing and choice starts with. */
     async point(target, opts) {
+      // A ring left by `show` would stay where it was while the screen scrolls to the next target, round nothing: clear it first.
+      await tidy();
       await d.follow();
       let r = await d.rect(target, opts);
       // A target the bar covers (the Menu button in the app's top bar, a row at the top of the side menu) gets the bar out of
@@ -287,6 +303,7 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
 
     /** Rings one or more controls with the spotlight, without a tap, for the viewer to look at; the step's end clears it. */
     async show(...targets) {
+      await tidy();
       await d.follow();
       const measure = async (scroll) => {
         const rects = [];
