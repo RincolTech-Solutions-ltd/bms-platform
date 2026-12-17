@@ -523,8 +523,13 @@
 }
 
 /* Issue #1072: the list keeps the row at the top of the view itself when rows above it are measured (iOS Safari has no scroll
-   anchoring), so the browser's own anchoring is off here and the two never both move it. */
-.cb-pop.ip-local {
+   anchoring), so the browser's own anchoring is off here and the two never both move it.
+   Issue #1166: WebKit's scroll anchoring still picked a row inside this list as its anchor with none set on the list alone, and
+   moved the list by 18px to 48px when a render landed between a scroll and its scroll event; the list's put back then held the
+   row at that wrong place. So the list and every row are ruled out as anchors too, which every engine honours. */
+.cb-pop.ip-local,
+.ip-local .cb-list,
+.ip-local .cb-option {
   overflow-anchor: none;
 }
 

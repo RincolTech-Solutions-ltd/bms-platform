@@ -157,6 +157,10 @@ export async function checkBigStepsHold(page: Page, width: number): Promise<void
   });
   expect(spacers.property === 'none' || spacers.duration.split(',').every((d) => parseFloat(d) === 0),
     `the spacers of the list take effect at once, with no transition (#1087 review): ${JSON.stringify(spacers)}`).toBe(true);
+  // Issue #1166: WebKit anchored on a row despite none on the list alone, so the list, its spacer element and a row rule it out.
+  const anchors = await page.evaluate(() => ['.cb-pop.ip-local', '.cb-pop.ip-local .cb-list', '.cb-pop.ip-local .cb-option']
+    .map((sel) => getComputedStyle(document.querySelector(sel) as HTMLElement).overflowAnchor));
+  expect(anchors, 'no browser scroll anchoring inside the list (#1166)').toEqual(['none', 'none', 'none']);
   // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured.
   await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
   await frames(page, 6);
