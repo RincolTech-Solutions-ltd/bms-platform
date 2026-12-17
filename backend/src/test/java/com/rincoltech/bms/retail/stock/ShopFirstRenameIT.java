@@ -75,10 +75,14 @@ class ShopFirstRenameIT extends IntegrationTest {
                 HttpMethod.PATCH,
                 "/api/v1/branches/" + t.headOffice(),
                 Map.of(
-                        "name", "Test Shop Kawempe",
-                        "location", "Test Market",
-                        "stocks_goods", true,
-                        "sells_goods", true),
+                        "name",
+                        "Test Shop Kawempe",
+                        "location",
+                        "Test Market",
+                        "stocks_goods",
+                        true,
+                        "sells_goods",
+                        true),
                 who.accessToken(),
                 Map.of("If-Match", ifMatch));
     }
@@ -122,7 +126,8 @@ class ShopFirstRenameIT extends IntegrationTest {
 
         JsonNode me = api.get("/api/v1/me", admin.accessToken()).getBody();
         assertThat(StreamSupport.stream(me.get("branches").spliterator(), false)
-                        .filter(b -> b.get("id").asString().equals(t.headOffice().toString()))
+                        .filter(b ->
+                                b.get("id").asString().equals(t.headOffice().toString()))
                         .map(b -> b.get("name").asString())
                         .toList())
                 .containsExactly("Test Shop Kawempe");
