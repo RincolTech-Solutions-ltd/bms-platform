@@ -24,7 +24,7 @@ export default {
       caption: 'Type its name',
       say: 'Type the name of your shop.',
       async run(d) {
-        await d.type(d.page.getByLabel(/^Name/).first(), 'Corner Shop');
+        await d.type(d.page.getByLabel(/^Name/).first(), 'Mango Tree Shop');
       },
     },
     {

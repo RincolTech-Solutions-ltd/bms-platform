@@ -4,8 +4,9 @@ import java.util.List;
 
 /**
  * FABRICATED: the facts of the Demo Shop, the same as the help videos' seed ({@code frontend/src/api/retail-mock-demo-shop.ts},
- * ADR-162), so a video and the demo business show the same shop. {@code DemoShopTest} fails when the two disagree. Every
- * name, item, price and phone number is invented; nothing comes from a real business.
+ * ADR-162), so a video and the demo business show the same shop. {@code DemoShopTest} fails when their items, prices or stock
+ * disagree; only the names differ, since a video shows plain shop names (ADR-183 decision 10). Every name, item, price and
+ * phone number is invented; nothing comes from a real business.
  */
 final class DemoShop {
 

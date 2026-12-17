@@ -31,7 +31,7 @@ export default {
       const user = { id: '00000000-0000-4000-8000-0000000000f3', full_name: body.full_name, phone_e164: '+256700000003', status: 'invited', roles: body.roles, version: 1 };
       staff.push(user);
       const expires = new Date(Date.now() + 3 * 86400000).toISOString();
-      return route.fulfill({ status: 201, json: { user, invitation: { url: 'https://corner-shop.example/accept-invitation#token=invitation-0001', expires_at: expires } } });
+      return route.fulfill({ status: 201, json: { user, invitation: { url: 'https://mango-tree-shop.example/accept-invitation#token=invitation-0001', expires_at: expires } } });
     });
   },
   steps: [

@@ -18,7 +18,7 @@
 //      file's SHA-256. The files are not committed: `npm run help:videos:publish` adds them to the help-videos release, which the
 //      web image fetches them from (scripts/help-videos.mjs, issue #1105).
 //
-// Needs Node 20.19 or later, Python 3 with `pip install kokoro-onnx==0.6.1 soundfile==0.14.0`, ffmpeg with libx264, and Chromium for
+// Needs Node 20.19 or later, Python 3.10 to 3.13 with `pip install -r tts-requirements.txt`, ffmpeg with libx264, and Chromium for
 // Playwright. Never run it against a client tenant: it starts and uses only its own local server (docs/runbooks/help-videos.md).
 // This is the only way the how-to videos are made (ADR-183).
 
@@ -131,7 +131,7 @@ export function problemsOf(script) {
     if (typeof step.run !== 'function') problems.push(`${n}: run is needed`);
     if (step.caption && step.caption.length > 44) problems.push(`${n}: the caption is longer than 44 letters`);
     if (UNSAID.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: never say demo, fabricated, fake or mock`);
-    if (/[–—]/.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: no long dashes`);
+    if (/[\u2013\u2014]/.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: no long dashes`);
   }
   return problems;
 }
@@ -157,7 +157,11 @@ async function voiceModel() {
       renameSync(`${file}.part`, file);
     }
     const sum = await sha256(file);
-    if (sum !== f.sha256) throw new Error(`${file} has SHA-256 ${sum}, not ${f.sha256}`);
+    if (sum !== f.sha256) {
+      // A bad or cut download is removed, so the next run downloads it again rather than failing on it for good.
+      if (!process.env.HELP_VIDEOS_KOKORO_DIR) rmSync(file, { force: true });
+      throw new Error(`${file} has SHA-256 ${sum}, not ${f.sha256}`);
+    }
   }
   return dir;
 }
@@ -226,16 +230,24 @@ async function record(browser, base, script, voices, work) {
   // An item's stock level is the server's alone; the seed sets none, so the item page shows no error box in a video.
   await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
     route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
-  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Corner Shop', modules: ['retail'] } }));
+  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Mango Tree Shop', modules: ['retail'] } }));
   // A screen whose data is not the retail mock's (the staff list) is answered by the script's own fabricated routes.
   if (script.routes) await script.routes(context);
   const page = await context.newPage();
-  // A step that cannot find its control fails within seconds, not after Playwright's 30 s, and the video is not made.
-  page.setDefaultTimeout(8000);
+  // A cold dev server bundles and serves hundreds of modules on the first load, so loading a page may take a minute.
+  page.setDefaultNavigationTimeout(60000);
+  page.setDefaultTimeout(60000);
   const d = driver(page);
-  await page.goto(base + script.start);
-  await page.waitForLoadState('networkidle');
-  if (script.setup) await script.setup(d);
+  try {
+    await page.goto(base + script.start);
+    await page.waitForLoadState('networkidle');
+    if (script.setup) await script.setup(d);
+  } catch (e) {
+    await context.close();
+    return { frames: [], marks: [], total: 0, failures: [`the first screen or the setup: ${String(e.message ?? e).split('\n')[0]}`] };
+  }
+  // From here a step that cannot find its control fails within seconds, not after a minute, and the video is not made.
+  page.setDefaultTimeout(8000);
   await d.pause(800);
 
   // Sharp frames straight from the browser, at the device's pixels, each with its own time.
@@ -356,27 +368,32 @@ async function main() {
         for (const script of scripts.filter((s) => (s.seed ?? 'demo-shop') === seed)) {
           const id = script.article;
           const work = mkdtempSync(join(tmpdir(), `help-video-${id}-`));
-          log(`${id}: voice`);
-          const voices = voiceOver(model, script, work);
-          log(`${id}: recording ${script.steps.length} steps`);
-          const recording = await record(browser, app.url, script, voices, work);
-          if (recording.failures.length > 0) {
-            for (const f of recording.failures) problems.push(`${id}: ${f}`);
-            log(`${id}: not made, a step failed; its work is kept in ${work}`);
-            continue;
+          // One video that fails (the voice, the first screen, a step, the encoding) never stops the others.
+          try {
+            log(`${id}: voice`);
+            const voices = voiceOver(model, script, work);
+            log(`${id}: recording ${script.steps.length} steps`);
+            const recording = await record(browser, app.url, script, voices, work);
+            if (recording.failures.length > 0) {
+              for (const f of recording.failures) problems.push(`${id}: ${f}`);
+              log(`${id}: not made, a step failed; its work is kept in ${work}`);
+              continue;
+            }
+            log(`${id}: composing ${recording.frames.length} frames`);
+            const made = compose(id, recording, voices, work);
+            const facts = probe(join(OUT, `${id}.mp4`));
+            if (facts.profile !== 'High' || facts.pix_fmt !== 'yuv420p' || facts.audio !== 'aac') problems.push(`${id}: ${JSON.stringify(facts)}`);
+            if (made.seconds < 30 || made.seconds > 90) problems.push(`${id}: ${made.seconds} s, not 30 to 90 s`);
+            if (made.bytes > MAX_BYTES) problems.push(`${id}: ${made.bytes} bytes, over 8 MB`);
+            // Each file's SHA-256: the web image fetches them from the help-videos release and checks them (scripts/help-videos.mjs).
+            const sums = Object.fromEntries(['mp4', 'jpg', 'vtt'].map((kind) => [kind, createHash('sha256').update(readFileSync(join(OUT, `${id}.${kind}`))).digest('hex')]));
+            manifest[id] = { title: script.title, seconds: made.seconds, bytes: made.bytes, width: facts.width, height: facts.height, version: sums.mp4.slice(0, 8), sha256: sums, transcript: made.transcript };
+            log(`${id}: ${made.seconds} s, ${(made.bytes / 1048576).toFixed(2)} MB, ${facts.width}x${facts.height} ${facts.codec} ${facts.profile} ${facts.pix_fmt}, ${facts.audio}, CRF ${made.crf}`);
+            if (process.env.HELP_VIDEOS_KEEP_WORK) log(`${id}: work kept in ${work}`);
+            else rmSync(work, { recursive: true, force: true });
+          } catch (e) {
+            problems.push(`${id}: ${String(e.message ?? e).split('\n')[0]}; its work is kept in ${work}`);
           }
-          log(`${id}: composing ${recording.frames.length} frames`);
-          const made = compose(id, recording, voices, work);
-          const facts = probe(join(OUT, `${id}.mp4`));
-          if (facts.profile !== 'High' || facts.pix_fmt !== 'yuv420p' || facts.audio !== 'aac') problems.push(`${id}: ${JSON.stringify(facts)}`);
-          if (made.seconds < 30 || made.seconds > 90) problems.push(`${id}: ${made.seconds} s, not 30 to 90 s`);
-          if (made.bytes > MAX_BYTES) problems.push(`${id}: ${made.bytes} bytes, over 8 MB`);
-          // Each file's SHA-256: the web image fetches them from the help-videos release and checks them (scripts/help-videos.mjs).
-          const sums = Object.fromEntries(['mp4', 'jpg', 'vtt'].map((kind) => [kind, createHash('sha256').update(readFileSync(join(OUT, `${id}.${kind}`))).digest('hex')]));
-          manifest[id] = { title: script.title, seconds: made.seconds, bytes: made.bytes, width: facts.width, height: facts.height, version: sums.mp4.slice(0, 8), sha256: sums, transcript: made.transcript };
-          log(`${id}: ${made.seconds} s, ${(made.bytes / 1048576).toFixed(2)} MB, ${facts.width}x${facts.height} ${facts.codec} ${facts.profile} ${facts.pix_fmt}, ${facts.audio}, CRF ${made.crf}`);
-          if (process.env.HELP_VIDEOS_KEEP_WORK) log(`${id}: work kept in ${work}`);
-          else rmSync(work, { recursive: true, force: true });
         }
       } finally {
         await app.close();

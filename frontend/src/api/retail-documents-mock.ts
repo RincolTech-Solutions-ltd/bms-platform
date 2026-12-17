@@ -43,11 +43,18 @@ export function inWords(n: number): string {
     const rest = r < 20 ? ONES[r] : `${TENS[Math.floor(r / 10)]}${r % 10 ? `-${ONES[r % 10]}` : ''}`;
     return [h ? `${ONES[h]} hundred` : '', rest].filter(Boolean).join(' and ');
   };
-  return [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [1, '']]
+  const parts = [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [1, '']]
     .map(([size, name]) => [Math.floor(n / (size as number)) % 1000, name] as const)
-    .filter(([part]) => part > 0)
-    .map(([part, name]) => `${under1000(part)}${name ? ` ${name}` : ''}`)
+    .filter(([part]) => part > 0);
+  // British English: a last part under a hundred after a bigger one takes "and", as in one thousand and one.
+  return parts
+    .map(([part, name], i) => `${i > 0 && i === parts.length - 1 && name === '' && part < 100 ? 'and ' : ''}${under1000(part)}${name ? ` ${name}` : ''}`)
     .join(' ');
+}
+
+/** The money words of a receipt total: shillings for UGX, else the currency's code. */
+export function totalInWords(minor: number, currency = 'UGX'): string {
+  return `${inWords(minor)} ${currency === 'UGX' ? 'shillings' : currency} only`;
 }
 
 export type DocumentsMock = Pick<
@@ -318,7 +325,7 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
                 unit_price: money(l.sale_unit_price_minor ?? l.unit_price_minor), amount: money(l.line_total_minor),
               };
             }),
-            total: money(sale.total_minor), total_words: SEED ? `${inWords(sale.total_minor ?? 0)} shillings only` : 'Demo receipt: the total in words is printed here',
+            total: money(sale.total_minor), total_words: SEED ? totalInWords(sale.total_minor ?? 0, sale.currency ?? 'UGX') : 'Demo receipt: the total in words is printed here',
             status: credit ? (balance <= 0 ? 'Paid in full when issued.' : 'Sold on credit.') : `Paid in full by ${PAYMENT[sale.payment_method ?? ''] ?? 'Cash'}.`,
             ...(credit && balance > 0 ? { due: `Balance due when issued: ${money(balance)} ${sale.currency ?? 'UGX'}` } : {}),
             returns: [], issued_by: ISSUED_BY, issued_on: day(env.today()), received: `Received by ${buyer}`, footer: 'Thank you for shopping with us',

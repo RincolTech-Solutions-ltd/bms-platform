@@ -31,9 +31,9 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   someone) with fabricated data in the browser, `seed: 'new-shop'` for a first-day video (the same shop with no item yet), and
   `pending: '<why>'` for a screen that has not shipped (it is skipped unless named on the command line).
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
-- `frontend/src/help/videos/record.mjs`: the recorder. It starts its own Vite dev server on the retail mock with the fabricated
+- `frontend/src/help/videos/record.mjs`: the recorder. It starts its own Vite dev server on the retail mock with the
   fabricated seed (`frontend/src/api/retail-mock-demo-shop.ts`: the Demo Shop, or `new-shop`); there is no backend, no tenant
-  and no secret. The names on the screen are plain shop names (Corner Shop, Main Shop, Back Store), never "demo".
+  and no secret. The names on the screen are plain shop names (Mango Tree Shop, Main Shop, Back Store), never "demo".
 - Output: `frontend/public/help-videos/<article>.mp4`, `.jpg` (poster) and `.vtt` (captions), and the entry in
   `frontend/src/help/videos/manifest.json` (title, length, size, hash, each file's SHA-256, transcript) that the article reads.
 - The files are **not in git** (`frontend/public/help-videos/` is ignored; ADR-162 decision 9, issue #1105). They are assets of the
@@ -48,8 +48,9 @@ ever uses the server it starts itself.
 ## Tools, once
 
 - Node 20.19 or later and `npm ci` in `frontend/`, then `npx playwright install --only-shell chromium` (headless only).
-- Python 3 with Kokoro: `python3 -m pip install kokoro-onnx==0.6.1 soundfile==0.14.0` (a virtual environment is fine; `python3`
-  on the PATH must import both).
+- Python 3.10 to 3.13 (kokoro-onnx 0.6.1 does not install on 3.14) with Kokoro and the packages it runs on, pinned:
+  `python3 -m pip install -r frontend/src/help/videos/tts-requirements.txt` (a virtual environment is fine; `python3` on the
+  PATH must import them). The workflow sets up Python 3.12.
 - ffmpeg with libx264 (Ubuntu: `sudo apt-get install ffmpeg`; macOS: `brew install ffmpeg`).
 - The voice model (`kokoro-v1.0.onnx` and `voices-v1.0.bin`, about 350 MB) is downloaded on the first run from the kokoro-onnx
   release on GitHub into `~/.cache/bms-help-videos/kokoro-v1.0` and checked by its SHA-256 (`VOICE` in `record.mjs`). A machine

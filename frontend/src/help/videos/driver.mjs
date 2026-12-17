@@ -15,8 +15,11 @@
 export const RED = '#e0201b';
 export const DARK = '#111827';
 
-/** A full-screen search (the item and supplier pickers) has its box at the top, so the caption goes to the bottom while it shows. */
-const FULL_SCREEN_SEARCH = '.ip-screen';
+/**
+ * Screens that put their own controls at the top, so the caption goes to the bottom while one shows: a full-screen search (the
+ * item and supplier pickers, its box at the top) and the open side menu (Switch branch and the first rows at the top).
+ */
+export const TOP_HEAVY = '.ip-screen, .side-menu-open .side-menu';
 
 /**
  * The overlay, as the source of a function of one argument: the caption to show first ([step, words, 'top' | 'bottom']), used
@@ -53,18 +56,20 @@ export const OVERLAY = `(first) => {
     pointerEvents: 'none', opacity: '0', left: '206px', top: '760px', boxSizing: 'border-box',
     transition: 'left .55s cubic-bezier(.2,0,0,1), top .55s cubic-bezier(.2,0,0,1), opacity .25s' });
   document.documentElement.append(f);
-  // A full-screen search (the item and supplier pickers) has its box at the top: the bar goes to the bottom the moment one opens
-  // and back to the top the moment it closes, in the same frame, so the app's own top bar never shows in between.
-  let search = null;
+  // Where the bar belongs now: at the bottom while a screen with its controls at the top shows (a visible one, not one only left
+  // in the page), else at the top over the app's own top bar.
+  const shown = (e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && c.visibility !== 'hidden' && c.display !== 'none' && Number(c.opacity) > 0.1; };
+  const belongs = () => ([...document.querySelectorAll('${TOP_HEAVY}')].some(shown) ? 'bottom' : 'top');
+  const put = (where) => { place(where); const o = kept(); if (o && o[2] !== where) { o[2] = where; keep(o); } return where; };
+  // The bar moves the moment such a screen opens or closes, in the same frame, so the app's own top bar never shows in between.
+  let was = null;
   new MutationObserver(() => {
-    const open = document.querySelector('${FULL_SCREEN_SEARCH}') !== null;
-    if (open === search) return;
-    search = open;
-    const where = open ? 'bottom' : 'top';
-    place(where);
-    const o = kept();
-    if (o && o[2] !== where) { o[2] = where; keep(o); }
-  }).observe(document.documentElement, { childList: true, subtree: true });
+    const where = belongs();
+    if (where === was) return;
+    was = where;
+    put(where);
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
   window.__wt = {
     caption(n, t) {
       // The bar stays on the screen (it hides the app's own top bar): only the words fade out and the new ones in.
@@ -80,8 +85,14 @@ export const OVERLAY = `(first) => {
         [b, w].forEach((c) => c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }));
       }, old.length ? 200 : 0);
     },
-    place(where) { place(where); const o = kept(); if (o) { o[2] = where; keep(o); } },
+    place(where) { put(where); },
     where() { return (kept() || [0, '', 'top'])[2]; },
+    /** Puts the bar where it belongs now; returns where. */
+    auto() { was = belongs(); return put(was); },
+    /** The bar's box, for a target that must not sit under it. */
+    bar() { const r = cap.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; },
+    /** Moves the bar to the other side when it covers the box r (the Menu button, a row at the top of a sheet). */
+    uncover(r) { const b = this.bar(); if (r.y < b.bottom + 6 && r.y + r.h > b.top - 6) put(b.top <= 0 ? 'bottom' : 'top'); },
     clear() { document.querySelectorAll('.wt-ring').forEach((e) => e.remove()); },
     ring(rects, dim) {
       this.clear();
@@ -113,7 +124,6 @@ export function overlayInit(first) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); })();`;
 }
 
-
 /** Pauses so a viewer can follow; every wait of a script goes through here. */
 export const pause = (page, ms = 600) => page.waitForTimeout(ms);
 
@@ -137,20 +147,23 @@ export function driver(page) {
       await wt((w) => window.__wt?.place(w), where);
     },
 
-    /** The caption goes to the bottom while a full-screen search shows, and back to the top once it is gone. */
+    /** The caption goes to the bottom while a full-screen search or the side menu shows, and back to the top once it is gone. */
     async follow() {
-      const search = await page.locator(FULL_SCREEN_SEARCH).first().isVisible().catch(() => false);
-      const where = search ? 'bottom' : 'top';
-      if ((await wt(() => window.__wt?.where())) !== where) await d.place(where);
+      await wt(() => window.__wt?.auto());
     },
 
-    /** Scrolls smoothly until `target` stands in the middle of the screen, unless it is already well in view. */
+    /** Scrolls smoothly until `target` stands in the middle of the screen, unless it is already well in view and clear of the bar. */
     async scrollTo(target, { block = 'center' } = {}) {
       await target.waitFor({ state: 'visible' });
       const moved = await target.evaluate((el, block) => {
         const r = el.getBoundingClientRect();
-        // Clear of the caption bar over the top bar, and of the stuck action bar and tabs at the bottom.
-        if (r.top >= 130 && r.bottom <= window.innerHeight - 170) return false;
+        const bar = window.__wt?.bar() ?? { top: 0, bottom: 112 };
+        // Clear of the caption bar where it is now (at the top over the top bar, or at the bottom), and with the bar at the top,
+        // of the stuck action bar and tabs at the bottom. A row in the side menu is measured the same way.
+        const atTop = bar.top <= 0;
+        const top = atTop ? bar.bottom + 18 : 18;
+        const bottom = atTop ? window.innerHeight - 170 : bar.top - 18;
+        if (r.top >= top && r.bottom <= bottom) return false;
         el.scrollIntoView({ behavior: 'smooth', block });
         return true;
       }, block);
@@ -170,7 +183,14 @@ export function driver(page) {
     /** Rings `target` with the spotlight, glides the finger onto it and ripples: what every tap, typing and choice starts with. */
     async point(target, opts) {
       await d.follow();
-      const r = await d.rect(target, opts);
+      let r = await d.rect(target, opts);
+      // A target the bar covers (the Menu button in the app's top bar, a row at the top of the side menu) gets the bar out of
+      // its way first, so the ring, the finger and the ripple are seen; follow puts it back after the tap.
+      const covered = await wt((r) => { const before = window.__wt?.where(); window.__wt?.uncover(r); return window.__wt?.where() !== before; }, r);
+      if (covered) {
+        await pause(page, 250);
+        r = await d.rect(target, { scroll: false });
+      }
       const x = r.x + r.w / 2;
       const y = r.y + r.h / 2;
       await wt((r) => window.__wt?.ring([r], true), r);

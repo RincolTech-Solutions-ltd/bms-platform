@@ -23,7 +23,7 @@ export interface DemoShopSeed {
 
 export const DEMO_SHOP: DemoShopSeed = {
   fabricated: true,
-  business: 'Corner Shop',
+  business: 'Mango Tree Shop',
   branches: [
     { code: 'MS', name: 'Main Shop', is_head_office: true },
     { code: 'ST', name: 'Back Store', is_head_office: false, sells_goods: false },
@@ -50,7 +50,7 @@ export const DEMO_SHOP: DemoShopSeed = {
     DS07: [36, 48], DS08: [80, 200], DS09: [100, 300], DS10: [45, 60], DS11: [40, 72], DS12: [50, 90],
   },
   customers: [{ name: 'Walk-in Customer 01', contact: '+256700000011' }],
-  suppliers: ['City Wholesalers', 'Fresh Foods Supplier'],
+  suppliers: ['Bluebird Wholesalers', 'Greenleaf Foods Supplier'],
 };
 
 /** The same shop on its first day: its one branch, no item and no stock yet, and only the category every new shop starts with (#1153). */

@@ -3,9 +3,11 @@
 ## Status
 
 Accepted (issue #1098, slice issue #1192; the owner's approval of 17 Dec 2026 of a screen-recorded walkthrough: "I want all videos
-in that quality and style"). Amends ADR-162 decisions 3, 4 and 6 (interaction, voice and captions, encoding); ADR-162's other
-decisions (scripts as code next to the articles, the fabricated seed, the outcome and the common mistake, the player in the app,
-outside the offline precache, the files on the help-videos release) stand. Frontend and tooling only: no migration, no endpoint, no
+in that quality and style"). Amends ADR-162 decisions 3, 4 and 6 (interaction, voice and captions, encoding) and partly amends
+its decision 2 (the fabricated seed keeps its items, prices and stock, and stays fabricated, but the names a viewer reads are plain
+shop names, decision 10 below). ADR-162's other decisions (scripts as code next to the articles, the outcome and the common
+mistake, the player in the app, outside the offline precache, the files on the help-videos release) stand. ADR-163's demo
+business keeps its Demo names: it is openly a demo, and only its items, prices and stock must match the videos' seed. Frontend and tooling only: no migration, no endpoint, no
 permission added.
 
 ## Context
@@ -52,9 +54,10 @@ tool, would drift from it.
    the outcome, a WebVTT file with one cue per sentence, the transcript and the SHA-256 of each file in `manifest.json`, the files
    on the help-videos release. The captions track in the app stays off by default, since the caption bar is in the picture.
 10. **What the viewer reads is a shop, not a test.** The fabricated seed stays fabricated and says so in its code and its tests,
-    but the names on the screen are plain shop names (Corner Shop, Main Shop, Back Store, City Wholesalers), and a receipt carries
-    the seed's shop, seller and the total in words. A second seed, `new-shop`, is the same shop on its first day with no item, for
-    the first-day videos (issue #1153). A script names its seed (`seed`); the recorder starts one server for each.
+    but the names on the screen are plain shop names, made up so that they match no real business (Mango Tree Shop, Main Shop,
+    Back Store, Bluebird Wholesalers, Amina Owner, Sam Seller), and a receipt carries the seed's shop, seller and the total in
+    words. A second seed, `new-shop`, is the same shop on its first day with no item, for the first-day videos (issue #1153). A
+    script names its seed (`seed`); the recorder starts one server for each.
 11. **A script of a screen not shipped yet** carries `pending` (why it waits) and is not recorded until it is dropped, so the weekly
     run never fails on it. The name your shop video waits for pull request #1191 (pending ADR-182).
 

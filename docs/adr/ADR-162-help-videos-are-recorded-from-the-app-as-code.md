@@ -10,7 +10,9 @@ review; later pull requests add the other scenarios in batches. Amended for the 
 now measures the growth of the repository's history, and the video files left git before that batch. Amended by ADR-183 (issue
 #1192, the owner's approval of 17 Dec 2026): decisions 3, 4 and 6 are replaced by its house style (Kokoro voice, real typing and
 taps with a finger, red rings and a spotlight, a caption bar over the app's top bar, the DevTools screencast at device scale 2, no
-crossfades and no band), and the recorder is the only way to make a how-to video.
+crossfades and no band), decision 2 is partly amended by its decision 10 (the names a viewer reads are plain shop names, not
+Demo names, and a second seed, `new-shop`, is the shop on its first day), and the recorder is the only way to make a how-to
+video.
 
 ## Context
 
@@ -25,7 +27,7 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
    while they are said (`run`), and hidden steps between scenes (`after`). `record.mjs` records them; `npm run help:videos`
    (`make help-videos`) re-records every video, so a video never shows an old screen. It runs locally or in the Help videos
    workflow, never against a client tenant and never in the owner's own browser.
-2. **A fabricated Demo Shop.** The recorder starts its own Vite dev server on the retail mock (the fabricated data path the help
+2. **A fabricated Demo Shop.** *(Partly amended by ADR-183 decision 10: the names on the screen are now plain shop names.)* The recorder starts its own Vite dev server on the retail mock (the fabricated data path the help
    pictures already use, ADR-095 decision 3) with `VITE_RETAIL_MOCK_SEED=demo-shop`, which swaps the mock's test data for
    `frontend/src/api/retail-mock-demo-shop.ts`, marked FABRICATED: Demo Shop and Demo Store, made-up items, prices, suppliers,
    a customer with a `+2567000000NN` phone and people named Demo Owner and Demo Seller. A production build never holds the mock,

@@ -6,7 +6,7 @@
 
 export default {
   article: 'getting-your-shop-ready',
-  title: 'How to record your first sale',
+  title: 'How to get your shop ready: your first item and your first sale',
   seed: 'new-shop',
   start: '/staff/retail',
   steps: [

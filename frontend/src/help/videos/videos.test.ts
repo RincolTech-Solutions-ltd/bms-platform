@@ -6,7 +6,8 @@ import { DEMO_SHOP, NEW_SHOP, demoShopSeed } from '../../api/retail-mock-demo-sh
 import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
 import { files } from '../../../scripts/help-videos.mjs';
-import { DARK, OVERLAY, RED } from './driver.mjs';
+import { inWords, totalInWords } from '../../api/retail-documents-mock';
+import { DARK, OVERLAY, RED, TOP_HEAVY } from './driver.mjs';
 import { LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
@@ -116,7 +117,7 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
 
   it('knows the real names it must refuse, the live tenants among them', () => {
     for (const name of ['HATS', 'Yasad', 'Modern Electronics', 'modern  electronics']) expect(name).toMatch(REAL_NAMES);
-    expect('Demo Shop').not.toMatch(REAL_NAMES);
+    expect(DEMO_SHOP.business).not.toMatch(REAL_NAMES);
   });
 
   it('says no "demo" or "fabricated" in a transcript a viewer reads (ADR-183)', () => {
@@ -169,6 +170,14 @@ describe('the Demo Shop seed is fabricated (FR-HLP-19)', () => {
     const shown = [DEMO_SHOP.business, DEMO_SHOP.owner, DEMO_SHOP.seller, ...DEMO_SHOP.branches.map((b) => b.name), ...DEMO_SHOP.categories,
       ...DEMO_SHOP.products.map((p) => p[2]), ...DEMO_SHOP.customers.map((c) => c.name), ...DEMO_SHOP.suppliers];
     for (const name of shown) expect(name).not.toMatch(UNSAID);
+  });
+
+  it('prints a receipt total in words, as the server does: British "and", shillings for UGX', () => {
+    expect(inWords(9000)).toBe('nine thousand');
+    expect(inWords(1001)).toBe('one thousand and one');
+    expect(inWords(115250)).toBe('one hundred and fifteen thousand two hundred and fifty');
+    expect(totalInWords(2000)).toBe('two thousand shillings only');
+    expect(totalInWords(15, 'USD')).toBe('fifteen USD only');
   });
 
   it('has a new shop on its first day: the same shop with no item, no stock and only General', () => {
@@ -224,6 +233,11 @@ describe('the recorder', () => {
     expect(DARK).toBe('#111827');
     expect(OVERLAY).toContain(RED);
     expect(OVERLAY).toContain(DARK);
+    // The bar gets out of the way of a control it covers (the Menu button), and sits at the bottom while the side menu or a
+    // full-screen search shows its own controls at the top.
+    expect(OVERLAY).toMatch(/uncover\(r\)/);
+    expect(TOP_HEAVY).toContain('.ip-screen');
+    expect(TOP_HEAVY).toContain('.side-menu');
     // The caption bar never goes see-through: only its words fade.
     expect(OVERLAY).not.toMatch(/cap\.style\.opacity|cap\.animate/);
   });

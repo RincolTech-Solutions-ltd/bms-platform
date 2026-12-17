@@ -65,7 +65,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: /Choose the supplier/ }).first());
         const box = d.page.locator('.ip-box input');
         await d.type(box, 'whole', { clear: false });
-        await d.tap(d.page.locator('.ip-screen [role=option]').filter({ hasText: 'City Wholesalers' }).first(), { scroll: false });
+        await d.tap(d.page.locator('.ip-screen [role=option]').filter({ hasText: 'Bluebird Wholesalers' }).first(), { scroll: false });
       },
     },
     {

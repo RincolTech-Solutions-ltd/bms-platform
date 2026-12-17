@@ -6,7 +6,8 @@ usage: python3 tts.py <model-dir> < sentences.json
 
 sentences.json is a JSON list of {"text": ..., "file": ...}; each sentence is spoken into its own WAV file (mono, 24 kHz, 16-bit
 PCM). <model-dir> holds kokoro-v1.0.onnx and voices-v1.0.bin, which record.mjs downloads once and checks by their SHA-256.
-Prints a JSON list of each file's length in seconds. Needs `pip install kokoro-onnx==0.6.1 soundfile==0.14.0` (docs/runbooks/help-videos.md).
+Prints a JSON list of each file's length in seconds. Needs Python 3.10 to 3.13 and
+`pip install -r tts-requirements.txt` (docs/runbooks/help-videos.md).
 """
 import json
 import os

@@ -21,7 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The demo business shows the shop of the help videos (issue #1106, ADR-163 decision 1; ADR-162): the items, prices and
  * stock here are the ones of {@code frontend/src/api/retail-mock-demo-shop.ts}, and the export a reset writes is the same
- * for the same day and leaves exactly that stock.
+ * for the same day and leaves exactly that stock. Only the names differ: the demo business keeps its Demo names, the videos
+ * show plain shop names (ADR-183 decision 10).
  */
 class DemoShopTest {
 
@@ -55,8 +56,10 @@ class DemoShopTest {
                     held[1]));
         }
         assertThat(DemoShop.ITEMS).isEqualTo(fromVideos);
-        assertThat(ts).contains("'" + DemoShop.SHOP_NAME + "'").contains("'" + DemoShop.STORE_NAME + "'");
-        assertThat(ts).contains("'" + DemoShop.OWNER + "'").contains("'Demo Wholesaler'");
+        // The names differ by design (ADR-183 decision 10): the demo business says it is a demo, a video shows plain shop
+        // names. Both stay fabricated.
+        assertThat(ts).contains("fabricated: true").doesNotContain("'" + DemoShop.SHOP_NAME + "'");
+        assertThat(DemoShop.SHOP_NAME).startsWith("Demo ");
     }
 
     @Test
