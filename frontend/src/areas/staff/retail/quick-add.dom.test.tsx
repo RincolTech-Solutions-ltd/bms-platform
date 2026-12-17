@@ -522,21 +522,68 @@ describe('quick add', () => {
   });
 });
 
-describe('the category is needed (issue #688; Category wording, issue #1161)', () => {
+describe('the category is General unless chosen (issue #688; Category wording, #1161; no detour, #1153, ADR-181)', () => {
   const group = () => screen.getByRole('combobox', { name: /^Category/ });
-
-  it('says Category, never Group, and Add refuses without one: the box focused, nothing sent', async () => {
-    window.localStorage.clear();
-    open(owner);
-    expect(group().getAttribute('aria-required')).toBe('true');
-    expect(group().textContent).toBe('Choose a category');
-    expect(screen.queryByText(/group/i)).toBeNull();
+  const fill = () => {
     type(/^Name/, 'Test Lamp');
     type(/^Buying price/, '4000');
     type(/^Selling price/, '5000');
     typeShop(branch, '2');
+  };
+  const added = { product_id: 'p9', description: 'Test Lamp', unit: 'pc', item_made: true, category_made: true, branch_id: branch?.id, qty: '2' };
+
+  it('says Category, never Group, starts on General and adds without a category: the server files it under General', async () => {
+    window.localStorage.clear();
+    quickAdd.mockResolvedValue(added);
+    open(owner);
+    expect(group().getAttribute('aria-required')).toBeNull();
+    expect(group().textContent).toBe('General');
+    expect(screen.getByText('Leave it on General if you are not sure. You can change it later.')).toBeTruthy();
+    expect(screen.queryByText(/group/i)).toBeNull();
+    fill();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText('Choose a category.')).toBeTruthy();
+    await screen.findByTestId('qa-done');
+    expect(quickAdd.mock.calls[0]?.[0]).not.toHaveProperty('category_id');
+  });
+
+  it('a brand new shop with no category saves its first item with no detour through + Add a category', async () => {
+    window.localStorage.clear();
+    categories = [];
+    quickAdd.mockResolvedValue(added);
+    open(owner, vi.fn(), undefined, true);
+    await waitFor(() => expect(group().textContent).toBe('General'));
+    expect(screen.queryByText('No categories yet.')).toBeNull();
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByTestId('qa-done');
+    expect(createCategory).not.toHaveBeenCalled();
+    expect(quickAdd.mock.calls[0]?.[0]).not.toHaveProperty('category_id');
+  });
+
+  it('chooses the shop\'s own General once it has one, and sends it', async () => {
+    window.localStorage.clear();
+    categories = [...BULBS, { id: 'g1', name: 'General', active: true, product_count: 1, version: 1, code_prefix: 'GNR' }];
+    quickAdd.mockResolvedValue(added);
+    open(owner);
+    await waitFor(() => expect(group().textContent).toBe('General'));
+    fireEvent.click(group());
+    expect((await screen.findAllByRole('option', { name: 'General' }))).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search categories' }), { key: 'Escape' });
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByTestId('qa-done');
+    expect(quickAdd.mock.calls[0]?.[0]).toMatchObject({ category_id: 'g1' });
+  });
+
+  it('with General switched off by the owner, the category is needed: Add refuses, the box focused, nothing sent', async () => {
+    window.localStorage.clear();
+    categories = [...BULBS, { id: 'g1', name: 'General', active: false, product_count: 0, version: 2, code_prefix: 'GNR' }];
+    open(owner);
+    await waitFor(() => expect(group().getAttribute('aria-required')).toBe('true'));
+    expect(group().textContent).toBe('Choose a category');
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('The General category is switched off. Choose a category.')).toBeTruthy();
     expect(document.activeElement).toBe(group());
     expect(quickAdd).not.toHaveBeenCalled();
   });
@@ -576,12 +623,13 @@ describe('the category is needed (issue #688; Category wording, issue #1161)', (
     await waitFor(() => expect(group().textContent).toBe('Test Bulbs'));
   });
 
-  it('offers only + Add a category when the shop has none yet', async () => {
+  it('still offers + Add a category in the list when the shop has none yet', async () => {
     window.localStorage.clear();
     categories = [];
     open(owner);
-    expect(await screen.findByText('No categories yet.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '+ Add a category' })).toBeTruthy();
+    await waitFor(() => expect(group().textContent).toBe('General'));
+    fireEvent.click(group());
+    expect(await screen.findByRole('button', { name: '+ Add a category' })).toBeTruthy();
   });
 });
 

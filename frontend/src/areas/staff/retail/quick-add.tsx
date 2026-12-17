@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { RETAIL_CURRENCY, RetailError, retail, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, retail, type Category, type Product, type QuickAdd, type QuickAddRequest, type Unit } from '../../../api/retail';
 import { IDEMPOTENCY_UNSURE_CODES } from '../../../api/retail-errors';
 import { branchLabel } from '../../../auth/branch';
 import { plural } from '../../../app/glossary';
@@ -35,7 +35,7 @@ import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useProfitAccess, useStockingBranch } from './ui';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
-// issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (needed), the unit (Piece), the
+// issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the
 // cost per piece and the selling price per piece (both needed: every item comes in bought, so only someone who sees buying prices
 // adds items), how many pieces at each shop this person may stock (one box per shop), Paid with (Cash, Mobile money, On credit with
 // its supplier, or Stock I had before using the app), then optional boxes or cartons and a photo. One request
@@ -53,6 +53,10 @@ export const QUICK_ADD_KEPT = 'You are offline. Stock you had before using the a
 export const PHOTO_NOT_KEPT = 'The photo was not kept on this phone. Add it on Items once the item is sent.';
 /** Said at Add when an offline Quick add has what only the internet can do. */
 export const QUICK_ADD_EXTRAS_OFFLINE = 'Paying for stock, several shops, packages and a photo need the internet. Choose Stock I had before using the app at one shop, with no packages or photo, to keep the item on this phone now, or add it when the phone is back online.';
+/** Issue #1153 (ADR-181): the category left alone is General, said under the field. */
+export const GENERAL = 'General';
+export const GENERAL_HINT = 'Leave it on General if you are not sure. You can change it later.';
+export const GENERAL_OFF = 'The General category is switched off. Choose a category.';
 export const NO_PLACE = 'You have no branch where you can add stock.';
 export const NO_COUNT_HERE = 'The item is added with no stock. Ask your manager to add its stock.';
 export { ADD_NEEDS_COST };
@@ -75,6 +79,14 @@ const ACCOUNT: Record<'cash' | 'mobile_money', string> = { cash: 'Cash', mobile_
 const PIECE_NAMES = spellingsOf('piece');
 
 /** The shop's piece unit, which the form starts with; undefined when the shop has none yet (the server makes Piece). */
+/**
+ * Issue #1153 (ADR-181): the category an item goes under when none is chosen, as the server names it (General, any case). A
+ * new shop has none, so the field offers General and the server makes it with the first item.
+ */
+export function generalCategory(categories: Category[]): Category | undefined {
+  return categories.find((c) => (c.name ?? '').trim().toLowerCase() === 'general');
+}
+
 export function pieceUnit(units: Unit[]): Unit | undefined {
   const active = units.filter((u) => u.active !== false);
   return PIECE_NAMES.map((n) => active.find((u) => (u.name ?? '').trim().toLowerCase() === n)).find((u) => u !== undefined);
@@ -234,12 +246,18 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const piece = pieceUnit(units.data ?? []);
   // A Piece or a General the owner switched off is never switched back on by the server: the person chooses one instead.
   const pieceOff = piece === undefined && (units.data ?? []).some((u) => u.active === false && (u.name ?? '').trim().toLowerCase() === 'piece');
+  // Issue #1153 (ADR-181, amending ADR-174 decision 3): the category is never a detour. Left alone, the item goes under General,
+  // as Square, Loyverse and Zoho file an item with no category; the server makes General with the shop's first item (#632). Only
+  // a General the owner switched off makes the person choose, as the server would refuse it.
+  const general = generalCategory(categories.data ?? []);
+  const generalOff = general?.active === false;
+  const generalOn = general && !generalOff ? general : undefined;
   const [groupChosen, setGroupChosen] = useState(false);
   useEffect(() => {
     if (groupChosen || categories.data === undefined) return;
     const last = readLastGroup(me.user_id ?? '', shop);
-    setCategoryId(categories.data.find((c) => c.id === last && c.active !== false)?.id ?? '');
-  }, [categories.data, groupChosen, me.user_id, shop]);
+    setCategoryId(categories.data.find((c) => c.id === last && c.active !== false)?.id ?? generalOn?.id ?? '');
+  }, [categories.data, generalOn?.id, groupChosen, me.user_id, shop]);
   const chooseCategory = (next: string) => {
     setCategoryId(next);
     setGroupChosen(true);
@@ -310,7 +328,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const totalMinor = costMinor !== null ? given.reduce((t, s) => t + shareMinor(s.milli ?? 0, costMinor, boughtIn), 0) : null;
   const countDone = !mayCount || (!badShare && (!paying || given.length > 0));
   const complete = name.trim() !== '' && sellMinor !== null && costMinor !== null && costMinor > 0 && countDone
-    && (!pieceOff || unitId !== '') && categoryId !== '' && unitProblem === null && packages.every((r) => rowProblem(r, packages) === null)
+    && (!pieceOff || unitId !== '') && (categoryId !== '' || !generalOff) && unitProblem === null && packages.every((r) => rowProblem(r, packages) === null)
     && cannotBuyAt.length === 0 && (paidWith !== 'credit' || supplierId !== '');
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
   const openLabel = mayCount ? 'Use the existing one and just add stock' : 'Keep the existing one';
@@ -352,7 +370,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         const sent: QuickAddRequest = { ...body, client_ref: body.client_ref ?? key.current };
         unsure.current = sent;
         const shown: Product = {
-          id: sent.client_ref, code: 'New item', description: name.trim(), category_id: categoryId, unit_id: unitId || piece?.id,
+          id: sent.client_ref, code: 'New item', description: name.trim(), category_id: categoryId || generalOn?.id, unit_id: unitId || piece?.id,
           unit: (units.data ?? []).find((u) => u.id === (unitId || piece?.id))?.name, sell_minor: sellMinor ?? 0,
           cost_minor: costMinor ?? 0, active: true, qty: '0', version: 1,
         };
@@ -528,8 +546,11 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         categories={(categories.data ?? []).filter((c) => c.active !== false)}
         value={categoryId}
         onChange={chooseCategory}
-        required
-        error={categoryId === '' ? 'Choose a category.' : null}
+        // No General yet: the empty choice is General, which the server makes with the item (ADR-181).
+        noneLabel={general ? undefined : GENERAL}
+        required={generalOff}
+        hint={generalOff ? undefined : GENERAL_HINT}
+        error={generalOff && categoryId === '' ? GENERAL_OFF : null}
         showError={showErrors}
       />
       <UnitPicker

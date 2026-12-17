@@ -9,6 +9,8 @@ import { showDate } from './maths';
 // with a plain reason, and remembers the answer; a no, or a phone that gives no location, never stops an entry. The latest
 // position of the last two minutes goes with the entry, also with a sale kept on the phone to send later. Only the owner
 // (retail.entry_location.read) ever sees how far from the shop an entry was made, in words, never the position itself.
+// Issue #1153 (ADR-181, amending ADR-122 decision 7): on Sell the question is never above the search. It is a small line under a
+// sale just saved (LocationAskAfterSale), so the first thing a new owner sees on Sell is the item search; the usage form keeps it.
 
 const ANSWER_KEY = 'bms.entry-location';
 /** A position older than this is not sent with an entry. */
@@ -100,7 +102,7 @@ export function useWhereNow(): WhereNow {
   };
 }
 
-/** The one-time question, above the sale and the usage forms; gone once answered. */
+/** The one-time question, above the usage form; gone once answered. Sell asks under a saved sale instead (ADR-181). */
 export function LocationAsk({ where }: { where: WhereNow }) {
   if (!where.asking) return null;
   return (
@@ -199,5 +201,40 @@ export function ShopLocationsCard() {
       </ul>
       {problem && <p role="alert">{problem}</p>}
     </fieldset>
+  );
+}
+
+/**
+ * Issue #1153 (ADR-181): the same one-time question with the same reason, as a small line under a sale just saved, never above
+ * the search and never in the way of New sale. Allow asks the browser at once, inside the tap; the next sale's form reads the
+ * answer kept on the phone and sends its position from then on. No thanks, or a refusal in the browser, is never asked again.
+ */
+export function LocationAskAfterSale() {
+  const geo = geolocation();
+  const [answer, setAnswer] = useState<Answer>(storedAnswer);
+  if (geo === undefined || answer !== null) return null;
+  const allow = () => {
+    remember('yes');
+    setAnswer('yes');
+    geo.getCurrentPosition(
+      () => undefined,
+      (e) => {
+        if (e.code === e.PERMISSION_DENIED) remember('no');
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: FRESH_MS },
+    );
+  };
+  const decline = () => {
+    remember('no');
+    setAnswer('no');
+  };
+  return (
+    <div role="group" aria-label="Where sales are made" className="stack" data-testid="location-ask-after-sale">
+      <p className="hint">{ASK_REASON} Saying no never stops a sale.</p>
+      <p className="cluster">
+        <button type="button" className="btn-ghost" onClick={allow}>Allow</button>
+        <button type="button" className="btn-ghost" onClick={decline}>No thanks</button>
+      </p>
+    </div>
   );
 }

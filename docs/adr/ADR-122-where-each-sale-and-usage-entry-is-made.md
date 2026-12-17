@@ -4,7 +4,8 @@
 
 Accepted (issue #826, asked for by the business owner in July 2026; FR-RET-87). Builds on ADR-067 (sales made offline), ADR-017
 (branch scope) and ADR-090 (removing a closed business). Migration `V132`, numbered after the open claim of `V131` (#831);
-renumbered at merge if the order changes.
+renumbered at merge if the order changes. Decision 7 amended for Sell by ADR-181 (17 Dec 2026, #1153): Sell asks under a
+saved sale, never above the item search.
 
 ## Context
 
@@ -47,7 +48,8 @@ never written down matters more than the feature itself.
    that has moved is the same sale) or kept in a refused offline sale's stored request, which a manager reads (the field is
    removed before it is stored, so a resent refused sale has no location). Setting or clearing a shop's location is audited
    as `has_location` true or false only.
-7. **The phone asks once, with a plain reason.** Before the first sale or usage entry the app explains "The owner asks the app
+7. **The phone asks once, with a plain reason.** (On Sell, since ADR-181, after a sale is saved, as a small line under it.)
+   Before the first sale or usage entry the app explains "The owner asks the app
    to note where each sale is made, so a sale can be checked later. Only the owner and the business administrators see it." and then asks the
    browser. The answer is remembered on the phone; a refusal is never asked again and never blocks anything. A fix is taken
    with a short time limit and a cached position of up to two minutes, so a sale never waits more than a few seconds.

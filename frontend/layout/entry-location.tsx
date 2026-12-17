@@ -11,8 +11,8 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
-// The page entry-location.layout.test.ts lays out in a real browser (issue #826, ADR-122): the one-time question above the
-// sale form, the owner's Shop locations in Business set-up, and a sale with how far from the shop it was made. The lists are
+// The page entry-location.layout.test.ts lays out in a real browser (issue #826, ADR-122): the one-time question (above the usage
+// form; Sell asks it under a saved sale since issue #1153, ADR-181), the owner's Shop locations in Business set-up, and a sale with how far from the shop it was made. The lists are
 // in the query cache, so nothing is fetched. Every name and figure is invented.
 
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
